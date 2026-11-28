@@ -1,0 +1,11 @@
+# Secrets / local-only fixtures (contain real API keys)
+*.local.json
+TestFixtures/*.local.*
+
+# Xcode
+.DS_Store
+xcuserdata/
+DerivedData/
+build/
+*.xcuserstate
+.swiftpm/
