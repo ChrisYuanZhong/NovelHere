@@ -1,0 +1,402 @@
+import CoreModel
+import Foundation
+
+/// The user's buffer settings (PLAN 6.3).
+public struct BufferSettings: Sendable, Codable, Hashable {
+    /// "向后保留": what stays stored behind the playhead.
+    public enum Behind: Sendable, Codable, Hashable {
+        /// Minutes of audio at 1x: 0, 5, 15 or 30.
+        case audioMinutes(Int)
+        /// Everything in the playhead's chapter.
+        case chapter
+        /// Nothing behind the playhead is evicted by the behind rule. (Pinning what was heard,
+        /// so the size cap spares it too, is done by the caller when a piece is played.)
+        case keepAll
+    }
+
+    public static let aheadMinuteOptions = [2, 5, 10, 20, 30, 60]
+    public static let behindMinuteOptions = [0, 5, 15, 30]
+
+    /// "向前缓冲": minutes of listening at the current speed.
+    public var aheadMinutes: Int
+    public var behind: Behind
+    /// Cap for unpinned audio, in bytes.
+    public var sizeCapBytes: Int64
+    /// Audio seconds (1x) from each book's resume position that are never evicted.
+    public var resumeReserveSeconds: TimeInterval
+
+    public init(
+        aheadMinutes: Int = 10,
+        behind: Behind = .audioMinutes(15),
+        sizeCapBytes: Int64 = 500_000_000,
+        resumeReserveSeconds: TimeInterval = 180
+    ) {
+        self.aheadMinutes = aheadMinutes
+        self.behind = behind
+        self.sizeCapBytes = sizeCapBytes
+        self.resumeReserveSeconds = resumeReserveSeconds
+    }
+}
+
+/// Buffer arithmetic and retention rules (PLAN 6.1, 6.3). Pure; times called "listening" are
+/// wall-clock seconds at the current speed, times called "audio" are seconds at 1x.
+public struct BufferPolicy: Sendable, Hashable {
+    /// About 280 汉字 per minute at 1x; replaced by the value calibrated for the voice.
+    public static let defaultSecondsPerCharacter = 0.214
+    /// The part of the ahead buffer fetched at playback priority: the first 5 minutes.
+    public static let nearSeconds: TimeInterval = SeekBuyingDefaults.rampTargetSeconds
+    /// Playback must have run this long after a seek or cold start before the far part is wanted.
+    public static let settleSeconds: TimeInterval = SeekBuyingDefaults.settleSeconds
+    public static let lowWater = BufferThresholds.lowWaterSeconds
+    public static let urgent = BufferThresholds.urgentSeconds
+    /// A deficit above this allows a second playback request.
+    public static let refillDeficit = BufferThresholds.refillDeficitSeconds
+    public static let lowDataAheadMinutes = 5
+
+    public enum Level: Sendable, Hashable {
+        /// Below `urgent`.
+        case urgent
+        /// Below `lowWater`.
+        case low
+        case normal
+    }
+
+    public var settings: BufferSettings
+    /// Playback speed, 1 = normal.
+    public var speed: Double
+    /// Audio seconds per character at 1x.
+    public var secondsPerCharacter: Double
+    public var isLowDataMode: Bool
+
+    public init(
+        settings: BufferSettings = BufferSettings(),
+        speed: Double = 1,
+        secondsPerCharacter: Double = BufferPolicy.defaultSecondsPerCharacter,
+        isLowDataMode: Bool = false
+    ) {
+        self.settings = settings
+        self.speed = speed > 0 ? speed : 1
+        self.secondsPerCharacter = secondsPerCharacter > 0 ? secondsPerCharacter : Self.defaultSecondsPerCharacter
+        self.isLowDataMode = isLowDataMode
+    }
+
+    // MARK: - Units
+
+    /// Characters heard in `seconds` of listening: seconds × speed ÷ secondsPerCharacter.
+    public func characters(forListeningSeconds seconds: TimeInterval) -> Int {
+        Int((max(seconds, 0) * speed / secondsPerCharacter).rounded())
+    }
+
+    public func listeningSeconds(forCharacters characters: Int) -> TimeInterval {
+        Double(max(characters, 0)) * secondsPerCharacter / speed
+    }
+
+    public func listeningSeconds(forAudioSeconds seconds: TimeInterval) -> TimeInterval {
+        seconds / speed
+    }
+
+    // MARK: - Ahead targets
+
+    /// The whole ahead buffer, in listening seconds (Low Data Mode limits it to 5 minutes).
+    public var aheadTargetSeconds: TimeInterval {
+        let minutes = isLowDataMode ? min(settings.aheadMinutes, Self.lowDataAheadMinutes) : settings.aheadMinutes
+        return Double(max(minutes, 0)) * 60
+    }
+
+    /// The first 5 minutes: fetched at playback priority.
+    public var nearTargetSeconds: TimeInterval { min(aheadTargetSeconds, Self.nearSeconds) }
+
+    /// The rest: fetched at download priority.
+    public var farTargetSeconds: TimeInterval { aheadTargetSeconds - nearTargetSeconds }
+
+    public var aheadTargetCharacters: Int { characters(forListeningSeconds: aheadTargetSeconds) }
+    public var nearTargetCharacters: Int { characters(forListeningSeconds: nearTargetSeconds) }
+    public var farTargetCharacters: Int { aheadTargetCharacters - nearTargetCharacters }
+
+    /// How far ahead of the playhead audio is wanted right now, in listening seconds
+    /// (PLAN 6.2 "buy in proportion to how long you stay", PLAN 6.3).
+    ///
+    /// `playbackRunSeconds` is the listening time played since the last seek, cold start or
+    /// voice switch.
+    /// - Under 3 s: the first piece only, about 12 s.
+    /// - From 3 s: 4 × the time stayed, until that reaches the first-five-minutes figure
+    ///   (at about 75 s), and never beyond it before playback has run for 60 s.
+    /// - After that: the whole ahead setting; the part beyond 5 minutes is fetched at
+    ///   download priority.
+    /// - `maxAheadSeconds`: a cap from the caller (PLAN 6.7: a lower config playing while a
+    ///   higher one is only rate-limited buys at most about 2 minutes ahead). Never exceeded.
+    public func wantedAheadSeconds(
+        playbackRunSeconds: TimeInterval, maxAheadSeconds: TimeInterval? = nil
+    ) -> TimeInterval {
+        let run = max(playbackRunSeconds, 0)
+        let wanted: TimeInterval
+        if run < SeekBuyingDefaults.secondPieceAfterSeconds {
+            wanted = min(SeekBuyingDefaults.firstPieceListeningSeconds, nearTargetSeconds)
+        } else {
+            let grown = SeekBuyingDefaults.aheadGrowthFactor * run
+            if grown < nearTargetSeconds {
+                wanted = grown
+            } else {
+                wanted = run < Self.settleSeconds ? nearTargetSeconds : aheadTargetSeconds
+            }
+        }
+        guard let cap = maxAheadSeconds else { return wanted }
+        return min(wanted, max(cap, 0))
+    }
+
+    /// True while the ahead target is still growing with the time stayed.
+    public func isInStayRamp(playbackRunSeconds: TimeInterval) -> Bool {
+        SeekBuyingDefaults.aheadGrowthFactor * max(playbackRunSeconds, 0) < nearTargetSeconds
+    }
+
+    public func wantedAheadCharacters(
+        playbackRunSeconds: TimeInterval, maxAheadSeconds: TimeInterval? = nil
+    ) -> Int {
+        characters(forListeningSeconds: wantedAheadSeconds(
+            playbackRunSeconds: playbackRunSeconds, maxAheadSeconds: maxAheadSeconds))
+    }
+
+    /// Share of a monthly allowance that filling the whole ahead buffer once uses
+    /// ("每次定位约使用 x% 月额度"). Chinese text is counted twice per character.
+    public func aheadAllowanceShare(
+        billablePerCharacter: Double = 2,
+        monthlyAllowance: Int = BufferEstimate.defaultMonthlyAllowance
+    ) -> Double {
+        guard monthlyAllowance > 0 else { return 0 }
+        return Double(aheadTargetCharacters) * billablePerCharacter / Double(monthlyAllowance)
+    }
+
+    // MARK: - Thresholds and concurrency
+
+    /// `bufferedSeconds` is contiguous audio ahead of the playhead in listening seconds.
+    public func level(bufferedSeconds: TimeInterval) -> Level {
+        if bufferedSeconds < Self.urgent { return .urgent }
+        return bufferedSeconds < Self.lowWater ? .low : .normal
+    }
+
+    /// Playback-class requests allowed in flight while the config is `healthy` (PLAN 6.3):
+    /// 1 at steady state, 2 while below `lowWater` or more than 2 minutes short of what is
+    /// wanted, plus 1 for an interactive request (seek / cold start).
+    ///
+    /// `callerCap` is the limit the health state allows: 1 in every state other than `healthy`
+    /// (PLAN 6.7 rule 3). It overrides all of the above, the interactive request and the
+    /// cold-start ramp included. `bufferedSeconds` is stored audio ahead of the playhead in
+    /// listening seconds.
+    public func maxPlaybackRequestsInFlight(
+        bufferedSeconds: TimeInterval,
+        playbackRunSeconds: TimeInterval,
+        hasInteractiveRequest: Bool = false,
+        callerCap: Int? = nil,
+        maxAheadSeconds: TimeInterval? = nil
+    ) -> Int {
+        let wanted = wantedAheadSeconds(playbackRunSeconds: playbackRunSeconds, maxAheadSeconds: maxAheadSeconds)
+        let deficit = wanted - bufferedSeconds
+        let refilling = bufferedSeconds < Self.lowWater || deficit > Self.refillDeficit
+        let allowed = (refilling ? InFlightDefaults.playbackRefilling : InFlightDefaults.playbackSteady)
+            + (hasInteractiveRequest ? InFlightDefaults.interactiveExtra : 0)
+        guard let cap = callerCap else { return allowed }
+        return min(allowed, max(cap, 0))
+    }
+
+    /// Requests allowed in flight for buffering jobs and the far part of the ahead buffer
+    /// (PLAN 6.5, 6.7 "Buffering jobs"): at most 2, 1 while audio is playing, none when the
+    /// caller does not allow downloads (careful mode, not healthy, Wi-Fi only without Wi-Fi).
+    /// `callerCap` overrides as for playback requests.
+    public static func maxBufferingRequestsInFlight(
+        isAudioPlaying: Bool, downloadsAllowed: Bool = true, callerCap: Int? = nil
+    ) -> Int {
+        guard downloadsAllowed else { return 0 }
+        let allowed = isAudioPlaying
+            ? RetryDefaults.downloadMaxInFlightWhilePlaying
+            : RetryDefaults.downloadMaxInFlight
+        guard let cap = callerCap else { return allowed }
+        return min(allowed, max(cap, 0))
+    }
+
+    // MARK: - Seek and cold start (PLAN 6.2)
+
+    /// Size limit of the first piece after a seek or cold start into a hole: about 12 s of
+    /// listening at the current speed (about 60 characters at 1x, about 120 at 2x).
+    public var firstPieceCharacters: Int {
+        max(characters(forListeningSeconds: SeekBuyingDefaults.firstPieceListeningSeconds), 1)
+    }
+
+    /// Upper limit of the second piece: 150 characters at 1x, growing with the speed to 300
+    /// (about 32 s of listening up to 2x).
+    public var secondPieceMaxCharacters: Int {
+        let range = SeekBuyingDefaults.secondPieceCharacters
+        let scaled = (Double(range.lowerBound) * speed).rounded()
+        return min(max(Int(scaled), range.lowerBound), range.upperBound)
+    }
+
+    /// Size limit of a piece bought while the ahead target is still growing: worth at most
+    /// half the target (4 × the time stayed), so that buying stays in proportion to the stay,
+    /// and at least the second-piece size, so that requests do not shrink to single
+    /// sentences. Nil once the ramp is over.
+    public func rampPieceCharacters(playbackRunSeconds: TimeInterval) -> Int? {
+        guard isInStayRamp(playbackRunSeconds: playbackRunSeconds) else { return nil }
+        let run = max(playbackRunSeconds, SeekBuyingDefaults.secondPieceAfterSeconds)
+        let target = SeekBuyingDefaults.aheadGrowthFactor * run
+        return max(secondPieceMaxCharacters, characters(forListeningSeconds: target * SeekBuyingDefaults.rampPieceShare))
+    }
+
+    // MARK: - Eviction
+
+    public struct EvictionPlan: Sendable, Hashable {
+        /// Behind the playhead and outside the behind setting.
+        public var behind: [StoredPiece.ID]
+        /// Removed to get under the size cap, least recently played first.
+        public var overCap: [StoredPiece.ID]
+
+        public var all: [StoredPiece.ID] { behind + overCap }
+    }
+
+    /// Which stored pieces may be deleted now.
+    ///
+    /// - `resumePositions`: the resume (listening) position of each recent book, the one
+    ///   playing included. A book without an entry is only subject to the size cap.
+    /// - Pinned pieces are never evicted.
+    /// - Resume reserve: per book and voice, the pieces from the resume position onward are
+    ///   protected until they add up to `resumeReserveSeconds`.
+    /// - Behind rule, per book and voice: a piece is behind when it ends at or before the
+    ///   resume position. `.audioMinutes(m)` keeps the nearest pieces until they add up to
+    ///   m minutes of audio and evicts the rest; `.chapter` evicts those of earlier chapters;
+    ///   `.keepAll` evicts none.
+    /// - Size cap: if the unpinned audio left after that exceeds `sizeCapBytes`, unpinned and
+    ///   unreserved pieces go until it fits: first those that are not ahead of a resume
+    ///   position, least-recently-played first (never-played pieces count from their
+    ///   creation); then audio ahead of a resume position, farthest from it first, so what is
+    ///   played next is the last to go.
+    /// - `playingBookID`: the book being listened to. The audio it still wants ahead (the
+    ///   ahead setting at the current speed) is spared by the cap even when the cap is smaller
+    ///   than that; evicting it would only make the planner buy it again.
+    public func evictionPlan(
+        pieces: [StoredPiece],
+        resumePositions: [String: TextPosition],
+        playingBookID: String? = nil
+    ) -> EvictionPlan {
+        struct Group: Hashable {
+            var bookID: String
+            var fingerprint: VoiceFingerprint
+        }
+        func start(_ piece: StoredPiece) -> TextPosition {
+            TextPosition(chapterIndex: piece.chapterIndex, utf16Offset: piece.utf16Range.lowerBound)
+        }
+        func end(_ piece: StoredPiece) -> TextPosition {
+            TextPosition(chapterIndex: piece.chapterIndex, utf16Offset: piece.utf16Range.upperBound)
+        }
+
+        var reserved: Set<StoredPiece.ID> = []
+        var behind: [StoredPiece.ID] = []
+        /// Audio seconds between the resume position and each piece ahead of it.
+        var secondsAhead: [StoredPiece.ID: TimeInterval] = [:]
+        let wantedAudioSeconds = aheadTargetSeconds * speed
+
+        // Groups in input order, so the result does not depend on hashing.
+        var groupIndex: [Group: Int] = [:]
+        var groups: [[StoredPiece]] = []
+        for piece in pieces {
+            let key = Group(bookID: piece.bookID, fingerprint: piece.fingerprint)
+            if let index = groupIndex[key] {
+                groups[index].append(piece)
+            } else {
+                groupIndex[key] = groups.count
+                groups.append([piece])
+            }
+        }
+        for group in groups {
+            guard let resume = resumePositions[group[0].bookID] else { continue }
+
+            let isPlaying = group[0].bookID == playingBookID
+            var seconds: TimeInterval = 0
+            for piece in group.filter({ end($0) > resume }).sorted(by: { (start($0), end($0)) < (start($1), end($1)) }) {
+                if seconds < settings.resumeReserveSeconds || (isPlaying && seconds < wantedAudioSeconds) {
+                    reserved.insert(piece.id)
+                }
+                secondsAhead[piece.id] = seconds
+                seconds += piece.duration
+            }
+
+            let behindPieces = group.filter { end($0) <= resume }.sorted { (end($0), start($0)) > (end($1), start($1)) }
+            switch settings.behind {
+            case .keepAll:
+                break
+            case .chapter:
+                behind += behindPieces.filter { $0.chapterIndex < resume.chapterIndex && !$0.isPinned }.map(\.id)
+            case .audioMinutes(let minutes):
+                let budget = Double(max(minutes, 0)) * 60
+                var kept: TimeInterval = 0
+                for piece in behindPieces {
+                    if kept >= budget, !piece.isPinned { behind.append(piece.id) }
+                    kept += piece.duration
+                }
+            }
+        }
+
+        let behindSet = Set(behind)
+        let unpinned = pieces.filter { !$0.isPinned && !behindSet.contains($0.id) }
+        var bytes = unpinned.reduce(Int64(0)) { $0 + Int64($1.byteCount) }
+        var overCap: [StoredPiece.ID] = []
+        let candidates = unpinned
+            .filter { !reserved.contains($0.id) }
+            .sorted { first, second in
+                // Audio still to be heard goes last, and from its far end.
+                switch (secondsAhead[first.id], secondsAhead[second.id]) {
+                case (nil, .some): return true
+                case (.some, nil): return false
+                case let (a?, b?) where a != b: return a > b
+                case (.some, .some): return first.id.uuidString < second.id.uuidString
+                case (nil, nil): return (first.lastUsed, first.id.uuidString) < (second.lastUsed, second.id.uuidString)
+                }
+            }
+        for piece in candidates {
+            guard bytes > settings.sizeCapBytes else { break }
+            overCap.append(piece.id)
+            bytes -= Int64(piece.byteCount)
+        }
+        return EvictionPlan(behind: behind, overCap: overCap)
+    }
+}
+
+/// What a range of text needs, for the buffer-ahead sheet (PLAN 9). It informs; it never blocks.
+public struct BufferEstimate: Sendable, Hashable {
+    /// 24 kHz / 48 kbps MP3 at 0.214 s per character.
+    public static let defaultKilobytesPerCharacter = 1.29
+    /// Azure F0: 500,000 counted characters per month.
+    public static let defaultMonthlyAllowance = ProviderLimitDefaults.monthlyAllowance
+
+    /// Characters of TTS text.
+    public var characters: Int
+    /// Seconds of audio at 1x.
+    public var audioSeconds: TimeInterval
+    public var megabytes: Double
+    /// As counted by the provider.
+    public var billableCharacters: Int
+    /// `billableCharacters` as a fraction of the monthly allowance (may exceed 1).
+    public var monthlyAllowanceShare: Double
+
+    public var audioHours: Double { audioSeconds / 3600 }
+
+    /// - `ttsTexts`: the TTS text still to synthesize (holes only), in any chunks.
+    /// - `billableCount`: the provider's counter for one text (e.g. CJK ×2), supplied by the
+    ///   caller so this module does not depend on the config module.
+    public init<Texts: Sequence>(
+        ttsTexts: Texts,
+        secondsPerCharacter: Double = BufferPolicy.defaultSecondsPerCharacter,
+        kilobytesPerCharacter: Double = BufferEstimate.defaultKilobytesPerCharacter,
+        monthlyAllowance: Int = BufferEstimate.defaultMonthlyAllowance,
+        billableCount: (String) -> Int
+    ) where Texts.Element == String {
+        var characters = 0
+        var billable = 0
+        for text in ttsTexts {
+            characters += text.count
+            billable += billableCount(text)
+        }
+        self.characters = characters
+        self.audioSeconds = Double(characters) * secondsPerCharacter
+        self.megabytes = Double(characters) * kilobytesPerCharacter / 1000
+        self.billableCharacters = billable
+        self.monthlyAllowanceShare = monthlyAllowance > 0 ? Double(billable) / Double(monthlyAllowance) : 0
+    }
+}

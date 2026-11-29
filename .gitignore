@@ -9,3 +9,10 @@ DerivedData/
 build/
 *.xcuserstate
 .swiftpm/
+.build/
+Spikes/**/out/
+*.xcresult
+*.dSYM
+
+# Local-only test assets (large audio from spikes)
+TestFixtures/local/

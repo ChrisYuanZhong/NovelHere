@@ -1,0 +1,95 @@
+import Foundation
+
+/// Identifies how stored audio was voiced (PLAN 5.5). It deliberately has no key, region or
+/// host, so rotating a key or moving regions keeps all audio.
+public struct VoiceFingerprint: Hashable, Codable, Sendable, CustomStringConvertible {
+    /// e.g. "azure", "system".
+    public let serviceFamily: String
+    public let voice: String
+    public let style: String?
+    public let pitch: String?
+    public let outputFormat: String
+    /// Only when the speaking rate is baked into the audio by the server.
+    public let serverRate: String?
+
+    /// Values are trimmed; an empty optional counts as absent.
+    public init(
+        serviceFamily: String,
+        voice: String,
+        style: String? = nil,
+        pitch: String? = nil,
+        outputFormat: String,
+        serverRate: String? = nil
+    ) {
+        self.serviceFamily = Self.trimmed(serviceFamily)
+        self.voice = Self.trimmed(voice)
+        self.style = Self.optional(style)
+        self.pitch = Self.optional(pitch)
+        self.outputFormat = Self.trimmed(outputFormat)
+        self.serverRate = Self.optional(serverRate)
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            serviceFamily: try container.decode(String.self, forKey: .serviceFamily),
+            voice: try container.decode(String.self, forKey: .voice),
+            style: try container.decodeIfPresent(String.self, forKey: .style),
+            pitch: try container.decodeIfPresent(String.self, forKey: .pitch),
+            outputFormat: try container.decode(String.self, forKey: .outputFormat),
+            serverRate: try container.decodeIfPresent(String.self, forKey: .serverRate)
+        )
+    }
+
+    /// Canonical text form, e.g.
+    /// `family=azure;voice=zh-CN-XiaoxiaoNeural;style=chat;format=audio-24khz-48kbitrate-mono-mp3`.
+    /// Absent fields are left out; other bytes than `A-Z a-z 0-9 - . _ ~ +` are percent-encoded.
+    /// Stored audio is keyed by this: the format must never change.
+    public var stableString: String {
+        let fields: [(String, String?)] = [
+            ("family", serviceFamily),
+            ("voice", voice),
+            ("style", style),
+            ("pitch", pitch),
+            ("format", outputFormat),
+            ("rate", serverRate),
+        ]
+        return fields
+            .compactMap { name, value in value.map { "\(name)=\(Self.escaped($0))" } }
+            .joined(separator: ";")
+    }
+
+    /// First 32 hex digits of the SHA-256 of `stableString`; safe as a file or column name.
+    public var stableHash: String {
+        String(StableHash.sha256Hex(stableString).prefix(32))
+    }
+
+    public var description: String { stableString }
+
+    private static func trimmed(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func optional(_ value: String?) -> String? {
+        guard let value = value.map(trimmed), !value.isEmpty else { return nil }
+        return value
+    }
+
+    private static func escaped(_ value: String) -> String {
+        let hex = Array("0123456789ABCDEF".utf8)
+        var bytes: [UInt8] = []
+        for byte in value.utf8 {
+            switch byte {
+            case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"),
+                 UInt8(ascii: "0")...UInt8(ascii: "9"),
+                 UInt8(ascii: "-"), UInt8(ascii: "."), UInt8(ascii: "_"), UInt8(ascii: "~"), UInt8(ascii: "+"):
+                bytes.append(byte)
+            default:
+                bytes.append(UInt8(ascii: "%"))
+                bytes.append(hex[Int(byte >> 4)])
+                bytes.append(hex[Int(byte & 0x0F)])
+            }
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+}

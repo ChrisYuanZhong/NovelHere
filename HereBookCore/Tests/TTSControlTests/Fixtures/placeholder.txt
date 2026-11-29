@@ -1,0 +1,1 @@
+Placeholder so the Fixtures resource directory exists. Add test fixtures next to this file.

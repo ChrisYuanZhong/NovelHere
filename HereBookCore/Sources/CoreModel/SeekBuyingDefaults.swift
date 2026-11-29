@@ -1,0 +1,86 @@
+import Foundation
+
+// Numbers of PLAN.md 6.2, 6.3 and the hand-off of 6.7 that the planning module needs and
+// other modules may need too. Each is defined once, here. The retry numbers of 6.5 and 6.7
+// (recovery ladder, size ceiling, lower-config cap, downloads in flight) are in RetryDefaults.swift.
+
+/// Cold start / seek into a hole: "buy in proportion to how long you stay" (PLAN 6.2).
+public enum SeekBuyingDefaults {
+    /// The first piece is worth about this many seconds of listening at the current speed
+    /// (about 60 characters at 1x, about 120 at 2x).
+    public static let firstPieceListeningSeconds: TimeInterval = 12
+    /// Not a number of PLAN 6.2: while seeks keep coming, the first piece is worth at most
+    /// this many characters. PLAN 6.2 sizes the first piece by listening time, which is 120
+    /// characters at 2x and 180 at 3x; PLAN 12 lets 20 seeks buy at most 4,000 counted
+    /// characters, which 180-character first pieces exceed (5,355 measured at 3x). Of 20
+    /// seeks 3 s apart about 14 are served, the first two before the run is recognised:
+    /// 100 characters for the others keeps the run near 3,500 at any speed. A seek the
+    /// listener stays at gets its second piece after 3 s as always.
+    public static let rapidFirstPieceCharacters = 100
+    /// Not a number of PLAN 6.2: when whole sentences leave the first piece under this share
+    /// of its size (a short sentence in front of a long one), the long sentence is taken too.
+    /// Otherwise the audio would run out before the second piece can arrive.
+    public static let firstPieceMinimumShare: Double = 0.5
+    /// Playback must have run this long at the new place before a second piece is bought.
+    public static let secondPieceAfterSeconds: TimeInterval = 3
+    /// "a second piece of ≤ 150–300 characters": 150 at 1x, growing with the speed to 300.
+    public static let secondPieceCharacters = 150...300
+    /// A piece must be expected to arrive this long before the queued audio runs out.
+    public static let arrivalMarginSeconds: TimeInterval = 2
+    /// After the second piece the ahead target is this many times the time stayed.
+    public static let aheadGrowthFactor: Double = 4
+    /// Not a number of PLAN 6.2: a piece bought while the target grows is worth at most this
+    /// share of the target (and at least a second piece), so that what is stored stays within
+    /// 1.5 × the target and an abandoned seek costs about what the plan states.
+    public static let rampPieceShare: Double = 0.5
+    /// The growth stops at the first-five-minutes figure of PLAN 6.3 (reached at about 75 s).
+    public static let rampTargetSeconds: TimeInterval = 300
+    /// PLAN 6.3: the part of the ahead buffer beyond the first 5 minutes is wanted only after
+    /// playback has run this long.
+    public static let settleSeconds: TimeInterval = 60
+
+    /// Seek debounce: no request until the target has been stable this long.
+    public static let debounceSeconds: TimeInterval = 0.6
+    /// The longer debounce, from the third seek within `rapidSeekWindowSeconds`.
+    public static let rapidDebounceSeconds: TimeInterval = 1.5
+    public static let rapidSeekCount = 3
+    public static let rapidSeekWindowSeconds: TimeInterval = 10
+    /// Not a number of PLAN 6.2: request starts that seeking may use in any rolling 60 s -
+    /// the first piece of every seek and the pieces that follow it at the new place
+    /// (second piece, ramp) - so that seeking never uses up the 18 request starts of
+    /// PLAN 6.5 (PLAN 12: "never empty the limiter"). 3 are left over, the most steady
+    /// playback needs per minute (PLAN 6.1). First pieces come first: follow-up pieces
+    /// get what seeks at the current pace leave free (`SeekDebouncer`).
+    public static let maxSeekStartsPerMinute = 15
+    public static let seekStartWindowSeconds: TimeInterval = 60
+    /// Not a number of PLAN 6.2 either: while seeks keep coming (the 1.5 s debounce is in
+    /// force), the first requests of two seeks are at least this far apart: the window
+    /// shared out evenly, 60 / 15 = 4 s. A count alone would serve the first 15 seeks of a
+    /// long run and then none for up to a minute, and the seek the listener finally stays
+    /// at would be among those left waiting. Evenly spaced, no seek that is stayed at waits
+    /// longer than this.
+    public static let rapidSeekStartSpacingSeconds: TimeInterval =
+        seekStartWindowSeconds / TimeInterval(maxSeekStartsPerMinute)
+}
+
+/// Seeds for run-time estimates, measured in docs/spikes/azure-measurements.md. Parameters
+/// everywhere they are used; replaced by running estimates per config and voice.
+public enum SynthesisSeeds {
+    /// A piece of n characters is complete after about `latencyFixedSeconds` + n ×
+    /// `latencyPerCharacterSeconds` (the planning figure, which covers every observation).
+    public static let latencyFixedSeconds: TimeInterval = 0.5
+    public static let latencyPerCharacterSeconds: TimeInterval = 0.010
+    /// Audio of a piece of n characters: n × `audioSecondsPerCharacter` + `audioSecondsPerRequest`.
+    public static let audioSecondsPerCharacter: TimeInterval = 0.200
+    public static let audioSecondsPerRequest: TimeInterval = 0.84
+}
+
+/// The hand-off from the on-device voice back to the cloud voice (PLAN 6.7).
+public enum HandoffDefaults {
+    /// Lead = last check round trip + expected latency of the piece + this margin.
+    public static let leadMarginSeconds: TimeInterval = 2
+    /// A late cloud piece re-sets the target once, with the lead multiplied by this.
+    public static let lateLeadMultiplier: Double = 2
+    /// How many times the target may be re-set.
+    public static let maxRetargets = 1
+}
