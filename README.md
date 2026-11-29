@@ -4,7 +4,7 @@ A native iOS e-book reader whose main feature is listening. It reads TXT and EPU
 
 The product and technical plan is [PLAN.md](PLAN.md). It is the specification: read the relevant section before changing a module.
 
-Status: early implementation. The core logic modules and an app shell exist; playback, storage and Siri are not built yet.
+Status: early implementation. The core logic modules, storage, the Azure client, MP3 decoding with sentence timing, the audio store and the playback engine exist and are tested on the Mac; they are not yet wired into the app (book import, the listening coordinator and the screens come next). Siri is not built yet.
 
 ## Layout
 
@@ -27,12 +27,19 @@ Modules in `HereBookCore` (one target each under `Sources/`, tests under `Tests/
 | `TTSConfig` | Import and export of cloud voice configs, SSML, request building, character counting |
 | `TTSControl` | `CloudGate` (the one place that decides whether anything may be sent to a cloud voice: no path, reachability check, sizes and gaps after a loss), rate limiter, usage ledger, per-config health, fallback rules |
 | `TTSPlanning` | Text rules before synthesis, request planning (what to buy next, under the caps the gate hands out), coverage of stored audio, buffer policy, seeking |
+| `ListeningContracts` | Protocols and value types shared by the listening modules: cloud speech provider, reachability probe, piece sink and index, PCM source, renderer, local voice, secret store, diagnostics |
+| `Storage` | SQLite through GRDB: books, chapters, positions, configs without secrets, audio-piece index, usage and loss record, link memory, settings, diagnostics log |
+| `AzureTTS` | URLSession client: streaming synthesis, keyless reachability check, one session per network epoch, transport evidence for the retry rules, path monitor |
+| `AudioCodec` | Streaming MP3 decoding to 24 kHz mono PCM, silence analysis, sentence aligner (PLAN §6.4), silent-response verdict, frame-accurate truncation |
+| `AudioStore` | Piece files under Application Support, crash-safe writes, reconciliation, coverage, pinning, retention and eviction |
+| `Playback` | AVAudioEngine renderer with time-pitch speed, and on-device voices through AVSpeechSynthesizer |
+| `BookLibrary`, `Listening` | Placeholders: book import into storage, and the scheduler and playback coordinator |
 
 `Tests/IntegrationTests` checks what one module hands to the next, and runs scripted-network simulations of the retry rules (PLAN §6.7) through the gate, the planner, the limiter and the ledger together; `HB_SIM_REPORT=1 swift test --package-path HereBookCore --filter IntegrationTests` prints their figures. Numbers that several modules need are defined once in `CoreModel`: request size limits, buffer thresholds and default provider limits in `ListeningDefaults.swift`, the retry numbers in `RetryDefaults.swift`, the seek and hand-off numbers in `SeekBuyingDefaults.swift`. `CoreModel/PlanningCaps.swift` is the value the gate puts on every permit and the planner plans under.
 
 ## Requirements
 
-Xcode 27.1 or later with the iOS 27 SDK (Swift 6.4). Deployment target iOS 27.0. The only third-party dependency is ZIPFoundation (MIT), fetched by Swift Package Manager.
+Xcode 27.1 or later with the iOS 27 SDK (Swift 6.4). Deployment target iOS 27.0. Third-party dependencies: ZIPFoundation and GRDB (both MIT), fetched by Swift Package Manager.
 
 ## Build and test
 

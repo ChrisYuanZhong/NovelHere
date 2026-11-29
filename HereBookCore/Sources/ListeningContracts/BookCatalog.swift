@@ -1,0 +1,156 @@
+import CoreModel
+import Foundation
+
+// How an imported book is stored (PLAN 4.1-4.3, 11).
+//
+// A book is converted ONCE, at import, into the internal model, and the result is frozen:
+// positions, bookmarks and the hashes that keep stored audio valid all point into that
+// text, so it must not change when a later app version normalises or converts differently.
+//
+//   Application Support/Books/<bookID>/
+//     source.<ext>   the imported file as it was (re-import, another encoding or chapter
+//                    rule, EPUB images and cover)
+//     text.utf8      the normalised display text of every chapter, UTF-8, chapters back to
+//                    back in order with nothing between them; written once (temp file,
+//                    sync, rename) and then only read, memory-mapped
+//
+// SQLite holds everything else: one `BookRecord` and one `ChapterRecord` per chapter, which
+// says where the chapter's bytes are in text.utf8. Reading a chapter is one row and one
+// slice of the mapped file. TXT and EPUB are stored the same way: TXT is transcoded once
+// and indexed by offset (PLAN 4.2), EPUB chapters are converted at import (PLAN 4.3).
+//
+// `BookLibrary` owns the directory and writes the files; `Storage` owns the rows. A book
+// exists once its rows do: the files are written first, the rows in one transaction after,
+// and a directory without a book row is removed at the next launch.
+
+public enum BookFormat: String, Sendable, Hashable, Codable, CaseIterable {
+    case txt
+    case epub
+}
+
+/// One imported book (PLAN 11 `book`).
+public struct BookRecord: Sendable, Equatable, Codable, Identifiable {
+    /// Made at import (a UUID string). It is `StoredPiece.bookID` and the directory name.
+    public var id: String
+    public var metadata: BookMetadata
+    public var format: BookFormat
+    /// Name of the imported file inside the book's directory, e.g. "source.epub".
+    public var sourceFileName: String
+    /// For TXT: the IANA name of the encoding the file was decoded with, so a re-import
+    /// decodes the same way unless the user picks another.
+    public var sourceEncoding: String?
+    /// The table of contents, positions resolved into the stored chapter texts.
+    public var toc: [TOCEntry]
+    public var chapterCount: Int
+    public var importedAt: Date
+
+    public init(
+        id: String, metadata: BookMetadata, format: BookFormat, sourceFileName: String,
+        sourceEncoding: String? = nil, toc: [TOCEntry], chapterCount: Int, importedAt: Date
+    ) {
+        self.id = id
+        self.metadata = metadata
+        self.format = format
+        self.sourceFileName = sourceFileName
+        self.sourceEncoding = sourceEncoding
+        self.toc = toc
+        self.chapterCount = chapterCount
+        self.importedAt = importedAt
+    }
+}
+
+/// One chapter of an imported book (PLAN 11 `chapter`): everything of `ChapterContent`
+/// except the text, and where the text is.
+public struct ChapterRecord: Sendable, Equatable, Codable {
+    public var bookID: String
+    public var index: Int
+    public var title: String
+    /// The chapter's bytes in the book's text file.
+    public var textByteRange: Range<Int>
+    /// UTF-16 length of the text: the upper bound of every offset into the chapter.
+    public var utf16Length: Int
+    /// `StableHash.sha256Hex` of the chapter's UTF-8 bytes. Stored with every position
+    /// (PLAN 4.1), so a position can tell whether the text under it is still the same.
+    public var textHash: String
+    public var isFrontMatter: Bool
+    public var styleRuns: [ChapterContent.StyleRun]
+    public var attachments: [ChapterContent.Attachment]
+
+    public init(
+        bookID: String, index: Int, title: String, textByteRange: Range<Int>, utf16Length: Int,
+        textHash: String, isFrontMatter: Bool = false,
+        styleRuns: [ChapterContent.StyleRun] = [], attachments: [ChapterContent.Attachment] = []
+    ) {
+        self.bookID = bookID
+        self.index = index
+        self.title = title
+        self.textByteRange = textByteRange
+        self.utf16Length = utf16Length
+        self.textHash = textHash
+        self.isFrontMatter = isFrontMatter
+        self.styleRuns = styleRuns
+        self.attachments = attachments
+    }
+
+    /// The record of a converted chapter whose UTF-8 bytes are written to the text file
+    /// starting at `byteOffset`. The next chapter starts at `textByteRange.upperBound`.
+    public init(bookID: String, index: Int, content: ChapterContent, byteOffset: Int) {
+        let bytes = Data(content.text.utf8)
+        self.init(
+            bookID: bookID, index: index, title: content.title,
+            textByteRange: byteOffset..<byteOffset + bytes.count,
+            utf16Length: content.text.utf16.count,
+            textHash: StableHash.sha256Hex(bytes),
+            isFrontMatter: content.isFrontMatter,
+            styleRuns: content.styleRuns, attachments: content.attachments)
+    }
+
+    /// The chapter, given the book's text file (memory-mapped or not). Nil when the file
+    /// does not hold these bytes any more: too short, or the hash differs.
+    public func content(inTextFile file: Data) -> ChapterContent? {
+        guard textByteRange.lowerBound >= 0, textByteRange.upperBound <= file.count else { return nil }
+        let start = file.startIndex + textByteRange.lowerBound
+        let slice = file[start..<start + textByteRange.count]
+        guard StableHash.sha256Hex(Data(slice)) == textHash else { return nil }
+        return ChapterContent(
+            title: title, text: String(decoding: slice, as: UTF8.self),
+            styleRuns: styleRuns, attachments: attachments, isFrontMatter: isFrontMatter)
+    }
+}
+
+/// The library's rows.
+///
+/// Implemented by `Storage` on SQLite and by in-memory fakes in tests. Called by
+/// `BookLibrary` (import, re-import, delete, serving chapters); the UI observes the list
+/// through `Storage`'s own observation API.
+///
+/// Invariants:
+/// - Every method is one transaction, durable when it returns. Calls are synchronous and
+///   may come from any thread.
+/// - `insert` and `replaceContents` refuse (throw) chapters that do not belong to the
+///   book, are not numbered 0..<chapterCount without a gap, or whose byte ranges are not
+///   back to back from 0 in index order.
+/// - `replaceContents` keeps the book's id and with it positions, bookmarks and stored
+///   audio (PLAN 2: "re-import of an updated file keeps position and audio"). Audio stays
+///   valid sentence by sentence through its TTS-text hashes.
+/// - `deleteBook` removes the book's rows in every table (chapters, positions, bookmarks,
+///   audio pieces, buffering jobs). Files are the caller's business.
+/// - **Order of deleting a book** (the app's delete action follows it): stop playback and
+///   scheduling for the book; `AudioStore` removes the book's audio (open sinks end, their
+///   readers get `PieceReadError.removed`, rows go, then `Audio/<bookID>/`); then
+///   `BookLibrary` deletes the book (`deleteBook`, then `Books/<bookID>/`). The cascade to
+///   audio pieces is a safety net for rows that step left behind, not the way audio is
+///   removed: `AudioStore` is not told about it.
+public protocol BookCatalog: Sendable {
+    func insert(_ book: BookRecord, chapters: [ChapterRecord]) throws
+    /// Replaces the book row and all its chapters.
+    func replaceContents(of book: BookRecord, chapters: [ChapterRecord]) throws
+    func book(id: String) throws -> BookRecord?
+    /// Every book, most recently imported first.
+    func books() throws -> [BookRecord]
+    func chapter(bookID: String, index: Int) throws -> ChapterRecord?
+    /// In index order.
+    func chapters(bookID: String) throws -> [ChapterRecord]
+    /// Deleting a book that does not exist is not an error.
+    func deleteBook(id: String) throws
+}

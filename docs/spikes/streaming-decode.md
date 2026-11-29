@@ -1,0 +1,103 @@
+# M0 spike h — streaming MP3 decode
+
+| | |
+|---|---|
+| Date | 2026-11-28 / 29, one session |
+| Machine | Apple M3 Pro, macOS 27.2 (26B123), Xcode 27.1 (27A9275), Swift 6.4 |
+| Where it ran | `swift test` on the Mac, and the same tests with `xcodebuild test` in the iOS 27.2 simulator (iPhone 18 Pro), which reads the spike audio from the Mac's disk. **Not run on a device.** |
+| Decoder | The system's MP3 decoder through `AVAudioConverter` (`kAudioFormatMPEGLayer3` in, Float32 out), fed one frame per call; frames are cut by `AudioCodec`'s own header reader (`MP3Framer`). No `AudioFileStream`. |
+| Reference | The same bytes written to a temporary file and decoded whole with `AVAudioFile.read(into:)` |
+| Audio | The nine responses of spike a (`TestFixtures/local/spike-audio/`, gitignored): `A_80_run1/2`, `A_300_run1/2`, `A_700_run1`, `A_1000_run1`, `B_escaped_run1`, `B_punctuation_run1`, `B_single_run1`. All MPEG-2 Layer III, 24 kHz, 48 kbit/s, mono, 144-byte frames, no ID3 tag, no Xing/Info frame. |
+| Code | `HereBookCore/Sources/AudioCodec` (`MP3StreamDecoder`), tests `SpikeAudioDecodeGate` and `MP3StreamDecoderTests` in `HereBookCore/Tests/AudioCodecTests` |
+
+## Gate
+
+> The spike MP3s decoded through the streaming path in 720-byte, 6,480-byte and 32 KB blocks match a whole-file decode sample for sample apart from one constant offset, with no silent buffers.
+
+**Passed**, for all nine files at all three block sizes (32 KB = 32,768 bytes), on the Mac and in the iOS 27.2 simulator.
+
+| File | Bytes | Frames | Samples (both decodes) | Constant offset | Samples that differ (720 / 6,480 / 32,768) |
+|---|---|---|---|---|---|
+| A_80_run1 | 97,056 | 674 | 388,224 | 0 | 0 / 0 / 0 |
+| A_80_run2 | 97,056 | 674 | 388,224 | 0 | 0 / 0 / 0 |
+| A_300_run1 | 327,024 | 2,271 | 1,308,096 | 0 | 0 / 0 / 0 |
+| A_300_run2 | 327,024 | 2,271 | 1,308,096 | 0 | 0 / 0 / 0 |
+| A_700_run1 | 821,520 | 5,705 | 3,286,080 | 0 | 0 / 0 / 0 |
+| A_1000_run1 | 1,220,400 | 8,475 | 4,881,600 | 0 | 0 / 0 / 0 |
+| B_escaped_run1 | 18,144 | 126 | 72,576 | 0 | 0 / 0 / 0 |
+| B_punctuation_run1 | 2,736 | 19 | 10,944 | 0 | 0 / 0 / 0 |
+| B_single_run1 | 11,232 | 78 | 44,928 | 0 | 0 / 0 / 0 |
+
+- The comparison is `==` on `Float` arrays: bit-identical samples at identical indices. The constant offset is **zero**.
+- Both decodes give exactly `frames × 576` samples: neither removes a priming delay (the files have no gapless information).
+- "No silent buffers": every block of bytes was answered with samples, and no block's samples were zeros where the whole-file decode has sound. (The responses end in digital silence, which is zeros in both decodes.)
+- On `A_80_run1` the same holds for blocks of 1, 7, 143, 144, 145, 1,000 and 4,096 bytes and for the whole file as one block.
+
+The fallback named in the plan (partial audio used only for salvage after a drop) is not needed.
+
+## How the decoder behaves (measured)
+
+| Fact | Value |
+|---|---|
+| Samples returned for the first frame fed | 47 (576 − 529) |
+| Samples returned for every later frame | 576 |
+| Samples returned when the end of the stream is signalled | the 529 that were kept back |
+| The first 47 samples a decoder returns | Zeros, also when it starts in the middle of speech |
+| A frame whose bytes are not decodable (header kept, rest overwritten with `0xFF` or `0x55`) | Dropped without an error: the output is 576 samples shorter per dropped frame. `AudioCodec` puts 576 zeros in its place so that later positions do not move. |
+| The same as the first frame of the stream | Dropped; the decoder starts with the second frame (47 samples, then 576 per frame). |
+| Two or three such frames in a row, at the start, in the middle or at the end | Each dropped without an error. |
+| A fourth such frame in a row | `AVAudioConverter` returns an error, code 1650549857 (`'bada'`, bad data). `AudioCodec` ends the decode with `MP3DecodeError.decoderFailed`. |
+| 120 damaged copies of the first 120 frames of `A_80_run1` (fixed pseudo-random sequence: 1–40 bytes overwritten, the stream cut short, 1–300 stray bytes put in, 1–400 bytes taken out; blocks of 1–2,000 bytes) | No crash and no error; every sample finite; `frames found × 576` samples each time. |
+| A stream cut off inside a frame | The whole frames decode; the last 1,105 samples differ from a decode that continued (the last frame overlaps into the missing one). Everything before is bit-identical. |
+
+**Starting in the middle.** A decoder created at a frame boundary (no earlier frame fed) returns the right number of samples at once, with wrong values at first. Frames with at least one wrong sample, counted from the start frame:
+
+| File | Start frames tried (every third) | Most frames wrong |
+|---|---|---|
+| A_80_run1, A_80_run2 | 219 each | 3 |
+| A_300_run1, A_300_run2 | 752 each | 3 |
+| A_700_run1 | 1,896 | 3 |
+| A_1000_run1 | 2,820 | 3 |
+| B_escaped_run1 | 37 | 3 |
+| B_single_run1 | 21 | 3 |
+| B_punctuation_run1 | 1 | 2 |
+
+`AudioCodec` starts 10 frames early (1,024 bytes of earlier frames, plus two) and discards their samples. With that, a source positioned at any of nine sample offsets of `A_80_run1` (1, 575, 576, 577, 5,760, 5,761, 100,000, 240,000, 388,223) and at every fifth frame boundary returned exactly the samples of the decode from the start.
+
+**Resampling.** No response at another rate was available. A 16 kHz stream was made by relabelling `A_80_run1` (header byte 3 from `0x64` to `0x48`: 32 kbit/s at 16 kHz keeps the 144-byte frames); it decodes to slowed speech. Measured with `AVAudioConverter` PCM-to-PCM, prime method `normal`:
+
+| Input | Output samples for 2 s of a 440 Hz sine | Lag against the ideal 24 kHz sine | Largest error |
+|---|---|---|---|
+| 16 kHz | 48,000 (exact) | 0 samples | 8.8 × 10⁻⁶ |
+| 48 kHz | 48,000 (exact) | 0 samples | 6.6 × 10⁻⁶ |
+| 22.05 kHz | 48,000 (exact) | 0 samples | 9.2 × 10⁻⁶ |
+
+- Prime method `none` gave 48,048 / 48,016 / 48,034 samples, the output about 24 / 8 / 72 samples late; `pre` gave 47,953 / 47,984 / 47,966 samples, the output tens of samples early. Only `normal` keeps output sample `n` at time `n / 24,000`.
+- The output did not depend on the input block size (1,000 against 577 samples per block).
+- The relabelled 16 kHz stream decoded through `MP3StreamDecoder` gave 674 × 864 samples, each within 10⁻⁴ of the system's one-call conversion of the whole 16 kHz decode; a source started at sample 200,001 was within 10⁻⁴ of the decode from the start.
+
+## Time
+
+Release build (`swift test -c release -Xswiftc -enable-testing`), on the Mac, one file after the other, one run each, nothing else building at the time. Whole-file is `AVAudioFile` including writing the temporary file.
+
+| File | Audio (s) | Whole-file (ms) | Streaming, 720-byte blocks (ms) | 6,480-byte blocks (ms) | 32,768-byte blocks (ms) |
+|---|---|---|---|---|---|
+| A_80_run1 | 16.2 | 16.8 (first decode of the process) | 6.8 | 6.6 | 6.6 |
+| A_80_run2 | 16.2 | 6.5 | 6.6 | 6.5 | 6.5 |
+| A_300_run1 | 54.5 | 19.0 | 21.5 | 21.0 | 21.0 |
+| A_300_run2 | 54.5 | 18.9 | 21.1 | 20.9 | 20.9 |
+| A_700_run1 | 136.9 | 46.6 | 53.1 | 53.2 | 53.0 |
+| A_1000_run1 | 203.4 | 69.2 | 79.5 | 78.6 | 79.6 |
+| B_escaped_run1 | 3.0 | 2.0 | 1.3 | 1.3 | 1.3 |
+| B_punctuation_run1 | 0.5 | 1.0 | 0.3 | 0.3 | 0.3 |
+| B_single_run1 | 1.9 | 1.5 | 0.9 | 0.8 | 0.9 |
+
+- Streaming decode ran at about 2,500 times playback speed (203.4 s in 80 ms), 10–15% slower than the whole-file decode, and the block size made no measurable difference.
+- The same run while the simulator tests were building took about twice as long for every figure.
+- In the simulator (debug build, tests running in parallel) `A_1000_run1` took 96 ms whole-file and 119–154 ms streamed in the first run, 175–196 ms streamed in the second. No release-build figure was taken there.
+
+## Not measured
+
+- A device (the decoder is a system component and may differ there). The simulator runs the Mac's decoder.
+- Stereo streams, MPEG-1 streams (32 kHz and above), streams with padding frames, VBR streams, and real responses at 16 or 48 kHz: no such audio was at hand.
+- Memory use.

@@ -1,0 +1,318 @@
+import CoreModel
+import Foundation
+import ListeningContracts
+import Testing
+import TTSConfig
+import TTSControl
+
+@Suite struct DiagnosticLabelTests {
+    @Test(arguments: [
+        "westus.tts.speech.microsoft.com", "southeastasia.tts.speech.azure.cn",
+        "zh-CN-XiaoxiaoNeural", "zh-CN-XiaoxiaoMultilingualNeural", "zh-CN-Xiaochen:DragonHDLatestNeural",
+        "audio-24khz-48kbitrate-mono-mp3", "com.apple.voice.compact.zh-CN.Tingting",
+        "com.apple.ttsbundle.siri_Li-mu_zh-CN_compact", "NSURLErrorDomain", "en0", "a",
+        "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+    ])
+    func machineNamesAreLabels(name: String) throws {
+        let label = try #require(DiagnosticLabel(name))
+        #expect(label.text == name)
+        #expect("\(label)" == name)
+        #expect(DiagnosticLabel(orHashOf: name) == label)
+    }
+
+    @Test(arguments: [
+        "", "天地玄黄", "It was a dark and stormy night.", "two words", "第一章", "naïve",
+        "tab\there", "line\nbreak", "a/b", "a=b", "user@example.com", "50%", "#abc", "quoted\"text\"",
+        String(repeating: "a", count: 65),
+    ])
+    func proseAndPunctuationAreNotLabels(text: String) {
+        #expect(DiagnosticLabel(text) == nil)
+    }
+
+    @Test func keyShapedTextIsNotALabel() {
+        #expect(DiagnosticLabel(keyShapedText) == nil)
+        #expect(DiagnosticLabel("key-" + keyShapedText) == nil)
+        #expect(DiagnosticLabel(keyShapedText.uppercased()) == nil)
+        // A ULID config id and a full SHA-256 are the same shape.
+        #expect(DiagnosticLabel("01K7ZZ4S2NJ15D0BCJK1X6EH7N") == nil)
+        #expect(DiagnosticLabel(StableHash.sha256Hex("anything")) == nil)
+        // Nineteen with a digit pass, twenty do not; letters alone may run longer.
+        #expect(DiagnosticLabel("a1" + String(repeating: "b", count: 17)) != nil)
+        #expect(DiagnosticLabel("a1" + String(repeating: "b", count: 18)) == nil)
+        #expect(DiagnosticLabel(String(repeating: "b", count: 40)) != nil)
+        // A separator ends a run.
+        #expect(DiagnosticLabel("a1b2c3d4e5.a1b2c3d4e5.a1b2c3d4e5") != nil)
+    }
+
+    @Test func anythingCanGoInHashed() throws {
+        for value in [keyShapedText, "天地玄黄，宇宙洪荒。", "01K7ZZ4S2NJ15D0BCJK1X6EH7N", ""] {
+            let label = DiagnosticLabel.hashed(value)
+            #expect(label.text.count == 9)
+            #expect(label.text.hasPrefix("#"))
+            #expect(label.text == "#" + StableHash.sha256Hex(value).prefix(8))
+            #expect(label == DiagnosticLabel.hashed(value))
+            if !value.isEmpty { #expect(!label.text.contains(value.prefix(4))) }
+            // A hashed label is a label: it survives being read back.
+            #expect(try #require(DiagnosticLabel(label.text)) == label)
+            #expect(DiagnosticLabel(orHashOf: value) == label)
+        }
+        #expect(DiagnosticLabel.hashed("a") != DiagnosticLabel.hashed("b"))
+    }
+
+    @Test func decodingAppliesTheSameTest() throws {
+        let decoder = JSONDecoder()
+        let name = try decoder.decode(DiagnosticLabel.self, from: Data(#""westus.tts.speech.microsoft.com""#.utf8))
+        #expect(name.text == "westus.tts.speech.microsoft.com")
+        let secret = try decoder.decode(DiagnosticLabel.self, from: Data("\"\(keyShapedText)\"".utf8))
+        #expect(secret == .hashed(keyShapedText))
+        let prose = try decoder.decode(DiagnosticLabel.self, from: Data(#""天地玄黄，宇宙洪荒。""#.utf8))
+        #expect(prose == .hashed("天地玄黄，宇宙洪荒。"))
+        let hashed = DiagnosticLabel.hashed("config")
+        #expect(try decoder.decode(DiagnosticLabel.self, from: JSONEncoder().encode(hashed)) == hashed)
+    }
+}
+
+@Suite struct DiagnosticEventTests {
+    static let timing = SynthesisTiming(startedAt: 10, responseStartedAt: 10.2, firstByteAt: 10.25, finishedAt: 12)
+
+    /// A request that was lost, settled by a real gate.
+    static func requestEvent() throws -> RequestDiagnostic {
+        let fixture = GateFixture()
+        let token = try #require(fixture.textToken(characters: 40, counted: 100))
+        let completion = SynthesisCompletion(
+            report: AttemptReport(urlErrorCode: -1005, requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 7_200),
+            hints: ServerHints(retryAfter: 30), timing: timing)
+        let result = TextResult.dropped(keptCounted: 30, deliveredCharacters: 12)
+        #expect(completion.outcome() == result.outcome)
+        let settled = fixture.gate.finishText(token, result: result, now: fixture.clock.now())
+        let settlement = try #require(settled)
+        return RequestDiagnostic(
+            configID: "01K7ZZ4S2NJ15D0BCJK1X6EH7N", session: SessionKey(host: token.host, session: token.session),
+            purpose: .interactive, characters: 40, completion: completion, settlement: settlement)
+    }
+
+    /// One event of every kind, with every optional filled. The switch has no default: a
+    /// new case does not compile until it has a sample here.
+    static func sample(_ kind: DiagnosticEvent.Kind) throws -> DiagnosticEvent {
+        let session = SessionKey(host: GateFixture.host, generation: 7)
+        switch kind {
+        case .request:
+            return .request(try requestEvent())
+        case .check:
+            return .check(CheckDiagnostic(
+                request: ProbeRequest(session: session), isForced: true,
+                result: ProbeResult(check: .answered(status: 401, roundTripSeconds: 0.09), urlErrorCode: -1001, unavailableReason: .vpnInactive)))
+        case .cloudState:
+            return .cloudState(CloudStateDiagnostic(
+                configID: "01K7ZZ4S2NJ15D0BCJK1X6EH7N", from: .healthy, to: .rateLimited(until: 90, consecutive: 2)))
+        case .networkPath:
+            let identity = NetworkIdentity(primary: NetworkInterface(kind: .cellular, name: "pdp_ip0"), networkToken: "gateway", vpnActive: true)
+            return .networkPath(PathDiagnostic(NetworkPathReport(
+                path: .available(identity), isConstrained: true, isExpensive: true, unavailableReason: .cellularDenied)))
+        case .lifecycle:
+            return .lifecycle(LifecycleDiagnostic(.sessionActivationFailed, code: 561_015_905, seconds: 3_600))
+        case .playback:
+            return .playback(PlaybackDiagnostic(.rateChanged, value: 1.5))
+        case .storage:
+            return .storage(StorageDiagnostic(.writeFailed, count: 1, bytes: 41_040, code: 28))
+        }
+    }
+
+    /// PLAN 12: "no book text, no key". There is no field either could be put in.
+    @Test(arguments: DiagnosticEvent.Kind.allCases)
+    func noPayloadHasAStringField(kind: DiagnosticEvent.Kind) throws {
+        let event = try Self.sample(kind)
+        #expect(event.kind == kind)
+        #expect(stringFields(in: event) == [])
+    }
+
+    /// The walk above does find what it is meant to rule out.
+    @Test func theWalkFindsStringsWhereverTheyHide() {
+        struct Leaky {
+            var label = DiagnosticLabel.hashed("fine")
+            var count = 3
+            var note: String? = nil
+            var nested = Nested()
+        }
+        struct Nested {
+            var names = ["a"]
+            var state = CloudStateDiagnostic.State.healthy
+        }
+        #expect(stringFields(in: Leaky()) == [".note", ".nested.names"])
+    }
+
+    @Test func eventsSurviveEncodingAndNameNoIdentifier() throws {
+        for kind in DiagnosticEvent.Kind.allCases {
+            let event = try Self.sample(kind)
+            let data = try JSONEncoder().encode(event)
+            #expect(try JSONDecoder().decode(DiagnosticEvent.self, from: data) == event)
+            let json = String(decoding: data, as: UTF8.self)
+            #expect(!json.contains("01K7ZZ4S2NJ15D0BCJK1X6EH7N"))
+            #expect(json.contains("\"\(kind.rawValue)\""))
+        }
+    }
+
+    @Test func requestEventCarriesOutcomeStatusRetryAfterAndLatency() throws {
+        let event = try Self.requestEvent()
+        #expect(event.config == .hashed("01K7ZZ4S2NJ15D0BCJK1X6EH7N"))
+        #expect(event.host.text == "westus.tts.speech.microsoft.com")
+        #expect(event.purpose == .interactive)
+        #expect(event.characters == 40)
+        #expect(event.outcome == .startedThenDropped)
+        #expect(event.status == 200)
+        #expect(event.urlErrorCode == -1005)
+        #expect(!event.cancelledByUs)
+        #expect(event.bytesReceived == 7_200)
+        #expect(event.retryAfterSeconds == 30)
+        #expect(abs(try #require(event.firstByteSeconds) - 0.25) < 1e-9)
+        #expect(abs(event.totalSeconds - 2) < 1e-9)
+        // The three ledger figures of PLAN 6.6.
+        #expect(event.reservedCounted == 100)
+        #expect(event.receivedCounted == 30)
+        #expect(event.lostCounted == 70)
+    }
+
+    /// "No key stored", "Keychain locked", "Wi-Fi-only on cellular" and "a portal answered"
+    /// are different lines of the log, not four identical never-sent ones.
+    @Test func requestEventSaysWhyNothingWasSent() throws {
+        func event(_ completion: SynthesisCompletion) throws -> RequestDiagnostic {
+            let fixture = GateFixture()
+            let token = try #require(fixture.textToken())
+            let settled = fixture.gate.finishText(
+                token, result: TextResult(outcome: completion.outcome()), now: fixture.clock.now())
+            return RequestDiagnostic(
+                configID: GateFixture.configID, session: SessionKey(host: token.host, session: token.session),
+                purpose: .buffering, characters: 40, completion: completion, settlement: try #require(settled))
+        }
+        let nothingStarted = AttemptReport(requestStarted: false, bodyFullySent: false)
+        let locked = try event(SynthesisCompletion(report: nothingStarted, localFailure: .secretStoreUnavailable, timing: Self.timing))
+        #expect(locked.outcome == .neverSentCancelled)
+        #expect(locked.localFailure == .secretStoreUnavailable)
+        #expect(locked.unavailableReason == nil)
+        let wifiOnly = try event(SynthesisCompletion(
+            report: AttemptReport(urlErrorCode: -1009, requestStarted: false, bodyFullySent: false),
+            unavailableReason: .requestForbidsCellular, timing: Self.timing))
+        #expect(wifiOnly.outcome == .neverSentCancelled)
+        #expect(wifiOnly.localFailure == nil)
+        #expect(wifiOnly.unavailableReason == .requestForbidsCellular)
+        #expect(wifiOnly.urlErrorCode == -1009)
+        let portal = try event(SynthesisCompletion(
+            report: AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 200),
+            responseIsNotAudio: true, timing: Self.timing))
+        #expect(portal.outcome == .neverSentTLS)
+        #expect(portal.responseIsNotAudio)
+        #expect(portal.status == 200)
+        #expect(!locked.responseIsNotAudio)
+        for diagnostic in [locked, wifiOnly, portal] {
+            let event = DiagnosticEvent.request(diagnostic)
+            #expect(stringFields(in: event) == [])
+            #expect(try JSONDecoder().decode(DiagnosticEvent.self, from: JSONEncoder().encode(event)) == event)
+        }
+        #expect(LocalRequestFailure.allCases.map(\.rawValue)
+            == ["configUnusable", "secretStoreUnavailable", "nothingToSay", "sessionRetired"])
+    }
+
+    @Test func everyAttemptOutcomeHasAName() {
+        typealias Outcome = RequestDiagnostic.Outcome
+        var seen: Set<Outcome> = []
+        for cause in NeverSentCause.allCases { seen.insert(Outcome(.neverSent(cause))) }
+        #expect(seen.count == NeverSentCause.allCases.count)
+        #expect(Outcome(.neverSent(.noPath)) == .neverSentNoPath)
+        #expect(Outcome(.neverSent(.tls)) == .neverSentTLS)
+        let others: [(AttemptOutcome, Outcome)] = [
+            (.notFullySent, .notFullySent), (.httpStatus(429), .httpStatus), (.possiblySent, .possiblySent),
+            (.startedThenDropped, .startedThenDropped), (.silentAudio, .silentAudio), (.complete, .complete),
+        ]
+        for (outcome, name) in others {
+            #expect(Outcome(outcome) == name)
+            seen.insert(name)
+        }
+        #expect(seen == Set(Outcome.allCases))
+        #expect(TextPurpose.allCases.map { RequestDiagnostic.Purpose($0).rawValue } == ["playback", "interactive", "buffering"])
+    }
+
+    @Test func checkEventCarriesResultVerdictAndRoundTrip() {
+        let request = ProbeRequest(session: SessionKey(host: GateFixture.host, generation: 4))
+        let passed = CheckDiagnostic(request: request, isForced: false, result: .answered(status: 401, roundTripSeconds: 0.085))
+        #expect(passed.result == .answered)
+        #expect(passed.verdict == .passed)
+        #expect(passed.status == 401)
+        #expect(passed.roundTripSeconds == 0.085)
+        #expect(passed.sessionGeneration == 4)
+        #expect(passed.urlErrorCode == nil)
+        let busy = CheckDiagnostic(request: request, isForced: false, result: .answered(status: 503, roundTripSeconds: 0.2))
+        #expect(busy.verdict == .serverTrouble)
+        let limited = CheckDiagnostic(request: request, isForced: false, result: .answered(status: 429, roundTripSeconds: 0.2))
+        #expect(limited.verdict == .failed)
+        let offline = CheckDiagnostic(
+            request: request, isForced: true, result: .failed(urlErrorCode: -1009, unavailableReason: .wifiDenied))
+        #expect(offline.result == .noPath)
+        #expect(offline.verdict == .failed)
+        #expect(offline.status == nil)
+        #expect(offline.roundTripSeconds == nil)
+        #expect(offline.urlErrorCode == -1009)
+        #expect(offline.unavailableReason == .wifiDenied)
+        #expect(offline.isForced)
+        let portal = CheckDiagnostic(request: request, isForced: false, result: .failed(urlErrorCode: -1202))
+        #expect(portal.result == .certificateFailure)
+        let refused = CheckDiagnostic(request: request, isForced: false, result: .failed(urlErrorCode: -1022))
+        #expect(refused.result == .refusedByPolicy)
+        let silent = CheckDiagnostic(request: request, isForced: false, result: .failed(urlErrorCode: -1001))
+        #expect(silent.result == .noAnswer)
+    }
+
+    @Test func everyCloudStateHasAName() {
+        typealias State = CloudStateDiagnostic.State
+        let states: [(CloudState, State)] = [
+            (.healthy, .healthy), (.offline, .offline), (.degraded, .degraded), (.recovering, .recovering),
+            (.serverTrouble, .serverTrouble), (.rateLimited(until: 5, consecutive: 3), .rateLimited),
+            (.quotaSuspected, .quotaSuspected), (.quotaExhausted, .quotaExhausted),
+            (.authFailed, .authFailed), (.configError, .configError),
+        ]
+        for (state, name) in states { #expect(State(state) == name) }
+        #expect(Set(states.map(\.1)) == Set(State.allCases))
+        let change = CloudStateDiagnostic(configID: "primary", from: .healthy, to: .rateLimited(until: 90, consecutive: 3))
+        #expect(change.config == .hashed("primary"))
+        #expect(change.from == .healthy)
+        #expect(change.to == .rateLimited)
+        #expect(change.consecutiveRejections == 3)
+        #expect(CloudStateDiagnostic(configID: "primary", from: .degraded, to: .recovering).consecutiveRejections == nil)
+    }
+
+    @Test func pathEventSaysWhatKindOfNetworkAndNotWhichOne() {
+        let wifi = NetworkIdentity(primary: NetworkInterface(kind: .wifi, name: "en0"), networkToken: "192.168.1.1")
+        let available = PathDiagnostic(NetworkPathReport(path: .available(wifi), isConstrained: true))
+        #expect(available.status == .available)
+        #expect(available.interface == .wifi)
+        #expect(!available.vpnActive)
+        #expect(available.isConstrained)
+        #expect(!available.isExpensive)
+        let none = PathDiagnostic(NetworkPathReport(path: .none, unavailableReason: .cellularDenied))
+        #expect(none.status == .none)
+        #expect(none.interface == nil)
+        #expect(none.unavailableReason == .cellularDenied)
+        #expect(PathDiagnostic(NetworkPathReport(path: .unknown)).status == .unknown)
+        #expect(NetworkInterfaceKind.allCases.map { PathDiagnostic.Interface($0).rawValue } == ["wifi", "cellular", "wired", "other"])
+    }
+
+    @Test func rendererEventsHaveNames() {
+        let item = RenderItemID()
+        let names: [(RendererEvent, PlaybackDiagnostic.Event)] = [
+            (.started(item), .itemStarted), (.stalled(item), .stalled), (.recovered(item), .recovered),
+            (.finished(item), .itemFinished), (.failed(item), .itemFailed),
+            (.engineReset(lastPosition: RenderPosition(item: item, sample: 48_000)), .engineReset),
+            (.engineReset(lastPosition: nil), .engineReset),
+        ]
+        for (event, name) in names { #expect(PlaybackDiagnostic.Event(event) == name) }
+    }
+
+    @Test func inMemorySinkKeepsEventsInOrder() {
+        let sink = InMemoryDiagnostics()
+        let log: any DiagnosticsSink = sink
+        log.record(.lifecycle(LifecycleDiagnostic(.launched)))
+        log.record(.playback(PlaybackDiagnostic(.stalled, value: 0.4)))
+        log.record(.storage(StorageDiagnostic(.evicted, count: 3, bytes: 123_456)))
+        #expect(sink.events.map(\.kind) == [.lifecycle, .playback, .storage])
+        #expect(sink.events.last == .storage(StorageDiagnostic(.evicted, count: 3, bytes: 123_456)))
+    }
+}

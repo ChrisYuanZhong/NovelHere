@@ -1,0 +1,123 @@
+import CoreModel
+import Foundation
+import GRDB
+
+/// Which of a book's two positions (PLAN 6.11: reading and listening are kept apart).
+public enum PositionKind: String, Sendable, Hashable, Codable, CaseIterable {
+    case reading
+    case listening
+}
+
+/// Where the reader or the listener is in a book (PLAN 4.1).
+public struct SavedPosition: Sendable, Equatable {
+    public var bookID: String
+    public var kind: PositionKind
+    public var position: TextPosition
+    /// `ChapterRecord.textHash` of the chapter when the position was saved. When it differs
+    /// from the chapter's hash now, the text under the offset has changed (a re-import).
+    public var chapterTextHash: String
+    public var updatedAt: Date
+
+    public init(bookID: String, kind: PositionKind, position: TextPosition, chapterTextHash: String, updatedAt: Date) {
+        self.bookID = bookID
+        self.kind = kind
+        self.position = position
+        self.chapterTextHash = chapterTextHash
+        self.updatedAt = updatedAt
+    }
+}
+
+/// A book's two positions together, as the UI observes them.
+public struct BookPositions: Sendable, Equatable {
+    public var reading: SavedPosition?
+    public var listening: SavedPosition?
+
+    public init(reading: SavedPosition? = nil, listening: SavedPosition? = nil) {
+        self.reading = reading
+        self.listening = listening
+    }
+}
+
+/// The `position` table. Called by the reader (reading position) and by `Listening`, which
+/// writes the playhead at every sentence boundary (PLAN 6.11) and reads it to resume.
+public struct PositionRepository: Sendable {
+    let core: DatabaseCore
+
+    /// Sets one position of a book, stamped with the database's `DateSource`, and returns
+    /// what was stored. Throws `StorageError.unknownBook` when the book has no row.
+    @discardableResult
+    public func save(
+        _ position: TextPosition, kind: PositionKind, bookID: String, chapterTextHash: String
+    ) async throws(StorageError) -> SavedPosition {
+        let saved = SavedPosition(
+            bookID: bookID, kind: kind, position: position, chapterTextHash: chapterTextHash,
+            updatedAt: core.dateSource.now())
+        try await core.asyncWrite { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO position (bookID, kind, chapterIndex, utf16Offset, chapterTextHash, updatedAt)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (bookID, kind) DO UPDATE SET
+                        chapterIndex = excluded.chapterIndex, utf16Offset = excluded.utf16Offset,
+                        chapterTextHash = excluded.chapterTextHash, updatedAt = excluded.updatedAt
+                    """,
+                arguments: [
+                    bookID, kind.rawValue, position.chapterIndex, position.utf16Offset, chapterTextHash,
+                    saved.updatedAt.stored,
+                ])
+        }
+        return saved
+    }
+
+    public func position(bookID: String, kind: PositionKind) async throws(StorageError) -> SavedPosition? {
+        try await core.asyncRead { db in
+            try Row.fetchOne(
+                db, sql: "SELECT * FROM position WHERE bookID = ? AND kind = ?", arguments: [bookID, kind.rawValue]
+            ).map(Self.position)
+        }
+    }
+
+    public func positions(bookID: String) async throws(StorageError) -> BookPositions {
+        try await core.asyncRead { try Self.fetchPositions($0, bookID: bookID) }
+    }
+
+    /// The positions of one kind in every book, most recently updated first: which book to
+    /// resume, and the resume positions that retention keeps audio for (PLAN 6.3).
+    public func recent(_ kind: PositionKind, limit: Int) async throws(StorageError) -> [SavedPosition] {
+        try await core.asyncRead { try Self.fetchRecent($0, kind: kind, limit: limit) }
+    }
+
+    /// One book's positions: now and after every change to either.
+    public func observe(bookID: String) -> AsyncStream<BookPositions> {
+        core.observe { try Self.fetchPositions($0, bookID: bookID) }
+    }
+
+    /// `recent`, now and after every change to a position.
+    public func observeRecent(_ kind: PositionKind, limit: Int) -> AsyncStream<[SavedPosition]> {
+        core.observe { try Self.fetchRecent($0, kind: kind, limit: limit) }
+    }
+
+    // MARK: - Rows
+
+    private static func fetchPositions(_ db: Database, bookID: String) throws -> BookPositions {
+        let all = try Row.fetchAll(db, sql: "SELECT * FROM position WHERE bookID = ?", arguments: [bookID])
+            .map(position)
+        return BookPositions(
+            reading: all.first { $0.kind == .reading }, listening: all.first { $0.kind == .listening })
+    }
+
+    private static func fetchRecent(_ db: Database, kind: PositionKind, limit: Int) throws -> [SavedPosition] {
+        try Row.fetchAll(
+            db, sql: "SELECT * FROM position WHERE kind = ? ORDER BY updatedAt DESC, bookID LIMIT ?",
+            arguments: [kind.rawValue, max(0, limit)]
+        ).map(position)
+    }
+
+    private static func position(_ row: Row) throws -> SavedPosition {
+        guard let kind = PositionKind(rawValue: row["kind"]) else { throw StorageError.corruptRow }
+        return SavedPosition(
+            bookID: row["bookID"], kind: kind,
+            position: TextPosition(chapterIndex: row["chapterIndex"], utf16Offset: row["utf16Offset"]),
+            chapterTextHash: row["chapterTextHash"], updatedAt: Date(stored: row["updatedAt"]))
+    }
+}

@@ -1,0 +1,162 @@
+import Foundation
+import ListeningContracts
+import TTSPlanning
+
+/// What is kept of a response that was cut off (PLAN 6.7 rule 5).
+public struct SalvageCut: Sendable, Equatable {
+    /// Index into the piece's spoken sentences of the last one that is kept: the
+    /// `lastConfirmedEntry` of `PiecePlanner.salvage`.
+    public var lastConfirmedEntry: Int
+    /// The length the file is cut to: a frame boundary inside the silence after that
+    /// sentence, or the end of the last whole frame when everything is kept.
+    public var byteCount: Int
+    /// Timing of the kept audio, one offset per kept sentence; `duration` is the time of
+    /// the cut.
+    public var timing: PieceTiming
+
+    public init(lastConfirmedEntry: Int, byteCount: Int, timing: PieceTiming) {
+        self.lastConfirmedEntry = lastConfirmedEntry
+        self.byteCount = byteCount
+        self.timing = timing
+    }
+}
+
+/// Everything `PieceAnalyzer` found out about the bytes of one response, once they ended.
+///
+/// `Listening` reads it after the provider's `finished` event, in this order:
+/// - `isSilentOrTooShort`: `AttemptReport.audioIsSilentOrTooShort`, and the piece is ended
+///   with `fail(keeping: nil)`;
+/// - a response that was cut, a leftover of a killed process, or bytes that stopped being
+///   decodable (`decodeError`, whatever the transport said: the file holds frames that
+///   cannot be played): `salvage()` gives the `lastConfirmedEntry` for
+///   `PiecePlanner.salvage` and, with its result, the `SalvagedAudio` for
+///   `fail(keeping:)`; nil keeps nothing (`fail(keeping: nil)`);
+/// - any other whole response: `wholeTiming()` goes to `PieceSink.finish`.
+public struct AnalyzedAudio: Sendable {
+    /// Audio shorter than this is not a spoken answer (PLAN 6.7: "under ~0.5 s").
+    public static let minimumUsableSeconds: TimeInterval = 0.5
+
+    public let sentences: [AlignmentSentence]
+    /// Canonical samples in the whole frames that were received.
+    public let sampleCount: Int
+    /// Where those frames end in the bytes. With a `decodeError` it may reach past the
+    /// audio described here, up to the frame that failed.
+    public let frames: MP3FrameMap
+    /// Every silence of at least `SilenceDetector.minimumRunSeconds`, in order.
+    public let silences: [SilenceRun]
+    /// `SpeechLevelMeter.levelDBFS` over every sample.
+    public let speechLevelDBFS: Double?
+    /// The largest absolute sample value.
+    public let peak: Float
+    /// Set when the bytes stopped being decodable: what is described here is the audio in
+    /// front of that point (none, if they never were audio).
+    public let decodeError: MP3DecodeError?
+
+    private let pass: PCMAnalysisPass
+    private let secondsPerCharacter: Double
+
+    init(
+        pass: PCMAnalysisPass, sentences: [AlignmentSentence], frames: MP3FrameMap = MP3FrameMap(),
+        secondsPerCharacter: Double = AudioLengthModel.seed.perCharacter, decodeError: MP3DecodeError? = nil
+    ) {
+        let flushed = pass.flushed()
+        self.pass = flushed
+        self.sentences = sentences
+        self.frames = frames
+        self.secondsPerCharacter = secondsPerCharacter > 0 ? secondsPerCharacter : AudioLengthModel.seed.perCharacter
+        self.decodeError = decodeError
+        sampleCount = flushed.sampleCount
+        silences = flushed.allSilences
+        speechLevelDBFS = flushed.speechLevelDBFS
+        peak = flushed.peak
+    }
+
+    /// Seconds of audio at 1x.
+    public var duration: TimeInterval { CanonicalAudio.seconds(forSamples: sampleCount) }
+
+    /// The verdict of PLAN 6.7 for a response that ended complete: under half a second,
+    /// or no sample above -50 dBFS. Such a response is a loss and is never asked of the
+    /// same voice again.
+    public var isSilentOrTooShort: Bool {
+        duration < Self.minimumUsableSeconds || Double(peak) <= pow(10, SpeechLevelMeter.silenceThresholdDBFS / 20)
+    }
+
+    /// Seconds of silence before the first sound (Azure: about 0.13 s). A join may skip them.
+    public var leadSilence: TimeInterval {
+        silences.first.flatMap { $0.startSample == 0 ? $0.duration : nil } ?? 0
+    }
+
+    /// Seconds of silence after the last sound (Azure: about 0.64 s); the audio in front of
+    /// them ends at `duration - trailingSilence`.
+    public var trailingSilence: TimeInterval {
+        silences.last.flatMap { $0.endSample >= sampleCount ? $0.duration : nil } ?? 0
+    }
+
+    /// The timing of a response that arrived whole: every sentence has an offset, the last
+    /// one ends where the trailing silence starts. After a `decodeError` the audio
+    /// described here is not the whole response, so it is aligned as a cut one: no
+    /// sentence is placed in audio that was not decoded, and those after it get estimates
+    /// with confidence 0. (Such a response is ended with `salvage()`; see the type.)
+    public func wholeTiming() -> PieceTiming {
+        let alignment = alignment(isComplete: decodeError == nil)
+        return PieceTiming(
+            duration: duration,
+            sentenceOffsets: sentences.isEmpty ? nil : alignment.offsets,
+            speechEnd: alignment.placements.last.flatMap { $0?.silence.start },
+            speechLevelDBFS: speechLevelDBFS)
+    }
+
+    /// Where the sentences start as far as the audio received so far shows, for highlight
+    /// and skip inside a response that is still arriving (PLAN 6.7 rule 5). Sentences
+    /// whose audio has not arrived get an estimate with confidence 0.
+    public func provisionalOffsets() -> [StoredPiece.SentenceOffset] {
+        alignment(isComplete: false).offsets
+    }
+
+    /// What to keep of a response that did not arrive whole, or of a leftover that may or
+    /// may not be whole: the sentences up to the last one whose end is sure (found with
+    /// confidence, in a silence no comma makes, after a time that fits its text), and the
+    /// bytes up to a frame boundary in that silence. When that is the last sentence of the piece and the audio ends in the
+    /// silence, everything is kept (not after a `decodeError`: what follows the audio is
+    /// then not a clean end, and the cut is made inside the silence as anywhere else).
+    /// Nil when no sentence end was confirmed.
+    public func salvage() -> SalvageCut? {
+        let alignment = alignment(isComplete: false)
+        for index in sentences.indices.reversed() {
+            guard let placement = alignment.placements[index], placement.isConfirmed else { continue }
+            let offsets = Array(alignment.offsets.prefix(index + 1))
+            if placement.silence.endSample >= sampleCount, decodeError == nil {
+                return SalvageCut(
+                    lastConfirmedEntry: index, byteCount: frames.byteCount,
+                    timing: PieceTiming(
+                        duration: duration, sentenceOffsets: offsets, speechEnd: placement.silence.start,
+                        speechLevelDBFS: speechLevelDBFS))
+            }
+            guard let kept = frameCount(keptBefore: placement) else { continue }
+            return SalvageCut(
+                lastConfirmedEntry: index, byteCount: frames.byteCount(ofFrames: kept),
+                timing: PieceTiming(
+                    duration: frames.seconds(ofFrames: kept), sentenceOffsets: offsets, speechEnd: placement.silence.start,
+                    speechLevelDBFS: pass.speechLevelDBFS(before: placement.silence)))
+        }
+        return nil
+    }
+
+    /// The frames to keep when the audio is cut in the silence of `placement`: up to the
+    /// last frame boundary at or before the point the next sentence would be entered at.
+    /// Nil when that boundary lies before the silence has begun, which only a stream
+    /// below 12 kHz can do: its frames are longer than half the shortest silence.
+    func frameCount(keptBefore placement: SentenceAlignment.Placement) -> Int? {
+        let kept = frames.frameCount(keepingSeconds: placement.entryTime)
+        // One detector window into the silence: from there on the speech level in front
+        // of the cut is the one that was noted when the silence began.
+        return frames.seconds(ofFrames: kept) >= placement.silence.start + SilenceDetector.windowSeconds ? kept : nil
+    }
+
+    func alignment(isComplete: Bool) -> SentenceAlignment {
+        SentenceAligner(
+            sentences: sentences, silences: silences, sampleCount: sampleCount, isComplete: isComplete,
+            secondsPerCharacter: secondsPerCharacter
+        ).align()
+    }
+}
