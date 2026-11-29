@@ -29,7 +29,10 @@ struct OpenedSource: Sendable {
             do {
                 book = try EPUBBook(url: url)
             } catch {
-                throw failure(for: error)
+                // A ZIP that is no EPUB (no container, or an archive cut short): damaged
+                // when its name says EPUB, of another kind otherwise.
+                let failure = failure(for: error)
+                throw failure == .unsupportedFormat && SourceInspection.isNamedEPUB(url) ? .corrupt : failure
             }
             var metadata = book.metadata
             if let title { metadata.title = title }

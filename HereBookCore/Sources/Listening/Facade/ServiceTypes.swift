@@ -73,9 +73,12 @@ public enum ConfigImportFailure: Error, Equatable, Sendable {
     case noConfigs
     /// The picked file could not be read.
     case unreadableFile
-    /// The secret store refused (`SecretStoreError`). On import nothing of that config was
-    /// saved; on removal the row is gone and the secrets may still be stored.
+    /// The secret store refused to store (`SecretStoreError`): nothing of that config was
+    /// saved.
     case secretStoreFailed
+    /// The secret store refused to remove a config's secrets (`removeConfig`): the config
+    /// and its key are kept.
+    case secretRemovalFailed
     /// Storage still finds something secret-looking in the config (`StorageError
     /// .unredactedSecret`). The app tells the user and may commit again with
     /// `removingSuspectedSecrets`, which drops those values for good.
@@ -94,6 +97,9 @@ public struct ConfigSummary: Sendable, Equatable, Identifiable {
     public var tier: ConfigTier
     /// The effective "每次请求字数".
     public var requestSize: Int
+    /// What `requestSize` is without the user's own value (`setConfigRequestSize(nil, ...)`):
+    /// the config's `maxWordCount`, else `RequestSize.defaultCharacters`, clamped.
+    public var defaultRequestSize: Int
     /// Nil for a config v1 can use.
     public var unsupportedReason: UnsupportedReason?
     public var hasKey: Bool
@@ -102,7 +108,7 @@ public struct ConfigSummary: Sendable, Equatable, Identifiable {
 
     public init(
         id: String, name: String, host: String?, voice: String?, isEnabled: Bool, tier: ConfigTier, requestSize: Int,
-        unsupportedReason: UnsupportedReason?, hasKey: Bool, link: ConfigLinkStatus?
+        defaultRequestSize: Int, unsupportedReason: UnsupportedReason?, hasKey: Bool, link: ConfigLinkStatus?
     ) {
         self.id = id
         self.name = name
@@ -111,6 +117,7 @@ public struct ConfigSummary: Sendable, Equatable, Identifiable {
         self.isEnabled = isEnabled
         self.tier = tier
         self.requestSize = requestSize
+        self.defaultRequestSize = defaultRequestSize
         self.unsupportedReason = unsupportedReason
         self.hasKey = hasKey
         self.link = link

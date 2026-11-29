@@ -1,0 +1,53 @@
+import Listening
+import Storage
+import SwiftUI
+
+/// 诊断日志 (PLAN 12): the on-device log, written to a text file and handed to the share
+/// sheet. The facade's log holds no book text and no key; this screen says so.
+struct DiagnosticsView: View {
+    @Environment(AppModel.self) private var model
+    @State private var file: URL?
+    @State private var failure: String?
+
+    var body: some View {
+        Form {
+            Section {
+                Text("The log records how requests to the voice service went (outcome, status, timing) and playback events, so a problem can be traced. It contains no book text and no key.")
+            }
+            Section {
+                if let file {
+                    ShareLink(item: file) {
+                        Label("Export Log", systemImage: "square.and.arrow.up")
+                    }
+                } else if let failure {
+                    Label(failure, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                } else {
+                    ProgressView()
+                }
+            }
+        }
+        .navigationTitle("Diagnostics Log")
+        .task { await prepare() }
+    }
+
+    /// Writes the log as it is now to a file in the temporary folder, under a dated name
+    /// so a shared copy says when it was taken.
+    private func prepare() async {
+        let data: Data
+        do throws(StorageError) {
+            data = try await model.services.exportDiagnostics()
+        } catch {
+            failure = error.message
+            return
+        }
+        let day = Date.now.formatted(.iso8601.year().month().day())
+        let url = URL.temporaryDirectory.appending(path: "HereBook Diagnostics \(day).txt")
+        do {
+            try data.write(to: url, options: .atomic)
+            file = url
+        } catch {
+            failure = String(localized: "The log couldn't be written to a file.")
+        }
+    }
+}

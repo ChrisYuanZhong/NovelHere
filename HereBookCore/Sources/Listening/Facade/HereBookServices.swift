@@ -31,13 +31,14 @@ import TTSPlanning
 ///    anything is planned, so that no reader holds audio it removes.
 /// 3. `BookLibrary(root: .../Books)`, `removeOrphanedDirectories()`.
 /// 4. The provider and probe (`AzureSpeechClient(secrets:clock:)` unless the environment
-///    brings one), the scheduler with the configs, settings and resume positions,
+///    brings one), the scheduler with the configs (none without the cloud consent),
+///    settings and resume positions,
 ///    `start()`. The reconciliation's leftovers go to `SynthesisScheduler.salvageLeftovers`
 ///    in a task of their own (cold start does not wait for it, PLAN 8).
 /// 5. The coordinator with the preferences from the database, `start()`, and the most
 ///    recently listened book opened paused at its position (PLAN 7: never autoplays).
-/// 6. Observation of settings, configs, rules and recent positions, pushed to the scheduler,
-///    the coordinator and the library as they change. An observation that a read failure
+/// 6. Observation of settings, configs, rules, recent positions and the cloud consent, pushed
+///    to the scheduler, the coordinator and the library as they change. An observation that a read failure
 ///    ends is taken up again (`StorageWatch`, `storageState`).
 ///
 /// Every write the facade makes (a config, a setting, a rule) is pushed to whoever it steers
@@ -45,6 +46,13 @@ import TTSPlanning
 /// first success, recorded by the scheduler). A change that makes stored audio unusable (a
 /// rule, a config's voice) can be priced first (`previewRuleChange`,
 /// `previewConfigImportAudio`, PLAN 6.2).
+///
+/// **Consent** (PLAN 10, 14: App Review 5.1.2(i)). Until the user agrees
+/// (`giveCloudConsent`) the scheduler is given no cloud config at all: no text request, no
+/// reachability check, nothing else of the cloud, whatever configs are stored and enabled.
+/// Configs can still be imported, listed and edited, and playback uses stored audio and the
+/// on-device voice. `withdrawCloudConsent` takes the configs from the scheduler before it
+/// returns; a response already arriving may finish.
 @MainActor
 public final class HereBookServices {
     /// What the app hands over at launch.
@@ -120,13 +128,18 @@ public final class HereBookServices {
     var appliedRates: AppliedRates
     /// The replacement rules as the library was last told about them (`push(_:)`).
     var pushedRules: [ReplacementRule]
+    /// `PrivacySettings.cloudConsent` is set: the scheduler gets the configs (`push(_:)`).
+    var hasCloudConsent: Bool
+    /// The reader's positions on their way to the database (`saveReadingPosition`).
+    let readingPositions: ReadingPositionWriter
     /// The observations of launch step 6; they end with the object.
     var observers: [Task<Void, Never>] = []
 
     init(
         environment: Environment, database: StorageDatabase, audioStore: AudioStore, library: BookLibrary,
         scheduler: SynthesisScheduler, coordinator: PlaybackCoordinator, salvage: Task<LeftoverSalvageReport, Never>,
-        storedConfigs: [StoredCloudConfig], settings: ListeningSettingsValues, rules: [ReplacementRule]
+        storedConfigs: [StoredCloudConfig], settings: ListeningSettingsValues, rules: [ReplacementRule],
+        hasCloudConsent: Bool
     ) {
         self.environment = environment
         storage = StorageWatch(clock: environment.clock)
@@ -137,10 +150,14 @@ public final class HereBookServices {
         self.coordinator = coordinator
         self.salvage = salvage
         self.storedConfigs = storedConfigs
-        pushedConfigs = storedConfigs.map(SchedulerConfig.init)
+        self.hasCloudConsent = hasCloudConsent
+        pushedConfigs = Self.schedulerConfigs(storedConfigs, hasCloudConsent: hasCloudConsent)
         pushedSettings = settings
         appliedRates = AppliedRates(settled: settings.preferences.rate)
         pushedRules = rules
+        readingPositions = ReadingPositionWriter(
+            store: StorageReadingPositions(books: database.books, positions: database.positions),
+            diagnostics: database.diagnostics)
     }
 
     isolated deinit {

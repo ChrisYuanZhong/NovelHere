@@ -4,7 +4,7 @@ A native iOS e-book reader whose main feature is listening. It reads TXT and EPU
 
 The product and technical plan is [PLAN.md](PLAN.md). It is the specification: read the relevant section before changing a module.
 
-Status: early implementation. Everything below the screens exists and is tested on the Mac: book import, storage, the Azure client, MP3 decoding with sentence timing, the audio store, the playback engine, the synthesis scheduler, the playback coordinator, and the facade the app talks to (`HereBookServices`). A live run through the facade played a short chapter from Azure. The app's screens are not wired to it yet, and nothing has run on a device. Siri is not built yet.
+Status: early implementation. The app runs in the simulator: library with Files and "Open in" import, a scrolling reader with sentence highlight and 从这里朗读, the mini and full player, 听书 with the usage meter, settings (voice configs, on-device voices, buffer, privacy and consent, diagnostics, acknowledgements) and first run, in English and Simplified Chinese. Below the screens, book import, storage, the Azure client, MP3 decoding with sentence timing, the audio store, the playback engine, the synthesis scheduler and the playback coordinator are tested on the Mac. A short live session in the simulator played Azure audio with the highlight following. Not built yet: the paged reader and appearance settings, bookmarks and search, Siri and Shortcuts, proactive buffering, MOBI/AZW3. Nothing has run on a device.
 
 ## Layout
 
@@ -12,7 +12,7 @@ Status: early implementation. Everything below the screens exists and is tested 
 |---|---|
 | `PLAN.md` | Product and technical plan |
 | `HereBookCore/` | Local Swift package with the UI-free logic, tested on macOS with `swift test` |
-| `HereBook/`, `HereBook.xcodeproj` | The iOS app (SwiftUI), linking the `HereBookCore` product |
+| `HereBook/`, `HereBook.xcodeproj` | The iOS app (SwiftUI), linking the `HereBookCore` product. `AppModel` mirrors the facade for the screens; one folder per area: `Library/`, `Reader/`, `Player/`, `Settings/`, `Onboarding/`, with shared wording in `Shared/` |
 | `Spikes/` | Throwaway measurement tools |
 | `docs/spikes/` | Written results of the spikes |
 | `TestFixtures/` | Local-only files (`*.local.json`, gitignored) and their `*.example.json` templates; see "Secrets" below |
@@ -37,7 +37,8 @@ Modules in `HereBookCore` (one target each under `Sources/`, tests under `Tests/
 | `ListeningShared` (`Sources/Listening/Shared`) | What the scheduler and the coordinator tell each other: the listening demand, chapter audio and coverage, link status, the book-text interface, a test clock |
 | `ListeningScheduler` (`Sources/Listening/Scheduler`) | `SynthesisScheduler`: what to buy next and when, through the gate, limiter and ledger, into the audio store; salvage after a kill |
 | `ListeningCoordinator` (`Sources/Listening/Coordinator`) | `PlaybackCoordinator` (`@MainActor`): play, pause, seeks, sleep timer, highlight, hand-off between cloud and on-device voices, the pause/resume lifecycle (PLAN §7), Now Playing and remote commands through adapters |
-| `Listening` (`Sources/Listening/Facade`) | `HereBookServices`, the one object the app uses: library, configs, rules, settings, usage, diagnostics export, and the coordinator |
+| `Listening` (`Sources/Listening/Facade`) | `HereBookServices`, the one object the app uses: library (import, replace with an updated file, delete), reading positions, configs, the cloud consent (no config reaches the scheduler before it), rules, settings, usage, diagnostics export, and the coordinator |
+| `SystemAdapters` | The iOS side of the coordinator's adapters, made once at app start by `SystemEnvironment`: Keychain secret store, audio session and its notifications, Now Playing, remote commands, background tasks |
 
 `Tests/IntegrationTests` checks what one module hands to the next, and runs scripted-network simulations of the retry rules (PLAN §6.7) through the gate, the planner, the limiter and the ledger together; `HB_SIM_REPORT=1 swift test --package-path HereBookCore --filter IntegrationTests` prints their figures. Numbers that several modules need are defined once in `CoreModel`: request size limits, buffer thresholds and default provider limits in `ListeningDefaults.swift`, the retry numbers in `RetryDefaults.swift`, the seek and hand-off numbers in `SeekBuyingDefaults.swift`. `CoreModel/PlanningCaps.swift` is the value the gate puts on every permit and the planner plans under.
 
@@ -71,6 +72,8 @@ xcodebuild -project HereBook.xcodeproj -scheme HereBook \
 ```
 
 or open `HereBook.xcodeproj` in Xcode and run. No signing team is set in the project; simulator builds need none, and a device build needs you to pick one in Xcode.
+
+Debug builds read a few launch arguments for simulator runs (`-HBResetData 1`, `-HBImportBook <path>`, `-HBImportConfig <path>`, `-HBGrantConsent 1`, `-HBOpenFirstBook 1`, `-HBPlay 1`, `-HBInitialTab library|listen|settings`, `-HBShowFirstRun 1`); they are listed in `HereBook/AppModel+Debug.swift` and do not exist in a Release build. `-HBImportConfig` with the local Azure fixture spends real quota once consent is given and a book plays.
 
 A few tests read a large EPUB that is not part of the repository and are skipped when it cannot be found. Its location comes from the environment variable `HEREBOOK_TEST_EPUB=/path/to/book.epub`, or else from the key `testEPUB` in `TestFixtures/paths.local.json` (gitignored; copy `TestFixtures/paths.example.json` and edit it). Book files are never added to the repository.
 

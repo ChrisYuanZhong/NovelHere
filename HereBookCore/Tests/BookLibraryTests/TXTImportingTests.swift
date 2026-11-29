@@ -140,4 +140,23 @@ import TXTImport
         #expect(chapters.last?.textByteRange.upperBound == text.count)
         #expect(fixture.library.coverImageURL(bookID: book.id) == nil)
     }
+
+    @Test func theKeptSourceIsNamedForTheApp() async throws {
+        let fixture = try LibraryFixture()
+        let bytes = try SampleText.data(SampleText.simplified, SampleText.gb18030)
+        let book = try await fixture.importNew(try fixture.write(bytes, named: "b.txt"))
+        let source = try #require(fixture.library.sourceFileURL(of: book))
+        #expect(source == fixture.directory(of: book.id).appendingPathComponent("source.txt"))
+        #expect(try Data(contentsOf: source) == bytes)
+        // Names that are no file of the library reach nothing outside it.
+        var outside = book
+        outside.sourceFileName = "../b.txt"
+        #expect(fixture.library.sourceFileURL(of: outside) == nil)
+        outside = book
+        outside.id = ".."
+        #expect(fixture.library.sourceFileURL(of: outside) == nil)
+        // A book whose file is gone has none.
+        try FileManager.default.removeItem(at: source)
+        #expect(fixture.library.sourceFileURL(of: book) == nil)
+    }
 }

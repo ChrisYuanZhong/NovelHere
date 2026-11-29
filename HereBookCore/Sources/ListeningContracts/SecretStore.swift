@@ -31,7 +31,8 @@ public enum SecretStoreError: Error, Equatable, Sendable {
 ///
 /// Implemented by the app target on the Keychain (one item per config, holding the encoded
 /// `ConfigSecrets`) and by `InMemorySecretStore` for tests. Called by `AzureTTS` when a
-/// request is sent, by config import (store), config deletion (remove) and explicit export.
+/// request is sent, by config import (store), config deletion (remove), explicit export,
+/// and at launch (`references`, to remove secrets no config names any more).
 ///
 /// Invariants:
 /// - Calls are synchronous and may come from any thread.
@@ -46,6 +47,8 @@ public protocol SecretStore: Sendable {
     func store(_ secrets: ConfigSecrets, for reference: SecretReference) throws(SecretStoreError)
     /// Removing a reference with no item is not an error.
     func remove(_ reference: SecretReference) throws(SecretStoreError)
+    /// Every reference the store holds secrets for, in no particular order.
+    func references() throws(SecretStoreError) -> [SecretReference]
 }
 
 /// A `SecretStore` that forgets everything when the process ends. For tests and previews.
@@ -70,6 +73,10 @@ public final class InMemorySecretStore: SecretStore {
 
     public func remove(_ reference: SecretReference) {
         items.withLock { $0[reference] = nil }
+    }
+
+    public func references() -> [SecretReference] {
+        items.withLock { Array($0.keys) }
     }
 }
 

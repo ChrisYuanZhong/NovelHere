@@ -4,7 +4,7 @@ import Foundation
 import ListeningContracts
 import Storage
 
-// The library (PLAN 2, 4): the list, import, delete.
+// The library (PLAN 2, 4): the list, import, re-import of an updated file, delete.
 extension HereBookServices {
     /// The library, most recently imported first: now and after every change.
     public func books() -> AsyncStream<[BookRecord]> {
@@ -19,6 +19,43 @@ extension HereBookServices {
         try await library.importBook(from: url, options: options, progress: progress)
     }
 
+    /// The book on the shelf that `book`, just imported, may be an earlier file of (PLAN 2:
+    /// "re-import of an updated file keeps position and audio"): another book of the same
+    /// format, title and author, the most recently imported first. Nil when there is none or
+    /// the list cannot be read. A file byte for byte the same is `.duplicate` already.
+    public func earlierVersion(of book: BookRecord) -> BookRecord? {
+        guard let books = try? database.books.books() else { return nil }
+        return books
+            .filter {
+                $0.id != book.id && $0.format == book.format && $0.metadata.title == book.metadata.title
+                    && $0.metadata.author == book.metadata.author
+            }
+            .max { $0.importedAt < $1.importedAt }
+    }
+
+    /// Makes `newer`'s file the file of the book `olderID` (`BookLibrary.reimport`: the same
+    /// book, its reading and listening positions, bookmarks and stored audio following their
+    /// chapters), then deletes `newer`, so one book stays. `options` as for the import of
+    /// `newer` (the TXT encoding the user picked, if any).
+    public func replaceBook(
+        id olderID: String, withImported newer: BookRecord, options: BookImportOptions = BookImportOptions(),
+        progress: @escaping @Sendable (ImportProgress) -> Void = { _ in }
+    ) async throws(BookReplacementFailure) -> BookRecord {
+        guard let file = library.sourceFileURL(of: newer) else { throw .importing(.unknownBook) }
+        let updated: BookRecord
+        do throws(BookImportFailure) {
+            updated = try await library.reimport(bookID: olderID, from: file, options: options, progress: progress)
+        } catch {
+            throw .importing(error)
+        }
+        do throws(BookDeletionFailure) {
+            try await deleteBook(id: newer.id)
+        } catch {
+            throw .removingCopy(error)
+        }
+        return updated
+    }
+
     /// Deletes a book in the order `BookCatalog` requires: closes it in the coordinator if
     /// it is open, `SynthesisScheduling.forgetBook`, then `BookLibrary.deleteBook` (audio,
     /// rows, directory).
@@ -29,4 +66,13 @@ extension HereBookServices {
         await scheduler.forgetBook(id)
         try await library.deleteBook(id: id)
     }
+}
+
+/// Why `HereBookServices.replaceBook` did not finish.
+public enum BookReplacementFailure: Error, Equatable, Sendable {
+    /// The earlier book could not take the new file: it is as it was, and so is the new one.
+    case importing(BookImportFailure)
+    /// The earlier book has the new file; the new copy could not be deleted and stays on
+    /// the shelf.
+    case removingCopy(BookDeletionFailure)
 }

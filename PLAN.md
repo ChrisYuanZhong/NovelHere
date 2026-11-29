@@ -1,6 +1,6 @@
 # HereBook — Product & Technical Plan
 
-Status: draft 7 (2026-11-28), implementation started. Revised after three independent reviews and two rounds of owner decisions; §6.2 and §6.7 made exact after the retry rules were implemented and simulated (`HereBookCore`, 865 tests). 2026-11-29: readings taken while building the listening layer added to §4.1 (re-import), §6.2 (保留旧音频), §6.6 (store losses, salvage after a kill), §6.7 rule 5 (is the answer whole) and §6.9 (joins).
+Status: draft 7 (2026-11-28), implementation started. Revised after three independent reviews and two rounds of owner decisions; §6.2 and §6.7 made exact after the retry rules were implemented and simulated (`HereBookCore`, 865 tests). 2026-11-29: readings taken while building the listening layer added to §4.1 (re-import), §6.2 (保留旧音频), §6.6 (store losses, salvage after a kill), §6.7 rule 5 (is the answer whole) and §6.9 (joins); readings taken while building the first screens added to §2 (re-import question), §3 (one window), §4.1 (misnamed files), §6.6 (reminder not built yet), §6.7 step 5 (本地语音), §6.11 (opening a book to read), §10 (consent, 听书) and §11 (Keychain cleanup).
 Toolchain on this Mac: Xcode 27.1, iOS 27.1 SDK, Swift 6.4, simulators iOS 26.2–27.2.
 
 HereBook is a native iOS e-book reader for Chinese books whose main feature is listening: it reads any book aloud with a cloud neural voice (Microsoft Azure TTS, configured by importing the JSON an iReadNote user already has), falls back through a user-ordered list of cloud configs, and finally to on-device voices. Chinese UI, Liquid Glass, as few screens and dependencies as possible.
@@ -53,7 +53,7 @@ Legend: **[V]** verified against a primary source or the local SDK; **[U]** unve
 | Area | Included |
 |---|---|
 | Formats | TXT, EPUB 2/3 (reflowable), MOBI/AZW3 DRM-free (last milestone; own Swift parser) |
-| Library | Import via Files, share sheet ("Open in"), AirDrop; covers, sort, search, delete; re-import of an updated file keeps position and audio (chapters are matched by their text hash, §4.1) |
+| Library | Import via Files, share sheet ("Open in"), AirDrop; covers, sort, search, delete; re-import of an updated file keeps position and audio (chapters are matched by their text hash, §4.1): when an imported book has the same format, title and author as one on the shelf, the app asks "Replace “X” with the new file?" (Replace / Keep Both) |
 | Reader | Paged native rendering, themes/backgrounds, fonts (system + imported), size / spacing / margins, TOC, bookmarks, in-book search, resume |
 | Listening | Azure via imported iReadNote JSON; several configs in a manual fallback order; sentence highlight, auto page-follow, tap a sentence → "从这里朗读"; speed; sleep timer; mini and full player; lock screen / AirPods / CarPlay Now Playing controls |
 | Buffer | User-set ahead and behind sizes, user-set request size, rate limiter, usage meter, health-aware retry, final fallback to on-device voices with a user-chosen wait |
@@ -82,7 +82,7 @@ Online book sources (书源); audio export; DRM removal; unofficial Edge "read a
 |---|---|---|
 | Deployment target | **iOS 27.0** | Owner's decision. One code path: `LongRunningIntent`, `allowedExecutionTargets`, the new audio-session lifecycle notifications, throwing `playAudio()`, AppIntentsTesting, UIScene lifecycle. |
 | Signing | Personal Apple developer team; bundle ID and App Store name reserved under it at project creation | Owner's instruction. |
-| Devices | iPhone first; adaptive layout also runs on iPad | Simplicity. |
+| Devices | iPhone first; adaptive layout also runs on iPad, in one window (`UIApplicationSupportsMultipleScenes` = NO: the reader, full player and onboarding are app-wide routes) | Simplicity. |
 | UI | SwiftUI; UIKit only for the paged text renderer | Standard components supply the glass. |
 | Language mode | Swift 6 (changed from the template's 5); MainActor default isolation in the app target; core package nonisolated | Pipeline code lives in actors. |
 | Structure | One app target + one local package `HereBookCore` (UI-free: formats, text pipeline, config codec, Azure client, limiter, usage ledger, scheduler, retry, audio index). All App Intents in the app target. | Core is testable with `swift test` on macOS, including deterministic network simulation. |
@@ -100,6 +100,7 @@ Every format is converted at import into chapters of **normalised plain text + s
 
 - **Position** = `(bookID, chapterIndex, utf16Offset)` into the chapter's display text, stored with a chapter text hash. Page numbers and sentence indices are derived, never stored.
 - **Re-import** matches old and new chapters by text hash only: chapters whose hash is unique on both sides are anchors, and only the longest run of anchors in order is kept; inside each gap, equal hashes are matched from both ends, and a gap with as many chapters on both sides is paired in order (a chapter edited in place). Positions, bookmarks and stored audio of matched chapters move with them in one transaction. Resume looks the chapter up by the stored text hash when the stored index no longer holds it (same offset), else starts that chapter, or the first chapter to listen. Chapters that swapped places, or a TXT split anew by other chapter rules, keep their rows at the old index.
+- **Format** is told by content, except that a file named `.epub` that is not a ZIP holding an EPUB container is refused as damaged ("文件已损坏。"), never read as TXT. A failed download saved as `.epub` would otherwise become a TXT book of HTML.
 - **Sentence splitter**: our own deterministic punctuation splitter (breaks after 。！？!?…… and newline; absorbs closing quotes/brackets; merges fragments under ~8 characters; splits sentences over ~150 characters at ，、：；). Not `NLTokenizer`, whose output can change between OS versions.
 
 ### 4.2 TXT
@@ -231,7 +232,7 @@ Needed for highlight, previous/next sentence, exact resume and voice switching.
   - Audio the network delivered whole but the device's store could not keep counts as lost in the totals, but not in the persisted loss record: rule 6 and the next launch's careful start are about the link.
   - After a kill, what the relaunch salvages from unfinished pieces is credited back from lost to received (counted under the first config, in the user's order, with that piece's voice). The careful start the launch seeded before the salvage ran is kept: one conservative start (a check and pieces of at most 80 characters, for up to 10 minutes) after a kill.
 - The counter errs high until the portal comparison (M0 spike i): it also counts kana, hangul and full-width punctuation twice.
-- Shown in 听书 as a meter (已用 / 约剩余小时数) and in the download estimate sheet. An optional reminder at a user-chosen percentage is off by default.
+- Shown in 听书 as a meter (已用 / 约剩余小时数) and in the download estimate sheet. An optional reminder at a user-chosen percentage is off by default (not built yet: the setting is stored, no screen offers it; it comes with the M6 estimate sheet).
 - **Nothing is blocked by the ledger.** Whether quota remains is decided only by the server's answers (§6.7).
 - Month keyed in UTC with a user-settable reset day; a "校准用量" field takes the figure from the Azure portal, since the key may also be used elsewhere.
 
@@ -331,7 +332,7 @@ Sizes below are in characters of text. A piece of n Chinese characters counts ab
   2. Local sentences are rendered ahead in memory, but at most one is queued in the player.
   3. If the cloud piece arrives late, it is entered at its first high-confidence boundary after the local playhead; otherwise it stays stored and the target is re-set once with doubled lead.
   4. Switch back at the first sentence boundary covered by cloud audio. There is no minimum amount of cloud audio to wait for.
-  5. Local audio is gain-matched to the cloud voice. The mini-player and Now Playing show "离线语音".
+  5. Local audio is gain-matched to the cloud voice. The mini-player and Now Playing show "本地语音" (the one name used everywhere, so it never reads like the network state 离线); on the lock screen it follows the author on the artist line ("作者 · 本地语音").
 - **Returning to the cloud voice while the local voice plays**: rules 1–6 apply unchanged. With no path nothing is sent. With a path, free checks run on rule 2's schedule and on every trigger; the first that passes is followed at once by the piece from step 1, and the switch happens at its first sentence (typically 5–15 s after the internet really works, most of it the hand-off lead; simulated 4–14 s, and up to ~27 s when no path event arrives and every failed check runs to its 8 s timeout **[U: device]**). When the cause was a rate limit or quota, the 429 schedule applies instead, and the online list is re-checked from the top so the first config in the user's order is preferred again once it is usable.
 - **While a lower config plays because a higher one is only rate-limited**, the lower one buys at most ~2 minutes ahead in pieces of ≤ 300 characters, for playback only: buffering jobs do not run on it. When the higher one is in a quota state the cap does not apply and jobs may run on the lower config (§9). On return, what it already stored is played out, and the higher config's first piece is aimed at the sentence after it.
 
@@ -366,6 +367,7 @@ Display text → TTS text per sentence → XML escaping.
 - **End of book**: fade out, stop, position kept at the end.
 - **Seek units**: 秒/分钟 are listening time at the current speed; landings snap to a sentence start; "词" is treated as 字 for Chinese and as a word for Latin text.
 - **First run without a cloud config**: the app is fully usable with on-device voices and prompts to import a config.
+- **Opening a book to read** does not change what plays: the reader opens its book for listening only when no book is open in the player. Its Play button opens its own book at that book's listening position, plays from there when that sentence is on screen, and otherwise from the top visible line (offset 0 while the chapter is scrolled to its top, so the title is spoken).
 
 ### 6.12 Components
 
@@ -489,6 +491,10 @@ Free with these: Action button, Back Tap, and automations such as "CarPlay 连�
 | Sheets | Full player, reader appearance, TOC / bookmarks / search, buffer-ahead range + estimate |
 | First run | Consent screen; "import a config or start with on-device voices" |
 
+- **Consent** is enforced below the screens: until it is given, the scheduler receives no configs, so no text request and no reachability check is made; configs can still be imported and edited, and playback uses the on-device voice. Withdrawing takes the configs away at once; a response already arriving is kept.
+- **听书** shows the buffer bar only while a config is on and consent is given. A healthy config, or one never tried, reads "就绪 / Ready".
+- **"Open in"** closes the reader and the full player and shows 书架, where the import's progress, encoding question and failure alert appear.
+
 Accessibility: Dynamic Type in chrome, VoiceOver labels, Reduce Transparency / Increase Contrast / Reduce Motion checked on every reading theme.
 
 ---
@@ -502,6 +508,7 @@ Accessibility: Dynamic Type in chrome, VoiceOver labels, Reduce Transparency / I
 - **Books**: `Application Support/Books/<id>/`. **Fonts**: `Application Support/Fonts/`.
 - Database and audio use file protection "until first user authentication" so playback works while locked.
 - **Backup position**: books, positions, bookmarks, rules and configs (without keys) are in device backups; audio is not.
+- **Keys** are Keychain items (service `com.chrisyuanzhong.HereBook.config-secrets`, after first unlock, this device only, never synchronised), one per config. At launch, after the configs are read, items that no config names are removed; this also clears keys an earlier install left behind (iOS keeps Keychain items across a reinstall). Removing a config deletes its key first and keeps the config if that fails.
 
 ---
 

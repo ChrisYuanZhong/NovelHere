@@ -248,6 +248,15 @@ public actor BookLibrary: BookTextSource {
             .map { directory.appendingPathComponent($0) }
     }
 
+    /// The copy of the file the book was imported from, as the library keeps it (for the
+    /// size in a book's details), so the app need not know the library's layout. Nil when
+    /// the record's names cannot be a file of the library or the file is not there.
+    public nonisolated func sourceFileURL(of book: BookRecord) -> URL? {
+        guard BookFiles.isPlainName(book.id), BookFiles.isPlainName(book.sourceFileName) else { return nil }
+        let url = layout.directory(ofBook: book.id).appendingPathComponent(book.sourceFileName)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
     /// One chapter as the reader shows it: display text, style runs, attachments.
     public func displayChapter(bookID: String, index: Int) throws(BookTextError) -> ChapterContent {
         try storedChapter(bookID: bookID, index: index).content

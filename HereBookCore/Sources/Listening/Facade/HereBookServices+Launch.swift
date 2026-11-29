@@ -42,14 +42,17 @@ extension HereBookServices {
         let settings: ListeningSettingsValues
         let rules: [ReplacementRule]
         let recent: [SavedPosition]
+        let consent: Date?
         do throws(StorageError) {
             configs = try await database.cloudConfigs.all()
             settings = try await ListeningSettingsValues.load(from: database.settings)
             rules = try await database.replacementRules.all()
             recent = try await database.positions.recent(.listening, limit: resumeReserveBooks)
+            consent = try await database.settings.value(for: PrivacySettings.cloudConsent)
         } catch {
             throw .database(error)
         }
+        removeOrphanedSecrets(keeping: configs, secrets: environment.secrets)
         configs = await matchingStoredKeys(configs, secrets: environment.secrets, repository: database.cloudConfigs)
         let resumePositions = Self.resumePositions(recent)
         _ = try? await audioStore.applyRetention(
@@ -62,7 +65,7 @@ extension HereBookServices {
         await library.removeOrphanedDirectories()
 
         let scheduler = makeScheduler(environment, database: database, audioStore: audioStore, library: library)
-        await scheduler.setConfigs(configs.map(SchedulerConfig.init))
+        await scheduler.setConfigs(schedulerConfigs(configs, hasCloudConsent: consent != nil))
         await scheduler.setSettings(settings.scheduler)
         await scheduler.setResumePositions(resumePositions)
         await scheduler.start()
@@ -86,7 +89,7 @@ extension HereBookServices {
         let services = HereBookServices(
             environment: environment, database: database, audioStore: audioStore, library: library,
             scheduler: scheduler, coordinator: coordinator, salvage: salvage, storedConfigs: configs, settings: settings,
-            rules: rules)
+            rules: rules, hasCloudConsent: consent != nil)
         services.observeStores()
         return services
     }
@@ -111,12 +114,14 @@ extension HereBookServices {
     // MARK: - Step 6
 
     /// Follows the tables whose changes steer the listening layer: settings and configs
-    /// (pushed, see `push`), replacement rules (the library prepares TTS text again) and
-    /// recent listening positions (retention's resume reserve); and the coordinator's speed,
-    /// which a remote command can change (`keepRate`). Each table through `storage`, so a
-    /// read failure does not end the following.
+    /// (pushed, see `push`), replacement rules (the library prepares TTS text again),
+    /// recent listening positions (retention's resume reserve) and the cloud consent (the
+    /// configs are pushed again); and the coordinator's speed, which a remote command can
+    /// change (`keepRate`). Each table through `storage`, so a read failure does not end the
+    /// following.
     private func observeStores() {
         let settings = settings()
+        let consent = cloudConsent()
         let repositories = (configs: database.cloudConfigs, rules: database.replacementRules, positions: database.positions)
         let recentBooks = Self.resumeReserveBooks
         let configs = storage.lasting { repositories.configs.observe() }
@@ -140,6 +145,9 @@ extension HereBookServices {
             },
             Task { [weak self] in
                 for await _ in snapshots { await self?.keepRate() }
+            },
+            Task { [weak self] in
+                for await date in consent { await self?.setCloudConsent(date != nil) }
             },
         ]
     }

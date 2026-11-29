@@ -95,6 +95,30 @@ import TTSConfig
         #expect(!summary.hasKey)
     }
 
+    /// The settings show the size a config falls back to without the user's own value: its
+    /// own `maxWordCount` when it sets one, else the default.
+    @Test func aSummaryNamesTheConfigsOwnRequestSize() throws {
+        // The fixture sets maxWordCount 300; the user's value replaces it, the default stays.
+        let own = StoredCloudConfig(id: "a", name: "a", storedJSON: Self.azureJSON)
+        #expect(ConfigSummary(own, link: nil).requestSize == 300)
+        #expect(ConfigSummary(own, link: nil).defaultRequestSize == 300)
+        var chosen = own
+        chosen.requestSize = 800
+        #expect(ConfigSummary(chosen, link: nil).requestSize == 800)
+        #expect(ConfigSummary(chosen, link: nil).defaultRequestSize == 300)
+
+        var object = try #require(Self.azureJSON.objectValue)
+        object["maxWordCount"] = "600"
+        var sized = StoredCloudConfig(id: "b", name: "b", storedJSON: .object(object))
+        #expect(ConfigSummary(sized, link: nil).defaultRequestSize == 600)
+        sized.requestSize = 150
+        #expect(ConfigSummary(sized, link: nil).requestSize == 150)
+        #expect(ConfigSummary(sized, link: nil).defaultRequestSize == 600)
+        // A config of a shape v1 cannot use has the default.
+        let unsupported = StoredCloudConfig(id: "x", name: "x", storedJSON: ["x": 1])
+        #expect(ConfigSummary(unsupported, link: nil).defaultRequestSize == RequestSize.defaultCharacters)
+    }
+
     /// The coordinator does not know the cover file; the facade's adapter fills it in.
     @Test func nowPlayingGetsTheStoredCover() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("hb-cover-\(UUID().uuidString)")

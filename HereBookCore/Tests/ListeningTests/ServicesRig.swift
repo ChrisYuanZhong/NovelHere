@@ -61,8 +61,11 @@ final class ServicesRig {
             backgroundTasks: RecordingBackgroundTasks(), clock: clock, dates: dates, cloud: cloud)
     }
 
-    func launch() async throws(LaunchError) {
+    /// Launches the facade. With `consenting` (what the tests written before the consent gate
+    /// assume) the cloud consent is given at once; a relaunch finds it stored either way.
+    func launch(consenting: Bool = true) async throws {
         services = try await HereBookServices.launch(environment)
+        if consenting { try await services.giveCloudConsent() }
         await settle()
     }
 

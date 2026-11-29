@@ -36,6 +36,10 @@ enum SourceInspection {
     /// `.epub` for a ZIP archive, `.txt` for anything that is not a format the library
     /// refuses (PDF, MOBI/AZW3: `.unsupportedFormat`). Whether a TXT really holds text is
     /// `TXTBook`'s to find out.
+    ///
+    /// A file named `.epub` that is no ZIP archive is `.corrupt`, not read as TXT: what a
+    /// failed download or a damaged copy leaves would otherwise come in as a book of its
+    /// bytes (HTML source, or a question about an encoding it never had).
     static func format(of url: URL) throws(BookImportFailure) -> BookFormat {
         let head: Data
         do {
@@ -49,7 +53,14 @@ enum SourceInspection {
         if head.starts(with: pdfMagic) || head.dropFirst(palmTypeOffset).starts(with: mobiMagic) {
             throw .unsupportedFormat
         }
+        if isNamedEPUB(url) { throw .corrupt }
         return .txt
+    }
+
+    /// The file's name says it is an EPUB, so a refusal of its content says it is damaged
+    /// rather than of another kind.
+    static func isNamedEPUB(_ url: URL) -> Bool {
+        url.pathExtension.caseInsensitiveCompare("epub") == .orderedSame
     }
 
     static let hashChunkBytes = 1 << 20

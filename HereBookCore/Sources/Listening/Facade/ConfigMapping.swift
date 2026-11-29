@@ -24,10 +24,15 @@ extension SchedulerConfig {
 extension ConfigSummary {
     init(_ stored: StoredCloudConfig, link: LinkStatus?) {
         let shape = StoredConfigShape(stored)
+        // The scheduler's rule for the size, with and without the user's value.
+        func requestSize(_ value: Int?) -> Int {
+            SchedulerConfig(id: stored.id, azure: shape.azure, requestSize: value, keyFingerprint: nil).requestSize
+        }
         self.init(
             id: stored.id, name: stored.name, host: shape.host, voice: shape.azure?.voice, isEnabled: stored.isEnabled,
-            tier: stored.tier, requestSize: SchedulerConfig(stored).requestSize, unsupportedReason: shape.unsupportedReason,
-            hasKey: stored.keyFingerprint != nil, link: link?.configs.first { $0.configID == stored.id })
+            tier: stored.tier, requestSize: requestSize(stored.requestSize), defaultRequestSize: requestSize(nil),
+            unsupportedReason: shape.unsupportedReason, hasKey: stored.keyFingerprint != nil,
+            link: link?.configs.first { $0.configID == stored.id })
     }
 }
 

@@ -41,11 +41,34 @@ import Testing
         try await expectRefusal(.corrupt, importing: damaged, named: "b.epub")
     }
 
+    /// A file named `.epub` whose content is no EPUB is damaged: never read as TXT (a failed
+    /// download's HTML page, random bytes that would bring up the encoding question), and
+    /// never refused as a format HereBook does not open.
+    @Test func aFileNamedEPUBThatIsNoEPUBIsCorrupt() async throws {
+        let html = Data("<!DOCTYPE html>\n<html><head><title>404 Not Found</title></head><body>Not Found</body></html>\n".utf8)
+        try await expectRefusal(.corrupt, importing: html, named: "download.epub")
+        // Bytes no encoding can be told for: not the encoding question.
+        var generator = SeededBytes(seed: 7)
+        try await expectRefusal(.corrupt, importing: generator.bytes(4096), named: "broken.EPUB")
+        // A ZIP header and nothing after it: an archive cut short.
+        try await expectRefusal(.corrupt, importing: SourceInspection.zipMagic + Data(repeating: 0, count: 200), named: "truncated.epub")
+        // A ZIP without an EPUB container.
+        var zip = EPUBArchiveBuilder(withContainer: false)
+        zip.add("word/document.xml", "<document/>")
+        try await expectRefusal(.corrupt, importing: try zip.archiveData(), named: "a.epub")
+
+        // Under another name the same files are what their content says.
+        try await expectRefusal(.unsupportedFormat, importing: try zip.archiveData(), named: "a.docx")
+        let fixture = try LibraryFixture()
+        let book = try await fixture.importNew(try fixture.write(html, named: "download.txt"))
+        #expect(book.format == .txt)
+    }
+
     @Test func otherFormatsAreUnsupported() async throws {
         // A ZIP that is no EPUB.
         var zip = EPUBArchiveBuilder(withContainer: false)
         zip.add("word/document.xml", "<document/>")
-        try await expectRefusal(.unsupportedFormat, importing: try zip.archiveData(), named: "a.epub")
+        try await expectRefusal(.unsupportedFormat, importing: try zip.archiveData(), named: "a.zip")
         // PDF, whatever the name says.
         try await expectRefusal(.unsupportedFormat, importing: Data("%PDF-1.7\n%âãÏÓ\n".utf8), named: "a.txt")
         // MOBI / AZW3: a PalmDB whose type and creator are BOOKMOBI.
@@ -107,9 +130,9 @@ import Testing
         await #expect(throws: BookImportFailure.tooLarge(limitBytes: 256 << 20)) {
             try await fixture.library.importBook(from: anyFile)
         }
-        // An EPUB over the TXT limit passes the size check (and is no EPUB).
+        // An EPUB over the TXT limit passes the size check (and is a damaged one).
         let epub = try sparseFile(named: "large.epub", starting: SourceInspection.zipMagic, size: (64 << 20) + 1)
-        await #expect(throws: BookImportFailure.unsupportedFormat) {
+        await #expect(throws: BookImportFailure.corrupt) {
             try await fixture.library.importBook(from: epub)
         }
         try fixture.expectEmpty()
@@ -267,12 +290,33 @@ import Testing
         ])
     }
 
+    /// An EPUB named .txt, or named nothing, is an EPUB; a text named .epub is not taken for
+    /// a TXT (`aFileNamedEPUBThatIsNoEPUBIsCorrupt`).
     @Test func theFormatIsToldByTheContent() async throws {
         let fixture = try LibraryFixture()
-        // An EPUB named .txt, and a TXT named .epub.
         let epub = try await fixture.importNew(try fixture.write(try SampleEPUB.builder().archiveData(), named: "a.txt"))
-        let txt = try await fixture.importNew(try fixture.write(try SampleText.data(SampleText.simplified, .utf8), named: "b.epub"))
+        var other = SampleEPUB.builder()
+        other.add("OEBPS/extra.txt", "x")
+        let unnamed = try await fixture.importNew(try fixture.write(try other.archiveData(), named: "book"))
+        let txt = try await fixture.importNew(try fixture.write(try SampleText.data(SampleText.simplified, .utf8), named: "b"))
         #expect(epub.format == .epub)
+        #expect(unnamed.format == .epub)
         #expect(txt.format == .txt)
+    }
+}
+
+/// Reproducible bytes that are no text in any encoding: a linear congruential generator.
+struct SeededBytes {
+    private var state: UInt64
+
+    init(seed: UInt64) {
+        state = seed
+    }
+
+    mutating func bytes(_ count: Int) -> Data {
+        Data((0..<count).map { _ in
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return UInt8(truncatingIfNeeded: state >> 56)
+        })
     }
 }

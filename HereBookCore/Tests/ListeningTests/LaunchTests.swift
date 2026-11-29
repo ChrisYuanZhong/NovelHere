@@ -212,4 +212,8 @@ struct UnavailableSecretStore: SecretStore {
     func remove(_ reference: SecretReference) throws(SecretStoreError) {
         throw .unavailable(code: Self.interactionNotAllowed)
     }
+
+    func references() throws(SecretStoreError) -> [SecretReference] {
+        throw .unavailable(code: Self.interactionNotAllowed)
+    }
 }

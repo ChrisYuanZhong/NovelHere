@@ -133,7 +133,22 @@ let layerModules = [
     ),
 ]
 
-let modules = logicModules + listeningModules + layerModules
+/// The app's side of the listening layer, still UI-free: the system adapters the coordinator
+/// asks for (audio session, Now Playing, remote commands, background tasks), the Keychain
+/// secret store, the system's events as `SystemEvent` values, and the environment the app
+/// launches `HereBookServices` with. iOS-only parts are behind `#if os(iOS)`; the rest is
+/// tested on the Mac.
+let appModules = [
+    Module(
+        name: "SystemAdapters",
+        uses: [
+            "Listening", "ListeningCoordinator", "ListeningContracts", "CoreModel", "TTSConfig", "AzureTTS",
+            "Playback",
+        ]
+    ),
+]
+
+let modules = logicModules + listeningModules + layerModules + appModules
 
 let package = Package(
     name: "HereBookCore",

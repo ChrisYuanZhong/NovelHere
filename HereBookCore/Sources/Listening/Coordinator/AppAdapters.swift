@@ -51,7 +51,8 @@ public struct NowPlayingInfo: Sendable, Equatable {
     /// The speed while playing, 0 otherwise.
     public var rate: Double
     public var state: NowPlayingState
-    /// The on-device voice is speaking: the app shows "离线语音" (PLAN 6.7 hand-off step 5).
+    /// The on-device voice is speaking: the app and Now Playing say so (PLAN 6.7 hand-off
+    /// step 5; `SystemNowPlaying` shows the app's label for it).
     public var isOnDeviceVoice: Bool
 
     public init(
@@ -96,11 +97,13 @@ public struct RemoteCommandConfiguration: Sendable, Equatable {
     public var enabled: Set<RemoteCommandKind>
     /// "skip ±15 s in true seconds" (PLAN 6.9).
     public var skipIntervalSeconds: Double
+    /// The speeds offered on the lock screen; by default the app's own steps, from the
+    /// slowest to the fastest of `PlaybackRate.range` (PLAN 6.9: 0.5x–3x).
     public var supportedRates: [Double]
 
     public init(
         enabled: Set<RemoteCommandKind> = Set(RemoteCommandKind.allCases), skipIntervalSeconds: Double = 15,
-        supportedRates: [Double] = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+        supportedRates: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
     ) {
         self.enabled = enabled
         self.skipIntervalSeconds = skipIntervalSeconds

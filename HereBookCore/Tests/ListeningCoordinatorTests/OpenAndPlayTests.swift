@@ -13,6 +13,11 @@ import TTSPlanning
         await harness.start()
         #expect(harness.remote.all == [RemoteCommandConfiguration()])
         #expect(harness.remote.all.first?.skipIntervalSeconds == 15)
+        // The lock screen offers the whole range the app plays, as the app's speed menu does.
+        let rates = RemoteCommandConfiguration().supportedRates
+        #expect(rates.first == PlaybackRate.range.lowerBound)
+        #expect(rates.last == PlaybackRate.range.upperBound)
+        #expect(rates == rates.sorted())
         #expect(harness.renderer.calls.contains(.prepare))
         #expect(harness.coordinator.snapshot.state == .idle)
         #expect(harness.coordinator.snapshot.book == nil)

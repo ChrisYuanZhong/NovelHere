@@ -1,0 +1,45 @@
+import ListeningCoordinator
+import SwiftUI
+
+/// The root once launched (PLAN 10): 书架 / 听书 / 设置, the tab bar minimising on scroll,
+/// the mini player above it while a book is open, and everything the root presents: the
+/// reader as a full-screen cover, the full player as a sheet, and the first-run and consent
+/// screens. (A failed book import is the library's alert: every import goes through
+/// `AppModel.bookImporter`.)
+struct MainTabView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        TabView(selection: $model.selectedTab) {
+            Tab("Library", systemImage: "books.vertical", value: AppTab.library) {
+                LibraryView()
+            }
+            Tab("Listen", systemImage: "headphones", value: AppTab.listen) {
+                ListenView()
+            }
+            Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
+                SettingsView()
+            }
+        }
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabViewBottomAccessory(isEnabled: model.nowPlaying.book != nil) {
+            MiniPlayerView()
+        }
+        .fullScreenCover(item: $model.reader) { route in
+            // Another book while the cover is up (Open in Reader from the full player over
+            // the reader) is a new reader, not the old one's state with another id.
+            ReaderView(bookID: route.bookID)
+                .id(route.bookID)
+        }
+        .sheet(isPresented: $model.isFullPlayerPresented) {
+            FullPlayerView()
+        }
+        .sheet(item: $model.onboarding) { screen in
+            switch screen {
+            case .firstRun: FirstRunView()
+            case .consent: ConsentView()
+            }
+        }
+    }
+}

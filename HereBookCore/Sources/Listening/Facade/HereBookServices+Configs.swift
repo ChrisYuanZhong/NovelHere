@@ -162,23 +162,23 @@ extension HereBookServices {
         await pushConfigs()
     }
 
-    /// Removes the row, then the secrets, then tells the scheduler. A secret that could not
-    /// be removed is `.secretStoreFailed`; the row is gone all the same.
+    /// Removes the secrets, then the row, then tells the scheduler. Secrets that cannot be
+    /// removed are `.secretRemovalFailed` and leave the config as it was, so that a key is
+    /// never left in the store with no config to remove it by. A row that cannot be removed
+    /// after its secrets were is `.storage`: the config stays listed without its key, and
+    /// removing it again finishes the job.
     public func removeConfig(id: String) async throws(ConfigImportFailure) {
+        do throws(SecretStoreError) {
+            try environment.secrets.remove(SecretReference(configID: id))
+        } catch {
+            throw .secretRemovalFailed
+        }
         do throws(StorageError) {
             try await database.cloudConfigs.remove(id: id)
         } catch {
             throw .storage(error)
         }
-        let removed: Bool
-        do throws(SecretStoreError) {
-            try environment.secrets.remove(SecretReference(configID: id))
-            removed = true
-        } catch {
-            removed = false
-        }
         await pushConfigs()
-        if !removed { throw .secretStoreFailed }
     }
 
     /// The retry tap of 听书 and of a config (PLAN 6.7).
@@ -201,10 +201,11 @@ extension HereBookServices {
         await push(list)
     }
 
-    /// Hands the list to the scheduler, unless it is what the scheduler has already.
+    /// Hands the list to the scheduler (an empty one without the cloud consent), unless it is
+    /// what the scheduler has already.
     func push(_ list: [StoredCloudConfig]) async {
         storedConfigs = list
-        let configs = list.map(SchedulerConfig.init)
+        let configs = Self.schedulerConfigs(list, hasCloudConsent: hasCloudConsent)
         let scheduler = scheduler
         await pushes.run { [weak self] in
             guard let self, await self.takeConfigs(configs) else { return }

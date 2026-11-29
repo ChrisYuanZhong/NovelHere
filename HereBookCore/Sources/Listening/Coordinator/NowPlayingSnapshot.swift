@@ -14,7 +14,7 @@ public enum PlayState: Sendable, Equatable {
     case playing
     /// The buffer ran out and playback waits for cloud audio (not a user pause).
     case waitingForNetwork
-    /// The on-device voice is speaking ("离线语音").
+    /// The on-device voice is speaking (the app says "On-device voice", 本地语音).
     case onDeviceVoice
     /// The end of the book was reached; the position stays at the end (PLAN 6.11).
     case ended

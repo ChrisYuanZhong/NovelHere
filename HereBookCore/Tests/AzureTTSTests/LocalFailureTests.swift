@@ -17,6 +17,7 @@ struct LocalFailureTests {
 
         func store(_ secrets: ConfigSecrets, for reference: SecretReference) throws(SecretStoreError) {}
         func remove(_ reference: SecretReference) throws(SecretStoreError) {}
+        func references() throws(SecretStoreError) -> [SecretReference] { [] }
     }
 
     /// Sends one request that must fail locally and returns its completion.

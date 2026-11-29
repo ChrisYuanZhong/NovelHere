@@ -1,0 +1,40 @@
+import Foundation
+import Listening
+import ListeningCoordinator
+
+// The helpers several areas share for moving around and for the play button.
+extension AppModel {
+    /// Shows the book in the reader. When no book is open for listening, this one is also
+    /// opened (paused, at its listening position), so the mini player refers to it. A book
+    /// that is open already, playing or paused, stays the one to resume (PLAN 6.11 keeps
+    /// reading and listening apart, PLAN 7 resumes what was heard): a glance at another
+    /// book does not change it. The reader's play button opens its own book.
+    func openReader(bookID: String) async {
+        reader = ReaderRoute(bookID: bookID)
+        guard nowPlaying.book == nil else { return }
+        // A failure shows in the snapshot (`lastError`).
+        try? await services.coordinator.open(bookID: bookID, at: .resume)
+    }
+
+    func closeReader() {
+        reader = nil
+    }
+
+    func showFullPlayer() {
+        isFullPlayerPresented = true
+    }
+
+    /// Play or pause the open book. A failure shows in the snapshot (`lastError`, worded by
+    /// `PlaybackError.message`).
+    func togglePlayPause() async {
+        try? await services.coordinator.togglePlayPause()
+    }
+
+    /// Audio is heard or on its way after a play command.
+    static func isAudible(_ state: PlayState) -> Bool {
+        switch state {
+        case .playing, .loading, .waitingForNetwork, .onDeviceVoice: true
+        case .idle, .paused, .ended: false
+        }
+    }
+}

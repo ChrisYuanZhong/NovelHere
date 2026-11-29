@@ -3,7 +3,8 @@ import ListeningContracts
 import Storage
 import TTSConfig
 
-// Launch step 2: each config row names the key the secret store holds for it.
+// Launch step 2: each config row names the key the secret store holds for it, and the
+// store holds no key that no row names.
 extension HereBookServices {
     /// The configs, each with the `keyFingerprint` of the key the `SecretStore` holds for it
     /// (nil when it holds none).
@@ -23,6 +24,19 @@ extension HereBookServices {
             matched.append(await matchingStoredKey(config, secrets: secrets, repository: repository))
         }
         return matched
+    }
+
+    /// Removes the secrets no config names: a key left by a removal that stopped between
+    /// its two steps, by an import killed before its row was written, or by an earlier
+    /// installation of the app (iOS keeps Keychain items when an app is deleted, the
+    /// database goes). No screen could reach such a key. A store that cannot be listed or
+    /// cleared now is left as it is until the next launch.
+    static func removeOrphanedSecrets(keeping configs: [StoredCloudConfig], secrets: any SecretStore) {
+        let named = Set(configs.map { SecretReference(configID: $0.id) })
+        guard let stored = try? secrets.references() else { return }
+        for reference in stored where !named.contains(reference) {
+            try? secrets.remove(reference)
+        }
     }
 
     private static func matchingStoredKey(

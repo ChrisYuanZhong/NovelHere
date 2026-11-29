@@ -1,18 +1,69 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "About" : {
+    "%@ buffered" : {
+      "comment" : "Buffer bar caption: listening time of cloud audio stored ahead of the playhead, e.g. \"3:20 buffered\".",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关于"
+            "value" : "已缓冲 %@"
+          }
+        }
+      }
+    },
+    "%@ buffered, %@ arriving, target %@" : {
+      "comment" : "VoiceOver value of the buffer bar: stored, still downloading, and the target the app fills to (all m:ss).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已缓冲 %1$@，正在接收 %2$@，目标 %3$@"
+          }
+        }
+      }
+    },
+    "%@ of %@" : {
+      "comment" : "Two uses: chapter time (\"1:23 of 10:05\") and characters used of the monthly allowance (\"12,345 of 500,000\").",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ / %2$@"
+          }
+        }
+      }
+    },
+    "%lld chapters left" : {
+      "comment" : "Sleep timer: playback stops at the end of the N-th chapter from here, the current one included (N >= 2).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还剩 %lld 章"
+          }
+        }
+      }
+    },
+    "About %@ hours" : {
+      "comment" : "Usage meter value after the label \"Listening left\": listening hours the rest of the monthly allowance buys. In zh-Hans the label already says 约剩余.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 小时"
           }
         }
       }
     },
     "Acknowledgements" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acknowledgements"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21,18 +72,182 @@
         }
       }
     },
-    "Books" : {
+    "Agree" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agree"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "书籍"
+            "value" : "同意"
           }
         }
       }
     },
-    "Buffering & Offline" : {
+    "Agree and Save" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agree and Save"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同意并保存"
+          }
+        }
+      }
+    },
+    "Allowed since %@" : {
+      "comment" : "Privacy settings: the cloud consent was given on this date (%@ is a formatted date).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自 %@ 起已允许"
+          }
+        }
+      }
+    },
+    "Audio at normal speed kept after you have heard it. Keep Everything keeps all of it, building the audiobook as you listen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio at normal speed kept after you have heard it. Keep Everything keeps all of it, building the audiobook as you listen."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "听过之后保留的音频时长（按正常语速计）。选择“全部保留”会保留所有听过的音频，边听边攒成有声书。"
+          }
+        }
+      }
+    },
+    "Audio couldn't start on this output." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio couldn't start on this output."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法在当前输出设备上播放音频。"
+          }
+        }
+      }
+    },
+    "Audio couldn't start. Another app may be using audio." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio couldn't start. Another app may be using audio."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法开始播放。可能有其他应用正在使用音频。"
+          }
+        }
+      }
+    },
+    "Author" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Author"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作者"
+          }
+        }
+      }
+    },
+    "Automatic" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动"
+          }
+        }
+      }
+    },
+    "Back %lld Seconds" : {
+      "comment" : "VoiceOver label of the skip-back button.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后退 %lld 秒"
+          }
+        }
+      }
+    },
+    "Back to Listening Position" : {
+      "comment" : "Reader button shown after scrolling away from the sentence being read aloud (回到朗读位置).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to Listening Position"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回到朗读位置"
+          }
+        }
+      }
+    },
+    "Buffer" : {
+      "comment" : "Section title and VoiceOver label of the bar showing how much cloud audio is downloaded ahead.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buffer"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缓冲"
+          }
+        }
+      }
+    },
+    "Buffer & Offline" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buffer & Offline"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -41,38 +256,602 @@
         }
       }
     },
-    "Chapter 1" : {
+    "Buffer Ahead" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buffer Ahead"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "第一章"
+            "value" : "向前缓冲"
           }
         }
       }
     },
-    "Coming Soon" : {
+    "Buffering ahead of time waits for Wi-Fi. What you are about to hear is always fetched." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buffering ahead of time waits for Wi-Fi. What you are about to hear is always fetched."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "即将推出"
+            "value" : "提前缓冲会等连上 Wi-Fi 后再下载。马上要听的内容总会获取。"
           }
         }
       }
     },
-    "Demo Book" : {
+    "Can't Open the Book" : {
+      "comment" : "Reader: the reading position or a chapter could not be read.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't Open the Book"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法打开此书"
+          }
+        }
+      }
+    },
+    "Cancel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消"
+          }
+        }
+      }
+    },
+    "Cellular data is turned off for HereBook." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cellular data is turned off for HereBook."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已为 HereBook 关闭蜂窝数据。"
+          }
+        }
+      }
+    },
+    "Chapter %lld" : {
+      "comment" : "Library progress line while the book's share read is not known yet; the number is the chapter's position in the book.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "示例书籍"
+            "value" : "第%lld章"
+          }
+        }
+      }
+    },
+    "Chapter Progress" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chapter Progress"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本章进度"
+          }
+        }
+      }
+    },
+    "Chapters" : {
+      "comment" : "Book details: how many chapters the book has.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chapters"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "章节数"
+          }
+        }
+      }
+    },
+    "Characters as the service counts them: a Chinese character counts as two. Counted since %@." : {
+      "comment" : "Footer of a usage meter; %@ is the first day of the accounting month.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字符数按服务的计数方式计算：一个汉字计为两个。自 %@ 起计。"
+          }
+        }
+      }
+    },
+    "Characters per Request" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Characters per Request"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每次请求字数"
+          }
+        }
+      }
+    },
+    "Choose a book in the library to listen to it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a book in the library to listen to it."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在书架中选一本书来听。"
+          }
+        }
+      }
+    },
+    "Choose an Encoding for “%@”" : {
+      "comment" : "A TXT file's text encoding could not be recognised; the user picks one and the file is imported again.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为“%@”选择文本编码"
+          }
+        }
+      }
+    },
+    "Close" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
+          }
+        }
+      }
+    },
+    "Cloud Voice" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloud Voice"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "云端语音"
+          }
+        }
+      }
+    },
+    "Cloud Voices and Your Privacy" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloud Voices and Your Privacy"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "云端语音与隐私"
+          }
+        }
+      }
+    },
+    "Cloud voice" : {
+      "comment" : "Usage meter title when no config name is known for the key.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloud voice"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "云端语音"
+          }
+        }
+      }
+    },
+    "Cloud voice off until you agree" : {
+      "comment" : "Short status of a config: configs exist but the privacy consent is not given (same text as the foundation's).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloud voice off until you agree"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同意后才会使用云端语音"
+          }
+        }
+      }
+    },
+    "Cloud voices are off until you agree to send the text being read to Microsoft Azure." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloud voices are off until you agree to send the text being read to Microsoft Azure."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在你同意将朗读的文字发送给 Microsoft Azure 之前，不会使用云端语音。"
+          }
+        }
+      }
+    },
+    "Cloud voices are synthetic voices made by Microsoft Azure." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloud voices are synthetic voices made by Microsoft Azure."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "云端语音是由 Microsoft Azure 合成的语音。"
+          }
+        }
+      }
+    },
+    "Configuration" : {
+      "comment" : "VoiceOver label of the text editor where config JSON is pasted.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configuration"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配置内容"
+          }
+        }
+      }
+    },
+    "Configuration error" : {
+      "comment" : "Short status of a cloud voice config (PLAN 6.7 state configError).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configuration error"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配置有误"
+          }
+        }
+      }
+    },
+    "Configurations that need a login aren't supported yet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurations that need a login aren't supported yet."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂不支持需要登录的配置。"
+          }
+        }
+      }
+    },
+    "Configurations that use a web page aren't supported yet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurations that use a web page aren't supported yet."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂不支持使用网页的配置。"
+          }
+        }
+      }
+    },
+    "Configurations with several request steps aren't supported yet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurations with several request steps aren't supported yet."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂不支持包含多个请求步骤的配置。"
+          }
+        }
+      }
+    },
+    "Contents" : {
+      "comment" : "Reader: the table of contents button and sheet title.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contents"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目录"
+          }
+        }
+      }
+    },
+    "Converting chapter %lld of %lld…" : {
+      "comment" : "Import progress: chapters converted so far, of the book's chapter count.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在转换第 %1$lld 章，共 %2$lld 章…"
+          }
+        }
+      }
+    },
+    "Converting chapters…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Converting chapters…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在转换章节…"
+          }
+        }
+      }
+    },
+    "Copy" : {
+      "comment" : "Long-press menu on a sentence: copy it (拷贝).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝"
+          }
+        }
+      }
+    },
+    "Couldn't Delete the Book" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't Delete the Book"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法删除此书"
+          }
+        }
+      }
+    },
+    "Couldn't Import “%@”" : {
+      "comment" : "Alert title; the name of the file that could not be imported.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法导入“%@”"
+          }
+        }
+      }
+    },
+    "Couldn't Read the Configuration" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't Read the Configuration"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取配置"
+          }
+        }
+      }
+    },
+    "Couldn't Save the Change" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't Save the Change"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法保存更改"
+          }
+        }
+      }
+    },
+    "Couldn't Start Listening" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't Start Listening"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法开始朗读"
+          }
+        }
+      }
+    },
+    "Current" : {
+      "comment" : "VoiceOver label of the mark on the table-of-contents entry where the reader is.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前位置"
+          }
+        }
+      }
+    },
+    "Delete" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除"
+          }
+        }
+      }
+    },
+    "Delete Old Audio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Old Audio"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除旧音频"
+          }
+        }
+      }
+    },
+    "Delete “%@”?" : {
+      "comment" : "Confirmation title before deleting a book; the book's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除“%@”？"
+          }
+        }
+      }
+    },
+    "Details" : {
+      "comment" : "Long-press menu item and title of the book details sheet (详细信息).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Details"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "详细信息"
           }
         }
       }
     },
     "Diagnostics Log" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostics Log"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81,18 +860,415 @@
         }
       }
     },
-    "Go Forward" : {
+    "Don't Wait" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don't Wait"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不等待"
+          }
+        }
+      }
+    },
+    "Done" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完成"
+          }
+        }
+      }
+    },
+    "Download on Wi-Fi Only" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download on Wi-Fi Only"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅通过 Wi-Fi 下载"
+          }
+        }
+      }
+    },
+    "End of %lld Chapters" : {
+      "comment" : "Sleep timer option: stop after N chapters, the current one counted.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "前进"
+            "value" : "听完 %lld 章后"
+          }
+        }
+      }
+    },
+    "End of Chapter" : {
+      "comment" : "Sleep timer menu option.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End of Chapter"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本章结束后"
+          }
+        }
+      }
+    },
+    "End of chapter" : {
+      "comment" : "Sleep timer state shown on its button: stops when this chapter ends.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End of chapter"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本章结束后"
+          }
+        }
+      }
+    },
+    "Export Log" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export Log"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出日志"
+          }
+        }
+      }
+    },
+    "Finished" : {
+      "comment" : "Play state: the end of the book was reached.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finished"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已听完"
+          }
+        }
+      }
+    },
+    "For Chinese, Li-mu and Yu-shu, or a voice marked Enhanced or Premium, sound the most natural. New voices appear here when you come back." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For Chinese, Li-mu and Yu-shu, or a voice marked Enhanced or Premium, sound the most natural. New voices appear here when you come back."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中文推荐李牧、语舒，或其他中文声音的高音质版本，听起来最自然。回到这里后，新安装的声音会出现在列表中。"
+          }
+        }
+      }
+    },
+    "Format" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "格式"
+          }
+        }
+      }
+    },
+    "Forward %lld Seconds" : {
+      "comment" : "VoiceOver label of the skip-forward button.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前进 %lld 秒"
+          }
+        }
+      }
+    },
+    "Free (F0)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free (F0)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "免费 (F0)"
+          }
+        }
+      }
+    },
+    "From %lld to %lld. Larger requests use less of the monthly allowance; smaller ones start sooner on a weak network. This configuration's own size is %lld." : {
+      "comment" : "Footer under 'Characters per Request': the allowed range, then the size the configuration itself sets.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "范围为 %lld 到 %lld。请求越大越节省月度额度；越小则在网络不佳时开始得越快。此配置自带的字数为 %lld。"
+          }
+        }
+      }
+    },
+    "From a File…" : {
+      "comment" : "Menu item: import a voice configuration from a .json file.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From a File…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从文件导入…"
+          }
+        }
+      }
+    },
+    "Front matter, such as the cover and the copyright page, is skipped when you listen from the start of a book." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Front matter, such as the cover and the copyright page, is skipped when you listen from the start of a book."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从头听书时，跳过封面、版权页等书前内容。"
+          }
+        }
+      }
+    },
+    "Get More Voices" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get More Voices"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "获取更多语音"
+          }
+        }
+      }
+    },
+    "Go to Library" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Library"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前往书架"
+          }
+        }
+      }
+    },
+    "HereBook Couldn't Start" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook Couldn't Start"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook 无法启动"
+          }
+        }
+      }
+    },
+    "HereBook can open TXT and EPUB books." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook can open TXT and EPUB books."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook 可以打开 TXT 和 EPUB 格式的书。"
+          }
+        }
+      }
+    },
+    "HereBook collects nothing and has no server. Your keys stay in the Keychain on this device and are sent only to Azure." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook collects nothing and has no server. Your keys stay in the Keychain on this device and are sent only to Azure."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook 不收集任何信息，也没有服务器。你的密钥保存在本机的钥匙串中，只会发送给 Azure。"
+          }
+        }
+      }
+    },
+    "HereBook is built with these open-source libraries, used under the MIT License." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook is built with these open-source libraries, used under the MIT License."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook 使用了以下开源库，均依据 MIT 许可证使用。"
+          }
+        }
+      }
+    },
+    "HereBook picks the best installed voice for the book's language." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook picks the best installed voice for the book's language."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook 会按书的语言选用已安装的最佳声音。"
+          }
+        }
+      }
+    },
+    "HereBook reads your books aloud. With a voice configuration for Microsoft Azure and your own key, natural cloud voices read; without one, the voices on this device do." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook reads your books aloud. With a voice configuration for Microsoft Azure and your own key, natural cloud voices read; without one, the voices on this device do."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook 为你朗读书籍。导入 Microsoft Azure 语音配置并使用你自己的密钥，即可由自然的云端语音朗读；没有配置时，由本地语音朗读。"
+          }
+        }
+      }
+    },
+    "HereBook's folders couldn't be created (error %lld)." : {
+      "comment" : "%lld is a system error code.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法创建 HereBook 的文件夹（错误 %lld）。"
+          }
+        }
+      }
+    },
+    "Host" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Host"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主机"
+          }
+        }
+      }
+    },
+    "How long HereBook waits for cloud audio before an on-device voice reads on. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How long HereBook waits for cloud audio before an on-device voice reads on. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缓冲用尽后，HereBook 等待云端音频多久再改用本地语音继续朗读。选择“永不使用本地语音”或等待一分钟及以上时，后台播放在静音一分钟后会暂停，直到你再次按下播放。"
           }
         }
       }
     },
     "Import" : {
+      "comment" : "Title of the import confirmation screen (list of configs found in the file).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -101,18 +1277,297 @@
         }
       }
     },
-    "Import a book from Files to start reading and listening." : {
+    "Import Books" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Books"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入书籍"
+          }
+        }
+      }
+    },
+    "Import Configuration" : {
+      "comment" : "VoiceOver label of the + button that opens the import menu.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Configuration"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入配置"
+          }
+        }
+      }
+    },
+    "Import TXT or EPUB books from the Files app." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import TXT or EPUB books from the Files app."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从“文件”App 导入 TXT 或 EPUB 格式的书。"
+          }
+        }
+      }
+    },
+    "Import Without Those Values" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Without Those Values"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "去掉这些内容后导入"
+          }
+        }
+      }
+    },
+    "Import a Voice Configuration" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import a Voice Configuration"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入语音配置"
+          }
+        }
+      }
+    },
+    "Import the JSON of a Microsoft Azure voice configuration. Until then, books are read with on-device voices." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import the JSON of a Microsoft Azure voice configuration. Until then, books are read with on-device voices."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入 Microsoft Azure 语音配置的 JSON。在此之前，书籍由本地语音朗读。"
+          }
+        }
+      }
+    },
+    "Imported" : {
+      "comment" : "Book details: date and time the book was imported.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imported"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入时间"
+          }
+        }
+      }
+    },
+    "Importing “%@”" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从“文件”导入一本书，开始阅读和听书。"
+            "value" : "正在导入“%@”"
+          }
+        }
+      }
+    },
+    "Importing “%@” (%lld of %lld)" : {
+      "comment" : "Import progress: file name, then this file's number and how many files were chosen.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在导入“%1$@”（第 %2$lld 本，共 %3$lld 本）"
+          }
+        }
+      }
+    },
+    "Install more voices in the Settings app: Settings → Accessibility → Read & Speak → Voices." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install more voices in the Settings app: Settings → Accessibility → Read & Speak → Voices."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“设置”App 中安装更多声音：设置 → 辅助功能 → 阅读与朗读 → 声音。"
+          }
+        }
+      }
+    },
+    "Its key is deleted from this device. Audio already stored stays." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its key is deleted from this device. Audio already stored stays."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它的密钥会从本机删除，已存储的音频会保留。"
+          }
+        }
+      }
+    },
+    "Keep Behind" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Behind"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向后保留"
+          }
+        }
+      }
+    },
+    "Keep Both" : {
+      "comment" : "Button of the question whether an imported book replaces the book of the same title already on the shelf: keep the old and the new book.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Both"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留两本"
+          }
+        }
+      }
+    },
+    "Keep Everything" : {
+      "comment" : "Option of 向后保留 (keep behind): 全部保留.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Everything"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部保留"
+          }
+        }
+      }
+    },
+    "Keep Old Audio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Old Audio"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留旧音频"
+          }
+        }
+      }
+    },
+    "Key readable after unlock" : {
+      "comment" : "Short status: the Keychain cannot be read before the phone's first unlock.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key readable after unlock"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解锁后才能读取密钥"
+          }
+        }
+      }
+    },
+    "Key rejected" : {
+      "comment" : "Short status: the service refused the subscription key (authFailed).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key rejected"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "密钥被拒绝"
+          }
+        }
+      }
+    },
+    "Keys are kept in the Keychain on this device and sent only to the host shown." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keys are kept in the Keychain on this device and sent only to the host shown."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "密钥保存在本机的钥匙串中，只会发送给所示的主机。"
           }
         }
       }
     },
     "Library" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Library"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -123,6 +1578,12 @@
     },
     "Listen" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listen"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -131,28 +1592,405 @@
         }
       }
     },
-    "Listening" : {
+    "Listening left" : {
+      "comment" : "Usage meter row label (约剩余 in PLAN 6.6).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listening left"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "朗读"
+            "value" : "约剩余"
           }
         }
       }
     },
-    "No Books Yet" : {
+    "Listening time at your current speed that is kept ready ahead of where you are. After a jump it fills up as you stay, so audio you skip isn't bought." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listening time at your current speed that is kept ready ahead of where you are. After a jump it fills up as you stay, so audio you skip isn't bought."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "还没有书"
+            "value" : "按当前语速，在当前位置之后预先准备好的收听时长。跳转后会随你停留的时间逐渐补足，跳过的内容不会消耗额度。"
+          }
+        }
+      }
+    },
+    "Loading" : {
+      "comment" : "Play state: audio is being prepared after Play.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在载入"
+          }
+        }
+      }
+    },
+    "Name" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名称"
+          }
+        }
+      }
+    },
+    "Never Use On-Device Voice" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never Use On-Device Voice"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "永不使用本地语音"
+          }
+        }
+      }
+    },
+    "Next" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一步"
+          }
+        }
+      }
+    },
+    "Next Chapter" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Chapter"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一章"
+          }
+        }
+      }
+    },
+    "Next Sentence" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Sentence"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一句"
+          }
+        }
+      }
+    },
+    "No Books" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Books"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有书"
+          }
+        }
+      }
+    },
+    "No Voice Configurations" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Voice Configurations"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有语音配置"
+          }
+        }
+      }
+    },
+    "No cloud voice available" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No cloud voice available"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可用的云端语音"
+          }
+        }
+      }
+    },
+    "No cloud voice set up" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No cloud voice set up"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未设置云端语音"
+          }
+        }
+      }
+    },
+    "No key" : {
+      "comment" : "Short status: a cloud voice config without a subscription key.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缺少密钥"
+          }
+        }
+      }
+    },
+    "No key in the file." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No key in the file."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件中没有密钥。"
+          }
+        }
+      }
+    },
+    "No key in the file. The saved key is kept." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No key in the file. The saved key is kept."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件中没有密钥，将保留已保存的密钥。"
+          }
+        }
+      }
+    },
+    "No key. Import the configuration again with its key." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No key. Import the configuration again with its key."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缺少密钥。请重新导入带密钥的配置。"
+          }
+        }
+      }
+    },
+    "No voice configuration was found." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No voice configuration was found."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到语音配置。"
+          }
+        }
+      }
+    },
+    "No voice is available. Set up a cloud voice, or install a voice in the Settings app." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No voice is available. Set up a cloud voice, or install a voice in the Settings app."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可用的语音。请设置云端语音，或在“设置”App 中安装语音。"
+          }
+        }
+      }
+    },
+    "None" : {
+      "comment" : "Option of 向后保留 (keep behind): keep nothing after it was heard.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不保留"
+          }
+        }
+      }
+    },
+    "Not Now" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Now"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以后再说"
+          }
+        }
+      }
+    },
+    "Not Sure" : {
+      "comment" : "Pricing tier of an Azure key: unknown.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Sure"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不确定"
+          }
+        }
+      }
+    },
+    "Not allowed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not allowed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未允许"
+          }
+        }
+      }
+    },
+    "Not in use" : {
+      "comment" : "Short status: a cloud voice config that is disabled or of a kind this version cannot use.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not in use"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未使用"
+          }
+        }
+      }
+    },
+    "Not started" : {
+      "comment" : "Library progress line of a book never read or listened to.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not started"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未开始"
           }
         }
       }
     },
     "Nothing Playing" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing Playing"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -161,8 +1999,99 @@
         }
       }
     },
-    "On-device Voices" : {
+    "Now Playing" : {
+      "comment" : "Placeholder title of the mini and full player until they are built.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now Playing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在播放"
+          }
+        }
+      }
+    },
+    "OK" : {
+      "comment" : "Dismisses the alert about a failed book import.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "好"
+          }
+        }
+      }
+    },
+    "Off" : {
+      "comment" : "Sleep timer: no timer.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
+          }
+        }
+      }
+    },
+    "Offline" : {
+      "comment" : "Short status: no network.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "离线"
+          }
+        }
+      }
+    },
+    "Old Audio" : {
+      "comment" : "Hidden label (VoiceOver) of the keep/delete old audio choice.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Old Audio"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旧音频"
+          }
+        }
+      }
+    },
+    "On-Device Voices" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On-Device Voices"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -171,18 +2100,208 @@
         }
       }
     },
-    "Open a book and start listening. Playback, buffer and usage appear here." : {
+    "On-device voice" : {
+      "comment" : "The voice heard is one installed on the device, not the cloud voice (PLAN 6.7: the mini player shows 离线语音).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On-device voice"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开一本书开始听书。播放、缓冲和用量会显示在这里。"
+            "value" : "本地语音"
+          }
+        }
+      }
+    },
+    "On-device voice chosen" : {
+      "comment" : "Short status: the listener chose the on-device voice instead of the cloud voice.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On-device voice chosen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已选择本地语音"
+          }
+        }
+      }
+    },
+    "Only Microsoft Azure speech services are supported for now." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only Microsoft Azure speech services are supported for now."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前仅支持 Microsoft Azure 语音服务。"
+          }
+        }
+      }
+    },
+    "Only secure (https) addresses are supported." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only secure (https) addresses are supported."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅支持安全的 (https) 地址。"
+          }
+        }
+      }
+    },
+    "Open Settings" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开设置"
+          }
+        }
+      }
+    },
+    "Open a book first." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a book first."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先打开一本书。"
+          }
+        }
+      }
+    },
+    "Open in Reader" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in Reader"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在阅读器中打开"
+          }
+        }
+      }
+    },
+    "Paid (S0)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paid (S0)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "付费 (S0)"
+          }
+        }
+      }
+    },
+    "Part of the book is missing." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Part of the book is missing."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此书的部分内容缺失。"
+          }
+        }
+      }
+    },
+    "Paste JSON" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste JSON"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴 JSON"
+          }
+        }
+      }
+    },
+    "Paste JSON…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste JSON…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴 JSON…"
+          }
+        }
+      }
+    },
+    "Paste the JSON of a voice configuration. It is read on this device, and its key is sent only to the service it names." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste the JSON of a voice configuration. It is read on this device, and its key is sent only to the service it names."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴语音配置的 JSON。内容只在本机读取，密钥只会发送给配置中指定的服务。"
           }
         }
       }
     },
     "Pause" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -191,8 +2310,46 @@
         }
       }
     },
+    "Piper adds neural voices to the system. Once installed, they are listed here too." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piper adds neural voices to the system. Once installed, they are listed here too."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piper 可为系统添加神经网络声音，安装后也会出现在此列表中。"
+          }
+        }
+      }
+    },
+    "Piper – Neural TTS on the App Store" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piper – Neural TTS on the App Store"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Store 上的“Piper – Neural TTS”"
+          }
+        }
+      }
+    },
     "Play" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -201,8 +2358,90 @@
         }
       }
     },
-    "Privacy" : {
+    "Playback Speed" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback Speed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放速度"
+          }
+        }
+      }
+    },
+    "Preview %@" : {
+      "comment" : "VoiceOver label of the play button next to an on-device voice; %@ is the voice name.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "试听“%@”"
+          }
+        }
+      }
+    },
+    "Previous Chapter" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Chapter"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一章"
+          }
+        }
+      }
+    },
+    "Previous Sentence" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Sentence"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一句"
+          }
+        }
+      }
+    },
+    "Pricing Tier" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pricing Tier"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "定价层级"
+          }
+        }
+      }
+    },
+    "Privacy" : {
+      "comment" : "Placeholder title of the consent screen until it is built (also the privacy settings row).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -211,18 +2450,352 @@
         }
       }
     },
-    "Reading Rules" : {
+    "Quota may be used up" : {
+      "comment" : "Short status: the monthly character allowance of the key seems to be used up.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quota may be used up"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "额度可能已用完"
+          }
+        }
+      }
+    },
+    "Quota used up" : {
+      "comment" : "Short status: the monthly character allowance of the key is used up.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quota used up"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "额度已用完"
+          }
+        }
+      }
+    },
+    "Read Chapter Titles" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read Chapter Titles"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "朗读章节标题"
+          }
+        }
+      }
+    },
+    "Read from Here" : {
+      "comment" : "Long-press menu on a sentence: start reading aloud from this sentence (从这里朗读).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read from Here"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从这里朗读"
+          }
+        }
+      }
+    },
+    "Reading Aloud" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading Aloud"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "朗读"
+          }
+        }
+      }
+    },
+    "Reading the file…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading the file…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在读取文件…"
+          }
+        }
+      }
+    },
+    "Ready" : {
+      "comment" : "State of a cloud voice configuration that is set up and has had no trouble (it may never have been tried).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "就绪"
+          }
+        }
+      }
+    },
+    "Recently Added" : {
+      "comment" : "Library sort order: newest import first.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recently Added"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近添加"
+          }
+        }
+      }
+    },
+    "Reconnecting" : {
+      "comment" : "Short status: the connection is coming back after trouble (recovering).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnecting"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在恢复连接"
+          }
+        }
+      }
+    },
+    "Remove" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除"
+          }
+        }
+      }
+    },
+    "Remove “%@”?" : {
+      "comment" : "Confirmation title before removing a voice configuration; %@ is its name.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "朗读规则"
+            "value" : "移除“%@”？"
+          }
+        }
+      }
+    },
+    "Replace" : {
+      "comment" : "Button of the same question: the book on the shelf takes the new file.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换"
+          }
+        }
+      }
+    },
+    "Replace “%@” with the New File?" : {
+      "comment" : "Title of the question; %@ is the title of the book already on the shelf.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用新文件替换“%@”？"
+          }
+        }
+      }
+    },
+    "Replaces the saved configuration with this ID" : {
+      "comment" : "Import confirmation: a config with the same ID is already saved and will be replaced.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replaces the saved configuration with this ID"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将替换已保存的同 ID 配置"
+          }
+        }
+      }
+    },
+    "Review and Agree…" : {
+      "comment" : "Button in Listen: opens the cloud-voice consent screen (configs exist, consent not given).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review and Agree…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看并同意…"
+          }
+        }
+      }
+    },
+    "Save" : {
+      "comment" : "Saves the chosen configurations on the import confirmation screen.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存"
+          }
+        }
+      }
+    },
+    "Saving to the library…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving to the library…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在存入书架…"
+          }
+        }
+      }
+    },
+    "Sent To" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent To"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送至"
+          }
+        }
+      }
+    },
+    "Sent, no audio received" : {
+      "comment" : "Usage meter row: characters sent and counted by the service whose audio never arrived (PLAN 6.6 已发送未收到音频).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent, no audio received"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已发送未收到音频"
+          }
+        }
+      }
+    },
+    "Service having trouble" : {
+      "comment" : "Short status: the voice service answers with server errors.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Service having trouble"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务异常"
+          }
+        }
+      }
+    },
+    "Set it as the Azure portal shows it; Azure doesn't report it. On the free tier a monthly allowance can run out, and long refusals are then read as a used-up allowance." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set it as the Azure portal shows it; Azure doesn't report it. On the free tier a monthly allowance can run out, and long refusals are then read as a used-up allowance."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请按 Azure 门户中的显示设置，Azure 不会告知这一信息。免费层级有月度额度，可能用完；长时间被拒绝时会视为额度已用完。"
           }
         }
       }
     },
     "Settings" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -231,52 +2804,1284 @@
         }
       }
     },
-    "Step Sizes" : {
+    "Shows the player" : {
+      "comment" : "VoiceOver hint of the mini player and the now-playing card.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the player"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "跳转步长"
+            "value" : "显示播放器"
           }
         }
       }
     },
-    "Storage" : {
+    "Simplified Chinese (GB 18030)" : {
+      "comment" : "Text encoding offered when a TXT file's encoding could not be recognised.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simplified Chinese (GB 18030)"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "存储管理"
+            "value" : "简体中文（GB 18030）"
           }
         }
       }
     },
-    "This screen is not built yet." : {
+    "Size" : {
+      "comment" : "Book details: size of the imported file.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此页面尚未完成。"
+            "value" : "大小"
           }
         }
       }
     },
-    "TXT Chapter Rules" : {
+    "Skip Front Matter" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip Front Matter"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳过书前内容"
+          }
+        }
+      }
+    },
+    "Sleep Timer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleep Timer"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "定时关闭"
+          }
+        }
+      }
+    },
+    "Some Books Couldn't Be Imported" : {
+      "comment" : "Alert title when several of the chosen files could not be imported; the message lists them.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some Books Couldn't Be Imported"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分书籍无法导入"
+          }
+        }
+      }
+    },
+    "Some saved data couldn't be read." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some saved data couldn't be read."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分已保存的数据无法读取。"
+          }
+        }
+      }
+    },
+    "Sort" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sort"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "排序"
+          }
+        }
+      }
+    },
+    "Sort By" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sort By"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "排序方式"
+          }
+        }
+      }
+    },
+    "Start with On-Device Voices" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start with On-Device Voices"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先用本地语音"
+          }
+        }
+      }
+    },
+    "Status" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "状态"
+          }
+        }
+      }
+    },
+    "Stop Preview" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Preview"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止试听"
+          }
+        }
+      }
+    },
+    "Storage Limit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Storage Limit"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存储上限"
+          }
+        }
+      }
+    },
+    "Storage full" : {
+      "comment" : "Short status: no cloud audio is bought because the device cannot store it.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Storage full"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存储空间已满"
+          }
+        }
+      }
+    },
+    "Stored Audio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stored Audio"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已存储的音频"
+          }
+        }
+      }
+    },
+    "Target %@" : {
+      "comment" : "Buffer bar caption: how far ahead the app is filling now, m:ss.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TXT 目录规则"
+            "value" : "目标 %@"
+          }
+        }
+      }
+    },
+    "That chapter isn't in the book." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That chapter isn't in the book."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "书中没有这一章。"
+          }
+        }
+      }
+    },
+    "The book already on the shelf takes the new file and keeps your reading and listening positions and its stored audio. The new copy is removed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book already on the shelf takes the new file and keeps your reading and listening positions and its stored audio. The new copy is removed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "书架上已有的这本书将换用新文件，并保留你的阅读和收听位置以及已存储的音频。新导入的副本会被移除。"
+          }
+        }
+      }
+    },
+    "The book couldn't be saved to the library." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book couldn't be saved to the library."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法将此书存入书架。"
+          }
+        }
+      }
+    },
+    "The book has no text." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book has no text."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此书没有文字内容。"
+          }
+        }
+      }
+    },
+    "The book is no longer in the library." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book is no longer in the library."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此书已不在书架上。"
+          }
+        }
+      }
+    },
+    "The book now has the new file, but the new copy couldn't be taken off the shelf." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book now has the new file, but the new copy couldn't be taken off the shelf."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此书已换用新文件，但新导入的副本无法移出书架。"
+          }
+        }
+      }
+    },
+    "The book's audio couldn't be removed, so nothing was deleted." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book's audio couldn't be removed, so nothing was deleted."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法删除此书的音频，因此未删除任何内容。"
+          }
+        }
+      }
+    },
+    "The book's audio was removed, but the book couldn't be taken off the shelf." : {
+      "comment" : "Deleting a book: the audio is gone, the book is still listed.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book's audio was removed, but the book couldn't be taken off the shelf."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此书的音频已删除，但无法将此书移出书架。"
+          }
+        }
+      }
+    },
+    "The book's chapters couldn't be saved." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book's chapters couldn't be saved."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法保存此书的章节。"
+          }
+        }
+      }
+    },
+    "The book's files couldn't be written (error %lld)." : {
+      "comment" : "%lld is a system error code.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法写入此书的文件（错误 %lld）。"
+          }
+        }
+      }
+    },
+    "The book's text can't be read. Import the book again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book's text can't be read. Import the book again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取此书的文字。请重新导入此书。"
+          }
+        }
+      }
+    },
+    "The book, its reading position and its stored audio are deleted." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book, its reading position and its stored audio are deleted."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此书及其阅读位置和已存储的音频都将被删除。"
+          }
+        }
+      }
+    },
+    "The change was cancelled." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The change was cancelled."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改已取消。"
+          }
+        }
+      }
+    },
+    "The configuration is incomplete." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The configuration is incomplete."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配置不完整。"
+          }
+        }
+      }
+    },
+    "The configuration still contains something that looks like a key." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The configuration still contains something that looks like a key."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配置中仍有疑似密钥的内容。"
+          }
+        }
+      }
+    },
+    "The configuration still contains something that looks like a key. It can be imported without those values." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The configuration still contains something that looks like a key. It can be imported without those values."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配置中仍有疑似密钥的内容。可以去掉这些内容后再导入。"
+          }
+        }
+      }
+    },
+    "The file couldn't be read." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file couldn't be read."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取此文件。"
+          }
+        }
+      }
+    },
+    "The file is damaged." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file is damaged."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件已损坏。"
+          }
+        }
+      }
+    },
+    "The file is larger than %@, the most HereBook can import." : {
+      "comment" : "%@ is a file size, e.g. 64 MB.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件大于 %@，超出了 HereBook 可导入的上限。"
+          }
+        }
+      }
+    },
+    "The first configuration is used first. The next one takes over only while one can't be used: its rate limit or monthly allowance is reached, or its key is rejected." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The first configuration is used first. The next one takes over only while one can't be used: its rate limit or monthly allowance is reached, or its key is rejected."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "优先使用第一个配置。只有在它无法使用时（达到速率限制或月度额度，或密钥被拒绝），才由下一个配置接替。"
+          }
+        }
+      }
+    },
+    "The import was cancelled." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The import was cancelled."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入已取消。"
+          }
+        }
+      }
+    },
+    "The key couldn't be deleted from the Keychain, so the configuration was kept. Try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The key couldn't be deleted from the Keychain, so the configuration was kept. Try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法从钥匙串中删除密钥，因此保留了此配置。请再试一次。"
+          }
+        }
+      }
+    },
+    "The key couldn't be saved in the Keychain." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The key couldn't be saved in the Keychain."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法将密钥存入钥匙串。"
+          }
+        }
+      }
+    },
+    "The library database couldn't be read or written (error %lld)." : {
+      "comment" : "%lld is an SQLite error code.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读写书库数据库（错误 %lld）。"
+          }
+        }
+      }
+    },
+    "The library database couldn't be read." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The library database couldn't be read."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取书库数据库。"
+          }
+        }
+      }
+    },
+    "The library's folder couldn't be created (error %lld)." : {
+      "comment" : "%lld is a system error code.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法创建书库文件夹（错误 %lld）。"
+          }
+        }
+      }
+    },
+    "The log couldn't be written to a file." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The log couldn't be written to a file."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法将日志写入文件。"
+          }
+        }
+      }
+    },
+    "The log records how requests to the voice service went (outcome, status, timing) and playback events, so a problem can be traced. It contains no book text and no key." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The log records how requests to the voice service went (outcome, status, timing) and playback events, so a problem can be traced. It contains no book text and no key."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日志记录语音服务请求的情况（结果、状态、耗时）和播放事件，便于排查问题。其中不含书籍文字，也不含密钥。"
+          }
+        }
+      }
+    },
+    "The new configuration uses another voice. %@ of audio stored for the old voice (%@) would no longer be played. Kept audio plays again if a configuration uses that voice again." : {
+      "comment" : "First %@ is a size (e.g. 12 MB), second a duration (e.g. 1 hr 5 min).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新配置使用了不同的声音。旧声音已存储的 %@ 音频（%@）将不再播放。如果保留，等有配置再次使用该声音时会重新播放。"
+          }
+        }
+      }
+    },
+    "The stored audio couldn't be checked." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The stored audio couldn't be checked."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法检查已存储的音频。"
+          }
+        }
+      }
+    },
+    "The text encoding couldn't be recognised. Choose an encoding and import the book again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The text encoding couldn't be recognised. Choose an encoding and import the book again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法识别文本编码。请选择编码后重新导入此书。"
+          }
+        }
+      }
+    },
+    "This Chapter" : {
+      "comment" : "Option of 向后保留 (keep behind): keep the audio of the current chapter.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Chapter"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本章"
+          }
+        }
+      }
+    },
+    "This Configuration Was Removed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Configuration Was Removed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此配置已被移除"
+          }
+        }
+      }
+    },
+    "This book is protected by DRM and can't be opened." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This book is protected by DRM and can't be opened."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此书受 DRM 保护，无法打开。"
+          }
+        }
+      }
+    },
+    "This is already saved." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is already saved."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已存在相同的内容。"
+          }
+        }
+      }
+    },
+    "This isn't a voice configuration." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn't a voice configuration."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这不是语音配置。"
+          }
+        }
+      }
+    },
+    "This isn't valid JSON." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn't valid JSON."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这不是有效的 JSON。"
+          }
+        }
+      }
+    },
+    "This item no longer exists." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This item no longer exists."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此项目已不存在。"
+          }
+        }
+      }
+    },
+    "This kind of request isn't supported yet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This kind of request isn't supported yet."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂不支持这种请求方式。"
+          }
+        }
+      }
+    },
+    "This library was saved by a newer version of HereBook. Update the app to open it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This library was saved by a newer version of HereBook. Update the app to open it."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此书库由更新版本的 HereBook 保存。请更新应用后再打开。"
+          }
+        }
+      }
+    },
+    "This value can't be saved." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This value can't be saved."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法保存此值。"
+          }
+        }
+      }
+    },
+    "Title" : {
+      "comment" : "Library sort order by book title, and the title row in a book's details.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "书名"
+          }
+        }
+      }
+    },
+    "Title or Author" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title or Author"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "书名或作者"
+          }
+        }
+      }
+    },
+    "Too many requests" : {
+      "comment" : "Short status: the service's rate limit was hit; requests wait.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many requests"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请求过于频繁"
+          }
+        }
+      }
+    },
+    "Traditional Chinese (Big5)" : {
+      "comment" : "Text encoding offered when a TXT file's encoding could not be recognised (Big5 with the HKSCS extensions).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traditional Chinese (Big5)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "繁体中文（Big5）"
+          }
+        }
+      }
+    },
+    "Try Again" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重试"
+          }
+        }
+      }
+    },
+    "Updating “%@”" : {
+      "comment" : "Library progress row while a book on the shelf takes a new file; %@ is its title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在更新“%@”"
+          }
+        }
+      }
+    },
+    "Use %@" : {
+      "comment" : "VoiceOver label of a config's on/off switch; %@ is the config's name.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用“%@”"
+          }
+        }
+      }
+    },
+    "Use This Configuration" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use This Configuration"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用此配置"
+          }
+        }
+      }
+    },
+    "Use the Configuration's Own Size" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use the Configuration's Own Size"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用配置自带的字数"
+          }
+        }
+      }
+    },
+    "Used" : {
+      "comment" : "Usage meter row: counted characters used this month (已用).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已用"
+          }
+        }
+      }
+    },
+    "Version" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "版本"
+          }
+        }
+      }
+    },
+    "Voice" : {
+      "comment" : "Row label: the voice that is heard (same key and translation as the settings' voice picker).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "声音"
           }
         }
       }
     },
     "Voice Configurations" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice Configurations"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "语音配置"
+          }
+        }
+      }
+    },
+    "Wait for Cloud Voice" : {
+      "comment" : "Picker under 缓冲用尽时: how long to wait for cloud audio before the on-device voice reads (等待云端，多久后改用本地语音).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wait for Cloud Voice"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待云端语音"
+          }
+        }
+      }
+    },
+    "Waiting for network" : {
+      "comment" : "Play state: the buffer ran out and playback waits for cloud audio.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for network"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在等待网络"
+          }
+        }
+      }
+    },
+    "Weak connection" : {
+      "comment" : "Short status: the network is unreliable (degraded).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weak connection"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络不佳"
+          }
+        }
+      }
+    },
+    "Welcome to HereBook" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcome to HereBook"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "欢迎使用 HereBook"
+          }
+        }
+      }
+    },
+    "When stored audio grows past this, the audio played longest ago is removed. Audio you buffered ahead of time, or keep with Keep Everything, doesn't count." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When stored audio grows past this, the audio played longest ago is removed. Audio you buffered ahead of time, or keep with Keep Everything, doesn't count."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已存储的音频超过此上限时，会删除最久未播放的音频。提前缓冲的音频和“全部保留”的音频不计入。"
+          }
+        }
+      }
+    },
+    "When the Buffer Runs Out" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When the Buffer Runs Out"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缓冲用尽时"
+          }
+        }
+      }
+    },
+    "When you listen with a cloud voice, the text being read is sent to Microsoft Azure, using your own key and the region in your voice configuration. Azure turns it into speech and sends the audio back." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you listen with a cloud voice, the text being read is sent to Microsoft Azure, using your own key and the region in your voice configuration. Azure turns it into speech and sends the audio back."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用云端语音收听时，正在朗读的文字会用你自己的密钥，发送到你语音配置中所指定区域的 Microsoft Azure。Azure 将文字转为语音，再把音频传回。"
+          }
+        }
+      }
+    },
+    "Wireless data is turned off for HereBook." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wireless data is turned off for HereBook."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已为 HereBook 关闭无线数据。"
+          }
+        }
+      }
+    },
+    "Withdraw Agreement" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Withdraw Agreement"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撤回同意"
+          }
+        }
+      }
+    },
+    "Without the agreement nothing is sent, and books are read with on-device voices." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without the agreement nothing is sent, and books are read with on-device voices."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未同意时不会发送任何内容，书籍由本地语音朗读。"
+          }
+        }
+      }
+    },
+    "Without your agreement, books are read with the voices on this device and nothing is sent." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without your agreement, books are read with the voices on this device and nothing is sent."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在你同意之前，书籍由本地语音朗读，不会发送任何内容。"
+          }
+        }
+      }
+    },
+    "“%@”: %@" : {
+      "comment" : "One line of that alert: the file name, then why it could not be imported.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@”：%2$@"
           }
         }
       }

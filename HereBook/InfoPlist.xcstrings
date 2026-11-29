@@ -37,6 +37,24 @@
         }
       }
     },
+    "EPUB Book" : {
+      "comment" : "Document type name of EPUB books (CFBundleDocumentTypes in Info.plist).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "EPUB Book"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "EPUB 图书"
+          }
+        }
+      }
+    },
     "HB_ALTERNATIVE_APP_NAME" : {
       "comment" : "Spoken app name for Siri (INAlternativeAppNames in Info.plist).",
       "extractionState" : "manual",
@@ -51,6 +69,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "听书"
+          }
+        }
+      }
+    },
+    "Plain Text Book" : {
+      "comment" : "Document type name of TXT books (CFBundleDocumentTypes in Info.plist).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plain Text Book"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "纯文本图书"
           }
         }
       }

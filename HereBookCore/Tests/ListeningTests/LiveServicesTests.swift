@@ -45,6 +45,7 @@ struct LiveServicesTests {
             makeRenderer: { renderer }, localVoices: ScriptedLocalVoices(), session: RecordingSession(),
             nowPlaying: RecordingNowPlaying(), remoteCommands: RecordingRemoteCommands(),
             backgroundTasks: RecordingBackgroundTasks(), clock: clock, cloud: cloud))
+        try await services.giveCloudConsent()
 
         let preview = try services.previewConfigImport(fileAt: Self.fixture)
         let chosen = try #require(preview.candidates.first { $0.unsupportedReason == nil && $0.hasKey })

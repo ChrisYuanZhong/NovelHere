@@ -113,11 +113,13 @@ public struct TXTDecoding: Sendable, Equatable {
 public enum BookImportFailure: Error, Equatable, Sendable {
     /// The file could not be read (missing, no permission, I/O error).
     case unreadable
-    /// Not a TXT or an EPUB (MOBI/AZW3 is M7), or an EPUB container that is not one.
+    /// Not a TXT or an EPUB (MOBI/AZW3 is M7), or a ZIP archive that is no EPUB and is not
+    /// named as one.
     case unsupportedFormat
     /// PLAN 4.3: "此书受 DRM 保护，无法打开".
     case drmProtected
-    /// The container was recognised but is broken.
+    /// The container was recognised but is broken; also a file named `.epub` whose content
+    /// is no EPUB (not a ZIP archive, or one without an EPUB container).
     case corrupt
     /// Larger than the limit for its format (`BookImportOptions.maxSourceBytes`,
     /// `.maxTXTBytes`), which `limitBytes` is.

@@ -1,0 +1,149 @@
+import Listening
+import ListeningContracts
+import ListeningCoordinator
+import Storage
+import SwiftUI
+
+/// 本地语音 (PLAN 6.8): every voice installed on the device, grouped by language, each
+/// with the name iOS reports, a preview and a checkmark on the choice; "Automatic" lets
+/// HereBook choose. No quality badge. The list is read again when the app comes back to
+/// the foreground, since voices are installed in the Settings app.
+struct OnDeviceVoicesView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var groups: [LocalVoiceGroup]?
+    @State private var previewer = VoicePreviewer()
+    @State private var pending = PendingChanges()
+
+    var body: some View {
+        List {
+            MoreVoicesSection()
+            Section {
+                VoiceChoiceRow(title: Text("Automatic"), isSelected: selection.wrappedValue == nil) {
+                    selection.wrappedValue = nil
+                }
+            } footer: {
+                Text("HereBook picks the best installed voice for the book's language.")
+            }
+            if let groups {
+                ForEach(Self.ordered(groups)) { group in
+                    Section(Self.name(ofLanguage: group.language)) {
+                        ForEach(group.voices) { voice in
+                            voiceRow(voice)
+                        }
+                    }
+                }
+            }
+        }
+        .overlay {
+            if groups == nil { ProgressView() }
+        }
+        .navigationTitle("On-Device Voices")
+        .task { await reload() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await reload() } }
+        }
+        .onDisappear { previewer.stop() }
+        .saveFailureAlert($pending.failure)
+    }
+
+    private var selection: Binding<String?> {
+        pending.setting(ListeningSettings.localVoiceID, in: model) { $0.localVoiceID }
+    }
+
+    private func voiceRow(_ voice: LocalVoice) -> some View {
+        VoiceChoiceRow(title: Text(voice.name), isSelected: selection.wrappedValue == voice.id) {
+            selection.wrappedValue = voice.id
+        } accessory: {
+            let isSpeaking = previewer.speakingVoiceID == voice.id
+            Button {
+                preview(voice)
+            } label: {
+                Image(systemName: isSpeaking ? "stop.circle" : "play.circle")
+                    .imageScale(.large)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(isSpeaking ? Text("Stop Preview") : Text("Preview \(voice.name)"))
+        }
+    }
+
+    /// A book that is being heard pauses first, so two voices never speak at once.
+    private func preview(_ voice: LocalVoice) {
+        Task {
+            if AppModel.isAudible(model.nowPlaying.state) {
+                await model.services.coordinator.pause()
+            }
+            previewer.toggle(voice)
+        }
+    }
+
+    private func reload() async {
+        groups = await model.services.onDeviceVoices()
+    }
+
+    /// Chinese first (HereBook is made for Chinese books): Mandarin in the facade's order,
+    /// then Cantonese (PLAN 6.8: 中文（中国大陆）, 中文（台湾）, 粤语（香港）); then every other
+    /// language by its name.
+    private static func ordered(_ groups: [LocalVoiceGroup]) -> [LocalVoiceGroup] {
+        let mandarin = groups.filter { isChinese($0.language) && !isCantonese($0.language) }
+        let cantonese = groups.filter { isCantonese($0.language) }
+        let others = groups.filter { !isChinese($0.language) && !isCantonese($0.language) }.sorted {
+            name(ofLanguage: $0.language).localizedStandardCompare(name(ofLanguage: $1.language)) == .orderedAscending
+        }
+        return mandarin + cantonese + others
+    }
+
+    private static func isChinese(_ language: String) -> Bool {
+        Locale.Language(identifier: language).languageCode == .chinese
+    }
+
+    /// iOS files Cantonese voices under zh-HK, or under yue (yue-HK, yue-Hant-HK).
+    private static func isCantonese(_ language: String) -> Bool {
+        let tag = Locale.Language(identifier: language)
+        return tag.languageCode?.identifier == "yue" || (tag.languageCode == .chinese && tag.region?.identifier == "HK")
+    }
+
+    /// The language as the app's language names it; Cantonese as Cantonese, as Settings
+    /// calls zh-HK 粤语（香港）(PLAN 6.8).
+    private static func name(ofLanguage language: String) -> String {
+        let named = language.caseInsensitiveCompare("zh-HK") == .orderedSame ? "yue-HK" : language
+        return Locale.current.localizedString(forIdentifier: named) ?? language
+    }
+}
+
+/// A row that selects one voice choice, with a checkmark when chosen and an optional
+/// control at its end (the preview button).
+private struct VoiceChoiceRow<Accessory: View>: View {
+    let title: Text
+    let isSelected: Bool
+    let select: () -> Void
+    @ViewBuilder let accessory: () -> Accessory
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: select) {
+                HStack {
+                    title
+                    Spacer(minLength: 0)
+                    if isSelected {
+                        Image(systemName: "checkmark")
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.borderless)
+            // The name reads as content, not as a blue button; the checkmark keeps the accent.
+            .tint(.primary)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            accessory()
+        }
+    }
+}
+
+extension VoiceChoiceRow where Accessory == EmptyView {
+    init(title: Text, isSelected: Bool, select: @escaping () -> Void) {
+        self.init(title: title, isSelected: isSelected, select: select) { EmptyView() }
+    }
+}
