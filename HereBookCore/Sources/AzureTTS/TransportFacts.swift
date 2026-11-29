@@ -15,7 +15,9 @@ extension TransactionFacts {
             isNetworkLoad: metrics.resourceFetchType == .networkLoad,
             requestStarted: metrics.requestStartDate != nil,
             requestEnded: metrics.requestEndDate != nil,
-            roundTripSeconds: roundTrip)
+            roundTripSeconds: roundTrip,
+            reusedConnection: metrics.isReusedConnection,
+            networkProtocol: NetworkProtocol(protocolName: metrics.networkProtocolName))
     }
 }
 

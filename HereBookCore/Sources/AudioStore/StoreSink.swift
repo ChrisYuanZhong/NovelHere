@@ -2,8 +2,8 @@ import Foundation
 import ListeningContracts
 import TTSPlanning
 
-/// The `PieceSink` of one piece: appends go straight to the piece's file, the two endings
-/// go through the store, which owns the index.
+/// The `PieceSink` of one piece: appends go straight to the piece's file, the endings go
+/// through the store, which owns the index.
 ///
 /// Made by `AudioStore.openSink` and, for a leftover, by its reconciliation. It holds no
 /// state of its own: whether the sink has ended is the store's knowledge, so a second sink
@@ -36,5 +36,9 @@ final class StoreSink: PieceSink {
     @discardableResult
     func fail(keeping salvage: SalvagedAudio?) async throws -> StoredPiece? {
         try await store.fail(pieceID, file: file, keeping: salvage)
+    }
+
+    func failAsUnusable() async throws {
+        try await store.endAsUnusable(pieceID, file: file)
     }
 }

@@ -1,0 +1,214 @@
+import AudioCodec
+import CoreModel
+import Foundation
+import ListeningContracts
+import ListeningShared
+import Testing
+import TTSPlanning
+@testable import ListeningCoordinator
+
+/// PLAN 6.4 rule 3 and the join figures of `JoinPolicy`, on the planner alone.
+@Suite struct CloudItemPlannerTests {
+    /// Two paragraphs: sentences 0-2 and 3-5, ten characters each; sentence 4 has nothing
+    /// to say. None ends with sentence-final punctuation (sentences cut by length).
+    static let sentences = sentences(ending: "")
+
+    /// The same sentences ending with "。".
+    static let finishedSentences = sentences(ending: "。")
+
+    static func sentences(ending: String) -> [TTSSentence] {
+        (0..<6).map { index in
+            TTSSentence(
+                sentence: Sentence(range: index * 10..<index * 10 + 10, paragraphIndex: index < 3 ? 0 : 1),
+                ttsText: index == 4 ? "" : "句子\(index)\(ending)")
+        }
+    }
+
+    /// Entries at 0.13, 2.13, 4.13 ... s; `points` says which are entry points.
+    static func layout(entries: Int, points: [Bool]? = nil) -> PieceLayout {
+        PieceLayout(
+            pieceID: UUID(), configID: "c", voiceName: "v", isArriving: false,
+            entryStarts: (0..<entries).map { 0.13 + Double($0) * 2 },
+            entryPoints: points ?? (0..<entries).map { _ in true })
+    }
+
+    static func input(
+        layout: PieceLayout, entry: Int, run: [Int], mayBackUp: Bool = true, joins: Bool = false,
+        speechStart: TimeInterval? = 0.13, speechEnd: TimeInterval? = nil, title: Int? = nil,
+        sentences: [TTSSentence] = sentences
+    ) -> CloudItemPlanner.Input {
+        CloudItemPlanner.Input(
+            sentences: sentences, layout: layout, entryIndex: entry, runSentences: run, speechStart: speechStart,
+            speechEnd: speechEnd, mayBackUp: mayBackUp, followsCloudPiece: joins, lastTitleSentence: title)
+    }
+
+    @Test func aPieceIsEnteredAtItsStartWithoutAFade() throws {
+        let plan = try #require(CloudItemPlanner.plan(Self.input(layout: Self.layout(entries: 3), entry: 0, run: [0, 1, 2])))
+        #expect(plan.firstEntry == 0)
+        #expect(plan.sentences == [0, 1, 2])
+        #expect(plan.startSample == 0)
+        #expect(plan.fadeInSamples == 0)
+        #expect(plan.endSample == nil)
+    }
+
+    @Test func insideAPieceAudioIsEnteredAtAnEntryPointWithAShortFade() throws {
+        let plan = try #require(CloudItemPlanner.plan(Self.input(layout: Self.layout(entries: 3), entry: 1, run: [1, 2])))
+        #expect(plan.firstEntry == 1)
+        #expect(plan.startSample == CanonicalAudio.sampleCount(forSeconds: 2.13))
+        #expect(plan.fadeInSamples == CanonicalAudio.sampleCount(forSeconds: JoinPolicy.entryFadeInSeconds))
+    }
+
+    @Test func neverAtABareEstimate() throws {
+        // Entry 2 is an estimate: the item starts at the entry point before it, and its
+        // sentences begin there.
+        let layout = Self.layout(entries: 3, points: [true, true, false])
+        let plan = try #require(CloudItemPlanner.plan(Self.input(layout: layout, entry: 2, run: [2])))
+        #expect(plan.firstEntry == 1)
+        #expect(plan.sentences == [1, 2])
+        #expect(plan.startSample == CanonicalAudio.sampleCount(forSeconds: 2.13))
+        // Only the piece start: back to it.
+        let start = try #require(CloudItemPlanner.plan(
+            Self.input(layout: Self.layout(entries: 3, points: [true, false, false]), entry: 2, run: [2])))
+        #expect(start.firstEntry == 0)
+        #expect(start.sentences == [0, 1, 2])
+        #expect(start.startSample == 0)
+        // While the on-device voice speaks, not at all.
+        #expect(CloudItemPlanner.plan(Self.input(layout: layout, entry: 2, run: [2], mayBackUp: false)) == nil)
+    }
+
+    @Test func aJoinInsideAParagraphAfterAShortPauseTrimsThePaddingOnBothSides() throws {
+        // The earlier piece ends the run at its last entry, a sentence cut by length; the
+        // next sentence is in the same paragraph: it stops `keptTrailingSilenceSeconds` after
+        // its speech end.
+        let earlier = try #require(CloudItemPlanner.plan(
+            Self.input(layout: Self.layout(entries: 2), entry: 0, run: [0, 1], speechEnd: 4.0)))
+        #expect(earlier.endSample == CanonicalAudio.sampleCount(forSeconds: 4.0 + JoinPolicy.keptTrailingSilenceSeconds))
+        // The later one, joining, enters `keptLeadSilenceSeconds` before its speech start.
+        let later = try #require(CloudItemPlanner.plan(
+            Self.input(layout: Self.layout(entries: 1), entry: 0, run: [2], joins: true, speechStart: 0.13)))
+        #expect(later.startSample == CanonicalAudio.sampleCount(forSeconds: 0.13 - JoinPolicy.keptLeadSilenceSeconds))
+        #expect(later.fadeInSamples == 0)
+    }
+
+    @Test func aJoinInsideAParagraphAfterASentenceEndKeepsTheEarlierPiecesPadding() throws {
+        // Sentence 1 ends with "。": the padding after it is the voice's sentence pause.
+        let earlier = try #require(CloudItemPlanner.plan(Self.input(
+            layout: Self.layout(entries: 2), entry: 0, run: [0, 1], speechEnd: 4.0, sentences: Self.finishedSentences)))
+        #expect(earlier.endSample == nil)
+        // The later one is entered `keptLeadSilenceSeconds` before its speech start all the
+        // same: the pause is the earlier piece's.
+        let later = try #require(CloudItemPlanner.plan(Self.input(
+            layout: Self.layout(entries: 1), entry: 0, run: [2], joins: true, speechStart: 0.13,
+            sentences: Self.finishedSentences)))
+        #expect(later.startSample == CanonicalAudio.sampleCount(forSeconds: 0.13 - JoinPolicy.keptLeadSilenceSeconds))
+    }
+
+    /// Real Azure audio (A_80, Lu Xun, public domain): two copies of the answer in one
+    /// paragraph, one stored piece each. The pause the two plans leave at the join is as long
+    /// as the voice's own pause after the answer's first sentence, within the 25 % the review
+    /// allowed (M2 "≤ 1 audible seam per 50 joins"); a trim to 0.40 s was 45 % short.
+    @Test func aJoinInsideAParagraphPausesAsLongAsTheVoiceDoesAfterASentence() async throws {
+        let fixtures = try #require(Bundle.module.url(forResource: "Fixtures", withExtension: nil))
+        let mp3 = try Data(contentsOf: fixtures.appending(path: "A_80_run1.mp3"))
+        let text = try String(contentsOf: fixtures.appending(path: "A_80_run1.txt"), encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let book = InMemoryBookText()
+        book.add(bookID: "b", metadata: BookMetadata(title: "故乡", author: nil, language: "zh-CN"),
+                 chapters: [ChapterContent(title: "故乡", text: text + text)])
+        let sentences = try await book.chapter(bookID: "b", index: 0).sentences(speakingTitle: true)
+        try #require(sentences.count == 4)
+        let analyzed = try await PieceAnalyzer.analyze(
+            bytes: DataBytes(data: mp3), sentences: sentences[0..<2].map { AlignmentSentence(ttsText: $0.ttsText) })
+        let timing = analyzed.wholeTiming()
+        let offsets = try #require(timing.sentenceOffsets)
+        let speechStart = try #require(timing.speechStart)
+        let speechEnd = try #require(timing.speechEnd)
+        let layout = PieceLayout(
+            pieceID: UUID(), configID: "c", voiceName: "v", isArriving: false, entryStarts: offsets.map(\.time),
+            entryPoints: offsets.map(\.isEntryPoint))
+        func plan(_ run: [Int], joins: Bool) -> CloudItemPlan? {
+            CloudItemPlanner.plan(CloudItemPlanner.Input(
+                sentences: sentences, layout: layout, entryIndex: 0, runSentences: run, speechStart: speechStart,
+                speechEnd: speechEnd, mayBackUp: true, followsCloudPiece: joins, lastTitleSentence: nil))
+        }
+        let earlier = try #require(plan([0, 1], joins: false))
+        let later = try #require(plan([2, 3], joins: true))
+        let earlierEnd = earlier.endSample.map(CanonicalAudio.seconds(forSamples:)) ?? timing.duration
+        let join = (earlierEnd - speechEnd) + (speechStart - CanonicalAudio.seconds(forSamples: later.startSample))
+        // The voice's pause after the first sentence: the silence its second one starts in.
+        let pause = try #require(analyzed.silences.first { $0.start <= offsets[1].time && offsets[1].time <= $0.end })
+        #expect(abs(join - pause.duration) <= 0.25 * pause.duration,
+                "the join pauses \(join) s; the voice pauses \(pause.duration) s after a sentence")
+    }
+
+    @Test func aJoinAtAParagraphEndOrAFreshStartKeepsThePadding() throws {
+        // Sentence 2 ends its paragraph: the pause between paragraphs stays whole.
+        let end = try #require(CloudItemPlanner.plan(
+            Self.input(layout: Self.layout(entries: 1), entry: 0, run: [2], speechEnd: 2.0)))
+        #expect(end.endSample == nil)
+        // Sentence 3 begins one; and a start after a seek is not a join.
+        let paragraph = try #require(CloudItemPlanner.plan(Self.input(layout: Self.layout(entries: 1), entry: 0, run: [3], joins: true)))
+        #expect(paragraph.startSample == 0)
+        let fresh = try #require(CloudItemPlanner.plan(Self.input(layout: Self.layout(entries: 1), entry: 0, run: [1], joins: false)))
+        #expect(fresh.startSample == 0)
+    }
+
+    @Test func aRunThatStopsBeforeThePieceEndsStopsWhereTheNextEntryStarts() throws {
+        let plan = try #require(CloudItemPlanner.plan(Self.input(layout: Self.layout(entries: 3), entry: 0, run: [0, 1])))
+        #expect(plan.endSample == CanonicalAudio.sampleCount(forSeconds: 4.13))
+    }
+
+    @Test func aSpokenTitleEndsItsItem() throws {
+        // Title = sentence 0; the body is entered at its own entry point after the pause.
+        let plan = try #require(CloudItemPlanner.plan(
+            Self.input(layout: Self.layout(entries: 3), entry: 0, run: [0, 1, 2], title: 0)))
+        #expect(plan.sentences == [0])
+        #expect(plan.endsTitle)
+        #expect(plan.endSample == CanonicalAudio.sampleCount(forSeconds: 2.13))
+        // Without an entry point after it, the title plays on into the body, with no pause.
+        let joined = try #require(CloudItemPlanner.plan(
+            Self.input(layout: Self.layout(entries: 3, points: [true, false, true]), entry: 0, run: [0, 1, 2], title: 0)))
+        #expect(joined.sentences == [0, 1, 2])
+        #expect(!joined.endsTitle)
+    }
+
+    @Test func sentencesWithoutADetectedSilenceBetweenThemAreReadAsOneUnit() throws {
+        // Entry 1 starts at a bare estimate: entries 0 and 1 are one unit, entry 2 the next.
+        let layout = Self.layout(entries: 3, points: [true, false, true])
+        let plan = try #require(CloudItemPlanner.plan(Self.input(layout: layout, entry: 0, run: [0, 1, 2])))
+        #expect(CloudItemPlanner.runIndex(atSeconds: 3, plan: plan, layout: layout) == 0)
+        #expect(CloudItemPlanner.nextUnitIndex(after: 0, plan: plan, layout: layout) == 2)
+        #expect(CloudItemPlanner.runIndex(atSeconds: 4.2, plan: plan, layout: layout) == 2)
+        #expect(CloudItemPlanner.nextUnitIndex(after: 2, plan: plan, layout: layout) == nil)
+        // While the response arrives, the estimates count (PLAN 6.7 rule 5).
+        let arriving = PieceLayout(
+            pieceID: layout.pieceID, configID: "c", voiceName: "v", isArriving: true, entryStarts: layout.entryStarts,
+            entryPoints: layout.entryPoints)
+        #expect(CloudItemPlanner.runIndex(atSeconds: 3, plan: plan, layout: arriving) == 1)
+        #expect(CloudItemPlanner.nextUnitIndex(after: 0, plan: plan, layout: arriving) == 1)
+    }
+
+    @Test func theSentencePlayingIsTheLastEntryThatHasStarted() throws {
+        let layout = Self.layout(entries: 3)
+        let plan = try #require(CloudItemPlanner.plan(Self.input(layout: layout, entry: 0, run: [0, 1, 2])))
+        #expect(CloudItemPlanner.runIndex(atSeconds: 0, plan: plan, layout: layout) == 0)
+        #expect(CloudItemPlanner.runIndex(atSeconds: 2.11, plan: plan, layout: layout) == 0)
+        #expect(CloudItemPlanner.runIndex(atSeconds: 2.125, plan: plan, layout: layout) == 1)
+        #expect(CloudItemPlanner.runIndex(atSeconds: 9, plan: plan, layout: layout) == 2)
+    }
+
+    @Test func aStoredRunCountsSpokenSentencesOnly() {
+        #expect(CloudItemPlanner.spokenRun(from: 3, count: 2, in: Self.sentences) == [3, 5])
+        #expect(CloudItemPlanner.spokenRun(from: 5, count: 3, in: Self.sentences) == [5])
+    }
+
+    @Test func aStoredPieceWithoutOffsetsIsEnteredOnlyAtItsStart() {
+        let entries = (0..<3).map { StoredPiece.SentenceEntry(utf16Range: $0 * 10..<$0 * 10 + 10, hash: Self.sentences[$0].hash!) }
+        let piece = StoredPiece(
+            bookID: "b", chapterIndex: 0, utf16Range: 0..<30, sentences: entries, fingerprint: Fixture.voice, duration: 6,
+            byteCount: 10, createdAt: Fixture.created)
+        let layout = PieceLayout(stored: piece, configID: "c")
+        #expect(layout.entryPoints == [true, false, false])
+        #expect(layout.entryStarts == [0, 2, 4])
+    }
+}

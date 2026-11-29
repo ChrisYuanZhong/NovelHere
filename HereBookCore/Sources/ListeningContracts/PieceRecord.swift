@@ -29,6 +29,10 @@ public struct PieceTiming: Sendable, Equatable, Codable {
     /// Where each spoken sentence starts, one per `StoredPiece.sentences` entry; nil when
     /// the piece could not be aligned (the count would not match).
     public var sentenceOffsets: [StoredPiece.SentenceOffset]?
+    /// Where the first sound starts, after the silence Azure puts in front of every
+    /// response (about 0.13 s); nil when unknown. A join in the middle of a paragraph may
+    /// enter here instead of at 0.
+    public var speechStart: TimeInterval?
     /// Where the silence after the last sentence starts (Azure pads every response with
     /// about 0.64 s); nil when unknown. A join in the middle of a paragraph may stop here.
     public var speechEnd: TimeInterval?
@@ -39,10 +43,11 @@ public struct PieceTiming: Sendable, Equatable, Codable {
 
     public init(
         duration: TimeInterval, sentenceOffsets: [StoredPiece.SentenceOffset]? = nil,
-        speechEnd: TimeInterval? = nil, speechLevelDBFS: Double? = nil
+        speechStart: TimeInterval? = nil, speechEnd: TimeInterval? = nil, speechLevelDBFS: Double? = nil
     ) {
         self.duration = duration
         self.sentenceOffsets = sentenceOffsets
+        self.speechStart = speechStart
         self.speechEnd = speechEnd
         self.speechLevelDBFS = speechLevelDBFS
     }
@@ -82,6 +87,8 @@ public struct PieceRecord: Sendable, Hashable, Identifiable {
     /// row has the name its file would have had; no file is there.
     public var fileName: String
     public var state: PieceState
+    /// `PieceTiming.speechStart`.
+    public var speechStart: TimeInterval?
     /// `PieceTiming.speechEnd`.
     public var speechEnd: TimeInterval?
     /// `PieceTiming.speechLevelDBFS`.
@@ -89,11 +96,12 @@ public struct PieceRecord: Sendable, Hashable, Identifiable {
 
     public init(
         piece: StoredPiece, fileName: String, state: PieceState,
-        speechEnd: TimeInterval? = nil, speechLevelDBFS: Double? = nil
+        speechStart: TimeInterval? = nil, speechEnd: TimeInterval? = nil, speechLevelDBFS: Double? = nil
     ) {
         self.piece = piece
         self.fileName = fileName
         self.state = state
+        self.speechStart = speechStart
         self.speechEnd = speechEnd
         self.speechLevelDBFS = speechLevelDBFS
     }
@@ -116,6 +124,7 @@ public struct PieceRecord: Sendable, Hashable, Identifiable {
         copy.piece.duration = timing.duration
         copy.piece.sentenceOffsets = timing.sentenceOffsets.flatMap { $0.count == copy.piece.sentences.count ? $0 : nil }
         copy.piece.byteCount = byteCount
+        copy.speechStart = timing.speechStart
         copy.speechEnd = timing.speechEnd
         copy.speechLevelDBFS = timing.speechLevelDBFS
         return copy
@@ -138,6 +147,7 @@ public struct PieceRecord: Sendable, Hashable, Identifiable {
         copy.piece.duration = 0
         copy.piece.sentenceOffsets = nil
         copy.piece.byteCount = 0
+        copy.speechStart = nil
         copy.speechEnd = nil
         copy.speechLevelDBFS = nil
         return copy

@@ -4,7 +4,7 @@ A native iOS e-book reader whose main feature is listening. It reads TXT and EPU
 
 The product and technical plan is [PLAN.md](PLAN.md). It is the specification: read the relevant section before changing a module.
 
-Status: early implementation. The core logic modules, storage, the Azure client, MP3 decoding with sentence timing, the audio store and the playback engine exist and are tested on the Mac; they are not yet wired into the app (book import, the listening coordinator and the screens come next). Siri is not built yet.
+Status: early implementation. Everything below the screens exists and is tested on the Mac: book import, storage, the Azure client, MP3 decoding with sentence timing, the audio store, the playback engine, the synthesis scheduler, the playback coordinator, and the facade the app talks to (`HereBookServices`). A live run through the facade played a short chapter from Azure. The app's screens are not wired to it yet, and nothing has run on a device. Siri is not built yet.
 
 ## Layout
 
@@ -33,7 +33,11 @@ Modules in `HereBookCore` (one target each under `Sources/`, tests under `Tests/
 | `AudioCodec` | Streaming MP3 decoding to 24 kHz mono PCM, silence analysis, sentence aligner (PLAN §6.4), silent-response verdict, frame-accurate truncation |
 | `AudioStore` | Piece files under Application Support, crash-safe writes, reconciliation, coverage, pinning, retention and eviction |
 | `Playback` | AVAudioEngine renderer with time-pitch speed, and on-device voices through AVSpeechSynthesizer |
-| `BookLibrary`, `Listening` | Placeholders: book import into storage, and the scheduler and playback coordinator |
+| `BookLibrary` | Book import (TXT, EPUB) into Application Support and storage, re-import that keeps positions and audio, chapter text for the reader and the listening pipeline |
+| `ListeningShared` (`Sources/Listening/Shared`) | What the scheduler and the coordinator tell each other: the listening demand, chapter audio and coverage, link status, the book-text interface, a test clock |
+| `ListeningScheduler` (`Sources/Listening/Scheduler`) | `SynthesisScheduler`: what to buy next and when, through the gate, limiter and ledger, into the audio store; salvage after a kill |
+| `ListeningCoordinator` (`Sources/Listening/Coordinator`) | `PlaybackCoordinator` (`@MainActor`): play, pause, seeks, sleep timer, highlight, hand-off between cloud and on-device voices, the pause/resume lifecycle (PLAN §7), Now Playing and remote commands through adapters |
+| `Listening` (`Sources/Listening/Facade`) | `HereBookServices`, the one object the app uses: library, configs, rules, settings, usage, diagnostics export, and the coordinator |
 
 `Tests/IntegrationTests` checks what one module hands to the next, and runs scripted-network simulations of the retry rules (PLAN §6.7) through the gate, the planner, the limiter and the ledger together; `HB_SIM_REPORT=1 swift test --package-path HereBookCore --filter IntegrationTests` prints their figures. Numbers that several modules need are defined once in `CoreModel`: request size limits, buffer thresholds and default provider limits in `ListeningDefaults.swift`, the retry numbers in `RetryDefaults.swift`, the seek and hand-off numbers in `SeekBuyingDefaults.swift`. `CoreModel/PlanningCaps.swift` is the value the gate puts on every permit and the planner plans under.
 
@@ -70,7 +74,7 @@ or open `HereBook.xcodeproj` in Xcode and run. No signing team is set in the pro
 
 A few tests read a large EPUB that is not part of the repository and are skipped when it cannot be found. Its location comes from the environment variable `HEREBOOK_TEST_EPUB=/path/to/book.epub`, or else from the key `testEPUB` in `TestFixtures/paths.local.json` (gitignored; copy `TestFixtures/paths.example.json` and edit it). Book files are never added to the repository.
 
-No test calls a network service.
+No test calls a network service unless asked to. `HEREBOOK_LIVE_AZURE=1` enables the live Azure tests (`LiveAzureTests`, `LiveServicesTests`); they read the key from `TestFixtures/azure-tts.local.json`, send at most two short requests per run and print sizes and timings only.
 
 ## Secrets
 

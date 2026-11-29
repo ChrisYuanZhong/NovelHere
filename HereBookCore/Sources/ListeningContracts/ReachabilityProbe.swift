@@ -92,7 +92,10 @@ public struct ProbeResult: Sendable, Equatable {
 ///   out does not tear down or retire its session.
 /// - A check for a generation older than the newest one seen for the host is not run
 ///   (`SessionKey`): it returns `failed` with -999.
-/// - The check carries no `NetworkAllowance` and is never answered from a cache.
+/// - The check carries no `NetworkAllowance` and is never answered from a cache. It proves
+///   the connection of the text request after it only when that request's allowance is
+///   `NetworkAllowance.unrestricted`: a restricted request opens a connection of its own
+///   (see `SessionKey`).
 /// - The check takes no limiter slot and nothing is counted for it.
 /// - Cancelling the calling task cancels the check, which then returns `failed` with -999.
 public protocol ReachabilityProbing: Sendable {

@@ -75,12 +75,18 @@ public struct SalvagedAudio: Sendable, Equatable {
 }
 
 public enum PieceWriteError: Error, Equatable, Sendable {
-    /// The sink is sealed or ended (`append`), or ended (`finish`, `fail`); also when the
-    /// piece's row has vanished from the index (its book was deleted).
+    /// The sink is sealed or ended (`append`), or ended (`finish`, `fail`,
+    /// `failAsUnusable`); also when the piece's row has vanished from the index (its book
+    /// was deleted).
     case closed
-    /// A salvage that keeps more bytes than were received, or no sentence.
+    /// A salvage that keeps more bytes than were received, or no sentence. From `finish`:
+    /// the file is not a whole response as far as the sink can tell (no byte arrived, an
+    /// earlier `fail(keeping:)` cut it, or it is a leftover). The sink is still open
+    /// either way.
     case invalidSalvage
-    /// The file could not be written, synced or renamed (`errno`).
+    /// The file could not be written, synced or renamed (`errno`). From `finish`, also
+    /// when an earlier `append` failed: the file has a gap, so it can only be cut or
+    /// discarded.
     case io(code: Int32)
     /// The index refused the change. The piece is still partial; the call may be repeated.
     case index
@@ -112,25 +118,39 @@ public enum PieceWriteError: Error, Equatable, Sendable {
 /// - `seal` says that no more bytes will come (the provider's `finished` event arrived,
 ///   whatever it says). `bytes` then has ended, so the analysis can read to the end;
 ///   `append` throws `PieceWriteError.closed`. The row stays `.partial`. Sealing twice, or
-///   after the end, does nothing. `finish` and `fail` seal first when nobody did.
-/// - Exactly one of `finish` and `fail` ends the sink; `append` and a second end throw
-///   `PieceWriteError.closed` after that.
+///   after the end, does nothing. `finish` and `fail(keeping:)` with a salvage seal first
+///   when nobody did; the two endings that keep nothing do not (below).
+/// - Exactly one of `finish`, `fail` and `failAsUnusable` ends the sink; `append` and a
+///   second end throw `PieceWriteError.closed` after that.
 /// - `finish`: sync the file, rename it to its final name, then update the index row to
 ///   `.complete` with the timing and the byte count, in one transaction (PLAN 11). If a
 ///   step throws, the piece is still partial and the call may be repeated; a step that was
 ///   already done (the rename) is skipped. A row that has vanished (the book was deleted)
-///   is not put back: the file is removed and the call throws `closed`.
+///   is not put back: the file is removed and the call throws `closed`. It refuses a file
+///   that is not a whole response, without ending the sink: `invalidSalvage` when no byte
+///   arrived, when an earlier `fail(keeping:)` cut the file before a later step of it
+///   threw, and for a leftover; `io` when an `append` had failed. The scheduler then ends
+///   the sink with `fail(keeping:)`, from an analysis of the bytes as a cut response.
 /// - `fail(keeping:)` with a salvage: cut the file to `salvage.byteCount`, then as
 ///   `finish`, with the piece shrunk to the kept sentences. With nil: remove the row, then
-///   the file; readers get `PieceReadError.removed`.
-/// - A sink that is dropped without either (the app was killed) leaves its file and its
+///   the file. Not sealed first: readers that are waiting for bytes get
+///   `PieceReadError.removed`, never an end that would pass for a whole response.
+/// - `failAsUnusable`: the whole response arrived and is unusable for this voice
+///   (`ReceivedAudioVerdict.silentOrTooShort`: PLAN 6.7 "never re-sent to the same
+///   voice"). The piece's row becomes `.unusable` in one transaction, so that the verdict
+///   is never lost between discarding the audio and remembering it, then the file goes;
+///   as with `fail(keeping: nil)`, readers get `PieceReadError.removed`. When the index
+///   refuses, the sink is sealed, still open, and the call may be repeated. Works for a
+///   leftover as well.
+/// - A sink that is dropped without an ending (the app was killed) leaves its file and its
 ///   `.partial` row behind. Such a **leftover** is found at the next launch: the file is
 ///   under its partial name or, when the process died between the rename and the index
-///   update, under its final name. Either way `AudioStore` hands it back as a sealed sink.
-///   A leftover is never taken for a whole response and never completed from its row: the
-///   caller analyses its bytes as a cut response and ends it with `fail(keeping:)` (a file
-///   that is in fact whole keeps every sentence, because its last sentence ends in the
-///   trailing silence).
+///   update, under its final name. Either way `AudioStore` hands it back as a sealed sink,
+///   together with its row as planned (`AudioStore`'s `Leftover { record, sink }`): the
+///   planned sentences are what its bytes are analysed against. A leftover is never taken
+///   for a whole response and never completed from its row: the caller analyses its bytes
+///   as a cut response and ends it with `fail(keeping:)` (a file that is in fact whole
+///   keeps every sentence, because its last sentence ends in the trailing silence).
 /// - The usage ledger books the request of a leftover as lost in full at that launch
 ///   (`UsageLedger` cannot tell which request a file belonged to). Audio salvaged from a
 ///   leftover is kept and played but stays booked as lost: usage errs high, as PLAN 6.6
@@ -145,8 +165,12 @@ public protocol PieceSink: Sendable {
     func seal() async
     /// The response ended complete and audible. Returns the piece as it is now stored.
     func finish(_ timing: PieceTiming) async throws -> StoredPiece
-    /// The response ended early, with an error status, or silent. Returns the stored piece
-    /// when something was kept.
+    /// The response did not arrive whole (the transport said so, or the audio did:
+    /// `ReceivedAudioVerdict.cut`), or is a leftover. Returns the stored piece when
+    /// something was kept.
     @discardableResult
     func fail(keeping salvage: SalvagedAudio?) async throws -> StoredPiece?
+    /// The response ended whole and gave nothing usable for this voice: its sentences are
+    /// recorded as unusable for it, and nothing is kept.
+    func failAsUnusable() async throws
 }

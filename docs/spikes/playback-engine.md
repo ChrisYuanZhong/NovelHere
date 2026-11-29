@@ -121,6 +121,14 @@ Three runs of each sequence; the tap delivers what the time-pitch unit puts out.
 - `xcodebuild test -scheme HereBookCore-Package -only-testing:PlaybackTests` on iPhone 18 Pro, iOS 27.2: 94 tests in 11 suites passed, the 4 hardware tests skipped (93 of 93 before the two-buffer start and its test). That includes every offline renderer test (sample-exact joins, pauses, seeks and truncations at 1x; restarts at 0.5x to 3x; event timing at quanta of 64 to 1,000 frames).
 - The 4 hardware tests there with `TEST_RUNNER_HEREBOOK_AUDIO_HARDWARE_TESTS=1` (output level 0): passed, one run before and one after the two-buffer start. Their bounds: `started` within 0.4 s of a seek made after 2.5 s at 0.5x, 2x and 3x, the position moving at the speed within 15 %, `finished` of a 1.5 s item between 1.45 and 2.2 s; after a pause and `play` the position within 0.2 s × rate of where real time puts it.
 
+## Pauses at joins (listening coordinator)
+
+Measured on this Mac through the offline renderer, from the coordinator's own join rule (PLAN §6.9 "Joins"):
+
+- Between two cloud pieces inside a paragraph, with the earlier piece keeping its trailing pause after sentence-final punctuation and the later piece's lead trimmed to 0.05 s: 0.666 / 0.694 / 0.670 / 0.700 s for the A_80 / A_300 / A_700 / A_1000 answers, against the voice's own sentence-pause medians of 0.72 / 0.68 / 0.67 / 0.68 s inside one answer. Rendered chapter joins at 1x: 0.67–0.68 s; between paragraphs 0.75 s; at 2.5x 0.27 s against 0.28 s. No clicks found.
+- On-device voice (Tingting, compact), sentence by sentence with the padding the coordinator adds: 0.390 s between sentences against 0.380 s inside one utterance. Premium and enhanced voices were not measured.
+- One voice only (zh-CN-XiaoxiaoMultilingualNeural, default rate and style). Other voices and `prosody` rates are re-checked on a device (M8).
+
 ## Not measured
 
 - How far `position()` is from the rendered sample on hardware (the tap shows the audio, not the clock's error).

@@ -32,10 +32,15 @@ public struct BookRepository: BookCatalog {
     }
 
     /// Throws `StorageError.notFound` when the book has no row, `.invalidChapters` when
-    /// the chapters do not fit the book. The book row is changed in place, so everything
-    /// that references it stays.
-    public func replaceContents(of book: BookRecord, chapters: [ChapterRecord]) throws(StorageError) {
+    /// the chapters do not fit the book or `moves` sends two chapters to one index or one
+    /// outside the new chapters. The book row is changed in place, so everything that
+    /// references it stays; the position, bookmark and audio-piece rows of each moved
+    /// chapter get its new index (`moveRows`).
+    public func replaceContents(
+        of book: BookRecord, chapters: [ChapterRecord], movingChapters moves: [Int: Int] = [:]
+    ) throws(StorageError) {
         try Self.validate(chapters, of: book)
+        try Self.validate(moves, into: chapters.count)
         let toc = try StoredJSON.text(book.toc)
         try core.write { db in
             try db.execute(
@@ -53,6 +58,7 @@ public struct BookRepository: BookCatalog {
             guard db.changesCount == 1 else { throw StorageError.notFound }
             try db.execute(sql: "DELETE FROM chapter WHERE bookID = ?", arguments: [book.id])
             try Self.insert(chapters, db)
+            try Self.moveRows(ofBook: book.id, moves, db)
         }
     }
 
@@ -111,6 +117,37 @@ public struct BookRepository: BookCatalog {
             guard chapter.bookID == book.id, chapter.index == index,
                   chapter.textByteRange.lowerBound == nextByte else { throw .invalidChapters }
             nextByte = chapter.textByteRange.upperBound
+        }
+    }
+
+    /// Each new index at most once, inside the new chapters.
+    private static func validate(_ moves: [Int: Int], into chapterCount: Int) throws(StorageError) {
+        guard Set(moves.values).count == moves.count,
+              moves.allSatisfy({ $0.key >= 0 && (0..<chapterCount).contains($0.value) }) else {
+            throw .invalidChapters
+        }
+    }
+
+    /// The tables whose rows point into a chapter by index.
+    private static let rowsByChapter = ["position", "bookmark", "audioPiece"]
+
+    /// Gives the rows of every moved chapter its new index. In two steps, through `-1 - new`,
+    /// so that no row passes through an index another moved chapter still holds (a
+    /// bookmark is unique per book, chapter and offset). A bookmark of a chapter that is
+    /// gone, at the very place a moved one lands on, gives way to it.
+    private static func moveRows(ofBook bookID: String, _ moves: [Int: Int], _ db: Database) throws {
+        let moved = moves.filter { $0.key != $0.value }
+        guard !moved.isEmpty else { return }
+        for table in rowsByChapter {
+            let statement = try db.makeStatement(
+                sql: "UPDATE \(table) SET chapterIndex = ? WHERE bookID = ? AND chapterIndex = ?")
+            for (old, new) in moved {
+                try statement.execute(arguments: [-1 - new, bookID, old])
+            }
+            let conflict = table == "bookmark" ? "OR REPLACE " : ""
+            try db.execute(
+                sql: "UPDATE \(conflict)\(table) SET chapterIndex = -1 - chapterIndex WHERE bookID = ? AND chapterIndex < 0",
+                arguments: [bookID])
         }
     }
 

@@ -223,8 +223,14 @@ struct TransportEvidenceTests {
         #expect(completion.localFailure == nil)
         #expect(!completion.responseIsNotAudio)
         #expect(completion.outcome() == .complete)
-        #expect(completion.outcome(audioIsSilentOrTooShort: true) == .silentAudio)
+        #expect(completion.outcome(audio: .silentOrTooShort) == .silentAudio)
         #expect(AttemptClassifier.cost(of: completion.outcome()).characters == .used)
+        // Chunked on HTTP/1.1, the way the service sends its audio: the transport cannot
+        // prove the end, also when the last chunk came. The audio judges it.
+        #expect(completion.endOfBodyUnverified)
+        #expect(completion.networkProtocol == .http1)
+        #expect(!completion.reusedConnection)
+        #expect(!completion.wasResent)
 
         let timing = completion.timing
         let responseStartedAt = try #require(timing.responseStartedAt)
@@ -241,7 +247,30 @@ struct TransportEvidenceTests {
         #expect(facts.requestStarted)
         #expect(facts.requestEnded)
         #expect(try #require(facts.roundTripSeconds) >= 0)
+        #expect(facts.networkProtocol == .http1)
+        #expect(!facts.reusedConnection)
         #expect(server.requests.count == 1)
+    }
+
+    /// With a `Content-Length`, URLSession reports a body that stops short as an error
+    /// (the next test), so a 200 that ended without one is whole as far as the transport
+    /// goes.
+    @Test func anAnswerWithALengthHasAVerifiedEnd() async throws {
+        let audio = Fake.audio(2_880)
+        let server = try await LoopbackServer.start { connection, _ in
+            _ = await connection.readRequest()
+            await connection.send(responseHead(200, ["Content-Type: audio/mpeg", "Content-Length: \(audio.count)"]))
+            await connection.send(audio)
+        }
+        let harness = try Harness(port: server.port)
+        let transcript = try await harness.run(harness.request())
+        let completion = try transcript.completion()
+
+        #expect(transcript.bytes == audio)
+        #expect(completion.report.urlErrorCode == nil)
+        #expect(completion.networkProtocol == .http1)
+        #expect(!completion.endOfBodyUnverified)
+        #expect(completion.outcome() == .complete)
     }
 
     @Test func anAnswerDroppedAfterSomeBytesIsStartedThenDropped() async throws {
@@ -281,6 +310,8 @@ struct TransportEvidenceTests {
         #expect(cost.characters == .unreceivedPartLost)
         #expect(cost.backoff == .loss)
         #expect(server.requests.count == 1)
+        // The transport saw the drop: there is nothing unverified about it.
+        #expect(!completion.endOfBodyUnverified)
     }
 
     /// The idle second runs from the last bytes, which the server sends half a second in.
@@ -339,12 +370,10 @@ struct TransportEvidenceTests {
     /// without the last chunk, and URLSession reports a task that ended without an error:
     /// status 200, every byte delivered, nothing that tells it from a whole answer.
     ///
-    /// Found in review and open: this module cannot tell the two apart, and
-    /// `SynthesisCompletion` has no place to say "the end of this body is unproven"
-    /// (HTTP/1.x without `Content-Length`), which is what the caller needs to judge such a
-    /// piece by its audio. The known issue below is that gap; it fails the test the day
-    /// the outcome is right.
-    @Test func aChunkedAnswerThatEndsWithoutItsLastChunkIsNotComplete() async throws {
+    /// This module cannot tell the two apart and says so (`endOfBodyUnverified`); the
+    /// caller judges the piece by its audio (`ReceivedAudioVerdict`, AudioCodec's
+    /// `AnalyzedAudio.verdict`), which for such bytes is `.cut`, and that makes it a drop.
+    @Test func aChunkedAnswerThatEndsWithoutItsLastChunkIsJudgedByItsAudio() async throws {
         let audio = Fake.audio(2_880)
         let delivered = Signal()
         let server = try await LoopbackServer.start { connection, _ in
@@ -373,12 +402,15 @@ struct TransportEvidenceTests {
 
         #expect(completion.report.httpStatus == 200)
         #expect(completion.report.bytesReceived == audio.count)
-        // What the missing evidence would be read from: the protocol of the transaction.
         #expect(harness.metrics.values.last?.transactionMetrics.last?.networkProtocolName == "http/1.1")
-        withKnownIssue("URLSession ends a chunked body that lost its last chunk without an error") {
-            #expect(completion.outcome() == .startedThenDropped)
-            #expect(AttemptClassifier.cost(of: completion.outcome()).characters == .unreceivedPartLost)
-        }
+        // The transport alone takes it for a whole answer, and says it cannot know.
+        #expect(completion.report.urlErrorCode == nil)
+        #expect(completion.endOfBodyUnverified)
+        #expect(completion.networkProtocol == .http1)
+        #expect(completion.outcome() == .complete)
+        // With the decoder's verdict it is the drop it was.
+        #expect(completion.outcome(audio: .cut) == .startedThenDropped)
+        #expect(AttemptClassifier.cost(of: completion.outcome(audio: .cut)).characters == .unreceivedPartLost)
     }
 
     @Test func cancellingAnArrivingAnswerIsStartedThenDroppedAndCancelledByUs() async throws {
@@ -417,7 +449,11 @@ struct TransportEvidenceTests {
         let page = "<html><body>Please sign in to the network.</body></html>"
         let server = try await LoopbackServer.start { connection, _ in
             _ = await connection.readRequest()
-            await connection.send(responseHead(200, ["Content-Type: text/html; charset=utf-8", "Content-Length: \(page.utf8.count)"]) + page)
+            // Without a length, as the service's own answers: what makes an audio answer's
+            // end doubtful does not make this one so.
+            await connection.send(responseHead(200, ["Content-Type: text/html; charset=utf-8", "Transfer-Encoding: chunked"]))
+            await connection.sendChunk(Data(page.utf8))
+            await connection.sendLastChunk()
         }
         let harness = try Harness(port: server.port)
         let transcript = try await harness.run(harness.request())
@@ -431,7 +467,9 @@ struct TransportEvidenceTests {
         #expect(completion.report.urlErrorCode == nil)
         #expect(completion.report.bytesReceived == page.utf8.count)
         #expect(completion.outcome() == .neverSent(.tls))
-        #expect(completion.outcome(audioIsSilentOrTooShort: true) == .neverSent(.tls))
+        #expect(completion.outcome(audio: .silentOrTooShort) == .neverSent(.tls))
+        // Only an audio answer has an end to doubt.
+        #expect(!completion.endOfBodyUnverified)
     }
 
     @Test func aRedirectIsNotFollowed() async throws {

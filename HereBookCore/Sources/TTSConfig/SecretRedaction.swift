@@ -1,13 +1,29 @@
 import Foundation
 
 /// Keeps secrets out of stored JSON. On import every secret found is swapped for a
-/// placeholder; on explicit export each one goes back where it came from.
+/// placeholder; on explicit export each one goes back where it came from, so the secrets
+/// of a config are its `ConfigSecrets` (the Keychain item) and nothing else.
 ///
 /// Places looked at (the format has no schema, so this is a list, not a proof):
-/// - members with a secret-looking name in any object stored under a key named "headers" or
-///   ending in "params", whatever the JSON type of the value;
-/// - in every string that is a URL: the password of `user:password@` and the values of
-///   secret-looking query parameters.
+/// - members with a secret-looking name (`isSecretHeaderName`) in any object stored under a
+///   key named "headers" or ending in "params", whatever the JSON type of the value;
+/// - members with a secret-looking name anywhere else: their string value, and every string
+///   at any depth below them, unless it is shorter than `shortestLooseSecret` (a switch:
+///   `"useCookies": "1"`) or a web address (judged by the rules for URLs); numbers and
+///   booleans there are switches and counts;
+/// - in every string that is a URL: the password of `user:password@`, every path segment
+///   that holds a key-shaped run (`containsKeyShapedRun`), and the values of secret-looking
+///   query parameters;
+/// - in every string that is a body: in one that is JSON, or JSON but for its placeholders
+///   (it starts with `{` or `[` and ends with `}` or `]`), the string value of every
+///   `"name": "value"` member with a secret-looking name; in a form body (`name=value`
+///   pieces joined by `&`, no markup) the value of every piece with such a name; in either,
+///   not shorter than `shortestLooseSecret`. Only the value text is replaced; the rest of
+///   the string stays exactly as written. An "@dyn:" script is code, not a body.
+///
+/// Not found: a secret used as a member name, a number outside headers and params, a short
+/// string under a secret-looking name outside them, a short secret without a telling name
+/// or shape. `Storage` searches stored JSON once more before it writes it.
 public enum SecretRedaction {
     /// Stands for the config's main secret (`ImportedCloudConfig.secret`).
     public static let placeholder = "{{HEREBOOK_SECRET}}"
@@ -35,6 +51,35 @@ public enum SecretRedaction {
 
     static func normalizedName(_ name: String) -> String {
         name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    /// A string under a secret-looking name outside headers and params that is shorter
+    /// than this is a switch or a count, not a secret.
+    public static let shortestLooseSecret = 6
+
+    /// A run of ASCII letters and digits this long with a digit among them is taken for a
+    /// key: subscription keys, tokens and hashes are such runs, a voice name like
+    /// "XiaoxiaoMultilingualNeural" is not. `DiagnosticLabel` refuses the same shape.
+    public static let keyShapedRunLength = 20
+
+    /// `text` holds a run of `keyShapedRunLength` or more ASCII letters and digits, with a
+    /// digit in that run. Any other character ends a run.
+    public static func containsKeyShapedRun<Text: StringProtocol>(_ text: Text) -> Bool {
+        var run = 0
+        var runHasDigit = false
+        for scalar in text.unicodeScalars {
+            let isDigit = (0x30...0x39).contains(scalar.value)
+            let isLetter = (0x41...0x5A).contains(scalar.value) || (0x61...0x7A).contains(scalar.value)
+            guard isDigit || isLetter else {
+                run = 0
+                runHasDigit = false
+                continue
+            }
+            run += 1
+            runHasDigit = runHasDigit || isDigit
+            if run >= keyShapedRunLength, runHasDigit { return true }
+        }
+        return false
     }
 
     /// `value` with every secret found replaced by a placeholder.
@@ -158,7 +203,15 @@ public enum SecretRedaction {
     }
 
     private enum Context {
-        case headers, params, other
+        /// Inside an object stored under "headers": a secret-looking member is a secret
+        /// whatever its type.
+        case headers
+        /// Inside an object stored under a key that ends in "params": the same.
+        case params
+        /// At any depth below a secret-looking member elsewhere: every string that could
+        /// be a secret is one (`isLooseSecret`).
+        case underSecretName
+        case other
     }
 
     private static let numberedPrefix = "{{HEREBOOK_SECRET:"
@@ -176,6 +229,20 @@ public enum SecretRedaction {
         text == placeholder || placeholderNumber(text) != nil
     }
 
+    /// Holds a stand-in of HereBook's anywhere in it: a placeholder of this type, or the
+    /// marker `Storage` leaves where it removed a value for good. It was redacted before.
+    private static func holdsPlaceholder<Text: StringProtocol>(_ text: Text) -> Bool {
+        text.contains("{{HEREBOOK_")
+    }
+
+    /// A string outside headers and params that is taken for a secret by its name alone:
+    /// long enough, not redacted before, and not a web address (whose parts the URL rules
+    /// judge).
+    private static func isLooseSecret<Text: StringProtocol>(_ text: Text) -> Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).count >= shortestLooseSecret
+            && !holdsPlaceholder(text) && urlSchemeEnd(String(text)) == nil
+    }
+
     /// Rebuilds `value`, asking `replace` for the placeholder of each secret met. A nil answer
     /// leaves the secret in place (used by the collecting pass).
     private static func walk(
@@ -186,8 +253,9 @@ public enum SecretRedaction {
         case let .array(items):
             var result: [JSONValue] = []
             result.reserveCapacity(items.count)
+            let inner: Context = context == .underSecretName ? .underSecretName : .other
             for (index, item) in items.enumerated() {
-                result.append(walk(item, path: path + ["#\(index)"], context: .other, existing: &existing, replace: replace))
+                result.append(walk(item, path: path + ["#\(index)"], context: inner, existing: &existing, replace: replace))
             }
             return .array(result)
 
@@ -196,7 +264,8 @@ public enum SecretRedaction {
             for key in members.keys.sorted() {
                 guard let member = members[key] else { continue }
                 let name = normalizedName(key)
-                if context != .other, isSecretHeaderName(key), holdsSomething(member) {
+                let isSecretName = isSecretHeaderName(key)
+                if context == .headers || context == .params, isSecretName, holdsSomething(member) {
                     if case let .string(text) = member, isPlaceholder(text) {
                         existing.note(text)
                         result[key] = member
@@ -206,14 +275,30 @@ public enum SecretRedaction {
                     }
                     continue
                 }
-                let inner: Context = name == "headers" ? .headers : name.hasSuffix("params") ? .params : .other
+                let inner: Context = if name == "headers" {
+                    .headers
+                } else if name.hasSuffix("params") {
+                    .params
+                } else if isSecretName || context == .underSecretName {
+                    .underSecretName
+                } else {
+                    .other
+                }
                 result[key] = walk(member, path: path + [key], context: inner, existing: &existing, replace: replace)
             }
             return .object(result)
 
         case let .string(text):
             existing.note(text)
-            return .string(redactingURL(text, path: path, existing: &existing, replace: replace))
+            if context == .underSecretName, isLooseSecret(text) {
+                let occurrence = Occurrence(
+                    isHeader: false, name: path.last.map(normalizedName) ?? "", container: Array(path.dropLast()), value: value)
+                return replace(occurrence).map(JSONValue.string) ?? value
+            }
+            if urlSchemeEnd(text) != nil {
+                return .string(redactingURL(text, path: path, replace: replace))
+            }
+            return .string(redactingBody(text, path: path, replace: replace))
 
         default:
             return value
@@ -231,22 +316,27 @@ public enum SecretRedaction {
         }
     }
 
-    /// Works on the text, not on parsed components, so everything but the secret values stays
-    /// exactly as written (templates in URLs are not valid URLs).
-    private static func redactingURL(
-        _ text: String, path: [String], existing: inout ExistingPlaceholders, replace: (Occurrence) -> String?
-    ) -> String {
+    /// Where the scheme of a URL ends ("://"), when `text` starts with one.
+    private static func urlSchemeEnd(_ text: String) -> Range<String.Index>? {
         guard let schemeEnd = text.range(of: "://"),
               text[..<schemeEnd.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
                   .range(of: #"^[A-Za-z][A-Za-z0-9+.\-]*$"#, options: .regularExpression) != nil else {
-            return text
+            return nil
         }
+        return schemeEnd
+    }
+
+    /// Works on the text, not on parsed components, so everything but the secret values stays
+    /// exactly as written (templates in URLs are not valid URLs). In order: the password,
+    /// the path segments, the query.
+    private static func redactingURL(_ text: String, path: [String], replace: (Occurrence) -> String?) -> String {
+        guard let schemeEnd = urlSchemeEnd(text) else { return text }
         let afterScheme = text[schemeEnd.upperBound...]
         let authorityEnd = afterScheme.firstIndex { "/?#".contains($0) } ?? text.endIndex
         var authority = String(text[schemeEnd.upperBound..<authorityEnd])
         if let at = authority.lastIndex(of: "@"), let colon = authority[..<at].firstIndex(of: ":") {
             let password = String(authority[authority.index(after: colon)..<at])
-            if !password.isEmpty, !isPlaceholder(password) {
+            if !password.isEmpty, !holdsPlaceholder(password) {
                 let occurrence = Occurrence(isHeader: false, name: "password", container: path, value: .string(password))
                 if let substitute = replace(occurrence) {
                     authority.replaceSubrange(authority.index(after: colon)..<at, with: substitute)
@@ -255,22 +345,74 @@ public enum SecretRedaction {
         }
 
         let rest = text[authorityEnd...]
-        var tail = String(rest)
-        if let queryStart = rest.firstIndex(of: "?") {
-            let queryEnd = rest[queryStart...].firstIndex(of: "#") ?? rest.endIndex
-            let pieces = rest[rest.index(after: queryStart)..<queryEnd].split(separator: "&", omittingEmptySubsequences: false)
+        let pathEnd = rest.firstIndex { "?#".contains($0) } ?? rest.endIndex
+        let segments = rest[..<pathEnd].split(separator: "/", omittingEmptySubsequences: false).map { segment -> String in
+            guard containsKeyShapedRun(segment), !holdsPlaceholder(segment) else { return String(segment) }
+            let occurrence = Occurrence(isHeader: false, name: "path", container: path, value: .string(String(segment)))
+            return replace(occurrence) ?? String(segment)
+        }
+
+        var tail = String(rest[pathEnd...])
+        if tail.hasPrefix("?") {
+            let queryEnd = tail.firstIndex(of: "#") ?? tail.endIndex
+            let pieces = tail[tail.index(after: tail.startIndex)..<queryEnd].split(separator: "&", omittingEmptySubsequences: false)
             let redactedPieces = pieces.map { piece -> String in
                 guard let equals = piece.firstIndex(of: "=") else { return String(piece) }
                 let rawName = String(piece[..<equals])
                 let secret = String(piece[piece.index(after: equals)...])
                 let name = rawName.removingPercentEncoding ?? rawName
-                guard isSecretHeaderName(name), !secret.isEmpty, !isPlaceholder(secret) else { return String(piece) }
+                guard isSecretHeaderName(name), !secret.isEmpty, !holdsPlaceholder(secret) else { return String(piece) }
                 let occurrence = Occurrence(isHeader: false, name: normalizedName(name), container: path, value: .string(secret))
                 guard let substitute = replace(occurrence) else { return String(piece) }
                 return rawName + "=" + substitute
             }
-            tail = rest[..<queryStart] + "?" + redactedPieces.joined(separator: "&") + rest[queryEnd...]
+            tail = "?" + redactedPieces.joined(separator: "&") + tail[queryEnd...]
         }
-        return text[..<schemeEnd.upperBound] + authority + tail
+        return text[..<schemeEnd.upperBound] + authority + segments.joined(separator: "/") + tail
+    }
+
+    /// A string that is a request body (see the type): the values of its secret-looking
+    /// members or pieces, replaced in the text. Anything else is returned as it is.
+    private static func redactingBody(_ text: String, path: [String], replace: (Occurrence) -> String?) -> String {
+        guard !DynScript.isScript(text) else { return text }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let first = trimmed.first, let last = trimmed.last, "{[".contains(first), "}]".contains(last) {
+            return redactingJSONMembers(text, path: path, replace: replace)
+        }
+        if text.contains("="), !text.contains("<") {
+            return redactingFormPieces(text, path: path, replace: replace)
+        }
+        return text
+    }
+
+    /// `"name": "value"` with a secret-looking name, in text that is JSON or nearly so.
+    private static func redactingJSONMembers(_ text: String, path: [String], replace: (Occurrence) -> String?) -> String {
+        let member = /"([^"\\]{1,64})"(\s*:\s*)"((?:[^"\\]|\\.)*)"/
+        return text.replacing(member) { match in
+            let value = String(match.3)
+            guard isSecretHeaderName(String(match.1)), isLooseSecret(value) else { return String(match.0) }
+            let occurrence = Occurrence(isHeader: false, name: normalizedName(String(match.1)), container: path, value: .string(value))
+            guard let substitute = replace(occurrence) else { return String(match.0) }
+            return "\"\(match.1)\"\(match.2)\"\(substitute)\""
+        }
+    }
+
+    /// `name=value` pieces joined by `&`, with a secret-looking name: the name is what
+    /// precedes "=" in the piece, back to the first character that cannot be in a name.
+    private static func redactingFormPieces(_ text: String, path: [String], replace: (Occurrence) -> String?) -> String {
+        let pieces = text.split(separator: "&", omittingEmptySubsequences: false).map { piece -> String in
+            guard let equals = piece.firstIndex(of: "=") else { return String(piece) }
+            let name = String(piece[..<equals].reversed().prefix(while: isNameCharacter).reversed())
+            let value = String(piece[piece.index(after: equals)...])
+            guard !name.isEmpty, isSecretHeaderName(name), isLooseSecret(value) else { return String(piece) }
+            let occurrence = Occurrence(isHeader: false, name: normalizedName(name), container: path, value: .string(value))
+            guard let substitute = replace(occurrence) else { return String(piece) }
+            return piece[...equals] + substitute
+        }
+        return pieces.joined(separator: "&")
+    }
+
+    private static func isNameCharacter(_ character: Character) -> Bool {
+        character.isASCII && (character.isLetter || character.isNumber || "_-.[]".contains(character))
     }
 }

@@ -1,6 +1,6 @@
 # HereBook — Product & Technical Plan
 
-Status: draft 7 (2026-11-28), implementation started. Revised after three independent reviews and two rounds of owner decisions; §6.2 and §6.7 made exact after the retry rules were implemented and simulated (`HereBookCore`, 865 tests).
+Status: draft 7 (2026-11-28), implementation started. Revised after three independent reviews and two rounds of owner decisions; §6.2 and §6.7 made exact after the retry rules were implemented and simulated (`HereBookCore`, 865 tests). 2026-11-29: readings taken while building the listening layer added to §4.1 (re-import), §6.2 (保留旧音频), §6.6 (store losses, salvage after a kill), §6.7 rule 5 (is the answer whole) and §6.9 (joins).
 Toolchain on this Mac: Xcode 27.1, iOS 27.1 SDK, Swift 6.4, simulators iOS 26.2–27.2.
 
 HereBook is a native iOS e-book reader for Chinese books whose main feature is listening: it reads any book aloud with a cloud neural voice (Microsoft Azure TTS, configured by importing the JSON an iReadNote user already has), falls back through a user-ordered list of cloud configs, and finally to on-device voices. Chinese UI, Liquid Glass, as few screens and dependencies as possible.
@@ -53,7 +53,7 @@ Legend: **[V]** verified against a primary source or the local SDK; **[U]** unve
 | Area | Included |
 |---|---|
 | Formats | TXT, EPUB 2/3 (reflowable), MOBI/AZW3 DRM-free (last milestone; own Swift parser) |
-| Library | Import via Files, share sheet ("Open in"), AirDrop; covers, sort, search, delete; re-import of an updated file keeps position and audio |
+| Library | Import via Files, share sheet ("Open in"), AirDrop; covers, sort, search, delete; re-import of an updated file keeps position and audio (chapters are matched by their text hash, §4.1) |
 | Reader | Paged native rendering, themes/backgrounds, fonts (system + imported), size / spacing / margins, TOC, bookmarks, in-book search, resume |
 | Listening | Azure via imported iReadNote JSON; several configs in a manual fallback order; sentence highlight, auto page-follow, tap a sentence → "从这里朗读"; speed; sleep timer; mini and full player; lock screen / AirPods / CarPlay Now Playing controls |
 | Buffer | User-set ahead and behind sizes, user-set request size, rate limiter, usage meter, health-aware retry, final fallback to on-device voices with a user-chosen wait |
@@ -99,6 +99,7 @@ Online book sources (书源); audio export; DRM removal; unofficial Edge "read a
 Every format is converted at import into chapters of **normalised plain text + style runs + image attachments**. Reader, TTS, search and bookmarks all work on this model.
 
 - **Position** = `(bookID, chapterIndex, utf16Offset)` into the chapter's display text, stored with a chapter text hash. Page numbers and sentence indices are derived, never stored.
+- **Re-import** matches old and new chapters by text hash only: chapters whose hash is unique on both sides are anchors, and only the longest run of anchors in order is kept; inside each gap, equal hashes are matched from both ends, and a gap with as many chapters on both sides is paired in order (a chapter edited in place). Positions, bookmarks and stored audio of matched chapters move with them in one transaction. Resume looks the chapter up by the stored text hash when the stored index no longer holds it (same offset), else starts that chapter, or the first chapter to listen. Chapters that swapped places, or a TXT split anew by other chapter rules, keep their rows at the old index.
 - **Sentence splitter**: our own deterministic punctuation splitter (breaks after 。！？!?…… and newline; absorbs closing quotes/brackets; merges fragments under ~8 characters; splits sentences over ~150 characters at ，、：；). Not `NLTokenizer`, whose output can change between OS versions.
 
 ### 4.2 TXT
@@ -191,7 +192,7 @@ Playback needs about 0.3–3 requests per minute, so the 20/60 s limit leaves a 
 - The size is reduced automatically only where a big request would hurt: the first pieces after a cold start or seek (so audio starts quickly), and while the link is doubtful (§6.7). It ramps back to the setting.
 - **Coverage map**: for each (chapter, voice fingerprint) the index records which character ranges are covered by which stored pieces, with a hash of each sentence's TTS text. Lookup is "is this sentence covered by a valid piece". Playback and proactive buffering accept any covering set; the planner only ever synthesizes **holes**.
   - Consequences: a cold-start piece, a recovery piece and a bulk download never buy the same text twice; changing the request size, the splitter or the app version invalidates nothing.
-  - A piece becomes invalid only if the TTS text of its sentences changes (a replacement-rule edit) or the voice changes. Before such a change takes effect, HereBook shows how much stored audio it invalidates and offers "保留旧音频".
+  - A piece becomes invalid only if the TTS text of its sentences changes (a replacement-rule edit) or the voice changes. Before such a change takes effect, HereBook shows how much stored audio it invalidates and offers "保留旧音频": the old pieces stay on disk and serve again if the change is undone, while changed sentences are bought again as they are listened to. (Playing the old audio for the changed sentences is not done; it would need per-chapter rule snapshots.)
 - **Cold start / seek into a hole — buy in proportion to how long you stay**: pieces start exactly at the target sentence.
   - At once (after the debounce): one piece worth ~12 s of listening at the current speed (~60 characters at 1x, ~120 at 2x). If whole sentences leave it under half that size it takes the next sentence too. Whenever less is queued than 2 s plus a first piece's latency, another first piece is requested.
   - After 3 s of playback at the new place: a second piece of ≤ 150 characters at 1x, growing with speed to 300 at 2x and above, sized so its expected latency fits inside the audio already queued minus a 2 s margin.
@@ -227,6 +228,8 @@ Needed for highlight, previous/next sentence, exact resume and voice switching.
 
 ### 6.6 Usage ledger (information, not enforcement)
 - Per key and month: counted characters (Han ideographs ×2; every other character inside `<voice>`, including spaces, newlines, punctuation and markup, ×1) are reserved when a request is sent. Each request ends with three figures: reserved, received (sentences whose audio was kept) and lost. Losses are shown as **"已发送未收到音频"** and are what §6.7's cap reads; the record survives restarts, and so do each host's loss gap level and size ceiling (§6.7 rule 4). Requests that were never sent release their reservation.
+  - Audio the network delivered whole but the device's store could not keep counts as lost in the totals, but not in the persisted loss record: rule 6 and the next launch's careful start are about the link.
+  - After a kill, what the relaunch salvages from unfinished pieces is credited back from lost to received (counted under the first config, in the user's order, with that piece's voice). The careful start the launch seeded before the salvage ran is kept: one conservative start (a check and pieces of at most 80 characters, for up to 10 minutes) after a kill.
 - The counter errs high until the portal comparison (M0 spike i): it also counts kana, hangul and full-width punctuation twice.
 - Shown in 听书 as a meter (已用 / 约剩余小时数) and in the download estimate sheet. An optional reminder at a user-chosen percentage is off by default.
 - **Nothing is blocked by the ledger.** Whether quota remains is decided only by the server's answers (§6.7).
@@ -299,6 +302,8 @@ Sizes below are in characters of text. A piece of n Chinese characters counts ab
 **Rule 5 — the same text is not bought twice.**
 - **A response is played through from its start while it is still arriving** (one streaming MP3 parser and decoder per response). A slow response therefore serves the urgent sentences itself, and no second request is sent alongside it. Highlight and skip inside an unfinished response use estimates and are finalised by §6.4 when it ends.
 - **After a mid-transfer drop** the received part is aligned on its own and kept up to its last high-confidence sentence boundary. Only the sentences after it are requested again, under rule 3.
+- **Is the answer whole?** Independently of the transport (a chunked HTTP/1.x answer cut on a chunk boundary looks complete), a 2xx whose audio ends in under 0.5 s of silence counts as a drop. Measured on the spike files (one voice, zh-CN-XiaoxiaoMultilingualNeural at default rate): whole answers end in 0.62–1.30 s of silence; 3.8% of simulated cuts still end in ≥ 0.5 s and are judged whole. Re-checked per voice in M8.
+- A device store that cannot write publishes the cloud as unavailable: the on-device voice speaks at once, without the grace, until a free-space check passes. Nothing is bought that cannot be kept.
 - A response that is still delivering bytes is never aborted. Idle timeout is 10 s with **no fixed total timeout**.
 - **Network changes**: each URLSession belongs to one network epoch. When the primary interface changes, new requests use a new session and the old one finishes its running responses. A request on the old session is cancelled only if the interface it started on is gone from the path **and** it has received nothing for 3 s; otherwise it is left to the idle timeout. A path update that leaves the primary interface unchanged cancels nothing.
 - A range that is in flight counts as covered for every planner (playback, far-ahead, buffering jobs).
@@ -346,6 +351,7 @@ Sizes below are in characters of text. A piece of n Chinese characters counts ab
 - **Audio session**: `.playback`, mode `.spokenAudio`, background mode `audio`.
 - **Now Playing** behind one interface, first on `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` (works in the simulator); the iOS 27 NowPlaying framework (book content, explicit paused / buffering states) is evaluated in device validation. Commands: play/pause; skip ±15 s in true seconds, landing on the nearest sentence start; next/previous track (AirPods, steering wheel) = user-configurable sentence / paragraph / chapter; rate.
 - **Sleep timer**: minutes, end of chapter, N chapters; short fade-out.
+- **Joins**: between two cloud pieces inside a paragraph, the earlier piece keeps its own trailing pause when its last sentence ends in sentence-final punctuation (measured 0.67–0.70 s against the voice's 0.67–0.72 s); its trailing silence is trimmed to 0.35 s only after a sentence cut by length or ending in a comma. The later piece's lead is trimmed to 0.05 s. On-device sentences get the voice's own sentence pause (0.38 s measured, Tingting compact).
 
 ### 6.10 Text rules before synthesis
 Display text → TTS text per sentence → XML escaping.

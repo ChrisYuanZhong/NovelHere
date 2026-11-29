@@ -1,0 +1,339 @@
+import AudioCodec
+import Foundation
+import ListeningContracts
+import ListeningShared
+import TTSPlanning
+
+// Assembling render items from the playhead on (PLAN 6.4, 6.7 hand-off, 6.9, 6.11).
+extension PlaybackCoordinator {
+    /// A stored or arriving piece that serves a sentence, as `ChapterAudio.source` names it.
+    struct CloudCandidate {
+        var layout: PieceLayout
+        var entryIndex: Int
+        var runSentences: [Int]
+        var arriving: ArrivingPiece?
+    }
+
+    enum LocalStep {
+        case queued
+        case rendering
+        /// One on-device sentence already waits in the renderer.
+        case full
+        case noVoice
+    }
+
+    /// Queues items from `assembly.next` until `JoinPolicy.itemsQueuedAhead` wait behind the
+    /// one playing, or until something stops it (`fillOutcome` says what). Runs while
+    /// playing and while paused within the grace window, so that a resume is instant.
+    func fillQueue() async {
+        guard let outline = book?.outline, !hasEnded,
+              lifecycle.phase == .playing || lifecycle.phase.isPausedReady else {
+            fillOutcome = .notPlaying
+            return
+        }
+        // The chapter's sentences as playback reads them, made once per chapter of the pass.
+        var spoken: (chapter: Int, sentences: [TTSSentence])?
+        while true {
+            guard queue.lazy.filter({ !$0.hasStarted }).count < JoinPolicy.itemsQueuedAhead else {
+                fillOutcome = .queueFull
+                return
+            }
+            if assembly.titlePauseDue {
+                await queueTitlePause()
+                continue
+            }
+            let position = assembly.next
+            guard let chapter = await preparedChapter(position.chapterIndex) else {
+                fillOutcome = .textUnavailable
+                return
+            }
+            let sentences = spoken?.chapter == chapter.index
+                ? spoken?.sentences ?? []
+                : chapter.sentences(speakingTitle: preferences.speaksChapterTitles)
+            spoken = (chapter.index, sentences)
+            guard position.sentenceIndex < sentences.count else {
+                if sleepTimer?.chapterEndsLeft == 1 {
+                    fillOutcome = .chapterEndForSleep
+                    return
+                }
+                guard let next = outline.chapterToListen(after: chapter.index, skippingFrontMatter: preferences.skipsFrontMatter)
+                else {
+                    fillOutcome = .bookEnd
+                    return
+                }
+                assembly = .fresh(at: SentencePosition(chapterIndex: next, sentenceIndex: 0))
+                await refreshAudio(chapter: next)
+                continue
+            }
+            let sentence = sentences[position.sentenceIndex]
+            if sentence.isSkipped || speech.nothingToSay.contains(position) {
+                assembly.next.sentenceIndex += 1
+                continue
+            }
+            let audio = book?.audio[chapter.index]
+            switch audio?.source(forSentence: position.sentenceIndex) ?? .missing {
+            case .skipped:
+                assembly.next.sentenceIndex += 1
+                continue
+            case .stored, .arriving:
+                if let audio, await queueCloud(at: position, in: audio) { continue }
+                guard isHandedOff else {
+                    fillOutcome = .missing
+                    return
+                }
+            case .localOnly:
+                break
+            case .missing:
+                // Nothing will come from the cloud: the on-device voice speaks at once.
+                if case .unavailable = link.outlook { isHandedOff = true }
+                guard isHandedOff else {
+                    fillOutcome = .missing
+                    return
+                }
+            }
+            switch await speakLocally(position, sentence: sentence) {
+            case .queued:
+                continue
+            case .rendering:
+                fillOutcome = .localPending
+                return
+            case .full:
+                fillOutcome = .queueFull
+                return
+            case .noVoice:
+                fillOutcome = .missing
+                return
+            }
+        }
+    }
+
+    /// What follows assembly while playing with nothing left to play: the wait for the
+    /// cloud, the end of the book, the sleep timer's chapter end.
+    func afterFill() async {
+        guard lifecycle.phase == .playing else { return }
+        guard queue.isEmpty, speech.pending == nil else {
+            if !queue.isEmpty {
+                waitingSince = nil
+                graceDeadline = nil
+                armTimer()
+            }
+            return
+        }
+        switch fillOutcome {
+        case .missing:
+            await beginWaiting()
+        case .textUnavailable:
+            lastError = .bookUnavailable(.textUnavailable)
+            await enterPausePath()
+        case .bookEnd:
+            await beginEndOfBook()
+        case .chapterEndForSleep:
+            await fireSleepTimerAtChapterEnd()
+        case .notPlaying, .queueFull, .localPending:
+            break
+        }
+    }
+
+    // MARK: - Cloud items
+
+    /// The piece `ChapterAudio.source` names for `sentence`, as a layout and a run; nil when
+    /// the source is not cloud audio.
+    func cloudCandidate(for sentence: Int, in audio: ChapterAudio) -> CloudCandidate? {
+        switch audio.source(forSentence: sentence) {
+        case .stored(let voiceIndex, let location):
+            guard audio.voices.indices.contains(voiceIndex),
+                  let piece = audio.voices[voiceIndex].coverage.pieces.first(where: { $0.id == location.pieceID })
+            else { return nil }
+            return CloudCandidate(
+                layout: PieceLayout(stored: piece, configID: audio.voices[voiceIndex].configID),
+                entryIndex: location.entryIndex,
+                runSentences: CloudItemPlanner.spokenRun(from: sentence, count: location.runLength, in: audio.sentences),
+                arriving: nil)
+        case .arriving(let arrivingIndex, let entryIndex):
+            guard audio.arriving.indices.contains(arrivingIndex) else { return nil }
+            let piece = audio.arriving[arrivingIndex]
+            return CloudCandidate(
+                layout: PieceLayout(arriving: piece, sentences: audio.sentences), entryIndex: entryIndex,
+                runSentences: Array(piece.spokenSentences[entryIndex...]), arriving: piece)
+        case .skipped, .localOnly, .missing:
+            return nil
+        }
+    }
+
+    func planInput(
+        for candidate: CloudCandidate, in audio: ChapterAudio, record: PieceRecord?, mayBackUp: Bool,
+        followsCloudPiece: Bool = false
+    ) -> CloudItemPlanner.Input {
+        CloudItemPlanner.Input(
+            sentences: audio.sentences, layout: candidate.layout, entryIndex: candidate.entryIndex,
+            runSentences: candidate.runSentences, speechStart: record?.speechStart, speechEnd: record?.speechEnd,
+            mayBackUp: mayBackUp, followsCloudPiece: followsCloudPiece,
+            lastTitleSentence: book?.lastTitleSentence(
+                ofChapter: audio.chapter.chapterIndex, speaksTitles: preferences.speaksChapterTitles))
+    }
+
+    /// Whether the cloud voice can take over at `sentence` from the on-device voice: cloud
+    /// audio there, at an entry point (PLAN 6.7 hand-off steps 3 and 4).
+    func cloudCanTakeOver(at sentence: Int, in audio: ChapterAudio) -> Bool {
+        guard let candidate = cloudCandidate(for: sentence, in: audio) else { return false }
+        return CloudItemPlanner.plan(planInput(for: candidate, in: audio, record: nil, mayBackUp: false)) != nil
+    }
+
+    /// Queues the cloud item for `position`; false when its audio cannot be entered there or
+    /// its piece is gone.
+    private func queueCloud(at position: SentencePosition, in audio: ChapterAudio) async -> Bool {
+        guard let candidate = cloudCandidate(for: position.sentenceIndex, in: audio) else { return false }
+        let record = await dependencies.pieces.record(of: candidate.layout.pieceID)
+        // While the on-device voice speaks, the cloud voice takes over at an entry point
+        // only; a fresh start may begin at the entry point of the sentence's unit.
+        let input = planInput(
+            for: candidate, in: audio, record: record, mayBackUp: !(isHandedOff && assembly.joinsPrevious),
+            followsCloudPiece: assembly.previous == .cloud)
+        guard let plan = CloudItemPlanner.plan(input), let last = plan.sentences.last else { return false }
+        let bytes: any PieceByteSource
+        if let arriving = candidate.arriving {
+            bytes = arriving.bytes
+        } else {
+            do throws(PieceReadError) {
+                bytes = try await dependencies.pieces.bytes(for: candidate.layout.pieceID)
+            } catch {
+                // Evicted or removed since the scheduler said so: ask what is there now; the
+                // next fill uses it.
+                await refreshAudio(chapter: position.chapterIndex)
+                return false
+            }
+        }
+        let id = RenderItemID()
+        await dependencies.renderer.enqueue(RenderItem(
+            id: id, source: MP3PCMSource(bytes: bytes, startSample: plan.startSample), endSample: plan.endSample,
+            fadeInSamples: plan.fadeInSamples))
+        let run = CloudRun(
+            chapterIndex: position.chapterIndex, requestedSentence: position.sentenceIndex, layout: candidate.layout,
+            plan: plan, speechLevelDBFS: record?.speechLevelDBFS)
+        queue.append(QueuedItem(id: id, content: .cloud(run)))
+        assembly = AssemblyCursor(
+            next: SentencePosition(chapterIndex: position.chapterIndex, sentenceIndex: last + 1),
+            titlePauseDue: plan.endsTitle, previous: .cloud)
+        isHandedOff = false
+        return true
+    }
+
+    // MARK: - The title pause
+
+    private func queueTitlePause() async {
+        let id = RenderItemID()
+        let silence = [Float](repeating: 0, count: CanonicalAudio.sampleCount(forSeconds: JoinPolicy.titlePauseSeconds))
+        await dependencies.renderer.enqueue(RenderItem(id: id, source: InMemoryPCMSource(PCMChunk(samples: silence))))
+        queue.append(QueuedItem(id: id, content: .titlePause(TitlePause(next: assembly.next))))
+        assembly.titlePauseDue = false
+        assembly.previous = .none
+    }
+
+    // MARK: - The on-device voice
+
+    /// Queues the rendered sentence when no other on-device sentence waits in the renderer
+    /// (hand-off step 2), and renders it ahead when it is not rendered yet.
+    private func speakLocally(_ position: SentencePosition, sentence: TTSSentence) async -> LocalStep {
+        guard !speech.isUnavailable else { return .noVoice }
+        let oneWaits = queue.contains { !$0.hasStarted && $0.isLocal }
+        if let rendered = speech.rendered[position], rendered.ttsText == sentence.ttsText {
+            guard !oneWaits else { return .full }
+            speech.rendered[position] = nil
+            await queueLocal(rendered, at: position)
+            return .queued
+        }
+        if speech.pending?.position != position { startRender(sentence.ttsText, at: position) }
+        return oneWaits ? .full : .rendering
+    }
+
+    private func queueLocal(_ rendered: LocalSpeechState.Rendered, at position: SentencePosition) async {
+        let id = RenderItemID()
+        let gain = SpeechLevelMeter.gain(from: rendered.levelDBFS, to: await cloudLevelDBFS(near: position))
+        await dependencies.renderer.enqueue(RenderItem(id: id, source: InMemoryPCMSource(rendered.chunk), gain: gain))
+        queue.append(QueuedItem(
+            id: id, content: .local(LocalItem(position: position, voice: rendered.voice, duration: rendered.chunk.duration))))
+        assembly = AssemblyCursor(
+            next: SentencePosition(chapterIndex: position.chapterIndex, sentenceIndex: position.sentenceIndex + 1),
+            titlePauseDue: book?.lastTitleSentence(
+                ofChapter: position.chapterIndex, speaksTitles: preferences.speaksChapterTitles) == position.sentenceIndex,
+            previous: .local)
+    }
+
+    /// The level the on-device voice is matched to (PLAN 6.7 hand-off step 5): the last
+    /// cloud piece heard, which a piece still arriving then has once it is stored. Before
+    /// any was heard in this process (a cold start into a hole, no network), the cloud
+    /// voice's stored piece nearest to `position` in its chapter, which is what plays when
+    /// the cloud voice takes over; it then stands for the cloud level until one is heard.
+    private func cloudLevelDBFS(near position: SentencePosition) async -> Double? {
+        if let last = lastCloudLevel {
+            if let level = last.levelDBFS { return level }
+            if let level = await dependencies.pieces.record(of: last.pieceID)?.speechLevelDBFS {
+                lastCloudLevel?.levelDBFS = level
+                return level
+            }
+        }
+        guard let audio = book?.audio[position.chapterIndex], let voice = audio.voices.first,
+              audio.sentences.indices.contains(position.sentenceIndex) else { return nil }
+        let range = audio.sentences[position.sentenceIndex].sentence.range
+        let nearest = voice.coverage.pieces.sorted { Self.distance(of: $0, to: range) < Self.distance(of: $1, to: range) }
+        for piece in nearest.prefix(Self.storedLevelCandidates) {
+            if let level = await dependencies.pieces.record(of: piece.id)?.speechLevelDBFS {
+                lastCloudLevel = CloudLevel(pieceID: piece.id, levelDBFS: level)
+                return level
+            }
+        }
+        return nil
+    }
+
+    /// Stored pieces whose rows are read for a level before giving up (a row without one
+    /// is a piece nothing in which was above the silence threshold).
+    private static let storedLevelCandidates = 3
+
+    /// How far the piece's text is from `range`, in UTF-16 units: 0 when they overlap; at the
+    /// same distance a piece ahead comes before one behind.
+    private static func distance(of piece: StoredPiece, to range: Range<Int>) -> Int {
+        if range.upperBound <= piece.utf16Range.lowerBound { return 2 * (piece.utf16Range.lowerBound - range.upperBound) }
+        if piece.utf16Range.upperBound <= range.lowerBound { return 2 * (range.lowerBound - piece.utf16Range.upperBound) + 1 }
+        return 0
+    }
+
+    private func startRender(_ text: String, at position: SentencePosition) {
+        speech.pending?.task.cancel()
+        let provider = dependencies.localVoices
+        let preferredID = preferences.localVoiceID
+        let language = book?.outline.metadata.language
+        let excluded = speech.excludedVoices
+        let task = track { [weak self] in
+            let result = await LocalSpeech.render(
+                text, provider: provider, preferredID: preferredID, language: language, excluding: excluded)
+            await self?.renderFinished(result, text: text, at: position)
+        }
+        speech.pending = LocalSpeechState.Pending(position: position, task: task)
+    }
+
+    private func renderFinished(_ result: LocalSpeech.Result, text: String, at position: SentencePosition) async {
+        await gate.run {
+            self.speech.excludedVoices.formUnion(result.failedVoices)
+            // A seek, a reset or a hand-off that replaced the queue, or a render for another
+            // sentence, cancelled this one: what it brings back is dropped, also when the
+            // voice finished before it noticed.
+            guard !Task.isCancelled else { return }
+            self.speech.pending = nil
+            switch result.outcome {
+            case .rendered(let chunk, let voice, let level):
+                self.speech.rendered[position] = LocalSpeechState.Rendered(
+                    ttsText: text, chunk: chunk, voice: voice, levelDBFS: level)
+                self.speech.measure(chunk, characters: text.count)
+            case .nothingToSay:
+                self.speech.nothingToSay.insert(position)
+            case .noVoice:
+                self.speech.isUnavailable = true
+            case .cancelled:
+                return
+            }
+            await self.fillQueue()
+            await self.afterFill()
+            await self.refreshOutputs()
+        }
+    }
+}

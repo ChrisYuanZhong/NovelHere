@@ -1,0 +1,115 @@
+import Foundation
+import ListeningContracts
+import ListeningShared
+import TTSPlanning
+
+// What the app feeds in from the system (PLAN 7), and what the library says changed in a
+// book's text.
+extension PlaybackCoordinator {
+    func performHandle(_ event: SystemEvent) async {
+        switch event {
+        case .remoteCommand(let remote):
+            await performRemote(remote)
+        case .interruptionBegan:
+            record(.sessionInterrupted)
+            let wasPlaying = lifecycle.phase == .playing
+            try? await perform(.system(event))
+            if wasPlaying {
+                clearWaiting()
+                stayed.setAudible(false, now: now)
+            }
+        case .interruptionEnded(let shouldResume):
+            record(.sessionInterruptionEnded, code: shouldResume ? 1 : 0)
+            let resumes = shouldResume && lifecycle.phase == .interrupted(userPaused: false)
+            do throws(PlaybackError) {
+                try await perform(.system(event))
+                if resumes { await resumeAudio() }
+            } catch {
+                lastError = error
+            }
+        case .routeChanged(let reason):
+            record(.routeChanged, code: reason == .oldDeviceUnavailable ? 1 : 0)
+            if reason == .oldDeviceUnavailable { await enterPausePath() }
+        case .mediaServicesReset:
+            record(.mediaServicesReset)
+            do throws(PlaybackError) {
+                try await perform(.system(event))
+            } catch {
+                // The session would not come back: paused, reported, never trapped.
+                lastError = error
+                await enterPausePath()
+            }
+        case .enteredBackground:
+            isInBackground = true
+            record(.enteredBackground)
+            if lifecycle.phase.isQuiet { mayHaveBeenSuspended = true }
+        case .enteredForeground:
+            isInBackground = false
+            record(.enteredForeground)
+            speech.isUnavailable = false
+            await dependencies.scheduler.trigger(.enteredForeground)
+        case .protectedDataAvailable:
+            await dependencies.scheduler.trigger(.protectedDataAvailable)
+        }
+    }
+
+    private func performRemote(_ remote: RemoteCommand) async {
+        do throws(PlaybackError) {
+            switch remote {
+            case .play: _ = try await performPlay()
+            case .pause: await performPause()
+            case .togglePlayPause: try await performToggle()
+            case .stop: await performStop()
+            case .nextTrack: try await performTrack(forward: true)
+            case .previousTrack: try await performTrack(forward: false)
+            case .skipForward(let seconds):
+                try await performSeek(SeekRequest(amount: Self.wholeSeconds(seconds), unit: .second, direction: .forward))
+            case .skipBackward(let seconds):
+                try await performSeek(SeekRequest(amount: Self.wholeSeconds(seconds), unit: .second, direction: .backward))
+            case .changePlaybackRate(let rate): await performSetRate(rate)
+            }
+            lastError = nil
+        } catch {
+            lastError = error
+        }
+    }
+
+    /// The first event after the app went quiet in the background: it was suspended, and the
+    /// scheduler re-creates its path monitor (`SchedulerTrigger.resumedFromSuspension`).
+    func noteActivity() async {
+        guard mayHaveBeenSuspended else { return }
+        mayHaveBeenSuspended = false
+        record(.resumedFromSuspension)
+        await dependencies.scheduler.trigger(.resumedFromSuspension)
+    }
+
+    // MARK: - Book text changes
+
+    /// One change of `BookTextSource.changes()`, through the gate.
+    func handleTextChange(_ change: BookTextChange) async {
+        await gate.run {
+            await self.receive(change)
+            await self.refreshOutputs()
+        }
+    }
+
+    private func receive(_ change: BookTextChange) async {
+        guard let bookID = book?.bookID else { return }
+        switch change {
+        case .rulesChanged(let changed):
+            guard changed == nil || changed == bookID else { return }
+            // Sentence indices stay; the TTS text may not: the chapters in use are prepared
+            // again.
+            let inUse = Set([playhead.chapterIndex, assembly.next.chapterIndex] + queue.map(\.chapterIndex))
+            book?.chapters = [:]
+            speech.rendered = [:]
+            for chapter in inUse.sorted() { _ = await preparedChapter(chapter) }
+        case .bookReplaced(let replaced):
+            guard replaced == bookID else { return }
+            try? await performOpen(bookID: bookID, at: .resume)
+        case .bookRemoved(let removed):
+            guard removed == bookID else { return }
+            await performClose()
+        }
+    }
+}

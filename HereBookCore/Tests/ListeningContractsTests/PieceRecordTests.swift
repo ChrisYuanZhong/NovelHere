@@ -27,7 +27,8 @@ import TTSPlanning
     @Test func completingFillsInWhatTheResponseBrought() {
         let record = Self.planned()
         let timing = PieceTiming(
-            duration: 6.84, sentenceOffsets: Self.offsets([0.13, 2.2, 4.4]), speechEnd: 6.2, speechLevelDBFS: -21.5)
+            duration: 6.84, sentenceOffsets: Self.offsets([0.13, 2.2, 4.4]), speechStart: 0.13, speechEnd: 6.2,
+            speechLevelDBFS: -21.5)
         let done = record.completed(timing: timing, byteCount: 41_040)
         #expect(done.speechLevelDBFS == -21.5)
         #expect(record.speechLevelDBFS == nil)
@@ -37,6 +38,7 @@ import TTSPlanning
         #expect(done.piece.duration == 6.84)
         #expect(done.piece.byteCount == 41_040)
         #expect(done.piece.sentenceOffsets == timing.sentenceOffsets)
+        #expect(done.speechStart == 0.13)
         #expect(done.speechEnd == 6.2)
         #expect(done.piece.sentences == record.piece.sentences)
         #expect(done.piece.utf16Range == 0..<30)
@@ -59,8 +61,9 @@ import TTSPlanning
         let record = Self.planned()
         let salvage = SalvagedAudio(
             utf16Range: 0..<20, sentences: Array(record.piece.sentences.prefix(2)), byteCount: 26_352,
-            timing: PieceTiming(duration: 4.392, sentenceOffsets: Self.offsets([0.13, 2.2])))
+            timing: PieceTiming(duration: 4.392, sentenceOffsets: Self.offsets([0.13, 2.2]), speechStart: 0.13))
         let kept = record.salvaged(salvage)
+        #expect(kept.speechStart == 0.13)
         #expect(kept.state == .complete)
         #expect(kept.id == record.id)
         #expect(kept.piece.utf16Range == 0..<20)
@@ -77,7 +80,9 @@ import TTSPlanning
     @Test func anUnusablePieceIsARowWithoutAudio() {
         let record = Self.planned()
         let done = record.completed(
-            timing: PieceTiming(duration: 0.3, sentenceOffsets: Self.offsets([0, 0.1, 0.2]), speechEnd: 0.3, speechLevelDBFS: -70),
+            timing: PieceTiming(
+                duration: 0.3, sentenceOffsets: Self.offsets([0, 0.1, 0.2]), speechStart: 0, speechEnd: 0.3,
+                speechLevelDBFS: -70),
             byteCount: 1_800)
         for source in [record, done] {
             let unusable = source.markedUnusable()
@@ -90,6 +95,7 @@ import TTSPlanning
             #expect(unusable.piece.byteCount == 0)
             #expect(unusable.piece.duration == 0)
             #expect(unusable.piece.sentenceOffsets == nil)
+            #expect(unusable.speechStart == nil)
             #expect(unusable.speechEnd == nil)
             #expect(unusable.speechLevelDBFS == nil)
         }

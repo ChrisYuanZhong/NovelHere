@@ -1,0 +1,208 @@
+import Foundation
+import Testing
+@testable import ListeningCoordinator
+
+/// PLAN 7's lifecycle table and rules, row by row, on the machine alone (PLAN 12: "the
+/// pause/resume state machine unit-tested with injected events").
+@Suite struct LifecycleMachineTests {
+    typealias Effect = LifecycleMachine.Effect
+
+    /// A machine that is playing.
+    static func playing() -> LifecycleMachine {
+        var machine = LifecycleMachine()
+        _ = machine.handle(.open, now: 0, keepReadySeconds: 20)
+        _ = machine.handle(.play, now: 0, keepReadySeconds: 20)
+        return machine
+    }
+
+    @Test func openingNeverPlays() {
+        var machine = LifecycleMachine()
+        #expect(machine.handle(.open, now: 0, keepReadySeconds: 20).isEmpty)
+        #expect(machine.phase == .stopped)
+    }
+
+    @Test func playActivatesTheSessionThenStartsTheRenderer() {
+        var machine = LifecycleMachine()
+        _ = machine.handle(.open, now: 0, keepReadySeconds: 20)
+        #expect(machine.handle(.play, now: 0, keepReadySeconds: 20) == [.activateSession, .startRenderer, .publishNowPlaying])
+        #expect(machine.phase == .playing)
+        #expect(machine.handle(.play, now: 1, keepReadySeconds: 20).isEmpty)
+    }
+
+    @Test func pauseKeepsTheSessionAndNowPlayingAndBeginsOneBackgroundTask() {
+        var machine = Self.playing()
+        let effects = machine.handle(.pause, now: 5, keepReadySeconds: 20)
+        #expect(effects == [.savePosition, .pauseRenderer, .publishNowPlaying, .beginBackgroundTask, .armGraceWindow(seconds: 20)])
+        #expect(!effects.contains(.deactivateSession))
+        #expect(!effects.contains(.clearNowPlaying))
+        #expect(!effects.contains(.stopRenderer))
+        #expect(machine.phase == .pausedReady(since: 5))
+        #expect(machine.handle(.pause, now: 6, keepReadySeconds: 20).isEmpty)
+    }
+
+    @Test func theGraceWindowReleasesDecodedAudioAndEndsTheTask() {
+        var machine = Self.playing()
+        _ = machine.handle(.pause, now: 5, keepReadySeconds: 20)
+        #expect(machine.handle(.graceWindowElapsed, now: 25, keepReadySeconds: 20) == [.releaseDecodedAudio, .endBackgroundTask])
+        #expect(machine.phase == .pausedCold)
+        #expect(machine.handle(.graceWindowElapsed, now: 30, keepReadySeconds: 20).isEmpty)
+    }
+
+    @Test func resumingWithinTheWindowEndsTheTaskOnlyOnceTheRendererRuns() {
+        var machine = Self.playing()
+        _ = machine.handle(.pause, now: 5, keepReadySeconds: 20)
+        #expect(machine.handle(.play, now: 8, keepReadySeconds: 20) == [
+            .activateSession, .startRenderer, .cancelGraceWindow, .endBackgroundTask, .publishNowPlaying,
+        ])
+    }
+
+    @Test func resumingWhenColdStartsEverythingAgain() {
+        var machine = Self.playing()
+        _ = machine.handle(.pause, now: 5, keepReadySeconds: 20)
+        _ = machine.handle(.graceWindowElapsed, now: 25, keepReadySeconds: 20)
+        #expect(machine.handle(.play, now: 3_600, keepReadySeconds: 20) == [.activateSession, .startRenderer, .publishNowPlaying])
+        #expect(machine.phase == .playing)
+    }
+
+    @Test func aFailedStartGoesBackToWhereItWas() {
+        var machine = Self.playing()
+        _ = machine.handle(.pause, now: 5, keepReadySeconds: 20)
+        _ = machine.handle(.play, now: 8, keepReadySeconds: 20)
+        #expect(machine.handle(.playFailed, now: 8, keepReadySeconds: 20) == [.publishNowPlaying])
+        // Still within the window, whose timer and task were not let go: they end it.
+        #expect(machine.phase == .pausedReady(since: 5))
+        #expect(machine.handle(.graceWindowElapsed, now: 25, keepReadySeconds: 20) == [.releaseDecodedAudio, .endBackgroundTask])
+    }
+
+    @Test func stopAndCloseAloneDeactivateTheSessionAndClearNowPlaying() {
+        var machine = Self.playing()
+        let stop = machine.handle(.stop, now: 5, keepReadySeconds: 20)
+        #expect(stop.contains(.deactivateSession))
+        #expect(stop.contains(.clearNowPlaying))
+        #expect(stop.contains(.endBackgroundTask))
+        #expect(stop.first == .savePosition)
+        #expect(machine.phase == .stopped)
+        _ = machine.handle(.play, now: 6, keepReadySeconds: 20)
+        let close = machine.handle(.closeBook, now: 7, keepReadySeconds: 20)
+        #expect(close.contains(.deactivateSession))
+        #expect(close.contains(.clearNowPlaying))
+        #expect(machine.phase == .idle)
+
+        // No other input does.
+        let inputs: [LifecycleMachine.Input] = [
+            .open, .play, .pause, .graceWindowElapsed, .backgroundTaskExpired, .playFailed,
+            .system(.interruptionBegan), .system(.interruptionEnded(shouldResume: true)),
+            .system(.interruptionEnded(shouldResume: false)), .system(.routeChanged(.oldDeviceUnavailable)),
+            .system(.routeChanged(.other)), .system(.mediaServicesReset), .system(.enteredBackground),
+            .system(.enteredForeground), .system(.protectedDataAvailable), .system(.remoteCommand(.pause)),
+        ]
+        var other = LifecycleMachine()
+        for (step, input) in (inputs + inputs + inputs).enumerated() {
+            let effects = other.handle(input, now: Double(step), keepReadySeconds: 20)
+            #expect(!effects.contains(.deactivateSession))
+            #expect(!effects.contains(.clearNowPlaying))
+        }
+    }
+
+    @Test func anInterruptionWithShouldResumeResumesWhatWasPlaying() {
+        var machine = Self.playing()
+        #expect(machine.handle(.system(.interruptionBegan), now: 5, keepReadySeconds: 20) == [
+            .savePosition, .pauseRenderer, .publishNowPlaying,
+        ])
+        #expect(machine.phase == .interrupted(userPaused: false))
+        #expect(machine.handle(.system(.interruptionEnded(shouldResume: true)), now: 60, keepReadySeconds: 20) == [
+            .activateSession, .startRenderer, .publishNowPlaying,
+        ])
+        #expect(machine.phase == .playing)
+    }
+
+    @Test func anInterruptionWithoutShouldResumeStaysPaused() {
+        var machine = Self.playing()
+        _ = machine.handle(.system(.interruptionBegan), now: 5, keepReadySeconds: 20)
+        let effects = machine.handle(.system(.interruptionEnded(shouldResume: false)), now: 60, keepReadySeconds: 20)
+        #expect(!effects.contains(.startRenderer))
+        #expect(effects.contains(.beginBackgroundTask))
+        #expect(machine.phase == .pausedReady(since: 60))
+    }
+
+    @Test func aPauseDuringTheInterruptionWins() {
+        // "Siri pause": the system interrupts, the listener says pause, the system then
+        // recommends resuming.
+        var machine = Self.playing()
+        _ = machine.handle(.system(.interruptionBegan), now: 5, keepReadySeconds: 20)
+        #expect(machine.handle(.pause, now: 6, keepReadySeconds: 20) == [.publishNowPlaying])
+        #expect(machine.phase == .interrupted(userPaused: true))
+        let effects = machine.handle(.system(.interruptionEnded(shouldResume: true)), now: 7, keepReadySeconds: 20)
+        #expect(!effects.contains(.startRenderer))
+        #expect(machine.phase == .pausedReady(since: 7))
+    }
+
+    @Test func anInterruptionWhilePausedNeverResumes() {
+        var machine = Self.playing()
+        _ = machine.handle(.pause, now: 5, keepReadySeconds: 20)
+        #expect(machine.handle(.system(.interruptionBegan), now: 6, keepReadySeconds: 20).isEmpty)
+        #expect(machine.handle(.system(.interruptionEnded(shouldResume: true)), now: 7, keepReadySeconds: 20).isEmpty)
+        #expect(machine.phase == .pausedReady(since: 5))
+    }
+
+    @Test func losingTheOutputPausesAsTheListenerWould() {
+        var machine = Self.playing()
+        let effects = machine.handle(.system(.routeChanged(.oldDeviceUnavailable)), now: 5, keepReadySeconds: 20)
+        #expect(effects.contains(.pauseRenderer))
+        #expect(!effects.contains(.deactivateSession))
+        #expect(machine.phase == .pausedReady(since: 5))
+        var other = Self.playing()
+        #expect(other.handle(.system(.routeChanged(.other)), now: 5, keepReadySeconds: 20).isEmpty)
+    }
+
+    @Test func aMediaServicesResetRebuildsAndActivatesOnlyWhilePlaying() {
+        var machine = Self.playing()
+        #expect(machine.handle(.system(.mediaServicesReset), now: 5, keepReadySeconds: 20) == [.rebuildRenderer, .activateSession])
+        _ = machine.handle(.pause, now: 6, keepReadySeconds: 20)
+        #expect(machine.handle(.system(.mediaServicesReset), now: 7, keepReadySeconds: 20) == [.rebuildRenderer])
+        #expect(machine.phase == .pausedReady(since: 6))
+    }
+
+    @Test func anExpiredTaskIsEndedFirst() {
+        var machine = Self.playing()
+        _ = machine.handle(.pause, now: 5, keepReadySeconds: 20)
+        let effects = machine.handle(.backgroundTaskExpired, now: 15, keepReadySeconds: 20)
+        #expect(effects.first == .endBackgroundTask)
+        #expect(effects.contains(.releaseDecodedAudio))
+        #expect(machine.phase == .pausedCold)
+    }
+
+    @Test func everyBackgroundTaskBegunIsEnded() {
+        // Every sequence of inputs, run to a quiet end, leaves no task held.
+        let inputs: [LifecycleMachine.Input] = [
+            .play, .pause, .stop, .system(.interruptionBegan), .system(.interruptionEnded(shouldResume: true)),
+            .system(.interruptionEnded(shouldResume: false)), .system(.routeChanged(.oldDeviceUnavailable)),
+            .graceWindowElapsed, .backgroundTaskExpired, .playFailed, .system(.mediaServicesReset),
+        ]
+        var generator = SystemRandomNumberGenerator()
+        for _ in 0..<500 {
+            var machine = LifecycleMachine()
+            var held = 0
+            var window = false
+            func run(_ input: LifecycleMachine.Input, _ now: Double) {
+                for effect in machine.handle(input, now: now, keepReadySeconds: 20) {
+                    switch effect {
+                    case .beginBackgroundTask:
+                        #expect(held == 0)
+                        held = 1
+                    case .endBackgroundTask: held = 0
+                    case .armGraceWindow: window = true
+                    case .cancelGraceWindow: window = false
+                    default: break
+                    }
+                }
+            }
+            run(.open, 0)
+            for step in 1...12 { run(inputs.randomElement(using: &generator)!, Double(step)) }
+            // What the coordinator does with time: the window ends and so does the task.
+            if window { run(.graceWindowElapsed, 100) }
+            if held == 1 { run(.pause, 101); if window { run(.graceWindowElapsed, 200) } }
+            #expect(held == 0)
+        }
+    }
+}

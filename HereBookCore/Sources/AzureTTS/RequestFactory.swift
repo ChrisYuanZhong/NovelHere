@@ -33,8 +33,6 @@ enum RequestFactory {
         case failed(LocalRequestFailure)
     }
 
-    /// The path of the keyless check (PLAN 6.7 rule 2).
-    static let checkPath = "/cognitiveservices/voices/list"
     /// `Accept-Language` of every request, whatever the device is set to.
     static let neutralLanguage = "en"
 
@@ -69,7 +67,8 @@ enum RequestFactory {
         var components = URLComponents()
         components.scheme = "https"
         components.host = host.host
-        components.path = checkPath
+        // PLAN 6.7 rule 2: the voice list, asked without a key.
+        components.path = AzureRequestBuilder.voicesListPath
         guard let url = components.url else { return nil }
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = "GET"

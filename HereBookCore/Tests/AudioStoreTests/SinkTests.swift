@@ -92,6 +92,7 @@ struct SinkTests {
         #expect(stored.byteCount == 1_440)
         #expect(stored.duration == 12.5)
         #expect(stored.sentenceOffsets == pieceTiming.sentenceOffsets)
+        #expect(row.speechStart == 0.13)
         #expect(row.speechEnd == 12.0)
         #expect(row.speechLevelDBFS == -21)
         #expect(fixture.fileNames == [row.fileName])

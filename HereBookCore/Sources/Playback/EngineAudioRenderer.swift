@@ -7,7 +7,7 @@ import ListeningContracts
 /// Created once by the app and called by `Listening`'s `PlaybackCoordinator`. The audio
 /// session, Now Playing and remote commands are not its business; what it offers the code
 /// that owns them is `rebuild()` (media-services reset), `pause()` (keeps the engine) and
-/// `isEngineRunning`.
+/// `isEngineRunning` (all three in the contract).
 ///
 /// How it works:
 /// - Each item's source is pulled by a task of its own into PCM the renderer holds, in
@@ -33,15 +33,9 @@ import ListeningContracts
 /// - The scheduled horizon is `scheduledHorizonSeconds` of output at the rate of the moment
 ///   a buffer is scheduled. After a change to a lower rate the player node holds more
 ///   output seconds than that until it has played them.
-/// - `position()` is nil for an item whose source has not delivered its first chunk: until
-///   then the renderer does not know which sample the source was positioned at.
 /// - `started` and `recovered` are sent when the sample has begun to come out for certain,
 ///   `finished` and `failed` when nothing of the item is still to come out of the
-///   time-pitch unit (`RenderClock`): never early, and late by up to about 45 ms of output
-///   at 1x. At other speeds the unit spreads the end of an item over the output that
-///   follows, and `finished` comes 0.07 to 0.25 s after the item's nominal end (most at
-///   0.5x). At a join `position()` is in the next item by then; its `started` follows the
-///   `finished` of the item before it.
+///   time-pitch unit (`RenderClock`); how late that is, is stated on `RendererEvent`.
 /// - The time-pitch unit softens the first 32 ms that pass through it after the graph was
 ///   built and after every `stop()` (gain rising from 2/3 to 1, measured): an entry after
 ///   a seek has that much fade-in even with `fadeInSamples` 0.
@@ -234,12 +228,8 @@ public actor EngineAudioRenderer: AudioRenderer {
         return RenderPosition(item: head.id, sample: head.cursor)
     }
 
-    // MARK: For the owner of the audio session
-
-    /// Whether the engine is rendering right now. False while paused, before the first
-    /// `play`, and after the system stopped the engine (an interruption): the play handler
-    /// checks it before it reports "playing" (PLAN 7). Not part of the `AudioRenderer`
-    /// protocol; through the protocol the same is known from a `play()` that did not throw.
+    /// `AudioRenderer.isEngineRunning`: the engine of the current graph renders. False
+    /// without a graph.
     public var isEngineRunning: Bool { graph?.isEngineRunning ?? false }
 
     // MARK: Offline output and inspection (tests)

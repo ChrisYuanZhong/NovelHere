@@ -33,6 +33,12 @@ struct SessionTests {
         #expect(server.connectionCount == 1)
         #expect(server.requests.map(\.method) == ["GET", "POST"])
         #expect(harness.metrics.values.last?.transactionMetrics.last?.isReusedConnection == true)
+        // What the log is told about it.
+        #expect(completion.reusedConnection)
+        #expect(completion.networkProtocol == .http1)
+        #expect(!completion.wasResent)
+        // HTTP/1.1 with a length: URLSession holds the body to it.
+        #expect(!completion.endOfBodyUnverified)
         let post = try #require(server.requests.last)
         #expect(post.path == "/cognitiveservices/v1")
         #expect(post.headers["ocp-apim-subscription-key"] == Fake.key)
@@ -77,6 +83,11 @@ struct SessionTests {
         #expect(completion.report == AttemptReport(
             urlErrorCode: URLError.Code.networkConnectionLost.rawValue, requestStarted: true, bodyFullySent: true))
         #expect(completion.outcome() == .possiblySent)
+        // The log line this case is known by: -1005 on a reused HTTP/1.1 connection, no answer.
+        #expect(completion.reusedConnection)
+        #expect(completion.networkProtocol == .http1)
+        #expect(!completion.wasResent)
+        #expect(!completion.endOfBodyUnverified)
     }
 
     @Test func aNewGenerationRetiresTheOldSessionWithoutCuttingItsResponse() async throws {

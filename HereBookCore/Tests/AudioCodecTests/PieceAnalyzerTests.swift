@@ -37,6 +37,7 @@ import TTSPlanning
         let timing = audio.wholeTiming()
         #expect(timing.duration == Self.fixtureSeconds)
         #expect(timing.speechLevelDBFS == SpeechLevelMeter.level(of: Fixture.reference))
+        #expect(timing.speechStart == audio.leadSilence)
         #expect(abs(timing.speechEnd! - (Self.fixtureSeconds - audio.trailingSilence)) < 1e-9)
         let offsets = try #require(timing.sentenceOffsets)
         #expect(offsets.count == 2)
@@ -126,6 +127,8 @@ import TTSPlanning
         let whole = try await analyze(Self.tripleMP3, sentences: sentences).wholeTiming()
         #expect(cut.timing.sentenceOffsets?.map(\.time) == whole.sentenceOffsets?.prefix(2).map(\.time))
         #expect(cut.timing.sentenceOffsets?.allSatisfy(\.isEntryPoint) == true)
+        #expect(cut.timing.speechStart == whole.speechStart)
+        #expect(whole.speechStart.map { abs($0 - 0.13) < 0.011 } == true)
 
         // The cut is a frame boundary inside the silence between the copies (the first
         // one's trailing silence and the second one's lead-in), at or before the point
@@ -185,6 +188,7 @@ import TTSPlanning
         #expect(cut.byteCount == Fixture.mp3.count)
         let whole = audio.wholeTiming()
         #expect(cut.timing.duration == whole.duration)
+        #expect(cut.timing.speechStart == whole.speechStart)
         #expect(cut.timing.speechEnd == whole.speechEnd)
         #expect(cut.timing.speechLevelDBFS == whole.speechLevelDBFS)
         #expect(cut.timing.sentenceOffsets?.map(\.time) == whole.sentenceOffsets?.map(\.time))

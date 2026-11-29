@@ -18,7 +18,8 @@ import TTSControl
             {"config":"#0a1b2c3d","host":"westus.tts.speech.microsoft.com","sessionGeneration":3,
              "purpose":"playback","characters":80,"reservedCounted":200,"receivedCounted":150,"lostCounted":50,
              "outcome":"startedThenDropped","status":200,"urlErrorCode":-1005,"cancelledByUs":false,
-             "unavailableReason":"cellularDenied","responseIsNotAudio":false,"bytesReceived":4096,
+             "unavailableReason":"cellularDenied","responseIsNotAudio":false,"endOfBodyUnverified":false,
+             "wasResent":false,"reusedConnection":true,"networkProtocol":"h2","bytesReceived":4096,
              "retryAfterSeconds":30,"firstByteSeconds":0.25,"totalSeconds":1.5}
             """)
         let check = try decoded(
@@ -50,7 +51,7 @@ import TTSControl
     @Test func aNewDatabaseLogsItsMigration() async throws {
         let (database, _) = try makeDatabase()
         let entries = try await database.diagnostics.page(limit: 10)
-        #expect(entries.map(\.event) == [.storage(StorageDiagnostic(.migrated, count: 1))])
+        #expect(entries.map(\.event) == [.storage(StorageDiagnostic(.migrated, count: 2))])
         #expect(entries.first?.date == Sample.now)
     }
 

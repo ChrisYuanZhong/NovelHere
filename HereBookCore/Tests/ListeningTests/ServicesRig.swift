@@ -1,0 +1,253 @@
+import AudioStore
+import BookLibrary
+import CoreModel
+import Foundation
+import ListeningContracts
+import ListeningShared
+import Playback
+import Storage
+import Testing
+import TTSControl
+@testable import Listening
+@testable import ListeningCoordinator
+@testable import ListeningScheduler
+
+/// The facade assembled from the real modules over a temporary Application Support: Storage
+/// on a file, AudioStore, AudioCodec, BookLibrary, the scheduler, the coordinator and
+/// Playback's renderer in offline rendering mode. Only the network (`ScriptedCloud`,
+/// `ScriptedPathMonitor`), the on-device voices and the app's adapters are fakes.
+///
+/// Time moves only when the test moves it: `step` renders that much audio, moves the
+/// listening clock by as much, answers what the network has answered by then and lets
+/// every part do what is due.
+@MainActor
+final class ServicesRig {
+    let directory: URL
+    let clock = ManualListeningClock(start: 1_000)
+    let dates: ManualDateSource
+    let secrets: InMemorySecretStore
+    let cloud: ScriptedCloud
+    let monitor: ScriptedPathMonitor
+    let renderer = EngineAudioRenderer(offlineMaximumFrameCount: 512)
+    let voices = ScriptedLocalVoices()
+    let session = RecordingSession()
+    let nowPlaying = RecordingNowPlaying()
+    private(set) var services: HereBookServices!
+
+    /// The playhead and the play state after each step.
+    private(set) var highlights: [SentencePosition] = []
+    private(set) var states: [PlayState] = []
+    /// The path as it was when each request and each check went out, by index.
+    private(set) var pathAtRequest: [Int: NetworkPath] = [:]
+    private(set) var pathAtCheck: [Int: NetworkPath] = [:]
+
+    init(
+        directory: URL? = nil, secrets: InMemorySecretStore = InMemorySecretStore(), dates: ManualDateSource? = nil,
+        path: NetworkPathReport? = .wifi
+    ) {
+        self.directory = directory ?? FileManager.default.temporaryDirectory
+            .appendingPathComponent("hb-services-\(UUID().uuidString)", isDirectory: true)
+        self.secrets = secrets
+        self.dates = dates ?? ManualDateSource(Date(timeIntervalSince1970: 1_800_000_000))
+        cloud = ScriptedCloud(clock: clock)
+        monitor = ScriptedPathMonitor(path)
+    }
+
+    var environment: HereBookServices.Environment {
+        let renderer = renderer
+        return HereBookServices.Environment(
+            applicationSupport: directory, secrets: secrets, pathMonitor: monitor, makeRenderer: { renderer },
+            localVoices: voices, session: session, nowPlaying: nowPlaying, remoteCommands: RecordingRemoteCommands(),
+            backgroundTasks: RecordingBackgroundTasks(), clock: clock, dates: dates, cloud: cloud)
+    }
+
+    func launch() async throws(LaunchError) {
+        services = try await HereBookServices.launch(environment)
+        await settle()
+    }
+
+    /// The next process: the same Application Support, secret store and wall clock (moved
+    /// on a minute); a new listening clock, network, renderer and adapters.
+    func relaunched(path: NetworkPathReport? = .wifi) -> ServicesRig {
+        dates.advance(by: 60)
+        return ServicesRig(directory: directory, secrets: secrets, dates: dates, path: path)
+    }
+
+    func removeFiles() {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    // MARK: - Content
+
+    /// Imports the test config (`Fixtures/azure-config.json`, a placeholder key).
+    @discardableResult
+    func importConfig() async throws -> [String] {
+        let preview = try services.previewConfigImport(fileAt: TestContent.configFile)
+        let saved = try await services.commitConfigImport(preview)
+        await settle()
+        return saved
+    }
+
+    /// Writes `text` as a TXT file and imports it.
+    func importBook(_ text: String = TestContent.book) async throws -> BookRecord {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("hb-book-\(UUID().uuidString).txt")
+        try Data(text.utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let book = try await services.importBook(from: file).book
+        await settle()
+        return book
+    }
+
+    // MARK: - Time
+
+    /// `seconds` of listening in steps of `step`: each renders that much audio (at 1x),
+    /// moves both clocks, answers what is due and lets everything settle.
+    func run(for seconds: TimeInterval, step: TimeInterval = 0.25) async {
+        var left = seconds
+        while left > 1e-9 {
+            let length = min(step, left)
+            await self.step(length)
+            left -= length
+        }
+    }
+
+    func step(_ seconds: TimeInterval) async {
+        await waitForPulls()
+        _ = await renderer.renderOffline(frameCount: CanonicalAudio.sampleCount(forSeconds: seconds))
+        clock.advance(by: seconds)
+        dates.advance(by: seconds)
+        await answerDue()
+        await services.scheduler.runDueWork()
+        await services.coordinator.runDueWork()
+        await settle()
+        notePath()
+        states.append(services.coordinator.snapshot.state)
+        highlights.append(services.coordinator.snapshot.sentence.map {
+            SentencePosition(chapterIndex: $0.chapterIndex, sentenceIndex: $0.sentenceIndex)
+        } ?? services.coordinator.playheadForTests)
+    }
+
+    /// Steps until `condition` holds, at most `limit` seconds. True when it held.
+    @discardableResult
+    func run(until condition: () async -> Bool, limit: TimeInterval, step: TimeInterval = 0.25) async -> Bool {
+        var elapsed: TimeInterval = 0
+        while elapsed < limit {
+            if await condition() { return true }
+            await self.step(step)
+            elapsed += step
+        }
+        return await condition()
+    }
+
+    func answerDue() async {
+        notePath()
+        if cloud.deliverDue() { await settle() }
+    }
+
+    /// The path when each request and check went out. Read after every step and before
+    /// every report: the path changes only through `report`.
+    private func notePath() {
+        let path = monitor.current?.path ?? .unknown
+        for index in cloud.requests.indices where pathAtRequest[index] == nil {
+            pathAtRequest[index] = path
+        }
+        for index in cloud.checks.indices where pathAtCheck[index] == nil {
+            pathAtCheck[index] = path
+        }
+    }
+
+    func report(_ report: NetworkPathReport) async {
+        notePath()
+        monitor.report(report)
+        await settle()
+    }
+
+    /// Lets every task that has work run until all is quiet: the scheduler's passes and
+    /// provider events, the coordinator's gate and its on-device renders, the readers of
+    /// the event streams in between.
+    func settle() async {
+        guard let services else { return }
+        for _ in 0..<4 {
+            for _ in 0..<40 { await Task.yield() }
+            await services.scheduler.idle()
+            await services.coordinator.settle()
+        }
+    }
+
+    /// Waits until the renderer's pull tasks have decoded what they can.
+    private func waitForPulls() async {
+        for _ in 0..<2_000 {
+            let items = await renderer.snapshot().items
+            if items.allSatisfy({ $0.sourceIsDone || $0.isWaitingForRoom }) { return }
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+    }
+
+    // MARK: - Reading
+
+    var snapshot: NowPlayingSnapshot { services.coordinator.snapshot }
+
+    var database: StorageDatabase { services.database }
+
+    /// What the stored listening position says now, after the writer is done.
+    func storedPosition(bookID: String) async throws -> SavedPosition? {
+        await services.coordinator.positionWriter.flushed()
+        return try await database.positions.position(bookID: bookID, kind: .listening)
+    }
+
+    /// The playhead as a sentence of its chapter.
+    func chapter(_ index: Int, of bookID: String) async throws -> PreparedChapter {
+        try await services.library.chapter(bookID: bookID, index: index)
+    }
+
+    /// Every piece file under `Audio/` and every partial one.
+    func audioFiles() -> (complete: [String], partial: [String]) {
+        let root = directory.appendingPathComponent("Audio")
+        let files = (FileManager.default.enumerator(atPath: root.path)?.allObjects as? [String]) ?? []
+        return (files.filter { $0.hasSuffix(".mp3") }.sorted(), files.filter { $0.hasSuffix(".partial") }.sorted())
+    }
+
+    /// The rows of the audio-piece index.
+    func pieceRows(bookID: String? = nil) throws -> [PieceSummary] {
+        try database.audioPieces.summaries(bookID: bookID)
+    }
+
+    /// The store agrees with itself: every complete row has its file and every piece file
+    /// a complete row, no partial file is left, and no two complete pieces of a chapter
+    /// overlap (no text bought twice). Returns what is wrong.
+    func storeProblems() throws -> [String] {
+        let rows = try pieceRows()
+        let complete = rows.filter { $0.state == .complete }
+        let files = audioFiles()
+        var problems: [String] = []
+        if Set(files.complete) != Set(complete.map(\.fileName)) {
+            problems.append("files \(files.complete.count) vs complete rows \(complete.count)")
+        }
+        if !files.partial.isEmpty { problems.append("partial files \(files.partial)") }
+        for (_, pieces) in Dictionary(grouping: complete, by: { "\($0.bookID)/\($0.chapterIndex)/\($0.fingerprint)" }) {
+            let ranges = pieces.map(\.utf16Range).sorted { $0.lowerBound < $1.lowerBound }
+            for (earlier, later) in zip(ranges, ranges.dropFirst()) where earlier.upperBound > later.lowerBound {
+                problems.append("overlap \(earlier) \(later)")
+            }
+        }
+        return problems
+    }
+
+    /// The most request starts in any rolling 60 s (PLAN 6.5: at most 18 per key).
+    var mostStartsInAnyMinute: Int {
+        let times = cloud.requests.map(\.at)
+        return times.indices.map { first in times[first...].prefix { $0 - times[first] < 60 }.count }.max() ?? 0
+    }
+
+    /// Requests and checks sent while the path said there was none (PLAN 6.7 rule 1:
+    /// nothing is sent, no text, no checks).
+    var sentWithoutPath: [String] {
+        pathAtRequest.filter { $0.value == NetworkPath.none }.map { "request \($0.key)" }
+            + pathAtCheck.filter { $0.value == NetworkPath.none }.map { "check \($0.key)" }
+    }
+}
+
+extension PlaybackCoordinator {
+    /// The playhead, for a step before anything was highlighted.
+    var playheadForTests: SentencePosition { playhead }
+}

@@ -41,7 +41,8 @@ extension AudioStore {
     /// Remembers that this voice gave nothing usable for the planned piece's sentences: a
     /// row without a file. For sentences that have no open sink: a piece the service
     /// rejected twice, which never had one. A silent response still has its sink and is
-    /// ended with `endAsUnusable`, which cannot lose the verdict between two transactions;
+    /// ended with `PieceSink.failAsUnusable`, which cannot lose the verdict between two
+    /// transactions;
     /// this call throws `.index` while a row with the piece's id exists. `createdAt` is
     /// this store's clock.
     public func recordUnusable(_ planned: StoredPiece) throws(AudioStoreError) {

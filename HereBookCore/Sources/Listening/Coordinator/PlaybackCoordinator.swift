@@ -1,0 +1,502 @@
+import AudioCodec
+import CoreModel
+import Foundation
+import ListeningContracts
+import ListeningShared
+import TTSControl
+import TTSPlanning
+
+/// The single entry point for every playback command (PLAN 6.12): the app's buttons, the
+/// remote commands, App Intents (PLAN 8: they call this and nothing else). It turns stored
+/// and arriving pieces into render items, follows the renderer to highlight and persist the
+/// current sentence, waits for the network and hands off to the on-device voice and back
+/// (PLAN 6.7), and runs the pause/resume lifecycle of PLAN 7.
+///
+/// One per process, on the main actor, made by the `Listening` facade at launch (not in a
+/// view, so it exists on a background launch). Its timers run on the injected
+/// `ListeningClock`.
+///
+/// **Assembling audio** (PLAN 6.4, 6.9, 6.11). For the sentences from the playhead on, in
+/// listening order (`BookOutline.chapterToListen(after:skippingFrontMatter:)`), the source
+/// of each is `ChapterAudio.source(forSentence:)` of the scheduler's latest `ChapterAudio`:
+/// - stored or arriving cloud audio: one `RenderItem` per run of sentences one piece
+///   serves (`CoverageMap.Location.runLength`), its source an `MP3PCMSource` over
+///   `PieceAudioSource.bytes(for:)` (arriving: `ArrivingPiece.bytes`) started at the entry
+///   sentence's offset. Audio is entered only at a detected silence
+///   (`StoredPiece.SentenceOffset.isEntryPoint`, the piece start always qualifies), with
+///   `JoinPolicy.entryFadeInSeconds` of fade-in. At a join of two pieces inside a paragraph
+///   the lead of the later one, and after a sentence without sentence-final punctuation
+///   the trailing padding of the earlier one, are trimmed to `JoinPolicy`'s figures
+///   (`PieceRecord.speechStart`, `.speechEnd`);
+/// - the chapter title (`PreparedChapter.titleSentences`, when spoken) is followed by
+///   `JoinPolicy.titlePauseSeconds` of silence, an item of its own;
+/// - `localOnly`, and `missing` once the grace has run out: the on-device voice, one
+///   sentence per item, rendered ahead in memory but at most one queued in the renderer
+///   (PLAN 6.7 hand-off step 2), gain-matched to the last cloud piece played, or before
+///   any, to the cloud voice's stored piece nearest to it (`SpeechLevelMeter.gain(from:to:)`
+///   with `PieceRecord.speechLevelDBFS`), and ending in the voice's sentence pause
+///   (`JoinPolicy.localSentencePauseSeconds`);
+/// - `skipped`: nothing.
+/// At most `JoinPolicy.itemsQueuedAhead` items are queued beyond the one playing.
+///
+/// **Following the renderer.** `AudioRenderer.position()` is read when the next sentence
+/// boundary is due by the item's offsets and the rate (a timer on the clock, re-armed at
+/// every boundary, rate change and change of the playing item's offsets; no faster
+/// polling), and on every renderer event. The item and sample give the sentence: stored
+/// offsets, or `ArrivingPiece.provisionalOffsets` while the response arrives. In a stored
+/// piece, sentences with no detected silence between them are one skip and highlight unit
+/// (PLAN 6.4 rule 3): the playhead is the unit's first sentence and seeks land on unit
+/// starts (forward ones on the next unit's). At every boundary: publish the highlight, tell
+/// the scheduler (`update`), and hand the position to the position writer, a task that is
+/// never cancelled and writes the latest position of each book through
+/// `ListeningPositionStore`. When an item starts, its pieces are marked played
+/// (`PieceAudioSource.markPlayed`).
+///
+/// **Waiting and the on-device voice** (PLAN 6.7 "When the buffer does run out"). The next
+/// sentence `missing` with nothing queued: `PlayState.waitingForNetwork`, the demand says
+/// `.waitingForNetwork(since:)`, and `LocalFallbackPolicy.decision` with the grace setting
+/// decides when the on-device voice speaks (at once for `localOnly` and for
+/// `CloudOutlook.unavailable`) and when the pause path runs (60 s of silence with "never" or
+/// a grace of a minute or more). While the on-device voice speaks the demand carries its
+/// `LocalVoicePlayhead`, sent again every second so its time left stays current; playback
+/// switches back at the first sentence boundary whose sentence is stored or arriving cloud
+/// audio at an entry point (hand-off steps 3 and 4).
+///
+/// **Serialised work.** Commands, renderer and scheduler events, due timers and finished
+/// on-device renders enter one at a time through a gate (`CommandGate`) and keep it across
+/// their awaits, so nothing resumes into state another one changed halfway. Commands run
+/// under a cancellation shield (`shielded`): a caller's cancellation never cuts one short,
+/// so a storage read inside it does not fail for it. The two kinds of work that resume
+/// outside the gate check that they still count: an on-device render is cancelled with the
+/// queue it was made for (a seek, a reset, a hand-off) and its result is then dropped; a
+/// timer that woke for a deadline since re-armed does nothing.
+///
+/// **Invariants** (each has a test):
+/// - Every command returns after the renderer and the session reflect it; none traps; the
+///   caller's cancellation does not reach it.
+/// - An open that fails changes nothing: the book that was open plays on.
+/// - The position written is always a sentence start the listener has reached; the last
+///   write of a pause or stop is the sentence playing at that moment.
+/// - No item is played twice after a seek, an engine reset or a hand-off (`stop()` before
+///   enqueueing again; ids of removed items are forgotten).
+/// - The session is deactivated and Now Playing cleared only by `stop()` and `closeBook()`.
+/// - Opening the app never starts audio: `open` leaves playback paused.
+@MainActor
+public final class PlaybackCoordinator {
+    /// Everything the coordinator is built from, injected so tests run it against a
+    /// scripted renderer, a scripted scheduler, fake app adapters and a manual clock.
+    public struct Dependencies: Sendable {
+        public var scheduler: any SynthesisScheduling
+        public var bookText: any BookTextSource
+        public var pieces: any PieceAudioSource
+        public var renderer: any AudioRenderer
+        public var localVoices: any LocalVoiceProvider
+        public var positions: any ListeningPositionStore
+        public var session: any AudioSessionControlling
+        public var nowPlaying: any NowPlayingPublishing
+        public var remoteCommands: any RemoteCommandConfiguring
+        public var backgroundTasks: any BackgroundTaskRunning
+        public var diagnostics: any DiagnosticsSink
+        public var clock: any ListeningClock
+
+        public init(
+            scheduler: any SynthesisScheduling, bookText: any BookTextSource, pieces: any PieceAudioSource,
+            renderer: any AudioRenderer, localVoices: any LocalVoiceProvider, positions: any ListeningPositionStore,
+            session: any AudioSessionControlling, nowPlaying: any NowPlayingPublishing,
+            remoteCommands: any RemoteCommandConfiguring, backgroundTasks: any BackgroundTaskRunning,
+            diagnostics: any DiagnosticsSink, clock: any ListeningClock
+        ) {
+            self.scheduler = scheduler
+            self.bookText = bookText
+            self.pieces = pieces
+            self.renderer = renderer
+            self.localVoices = localVoices
+            self.positions = positions
+            self.session = session
+            self.nowPlaying = nowPlaying
+            self.remoteCommands = remoteCommands
+            self.backgroundTasks = backgroundTasks
+            self.diagnostics = diagnostics
+            self.clock = clock
+        }
+    }
+
+    let dependencies: Dependencies
+    var preferences: ListeningPreferences
+
+    // MARK: State. Changed only by work inside `gate`.
+
+    let gate = CommandGate()
+    let positionWriter: PositionWriter
+    let snapshotBroadcaster = StreamBroadcaster<NowPlayingSnapshot>(replay: .latest, buffering: .newest)
+    var currentSnapshot = NowPlayingSnapshot.idle
+    var lifecycle = LifecycleMachine()
+    var book: BookSession?
+    /// The sentence playback is in, or will start at: in a stored piece, the first sentence
+    /// of the skip and highlight unit playing (PLAN 6.4 rule 3).
+    var playhead = SentencePosition(chapterIndex: 0, sentenceIndex: 0)
+    /// The last sentence of that unit, in the playhead's chapter (the playhead's own index
+    /// for a unit of one sentence).
+    var unitLastSentence = 0
+    /// Audio seconds at 1x of the playhead's unit already heard, at the last reading.
+    var playedSecondsInSentence: TimeInterval = 0
+    var assembly = AssemblyCursor()
+    /// Items handed to the renderer and not yet ended, in play order.
+    var queue: [QueuedItem] = []
+    /// Why the last `fillQueue` stopped.
+    var fillOutcome = FillOutcome.notPlaying
+    var speech = LocalSpeechState()
+    /// The on-device voice speaks what the cloud has not delivered, until the first sentence
+    /// cloud audio can be entered at (PLAN 6.7 hand-off).
+    var isHandedOff = false
+    /// The buffer ran out: since when (listening clock).
+    var waitingSince: TimeInterval?
+    /// An item stalled for want of samples: since when.
+    var stallSince: TimeInterval?
+    var link = LinkStatus.initial
+    var buffer = BufferLevel.empty
+    var voicePreference = VoicePreference.automatic
+    var seekGeneration: UInt64 = 0
+    var previousSentenceRequested = false
+    var stayed = StayedTime()
+    var sleepTimer: SleepTimer?
+    var fade: Fade?
+    var hasEnded = false
+    var lastError: PlaybackError?
+    /// The level the on-device voice is gain-matched to: the last cloud piece heard, or
+    /// before one is, a stored piece of the cloud voice near the on-device sentence.
+    var lastCloudLevel: CloudLevel?
+    /// Which voice was last audible, for the diagnostics of a hand-off.
+    var lastAudibleWasLocal = false
+
+    // MARK: Timers and tasks
+
+    var boundaryDeadline: TimeInterval?
+    /// When the demand is sent again to tell the scheduler the time stayed (see
+    /// `stayRampRefreshSeconds`).
+    var stayRefreshDeadline: TimeInterval?
+    var graceDeadline: TimeInterval?
+    var keepReadyDeadline: TimeInterval?
+    var timerTask: Task<Void, Never>?
+    var armedDeadline: TimeInterval?
+    /// Raised at every re-arm: a timer that woke for an older deadline does nothing.
+    var timerGeneration: UInt64 = 0
+    /// Work started outside the gate that comes back through it (on-device renders).
+    var trackedWork: [UInt64: Task<Void, Never>] = [:]
+    var lastTrackedID: UInt64 = 0
+    var hasStarted = false
+
+    // MARK: App adapters
+
+    var heldBackgroundTask: BackgroundTaskID?
+    var isInBackground = false
+    /// The app went quiet in the background: the next event is the first after a suspension.
+    var mayHaveBeenSuspended = false
+    var showsNowPlaying = false
+    var publishedNowPlaying: NowPlayingInfo?
+    var lastDemand: ListeningDemand?
+
+    public init(_ dependencies: Dependencies, preferences: ListeningPreferences = ListeningPreferences()) {
+        self.dependencies = dependencies
+        self.preferences = preferences
+        positionWriter = PositionWriter(store: dependencies.positions, diagnostics: dependencies.diagnostics)
+        snapshotBroadcaster.yield(currentSnapshot)
+    }
+
+    /// Subscribes to the renderer's and the scheduler's events, configures the remote
+    /// commands and prepares the renderer. Call once at launch.
+    public func start() async {
+        await shielded { await self.performStart() }
+    }
+
+    // MARK: - Observation
+
+    /// The latest snapshot, for a reader on the main actor.
+    public var snapshot: NowPlayingSnapshot {
+        currentSnapshot
+    }
+
+    /// Every snapshot from now on, the current one first (`StreamBroadcaster`, newest only).
+    public func snapshots() -> AsyncStream<NowPlayingSnapshot> {
+        snapshotBroadcaster.subscribe()
+    }
+
+    // MARK: - Commands
+
+    /// Opens a book paused at `start` (PLAN 7: opening never autoplays). Replaces the book
+    /// that was open, after saving its position.
+    public func open(bookID: String, at start: OpenPosition = .resume) async throws(PlaybackError) {
+        try await command { () async throws(PlaybackError) in try await self.performOpen(bookID: bookID, at: start) }
+    }
+
+    /// Plays from the playhead: activates the session, starts the renderer, checks it runs,
+    /// queues audio. Returns once committed (see `PlayStart`), within 5 s. A play command
+    /// for the scheduler (`.playbackCommand(startsPlayback: true)`).
+    ///
+    /// Committed means queued: nothing here waits for audio to arrive or for an on-device
+    /// render to finish, only for the session and the renderer to answer.
+    @discardableResult
+    public func play() async throws(PlaybackError) -> PlayStart {
+        try await command { () async throws(PlaybackError) -> PlayStart in try await self.performPlay() }
+    }
+
+    public func pause() async {
+        await infallibleCommand { await self.performPause() }
+    }
+
+    public func togglePlayPause() async throws(PlaybackError) {
+        try await command { () async throws(PlaybackError) in try await self.performToggle() }
+    }
+
+    /// Stops playback: saves the position, stops the renderer, deactivates the session and
+    /// clears Now Playing (PLAN 7: the only command besides `closeBook` that does). The book
+    /// stays open.
+    public func stop() async {
+        await infallibleCommand { await self.performStop() }
+    }
+
+    /// Stops and closes the book; the coordinator is idle afterwards.
+    public func closeBook() async {
+        await infallibleCommand { await self.performClose() }
+    }
+
+    /// Seeks by a unit (PLAN 6.11, 8 `Seek` / `Navigate`): `SeekUnits` at the current speed,
+    /// landing on a sentence start; `.sentence` backward 1 also asks for back-fill
+    /// (`ListeningDemand.previousSentenceRequested`). Keeps playing if it was.
+    public func seek(_ request: SeekRequest) async throws(PlaybackError) {
+        try await command { () async throws(PlaybackError) in try await self.performSeek(request) }
+    }
+
+    /// Seeks to the sentence that holds a place in the display text ("从这里朗读").
+    public func seek(to position: TextPosition) async throws(PlaybackError) {
+        try await command { () async throws(PlaybackError) in try await self.performSeek(to: position) }
+    }
+
+    /// Headphone / steering-wheel next and previous (PLAN 6.9), by `ListeningPreferences.trackStep`.
+    public func nextTrack() async throws(PlaybackError) {
+        try await command { () async throws(PlaybackError) in try await self.performTrack(forward: true) }
+    }
+
+    public func previousTrack() async throws(PlaybackError) {
+        try await command { () async throws(PlaybackError) in try await self.performTrack(forward: false) }
+    }
+
+    /// Changes the speed at once (`AudioRenderer.setRate`, no re-synthesis).
+    public func setRate(_ rate: Double) async {
+        await infallibleCommand { await self.performSetRate(rate) }
+    }
+
+    /// Starts, replaces or (nil) cancels the sleep timer. When the minutes run out: fade out
+    /// over `JoinPolicy.fadeOutSeconds`, then pause (the lifecycle's pause path); at the
+    /// chapter end it names: pause.
+    public func setSleepTimer(_ setting: SleepTimerSetting?) async {
+        await infallibleCommand { await self.performSetSleepTimer(setting) }
+    }
+
+    /// PLAN 8 `SwitchVoice`: passed on to the scheduler in the demand.
+    public func setVoicePreference(_ preference: VoicePreference) async {
+        await infallibleCommand { await self.performSetVoicePreference(preference) }
+    }
+
+    /// New settings; takes effect at the next sentence (rate at once).
+    public func apply(_ preferences: ListeningPreferences) async {
+        await shielded {
+            await self.performApply(preferences)
+            await self.refreshOutputs()
+        }
+    }
+
+    /// A system event or remote command from the app (PLAN 7).
+    public func handle(_ event: SystemEvent) async {
+        await shielded {
+            await self.noteActivity()
+            await self.performHandle(event)
+            await self.refreshOutputs()
+        }
+    }
+
+    /// Does what is due at `clock.now()`: sentence boundaries, the stay refresh, the grace,
+    /// the sleep timer, the keep-ready window. The coordinator's timer task calls it; tests
+    /// call it after moving a `ManualListeningClock`.
+    public func runDueWork() async {
+        await gate.run {
+            await self.performDueWork()
+            await self.refreshOutputs()
+        }
+    }
+
+    // MARK: - Command plumbing
+
+    /// Runs `work` inside the gate, out of reach of the caller's cancellation: a command is
+    /// carried out whole once it is given. In a cancelled task (a SwiftUI `.task` that ended,
+    /// a second tap) every storage read would fail halfway through it, and the open of a
+    /// book would start where it could not read the position from.
+    func shielded<Value, Failure: Error>(_ work: () async throws(Failure) -> Value) async throws(Failure) -> Value {
+        try await withTaskCancellationShield { () async throws(Failure) -> Value in
+            try await gate.run(work)
+        }
+    }
+
+    /// Runs a command inside the gate (`shielded`): the first event after a suspension is
+    /// noted, the error (if any) is kept for the snapshot until the next command succeeds,
+    /// and the demand, Now Playing and the snapshot are brought up to date.
+    func command<Value>(_ body: () async throws(PlaybackError) -> Value) async throws(PlaybackError) -> Value {
+        try await shielded { () async throws(PlaybackError) -> Value in
+            await noteActivity()
+            do throws(PlaybackError) {
+                let value = try await body()
+                lastError = nil
+                await refreshOutputs()
+                return value
+            } catch {
+                lastError = error
+                await refreshOutputs()
+                throw error
+            }
+        }
+    }
+
+    /// `command` for the commands that cannot fail.
+    func infallibleCommand(_ body: () async -> Void) async {
+        await shielded {
+            await noteActivity()
+            await body()
+            lastError = nil
+            await refreshOutputs()
+        }
+    }
+
+    /// Starts `work` outside the gate; `settle` waits for it.
+    @discardableResult
+    func track(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        lastTrackedID += 1
+        let id = lastTrackedID
+        let task = Task { @MainActor [weak self] in
+            await work()
+            self?.trackedWork[id] = nil
+        }
+        trackedWork[id] = task
+        return task
+    }
+
+    /// Returns once nothing is inside or waiting for the gate and (with `waitingForRenders`)
+    /// no render it started is still running. Timers that sleep are not waited for. Tests
+    /// call it after each step.
+    func settle(waitingForRenders: Bool = true) async {
+        while true {
+            if waitingForRenders, let task = trackedWork.values.first {
+                await task.value
+                continue
+            }
+            if !gate.isIdle {
+                await gate.run {}
+                continue
+            }
+            return
+        }
+    }
+
+    var now: TimeInterval { dependencies.clock.now() }
+
+    func record(_ event: LifecycleDiagnostic.Event, code: Int? = nil, seconds: Double? = nil) {
+        dependencies.diagnostics.record(.lifecycle(LifecycleDiagnostic(event, code: code, seconds: seconds)))
+    }
+
+    func record(_ event: PlaybackDiagnostic.Event, value: Double? = nil) {
+        dependencies.diagnostics.record(.playback(PlaybackDiagnostic(event, value: value)))
+    }
+}
+
+// MARK: - Small state values
+
+/// Where assembly goes on: the next sentence to queue, whether a title pause comes first,
+/// and what the next item follows.
+struct AssemblyCursor: Equatable {
+    /// What the next item is queued behind.
+    enum Previous: Equatable {
+        /// Nothing it joins: a fresh start (open, seek, reset, hand-off) or a title pause.
+        case none
+        /// A cloud item: a join of two pieces (`CloudItemPlanner.Input.followsCloudPiece`).
+        case cloud
+        /// An on-device sentence.
+        case local
+    }
+
+    var next = SentencePosition(chapterIndex: 0, sentenceIndex: 0)
+    var titlePauseDue = false
+    var previous = Previous.none
+
+    /// The next item follows the last one queued (a join, not a fresh start).
+    var joinsPrevious: Bool { previous != .none }
+
+    static func fresh(at position: SentencePosition) -> AssemblyCursor {
+        AssemblyCursor(next: position)
+    }
+
+    /// What an item queued behind `item` follows.
+    static func previous(_ item: QueuedItem?) -> Previous {
+        switch item?.content {
+        case .cloud?: .cloud
+        case .local?: .local
+        case .titlePause?, nil: .none
+        }
+    }
+}
+
+/// Why assembly stopped.
+enum FillOutcome: Equatable {
+    case notPlaying
+    case queueFull
+    /// The next sentence has no audio yet.
+    case missing
+    /// An on-device render is under way.
+    case localPending
+    /// The sleep timer ends playback at this chapter's end.
+    case chapterEndForSleep
+    case bookEnd
+    /// The book's text cannot be served.
+    case textUnavailable
+}
+
+/// Listening seconds played since the last seek, cold start or voice switch
+/// (`ListeningDemand.stayedSeconds`).
+struct StayedTime {
+    private var accumulated: TimeInterval = 0
+    private var audibleSince: TimeInterval?
+
+    func seconds(now: TimeInterval) -> TimeInterval {
+        accumulated + (audibleSince.map { max(now - $0, 0) } ?? 0)
+    }
+
+    mutating func reset(now: TimeInterval) {
+        accumulated = 0
+        audibleSince = audibleSince == nil ? nil : now
+    }
+
+    mutating func setAudible(_ isAudible: Bool, now: TimeInterval) {
+        if isAudible {
+            if audibleSince == nil { audibleSince = now }
+        } else if let since = audibleSince {
+            accumulated += max(now - since, 0)
+            audibleSince = nil
+        }
+    }
+}
+
+struct SleepTimer {
+    var setting: SleepTimerSetting
+    /// `.minutes`: when it fires (listening clock).
+    var deadline: TimeInterval?
+    /// The chapter settings: chapter ends still to come, the current one included.
+    var chapterEndsLeft: Int?
+}
+
+/// The sleep timer's fade-out under way (PLAN 6.9): the pause follows at `deadline`.
+struct Fade {
+    var deadline: TimeInterval
+}
+
+struct CloudLevel {
+    var pieceID: UUID
+    var levelDBFS: Double?
+}

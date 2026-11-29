@@ -54,6 +54,20 @@ public struct UsagePeriod: Hashable, Codable, Sendable, Comparable, CustomString
     }
 }
 
+extension UsagePeriod {
+    /// The period whose `id` this is, for rebuilding periods from stored rows (a usage
+    /// history). Nil for anything `id` cannot produce: not "YYYY-MM-DD" in ASCII digits, a
+    /// month outside 1...12 or a start day outside `resetDayRange`.
+    public init?(id: String) {
+        let parts = id.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+              parts.allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } }),
+              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
+              (1...12).contains(month), Self.resetDayRange.contains(day) else { return nil }
+        self.init(year: year, month: month, day: day)
+    }
+}
+
 /// Counted characters for one key and period.
 public struct UsageTotals: Sendable, Equatable, Codable {
     /// Received: counted characters of sentences whose audio was kept, or the calibrated
@@ -95,6 +109,12 @@ public struct RecordedLoss: Sendable, Equatable, Codable {
 }
 
 /// Persistence for the ledger. Calls are made from the ledger's actor, one at a time.
+///
+/// An implementation may store a digest of `keyFingerprint` instead of the fingerprint
+/// itself (Storage does, so that a key passed in its place by mistake is never written):
+/// it must then map the same fingerprint to the same digest every time, and two different
+/// ones to different digests, as far as a hash can. A failed save is not reported to the
+/// caller of the ledger; the ledger's owner reads `UsageLedger.lastSaveFailed`.
 public protocol UsageStore: Sendable {
     func loadTotals(for key: UsageRecordKey) throws -> UsageTotals?
     func saveTotals(_ totals: UsageTotals, for key: UsageRecordKey) throws
@@ -194,8 +214,12 @@ public actor UsageLedger {
     private var reservations: [ReservationID: (period: UsagePeriod, billable: Int)] = [:]
     private var nextReservation: UInt64 = 0
     /// Losses of the last 24 hours, oldest first: monotonic time for the arithmetic, the
-    /// wall-clock date for the store.
-    private var lossLog: [(time: TimeInterval, date: Date, billable: Int)] = []
+    /// wall-clock date for the store. `orphaned` marks those booked for an earlier
+    /// process's pending requests at this launch (`creditSalvagedOrphans`).
+    private var lossLog: [(time: TimeInterval, date: Date, billable: Int, orphaned: Bool)] = []
+    /// Per period, what this launch booked lost of an earlier process's pending requests
+    /// and has not credited back (`creditSalvagedOrphans`).
+    private var orphanedLosses: [UsagePeriod: Int] = [:]
     /// False until the persisted loss record has been read. Nothing is written over it
     /// before that, so a failed read cannot wipe it; the read is tried again on every use.
     private var lossRecordLoaded = false
@@ -232,11 +256,14 @@ public actor UsageLedger {
     /// Ends a request with its three figures. `received` + `lost` never exceed what was
     /// reserved (`received` is cut first to the reservation, then `lost` to the rest); what
     /// is neither is released, as for a request that was never sent or was answered with an
-    /// error status. A loss is added to the persisted loss record.
+    /// error status. A loss is added to the persisted loss record, which §6.7 rule 6 reads
+    /// again after a restart, unless `recordsLoss` is false: audio the network delivered
+    /// and the device's own store could not keep is lost to the user ("已发送未收到音频")
+    /// but says nothing about the link.
     ///
     /// Returns nil if the reservation is unknown or already settled.
     @discardableResult
-    public func settle(_ id: ReservationID, received: Int, lost: Int) -> RequestUsage? {
+    public func settle(_ id: ReservationID, received: Int, lost: Int, recordsLoss: Bool = true) -> RequestUsage? {
         guard let reservation = reservations.removeValue(forKey: id) else { return nil }
         let received = min(max(0, received), reservation.billable)
         let lost = min(max(0, lost), reservation.billable - received)
@@ -245,7 +272,7 @@ public actor UsageLedger {
             totals.committed += received
             totals.lost += lost
         }
-        if lost > 0 { appendLoss(lost) }
+        if lost > 0, recordsLoss { appendLoss(lost) }
         return RequestUsage(reserved: reservation.billable, received: received, lost: lost)
     }
 
@@ -268,6 +295,43 @@ public actor UsageLedger {
     public func markLost(_ id: ReservationID) -> Bool {
         guard let billable = reservations[id]?.billable else { return false }
         return settle(id, received: 0, lost: billable) != nil
+    }
+
+    /// Audio of requests an earlier process left in flight was kept after all: the next
+    /// launch salvaged the leftovers of its responses (`SynthesisScheduler.salvageLeftovers`).
+    /// Those requests were booked lost when this launch found them pending; up to `counted`
+    /// characters of that move to committed (PLAN 6.6: received is "sentences whose audio
+    /// was kept") and leave the persisted loss record, newest first. Returns what moved: 0
+    /// when nothing of the kind is booked.
+    ///
+    /// The waste governor seeded from the record at this launch is left as it is
+    /// (`CloudGate.restoreLosses` ran before the salvage): the next relaunch reads the
+    /// credited record.
+    @discardableResult
+    public func creditSalvagedOrphans(_ counted: Int) -> Int {
+        var left = max(0, counted)
+        var credited = 0
+        for period in orphanedLosses.keys.sorted(by: >) where left > 0 {
+            let amount = min(left, orphanedLosses[period] ?? 0)
+            guard amount > 0 else { continue }
+            orphanedLosses[period] = (orphanedLosses[period] ?? 0) - amount
+            update(period) { totals in
+                totals.lost = max(0, totals.lost - amount)
+                totals.committed += amount
+            }
+            left -= amount
+            credited += amount
+        }
+        guard credited > 0 else { return 0 }
+        var unrecorded = credited
+        for index in lossLog.indices.reversed() where unrecorded > 0 && lossLog[index].orphaned {
+            let amount = min(unrecorded, lossLog[index].billable)
+            lossLog[index].billable -= amount
+            unrecorded -= amount
+        }
+        lossLog.removeAll { $0.billable == 0 }
+        saveLossRecord()
+        return credited
     }
 
     // MARK: - Reporting
@@ -354,9 +418,9 @@ public actor UsageLedger {
         _ = loaded(UsagePeriod.containing(current.start.addingTimeInterval(-1), resetDay: resetDay))
     }
 
-    private func appendLoss(_ billable: Int) {
+    private func appendLoss(_ billable: Int, orphaned: Bool = false) {
         loadLossRecordIfNeeded()
-        lossLog.append((clock.now(), currentDate(), billable))
+        lossLog.append((clock.now(), currentDate(), billable, orphaned))
         saveLossRecord()
     }
 
@@ -368,7 +432,10 @@ public actor UsageLedger {
         let now = clock.now()
         let today = currentDate()
         let restored = stored.map { loss in
-            (time: now - max(0, today.timeIntervalSince(loss.date)), date: loss.date, billable: max(0, loss.counted))
+            (
+                time: now - max(0, today.timeIntervalSince(loss.date)), date: loss.date, billable: max(0, loss.counted),
+                orphaned: false
+            )
         }
         lossLog = (restored + lossLog).sorted { $0.time < $1.time }
         lossRecordLoaded = true
@@ -413,7 +480,8 @@ public actor UsageLedger {
                 cache[period] = totals
                 save(period)
             }
-            appendLoss(orphaned)
+            orphanedLosses[period, default: 0] += orphaned
+            appendLoss(orphaned, orphaned: true)
         }
         if let committedWasSet = unread.removeValue(forKey: period), let changes = cache[period] {
             totals.committed = committedWasSet ? changes.committed : totals.committed + changes.committed

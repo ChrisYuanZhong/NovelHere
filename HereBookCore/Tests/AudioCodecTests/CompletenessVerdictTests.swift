@@ -1,0 +1,118 @@
+import Foundation
+import ListeningContracts
+import Testing
+@testable import AudioCodec
+
+/// `AnalyzedAudio.verdict`: a 2xx answer that the transport reported complete is judged by
+/// its audio, because every whole Azure answer ends in a long silence and a cut one, as a
+/// rule, does not (docs/spikes/streaming-decode.md, "Is the response whole?").
+@Suite struct CompletenessVerdictTests {
+    static let sentences = alignmentSentences(for: Fixture.text)
+
+    private func analyze(_ mp3: Data) async throws -> AnalyzedAudio {
+        try await PieceAnalyzer.analyze(bytes: GrowingBytes(mp3, ended: true), sentences: Self.sentences)
+    }
+
+    /// The fixture's first `frames` frames.
+    private func frames(_ count: Int) -> Data {
+        Data(Fixture.mp3.prefix(count * Fixture.frameLength))
+    }
+
+    @Test func aWholeAnswerIsWhole() async throws {
+        let audio = try await analyze(Fixture.mp3)
+        #expect(audio.trailingSilence >= AnalyzedAudio.minimumTrailingSilenceSeconds + 0.1)
+        #expect(audio.endsLikeAWholeAnswer)
+        #expect(audio.verdict == .whole)
+    }
+
+    @Test func anAnswerThatStopsInTheMiddleOfSpeechWasCut() async throws {
+        // 8.4 s in, inside the first sentence; and a byte later, inside a frame.
+        for cut in [350 * Fixture.frameLength, 350 * Fixture.frameLength + 1] {
+            let audio = try await analyze(Data(Fixture.mp3.prefix(cut)))
+            #expect(audio.decodeError == nil)
+            #expect(audio.trailingSilence < AnalyzedAudio.minimumTrailingSilenceSeconds)
+            #expect(audio.verdict == .cut)
+            // What is kept is decided by the salvage, which keeps nothing here.
+            #expect(audio.salvage() == nil)
+        }
+    }
+
+    /// Cut early in the padding after the last sentence: every sentence is there, but the
+    /// link cut the answer all the same. What the salvage keeps is its own rule: the last
+    /// sentence's end is not sure after 0.24 s of silence, so that sentence is asked again.
+    @Test func anAnswerCutEarlyInItsTrailingSilenceWasCut() async throws {
+        let whole = try await analyze(Fixture.mp3)
+        let silenceStart = whole.duration - whole.trailingSilence
+        let kept = Int(((silenceStart + 0.24) / 0.024).rounded(.down))
+        let audio = try await analyze(frames(kept))
+        #expect(audio.trailingSilence < AnalyzedAudio.minimumTrailingSilenceSeconds)
+        #expect(audio.verdict == .cut)
+        #expect(audio.salvage()?.lastConfirmedEntry == 0)
+    }
+
+    /// Cut 0.3 s into the pause between the two sentences: the second sentence never
+    /// arrived.
+    @Test func anAnswerCutEarlyInAPauseBetweenSentencesWasCut() async throws {
+        let whole = try await analyze(Fixture.mp3)
+        let pause = try #require(whole.silences.dropFirst().dropLast().max { $0.duration < $1.duration })
+        #expect(pause.duration > 0.6)
+        let audio = try await analyze(frames(Int(((pause.start + 0.3) / 0.024).rounded(.down))))
+        #expect(audio.decodeError == nil)
+        #expect(audio.verdict == .cut)
+    }
+
+    @Test func anAnswerThatStopsBeingDecodableWasCutWhateverItEndsIn() async throws {
+        // Four undecodable frames in a row, 9.6 s in (after the first read of the
+        // analysis, which a decode error costs): the decoder gives up. The bytes after
+        // them, the trailing silence included, are not audio any more.
+        var bytes = Fixture.mp3
+        for frame in 400..<404 {
+            let start = frame * Fixture.frameLength
+            bytes.replaceSubrange((start + 4)..<(start + Fixture.frameLength), with: Data(repeating: 0xFF, count: Fixture.frameLength - 4))
+        }
+        let audio = try await analyze(bytes)
+        #expect(audio.decodeError != nil)
+        #expect(!audio.endsLikeAWholeAnswer)
+        #expect(audio.verdict == .cut)
+    }
+
+    /// Under half a second of speech that stops without the trailing silence is a cut
+    /// answer, not a short one: it is asked again from this voice, not handed to another.
+    @Test func aShortAnswerWithoutItsTrailingSilenceWasCut() async throws {
+        let audio = try await analyze(frames(20))
+        #expect(audio.isSilentOrTooShort)
+        #expect(audio.verdict == .cut)
+    }
+
+    @Test func silenceAndBytesThatAreNotAudioAreSilentWhateverTheyEndIn() async throws {
+        // 2.4 s of the digital silence the response ends with: it ends in a long silence,
+        // and there is nothing in it.
+        let silentFrames = Fixture.mp3.suffix(20 * Fixture.frameLength)
+        let silent = try await analyze(Data((0..<5).flatMap { _ in silentFrames }))
+        #expect(silent.endsLikeAWholeAnswer)
+        #expect(silent.verdict == .silentOrTooShort)
+        // 0.24 s of it, shorter than any whole answer's padding.
+        let briefSilence = try await analyze(Data(silentFrames.prefix(10 * Fixture.frameLength)))
+        #expect(!briefSilence.endsLikeAWholeAnswer)
+        #expect(briefSilence.verdict == .silentOrTooShort)
+
+        let garbage = try await analyze(noise(count: 5_000))
+        #expect(garbage.decodeError == .notMP3)
+        #expect(garbage.verdict == .silentOrTooShort)
+        #expect(try await analyze(Data()).verdict == .silentOrTooShort)
+    }
+
+    /// The threshold against the responses of spike a, where they are on this machine:
+    /// every whole one ends in more than the threshold, with a margin of 0.1 s.
+    @Test(.enabled(if: SpikeAudio.isAvailable, "the spike audio is not on this machine"), arguments: SpikeAudio.names)
+    func everyWholeSpikeAnswerIsJudgedWhole(name: String) async throws {
+        let audio = try await PieceAnalyzer.analyze(bytes: GrowingBytes(try SpikeAudio.mp3(name), ended: true), sentences: [])
+        if name == "B_punctuation_run1" {
+            // "……！？": 0.456 s with nothing above -50 dBFS.
+            #expect(audio.verdict == .silentOrTooShort)
+        } else {
+            #expect(audio.trailingSilence >= AnalyzedAudio.minimumTrailingSilenceSeconds + 0.1)
+            #expect(audio.verdict == .whole)
+        }
+    }
+}

@@ -5,9 +5,10 @@ import ListeningContracts
 import Testing
 import TTSPlanning
 
-/// `endAsUnusable`: a silent response is discarded and remembered as "not from this voice
-/// again" in one index transaction (PLAN 6.7), so that neither a kill nor an index error
-/// can lose the verdict between discarding and remembering.
+/// `PieceSink.failAsUnusable`: a silent response is discarded and remembered as "not from
+/// this voice again" in one index transaction (PLAN 6.7), so that neither a kill nor an
+/// index error can lose the verdict between discarding and remembering. The scheduler
+/// needs nothing but the sink for it.
 @Suite(.timeLimit(.minutes(1)))
 struct UnusableEndingTests {
     let fixture = Fixture()
@@ -29,7 +30,7 @@ struct UnusableEndingTests {
         await sink.seal()
         let callsBefore = fixture.journal.entries.count
 
-        try await store.endAsUnusable(planned.id)
+        try await sink.failAsUnusable()
 
         let row = try #require(fixture.index.row(planned.id))
         #expect(row.state == .unusable)
@@ -49,7 +50,7 @@ struct UnusableEndingTests {
         await #expect(throws: PieceWriteError.closed) { try await sink.append(audio(10)) }
         await #expect(throws: PieceWriteError.closed) { _ = try await sink.finish(timing(10, sentences: 3)) }
         await #expect(throws: PieceWriteError.closed) { try await sink.fail(keeping: nil) }
-        await #expect(throws: PieceWriteError.closed) { try await store.endAsUnusable(planned.id) }
+        await #expect(throws: PieceWriteError.closed) { try await sink.failAsUnusable() }
         await #expect(throws: PieceReadError.removed) { _ = try await sink.bytes.read(at: 0, maxLength: 100) }
         await #expect(throws: PieceReadError.removed) { _ = try await store.bytes(for: planned.id) }
     }
@@ -64,7 +65,7 @@ struct UnusableEndingTests {
         await settle()
 
         // Not sealed by the caller: the reader must not take a seal for the end.
-        try await store.endAsUnusable(planned.id)
+        try await sink.failAsUnusable()
 
         await #expect(throws: PieceReadError.removed) { _ = try await reader.value }
     }
@@ -76,7 +77,7 @@ struct UnusableEndingTests {
         try await sink.append(audio(1_440))
 
         fixture.index.fail(.update)
-        await #expect(throws: PieceWriteError.index) { try await store.endAsUnusable(planned.id) }
+        await #expect(throws: PieceWriteError.index) { try await sink.failAsUnusable() }
 
         let row = try #require(fixture.index.row(planned.id))
         #expect(row.state == .partial)
@@ -88,7 +89,7 @@ struct UnusableEndingTests {
         #expect(fixture.events(.pieceUnusable).isEmpty)
 
         fixture.index.heal()
-        try await store.endAsUnusable(planned.id)
+        try await sink.failAsUnusable()
         #expect(fixture.index.row(planned.id)?.state == .unusable)
         #expect(fixture.fileNames.isEmpty)
         #expect(try await excluded(store) == [0..<3])
@@ -100,7 +101,7 @@ struct UnusableEndingTests {
         let sink = try await store.openSink(for: planned)
         try await sink.append(audio(1_440))
         fixture.faults.fail(.unlink, code: EIO)
-        try await store.endAsUnusable(planned.id)
+        try await sink.failAsUnusable()
         fixture.faults.clear()
         #expect(fixture.fileNames.count == 1)
 
@@ -123,7 +124,7 @@ struct UnusableEndingTests {
         try await sink.append(audio(1_440))
         fixture.index.dropBehindTheStoresBack(planned.id)
 
-        await #expect(throws: PieceWriteError.closed) { try await store.endAsUnusable(planned.id) }
+        await #expect(throws: PieceWriteError.closed) { try await sink.failAsUnusable() }
 
         #expect(fixture.index.rows.isEmpty)
         #expect(fixture.fileNames.isEmpty)
@@ -132,16 +133,36 @@ struct UnusableEndingTests {
         #expect(fixture.events(.pieceDiscarded) == [StorageDiagnostic(.pieceDiscarded, bytes: 1_440)])
     }
 
-    @Test func aPieceWithoutAnOpenSinkIsRefused() async throws {
+    @Test func aSinkThatHasEndedIsRefused() async throws {
         let store = fixture.store()
-        let stored = try await storeComplete(store, plannedPiece(sentences, 0..<3))
+        let planned = plannedPiece(sentences, 0..<3)
+        let sink = try await store.openSink(for: planned)
+        try await sink.append(audio(1_440))
+        let stored = try await sink.finish(timing(10, sentences: 3))
 
-        await #expect(throws: PieceWriteError.closed) { try await store.endAsUnusable(stored.id) }
-        await #expect(throws: PieceWriteError.closed) { try await store.endAsUnusable(UUID()) }
+        await #expect(throws: PieceWriteError.closed) { try await sink.failAsUnusable() }
 
         // Stored audio is not turned into a verdict by this call.
         #expect(fixture.index.row(stored.id)?.state == .complete)
         #expect(fixture.fileNames.count == 1)
+    }
+
+    /// A sink opened again for the same id later is another sink: the first one's ending
+    /// cannot end it.
+    @Test func anOlderSinkForTheSameIDCannotEndANewerOne() async throws {
+        let store = fixture.store()
+        let planned = plannedPiece(sentences, 0..<3)
+        let first = try await store.openSink(for: planned)
+        try await first.append(audio(1_440))
+        try await first.fail(keeping: nil)
+        let second = try await store.openSink(for: planned)
+        try await second.append(audio(1_440))
+
+        await #expect(throws: PieceWriteError.closed) { try await first.failAsUnusable() }
+
+        #expect(fixture.index.row(planned.id)?.state == .partial)
+        try await second.failAsUnusable()
+        #expect(fixture.index.row(planned.id)?.state == .unusable)
     }
 
     /// A leftover whose bytes turn out to be silence, also one that was renamed before the
@@ -162,9 +183,10 @@ struct UnusableEndingTests {
         #expect(fixture.fileNames.count == 2)
 
         let relaunched = fixture.store()
-        #expect(try await relaunched.reconcile().leftovers.count == 2)
-        try await relaunched.endAsUnusable(renamed.id)
-        try await relaunched.endAsUnusable(partial.id)
+        let leftovers = try await relaunched.reconcile().leftovers
+        let found: Set<UUID> = Set(leftovers.map(\.record.id))
+        #expect(found == [renamed.id, partial.id])
+        for leftover in leftovers { try await leftover.sink.failAsUnusable() }
 
         #expect(fixture.index.rows.map(\.state) == [.unusable, .unusable])
         #expect(fixture.fileNames.isEmpty)

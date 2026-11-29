@@ -1,4 +1,5 @@
 import AVFAudio
+import CoreModel
 import Foundation
 import ListeningContracts
 
@@ -14,8 +15,8 @@ public struct SystemVoiceProvider: LocalVoiceProvider {
 
     /// - Parameter watchdogSeconds: how long a voice may deliver nothing before the render
     ///   ends with `LocalVoiceError.producedNoAudio`. A voice's first buffer took up to
-    ///   0.7 s on a Mac (docs/spikes/on-device-voice.md); a text with nothing to say gets
-    ///   no callback at all and ends this way too.
+    ///   0.7 s on a Mac (docs/spikes/on-device-voice.md). A text with nothing to say would
+    ///   get no callback at all; it never reaches a voice (`nothingToSay`).
     public init(watchdogSeconds: TimeInterval = 5) {
         watchdog = .seconds(max(watchdogSeconds, 0))
     }
@@ -25,6 +26,7 @@ public struct SystemVoiceProvider: LocalVoiceProvider {
     }
 
     public func render(_ text: String, voiceID: String) async throws -> PCMChunk {
+        guard SpeakableText.hasSpeakableContent(text) else { throw LocalVoiceError.nothingToSay }
         guard let voice = AVSpeechSynthesisVoice(identifier: voiceID) else {
             throw LocalVoiceError.voiceNotInstalled
         }

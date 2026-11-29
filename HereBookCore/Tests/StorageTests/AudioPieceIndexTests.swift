@@ -56,7 +56,7 @@ import TTSPlanning
         #expect(try index.summaries(bookID: nil).isEmpty)
     }
 
-    @Test func updateReplacesEverythingExceptPinnedAndLastPlayed() throws {
+    @Test func updateReplacesEverythingExceptPinnedLastPlayedBookAndChapter() throws {
         let (_, index) = try makeIndex()
         let planned = Sample.piece()
         try index.insert(planned)
@@ -71,7 +71,7 @@ import TTSPlanning
             utf16Range: 0..<11, sentences: [planned.piece.sentences[0]], byteCount: 12_960,
             timing: PieceTiming(
                 duration: 2.16, sentenceOffsets: [StoredPiece.SentenceOffset(time: 0, confidence: 1)],
-                speechEnd: 1.9, speechLevelDBFS: -20)))
+                speechStart: 0.14, speechEnd: 1.9, speechLevelDBFS: -20)))
         completed.piece.bookID = "book-2"
         completed.piece.chapterIndex = 2
         completed.piece.fingerprint = Sample.otherVoice
@@ -84,6 +84,8 @@ import TTSPlanning
         var expected = completed
         expected.piece.isPinned = true
         expected.piece.lastPlayed = played
+        expected.piece.bookID = planned.piece.bookID
+        expected.piece.chapterIndex = planned.piece.chapterIndex
         #expect(try index.record(id: planned.id) == expected)
 
         // The other way round: a record that claims both leaves an unpinned, unplayed row so.

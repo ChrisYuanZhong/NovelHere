@@ -8,9 +8,13 @@ import Foundation
 public struct AttemptReport: Sendable, Equatable {
     /// `URLError.Code.rawValue` (for example -1001), or nil when the task ended without error.
     public var urlErrorCode: Int?
-    /// The transaction metrics show a request start (`requestStartDate != nil`).
+    /// The transaction metrics show a request start (`requestStartDate != nil` of a
+    /// network-load transaction; the app's mapping is `TransportEvidence` in
+    /// ListeningContracts).
     public var requestStarted: Bool
-    /// The body was written completely (`requestEndDate != nil`).
+    /// The body was written completely (`requestEndDate != nil` of a network-load
+    /// transaction, which can also be set for a body the server never read; see
+    /// `TransportEvidence`).
     public var bodyFullySent: Bool
     /// The HTTP status, when a response arrived.
     public var httpStatus: Int?
@@ -22,6 +26,10 @@ public struct AttemptReport: Sendable, Equatable {
     public var cancelledByUs: Bool
     /// A complete 200 whose audio is under ~0.5 s or has no sample above -50 dBFS.
     public var audioIsSilentOrTooShort: Bool
+    /// A 200 that ended without an error, whose audio does not end the way a whole answer
+    /// does (the decoder's verdict): the body was cut where the transport could not see
+    /// it. Read as `startedThenDropped`; it wins over `audioIsSilentOrTooShort`.
+    public var audioIsCut: Bool
 
     public init(
         urlErrorCode: Int? = nil,
@@ -30,7 +38,8 @@ public struct AttemptReport: Sendable, Equatable {
         httpStatus: Int? = nil,
         bytesReceived: Int = 0,
         cancelledByUs: Bool = false,
-        audioIsSilentOrTooShort: Bool = false
+        audioIsSilentOrTooShort: Bool = false,
+        audioIsCut: Bool = false
     ) {
         self.urlErrorCode = urlErrorCode
         self.requestStarted = requestStarted
@@ -39,6 +48,7 @@ public struct AttemptReport: Sendable, Equatable {
         self.bytesReceived = bytesReceived
         self.cancelledByUs = cancelledByUs
         self.audioIsSilentOrTooShort = audioIsSilentOrTooShort
+        self.audioIsCut = audioIsCut
     }
 }
 
@@ -126,8 +136,9 @@ public enum AttemptClassifier {
     ]
 
     /// The metrics decide first, the code second:
-    /// 1. A status arrived: a non-2xx status is `httpStatus`; a 2xx that then failed is
-    ///    `startedThenDropped`; a complete 2xx is `silentAudio` or `complete`.
+    /// 1. A status arrived: a non-2xx status is `httpStatus`; a 2xx that then failed, or
+    ///    whose audio was cut (`audioIsCut`), is `startedThenDropped`; a complete 2xx is
+    ///    `silentAudio` or `complete`.
     /// 2. No status, body fully written: `possiblySent`, whatever the code says (the client
     ///    cannot tell whether the server received it).
     /// 3. No status, the request never started or the code is one that precedes sending
@@ -137,7 +148,7 @@ public enum AttemptClassifier {
         let failed = report.urlErrorCode != nil || report.cancelledByUs
         if let status = report.httpStatus {
             guard (200..<300).contains(status) else { return .httpStatus(status) }
-            if failed { return .startedThenDropped }
+            if failed || report.audioIsCut { return .startedThenDropped }
             return report.audioIsSilentOrTooShort ? .silentAudio : .complete
         }
         if report.bodyFullySent { return .possiblySent }

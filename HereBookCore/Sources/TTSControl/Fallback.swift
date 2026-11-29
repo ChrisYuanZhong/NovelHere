@@ -89,15 +89,19 @@ public struct LowerConfigBuyCap: Sendable, Equatable {
 }
 
 /// The "wait before local voice" setting (§6.7 "缓冲用尽时").
-public enum LocalVoiceGrace: Sendable, Hashable, CaseIterable {
-    case immediately
-    case seconds4
-    case seconds10
-    case seconds30
-    case minute1
-    case minutes3
-    case minutes5
-    case never
+///
+/// Stored as its raw value. The raw values are written out, not taken from the case names,
+/// so that renaming a case cannot change what a stored setting means; a new choice is a
+/// new raw value.
+public enum LocalVoiceGrace: String, Sendable, Hashable, CaseIterable, Codable {
+    case immediately = "immediately"
+    case seconds4 = "seconds4"
+    case seconds10 = "seconds10"
+    case seconds30 = "seconds30"
+    case minute1 = "minute1"
+    case minutes3 = "minutes3"
+    case minutes5 = "minutes5"
+    case never = "never"
 
     public static let `default` = LocalVoiceGrace.seconds4
 

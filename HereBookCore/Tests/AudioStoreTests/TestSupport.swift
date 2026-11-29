@@ -295,7 +295,7 @@ func timing(_ seconds: TimeInterval, sentences count: Int) -> PieceTiming {
         sentenceOffsets: (0..<count).map {
             StoredPiece.SentenceOffset(time: seconds * Double($0) / Double(max(count, 1)), confidence: 0.9)
         },
-        speechEnd: seconds - 0.5, speechLevelDBFS: -21)
+        speechStart: 0.13, speechEnd: seconds - 0.5, speechLevelDBFS: -21)
 }
 
 /// The salvage that keeps the first `kept` sentences of a planned piece.

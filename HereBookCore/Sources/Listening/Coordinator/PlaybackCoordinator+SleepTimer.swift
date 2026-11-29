@@ -1,0 +1,101 @@
+import Foundation
+import ListeningContracts
+import ListeningShared
+
+// The sleep timer (PLAN 6.9: minutes, end of chapter, N chapters; short fade-out) and the
+// end of the book (PLAN 6.11: stop, position kept at the end). The minutes run out while
+// audio plays: `setOutputGain(0, rampSeconds: JoinPolicy.fadeOutSeconds)`, the pause once
+// the ramp is over, then `setOutputGain(1, rampSeconds: 0)`. A chapter end and the end of
+// the book are reached once the last item has played out: nothing is audible to fade, so
+// they stop at once, before the scheduler's next audio can be queued into a renderer that
+// plays.
+extension PlaybackCoordinator {
+    func performSetSleepTimer(_ setting: SleepTimerSetting?) async {
+        await cancelFade()
+        switch setting {
+        case nil:
+            sleepTimer = nil
+        case .minutes(let minutes)?:
+            sleepTimer = SleepTimer(setting: .minutes(minutes), deadline: now + Double(max(minutes, 0)) * 60)
+        case .endOfChapter?:
+            sleepTimer = SleepTimer(setting: .endOfChapter, chapterEndsLeft: 1)
+        case .chapters(let count)?:
+            sleepTimer = SleepTimer(setting: .chapters(count), chapterEndsLeft: max(count, 1))
+        }
+        await applySleepChapterLimit()
+        armTimer()
+        await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
+    }
+
+    /// With one chapter end left, nothing past it stays queued.
+    func applySleepChapterLimit() async {
+        guard sleepTimer?.chapterEndsLeft == 1 else { return }
+        let chapter = playhead.chapterIndex
+        let endOfChapter = AssemblyCursor(
+            next: SentencePosition(chapterIndex: chapter, sentenceIndex: book?.chapters[chapter]?.sentences.count ?? 0))
+        if let index = queue.firstIndex(where: { !$0.hasStarted && $0.chapterIndex != chapter }) {
+            await truncateTail(from: index, resumingAt: endOfChapter)
+        } else if assembly.next.chapterIndex != chapter {
+            assembly = endOfChapter
+        }
+    }
+
+    /// The playhead entered another chapter by playing on: one chapter end has passed.
+    func chapterCrossed() async {
+        guard var timer = sleepTimer, let left = timer.chapterEndsLeft else { return }
+        timer.chapterEndsLeft = max(left - 1, 1)
+        sleepTimer = timer
+        await applySleepChapterLimit()
+    }
+
+    /// `.minutes` ran out.
+    func fireSleepTimer() async {
+        sleepTimer = nil
+        record(.sleepTimerFired)
+        guard lifecycle.phase == .playing else { return }
+        await dependencies.renderer.setOutputGain(0, rampSeconds: JoinPolicy.fadeOutSeconds)
+        fade = Fade(deadline: now + JoinPolicy.fadeOutSeconds)
+        armTimer()
+    }
+
+    /// The last chapter of the timer has played out: paused, and a resume goes on with the
+    /// next chapter (the position saved is its start).
+    func fireSleepTimerAtChapterEnd() async {
+        guard sleepTimer != nil else { return }
+        sleepTimer = nil
+        record(.sleepTimerFired)
+        if let next = book?.outline.chapterToListen(after: playhead.chapterIndex, skippingFrontMatter: preferences.skipsFrontMatter),
+           await preparedChapter(next) != nil {
+            resetPlayback(at: SentencePosition(chapterIndex: next, sentenceIndex: 0))
+            submitPosition()
+        }
+        await enterPausePath()
+    }
+
+    /// Nothing follows the last sentence of the book: stopped, paused the PLAN 7 way
+    /// (session and Now Playing kept), the position on the last sentence.
+    func beginEndOfBook() async {
+        record(.endOfBook)
+        await cancelFade()
+        await dropQueue()
+        await enterPausePath()
+        hasEnded = true
+    }
+
+    /// The minutes' ramp is over.
+    func finishFade() async {
+        guard fade != nil else { return }
+        fade = nil
+        await enterPausePath()
+        await dependencies.renderer.setOutputGain(1, rampSeconds: 0)
+        armTimer()
+    }
+
+    /// A command during the fade: the level comes back at once and nothing is paused for it.
+    func cancelFade() async {
+        guard fade != nil else { return }
+        fade = nil
+        await dependencies.renderer.setOutputGain(1, rampSeconds: 0)
+        armTimer()
+    }
+}

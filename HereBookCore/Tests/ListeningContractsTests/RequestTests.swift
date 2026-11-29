@@ -169,14 +169,52 @@ import TTSControl
         }
     }
 
-    @Test func silenceIsTheCallersVerdict() {
+    @Test func theAudioVerdictIsTheCallers() {
         let complete = AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 2_736)
         let completion = Self.completion(complete)
         #expect(completion.outcome() == .complete)
-        #expect(completion.outcome(audioIsSilentOrTooShort: true) == .silentAudio)
-        // The verdict does not turn a failed request into a silent one.
+        #expect(completion.outcome(audio: .whole) == .complete)
+        #expect(completion.outcome(audio: .silentOrTooShort) == .silentAudio)
+        #expect(completion.outcome(audio: .cut) == .startedThenDropped)
+        // The verdict does not turn a rejected request into a silent or a cut one.
         let rejected = Self.completion(AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 400))
-        #expect(rejected.outcome(audioIsSilentOrTooShort: true) == .httpStatus(400))
+        for verdict in ReceivedAudioVerdict.allCases {
+            #expect(rejected.outcome(audio: verdict) == .httpStatus(400))
+        }
+        // A response the transport saw cut stays cut whatever its audio says.
+        let dropped = Self.completion(AttemptReport(
+            urlErrorCode: -1005, requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 7_200))
+        for verdict in ReceivedAudioVerdict.allCases {
+            #expect(dropped.outcome(audio: verdict) == .startedThenDropped)
+        }
+    }
+
+    /// A 200 that ended without an error, whose audio was cut (no trailing silence): the
+    /// gate and the ledger see a drop, and only the part the salvage kept is booked as
+    /// received. Without the verdict the same answer would be a clean success.
+    @Test func aCutVerdictReachesTheGateAndTheLedgerAsADrop() throws {
+        let report = AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 50_400)
+        let completion = SynthesisCompletion(report: report, endOfBodyUnverified: true, networkProtocol: .http1, timing: Self.timing)
+        let outcome = completion.outcome(audio: .cut)
+        #expect(outcome == .startedThenDropped)
+        #expect(AttemptClassifier.cost(of: outcome).characters == .unreceivedPartLost)
+        #expect(AttemptClassifier.cost(of: outcome).backoff == .loss)
+
+        let fixture = GateFixture(hasSucceededBefore: true)
+        let token = try #require(fixture.textToken(characters: 40, counted: 100))
+        let settled = fixture.gate.finishText(
+            token, result: .dropped(keptCounted: 60, deliveredCharacters: 24), now: fixture.clock.now())
+        let settlement = try #require(settled)
+        #expect(settlement.outcome == .startedThenDropped)
+        #expect(settlement.usage == RequestUsage(reserved: 100, received: 60, lost: 40))
+        #expect(fixture.gate.state(for: GateFixture.configID, now: fixture.clock.now()) == .degraded)
+
+        let whole = GateFixture(hasSucceededBefore: true)
+        let wholeToken = try #require(whole.textToken(characters: 40, counted: 100))
+        let clean = whole.gate.finishText(
+            wholeToken, result: TextResult(outcome: completion.outcome(audio: .whole)), now: whole.clock.now())
+        #expect(try #require(clean).usage == RequestUsage(reserved: 100, received: 100, lost: 0))
+        #expect(whole.gate.state(for: GateFixture.configID, now: whole.clock.now()) == .healthy)
     }
 
     @Test func localFailuresAreNeverSent() {
@@ -186,7 +224,7 @@ import TTSControl
         #expect(Self.completion(nothingStarted, localFailure: .nothingToSay).outcome() == .neverSent(.cancelled))
         #expect(Self.completion(nothingStarted, localFailure: .sessionRetired).outcome() == .neverSent(.cancelled))
         for failure in LocalRequestFailure.allCases {
-            let outcome = Self.completion(nothingStarted, localFailure: failure).outcome(audioIsSilentOrTooShort: true)
+            let outcome = Self.completion(nothingStarted, localFailure: failure).outcome(audio: .silentOrTooShort)
             // Never sent: free, and the limiter slot comes back.
             let cost = AttemptClassifier.cost(of: outcome)
             #expect(cost.characters == .none)
@@ -258,7 +296,9 @@ import TTSControl
         let page = SynthesisCompletion(report: report, responseIsNotAudio: true, timing: Self.timing)
         #expect(page.outcome() == .neverSent(.tls))
         // The decoder's verdict on bytes that were never forwarded does not matter.
-        #expect(page.outcome(audioIsSilentOrTooShort: true) == .neverSent(.tls))
+        for verdict in ReceivedAudioVerdict.allCases {
+            #expect(page.outcome(audio: verdict) == .neverSent(.tls))
+        }
         let cost = AttemptClassifier.cost(of: page.outcome())
         #expect(cost.characters == .none)
         #expect(cost.backoff == .none)
@@ -362,6 +402,40 @@ import TTSControl
         #expect(!TransportEvidence.wasResent([Self.cacheLookup, Self.network(started: true, ended: true)]))
     }
 
+    /// The facts the log shows come from the last transaction that started the request:
+    /// the one the answer came over.
+    @Test func theLastAttemptNamesTheConnectionAndTheProtocol() {
+        let fresh = Facts(isNetworkLoad: true, requestStarted: true, requestEnded: true, networkProtocol: .http1)
+        let reused = Facts(isNetworkLoad: true, requestStarted: true, requestEnded: true, reusedConnection: true, networkProtocol: .h2)
+        #expect(TransportEvidence.lastAttempt([fresh, reused]) == reused)
+        #expect(TransportEvidence.lastAttempt([reused, Self.network(started: false)]) == reused)
+        #expect(TransportEvidence.lastAttempt([Self.cacheLookup]) == nil)
+        #expect(TransportEvidence.lastAttempt([]) == nil)
+    }
+
+    @Test func protocolNamesAreSortedIntoTheFourKinds() {
+        #expect(NetworkProtocol(protocolName: "http/1.1") == .http1)
+        #expect(NetworkProtocol(protocolName: "HTTP/1.0") == .http1)
+        #expect(NetworkProtocol(protocolName: "h2") == .h2)
+        #expect(NetworkProtocol(protocolName: "h3") == .h3)
+        #expect(NetworkProtocol(protocolName: "h3-29") == .h3)
+        #expect(NetworkProtocol(protocolName: "spdy/3.1") == .other)
+        #expect(NetworkProtocol(protocolName: "h2c") == .other)
+        #expect(NetworkProtocol(protocolName: nil) == nil)
+    }
+
+    /// HTTP/1.x ends a body without a length by closing or by a last chunk that URLSession
+    /// does not report missing; h2 and h3 end every stream in their framing.
+    @Test func onlyAFramedProtocolOrALengthProvesTheEndOfABody() {
+        #expect(TransportEvidence.endOfBodyUnverified(protocol: .http1, hasContentLength: false))
+        #expect(!TransportEvidence.endOfBodyUnverified(protocol: .http1, hasContentLength: true))
+        #expect(!TransportEvidence.endOfBodyUnverified(protocol: .h2, hasContentLength: false))
+        #expect(!TransportEvidence.endOfBodyUnverified(protocol: .h3, hasContentLength: false))
+        #expect(TransportEvidence.endOfBodyUnverified(protocol: .other, hasContentLength: false))
+        #expect(TransportEvidence.endOfBodyUnverified(protocol: nil, hasContentLength: false))
+        #expect(!TransportEvidence.endOfBodyUnverified(protocol: nil, hasContentLength: true))
+    }
+
     @Test func reportCarriesStatusBytesAndCancel() {
         let report = TransportEvidence.report(
             transactions: [Self.network(started: true, ended: true, roundTrip: 0.3)], urlErrorCode: -999, httpStatus: 200,
@@ -370,6 +444,7 @@ import TTSControl
             urlErrorCode: -999, requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 7_200,
             cancelledByUs: true))
         #expect(!report.audioIsSilentOrTooShort)
+        #expect(!report.audioIsCut)
     }
 }
 

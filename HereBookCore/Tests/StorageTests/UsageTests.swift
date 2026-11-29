@@ -129,6 +129,8 @@ import TTSControl
             keyFingerprint: Self.fingerprint, period: .containing(Self.utc(2026, 11, 15), resetDay: 15))
         #expect(october.period.id == "2026-10-15")
         #expect(november.period.id == "2026-11-15")
+        // The stored text of a period gives the period back (a usage history reads rows).
+        #expect(UsagePeriod(id: "2026-10-15") == october.period)
 
         let ledger = makeLedger()
         // 14 November, 22:00 UTC: one request ends with a part lost, another is sent.

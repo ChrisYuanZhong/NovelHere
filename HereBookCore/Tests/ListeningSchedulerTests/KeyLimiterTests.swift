@@ -1,0 +1,98 @@
+import CoreModel
+import Foundation
+import ListeningShared
+import Testing
+import TTSControl
+@testable import ListeningScheduler
+
+/// PLAN 5.3, 6.5: an edited "requests per minute" applies at once, and the starts and the
+/// requests of the minute before the edit still count against it.
+@Suite struct KeyLimiterTests {
+    /// Asks once a second until `end`, settling every grant at once; the grant times.
+    static func ask(
+        _ limiter: KeyLimiter, clock: ManualListeningClock, until end: TimeInterval, _ requestClass: RequestClass = .playback
+    ) -> [TimeInterval] {
+        var granted: [TimeInterval] = []
+        while clock.now() < end {
+            if case .granted(let slot) = limiter.tryAcquire(requestClass, isPlaying: false) {
+                granted.append(clock.now())
+                slot.settle(refund: false)
+            }
+            clock.advance(by: 1)
+        }
+        return granted
+    }
+
+    /// The most starts in the 60 s up to and including any of `ends`.
+    static func mostInAMinute(_ starts: [TimeInterval], endingAt ends: [TimeInterval]) -> Int {
+        ends.map { end in starts.count { $0 > end - 60 && $0 <= end } }.max() ?? 0
+    }
+
+    @Test func aLowerLimitCountsTheStartsBeforeTheEdit() {
+        let clock = ManualListeningClock(start: 0)
+        let limiter = KeyLimiter(requestsPerMinute: 20, clock: clock)
+        let before = Self.ask(limiter, clock: clock, until: 10)
+        #expect(before.count == 10)
+        limiter.setRequestsPerMinute(8)
+        let after = Self.ask(limiter, clock: clock, until: 200)
+        // 6 of 8 (2 kept free), the 10 starts before the edit among them.
+        #expect(Self.mostInAMinute(before + after, endingAt: after) == 6)
+        #expect(after.first.map { $0 >= 60 } == true)
+    }
+
+    @Test func aHigherLimitTakesOverOnceTheEarlierStartsHaveLeftTheWindow() {
+        let clock = ManualListeningClock(start: 0)
+        let limiter = KeyLimiter(requestsPerMinute: 20, clock: clock)
+        let before = Self.ask(limiter, clock: clock, until: 18)
+        #expect(before.count == 18)
+        limiter.setRequestsPerMinute(30)
+        let after = Self.ask(limiter, clock: clock, until: 200)
+        #expect(Self.mostInAMinute(before + after, endingAt: after) == 28)
+        let later = after.filter { $0 >= 80 }
+        #expect(Self.mostInAMinute(later, endingAt: later) == 28)
+    }
+
+    @Test func downloadsKeepTheirShareAcrossAnEdit() {
+        let clock = ManualListeningClock(start: 0)
+        let limiter = KeyLimiter(requestsPerMinute: 20, clock: clock)
+        let before = Self.ask(limiter, clock: clock, until: 30, .download)
+        #expect(before.count == 12)
+        limiter.setRequestsPerMinute(19)
+        let after = Self.ask(limiter, clock: clock, until: 200, .download)
+        // 17 starts, of which two thirds (11) may be downloads.
+        #expect(Self.mostInAMinute(before + after, endingAt: after) == 11)
+    }
+
+    /// A request in flight at the edit holds its in-flight slot and settles with the
+    /// limiter that granted it; the spacing from the last start is kept as well.
+    @Test func aRequestInFlightAtTheEditHoldsItsSlot() {
+        let clock = ManualListeningClock(start: 0)
+        let limiter = KeyLimiter(requestsPerMinute: 20, clock: clock)
+        guard case .granted(let held) = limiter.tryAcquire(.playback, isPlaying: true) else {
+            Issue.record("no slot")
+            return
+        }
+        clock.advance(by: 0.5)
+        limiter.setRequestsPerMinute(19)
+        guard case .refused(let waiting) = limiter.tryAcquire(.playback, isPlaying: true) else {
+            Issue.record("granted next to the request in flight")
+            return
+        }
+        #expect(waiting == nil)
+        #expect(limiter.usage().inFlight[.playback] == 1)
+
+        held.settle(refund: false)
+        #expect(limiter.usage().inFlight[.playback, default: 0] == 0)
+        guard case .refused(let spaced) = limiter.tryAcquire(.playback, isPlaying: true) else {
+            Issue.record("granted inside the spacing")
+            return
+        }
+        #expect(spaced == 1)
+        clock.advance(to: 1)
+        guard case .granted = limiter.tryAcquire(.playback, isPlaying: true) else {
+            Issue.record("refused after the spacing")
+            return
+        }
+        #expect(limiter.usage().startsInWindow == 2)
+    }
+}

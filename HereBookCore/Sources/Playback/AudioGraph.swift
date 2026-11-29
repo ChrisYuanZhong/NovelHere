@@ -63,7 +63,7 @@ final class AudioGraph {
         guard let format = AVAudioFormat(
             commonFormat: .pcmFormatFloat32, sampleRate: Double(CanonicalAudio.sampleRate),
             channels: AVAudioChannelCount(CanonicalAudio.channelCount), interleaved: false)
-        else { throw .engineStartFailed(code: Self.unusableFormatCode) }
+        else { throw .graphUnavailable(code: Self.unusableFormatCode) }
         self.format = format
         do {
             switch output {
@@ -72,7 +72,7 @@ final class AudioGraph {
                 // raises an exception instead of returning an error.
                 let hardware = engine.outputNode.outputFormat(forBus: 0)
                 guard hardware.sampleRate > 0, hardware.channelCount > 0 else {
-                    throw RendererError.engineStartFailed(code: Self.unusableFormatCode)
+                    throw RendererError.graphUnavailable(code: Self.unusableFormatCode)
                 }
                 offlineBuffer = nil
             case .offline(let maximumFrameCount):
@@ -87,7 +87,7 @@ final class AudioGraph {
         } catch let error as RendererError {
             throw error
         } catch {
-            throw .engineStartFailed(code: (error as NSError).code)
+            throw .graphUnavailable(code: (error as NSError).code)
         }
         engine.prepare()
         configurationObserver = NotificationCenter.default.addObserver(

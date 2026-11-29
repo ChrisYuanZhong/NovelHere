@@ -1,0 +1,139 @@
+import Foundation
+
+// What the coordinator asks of the app (PLAN 6.9, 7). The audio session, Now Playing,
+// remote commands and background tasks are UIKit / AVFAudio / MediaPlayer objects that
+// belong to the app target; the coordinator reaches them only through these protocols, and
+// tests through fakes that record the calls. The app creates its adapters at launch, not
+// in a view, so they exist on a background launch with no window (PLAN 7).
+
+public enum AudioSessionError: Error, Equatable, Sendable {
+    /// `setCategory` or `setActive(true)` failed (`OSStatus` or the error's code).
+    case activationFailed(code: Int)
+}
+
+/// The shared audio session.
+///
+/// Invariants:
+/// - `activate` sets category `.playback`, mode `.spokenAudio` and makes the session active;
+///   calling it while active does nothing.
+/// - `deactivate` is called only on an explicit stop and on closing the book (PLAN 7: never
+///   on a pause), and lets other apps resume.
+/// - Neither traps; `activate` throws instead.
+public protocol AudioSessionControlling: Sendable {
+    func activate() async throws(AudioSessionError)
+    func deactivate() async
+}
+
+/// What the lock screen, Control Center, AirPods and CarPlay show (PLAN 6.9 Now Playing).
+public enum NowPlayingState: String, Sendable, Hashable, CaseIterable {
+    case playing
+    case paused
+    /// Waiting for cloud audio (the iOS 27 NowPlaying framework has an explicit state for it).
+    case buffering
+    case stopped
+}
+
+/// One publication of Now Playing. Times are audio seconds at 1x of the current chapter;
+/// with `rate` the system extrapolates the elapsed time between publications.
+public struct NowPlayingInfo: Sendable, Equatable {
+    public var bookID: String
+    public var bookTitle: String
+    public var author: String?
+    public var chapterTitle: String
+    public var chapterIndex: Int
+    public var chapterCount: Int
+    /// The book's stored cover (`BookLibrary.coverImageURL`); the adapter loads it once per
+    /// book.
+    public var coverImageURL: URL?
+    public var elapsedSeconds: TimeInterval
+    /// Estimated length of the chapter at 1x; nil when unknown.
+    public var durationSeconds: TimeInterval?
+    /// The speed while playing, 0 otherwise.
+    public var rate: Double
+    public var state: NowPlayingState
+    /// The on-device voice is speaking: the app shows "离线语音" (PLAN 6.7 hand-off step 5).
+    public var isOnDeviceVoice: Bool
+
+    public init(
+        bookID: String, bookTitle: String, author: String? = nil, chapterTitle: String, chapterIndex: Int,
+        chapterCount: Int, coverImageURL: URL? = nil, elapsedSeconds: TimeInterval, durationSeconds: TimeInterval? = nil,
+        rate: Double, state: NowPlayingState, isOnDeviceVoice: Bool = false
+    ) {
+        self.bookID = bookID
+        self.bookTitle = bookTitle
+        self.author = author
+        self.chapterTitle = chapterTitle
+        self.chapterIndex = chapterIndex
+        self.chapterCount = chapterCount
+        self.coverImageURL = coverImageURL
+        self.elapsedSeconds = elapsedSeconds
+        self.durationSeconds = durationSeconds
+        self.rate = rate
+        self.state = state
+        self.isOnDeviceVoice = isOnDeviceVoice
+    }
+}
+
+/// Now Playing, first on `MPNowPlayingInfoCenter` (PLAN 6.9).
+///
+/// Invariants: `publish` replaces everything shown; `clear` is called only on an explicit
+/// stop and on closing the book (PLAN 7: never on a pause).
+public protocol NowPlayingPublishing: Sendable {
+    func publish(_ info: NowPlayingInfo) async
+    func clear() async
+}
+
+/// The remote commands HereBook handles (PLAN 6.9).
+public enum RemoteCommandKind: String, Sendable, Hashable, CaseIterable {
+    case play, pause, togglePlayPause, stop
+    case nextTrack, previousTrack
+    case skipForward, skipBackward
+    case changePlaybackRate
+}
+
+/// Which commands are enabled and how they are presented.
+public struct RemoteCommandConfiguration: Sendable, Equatable {
+    public var enabled: Set<RemoteCommandKind>
+    /// "skip ±15 s in true seconds" (PLAN 6.9).
+    public var skipIntervalSeconds: Double
+    public var supportedRates: [Double]
+
+    public init(
+        enabled: Set<RemoteCommandKind> = Set(RemoteCommandKind.allCases), skipIntervalSeconds: Double = 15,
+        supportedRates: [Double] = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+    ) {
+        self.enabled = enabled
+        self.skipIntervalSeconds = skipIntervalSeconds
+        self.supportedRates = supportedRates
+    }
+}
+
+/// `MPRemoteCommandCenter`. The app registers its handlers once at launch and forwards
+/// every command to `PlaybackCoordinator.handle(.remoteCommand(...))`; the coordinator only
+/// says which are enabled.
+///
+/// Invariant: handlers are never removed, also not on pause (PLAN 7); `configure` changes
+/// what is enabled and the intervals and rates shown.
+public protocol RemoteCommandConfiguring: Sendable {
+    func configure(_ configuration: RemoteCommandConfiguration) async
+}
+
+public struct BackgroundTaskID: Sendable, Hashable {
+    public let rawValue: Int
+
+    public init(rawValue: Int) {
+        self.rawValue = rawValue
+    }
+}
+
+/// `UIApplication.beginBackgroundTask` (PLAN 7: one background task after a pause, for the
+/// grace window).
+///
+/// Invariants: `begin` returns nil when the system grants none. The system calls the
+/// expiration handler on the main thread shortly before it would end the app; the
+/// coordinator ends the task from it at once. The coordinator ends every task it began
+/// (PLAN 7: "never leak a background task").
+public protocol BackgroundTaskRunning: Sendable {
+    func begin(onExpiration: @escaping @Sendable () -> Void) async -> BackgroundTaskID?
+    func end(_ task: BackgroundTaskID) async
+}

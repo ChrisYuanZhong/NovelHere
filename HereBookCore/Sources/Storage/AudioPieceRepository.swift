@@ -25,14 +25,14 @@ public struct AudioPieceRepository: AudioPieceIndex {
         }
     }
 
-    /// Throws `StorageError.notFound` when no row has the record's id. `isPinned` and
-    /// `lastPlayed` are not among the columns written.
+    /// Throws `StorageError.notFound` when no row has the record's id. `isPinned`,
+    /// `lastPlayed`, `bookID` and `chapterIndex` are not among the columns written.
     public func update(_ record: PieceRecord) throws(StorageError) {
         let columns = try PieceColumns(record)
         try core.write { db in
             try db.execute(
-                sql: "UPDATE audioPiece SET \(PieceColumns.replacedAssignments) WHERE id = ?",
-                arguments: StatementArguments(columns.replaced + [record.id.uuidString]))
+                sql: "UPDATE audioPiece SET \(PieceColumns.updatedAssignments) WHERE id = ?",
+                arguments: StatementArguments(columns.updated + [record.id.uuidString]))
             guard db.changesCount == 1 else { throw StorageError.notFound }
         }
     }
@@ -103,11 +103,15 @@ struct PieceColumns {
     static let replacedNames = [
         "bookID", "chapterIndex", "rangeStart", "rangeEnd", "voiceFamily", "voiceName", "voiceStyle",
         "voicePitch", "voiceFormat", "voiceRate", "duration", "byteCount", "createdAt", "fileName", "state",
-        "speechEnd", "speechLevelDBFS", "sentences", "sentenceOffsets",
+        "speechStart", "speechEnd", "speechLevelDBFS", "sentences", "sentenceOffsets",
     ]
     static let replacedList = replacedNames.joined(separator: ", ")
     static let replacedPlaceholders = replacedNames.map { _ in "?" }.joined(separator: ", ")
-    static let replacedAssignments = replacedNames.map { "\($0) = ?" }.joined(separator: ", ")
+    /// The columns `update` writes: `replacedNames` without the book and chapter, which only
+    /// `insert` and a re-import's chapter move write.
+    static let keptByUpdate: Set<String> = ["bookID", "chapterIndex"]
+    static let updatedAssignments = replacedNames.filter { !keptByUpdate.contains($0) }
+        .map { "\($0) = ?" }.joined(separator: ", ")
 
     /// What a `PieceSummary` is made of: everything except the two sentence columns.
     static let summaryList = """
@@ -122,6 +126,11 @@ struct PieceColumns {
     /// Values for `replacedNames`, in that order.
     let replaced: [(any DatabaseValueConvertible)?]
 
+    /// Values for `updatedAssignments`, in that order.
+    var updated: [(any DatabaseValueConvertible)?] {
+        zip(Self.replacedNames, replaced).filter { !Self.keptByUpdate.contains($0.0) }.map(\.1)
+    }
+
     init(_ record: PieceRecord) throws(StorageError) {
         let piece = record.piece
         var offsets: String?
@@ -133,7 +142,7 @@ struct PieceColumns {
             piece.fingerprint.serviceFamily, piece.fingerprint.voice, piece.fingerprint.style,
             piece.fingerprint.pitch, piece.fingerprint.outputFormat, piece.fingerprint.serverRate,
             piece.duration, piece.byteCount, piece.createdAt.stored, record.fileName, record.state.rawValue,
-            record.speechEnd, record.speechLevelDBFS,
+            record.speechStart, record.speechEnd, record.speechLevelDBFS,
             try StoredJSON.text(StoredSentences(piece.sentences)), offsets,
         ]
     }
@@ -167,7 +176,7 @@ struct PieceColumns {
             lastPlayed: summary.lastPlayed)
         return PieceRecord(
             piece: piece, fileName: summary.fileName, state: summary.state,
-            speechEnd: row["speechEnd"], speechLevelDBFS: row["speechLevelDBFS"])
+            speechStart: row["speechStart"], speechEnd: row["speechEnd"], speechLevelDBFS: row["speechLevelDBFS"])
     }
 }
 

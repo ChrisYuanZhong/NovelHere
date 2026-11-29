@@ -1,0 +1,149 @@
+import AudioStore
+import AzureTTS
+import BookLibrary
+import CoreModel
+import Foundation
+import ListeningContracts
+import ListeningCoordinator
+import ListeningScheduler
+import ListeningShared
+import Storage
+import TTSConfig
+import TTSControl
+import TTSPlanning
+
+/// The one object the app talks to (PLAN 6.12, 10, 11). Made once at launch, before any
+/// window, with the app's adapters; it builds Storage, AudioStore, the library, the Azure
+/// provider and probe, the scheduler and the coordinator, wires them, and keeps them in
+/// step with the database (settings, configs, rules, positions).
+///
+/// On the main actor, like the app's model: every property and stream it hands out is a
+/// `Sendable` value the model assigns as it comes; the work runs on the actors behind it.
+///
+/// **Launch, in order** (`launch`):
+/// 1. `StorageDatabase(fileURL: <Application Support>/HereBook.sqlite)`; on failure throw
+///    `LaunchError.database` and build nothing else (never an empty database: see
+///    `LaunchError`).
+/// 2. `AudioStore(root: .../Audio)` and `AudioStore.reconcile()`, before anything can be
+///    planned; then the stored configs (each row's key fingerprint matched to the key the
+///    `SecretStore` holds, `matchingStoredKeys`), settings, rules and recent listening
+///    positions, and retention once (`AudioStore.applyRetention`, PLAN 6.3), also before
+///    anything is planned, so that no reader holds audio it removes.
+/// 3. `BookLibrary(root: .../Books)`, `removeOrphanedDirectories()`.
+/// 4. The provider and probe (`AzureSpeechClient(secrets:clock:)` unless the environment
+///    brings one), the scheduler with the configs, settings and resume positions,
+///    `start()`. The reconciliation's leftovers go to `SynthesisScheduler.salvageLeftovers`
+///    in a task of their own (cold start does not wait for it, PLAN 8).
+/// 5. The coordinator with the preferences from the database, `start()`, and the most
+///    recently listened book opened paused at its position (PLAN 7: never autoplays).
+/// 6. Observation of settings, configs, rules and recent positions, pushed to the scheduler,
+///    the coordinator and the library as they change. An observation that a read failure
+///    ends is taken up again (`StorageWatch`, `storageState`).
+///
+/// Every write the facade makes (a config, a setting, a rule) is pushed to whoever it steers
+/// before the call returns; the observations catch the writes made elsewhere (a config's
+/// first success, recorded by the scheduler). A change that makes stored audio unusable (a
+/// rule, a config's voice) can be priced first (`previewRuleChange`,
+/// `previewConfigImportAudio`, PLAN 6.2).
+@MainActor
+public final class HereBookServices {
+    /// What the app hands over at launch.
+    public struct Environment: Sendable {
+        /// The app's Application Support directory: the database, `Audio/` and `Books/`
+        /// live under it (PLAN 11).
+        public var applicationSupport: URL
+        /// The Keychain in the app (PLAN 5.1).
+        public var secrets: any SecretStore
+        /// `AzureTTS.SystemNetworkPathMonitor` in the app.
+        public var pathMonitor: any NetworkPathMonitoring
+        /// `Playback.EngineAudioRenderer` in the app; called once.
+        public var makeRenderer: @Sendable () -> any AudioRenderer
+        /// `Playback.SystemVoiceProvider` in the app.
+        public var localVoices: any LocalVoiceProvider
+        public var session: any AudioSessionControlling
+        public var nowPlaying: any NowPlayingPublishing
+        public var remoteCommands: any RemoteCommandConfiguring
+        public var backgroundTasks: any BackgroundTaskRunning
+        public var clock: any ListeningClock
+        public var dates: any DateSource
+        /// The cloud voice and its reachability check; nil builds `AzureSpeechClient`.
+        /// End-to-end tests pass a scripted one.
+        public var cloud: (any CloudSpeechProvider & ReachabilityProbing)?
+        /// Simulator builds: the simulator's path monitor can stick on "no path" (PLAN 6.7
+        /// rule 1, `CloudGate.Policy.treatNoPathAsDegraded`).
+        public var treatsNoPathAsDegraded: Bool
+
+        public init(
+            applicationSupport: URL, secrets: any SecretStore, pathMonitor: any NetworkPathMonitoring,
+            makeRenderer: @escaping @Sendable () -> any AudioRenderer, localVoices: any LocalVoiceProvider,
+            session: any AudioSessionControlling, nowPlaying: any NowPlayingPublishing,
+            remoteCommands: any RemoteCommandConfiguring, backgroundTasks: any BackgroundTaskRunning,
+            clock: any ListeningClock = SystemListeningClock(), dates: any DateSource = SystemDateSource(),
+            cloud: (any CloudSpeechProvider & ReachabilityProbing)? = nil, treatsNoPathAsDegraded: Bool = false
+        ) {
+            self.applicationSupport = applicationSupport
+            self.secrets = secrets
+            self.pathMonitor = pathMonitor
+            self.makeRenderer = makeRenderer
+            self.localVoices = localVoices
+            self.session = session
+            self.nowPlaying = nowPlaying
+            self.remoteCommands = remoteCommands
+            self.backgroundTasks = backgroundTasks
+            self.clock = clock
+            self.dates = dates
+            self.cloud = cloud
+            self.treatsNoPathAsDegraded = treatsNoPathAsDegraded
+        }
+    }
+
+    /// The single entry point for playback commands (App Intents call it directly).
+    public let coordinator: PlaybackCoordinator
+    /// Import, re-import, the reader's chapters and resources, covers.
+    public let library: BookLibrary
+    let scheduler: SynthesisScheduler
+    let database: StorageDatabase
+    let audioStore: AudioStore
+    let environment: Environment
+    /// The salvage of what a killed process left (launch step 4); tests wait for it.
+    let salvage: Task<LeftoverSalvageReport, Never>
+
+    /// Every observation of the database goes through it (`storageState`).
+    let storage: StorageWatch
+    /// Pushes to the scheduler, the coordinator and the library, in the order they were made.
+    let pushes = InOrderQueue()
+    /// The configs as last read, for `previewConfigImport` ("replaces an existing one").
+    var storedConfigs: [StoredCloudConfig]
+    var pushedConfigs: [SchedulerConfig]?
+    var pushedSettings: ListeningSettingsValues?
+    /// The speeds the coordinator has had and is getting from those pushes (`keepRate`).
+    var appliedRates: AppliedRates
+    /// The replacement rules as the library was last told about them (`push(_:)`).
+    var pushedRules: [ReplacementRule]
+    /// The observations of launch step 6; they end with the object.
+    var observers: [Task<Void, Never>] = []
+
+    init(
+        environment: Environment, database: StorageDatabase, audioStore: AudioStore, library: BookLibrary,
+        scheduler: SynthesisScheduler, coordinator: PlaybackCoordinator, salvage: Task<LeftoverSalvageReport, Never>,
+        storedConfigs: [StoredCloudConfig], settings: ListeningSettingsValues, rules: [ReplacementRule]
+    ) {
+        self.environment = environment
+        storage = StorageWatch(clock: environment.clock)
+        self.database = database
+        self.audioStore = audioStore
+        self.library = library
+        self.scheduler = scheduler
+        self.coordinator = coordinator
+        self.salvage = salvage
+        self.storedConfigs = storedConfigs
+        pushedConfigs = storedConfigs.map(SchedulerConfig.init)
+        pushedSettings = settings
+        appliedRates = AppliedRates(settled: settings.preferences.rate)
+        pushedRules = rules
+    }
+
+    isolated deinit {
+        for observer in observers { observer.cancel() }
+    }
+}

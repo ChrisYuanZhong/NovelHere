@@ -2,11 +2,13 @@ import Foundation
 import ListeningContracts
 import TTSConfig
 
-/// Storage's own look for secrets in a config that is about to be stored, wider than
-/// `SecretRedaction`'s: that one moves a secret to the Keychain when it sits under
-/// `headers` or `*params` or in a URL's password or query, and a config of a shape v1 does
-/// not understand (PLAN 5.2: saved all the same) may keep its key anywhere. The database
-/// is in device backups (PLAN 11), so what is found here is not stored at all.
+/// Storage's own look for secrets in a config that is about to be stored: a second search
+/// behind `SecretRedaction`'s, which moves what it finds to the Keychain (secret-looking
+/// names anywhere, URL passwords, key-shaped path segments and queries, the members and
+/// pieces of body templates). This one also takes a key-shaped run anywhere in any string
+/// and text the caller knows to be a secret, because a config of a shape v1 does not
+/// understand (PLAN 5.2: saved all the same) may keep its key anywhere. The database is in
+/// device backups (PLAN 11), so what is found here is not stored at all.
 ///
 /// Used by `CloudConfigRepository`, which refuses a config in which anything is found, and
 /// by `StoredCloudConfig.removingSuspectedSecrets`, which takes it out for good.

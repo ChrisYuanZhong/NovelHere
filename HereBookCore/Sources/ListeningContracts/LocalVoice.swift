@@ -4,9 +4,11 @@ import Foundation
 /// stored, never a hard-coded list.
 public struct LocalVoice: Sendable, Hashable, Identifiable {
     /// The tiers of PLAN 6.8, ordered: a higher tier is preferred when the app picks a
-    /// voice itself. The system reports three; it gives a super-compact voice the same
-    /// value as a compact one, so `Playback` tells the two apart by the identifier
-    /// (".super-compact." in it), the one place that reads an identifier's shape.
+    /// voice itself. The system reports three, and gives two kinds of voice the value of a
+    /// compact one that are worse: `Playback` reads them from the identifier, in one place
+    /// (`VoiceIdentifierShape`). A super-compact voice (".super-compact." in it) and an
+    /// Eloquence voice (it starts with "com.apple.eloquence.", and the system sets no
+    /// novelty trait on it) are `superCompact`, the lowest tier.
     public enum Quality: Int, Sendable, Hashable, Comparable, CaseIterable {
         case superCompact
         case compact
@@ -17,6 +19,8 @@ public struct LocalVoice: Sendable, Hashable, Identifiable {
     }
 
     /// The system's voice identifier. A voice is always chosen by this, never by language.
+    /// A stored identifier can stop existing without the user removing the voice (see
+    /// `LocalVoiceProvider`).
     public var id: String
     /// The name exactly as the system reports it.
     public var name: String
@@ -36,11 +40,17 @@ public struct LocalVoice: Sendable, Hashable, Identifiable {
 }
 
 public enum LocalVoiceError: Error, Equatable, Sendable {
-    /// No installed voice has this identifier (it was removed in Settings).
+    /// No installed voice has this identifier: it was removed in Settings, or the system
+    /// replaced it by another one (see `LocalVoiceProvider`).
     case voiceNotInstalled
     /// The voice produced no audio within the watchdog time. Voices can stay listed but
     /// broken after an OS upgrade (PLAN 6.8): the caller moves to the next voice.
     case producedNoAudio
+    /// The text has nothing a voice can say (`SpeakableText`: only whitespace, punctuation,
+    /// symbols). Thrown at once, before any voice is asked: the system gives no callback
+    /// for such text, and waiting for the watchdog would cost seconds and then blame the
+    /// voice. Not a verdict on the voice; the caller passes over the sentence.
+    case nothingToSay
 }
 
 /// The voices installed on the device (PLAN 6.8).
@@ -51,12 +61,19 @@ public enum LocalVoiceError: Error, Equatable, Sendable {
 /// Invariants:
 /// - `installedVoices` asks the system every time; nothing is cached across calls, so a
 ///   voice installed while the app was in Settings appears on the next call.
+/// - A stored voice identifier can stop existing although the user removed nothing: the
+///   system replaces a voice by another tier of it under a new identifier (measured:
+///   com.apple.voice.super-compact.en-US.Samantha became com.apple.voice.compact.en-US.Samantha
+///   after its first use, and the old identifier then gave `voiceNotInstalled`). A caller
+///   that holds an identifier treats `voiceNotInstalled` as "choose again" (the automatic
+///   choice of PLAN 6.8), not as a broken voice.
 /// - `render` speaks one sentence at the voice's normal rate (speed is the renderer's
 ///   time-pitch, as for cloud audio) and returns the whole sentence as canonical PCM
 ///   (`CanonicalAudio`), converted from whatever format the voice delivers, with
 ///   `startSample` 0. Nothing is played and nothing is stored.
-/// - It throws `LocalVoiceError` as documented there, and `CancellationError` when the
-///   calling task is cancelled, in which case the synthesis is stopped.
+/// - It throws `LocalVoiceError` as documented there (`nothingToSay` at once, for text
+///   with nothing speakable), and `CancellationError` when the calling task is cancelled,
+///   in which case the synthesis is stopped.
 /// - Calls may overlap; each is rendered independently, on a synthesizer of its own.
 /// - The system delivers the audio on the main thread, whatever thread asked for it:
 ///   `render` cannot complete while the main thread is blocked, so it is never waited for

@@ -131,13 +131,32 @@ import TTSConfig
         #expect(TTSConfigImporter.classify(stored.storedJSON) == imported.kind)
     }
 
-    /// The configs of the review: refused as imported, stored once the suspected secret is
-    /// taken out, and then without the key and with everything else.
+    /// The configs of the review, as the importer hands them over now: the key is in their
+    /// secrets (the Keychain item), the JSON holds a placeholder, the repository has
+    /// nothing to refuse, and an export puts the key back.
+    @Test(arguments: ReviewRegressionTests.secretPlaces.indices)
+    func theImporterMovesTheReviewsKeysIntoTheSecrets(_ place: Int) async throws {
+        let (database, _) = try makeDatabase()
+        let file = ReviewRegressionTests.secretPlaces[place].file
+        let imported = TTSConfigImporter.importConfig(from: file)
+        let config = StoredCloudConfig(imported, keyFingerprint: nil)
+        let secretTexts = imported.extraSecrets.compactMap(\.stringValue)
+        #expect(secretTexts.contains { $0.contains(Sample.keyShapedText) })
+
+        try await database.cloudConfigs.insert(config, knownSecrets: imported.secrets)
+        let stored = try #require(try await database.cloudConfigs.config(id: "c"))
+        #expect(stored == config)
+        #expect(!String(decoding: stored.storedJSON.serialized(), as: UTF8.self).contains(Sample.keyShapedText))
+        #expect(TTSConfigExporter.exportObject(storedJSON: stored.storedJSON, secrets: imported.secrets) == file)
+    }
+
+    /// The same configs as an importer that missed the key would hand them over: refused,
+    /// stored once the suspected secret is taken out, and then without the key and with
+    /// everything else.
     @Test(arguments: ReviewRegressionTests.secretPlaces.indices)
     func aRefusedConfigCanBeStoredWithoutItsSuspectedSecret(_ place: Int) async throws {
         let (database, _) = try makeDatabase()
-        let imported = TTSConfigImporter.importConfig(from: ReviewRegressionTests.secretPlaces[place].file)
-        let config = StoredCloudConfig(imported, keyFingerprint: nil)
+        let config = StoredCloudConfig(id: "c", name: "n", storedJSON: ReviewRegressionTests.secretPlaces[place].file)
         await #expect(throws: StorageError.unredactedSecret) {
             try await database.cloudConfigs.insert(config)
         }

@@ -19,6 +19,9 @@ final class SynthesisTransfer: TaskEvents {
         var cancelRequested = false
         var challengeRefused = false
         var head: ResponseHead?
+        /// The response head had a `Content-Length`, which URLSession holds an HTTP/1.x
+        /// body to.
+        var hasContentLength = false
         /// The start of an error answer's body, for `ServerHintParser`.
         var errorBody = Data()
         var bytesReceived = 0
@@ -70,6 +73,7 @@ final class SynthesisTransfer: TaskEvents {
             // A second head would be a multipart answer; the first one stands.
             guard state.head == nil else { return nil }
             state.head = head
+            state.hasContentLength = response.value(forHTTPHeaderField: "Content-Length") != nil
             state.responseStartedAt = now
             return state.receiver
         }
@@ -111,6 +115,7 @@ final class SynthesisTransfer: TaskEvents {
             let urlErrorCode = TransportFailure.urlErrorCode(
                 of: error, challengeRefused: state.challengeRefused, answered: status != nil)
             let isSuccess = status.map { (200..<300).contains($0) } ?? false
+            let lastAttempt = TransportEvidence.lastAttempt(state.transactions)
             let completion = SynthesisCompletion(
                 report: TransportEvidence.report(
                     transactions: state.transactions, urlErrorCode: urlErrorCode, httpStatus: status,
@@ -122,6 +127,12 @@ final class SynthesisTransfer: TaskEvents {
                     : ServerHintParser.hints(retryAfterSeconds: state.head?.retryAfterSeconds, body: state.errorBody),
                 unavailableReason: TransportFailure.unavailableReason(of: error),
                 responseIsNotAudio: isSuccess && state.head?.isAudio == false,
+                endOfBodyUnverified: isSuccess && state.head?.isAudio == true && urlErrorCode == nil
+                    && TransportEvidence.endOfBodyUnverified(
+                        protocol: lastAttempt?.networkProtocol, hasContentLength: state.hasContentLength),
+                wasResent: TransportEvidence.wasResent(state.transactions),
+                reusedConnection: lastAttempt?.reusedConnection ?? false,
+                networkProtocol: lastAttempt?.networkProtocol,
                 timing: SynthesisTiming(
                     startedAt: startedAt, responseStartedAt: state.responseStartedAt,
                     firstByteAt: state.firstByteAt, finishedAt: finishedAt))

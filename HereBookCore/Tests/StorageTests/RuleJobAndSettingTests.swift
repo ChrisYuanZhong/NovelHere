@@ -203,8 +203,7 @@ import TTSPlanning
     @Test func theListeningSettingsStartAtThePackagesDefaults() async throws {
         let (database, _) = try makeDatabase()
         #expect(try await database.settings.value(for: ListeningSettings.buffer) == BufferSettings())
-        #expect(try await database.settings.value(for: ListeningSettings.localVoiceWaitSeconds)
-            == LocalVoiceGrace.default.seconds)
+        #expect(try await database.settings.value(for: ListeningSettings.localVoiceGrace) == .seconds4)
         #expect(try await database.settings.value(for: ListeningSettings.playbackRate) == PlaybackRate.normal)
         #expect(try await database.settings.value(for: ListeningSettings.localVoiceID) == nil)
         #expect(try await database.settings.value(for: ListeningSettings.downloadsOnWiFiOnly) == true)
@@ -219,20 +218,23 @@ import TTSPlanning
         let (database, _) = try makeDatabase()
         let buffer = BufferSettings(aheadMinutes: 30, behind: .keepAll, sizeCapBytes: 2_000_000_000, resumeReserveSeconds: 240)
         try await database.settings.set(buffer, for: ListeningSettings.buffer)
-        try await database.settings.set(nil, for: ListeningSettings.localVoiceWaitSeconds)
+        try await database.settings.set(.never, for: ListeningSettings.localVoiceGrace)
         try await database.settings.set(1.75, for: ListeningSettings.playbackRate)
         try await database.settings.set("com.apple.voice.compact.zh-CN.Tingting", for: ListeningSettings.localVoiceID)
 
         #expect(try await database.settings.value(for: ListeningSettings.buffer) == buffer)
         // "Never use the on-device voice" is stored, and is not the default of 4 s.
-        #expect(try await database.settings.value(for: ListeningSettings.localVoiceWaitSeconds) == nil)
+        #expect(try await database.settings.value(for: ListeningSettings.localVoiceGrace) == .never)
         #expect(try await database.settings.value(for: ListeningSettings.playbackRate) == 1.75)
         #expect(try await database.settings.value(for: ListeningSettings.localVoiceID)
             == "com.apple.voice.compact.zh-CN.Tingting")
         for grace in LocalVoiceGrace.allCases {
-            try await database.settings.set(grace.seconds, for: ListeningSettings.localVoiceWaitSeconds)
-            #expect(try await database.settings.value(for: ListeningSettings.localVoiceWaitSeconds) == grace.seconds)
+            try await database.settings.set(grace, for: ListeningSettings.localVoiceGrace)
+            #expect(try await database.settings.value(for: ListeningSettings.localVoiceGrace) == grace)
         }
+        // The row holds the choice's raw value.
+        try await database.settings.set(.minutes3, for: ListeningSettings.localVoiceGrace)
+        #expect(try database.strings("SELECT value FROM settings WHERE key = 'listening.localVoiceGrace'") == [#""minutes3""#])
 
         try await database.settings.set(false, for: ListeningSettings.skipsFrontMatter)
         try await database.settings.set(80, for: ListeningSettings.usageReminderPercent)

@@ -1,0 +1,179 @@
+import CoreModel
+import Foundation
+import ListeningContracts
+import ListeningShared
+import TTSControl
+import TTSPlanning
+
+// The configs: who the gate knows, which one playback buys from (PLAN 5.4), and what the
+// UI is told about them (`LinkStatus`).
+extension SynthesisScheduler {
+    var now: TimeInterval { dependencies.clock.now() }
+
+    /// Registers the usable configs with the gate, removes those that are gone or no longer
+    /// usable, and sets the user's order. An edit of the key or the host starts the
+    /// config's own state over (`credentialsChanged`) and releases a hold for its secrets.
+    func apply(_ configs: [SchedulerConfig]) {
+        let previous = roster
+        roster = ConfigRoster(configs)
+        for config in roster.usable {
+            let before = previous.usable(config.id)
+            let credentialsChanged = before.map { $0.keyFingerprint != config.keyFingerprint || $0.host != config.host }
+                ?? false
+            gate.register(
+                config.id, host: config.host, tier: config.config.tier,
+                hasSucceededBefore: config.config.hasSucceededBefore, isEnabled: true,
+                credentialsChanged: credentialsChanged, healthConfiguration: dependencies.healthConfiguration)
+            if before?.config != config.config { heldForSecrets.remove(config.id) }
+        }
+        for gone in previous.usable where roster.usable(gone.id) == nil {
+            gate.remove(gone.id)
+            heldForSecrets.remove(gone.id)
+        }
+        gate.setOrder(roster.usable.map(\.id))
+        if let held = heldNextConfigID, roster.usable(held) == nil { heldNextConfigID = nil }
+    }
+
+    /// One limiter and one ledger per key fingerprint, for the life of the process
+    /// (`KeyResources`): a key seen for the first time gets them, a known one gets the
+    /// terms its configs set now, and one that no config has any more keeps them.
+    func updateKeys() async {
+        for (fingerprint, terms) in KeyTerms.byFingerprint(roster.all) {
+            if let existing = keys[fingerprint] {
+                await existing.apply(terms)
+            } else {
+                keys[fingerprint] = KeyResources(
+                    fingerprint: fingerprint, terms: terms, usageStore: dependencies.usageStore,
+                    clock: dependencies.clock, dates: dependencies.dates)
+            }
+        }
+    }
+
+    // MARK: - Which config playback buys from
+
+    /// PLAN 5.4 and the listener's choice (`VoicePreference`). Network trouble never moves
+    /// it (`CloudGate.selection`); a config held for its secrets is passed over like one
+    /// whose failure is its own.
+    func selectActiveConfig() {
+        let buffered = lastBuffer.storedAheadSeconds
+        switch demand.voice {
+        case .onDevice:
+            activeConfigID = nil
+        case .automatic:
+            activeConfigID = usableChoice(gate.selection(current: activeConfigID, now: now, bufferedSeconds: buffered))
+        case .primaryCloud:
+            activeConfigID = usableChoice(gate.selection(current: nil, now: now, bufferedSeconds: buffered))
+        case .nextCloud:
+            if heldNextConfigID == nil {
+                heldNextConfigID = activeConfigID
+                    ?? usableChoice(gate.selection(current: nil, now: now, bufferedSeconds: buffered))
+            }
+            guard let held = heldNextConfigID else {
+                activeConfigID = nil
+                return
+            }
+            activeConfigID = isCandidate(held, bufferedSeconds: buffered)
+                ? held : usableChoice(gate.selection(current: held, now: now, bufferedSeconds: buffered))
+        }
+    }
+
+    /// The config `VoicePreference.nextCloud` moves to: one step below the one in use.
+    func nextConfigBelowActive() -> String? {
+        guard let active = activeConfigID else { return nil }
+        return roster.next(below: active, excluding: heldForSecrets)?.id ?? active
+    }
+
+    /// Configs above the one in use (all of them while none is) that wait for a probe of
+    /// their own (rate limit, quota): a probe is a real piece that playback needs, offered
+    /// to them first, so that the first config in the user's order is used again once it
+    /// answers (PLAN 5.4, 6.7). None while the listener holds a choice of their own.
+    func probeCandidates() -> [ConfigRoster.Usable] {
+        guard demand.voice == .automatic || demand.voice == .primaryCloud else { return [] }
+        let end = activeConfigID.flatMap { active in roster.usable.firstIndex { $0.id == active } } ?? roster.usable.count
+        return roster.usable[..<end].filter { config in
+            guard !heldForSecrets.contains(config.id), let state = gate.health(for: config.id)?.state else { return false }
+            switch state {
+            case .rateLimited, .quotaSuspected, .quotaExhausted: return true
+            case .healthy, .authFailed, .configError: return false
+            }
+        }
+    }
+
+    private func isCandidate(_ id: String, bufferedSeconds: TimeInterval) -> Bool {
+        guard !heldForSecrets.contains(id), let health = gate.health(for: id) else { return false }
+        return !health.failureBelongsToConfig(now: now, bufferedSeconds: bufferedSeconds)
+    }
+
+    /// The selection, unless it is held for its secrets: then the next candidate below it,
+    /// or the first anywhere.
+    private func usableChoice(_ selection: OnlineFallbackSelector.Selection<String>) -> String? {
+        guard case .use(let id) = selection else { return nil }
+        guard heldForSecrets.contains(id) else { return id }
+        let buffered = lastBuffer.storedAheadSeconds
+        let ids = roster.usable.map(\.id)
+        let start = ids.firstIndex(of: id).map { $0 + 1 } ?? ids.count
+        return (ids[start...] + ids[..<start]).first { isCandidate($0, bufferedSeconds: buffered) }
+    }
+
+    // MARK: - What the UI is told
+
+    /// PLAN 6.7's state of every config, the one in use and what playback can expect.
+    func linkStatus() -> LinkStatus {
+        let now = self.now
+        let configs = roster.all.map { config -> ConfigLinkStatus in
+            if let standing = ConfigRoster.standingState(of: config) {
+                return ConfigLinkStatus(configID: config.id, state: standing)
+            }
+            if heldForSecrets.contains(config.id) { return ConfigLinkStatus(configID: config.id, state: .secretsUnavailable) }
+            guard let state = gate.state(for: config.id, now: now) else {
+                return ConfigLinkStatus(configID: config.id, state: .unusable)
+            }
+            var retry: TimeInterval?
+            if case .rateLimited(let until, _) = state { retry = max(0, (until - now).rounded(.up)) }
+            return ConfigLinkStatus(configID: config.id, state: LinkState(state), retryInSeconds: retry)
+        }
+        let active = activeConfigID.flatMap(roster.usable)
+        let shown = active?.id ?? roster.all.first(where: \.isEnabled)?.id
+        let outlook: CloudOutlook = if roster.all.isEmpty {
+            .unavailable(.noConfig)
+        } else if demand.voice == .onDevice {
+            .unavailable(.onDeviceVoiceChosen)
+        } else if active == nil {
+            .unavailable(.noUsableConfig)
+        } else if storeBlockedUntil != nil {
+            .unavailable(.audioStoreUnavailable)
+        } else {
+            .expected
+        }
+        return LinkStatus(
+            activeConfigID: active?.id, activeVoice: active?.fingerprint,
+            state: shown.flatMap { id in configs.first { $0.configID == id }?.state }, configs: configs,
+            outlook: outlook, networkUnavailableReason: latestReport?.unavailableReason,
+            lostInLastHour: gate.lostInWindow(now: now))
+    }
+
+    /// Sends `.link` when it changed, and a `CloudStateDiagnostic` for every config whose
+    /// state of PLAN 6.7 changed.
+    func publishLink() {
+        let now = self.now
+        for config in roster.usable {
+            guard let state = gate.state(for: config.id, now: now) else { continue }
+            if let before = lastStates[config.id], !Self.sameState(before, state) {
+                dependencies.diagnostics.record(.cloudState(CloudStateDiagnostic(configID: config.id, from: before, to: state)))
+            }
+            lastStates[config.id] = state
+        }
+        let link = linkStatus()
+        guard link != lastLink else { return }
+        lastLink = link
+        hub.yield(.link(link))
+    }
+
+    /// The same state of PLAN 6.7; a rate limit with a new wait is the same state.
+    private static func sameState(_ lhs: CloudState, _ rhs: CloudState) -> Bool {
+        switch (lhs, rhs) {
+        case (.rateLimited(_, let first), .rateLimited(_, let second)): first == second
+        default: lhs == rhs
+        }
+    }
+}

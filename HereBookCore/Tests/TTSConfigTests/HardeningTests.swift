@@ -85,6 +85,100 @@ func onSmallStack<T: Sendable>(_ body: @escaping @Sendable () -> T) async -> T {
         #expect(exported == original)
     }
 
+    /// A made-up key: 32 hex digits, the shape of an Azure key. Not a key.
+    static let keyShaped = String(repeating: "0a1b2c3d", count: 4)
+
+    struct Place: Sendable, CustomTestStringConvertible {
+        var name: String
+        var path: [JSONPathKey]
+        var value: JSONValue
+
+        var testDescription: String { name }
+    }
+
+    static let secretPlaces: [Place] = [
+        Place(name: "a member named api_key in httpConfigs", path: Path.step + ["httpConfigs", "body"],
+              value: ["api_key": "MEMBER-SECRET-1", "speed": 1]),
+        Place(name: "a member named apiKey at the top", path: ["apiKey"], value: "MEMBER-SECRET-1"),
+        Place(name: "every string below a secret-looking name", path: ["session"],
+              value: ["id": "MEMBER-SECRET-1", "ttl": 3_600, "tags": ["MEMBER-SECRET-1", "a"]]),
+        Place(name: "a body template that is JSON", path: Path.step + ["params", "body"],
+              value: .string(#"{"api_key":"MEMBER-SECRET-1","text":"%@content&"}"#)),
+        Place(name: "a body template that is JSON but for its placeholders", path: Path.step + ["params", "body"],
+              value: .string(#"{"text": "%@", "speed": %d, "token" : "MEMBER-SECRET-1"}"#)),
+        Place(name: "a form body", path: Path.step + ["params", "body"],
+              value: "text=%@content&&api_key=MEMBER-SECRET-1&speed=1"),
+        Place(name: "a key-shaped path segment of a URL", path: Path.url,
+              value: .string("https://api.example.com/v1/MEMBER-SECRET-1\(keyShaped)/tts?lang=zh")),
+    ]
+
+    /// Secrets outside headers and params that a config of an unknown shape may hold: each
+    /// is moved into the config's secrets, the rest of the document stays as written, and
+    /// an export restores the file exactly.
+    @Test(arguments: secretPlaces)
+    func aSecretOutsideHeadersAndParamsIsMovedIntoTheSecrets(place: Place) throws {
+        let original = try Fixture.sample((place.path, place.value), (Path.keyHeader, nil))
+        let imported = try importOne(original)
+        #expect(!stored(imported).contains("MEMBER-SECRET-1"))
+        #expect(imported.extraSecrets.contains { $0.stringValue?.contains("MEMBER-SECRET-1") == true })
+        #expect(imported.secret == nil)
+        let exported = TTSConfigExporter.exportObject(storedJSON: imported.storedJSON, secrets: imported.secrets)
+        #expect(exported == original)
+        // What was stored is stored again unchanged.
+        let again = try importOne(imported.storedJSON)
+        #expect(again.extraSecrets.isEmpty)
+        #expect(again.storedJSON == imported.storedJSON)
+    }
+
+    /// Only the secret's own text is replaced: a template keeps its spacing and its
+    /// placeholders, a URL its host, its other segments and its query.
+    @Test func theRestOfAStringIsKeptAsWritten() throws {
+        let body = #"{"text": "%@", "speed": %d, "token" : "MEMBER-SECRET-1"}"#
+        let url = "https://api.example.com/v1/\(Self.keyShaped)/tts?lang=zh"
+        let imported = try importOne(Fixture.sample(
+            (Path.step + ["params", "body"], .string(body)), (Path.url, .string(url)), (Path.keyHeader, nil)))
+        // Numbered in the order of the walk: keys sorted, "params" before "url".
+        #expect(imported.storedJSON[path: Path.step + ["params", "body"]]
+            == .string(#"{"text": "%@", "speed": %d, "token" : "{{HEREBOOK_SECRET:1}}"}"#))
+        #expect(imported.storedJSON[path: Path.url] == .string("https://api.example.com/v1/\(SecretRedaction.placeholder(2))/tts?lang=zh"))
+        #expect(imported.destinationHost == "api.example.com")
+    }
+
+    /// What is not taken for a secret outside headers and params: switches and counts under
+    /// secret-looking names, addresses (judged by the URL rules), scripts, SSML, ids.
+    @Test func switchesAddressesScriptsAndTemplatesAreLeftAlone() throws {
+        let original = try Fixture.sample(
+            (["needToken"], "false"), (["tokenLimit"], 4_096), (["useCookie"], "1"),
+            (["tokenUrl"], "https://example.com/oauth/token"),
+            (Path.script, "@dyn:\nkey=def:[&] @=>;\ntxt=keyword.jxd_executeRegexRules:key;"),
+            (Path.step + ["params", "voice"], "zh-CN-XiaoxiaoMultilingualNeural"),
+            (Path.step + ["params", "format"], "rate=1&volume=2"))
+        let imported = try importOne(original)
+        #expect(imported.azure != nil)
+        #expect(imported.secret == Fixture.fakeKey)
+        #expect(imported.extraSecrets.isEmpty)
+        var expected = original
+        expected.set(.string(SecretRedaction.placeholder), at: Path.keyHeader)
+        #expect(imported.storedJSON == expected)
+    }
+
+    /// A script is code: an assignment in it that looks like a form piece is not a secret.
+    @Test func aScriptIsNotABody() throws {
+        let script = "@dyn:\napi_key=keyword.jxd_executeRegexRules:rule;"
+        let imported = try importOne(Fixture.sample((Path.step + ["params", "pre"], .string(script))))
+        #expect(imported.storedJSON[path: Path.step + ["params", "pre"]] == .string(script))
+        #expect(imported.extraSecrets.isEmpty)
+    }
+
+    @Test func keyShapedRunsAreTwentyLettersAndDigitsWithADigit() {
+        #expect(SecretRedaction.containsKeyShapedRun("abcdefghij1234567890"))
+        #expect(!SecretRedaction.containsKeyShapedRun("abcdefghij123456789"))
+        #expect(!SecretRedaction.containsKeyShapedRun("XiaoxiaoMultilingualNeural"))
+        #expect(!SecretRedaction.containsKeyShapedRun("abcdefghij-1234567890"))
+        #expect(SecretRedaction.containsKeyShapedRun("sk_" + Self.keyShaped))
+        #expect(!SecretRedaction.containsKeyShapedRun("cognitiveservices"))
+    }
+
     @Test func keyLikeTextOutsideAnyKnownPlaceIsAtLeastNotCalledASecret() throws {
         // The module cannot know every place a generic config hides a token; it must not
         // pretend otherwise by reporting one.

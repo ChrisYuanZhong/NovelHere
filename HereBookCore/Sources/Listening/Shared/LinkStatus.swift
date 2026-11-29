@@ -1,0 +1,124 @@
+import CoreModel
+import Foundation
+import ListeningContracts
+import TTSControl
+
+/// PLAN 6.7's state of a config, without payloads, plus the reasons a config can be out
+/// that are not a state of `CloudGate`. What the UI shows next to a config and in 听书
+/// ("current voice and health"); the app localises it.
+public enum LinkState: String, Sendable, Hashable, Codable, CaseIterable {
+    case healthy, offline, degraded, recovering, serverTrouble, rateLimited
+    case quotaSuspected, quotaExhausted, authFailed, configError
+    /// The secret store could not be read (`LocalRequestFailure.secretStoreUnavailable`,
+    /// for example before the first unlock): no text is sent until a trigger.
+    case secretsUnavailable
+    /// No key is stored for the config: it is not offered to the gate at all.
+    case missingKey
+    /// The config is of a shape v1 cannot use (`ImportedCloudConfig.Kind.unsupported`) or
+    /// is disabled by the user.
+    case unusable
+
+    public init(_ state: CloudState) {
+        self = switch state {
+        case .healthy: .healthy
+        case .offline: .offline
+        case .degraded: .degraded
+        case .recovering: .recovering
+        case .serverTrouble: .serverTrouble
+        case .rateLimited: .rateLimited
+        case .quotaSuspected: .quotaSuspected
+        case .quotaExhausted: .quotaExhausted
+        case .authFailed: .authFailed
+        case .configError: .configError
+        }
+    }
+
+    /// The failure belongs to the config, not to the network (PLAN 5.4): the online list is
+    /// walked for it, and the settings screen points at the config.
+    public var belongsToConfig: Bool {
+        switch self {
+        case .rateLimited, .quotaSuspected, .quotaExhausted, .authFailed, .configError,
+             .secretsUnavailable, .missingKey, .unusable: true
+        case .healthy, .offline, .degraded, .recovering, .serverTrouble: false
+        }
+    }
+}
+
+/// One config as the scheduler sees it now.
+public struct ConfigLinkStatus: Sendable, Equatable {
+    public var configID: String
+    public var state: LinkState
+    /// `rateLimited`: listening-clock seconds until the next probe may go; nil otherwise.
+    public var retryInSeconds: TimeInterval?
+
+    public init(configID: String, state: LinkState, retryInSeconds: TimeInterval? = nil) {
+        self.configID = configID
+        self.state = state
+        self.retryInSeconds = retryInSeconds
+    }
+}
+
+/// Why no cloud audio can come for playback, whatever the network does.
+public enum CloudUnavailableReason: String, Sendable, Hashable, Codable, CaseIterable {
+    /// No cloud config is set up (PLAN 6.11 "first run without a cloud config").
+    case noConfig
+    /// Every enabled config is out for a reason of its own, or none is enabled.
+    case noUsableConfig
+    /// The listener chose the on-device voice (`VoicePreference.onDevice`).
+    case onDeviceVoiceChosen
+    /// The audio store cannot take a piece (a full disk, an index that refuses): a
+    /// response is paid for before it can be stored, so nothing is bought until a check
+    /// that costs no characters finds the store writable again. The UI can say storage is
+    /// full.
+    case audioStoreUnavailable
+}
+
+/// What playback can expect from the cloud. It decides how the coordinator treats an empty
+/// buffer: wait (with the grace setting) or speak with the on-device voice at once.
+public enum CloudOutlook: Sendable, Hashable {
+    /// Cloud audio is being asked for, or will be as soon as the link or a config's wait
+    /// allows: an empty buffer is "waiting for network", the grace setting applies (PLAN
+    /// 6.7 "缓冲用尽时").
+    case expected
+    /// Nothing will come for playback: the on-device voice speaks at once, without the grace.
+    case unavailable(CloudUnavailableReason)
+}
+
+/// The cloud side of playback for the UI and the coordinator: which config plays, how it
+/// and every other config stand, and what playback can expect. Sent as
+/// `SchedulerEvent.link` whenever any field changes.
+public struct LinkStatus: Sendable, Equatable {
+    /// The config playback buys from now; nil when none is usable or the on-device voice
+    /// was chosen.
+    public var activeConfigID: String?
+    public var activeVoice: VoiceFingerprint?
+    /// The state of the active config (`CloudGate.state(for:now:)`), or of the top enabled
+    /// config while none is active.
+    public var state: LinkState?
+    /// Every config, in the user's order.
+    public var configs: [ConfigLinkStatus]
+    public var outlook: CloudOutlook
+    /// Why iOS refuses the network, when it says so (PLAN 6.7 rule 1: the UI says so and
+    /// links to Settings).
+    public var networkUnavailableReason: NetworkUnavailableReason?
+    /// Counted characters lost in the rolling hour, device-wide ("已发送未收到音频",
+    /// `CloudGate.lostInWindow`).
+    public var lostInLastHour: Int
+
+    public init(
+        activeConfigID: String? = nil, activeVoice: VoiceFingerprint? = nil, state: LinkState? = nil,
+        configs: [ConfigLinkStatus] = [], outlook: CloudOutlook, networkUnavailableReason: NetworkUnavailableReason? = nil,
+        lostInLastHour: Int = 0
+    ) {
+        self.activeConfigID = activeConfigID
+        self.activeVoice = activeVoice
+        self.state = state
+        self.configs = configs
+        self.outlook = outlook
+        self.networkUnavailableReason = networkUnavailableReason
+        self.lostInLastHour = lostInLastHour
+    }
+
+    /// Before the scheduler has looked at any config.
+    public static let initial = LinkStatus(outlook: .unavailable(.noConfig))
+}

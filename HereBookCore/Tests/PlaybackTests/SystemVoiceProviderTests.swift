@@ -35,15 +35,20 @@ import Testing
         #expect(Quality(.default, identifier: "com.apple.voice.super-compact.en-US.Samantha") == .superCompact)
         #expect(Quality(.enhanced, identifier: "com.apple.voice.enhanced.zh-CN.Tingting") == .enhanced)
         #expect(Quality(.premium, identifier: "com.apple.voice.premium.zh-CN.Lilian") == .premium)
-        // The shape only splits the lowest tier.
+        // The super-compact shape only splits the lowest tier.
         #expect(Quality(.premium, identifier: "x.super-compact.y") == .premium)
         #expect(VoiceIdentifierShape.isEloquence("com.apple.eloquence.zh-CN.Flo"))
         #expect(!VoiceIdentifierShape.isEloquence("com.apple.voice.compact.zh-CN.Tingting"))
+        // Eloquence is the lowest tier whatever the system says of it.
+        #expect(Quality(.default, identifier: "com.apple.eloquence.zh-CN.Flo") == .superCompact)
+        #expect(Quality(.enhanced, identifier: "com.apple.eloquence.en-US.Rocko") == .superCompact)
     }
 
     @Test func eloquenceAndNoveltyVoicesAreFlagged() async {
         for voice in await SystemVoiceProvider().installedVoices() {
-            if voice.id.hasPrefix("com.apple.eloquence.") { #expect(voice.isNovelty, "\(voice.id)") }
+            if voice.id.hasPrefix("com.apple.eloquence.") {
+                #expect(voice.isNovelty && voice.quality == .superCompact, "\(voice.id)")
+            }
             if voice.id.contains(".compact.") { #expect(!voice.isNovelty && voice.quality == .compact, "\(voice.id)") }
         }
     }
@@ -72,6 +77,15 @@ import Testing
         // The same sentence again gives the same audio: nothing leaked between the calls.
         let again = try await provider.render(Self.sentence, voiceID: voice.id)
         #expect(again.samples.count == long.samples.count)
+    }
+
+    /// The system would give no callback at all; with a watchdog of ten minutes, a render
+    /// that asked a voice would outlast the test's time limit.
+    @Test(.timeLimit(.minutes(1)), arguments: ["", " \n", "……！？", "——"])
+    func textWithNothingToSayIsRefusedAtOnce(text: String) async {
+        let provider = SystemVoiceProvider(watchdogSeconds: 600)
+        let voiceID = Self.voice?.id ?? "com.example.voice.removed"
+        await #expect(throws: LocalVoiceError.nothingToSay) { try await provider.render(text, voiceID: voiceID) }
     }
 
     @Test func anUnknownIdentifierIsNotInstalled() async {

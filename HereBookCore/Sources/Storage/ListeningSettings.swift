@@ -17,11 +17,10 @@ public enum ListeningSettings {
         "listening.buffer", default: BufferSettings(),
         stored: StoredBufferSettings.init, value: \.settings)
 
-    /// "缓冲用尽时" (PLAN 6.7): seconds to wait for the cloud voice before the on-device
-    /// voice speaks, nil for "never use the on-device voice". The values are those of
-    /// `LocalVoiceGrace.seconds`.
-    public static let localVoiceWaitSeconds = SettingKey<TimeInterval?>(
-        "listening.localVoiceWaitSeconds", default: LocalVoiceGrace.default.seconds)
+    /// "缓冲用尽时" (PLAN 6.7): how long to wait for the cloud voice before the on-device
+    /// voice speaks, `never` for "never use the on-device voice". Stored as the choice's
+    /// raw value, so a choice is never confused with a number of seconds.
+    public static let localVoiceGrace = SettingKey("listening.localVoiceGrace", default: LocalVoiceGrace.default)
 
     /// Playback speed, within `PlaybackRate.range` (PLAN 6.9).
     public static let playbackRate = SettingKey("listening.playbackRate", default: PlaybackRate.normal)

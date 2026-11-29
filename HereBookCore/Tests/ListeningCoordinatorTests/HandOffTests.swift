@@ -1,0 +1,356 @@
+import CoreModel
+import Foundation
+import ListeningContracts
+import ListeningShared
+import Testing
+import TTSControl
+import TTSPlanning
+@testable import ListeningCoordinator
+
+/// PLAN 6.7 "When the buffer does run out" and the hand-off: waiting for the network, the
+/// grace, the on-device voice (one sentence queued, gain-matched), and back to the cloud at
+/// the first sentence it covers at an entry point.
+@MainActor @Suite struct HandOffTests {
+    /// Sentences 0-1 stored; the rest of the chapter is not there yet.
+    static func runOut(preferences: ListeningPreferences = ListeningPreferences()) async throws -> Harness {
+        let harness = Harness(preferences: preferences)
+        await harness.store(chapter: 0, [0..<2])
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        await harness.deliver(.finished(harness.queue[0].id))
+        return harness
+    }
+
+    @Test func whenTheBufferRunsOutPlaybackWaitsForTheNetwork() async throws {
+        let harness = try await Self.runOut()
+        #expect(harness.queue.isEmpty)
+        #expect(harness.coordinator.snapshot.state == .waitingForNetwork)
+        #expect(harness.scheduler.lastDemand?.activity == .waitingForNetwork(since: 100))
+        #expect(harness.nowPlaying.infos.last?.state == .buffering)
+        #expect(harness.playbackEvents.contains(.waitingForNetwork))
+        // Not a pause: the renderer stays in play mode and nothing is held for a pause.
+        #expect(harness.renderer.calls.last != .pause)
+        #expect(harness.tasks.begun.isEmpty)
+        // The first cloud audio resumes it by itself.
+        let chapter = await harness.chapter(0)
+        let more = Fixture.piece(chapter, sentences: 2..<6)
+        harness.pieces.add(more)
+        await harness.publish(Fixture.audio(chapter, stored: [Fixture.piece(chapter, sentences: 0..<2), more], revision: 2))
+        #expect(harness.queue.first?.cloudRun?.pieceID == more.id)
+        await harness.play(item: 0)
+        #expect(harness.coordinator.snapshot.state == .playing)
+        #expect(harness.scheduler.lastDemand?.activity == .playing)
+    }
+
+    @Test func afterTheGraceTheOnDeviceVoiceSpeaks() async throws {
+        let harness = try await Self.runOut()
+        let chapter = await harness.chapter(0)
+        #expect(harness.coordinator.graceDeadline == 104)
+        await harness.advance(to: 103.9)
+        #expect(harness.voices.renders.isEmpty)
+        await harness.advance(to: 104)
+        #expect(harness.voices.renders.first?.text == chapter.sentences[2].ttsText)
+        #expect(harness.voices.renders.first?.voiceID == Fixture.localVoice.id)
+        #expect(harness.queue.first?.isLocal == true)
+        #expect(harness.coordinator.snapshot.state == .onDeviceVoice)
+        guard case .localVoice(let playhead) = harness.scheduler.lastDemand?.activity else {
+            Issue.record("the demand carries the on-device playhead")
+            return
+        }
+        #expect(playhead.sentence == harness.sentence(0, 2))
+        // The pace is measured on the render as it is heard: 2,400 samples (0.1 s) per
+        // character at 1x, then the sentence pause after its "。".
+        let characters = Double(chapter.sentences[2].ttsText.count)
+        let pace = (0.1 * characters + JoinPolicy.localSentencePauseSeconds) / characters
+        #expect(abs(playhead.secondsPerCharacter - pace) < 1e-6)
+        #expect(abs(playhead.remainingSeconds - pace * characters) < 1e-6)
+        await harness.play(item: 0)
+        #expect(harness.nowPlaying.infos.last?.isOnDeviceVoice == true)
+        #expect(harness.coordinator.snapshot.voice == .onDevice(voiceID: Fixture.localVoice.id, name: Fixture.localVoice.name))
+        #expect(harness.playbackEvents.contains(.localVoiceStarted))
+        #expect(harness.highlighted == harness.sentence(0, 2))
+    }
+
+    @Test func excludedSentencesAreSpokenByTheOnDeviceVoiceAtOnce() async throws {
+        let harness = Harness()
+        let chapter = await harness.chapter(0)
+        harness.setAudio(Fixture.audio(chapter, localOnly: [0..<6]))
+        await harness.start()
+        #expect(try await harness.openAndPlay() == .onDeviceVoice)
+        #expect(harness.clock.now() == 100)
+        #expect(harness.voices.renders.map(\.text).prefix(1) == [chapter.sentences[0].ttsText])
+        #expect(harness.queue.first?.isLocal == true)
+    }
+
+    @Test func withNothingToExpectFromTheCloudTheOnDeviceVoiceSpeaksAtOnce() async throws {
+        let harness = Harness()
+        await harness.start(link: LinkStatus(outlook: .unavailable(.noUsableConfig)))
+        #expect(try await harness.openAndPlay() == .onDeviceVoice)
+        #expect(harness.clock.now() == 100)
+        #expect(harness.queue.first?.isLocal == true)
+
+        // Waiting, and then the outlook turns: at once, without the rest of the grace.
+        let waiting = try await Self.runOut()
+        #expect(waiting.queue.isEmpty)
+        await waiting.setLink(LinkStatus(outlook: .unavailable(.noUsableConfig)))
+        #expect(waiting.clock.now() == 100)
+        #expect(waiting.queue.first?.isLocal == true)
+    }
+
+    @Test func withNeverOrALongGraceThePausePathRunsAfterAMinuteOfSilence() async throws {
+        for grace in [LocalVoiceGrace.never, .minutes3] {
+            let harness = try await Self.runOut(preferences: ListeningPreferences(localVoiceGrace: grace))
+            await harness.advance(to: 159)
+            #expect(harness.coordinator.snapshot.state == .waitingForNetwork)
+            await harness.advance(to: 160)
+            #expect(harness.coordinator.snapshot.state == .paused, "\(grace)")
+            #expect(harness.renderer.calls.last == .pause)
+            #expect(harness.tasks.begun.count == 1)
+            #expect(harness.voices.renders.isEmpty)
+            #expect(harness.session.deactivations == 0)
+        }
+    }
+
+    @Test func atMostOneOnDeviceSentenceWaitsInTheRendererAndTheNextIsRenderedAhead() async throws {
+        let harness = Harness()
+        harness.setAudio(Fixture.audio(await harness.chapter(0), localOnly: [0..<6]))
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        #expect(harness.renderer.items.count == 1)
+        #expect(harness.voices.renders.count == 2)
+        #expect(harness.coordinator.speech.rendered[harness.sentence(0, 1)] != nil)
+        await harness.play(item: 0)
+        #expect(harness.renderer.items.count == 2)
+        #expect(harness.queue.filter { !$0.hasStarted && $0.isLocal }.count == 1)
+        #expect(harness.voices.renders.count == 3)
+    }
+
+    @Test func theOnDeviceVoiceIsMatchedToTheLevelOfTheLastCloudPiece() async throws {
+        // The cloud piece and the fake voice (0.1 RMS) both speak at -20 dBFS: no change.
+        let harness = Harness(preferences: ListeningPreferences(localVoiceGrace: .immediately))
+        await harness.store(chapter: 0, [0..<2], level: -20)
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        await harness.deliver(.finished(harness.queue[0].id))
+        let local = try #require(harness.queue.first)
+        #expect(local.isLocal)
+        let gain = try #require(harness.renderer.item(local.id)?.gain)
+        #expect(abs(gain - 1) < 0.001)
+    }
+
+    @Test func aQuieterOnDeviceVoiceIsRaised() async throws {
+        let harness = Harness(preferences: ListeningPreferences(localVoiceGrace: .immediately))
+        await harness.store(chapter: 0, [0..<2], level: -14)
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        await harness.deliver(.finished(harness.queue[0].id))
+        let local = try #require(harness.queue.first)
+        let gain = try #require(harness.renderer.item(local.id)?.gain)
+        // 0.1 RMS is -20 dBFS; the cloud piece was at -14: +6 dB, about 2x.
+        #expect(abs(gain - Float(pow(10, 6.0 / 20))) < 0.01)
+    }
+
+    @Test func playbackSwitchesBackAtTheFirstSentenceTheCloudCoversAtAnEntryPoint() async throws {
+        let harness = try await Self.runOut(preferences: ListeningPreferences(localVoiceGrace: .immediately))
+        let chapter = await harness.chapter(0)
+        // Speaking sentence 2 on the device; sentence 3 waits in the renderer.
+        await harness.play(item: 0)
+        #expect(harness.queue.map(\.isLocal) == [true, true])
+        let waiting = harness.queue[1].id
+
+        // A hand-off piece arrives for sentences 4-5: sentence 3 stays on the device.
+        let late = Fixture.piece(chapter, sentences: 4..<6)
+        harness.pieces.add(late)
+        let first = Fixture.piece(chapter, sentences: 0..<2)
+        await harness.publish(Fixture.audio(chapter, stored: [first, late], revision: 2))
+        #expect(harness.queue.map(\.id).contains(waiting))
+        #expect(harness.queue.last?.cloudRun?.pieceID == late.id)
+
+        // Now sentence 3 is covered at its piece's start: the waiting on-device sentence is
+        // dropped before it plays and the cloud voice takes over there.
+        let covering = Fixture.piece(chapter, sentences: 3..<6)
+        harness.pieces.add(covering)
+        harness.renderer.clearCalls()
+        await harness.publish(Fixture.audio(chapter, stored: [first, covering], revision: 3))
+        #expect(harness.renderer.calls.contains(.truncate(waiting, 0)))
+        #expect(!harness.queue.map(\.id).contains(waiting))
+        #expect(harness.queue.count == 2)
+        #expect(harness.queue[1].cloudRun?.pieceID == covering.id)
+        #expect(harness.queue[1].cloudRun?.plan.firstEntry == 0)
+        await harness.finishAndStartNext()
+        #expect(harness.coordinator.snapshot.state == .playing)
+        #expect(harness.highlighted == harness.sentence(0, 3))
+        #expect(harness.playbackEvents.contains(.cloudVoiceResumed))
+        #expect(harness.scheduler.lastDemand?.activity == .playing)
+    }
+
+    @Test func theCloudVoiceDoesNotTakeOverAtABareEstimate() async throws {
+        let harness = try await Self.runOut(preferences: ListeningPreferences(localVoiceGrace: .immediately))
+        let chapter = await harness.chapter(0)
+        await harness.play(item: 0)
+        // Sentences 2-5 arrive in one piece whose boundary before sentence 3 is an estimate.
+        let piece = Fixture.piece(chapter, sentences: 2..<6, confidences: [1, 0.1, 1, 1])
+        harness.pieces.add(piece)
+        await harness.publish(Fixture.audio(chapter, stored: [Fixture.piece(chapter, sentences: 0..<2), piece], revision: 2))
+        // Sentence 3 stays with the device; the cloud takes over at sentence 4.
+        #expect(harness.queue[1].isLocal)
+        await harness.finishAndStartNext()
+        #expect(harness.queue.last?.cloudRun?.plan.firstEntry == 2)
+        #expect(harness.queue.last?.cloudRun?.plan.sentences.first == 4)
+    }
+
+    @Test func aVoiceThatProducesNoAudioIsReplacedForTheSession() async throws {
+        let harness = Harness(preferences: ListeningPreferences(localVoiceGrace: .immediately))
+        harness.voices.setVoices([Fixture.localVoice, Fixture.betterVoice])
+        harness.voices.fail(Fixture.betterVoice.id, with: .producedNoAudio)
+        harness.setAudio(Fixture.audio(await harness.chapter(0), localOnly: [0..<6]))
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        let tried = harness.voices.renders.map(\.voiceID)
+        #expect(tried.prefix(2) == [Fixture.betterVoice.id, Fixture.localVoice.id])
+        // The next sentence goes straight to the voice that works.
+        #expect(tried.dropFirst(2).allSatisfy { $0 == Fixture.localVoice.id })
+        #expect(harness.coordinator.speech.excludedVoices == [Fixture.betterVoice.id])
+    }
+
+    @Test func aStaleVoiceIdentifierMeansChoosingAgain() async throws {
+        let harness = Harness(preferences: ListeningPreferences(localVoiceGrace: .immediately, localVoiceID: Fixture.betterVoice.id))
+        harness.voices.setVoices([Fixture.localVoice, Fixture.betterVoice])
+        harness.voices.fail(Fixture.betterVoice.id, with: .voiceNotInstalled)
+        harness.setAudio(Fixture.audio(await harness.chapter(0), localOnly: [0..<6]))
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        #expect(harness.voices.renders.prefix(2).map(\.voiceID) == [Fixture.betterVoice.id, Fixture.localVoice.id])
+        #expect(harness.queue.first?.isLocal == true)
+        // Not a broken voice: it is not excluded for the session.
+        #expect(harness.coordinator.speech.excludedVoices.isEmpty)
+    }
+
+    @Test func aSentenceWithNothingToSayIsPassedOver() async throws {
+        let harness = Harness()
+        let chapter = await harness.chapter(0)
+        harness.voices.fail(text: chapter.sentences[0].ttsText, with: .nothingToSay)
+        harness.setAudio(Fixture.audio(chapter, localOnly: [0..<6]))
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        #expect(harness.coordinator.speech.nothingToSay.contains(harness.sentence(0, 0)))
+        #expect(harness.queue.first?.sentences == [harness.sentence(0, 1)])
+        #expect(harness.coordinator.speech.excludedVoices.isEmpty)
+    }
+
+    @Test func aStallIsWaitingForTheNetworkUntilTheAudioComesBack() async throws {
+        let harness = Harness()
+        let chapter = await harness.chapter(0)
+        harness.setAudio(Fixture.audio(chapter, arriving: [Fixture.arriving(chapter, sentences: 0..<6)]))
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        await harness.advance(to: 101)
+        await harness.deliver(.stalled(harness.queue[0].id))
+        #expect(harness.coordinator.snapshot.state == .waitingForNetwork)
+        #expect(harness.scheduler.lastDemand?.activity == .waitingForNetwork(since: 101))
+        #expect(harness.nowPlaying.infos.last?.state == .buffering)
+        #expect(harness.coordinator.boundaryDeadline == nil)
+        await harness.deliver(.recovered(harness.queue[0].id))
+        #expect(harness.coordinator.snapshot.state == .playing)
+        #expect(harness.scheduler.lastDemand?.activity == .playing)
+        #expect(harness.coordinator.boundaryDeadline != nil)
+    }
+
+    @Test func withNothingToExpectTheOnDeviceVoiceFollowsTheStoredAudioWithoutAWait() async throws {
+        let harness = Harness()
+        await harness.store(chapter: 0, [0..<2])
+        await harness.start(link: LinkStatus(outlook: .unavailable(.onDeviceVoiceChosen)))
+        #expect(try await harness.openAndPlay() == .cloudAudio)
+        // Queued behind the stored audio while it plays: no gap, no waiting.
+        #expect(harness.queue.map(\.isLocal) == [false, true])
+        await harness.play(item: 0)
+        await harness.finishAndStartNext()
+        #expect(harness.coordinator.snapshot.state == .onDeviceVoice)
+        #expect(!harness.playbackEvents.contains(.waitingForNetwork))
+    }
+
+    @Test func whileTheDeviceSpeaksTheCloudVoiceIsNotEnteredBeforeAnEntryPoint() async throws {
+        let harness = try await Self.runOut(preferences: ListeningPreferences(localVoiceGrace: .immediately))
+        let chapter = await harness.chapter(0)
+        await harness.play(item: 0)
+        // The cloud piece's boundaries before sentences 3 and 4 are estimates; sentence 5's
+        // is a detected silence.
+        let piece = Fixture.piece(chapter, sentences: 2..<6, confidences: [1, 0.1, 0.1, 1])
+        harness.pieces.add(piece)
+        await harness.publish(Fixture.audio(chapter, stored: [Fixture.piece(chapter, sentences: 0..<2), piece], revision: 2))
+        // Sentence 3 is queued on the device; the cloud voice may not start early, at the
+        // piece's start, to reach sentence 4: sentences 2 and 3 would be said twice.
+        #expect(!harness.queue.contains { $0.cloudRun?.plan.sentences.contains(3) == true })
+        await harness.finishAndStartNext()
+        #expect(harness.queue.map(\.isLocal) == [true, true, false])
+        #expect(harness.queue[1].sentences == [harness.sentence(0, 4)])
+        #expect(harness.queue[2].cloudRun?.plan.sentences == [5])
+    }
+
+    @Test func aRenderForAQueueThatWasThrownAwayIsDropped() async throws {
+        let harness = Harness()
+        let chapter = await harness.chapter(0)
+        harness.voices.hold(true)
+        harness.voices.ignoreCancellation()
+        harness.setAudio(Fixture.audio(chapter, localOnly: [0..<6]))
+        await harness.start()
+        try await harness.coordinator.open(bookID: Fixture.bookID)
+        _ = try await harness.coordinator.play()
+        await harness.waitUntil { harness.voices.heldCount == 1 }
+        try await harness.coordinator.seek(SeekRequest(amount: 3, unit: .sentence, direction: .forward))
+        await harness.settleGate()
+        await harness.waitUntil { harness.voices.heldCount == 2 }
+        harness.voices.hold(false)
+        harness.voices.release()
+        await harness.settle()
+        // Sentence 0 was rendered for the queue the seek threw away: neither queued nor kept.
+        #expect(harness.coordinator.speech.rendered[harness.sentence(0, 0)] == nil)
+        #expect(harness.queue.first?.sentences == [harness.sentence(0, 3)])
+        #expect(!harness.queue.contains { $0.sentences == [harness.sentence(0, 0)] })
+    }
+
+    @Test func theWaitRunsFromTheFirstSeekThatLeftNothingToPlay() async throws {
+        // PLAN 6.2: after a run of seeks into holes the on-device voice may speak at once.
+        let harness = try await Self.runOut()
+        #expect(harness.coordinator.graceDeadline == 104)
+        await harness.advance(to: 102)
+        try await harness.coordinator.seek(SeekRequest(amount: 2, unit: .sentence, direction: .forward))
+        await harness.settle()
+        #expect(harness.coordinator.snapshot.state == .waitingForNetwork)
+        #expect(harness.coordinator.graceDeadline == 104)
+        await harness.advance(to: 104)
+        #expect(harness.queue.first?.isLocal == true)
+    }
+
+    @Test func aStallThatEndsTheResponseCountsTheWaitFromTheStall() async throws {
+        let harness = Harness()
+        let chapter = await harness.chapter(0)
+        harness.setAudio(Fixture.audio(chapter, arriving: [Fixture.arriving(chapter, sentences: 0..<3)]))
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        await harness.advance(to: 101)
+        await harness.deliver(.stalled(harness.queue[0].id))
+        await harness.advance(to: 103)
+        // The response never delivered more; the item ends while stalled.
+        await harness.deliver(.finished(harness.queue[0].id))
+        #expect(harness.scheduler.lastDemand?.activity == .waitingForNetwork(since: 101))
+        #expect(harness.coordinator.graceDeadline == 105)
+    }
+
+    @Test func whenTheCloudBecomesUnavailableTheOnDeviceVoiceQueuesBehindWhatPlays() async throws {
+        let harness = Harness()
+        await harness.store(chapter: 0, [0..<2])
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        #expect(harness.queue.map(\.isLocal) == [false])
+        await harness.setLink(LinkStatus(outlook: .unavailable(.noUsableConfig)))
+        #expect(harness.queue.map(\.isLocal) == [false, true])
+        #expect(harness.queue[1].sentences == [harness.sentence(0, 2)])
+    }
+}

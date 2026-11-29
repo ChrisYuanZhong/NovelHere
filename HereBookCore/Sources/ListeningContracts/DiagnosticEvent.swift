@@ -134,6 +134,15 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
     public var unavailableReason: NetworkUnavailableReason?
     /// A 2xx answer that was not audio (a portal or a proxy answered).
     public var responseIsNotAudio: Bool
+    /// `SynthesisCompletion.endOfBodyUnverified`: HTTP/1.x audio without a length, whose
+    /// end only the audio could confirm.
+    public var endOfBodyUnverified: Bool
+    /// `SynthesisCompletion.wasResent`: CFNetwork sent the request twice.
+    public var wasResent: Bool
+    /// `SynthesisCompletion.reusedConnection`.
+    public var reusedConnection: Bool
+    /// `SynthesisCompletion.networkProtocol`.
+    public var networkProtocol: NetworkProtocol?
     public var bytesReceived: Int
     public var retryAfterSeconds: Double?
     /// Latency: from sending to the first audio byte, and to the end.
@@ -145,7 +154,7 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
     /// - Parameters:
     ///   - configID: hashed here; the id itself is not stored.
     ///   - settlement: of `CloudGate.finishText`; its outcome includes the decoder's
-    ///     verdict on silent audio, which `completion` cannot know.
+    ///     verdict on the audio (silent, cut), which `completion` cannot know.
     public init(
         configID: String, session: SessionKey, purpose: TextPurpose, characters: Int,
         completion: SynthesisCompletion, settlement: TextSettlement
@@ -165,6 +174,10 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
         localFailure = completion.localFailure
         unavailableReason = completion.unavailableReason
         responseIsNotAudio = completion.responseIsNotAudio
+        endOfBodyUnverified = completion.endOfBodyUnverified
+        wasResent = completion.wasResent
+        reusedConnection = completion.reusedConnection
+        networkProtocol = completion.networkProtocol
         bytesReceived = completion.report.bytesReceived
         retryAfterSeconds = completion.hints.retryAfter
         firstByteSeconds = completion.timing.firstByteSeconds

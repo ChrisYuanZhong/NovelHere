@@ -9,9 +9,14 @@ import Foundation
 /// the book's audio itself (see `BookCatalog`).
 ///
 /// Invariants:
-/// - Every method is one transaction: it happens completely or not at all, and when it
-///   returns the change is durable.
+/// - Every method is one transaction: it happens completely or not at all. When it
+///   returns, the change survives the death of the process and a crash of the OS; a power
+///   cut may lose the newest transactions (each as a whole). `AudioStore` keeps the files
+///   in step with what the index says after such a loss (reconciliation at launch).
 /// - Calls are synchronous and may come from any thread.
+/// - An implementation may refuse a piece whose book has no row (`Storage` throws
+///   `StorageError.unknownBook` from `insert`): rows belong to a book. A fake that
+///   accepts it is no less correct, but the store must not rely on either.
 /// - The index never touches a file. `AudioStore` keeps the two in step: a file is renamed
 ///   into place before its row says `.complete`, and a row is removed before its file is.
 /// - `isPinned` and `lastPlayed` have one writer each, `setPinned` and `markPlayed`.
@@ -21,10 +26,14 @@ import Foundation
 /// - Records and summaries come back ordered by book, then chapter, then the start of
 ///   `utf16Range`, then `createdAt`.
 public protocol AudioPieceIndex: Sendable {
-    /// Adds a row. Throws when a row with the same id exists.
+    /// Adds a row. Throws when a row with the same id exists, and may throw when the
+    /// record's book has no row.
     func insert(_ record: PieceRecord) throws
     /// Replaces the row with the same id, except its `isPinned` and `lastPlayed` (a partial
-    /// piece becoming complete, a new alignment). Throws when there is none.
+    /// piece becoming complete, a new alignment) and its `bookID` and `chapterIndex`: a
+    /// re-import may have moved the row to another chapter index while its response was
+    /// arriving, and the record a sink completes still names the old one. Throws when there
+    /// is none.
     func update(_ record: PieceRecord) throws
     /// Removes rows; ids without a row are ignored.
     func remove(ids: [UUID]) throws

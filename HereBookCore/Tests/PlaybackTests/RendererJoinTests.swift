@@ -54,11 +54,13 @@ import Testing
         let item = await rig.enqueue(Signal.ramp(0..<40_000))
         try await rig.renderer.play()
         var output = await rig.render(10_000)
-        #expect(await rig.renderer.isEngineRunning)
+        // Read through the contract, as the play handler does.
+        let contract: any AudioRenderer = rig.renderer
+        #expect(await contract.isEngineRunning)
 
         await rig.renderer.pause()
         // The engine is kept and not rendering; the position is where play continues.
-        #expect(await !rig.renderer.isEngineRunning)
+        #expect(await !contract.isEngineRunning)
         #expect(await rig.render(2_400).isEmpty)
         let paused = try #require(await rig.renderer.position())
         #expect(paused.item == item)

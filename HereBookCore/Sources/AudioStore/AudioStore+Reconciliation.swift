@@ -13,8 +13,8 @@ extension AudioStore {
     ///   back as a sealed sink and is never completed from its row.
     /// - A `.partial` row with no byte under either name: removed.
     /// - An `.unusable` row has no file and is left alone. A file under its name (the
-    ///   process ended inside `endAsUnusable`, after the row changed) is a file no row
-    ///   stands for.
+    ///   process ended inside `PieceSink.failAsUnusable`, after the row changed) is a file
+    ///   no row stands for.
     /// - A file that no row stands for, whatever its name: deleted. Empty directories go.
     /// - A piece whose sink is open in this process is not looked at.
     ///

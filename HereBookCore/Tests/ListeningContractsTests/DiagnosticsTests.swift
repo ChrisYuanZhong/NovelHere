@@ -81,7 +81,8 @@ import TTSControl
         let token = try #require(fixture.textToken(characters: 40, counted: 100))
         let completion = SynthesisCompletion(
             report: AttemptReport(urlErrorCode: -1005, requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 7_200),
-            hints: ServerHints(retryAfter: 30), timing: timing)
+            hints: ServerHints(retryAfter: 30), wasResent: true, reusedConnection: true, networkProtocol: .http1,
+            timing: timing)
         let result = TextResult.dropped(keptCounted: 30, deliveredCharacters: 12)
         #expect(completion.outcome() == result.outcome)
         let settled = fixture.gate.finishText(token, result: result, now: fixture.clock.now())
@@ -170,6 +171,39 @@ import TTSControl
         #expect(event.reservedCounted == 100)
         #expect(event.receivedCounted == 30)
         #expect(event.lostCounted == 70)
+    }
+
+    /// The facts that tell a link's failures apart in the log: "-1005 on a reused HTTP/1.1
+    /// connection", "sent twice", "a chunked answer whose end only its audio could judge".
+    @Test func requestEventCarriesTheTransportFacts() throws {
+        let lost = try Self.requestEvent()
+        #expect(lost.wasResent)
+        #expect(lost.reusedConnection)
+        #expect(lost.networkProtocol == .http1)
+        #expect(!lost.endOfBodyUnverified)
+
+        let fixture = GateFixture()
+        let token = try #require(fixture.textToken(characters: 40, counted: 100))
+        let completion = SynthesisCompletion(
+            report: AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 50_400),
+            endOfBodyUnverified: true, networkProtocol: .http1, timing: Self.timing)
+        let settled = fixture.gate.finishText(
+            token, result: .dropped(keptCounted: 50, deliveredCharacters: 20), now: fixture.clock.now())
+        #expect(completion.outcome(audio: .cut) == .startedThenDropped)
+        let cut = RequestDiagnostic(
+            configID: GateFixture.configID, session: SessionKey(host: token.host, session: token.session),
+            purpose: .playback, characters: 40, completion: completion, settlement: try #require(settled))
+        #expect(cut.outcome == .startedThenDropped)
+        #expect(cut.endOfBodyUnverified)
+        #expect(!cut.wasResent)
+        #expect(!cut.reusedConnection)
+        #expect(cut.urlErrorCode == nil)
+        #expect(cut.lostCounted == 50)
+        let event = DiagnosticEvent.request(cut)
+        #expect(stringFields(in: event) == [])
+        #expect(try JSONDecoder().decode(DiagnosticEvent.self, from: JSONEncoder().encode(event)) == event)
+        // Stored by name: a new protocol is a new case, never a renamed one.
+        #expect(NetworkProtocol.allCases.map(\.rawValue) == ["http1", "h2", "h3", "other"])
     }
 
     /// "No key stored", "Keychain locked", "Wi-Fi-only on cellular" and "a portal answered"

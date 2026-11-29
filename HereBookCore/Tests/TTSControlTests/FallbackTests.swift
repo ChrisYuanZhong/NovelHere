@@ -150,6 +150,18 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
         #expect(LocalVoiceGrace.default == .seconds4)
     }
 
+    /// The setting is stored by these names: a stored choice keeps its meaning whatever
+    /// the cases are called in code.
+    @Test func graceOptionsAreStoredByStableNames() throws {
+        #expect(LocalVoiceGrace.allCases.map(\.rawValue)
+            == ["immediately", "seconds4", "seconds10", "seconds30", "minute1", "minutes3", "minutes5", "never"])
+        let encoded = try JSONEncoder().encode(LocalVoiceGrace.allCases)
+        #expect(String(decoding: encoded, as: UTF8.self)
+            == #"["immediately","seconds4","seconds10","seconds30","minute1","minutes3","minutes5","never"]"#)
+        #expect(try JSONDecoder().decode([LocalVoiceGrace].self, from: encoded) == LocalVoiceGrace.allCases)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(LocalVoiceGrace.self, from: Data(#""seconds5""#.utf8)) }
+    }
+
     @Test func noLocalVoiceWhileCloudAudioIsBuffered() {
         for grace in LocalVoiceGrace.allCases {
             #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0.5, stalledFor: 1000, graceSetting: grace) == .playBuffered)

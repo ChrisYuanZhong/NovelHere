@@ -289,7 +289,7 @@ enum Sample {
             StoredPiece.SentenceOffset(time: 0, confidence: 1),
             StoredPiece.SentenceOffset(time: 2.137_5, confidence: 0.25),
         ],
-        speechEnd: 4.18, speechLevelDBFS: -23.456_789)
+        speechStart: 0.13, speechEnd: 4.18, speechLevelDBFS: -23.456_789)
 
     /// A made-up value with the shape of a subscription key (32 hex digits). Not a key.
     static let keyShapedText = String(repeating: "0a1b2c3d", count: 4)

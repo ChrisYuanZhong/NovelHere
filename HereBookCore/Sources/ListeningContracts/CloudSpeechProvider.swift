@@ -13,6 +13,12 @@ import TTSControl
 /// It mirrors `TTSControl.SessionGeneration`, which only the gate can create; the public
 /// initialiser here is what lets a provider be tested without a gate.
 ///
+/// The text request reuses the check's connection only when its `NetworkAllowance` is
+/// `unrestricted`, the allowance a check is sent with: URLSession pools connections by the
+/// `allows…Access` properties of the request (measured on loopback, AzureTTS). A request
+/// that may not use cellular, expensive or constrained networks opens a connection of its
+/// own, which the check did not prove.
+///
 /// Rule for the provider: the first time it sees a generation higher than the ones it has
 /// for a host, it retires the older sessions of that host with `finishTasksAndInvalidate`
 /// (responses still arriving finish) and creates a new one. It never invalidates a session
@@ -244,12 +250,13 @@ public struct SynthesisTiming: Sendable, Equatable {
 }
 
 /// The terminal event of a request: the evidence `AttemptClassifier` needs, as
-/// URLSession reported it.
+/// URLSession reported it, and the transport facts the diagnostics log shows.
 public struct SynthesisCompletion: Sendable, Equatable {
     /// Filled from the task's error and its `URLSessionTaskMetrics` through
     /// `TransportEvidence.report`: whether the request started, whether the body was
     /// written completely, the status, the bytes received, whether HereBook cancelled it.
-    /// The provider leaves `audioIsSilentOrTooShort` false: it does not decode.
+    /// The provider leaves `audioIsSilentOrTooShort` and `audioIsCut` false: it does not
+    /// decode; `outcome(audio:)` adds the decoder's verdict.
     public var report: AttemptReport
     /// `Retry-After`, and what the body of a 429 or 403 says about quota. `.none` otherwise.
     public var hints: ServerHints
@@ -261,6 +268,20 @@ public struct SynthesisCompletion: Sendable, Equatable {
     /// something between the device and the service answered in its place. None of its
     /// body was forwarded.
     public var responseIsNotAudio: Bool
+    /// A 2xx audio answer ended without an error, and nothing at the transport level
+    /// proves that its body is whole (`TransportEvidence.endOfBodyUnverified`: HTTP/1.x
+    /// without `Content-Length`). For the log: the outcome is decided by the audio in
+    /// every case (`outcome(audio:)`), because a cut body is not always visible to the
+    /// transport even where this is false.
+    public var endOfBodyUnverified: Bool
+    /// `TransportEvidence.wasResent`: CFNetwork sent the request more than once, which
+    /// PLAN 6.7 rule 5 says must not happen. The report already reads it as fully sent.
+    public var wasResent: Bool
+    /// `TransactionFacts.reusedConnection` of `TransportEvidence.lastAttempt`.
+    public var reusedConnection: Bool
+    /// `TransactionFacts.networkProtocol` of `TransportEvidence.lastAttempt`; nil when no
+    /// network transaction started the request, or it named no protocol.
+    public var networkProtocol: NetworkProtocol?
     public var timing: SynthesisTiming
 
     public init(
@@ -269,6 +290,10 @@ public struct SynthesisCompletion: Sendable, Equatable {
         localFailure: LocalRequestFailure? = nil,
         unavailableReason: NetworkUnavailableReason? = nil,
         responseIsNotAudio: Bool = false,
+        endOfBodyUnverified: Bool = false,
+        wasResent: Bool = false,
+        reusedConnection: Bool = false,
+        networkProtocol: NetworkProtocol? = nil,
         timing: SynthesisTiming
     ) {
         self.report = report
@@ -276,6 +301,10 @@ public struct SynthesisCompletion: Sendable, Equatable {
         self.localFailure = localFailure
         self.unavailableReason = unavailableReason
         self.responseIsNotAudio = responseIsNotAudio
+        self.endOfBodyUnverified = endOfBodyUnverified
+        self.wasResent = wasResent
+        self.reusedConnection = reusedConnection
+        self.networkProtocol = networkProtocol
         self.timing = timing
     }
 
@@ -292,15 +321,20 @@ public struct SynthesisCompletion: Sendable, Equatable {
     ///   using at that moment: `.neverSent(.cancelled)`, which changes nothing in the gate,
     ///   instead of `.noPath`, which would degrade the host for everything.
     ///
-    /// - Parameter audioIsSilentOrTooShort: the decoder's verdict on a complete 200 (under
-    ///   ~0.5 s, or no sample above -50 dBFS); the caller supplies it, the provider cannot.
-    public func outcome(audioIsSilentOrTooShort: Bool = false) -> AttemptOutcome {
+    /// - Parameter audio: the decoder's verdict on the audio of a 2xx answer
+    ///   (`AnalyzedAudio.verdict`); the caller supplies it, the provider cannot. It counts
+    ///   only for a 2xx audio answer that the transport reported complete: `.cut` makes it
+    ///   `.startedThenDropped` (then `TextResult.dropped` with what the salvage kept, and
+    ///   the gate and the ledger book the rest as lost), `.silentOrTooShort`
+    ///   `.silentAudio`. The default, `.whole`, is for endings with no audio to judge.
+    public func outcome(audio: ReceivedAudioVerdict = .whole) -> AttemptOutcome {
         if let localFailure { return .neverSent(localFailure.neverSentCause) }
         if responseIsNotAudio, let status = report.httpStatus, (200..<300).contains(status) {
             return .neverSent(.tls)
         }
         var report = report
-        report.audioIsSilentOrTooShort = audioIsSilentOrTooShort
+        report.audioIsSilentOrTooShort = audio == .silentOrTooShort
+        report.audioIsCut = audio == .cut
         let outcome = AttemptClassifier.classify(report)
         if outcome == .neverSent(.noPath), unavailableReason?.isRequestRestriction == true {
             return .neverSent(.cancelled)
@@ -369,6 +403,11 @@ public protocol SynthesisReceiver: Sendable {
 ///   (`TransportEvidence`).
 /// - The key appears in the outgoing header and nowhere else: not in an event, an error, a
 ///   log line or a description.
+/// - An authentication challenge (Basic, Digest, NTLM, Negotiate, from the service or a
+///   proxy) is never answered: the request ends as the status that carried it (401, 407)
+///   with no body read, or with -1013 (`userAuthenticationRequired`) when no HTTP answer
+///   came with it. Nothing is sent to whoever asked. Checking the server's certificate,
+///   and a client-certificate request, stay with the system.
 public protocol CloudSpeechProvider: Sendable {
     func synthesize(_ request: SynthesisRequest, to receiver: any SynthesisReceiver)
     /// Cancels a running request. Unknown and finished ids are ignored.

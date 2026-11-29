@@ -1,0 +1,158 @@
+import Foundation
+import ListeningContracts
+
+// PLAN 7 through `LifecycleMachine`: the machine decides, this carries its effects out on
+// the session, the renderer, Now Playing and the background task, in its order.
+extension PlaybackCoordinator {
+    /// Feeds the machine and carries out its effects. A start that fails (session or
+    /// renderer) after `play` or an interruption's end is fed back as `playFailed`, so the
+    /// machine returns to paused, and reported.
+    func perform(_ input: LifecycleMachine.Input) async throws(PlaybackError) {
+        let effects = lifecycle.handle(input, now: now, keepReadySeconds: preferences.keepReadySeconds)
+        do throws(PlaybackError) {
+            try await execute(effects)
+        } catch {
+            switch input {
+            case .play, .system(.interruptionEnded):
+                let recovery = lifecycle.handle(.playFailed, now: now, keepReadySeconds: preferences.keepReadySeconds)
+                try? await execute(recovery)
+            default:
+                break
+            }
+            throw error
+        }
+        if lifecycle.phase.isQuiet, isInBackground { mayHaveBeenSuspended = true }
+    }
+
+    /// The pause path (PLAN 7): a pause command, the route losing its output, the sleep
+    /// timer, the end of the book, 60 s of silence while waiting for the cloud.
+    func enterPausePath() async {
+        try? await perform(.pause)
+        clearWaiting()
+        stayed.setAudible(false, now: now)
+    }
+
+    private func execute(_ effects: [LifecycleMachine.Effect]) async throws(PlaybackError) {
+        for effect in effects {
+            switch effect {
+            case .activateSession:
+                do throws(AudioSessionError) {
+                    try await dependencies.session.activate()
+                    record(.sessionActivated)
+                } catch {
+                    switch error {
+                    case .activationFailed(let code):
+                        record(.sessionActivationFailed, code: code)
+                        throw .sessionActivationFailed(code: code)
+                    }
+                }
+            case .deactivateSession:
+                await dependencies.session.deactivate()
+                record(.sessionDeactivated)
+            case .startRenderer:
+                try await startRenderer()
+            case .pauseRenderer:
+                await dependencies.renderer.pause()
+                boundaryDeadline = nil
+                armTimer()
+            case .stopRenderer:
+                await dropQueue()
+            case .rebuildRenderer:
+                await dependencies.renderer.rebuild()
+            case .savePosition:
+                await savePlaybackPosition()
+            case .publishNowPlaying:
+                await publishNowPlaying(force: true)
+            case .clearNowPlaying:
+                showsNowPlaying = false
+                publishedNowPlaying = nil
+                await dependencies.nowPlaying.clear()
+            case .beginBackgroundTask:
+                await beginBackgroundTask()
+            case .endBackgroundTask:
+                await endBackgroundTask()
+            case .armGraceWindow(let seconds):
+                keepReadyDeadline = now + seconds
+                armTimer()
+            case .cancelGraceWindow:
+                keepReadyDeadline = nil
+                armTimer()
+            case .releaseDecodedAudio:
+                await dropQueue()
+                trimChapters()
+                record(.graceWindowEnded)
+            }
+        }
+    }
+
+    /// PLAN 7: "the play handler activates the session, starts the engine and checks it is
+    /// running before playing; on failure it stays paused and reports".
+    func startRenderer() async throws(PlaybackError) {
+        let renderer = dependencies.renderer
+        do {
+            try await renderer.prepare()
+            try await renderer.play()
+        } catch {
+            let failure = Self.rendererError(error)
+            record(.engineStartFailed, code: failure.code)
+            throw .renderer(failure)
+        }
+        guard await renderer.isEngineRunning else {
+            record(.engineStartFailed, code: Self.engineNotRunningCode)
+            await renderer.pause()
+            throw .renderer(.engineStartFailed(code: Self.engineNotRunningCode))
+        }
+    }
+
+    /// The code of a start the renderer reported as done while its engine was not running:
+    /// `kAudioUnitErr_CannotDoInCurrentContext`, which `Playback` uses for the same case.
+    static let engineNotRunningCode = -10863
+
+    static func rendererError(_ error: any Error) -> RendererError {
+        error as? RendererError ?? .engineStartFailed(code: (error as NSError).code)
+    }
+
+    /// The last write of a pause or stop: the sentence playing at this moment.
+    private func savePlaybackPosition() async {
+        if lifecycle.phase != .idle { _ = await readPosition() }
+        submitPosition()
+    }
+
+    // MARK: - Background task
+
+    func beginBackgroundTask() async {
+        guard heldBackgroundTask == nil else { return }
+        let task = await dependencies.backgroundTasks.begin(onExpiration: { [weak self] in
+            Task { @MainActor in await self?.backgroundTaskExpired() }
+        })
+        guard let task else { return }
+        heldBackgroundTask = task
+        record(.backgroundTaskBegan)
+    }
+
+    func endBackgroundTask() async {
+        guard let task = heldBackgroundTask else { return }
+        heldBackgroundTask = nil
+        await dependencies.backgroundTasks.end(task)
+        record(.backgroundTaskEnded)
+    }
+
+    /// The system is about to end the app: the task is ended at once, without waiting for
+    /// the gate, then the machine goes cold.
+    func backgroundTaskExpired() async {
+        record(.backgroundTaskExpired)
+        await endBackgroundTask()
+        await gate.run {
+            try? await self.perform(.backgroundTaskExpired)
+            await self.refreshOutputs()
+        }
+    }
+}
+
+extension RendererError {
+    var code: Int {
+        switch self {
+        case .graphUnavailable(let code), .engineStartFailed(let code): code
+        }
+    }
+}

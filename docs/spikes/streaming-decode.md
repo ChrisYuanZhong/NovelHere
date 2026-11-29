@@ -96,8 +96,47 @@ Release build (`swift test -c release -Xswiftc -enable-testing`), on the Mac, on
 - The same run while the simulator tests were building took about twice as long for every figure.
 - In the simulator (debug build, tests running in parallel) `A_1000_run1` took 96 ms whole-file and 119–154 ms streamed in the first run, 175–196 ms streamed in the second. No release-build figure was taken there.
 
+## Is the response whole? (trailing silence)
+
+Measured 2026-11-29 for `AnalyzedAudio.verdict` (PLAN 6.7 "200 received, stream ends early"): on HTTP/1.1 URLSession reports a chunked answer that lost its last chunk as a success, so the audio has to say whether it ended. Same machine; release build; test `CompletenessMeasurement` in `HereBookCore/Tests/AudioCodecTests` (`HB_COMPLETENESS_REPORT=1`), through `PieceAnalyzer` as the app runs it. Silence is `SilenceDetector`'s: 10 ms windows at or below −50 dBFS, at least 60 ms.
+
+**Whole responses.** Trailing silence = the silence run that reaches the last sample.
+
+| File | Audio (s) | Lead silence (s) | Trailing silence (s) | Longest silence inside (s) |
+|---|---|---|---|---|
+| A_80_run1 | 16.176 | 0.130 | 0.616 | 0.720 |
+| A_80_run2 | 16.176 | 0.130 | 0.616 | 0.720 |
+| A_300_run1 | 54.504 | 0.140 | 0.644 | 0.720 |
+| A_300_run2 | 54.504 | 0.140 | 0.644 | 0.720 |
+| A_700_run1 | 136.920 | 0.140 | 0.620 | 0.720 |
+| A_1000_run1 | 203.400 | 0.140 | 0.650 | 0.850 |
+| B_escaped_run1 | 3.024 | 0.140 | 0.674 | 0.240 |
+| B_single_run1 | 1.872 | 0.130 | 1.302 | none |
+| B_punctuation_run1 | 0.456 | the whole file is one silence (no sample above −50 dBFS) | | |
+
+Shortest trailing silence of an audible whole response: **0.616 s**.
+
+**Cut responses.** Each of the six A files cut after every 7th frame from frame 5 to the second-last frame, once at the frame boundary and once 72 bytes into the next frame (which the framer drops): 5,730 cuts. No cut gave a decode error. Share of cuts whose audio still ends in a silence of at least the threshold, which the verdict would take for a whole response:
+
+| File | Cuts | ≥ 0.30 s | ≥ 0.40 s | ≥ 0.45 s | ≥ 0.50 s | ≥ 0.55 s | ≥ 0.58 s | ≥ 0.60 s |
+|---|---|---|---|---|---|---|---|---|
+| A_80_run1 | 192 | 10 (5.2%) | 6 (3.1%) | 6 (3.1%) | 6 (3.1%) | 2 (1.0%) | 2 (1.0%) | 2 (1.0%) |
+| A_80_run2 | 192 | 10 (5.2%) | 6 (3.1%) | 6 (3.1%) | 6 (3.1%) | 2 (1.0%) | 2 (1.0%) | 2 (1.0%) |
+| A_300_run1 | 648 | 54 (8.3%) | 40 (6.2%) | 36 (5.6%) | 30 (4.6%) | 18 (2.8%) | 18 (2.8%) | 16 (2.5%) |
+| A_300_run2 | 648 | 54 (8.3%) | 40 (6.2%) | 36 (5.6%) | 30 (4.6%) | 18 (2.8%) | 18 (2.8%) | 16 (2.5%) |
+| A_700_run1 | 1,630 | 124 (7.6%) | 94 (5.8%) | 80 (4.9%) | 62 (3.8%) | 46 (2.8%) | 40 (2.5%) | 36 (2.2%) |
+| A_1000_run1 | 2,420 | 160 (6.6%) | 126 (5.2%) | 102 (4.2%) | 82 (3.4%) | 66 (2.7%) | 52 (2.1%) | 46 (1.9%) |
+| All | 5,730 | 412 (7.2%) | 312 (5.4%) | 266 (4.6%) | 216 (3.8%) | 152 (2.7%) | 132 (2.3%) | 118 (2.1%) |
+
+- Trailing silence of the cuts (all six files), by tenth of a second: under 0.1 s: 5,002; 0.1–0.2: 206; 0.2–0.3: 110; 0.3–0.4: 100; 0.4–0.5: 96; 0.5–0.6: 98; 0.6–0.7: 94; 0.7–0.8: 24; 0.8 or more: 0.
+- The cuts that end in a long silence are those inside a pause after a sentence (0.58–0.85 s in these files, `SpikeAudioAlignmentReport`) or inside the final padding, late enough. A cut late in a sentence pause loses the sentences after it and cannot be told from a whole response by its trailing silence.
+
+**Threshold chosen: 0.5 s** (`AnalyzedAudio.minimumTrailingSilenceSeconds`): 0.116 s below the shortest whole response; 3.8% of these cuts end in at least that much silence and are judged whole.
+
 ## Not measured
 
 - A device (the decoder is a system component and may differ there). The simulator runs the Mac's decoder.
 - Stereo streams, MPEG-1 streams (32 kHz and above), streams with padding frames, VBR streams, and real responses at 16 or 48 kHz: no such audio was at hand.
 - Memory use.
+- The trailing silence of other voices, languages, speaking styles, `prosody` rates and output formats: every figure above is one zh-CN voice at the default rate.
+- What a response cut on HTTP/2 or by a proxy looks like in its audio: the cuts above are made by truncating the files.

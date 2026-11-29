@@ -31,7 +31,9 @@ public struct SavedLinkMemory: Sendable, Equatable, Codable {
 /// in a loss or a clean success, `load` once at launch.
 ///
 /// Invariants: one value for the whole device, replaced as a whole in one transaction;
-/// `load` returns nil when nothing was ever saved; calls are synchronous.
+/// `load` returns nil when nothing was ever saved, and may return nil after a save of a
+/// memory with no links (`Storage` keeps one row per host, so there is nothing to read
+/// back); a caller treats both as "nothing remembered". Calls are synchronous.
 public protocol LinkMemoryStore: Sendable {
     func loadLinkMemory() throws -> SavedLinkMemory?
     func saveLinkMemory(_ memory: SavedLinkMemory) throws

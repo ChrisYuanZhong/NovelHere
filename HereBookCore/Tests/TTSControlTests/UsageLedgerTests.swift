@@ -75,6 +75,19 @@ private func makeLedger(
         #expect(UsagePeriod.containing(utcDate(2026, 3, 30), resetDay: -4).id == "2026-03-01")
     }
 
+    /// A usage history is rebuilt from stored rows, which hold the period's id.
+    @Test func aPeriodIsRebuiltFromItsID() {
+        for period in [UsagePeriod(year: 2026, month: 12, day: 15), UsagePeriod(year: 2027, month: 1, day: 1),
+                       UsagePeriod.containing(utcDate(2026, 3, 30), resetDay: 28)] {
+            #expect(UsagePeriod(id: period.id) == period)
+        }
+        #expect(UsagePeriod(id: "2026-11-15")?.start == utcDate(2026, 11, 15))
+        for text in ["", "2026-11", "2026-11-15-1", "2026-13-01", "2026-00-01", "2026-11-29", "2026-11-00",
+                     "26-11-15", "2026-1-15", "2026-11-5", "２０２６-11-15", "2026-11-1x", "+026-11-15", "2026/11/15"] {
+            #expect(UsagePeriod(id: text) == nil, "\(text)")
+        }
+    }
+
     @Test func periodsOrderChronologically() {
         let first = UsagePeriod(year: 2026, month: 12, day: 15)
         #expect(first < first.next)
@@ -206,6 +219,44 @@ private func makeLedger(
         let third = makeLedger(store: store)
         #expect(await third.totals() == UsageTotals(committed: 1000, lost: 800, pending: 0))
         #expect(await third.lostInLast(seconds: 3600) == 800)
+    }
+
+    /// The next launch salvaged part of what the killed process was receiving: that much
+    /// of the orphaned request is received after all, in the totals and the loss record.
+    @Test func whatASalvageKeptOfAnOrphanedRequestIsCreditedBack() async {
+        let store = InMemoryUsageStore()
+        let first = makeLedger(store: store)
+        await first.markLost(await first.reserve(billable: 100))
+        _ = await first.reserve(billable: 700)   // never settled: the app was killed
+
+        let second = makeLedger(store: store)
+        #expect(await second.totals() == UsageTotals(committed: 0, lost: 800, pending: 0))
+        #expect(await second.creditSalvagedOrphans(300) == 300)
+        #expect(await second.totals() == UsageTotals(committed: 300, lost: 500, pending: 0))
+        #expect(await second.lostInLast(seconds: 3600) == 500)
+        // Never more than was orphaned, and never the loss of a request that ended.
+        #expect(await second.creditSalvagedOrphans(1_000) == 400)
+        #expect(await second.creditSalvagedOrphans(50) == 0)
+        #expect(await second.totals() == UsageTotals(committed: 700, lost: 100, pending: 0))
+        #expect(store.loadLossRecord(keyFingerprint: "key-a").map(\.counted) == [100])
+
+        // A launch that found nothing orphaned credits nothing.
+        let third = makeLedger(store: store)
+        #expect(await third.creditSalvagedOrphans(100) == 0)
+        #expect(await third.totals() == UsageTotals(committed: 700, lost: 100, pending: 0))
+    }
+
+    /// Audio the device's store could not keep is lost to the user, not to the link.
+    @Test func aLossThatIsNotTheLinksStaysOutOfTheLossRecord() async {
+        let store = InMemoryUsageStore()
+        let ledger = makeLedger(store: store)
+        let reservation = await ledger.reserve(billable: 500)
+        #expect(await ledger.settle(reservation, received: 0, lost: 500, recordsLoss: false)
+            == RequestUsage(reserved: 500, received: 0, lost: 500))
+        #expect(await ledger.totals() == UsageTotals(committed: 0, lost: 500, pending: 0))
+        #expect(await ledger.lostInLast(seconds: 3600) == 0)
+        #expect(await ledger.recentLosses().isEmpty)
+        #expect(store.loadLossRecord(keyFingerprint: "key-a").isEmpty)
     }
 
     /// Each request ends with three figures: reserved, received, lost (PLAN 6.6).

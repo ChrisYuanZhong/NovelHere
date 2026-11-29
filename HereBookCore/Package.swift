@@ -1,22 +1,31 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// One target per module under Sources/<Target>, tests under Tests/<Target>Tests.
-// Every test target bundles its Fixtures directory:
+// One target per module, under Sources/<Target> unless `path` says otherwise; tests under
+// Tests/<Target>Tests. Every test target bundles its Fixtures directory:
 // Bundle.module.url(forResource: "Fixtures", withExtension: nil).
 
 /// A module and the other modules of this package it imports. The list is complete (no
-/// reliance on transitive imports), and the module's test target gets the same list.
+/// reliance on transitive imports), and the module's test target gets the same list plus
+/// `testUses` and `testExternal`.
 struct Module {
     var name: String
     var uses: [String] = []
     var external: [Target.Dependency] = []
     var linkerSettings: [LinkerSetting] = []
+    /// The sources directory, relative to the package; nil is Sources/<name>.
+    var path: String? = nil
+    /// Modules only the tests import: real implementations a test runs against (an
+    /// in-memory database, for example) where the module itself takes a protocol.
+    var testUses: [String] = []
+    /// Third-party products only the tests import (to build fixtures).
+    var testExternal: [Target.Dependency] = []
 
     var target: Target {
         .target(
             name: name,
             dependencies: uses.map { .target(name: $0) } + external,
+            path: path,
             linkerSettings: linkerSettings
         )
     }
@@ -24,7 +33,7 @@ struct Module {
     var testTarget: Target {
         .testTarget(
             name: "\(name)Tests",
-            dependencies: ([name] + uses).map { .target(name: $0) },
+            dependencies: ([name] + uses + testUses).map { .target(name: $0) } + testExternal,
             resources: [.copy("Fixtures")]
         )
     }
@@ -49,8 +58,7 @@ let logicModules = [
 
 /// The listening build (M2). `ListeningContracts` holds the protocols and values that cross
 /// module boundaries; the modules below it depend on the contracts and on logic modules,
-/// never on each other, so each compiles and is tested alone. The app target (and later
-/// `Listening`) wires the concrete types together.
+/// never on each other, so each compiles and is tested alone.
 let listeningModules = [
     Module(name: "ListeningContracts", uses: ["CoreModel", "TTSConfig", "TTSControl", "TTSPlanning"]),
     // SQLite: schema, repositories, usage and link memory, the audio-piece index, settings,
@@ -68,13 +76,64 @@ let listeningModules = [
     Module(name: "AudioStore", uses: ["ListeningContracts", "CoreModel", "TTSPlanning"]),
     // The audio graph and the on-device voices.
     Module(name: "Playback", uses: ["ListeningContracts", "CoreModel"]),
-    // Importing a file into the library and serving chapter text.
-    Module(name: "BookLibrary", uses: ["ListeningContracts", "CoreModel", "TXTImport", "EPUBImport"]),
-    // SynthesisScheduler and PlaybackCoordinator.
-    Module(name: "Listening", uses: ["ListeningContracts", "CoreModel", "TTSConfig", "TTSControl", "TTSPlanning"]),
 ]
 
-let modules = logicModules + listeningModules
+/// The listening layer and the library (M3). Three modules are written side by side and
+/// meet only in `ListeningShared`, which none of their authors edits: the scheduler and the
+/// coordinator talk through `SynthesisScheduling`, and both read books through
+/// `BookTextSource`, which `BookLibrary` implements. `Listening` builds the concrete parts
+/// and hands the app one object (`HereBookServices`).
+///
+///     ListeningShared  <- BookLibrary
+///                      <- ListeningScheduler   (+ AudioCodec, AudioStore, TTSConfig)
+///                      <- ListeningCoordinator (+ AudioCodec)
+///     Listening        <- all of the above, Storage, AzureTTS
+let layerModules = [
+    // The scheduler <-> coordinator interface, the book-text interface, the injected clock
+    // with timers, a stream broadcaster.
+    Module(
+        name: "ListeningShared",
+        uses: ["ListeningContracts", "CoreModel", "TTSControl", "TTSPlanning"],
+        path: "Sources/Listening/Shared"
+    ),
+    // Importing a file into the library and serving chapter text.
+    Module(
+        name: "BookLibrary",
+        uses: ["ListeningShared", "ListeningContracts", "CoreModel", "TXTImport", "EPUBImport", "TTSPlanning"],
+        testUses: ["Storage"],
+        // The tests build their EPUB fixtures as ZIP archives.
+        testExternal: [.product(name: "ZIPFoundation", package: "ZIPFoundation")]
+    ),
+    // `SynthesisScheduler`: gate, limiter, ledger, planners, provider calls, piece sinks.
+    Module(
+        name: "ListeningScheduler",
+        uses: [
+            "ListeningShared", "ListeningContracts", "CoreModel", "TTSConfig", "TTSControl", "TTSPlanning",
+            "AudioCodec", "AudioStore",
+        ],
+        path: "Sources/Listening/Scheduler",
+        testUses: ["Storage"]
+    ),
+    // `PlaybackCoordinator`: commands, render items, highlight, hand-off, lifecycle.
+    Module(
+        name: "ListeningCoordinator",
+        uses: ["ListeningShared", "ListeningContracts", "CoreModel", "TTSControl", "TTSPlanning", "AudioCodec"],
+        path: "Sources/Listening/Coordinator"
+    ),
+    // `HereBookServices`: builds everything at launch and is what the app talks to.
+    Module(
+        name: "Listening",
+        uses: [
+            "ListeningShared", "BookLibrary", "ListeningScheduler", "ListeningCoordinator",
+            "ListeningContracts", "CoreModel", "TTSConfig", "TTSControl", "TTSPlanning",
+            "Storage", "AzureTTS", "AudioCodec", "AudioStore",
+        ],
+        path: "Sources/Listening/Facade",
+        testUses: ["Playback"]
+    ),
+]
+
+let modules = logicModules + listeningModules + layerModules
 
 let package = Package(
     name: "HereBookCore",

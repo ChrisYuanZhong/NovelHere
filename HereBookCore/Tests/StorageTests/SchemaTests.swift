@@ -22,7 +22,7 @@ import Testing
             WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'grdb_migrations' ORDER BY name
             """)
         #expect(tables == Self.tables)
-        #expect(try raw.strings("SELECT identifier FROM grdb_migrations") == ["v1"])
+        #expect(try raw.strings("SELECT identifier FROM grdb_migrations") == ["v1", "v2"])
         #expect(try raw.strings("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'audioPiece_place'").count == 1)
     }
 
@@ -52,12 +52,13 @@ import Testing
     }
 
     /// A step that is written is never edited: a database in the field has run it and
-    /// will not run it again. The schema that step "v1" leaves behind is compared with
-    /// the text it had when it was written (Fixtures/schema-v1.sql). A change to the
-    /// schema is a new step, with a fixture of its own.
-    @Test func theFirstSchemaStepIsFrozen() throws {
+    /// will not run it again. The schema each step leaves behind is compared with the text
+    /// it had when it was written (Fixtures/schema-<step>.sql). A change to the schema is a
+    /// new step, with a fixture of its own.
+    @Test(arguments: ["v1", "v2"])
+    func everySchemaStepIsFrozen(step: String) throws {
         let queue = try DatabaseQueue()
-        try Schema.migrator.migrate(queue, upTo: "v1")
+        try Schema.migrator.migrate(queue, upTo: step)
         let statements = try queue.read { db in
             try String.fetchAll(
                 db,
@@ -70,11 +71,53 @@ import Testing
         let schema = statements.map { $0 + ";" }.joined(separator: "\n\n") + "\n"
 
         let fixtures = try #require(Bundle.module.url(forResource: "Fixtures", withExtension: nil))
-        let frozen = try String(contentsOf: fixtures.appendingPathComponent("schema-v1.sql"), encoding: .utf8)
+        let frozen = try String(contentsOf: fixtures.appendingPathComponent("schema-\(step).sql"), encoding: .utf8)
         let changed = zip(schema.split(separator: "\n"), frozen.split(separator: "\n")).first { $0 != $1 }
             .map { "now: \($0.0) / frozen: \($0.1)" }
-        #expect(changed == nil, "the first line of step v1 that differs from the frozen text")
+        #expect(changed == nil, "the first line of step \(step) that differs from the frozen text")
         #expect(schema == frozen)
+    }
+
+    /// A database made by the first schema keeps its pieces through step v2; they have no
+    /// speech start, and pieces stored after it keep theirs.
+    @Test func theSpeechStartStepKeepsStoredPieces() throws {
+        let directory = try TemporaryDirectory()
+        let old = Sample.piece(state: .complete)
+        do {
+            try FileManager.default.createDirectory(
+                at: directory.databaseURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            // A file as a v1 build left it, with a piece written in v1's columns.
+            let queue = try DatabaseQueue(path: directory.databaseURL.path)
+            try Schema.migrator.migrate(queue, upTo: "v1")
+            let columns = zip(PieceColumns.replacedNames, try PieceColumns(old).replaced).filter { $0.0 != "speechStart" }
+            try queue.write { db in
+                try db.execute(
+                    sql: """
+                        INSERT INTO book (id, title, format, sourceFileName, toc, chapterCount, importedAt)
+                        VALUES (?, 'T', 'txt', 'a.txt', '[]', 1, 0)
+                        """,
+                    arguments: [old.piece.bookID])
+                try db.execute(
+                    sql: """
+                        INSERT INTO audioPiece (\(columns.map(\.0).joined(separator: ", ")), isPinned, lastPlayed, id)
+                        VALUES (\(columns.map { _ in "?" }.joined(separator: ", ")), 0, NULL, ?)
+                        """,
+                    arguments: StatementArguments(columns.map(\.1) + [old.id.uuidString]))
+            }
+        }
+        let database = try directory.open()
+        let read = try #require(try database.audioPieces.record(id: old.id))
+        #expect(read.speechStart == nil)
+        #expect(read.speechEnd == old.speechEnd)
+        #expect(read.piece == old.piece)
+
+        var new = Sample.piece(state: .complete)
+        new.speechStart = 0.13
+        try database.audioPieces.insert(new)
+        #expect(try database.audioPieces.record(id: new.id)?.speechStart == 0.13)
+        new.speechStart = 0.14
+        try database.audioPieces.update(new)
+        #expect(try database.audioPieces.record(id: new.id)?.speechStart == 0.14)
     }
 
     @Test func openingAgainRunsNoStepTwiceAndKeepsTheRows() async throws {
@@ -88,9 +131,9 @@ import Testing
         let database = try directory.open()
         #expect(try database.books.book(id: sample.book.id) == sample.book)
         #expect(try database.books.chapters(bookID: sample.book.id) == sample.chapters)
-        // The first opening ran one step and said so; the second ran none.
+        // The first opening ran every step and said so; the second ran none.
         let migrations = try await database.diagnostics.page(limit: 10, kind: .storage)
-        #expect(migrations.map(\.event) == [.storage(StorageDiagnostic(.migrated, count: 1))])
+        #expect(migrations.map(\.event) == [.storage(StorageDiagnostic(.migrated, count: 2))])
     }
 
     @Test func aFileWithStepsOfALaterVersionIsNotOpened() throws {

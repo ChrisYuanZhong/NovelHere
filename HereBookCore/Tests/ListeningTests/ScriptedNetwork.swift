@@ -1,0 +1,196 @@
+import CoreModel
+import Foundation
+import ListeningContracts
+import Synchronization
+import TTSConfig
+import TTSControl
+
+// The only fakes on the network side of the facade: a cloud voice and its check that answer
+// with real Azure audio on the test's clock, and a path monitor the test reports through.
+// Nothing here touches the network.
+
+/// A `CloudSpeechProvider` and `ReachabilityProbing` that records every request and check.
+/// A request is answered by `deliverDue()` once the listening clock has passed its latency
+/// (PLAN 6: 0.5 s + 10 ms per character), with the fixture's Azure answer repeated to about
+/// the text's length, unless the test holds it.
+final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
+    struct Sent: Sendable {
+        let request: SynthesisRequest
+        let receiver: any SynthesisReceiver
+        let at: TimeInterval
+        /// Counted characters (`BillableCounter`), as the ledger reserves them.
+        let counted: Int
+        var answered = false
+    }
+
+    struct Check: Sendable {
+        let at: TimeInterval
+        let passed: Bool
+    }
+
+    private struct State {
+        var sent: [Sent] = []
+        var checks: [Check] = []
+        var cancelled: [SynthesisRequestID] = []
+        var checksPass = true
+        var holdsAnswers = false
+    }
+
+    private let clock: any TimeSource
+    private let state = Mutex(State())
+
+    init(clock: any TimeSource) {
+        self.clock = clock
+    }
+
+    // MARK: CloudSpeechProvider, ReachabilityProbing
+
+    func synthesize(_ request: SynthesisRequest, to receiver: any SynthesisReceiver) {
+        let sent = Sent(
+            request: request, receiver: receiver, at: clock.now(),
+            counted: BillableCounter.count(text: request.text, config: request.config))
+        state.withLock { $0.sent.append(sent) }
+    }
+
+    func cancel(_ id: SynthesisRequestID) {
+        state.withLock { $0.cancelled.append(id) }
+    }
+
+    func probe(_ request: ProbeRequest) async -> ProbeResult {
+        let now = clock.now()
+        let passes = state.withLock { state in
+            state.checks.append(Check(at: now, passed: state.checksPass))
+            return state.checksPass
+        }
+        return passes ? .answered(status: 401, roundTripSeconds: 0.1) : .failed(urlErrorCode: -1001)
+    }
+
+    // MARK: Script
+
+    var requests: [Sent] { state.withLock { $0.sent } }
+    var checks: [Check] { state.withLock { $0.checks } }
+    var cancelled: [SynthesisRequestID] { state.withLock { $0.cancelled } }
+
+    /// Checks time out (the link is gone although the path says otherwise) or pass again.
+    func setChecksPass(_ passes: Bool) {
+        state.withLock { $0.checksPass = passes }
+    }
+
+    /// Requests sent from now on stay unanswered until `release`.
+    func holdAnswers(_ holds: Bool) {
+        state.withLock { $0.holdsAnswers = holds }
+    }
+
+    /// Answers every request whose latency has passed on the clock. True when it answered any.
+    @discardableResult
+    func deliverDue() -> Bool {
+        let now = clock.now()
+        let due = state.withLock { state -> [Sent] in
+            guard !state.holdsAnswers else { return [] }
+            var due: [Sent] = []
+            for index in state.sent.indices where !state.sent[index].answered {
+                let sent = state.sent[index]
+                guard sent.at + Self.latency(characters: sent.request.text.count) <= now + 1e-9 else { continue }
+                state.sent[index].answered = true
+                due.append(sent)
+            }
+            return due
+        }
+        for sent in due {
+            for event in Self.wholeAnswer(to: sent) { sent.receiver.receive(event) }
+        }
+        return !due.isEmpty
+    }
+
+    /// Delivers the first `share` of request `index`'s answer and then nothing: the process
+    /// is killed with the response arriving.
+    func deliverPart(of index: Int, share: Double) {
+        let sent = state.withLock { state -> Sent in
+            state.sent[index].answered = true
+            return state.sent[index]
+        }
+        let audio = AzureAudio.answer(forCharacters: sent.request.text.count)
+        sent.receiver.receive(.responseStarted(ResponseHead(status: 200, contentType: "audio/mpeg")))
+        sent.receiver.receive(.bytes(audio.prefix(Int(Double(audio.count) * share))))
+    }
+
+    static func latency(characters: Int) -> TimeInterval {
+        0.5 + 0.01 * Double(characters)
+    }
+
+    private static func wholeAnswer(to sent: Sent) -> [SynthesisEvent] {
+        let audio = AzureAudio.answer(forCharacters: sent.request.text.count)
+        let end = sent.at + latency(characters: sent.request.text.count)
+        let size = max(1, audio.count / 3)
+        let chunks = stride(from: 0, to: audio.count, by: size).map {
+            SynthesisEvent.bytes(audio.subdata(in: $0..<min($0 + size, audio.count)))
+        }
+        return [.responseStarted(ResponseHead(status: 200, contentType: "audio/mpeg"))] + chunks + [
+            .finished(SynthesisCompletion(
+                report: AttemptReport(
+                    requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: audio.count),
+                timing: SynthesisTiming(startedAt: sent.at, responseStartedAt: sent.at, firstByteAt: sent.at, finishedAt: end))),
+        ]
+    }
+}
+
+/// The fixture's real Azure answer (80 characters of Lu Xun's 故乡, public domain).
+enum AzureAudio {
+    static let directory = Bundle.module.url(forResource: "Fixtures", withExtension: nil)!
+    static let mp3 = try! Data(contentsOf: directory.appendingPathComponent("A_80_run1.mp3"))
+    /// What it says.
+    static let text = try! String(contentsOf: directory.appendingPathComponent("A_80_run1.txt"), encoding: .utf8)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    /// 674 frames of 24 ms.
+    static let seconds = 16.176
+
+    /// The answer repeated to about the length `characters` take at 0.2 s each. Every copy
+    /// ends in Azure's trailing silence, so the result decodes and is judged as one whole
+    /// longer answer.
+    static func answer(forCharacters characters: Int) -> Data {
+        let copies = max(1, Int((Double(characters) * 0.2 / seconds).rounded()))
+        var data = Data()
+        for _ in 0..<copies { data.append(mp3) }
+        return data
+    }
+}
+
+/// A `NetworkPathMonitoring` the test reports through. Like `NWPathMonitor`, a new monitor
+/// reports the current path first.
+final class ScriptedPathMonitor: NetworkPathMonitoring {
+    private struct State {
+        var current: NetworkPathReport?
+        var latest: AsyncStream<NetworkPathReport>.Continuation?
+    }
+
+    private let state = Mutex(State())
+
+    init(_ initial: NetworkPathReport?) {
+        state.withLock { $0.current = initial }
+    }
+
+    func reports() -> AsyncStream<NetworkPathReport> {
+        let (stream, continuation) = AsyncStream.makeStream(of: NetworkPathReport.self)
+        state.withLock { state in
+            state.latest?.finish()
+            state.latest = continuation
+            if let current = state.current { continuation.yield(current) }
+        }
+        return stream
+    }
+
+    func report(_ report: NetworkPathReport) {
+        state.withLock { state in
+            state.current = report
+            state.latest?.yield(report)
+        }
+    }
+
+    var current: NetworkPathReport? { state.withLock { $0.current } }
+}
+
+extension NetworkPathReport {
+    static let wifi = NetworkPathReport(path: .available(NetworkIdentity(
+        primary: NetworkInterface(kind: .wifi, name: "en0"), networkToken: "home")))
+    static let noPath = NetworkPathReport(path: .none)
+}

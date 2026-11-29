@@ -13,7 +13,9 @@ public enum AzureRequestError: Error, Equatable, Sendable {
 public enum AzureRequestBuilder {
     public static let defaultUserAgent = "HereBook"
     static let synthesisPath = "/cognitiveservices/v1"
-    static let voicesListPath = "/cognitiveservices/voices/list"
+    /// The region's voice list: with the key for the picker (`voicesListRequest`), without
+    /// one as the reachability check of PLAN 6.7 rule 2 (AzureTTS builds that request).
+    public static let voicesListPath = "/cognitiveservices/voices/list"
 
     public static func makeRequest(
         text: String, config: AzureVoiceConfig, secret: String, voiceOverride: String? = nil

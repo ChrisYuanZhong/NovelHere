@@ -18,8 +18,17 @@ enum Schema {
         migrator.registerMigration("v1") { db in
             try db.execute(sql: v1)
         }
+        migrator.registerMigration("v2") { db in
+            try db.execute(sql: v2)
+        }
         return migrator
     }
+
+    /// `PieceTiming.speechStart` of every piece, next to `speechEnd`. Rows stored before it
+    /// have none (NULL: unknown).
+    private static let v2 = """
+        ALTER TABLE audioPiece ADD COLUMN speechStart REAL;
+        """
 
     /// The first schema: every table of PLAN 11, plus `usageLoss` (the loss record of
     /// PLAN 6.6) and `linkMemory` (PLAN 6.7 rule 4).

@@ -2,8 +2,8 @@ import Foundation
 import ListeningContracts
 import TTSPlanning
 
-/// The endings of a sink: `PieceSink.finish` and `PieceSink.fail`, called by `StoreSink`,
-/// and `endAsUnusable`, called by the scheduler for a silent response.
+/// The endings of a sink: `PieceSink.finish`, `fail` and `failAsUnusable`, called by
+/// `StoreSink`.
 extension AudioStore {
     /// The response ended whole: sync, rename, row to `.complete`.
     ///
@@ -51,10 +51,10 @@ extension AudioStore {
         return try settle(piece, as: piece.record.salvaged(salvage), event: .pieceSalvaged)
     }
 
-    /// The response under this sink gave no usable audio, silent or far too short, and
-    /// its sentences are not sent to this voice again (PLAN 6.7). Ends the sink in place
-    /// of `fail(keeping: nil)`: the piece's own row becomes `.unusable` in one transaction,
-    /// then the file goes and readers get `PieceReadError.removed`.
+    /// `PieceSink.failAsUnusable`: the response under this sink gave no usable audio,
+    /// silent or far too short, and its sentences are not sent to this voice again (PLAN
+    /// 6.7). The piece's own row becomes `.unusable` in one transaction, then the file goes
+    /// and readers get `PieceReadError.removed`.
     ///
     /// One transaction, because the verdict must not be lost: discarding the response and
     /// then recording the verdict would leave the range an ordinary hole if the process
@@ -62,11 +62,11 @@ extension AudioStore {
     /// be sent to the same voice again. A kill after the transaction leaves a file under
     /// an `.unusable` row, which `reconcile` deletes.
     ///
-    /// Works for a leftover as well. Throws `.closed` when no sink is open for the id or
-    /// its row has vanished (the file is removed), and `.index` when the index refused: the
-    /// sink is then sealed and still open, and the call may be repeated.
-    public func endAsUnusable(_ pieceID: UUID) throws(PieceWriteError) {
-        guard let piece = open[pieceID] else { throw .closed }
+    /// Works for a leftover as well. Throws `.closed` when the sink has ended or its row
+    /// has vanished (the file is removed), and `.index` when the index refused: the sink
+    /// is then sealed and still open, and the call may be repeated.
+    func endAsUnusable(_ pieceID: UUID, file: PieceFile) throws(PieceWriteError) {
+        let piece = try openPiece(pieceID, file: file)
         do {
             try index.update(piece.record.markedUnusable())
         } catch {

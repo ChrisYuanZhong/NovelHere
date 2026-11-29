@@ -76,14 +76,26 @@ public enum RendererLimits {
 }
 
 public enum RendererError: Error, Equatable, Sendable {
-    /// The engine could not be started (`OSStatus` or the error's code). Nothing plays;
-    /// the renderer stays paused.
+    /// The audio graph could not be built (`OSStatus` or the error's code): the output has
+    /// no usable format (no route), or the engine refused its set-up. Thrown by `prepare`
+    /// and by every call that prepares first. Nothing plays; the next call tries again.
+    case graphUnavailable(code: Int)
+    /// The graph exists, and the engine or the player could not be started (`OSStatus` or
+    /// the error's code). Nothing plays; the renderer stays paused.
     case engineStartFailed(code: Int)
 }
 
 /// What the renderer reports. Every event is defined on the render timeline: "rendered"
 /// means the engine pulled the sample for output. On a device it is heard one output
 /// latency later; in offline (manual rendering) tests it is the only thing there is.
+///
+/// Events come late, never early, by what the time-pitch unit holds (measured offline,
+/// docs/spikes/playback-engine.md): `started` and `recovered` up to the unit's look-ahead
+/// after the sample entered it (about 1,024 + 768 × rate samples, plus up to 511 of the
+/// render quantum: some 75 ms of item time at 1x); `finished` and `failed` once nothing of
+/// the item is left in the unit, up to about 45 ms after its last sample at 1x and 0.07 to
+/// 0.25 s at other speeds (most at 0.5x). At a join `position()` is in the next item by
+/// the time the earlier one's `finished` comes, and the next item's `started` follows it.
 public enum RendererEvent: Sendable, Equatable {
     /// The first sample of the item was rendered.
     case started(RenderItemID)
@@ -139,9 +151,12 @@ public enum RendererEvent: Sendable, Equatable {
 ///   decoded ahead (`RendererLimits.decodeWindowSeconds`) and pulls more as playback
 ///   consumes it. Only `RendererLimits.scheduledHorizonSeconds` of that is handed to the
 ///   player node.
-/// - `pause` pauses the player and the engine and keeps both (PLAN 7: never `stop()` on a
-///   pause); the queue, the position and what is scheduled survive, and `play` continues
-///   at the same sample.
+/// - `pause` pauses the engine and keeps it and the graph (PLAN 7: `engine.pause()`, never
+///   `stop()`); the queue and the position survive, and `play` continues at the same
+///   sample. The player node is the renderer's business: it may pause it, or stop it and
+///   schedule again from the position on `play` (PLAN 7 says "pause the player node";
+///   pausing it is measurably wrong with a time-pitch unit behind it, so `Playback` stops
+///   it).
 /// - `stop` empties the queue, cancels the pulls and forgets the position; the graph stays
 ///   prepared and the mode stays what it was. No event is sent for items removed by
 ///   `stop`, also not later by a callback of audio that was scheduled before it.
@@ -158,15 +173,22 @@ public enum RendererEvent: Sendable, Equatable {
 ///   across items, `stop`, `pause` and a rebuilt graph until it is set again. A fade-out
 ///   (sleep timer, end of book: PLAN 6.9, 6.11) is `setOutputGain(0, rampSeconds:)`, then
 ///   `pause` or `stop` when the ramp is over, then `setOutputGain(1, rampSeconds: 0)`.
-/// - `position` is nil when nothing is queued. While paused it is where `play` continues.
+/// - `position` is nil when nothing is queued, and may be nil while the item at the head
+///   of the queue has not delivered its first chunk: the renderer learns from that chunk
+///   which sample the source is positioned at. (`engineReset.lastPosition` likewise.)
+///   While paused it is where `play` continues.
 /// - Events of one item come in this order: `stalled` (only if it had nothing to play when
 ///   its turn came), `started`, then `stalled` / `recovered` pairs, then `finished` or
 ///   `failed`; an item may end while stalled. `events()` returns a new stream on every
 ///   call, which gets every event sent after the call returned; streams are independent,
 ///   buffer without limit, and end only when their consumer drops them or is cancelled. A
 ///   consumer whose task was cancelled calls `events()` again and reads `position()`.
-/// - `play` throws when the engine cannot be started and leaves the renderer paused; it
-///   never traps.
+/// - `play` throws when the graph cannot be built or the engine cannot be started and
+///   leaves the renderer paused; it never traps. A `play` that returns means the engine is
+///   rendering.
+/// - `isEngineRunning` is whether the engine is rendering right now: false while paused,
+///   before the first `play`, and after the system stopped the engine (an interruption, a
+///   route change). The play handler reads it before it reports "playing" (PLAN 7).
 public protocol AudioRenderer: Sendable {
     func events() async -> AsyncStream<RendererEvent>
     func prepare() async throws
@@ -179,4 +201,5 @@ public protocol AudioRenderer: Sendable {
     func setRate(_ rate: Double) async
     func setOutputGain(_ gain: Float, rampSeconds: TimeInterval) async
     func position() async -> RenderPosition?
+    var isEngineRunning: Bool { get async }
 }

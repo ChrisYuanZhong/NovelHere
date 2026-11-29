@@ -1,0 +1,298 @@
+import Foundation
+import ListeningContracts
+import ListeningShared
+
+// Following the renderer: its events, its position turned into sentences, the boundary
+// timer, and everything else that is due on the clock.
+extension PlaybackCoordinator {
+    /// Where the renderer is, in the terms of the book: the unit playing
+    /// (`CloudItemPlanner.runIndex`), by its first sentence.
+    struct Reading {
+        var sentence: SentencePosition
+        /// The unit's last sentence.
+        var unitLastSentence: Int
+        var secondsIntoSentence: TimeInterval
+        /// Where the next unit of the same item starts, on the item's timeline.
+        var nextBoundary: TimeInterval?
+        var itemIndex: Int
+        var runIndex: Int
+    }
+
+    /// One event of `AudioRenderer.events()`, through the gate: what the reader `start` made
+    /// calls for each, and tests call directly.
+    func handleRendererEvent(_ event: RendererEvent) async {
+        await gate.run {
+            await self.receive(event)
+            await self.refreshOutputs()
+        }
+    }
+
+    func receive(_ event: RendererEvent) async {
+        switch event {
+        case .started(let id):
+            await itemStarted(id)
+        case .stalled(let id):
+            guard queue.contains(where: { $0.id == id }) else { return }
+            record(PlaybackDiagnostic.Event(event))
+            if stallSince == nil { stallSince = now }
+            stayed.setAudible(false, now: now)
+            boundaryDeadline = nil
+            armTimer()
+        case .recovered(let id):
+            guard queue.contains(where: { $0.id == id }) else { return }
+            record(PlaybackDiagnostic.Event(event))
+            stallSince = nil
+            stayed.setAudible(true, now: now)
+            await follow()
+        case .finished(let id):
+            await itemEnded(id, failed: false)
+        case .failed(let id):
+            await itemEnded(id, failed: true)
+        case .engineReset(let lastPosition):
+            record(PlaybackDiagnostic.Event(event))
+            await engineReset(lastPosition: lastPosition)
+        }
+    }
+
+    private func itemStarted(_ id: RenderItemID) async {
+        guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
+        record(.itemStarted)
+        // Everything before it has played out; their `finished` may still be on its way.
+        queue.removeFirst(index)
+        queue[0].hasStarted = true
+        stallSince = nil
+        waitingSince = nil
+        graceDeadline = nil
+        stayed.setAudible(true, now: now)
+        switch queue[0].content {
+        case .cloud(let run):
+            if lastAudibleWasLocal { record(.cloudVoiceResumed) }
+            lastAudibleWasLocal = false
+            lastCloudLevel = CloudLevel(pieceID: run.pieceID, levelDBFS: run.speechLevelDBFS)
+            await dependencies.pieces.markPlayed([run.pieceID], behind: preferences.behind)
+        case .local(let item):
+            if !lastAudibleWasLocal { record(.localVoiceStarted) }
+            lastAudibleWasLocal = true
+            speech.lastVoice = item.voice
+        case .titlePause:
+            break
+        }
+        // Without a position from the renderer: the item's first unit.
+        if !(await follow()),
+           let first = reading(at: RenderPosition(item: queue[0].id, sample: queue[0].cloudRun?.plan.startSample ?? 0)) {
+            await reach(first.sentence, through: first.unitLastSentence, playedSeconds: 0)
+        }
+        await fillQueue()
+        await afterFill()
+    }
+
+    private func itemEnded(_ id: RenderItemID, failed: Bool) async {
+        guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
+        record(failed ? .itemFailed : .itemFinished)
+        let item = queue[index]
+        if failed {
+            // The source threw (a piece removed, a read that failed): what it delivered was
+            // heard; playback goes on from the sentence it cut off, from what is there now.
+            let resume = item.reached.map { item.sentences[$0] } ?? item.sentences.first ?? item.resumePoint
+            await dropQueue()
+            resetPlayback(at: resume)
+            submitPosition()
+            await refreshAudio(chapter: resume.chapterIndex)
+            await fillQueue()
+            await afterFill()
+            return
+        }
+        queue.removeFirst(index + 1)
+        if !queue.contains(where: \.hasStarted) {
+            stayed.setAudible(false, now: now)
+            boundaryDeadline = nil
+            armTimer()
+        }
+        await fillQueue()
+        await afterFill()
+    }
+
+    /// PLAN 7: the graph was rebuilt and everything queued is gone. Assembly starts again at
+    /// the sentence that was playing; the renderer plays only if the lifecycle is playing,
+    /// so a reset while paused stays paused.
+    private func engineReset(lastPosition: RenderPosition?) async {
+        let resume = lastPosition.flatMap(reading(at:))?.sentence ?? playhead
+        await dropQueue()
+        resetPlayback(at: resume)
+        let phase = lifecycle.phase
+        guard phase == .playing || phase.isPausedReady else { return }
+        await fillQueue()
+        guard phase == .playing else { return }
+        do throws(PlaybackError) {
+            try await startRenderer()
+        } catch {
+            lastError = error
+            await enterPausePath()
+            return
+        }
+        await afterFill()
+    }
+
+    // MARK: - Position
+
+    /// Turns a renderer position into a unit of the book with the item's offsets (stored,
+    /// or provisional while the response arrives); nil for an item that is not queued or a
+    /// title pause. Never goes back within an item.
+    func reading(at position: RenderPosition) -> Reading? {
+        guard let index = queue.firstIndex(where: { $0.id == position.item }) else { return nil }
+        let item = queue[index]
+        switch item.content {
+        case .cloud(let run):
+            let found = CloudItemPlanner.runIndex(atSeconds: position.seconds, plan: run.plan, layout: run.layout)
+            let runIndex = min(max(found, item.reached ?? 0), run.plan.sentences.count - 1)
+            let entry = run.plan.firstEntry + runIndex
+            let start = run.layout.entryStarts.indices.contains(entry) ? run.layout.entryStarts[entry] : 0
+            let nextUnit = CloudItemPlanner.nextUnitIndex(after: runIndex, plan: run.plan, layout: run.layout)
+            return Reading(
+                sentence: SentencePosition(chapterIndex: run.chapterIndex, sentenceIndex: run.plan.sentences[runIndex]),
+                unitLastSentence: run.plan.sentences[(nextUnit ?? run.plan.sentences.count) - 1],
+                secondsIntoSentence: max(position.seconds - start, 0),
+                nextBoundary: nextUnit.map { run.layout.entryStarts[run.plan.firstEntry + $0] }, itemIndex: index,
+                runIndex: runIndex)
+        case .local(let local):
+            return Reading(
+                sentence: local.position, unitLastSentence: local.position.sentenceIndex,
+                secondsIntoSentence: position.seconds, nextBoundary: nil, itemIndex: index, runIndex: 0)
+        case .titlePause:
+            return nil
+        }
+    }
+
+    /// Reads the renderer's position and moves the playhead to its sentence. Nil when the
+    /// renderer has no position in a queued item.
+    func readPosition() async -> (position: RenderPosition, reading: Reading)? {
+        guard let position = await dependencies.renderer.position(), let reading = reading(at: position) else { return nil }
+        queue[reading.itemIndex].reached = reading.runIndex
+        await reach(reading.sentence, through: reading.unitLastSentence, playedSeconds: reading.secondsIntoSentence)
+        return (position, reading)
+    }
+
+    /// `readPosition`, then the timer for the next boundary of the item, at the current
+    /// rate. True when the renderer gave a position.
+    @discardableResult
+    func follow() async -> Bool {
+        boundaryDeadline = nil
+        defer { armTimer() }
+        guard let (position, reading) = await readPosition() else { return false }
+        if let next = reading.nextBoundary, lifecycle.phase == .playing, stallSince == nil {
+            let wait = max((next - position.seconds) / preferences.rate, Self.minimumBoundaryWait)
+            boundaryDeadline = now + wait
+        }
+        return true
+    }
+
+    /// The shortest wait for a boundary: a position read a hair before the boundary does
+    /// not turn into a busy loop.
+    static let minimumBoundaryWait: TimeInterval = 0.05
+
+    /// A sentence boundary (PLAN 6.11): the highlight, the scheduler and the position writer
+    /// hear of it. `last` is the last sentence of the unit `sentence` begins.
+    func reach(_ sentence: SentencePosition, through last: Int, playedSeconds: TimeInterval) async {
+        playedSecondsInSentence = playedSeconds
+        guard sentence != playhead else {
+            if last != unitLastSentence {
+                // The same unit, known to be longer or shorter now (new offsets).
+                unitLastSentence = last
+                publishSnapshot()
+            }
+            return
+        }
+        let crossedChapter = sentence.chapterIndex != playhead.chapterIndex
+        playhead = sentence
+        unitLastSentence = last
+        submitPosition()
+        if crossedChapter {
+            await chapterCrossed()
+            trimChapters()
+        }
+        await sendDemand(force: true)
+        await publishNowPlaying(force: crossedChapter)
+        publishSnapshot()
+    }
+
+    // MARK: - The queue
+
+    /// Throws away everything queued (`AudioRenderer.stop`); what was rendered ahead for it
+    /// goes too.
+    func dropQueue() async {
+        await dependencies.renderer.stop()
+        queue = []
+        speech.discardAhead()
+        fillOutcome = .notPlaying
+        boundaryDeadline = nil
+        stayed.setAudible(false, now: now)
+        armTimer()
+    }
+
+    /// Ends the items from `index` on before they play (`truncate` at their first sample)
+    /// and lets assembly go on from `cursor`.
+    func truncateTail(from index: Int, resumingAt cursor: AssemblyCursor) async {
+        guard queue.indices.contains(index) else {
+            assembly = cursor
+            return
+        }
+        for item in queue[index...] {
+            await dependencies.renderer.truncate(item.id, atSample: 0)
+        }
+        queue.removeSubrange(index...)
+        speech.discardAhead()
+        assembly = cursor
+    }
+
+    // MARK: - Timers
+
+    /// One timer task for the earliest deadline (boundary, stay refresh, grace, keep-ready
+    /// window, sleep timer, fade), re-armed whenever one changes.
+    func armTimer() {
+        let next = [
+            boundaryDeadline, stayRefreshDeadline, graceDeadline, keepReadyDeadline, fade?.deadline, sleepTimer?.deadline,
+        ].compactMap { $0 }.min()
+        guard next != armedDeadline else { return }
+        timerTask?.cancel()
+        timerGeneration &+= 1
+        armedDeadline = next
+        guard let next else {
+            timerTask = nil
+            return
+        }
+        let clock = dependencies.clock
+        let generation = timerGeneration
+        timerTask = Task { [weak self] in
+            do {
+                try await clock.sleep(until: next)
+            } catch {
+                return
+            }
+            // Past this point the task is nobody's to cancel: work that writes through GRDB
+            // does not run in a cancelled task.
+            guard let self, !Task.isCancelled, self.timerGeneration == generation else { return }
+            self.timerTask = nil
+            self.armedDeadline = nil
+            await self.runDueWork()
+        }
+    }
+
+    /// What `runDueWork` does inside the gate, in this order: a finished fade, the sleep
+    /// timer, the grace, the keep-ready window, the next boundary, the stay refresh.
+    func performDueWork() async {
+        let now = self.now
+        if let fade, fade.deadline <= now { await finishFade() }
+        if let deadline = sleepTimer?.deadline, deadline <= now { await fireSleepTimer() }
+        if let deadline = graceDeadline, deadline <= now {
+            graceDeadline = nil
+            await evaluateWaiting()
+        }
+        if let deadline = keepReadyDeadline, deadline <= now {
+            keepReadyDeadline = nil
+            try? await perform(.graceWindowElapsed)
+        }
+        if let deadline = boundaryDeadline, deadline <= now { await follow() }
+        if let deadline = stayRefreshDeadline, deadline <= now { await refreshStay() }
+        armTimer()
+    }
+}

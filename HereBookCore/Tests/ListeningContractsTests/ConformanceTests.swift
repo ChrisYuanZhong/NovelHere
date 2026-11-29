@@ -128,6 +128,12 @@ private actor MemorySink: PieceSink {
         await storage.end(keeping: salvage.byteCount)
         return PieceRecord(piece: planned, fileName: "memory", state: .partial).salvaged(salvage).piece
     }
+
+    func failAsUnusable() async throws {
+        guard !isClosed else { throw PieceWriteError.closed }
+        isClosed = true
+        await storage.remove()
+    }
 }
 
 /// Emits a scripted response. As the contract demands, the transfer runs in a task of the
@@ -215,6 +221,7 @@ private actor SilentRenderer: AudioRenderer {
     func setRate(_ rate: Double) { self.rate = PlaybackRate.clamped(rate) }
     func setOutputGain(_ gain: Float, rampSeconds: TimeInterval) { outputGain = min(max(gain, 0), 1) }
     func position() -> RenderPosition? { queue.first.map { RenderPosition(item: $0.id, sample: 0) } }
+    var isEngineRunning: Bool { isPlaying }
 }
 
 private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
@@ -372,6 +379,18 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
         await #expect(throws: PieceReadError.removed) { try await sink.bytes.read(at: 0, maxLength: 10) }
     }
 
+    /// A whole silent response: the sink ends without keeping anything, its readers learn
+    /// that the piece is gone, and no second ending is accepted.
+    @Test func anUnusableResponseEndsTheSinkWithNothingKept() async throws {
+        let sink: any PieceSink = MemorySink(planned: Self.planned())
+        try await sink.append(Data(repeating: 0x55, count: 100))
+        let waiting = Task { try await sink.bytes.read(at: 100, maxLength: 10) }
+        try await sink.failAsUnusable()
+        await #expect(throws: PieceReadError.removed) { try await waiting.value }
+        await #expect(throws: PieceWriteError.closed) { try await sink.failAsUnusable() }
+        await #expect(throws: PieceWriteError.closed) { try await sink.fail(keeping: nil) }
+    }
+
     /// A decoder whose task is cancelled while it waits for bytes of a stalled response
     /// (the renderer's `stop`) returns; it does not hang until the next byte.
     @Test func aCancelledReaderReturnsWhileItIsSuspended() async throws {
@@ -462,10 +481,13 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
         var events = await contract.events().makeAsyncIterator()
         var late = await contract.events().makeAsyncIterator()
         #expect(await contract.position() == nil)
+        #expect(await !contract.isEngineRunning)
         await contract.enqueue(first)
         await contract.setRate(9)
         #expect(await renderer.rate == PlaybackRate.range.upperBound)
         try await contract.play()
+        // What the play handler reads before it reports "playing".
+        #expect(await contract.isEngineRunning)
         #expect(await events.next() == .started(first.id))
         #expect(await contract.position() == RenderPosition(item: first.id, sample: 0))
 
@@ -479,6 +501,7 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
         await contract.setOutputGain(0, rampSeconds: 1.5)
         #expect(await renderer.outputGain == 0)
         await contract.pause()
+        #expect(await !contract.isEngineRunning)
         await contract.setOutputGain(7, rampSeconds: 0)
         #expect(await renderer.outputGain == 1)
 

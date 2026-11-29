@@ -115,6 +115,70 @@ import TTSPlanning
         #expect(try database.audioPieces.record(id: piece.id) == piece)
     }
 
+    /// The rows of chapters that moved follow them; those of a chapter that is gone stay.
+    /// The two chapters swap indices, which a one-step update would pass through.
+    @Test func replacingABooksContentsMovesTheRowsOfMovedChapters() async throws {
+        let (database, _) = try makeDatabase()
+        let sample = Sample.book()
+        try database.books.insert(sample.book, chapters: sample.chapters)
+        try await database.positions.save(
+            TextPosition(chapterIndex: 0, utf16Offset: 7), kind: .listening, bookID: "book-1",
+            chapterTextHash: sample.chapters[0].textHash)
+        let marks = [
+            Bookmark(bookID: "book-1", position: TextPosition(chapterIndex: 0, utf16Offset: 4),
+                     chapterTextHash: sample.chapters[0].textHash, createdAt: Sample.now),
+            Bookmark(bookID: "book-1", position: TextPosition(chapterIndex: 1, utf16Offset: 4),
+                     chapterTextHash: sample.chapters[1].textHash, createdAt: Sample.now),
+            // In the chapter that goes, at the place chapter 0's bookmark lands on.
+            Bookmark(bookID: "book-1", position: TextPosition(chapterIndex: 2, utf16Offset: 4),
+                     chapterTextHash: sample.chapters[2].textHash, createdAt: Sample.now),
+        ]
+        for mark in marks { try await database.bookmarks.save(mark) }
+        let pieces = [Sample.piece(chapter: 0, state: .complete), Sample.piece(chapter: 1, state: .complete)]
+        for piece in pieces { try database.audioPieces.insert(piece) }
+
+        try database.books.replaceContents(of: sample.book, chapters: sample.chapters, movingChapters: [0: 2, 1: 0])
+
+        #expect(try await database.positions.position(bookID: "book-1", kind: .listening)?.position
+            == TextPosition(chapterIndex: 2, utf16Offset: 7))
+        let kept = try await database.bookmarks.bookmarks(bookID: "book-1")
+        #expect(Set(kept.map(\.id)) == [marks[0].id, marks[1].id])
+        #expect(kept.first { $0.id == marks[0].id }?.position.chapterIndex == 2)
+        #expect(kept.first { $0.id == marks[1].id }?.position.chapterIndex == 0)
+        #expect(try database.audioPieces.record(id: pieces[0].id)?.piece.chapterIndex == 2)
+        #expect(try database.audioPieces.record(id: pieces[1].id)?.piece.chapterIndex == 0)
+    }
+
+    /// A response that arrives while a re-import moves its chapter: the sink completes the
+    /// record it opened under the old chapter index, and the row stays where the move put it.
+    @Test func aPieceCompletedAfterItsChapterMovedStaysMoved() throws {
+        let (database, _) = try makeDatabase()
+        let sample = Sample.book()
+        try database.books.insert(sample.book, chapters: sample.chapters)
+        let arriving = Sample.piece(chapter: 0, state: .partial)
+        try database.audioPieces.insert(arriving)
+
+        try database.books.replaceContents(of: sample.book, chapters: sample.chapters, movingChapters: [0: 2, 2: 0])
+        try database.audioPieces.update(arriving.completed(timing: Sample.timing, byteCount: 100))
+
+        let stored = try #require(try database.audioPieces.record(id: arriving.id))
+        #expect(stored.piece.chapterIndex == 2)
+        #expect(stored.state == .complete)
+    }
+
+    @Test(arguments: [[0: 1, 1: 1], [0: 3], [-1: 0]])
+    func movesThatDoNotFitTheNewChaptersAreRefused(_ moves: [Int: Int]) throws {
+        let (database, _) = try makeDatabase()
+        let sample = Sample.book()
+        try database.books.insert(sample.book, chapters: sample.chapters)
+        var updated = Sample.book(importedAt: Sample.now.addingTimeInterval(60))
+        updated.book.metadata.title = "山路（修订）"
+        #expect(throws: StorageError.invalidChapters) {
+            try database.books.replaceContents(of: updated.book, chapters: updated.chapters, movingChapters: moves)
+        }
+        #expect(try database.books.book(id: "book-1") == sample.book)
+    }
+
     @Test func replacingABookThatDoesNotExistThrows() throws {
         let (database, _) = try makeDatabase()
         let sample = Sample.book()

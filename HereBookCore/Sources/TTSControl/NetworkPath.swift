@@ -25,9 +25,16 @@ public struct NetworkInterface: Sendable, Hashable {
 public struct NetworkIdentity: Sendable, Hashable {
     /// The interface requests leave on: the first entry of `NWPath.availableInterfaces`.
     public var primary: NetworkInterface
-    /// Any stable, non-secret text that differs between two networks on the same interface
-    /// (for example the gateway address). Nil when the app cannot tell; two identities
-    /// with a nil token on the same interface count as the same network.
+    /// Any stable, non-secret text that differs between two networks on the same interface.
+    /// Nil when the app cannot tell; two identities with a nil token on the same interface
+    /// count as the same network.
+    ///
+    /// What `AzureTTS`'s path monitor puts here: the addresses of the path's IPv4 routers,
+    /// sorted and joined, and nothing else (the routers of the two families become known at
+    /// different moments, and a token that fell back to IPv6 gave one network two names in
+    /// a row). A network without an IPv4 router has a nil token. `CloudGate.pathChanged`
+    /// keeps the last identity it was told, a nil token included: a change of network seen
+    /// first with a nil token is not told from staying.
     public var networkToken: String?
     public var vpnActive: Bool
 

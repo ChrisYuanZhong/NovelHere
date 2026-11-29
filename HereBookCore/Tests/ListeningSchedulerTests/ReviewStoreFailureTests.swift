@@ -1,0 +1,77 @@
+import CoreModel
+import Foundation
+import ListeningContracts
+import ListeningShared
+import Synchronization
+import Testing
+import TTSConfig
+import TTSControl
+@testable import AudioStore
+@testable import ListeningScheduler
+
+/// Review probe: a disk that fills up while a whole response arrives. The network did its
+/// part (200, every byte, no error): PLAN 6.7 "200, complete -> used". A local write
+/// failure is not a response that "started, then dropped": it must not degrade the link
+/// nor count for rules 3, 4 and 6, as the sink that cannot be opened at all does not
+/// (`StoreFailureTests`). The ledger books what the store did not keep as lost (PLAN 6.6:
+/// received is "sentences whose audio was kept"), and the store is held.
+@Suite struct ReviewStoreFailureTests {
+    /// A whole 200 of the audio fixture, in 4 chunks, into a store whose file system
+    /// fails as `fault` says.
+    static func wholeResponse(into fault: @escaping @Sendable (PosixFiles.Step) -> Int32?) async throws -> SchedulerHarness {
+        var files = PosixFiles()
+        files.fault = fault
+        let harness = try SchedulerHarness(files: files)
+        await harness.start()
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0, rate: 1.5)
+        await harness.advance(by: 0.6)
+        try #require(harness.requests.count == 1)
+        await harness.answer(0, with: Responses.whole(Fixture.audio, chunks: 4))
+        return harness
+    }
+
+    /// The network's part was done: the gate settled it complete and the link is healthy.
+    /// The ledger books what the store did not keep as lost, the store is held, and the
+    /// voice's pace is not measured on what reached the store.
+    static func expectLocalLoss(_ harness: SchedulerHarness, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        let outcomes = harness.requestDiagnostics().map(\.outcome)
+        #expect(outcomes == [.complete], "\(outcomes)", sourceLocation: sourceLocation)
+        let link = await harness.link()
+        #expect(link.state == .healthy, "state \(String(describing: link.state))", sourceLocation: sourceLocation)
+        #expect(link.lostInLastHour == 0, "lost \(link.lostInLastHour)", sourceLocation: sourceLocation)
+        let counted = BillableCounter.count(text: harness.requests[0].request.text, config: harness.requests[0].request.config)
+        let kept = try harness.database.audioPieces.summaries(bookID: TestBook.id).filter { $0.state == .complete }
+        let totals = try #require(await harness.scheduler.ledger(forKey: "fp-a")?.totals(), sourceLocation: sourceLocation)
+        #expect(totals.committed + totals.lost == counted, "ledger \(totals)", sourceLocation: sourceLocation)
+        #expect(
+            totals.lost > 0 && kept.isEmpty == (totals.committed == 0), "ledger \(totals), kept \(kept.count)",
+            sourceLocation: sourceLocation)
+        #expect(await harness.scheduler.storeBlockedUntil != nil, sourceLocation: sourceLocation)
+        #expect(link.outlook == .unavailable(.audioStoreUnavailable), sourceLocation: sourceLocation)
+        #expect(await harness.scheduler.ledger(forKey: "fp-a")?.recentLosses().isEmpty == true, sourceLocation: sourceLocation)
+        #expect(await harness.scheduler.measuredAudio.isEmpty, sourceLocation: sourceLocation)
+    }
+
+    /// The disk fills up from the second write on.
+    @Test func aWriteFailureInTheMiddleOfAWholeResponseIsNoNetworkLoss() async throws {
+        let writes = Mutex(0)
+        let harness = try await Self.wholeResponse { step in
+            guard step == .write else { return nil }
+            return writes.withLock { count in
+                count += 1
+                return count >= 2 ? ENOSPC : nil
+            }
+        }
+        defer { harness.removeFiles() }
+        #expect(writes.withLock { $0 } >= 2)
+        try await Self.expectLocalLoss(harness)
+    }
+
+    /// Every byte was written, and the file cannot be renamed to its final name (`finish`
+    /// throws `io`, and so does a salvage).
+    @Test func aWholeResponseTheStoreCannotEndIsNoNetworkLoss() async throws {
+        let harness = try await Self.wholeResponse { $0 == .rename ? EIO : nil }
+        defer { harness.removeFiles() }
+        try await Self.expectLocalLoss(harness)
+    }
+}

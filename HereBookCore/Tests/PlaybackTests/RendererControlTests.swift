@@ -258,9 +258,9 @@ import Testing
     @Test func aGraphThatCannotBeBuiltMakesPlayThrowAndStayPaused() async throws {
         // The engine refuses a render quantum of no frames with an error (-10851).
         let renderer = EngineAudioRenderer(offlineMaximumFrameCount: 0)
-        await #expect(throws: RendererError.engineStartFailed(code: -10_851)) { try await renderer.prepare() }
+        await #expect(throws: RendererError.graphUnavailable(code: -10_851)) { try await renderer.prepare() }
         await renderer.enqueue(RenderItem(source: InMemoryPCMSource(PCMChunk(samples: Signal.ramp(0..<2_400)))))
-        await #expect(throws: RendererError.engineStartFailed(code: -10_851)) { try await renderer.play() }
+        await #expect(throws: RendererError.graphUnavailable(code: -10_851)) { try await renderer.play() }
         #expect(await !renderer.snapshot().isPlaying)
         #expect(await !renderer.isEngineRunning)
         // Nothing traps on a renderer without a graph.

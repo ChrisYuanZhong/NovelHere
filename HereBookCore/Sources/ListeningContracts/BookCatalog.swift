@@ -125,14 +125,19 @@ public struct ChapterRecord: Sendable, Equatable, Codable {
 /// through `Storage`'s own observation API.
 ///
 /// Invariants:
-/// - Every method is one transaction, durable when it returns. Calls are synchronous and
-///   may come from any thread.
+/// - Every method is one transaction: it happens completely or not at all. When it
+///   returns, the change survives the death of the process and a crash of the OS; a power
+///   cut may lose the newest transactions (each as a whole). Calls are synchronous and may
+///   come from any thread.
 /// - `insert` and `replaceContents` refuse (throw) chapters that do not belong to the
 ///   book, are not numbered 0..<chapterCount without a gap, or whose byte ranges are not
 ///   back to back from 0 in index order.
 /// - `replaceContents` keeps the book's id and with it positions, bookmarks and stored
 ///   audio (PLAN 2: "re-import of an updated file keeps position and audio"). Audio stays
-///   valid sentence by sentence through its TTS-text hashes.
+///   valid sentence by sentence through its TTS-text hashes. The rows of a chapter that
+///   moved (`moves[old] = new`) get the new index in the same transaction; the rows of an
+///   old chapter with no entry keep their index (their hashes no longer match, retention
+///   evicts the audio in time).
 /// - `deleteBook` removes the book's rows in every table (chapters, positions, bookmarks,
 ///   audio pieces, buffering jobs). Files are the caller's business.
 /// - **Order of deleting a book** (the app's delete action follows it): stop playback and
@@ -143,8 +148,11 @@ public struct ChapterRecord: Sendable, Equatable, Codable {
 ///   removed: `AudioStore` is not told about it.
 public protocol BookCatalog: Sendable {
     func insert(_ book: BookRecord, chapters: [ChapterRecord]) throws
-    /// Replaces the book row and all its chapters.
-    func replaceContents(of book: BookRecord, chapters: [ChapterRecord]) throws
+    /// Replaces the book row and all its chapters. `moves` maps the index of each old
+    /// chapter that is the same chapter in the new version to its new index (an entry with
+    /// the same index on both sides changes nothing); `BookLibrary` works it out from the
+    /// chapters' text hashes.
+    func replaceContents(of book: BookRecord, chapters: [ChapterRecord], movingChapters moves: [Int: Int]) throws
     func book(id: String) throws -> BookRecord?
     /// Every book, most recently imported first.
     func books() throws -> [BookRecord]

@@ -6,7 +6,8 @@ import ListeningContracts
 /// place that reads the shape of an identifier.
 ///
 /// Measured on macOS 27 (docs/spikes/on-device-voice.md): compact and super-compact voices
-/// report the same quality, and the Eloquence voices carry no novelty trait.
+/// report the same quality, and the Eloquence voices carry no novelty trait. Both kinds
+/// are the lowest tier (`LocalVoice.Quality`), and Eloquence is a novelty as well.
 enum VoiceIdentifierShape {
     static func isSuperCompact(_ identifier: String) -> Bool {
         identifier.contains(".super-compact.")
@@ -29,6 +30,10 @@ extension LocalVoice {
 
 extension LocalVoice.Quality {
     init(_ quality: AVSpeechSynthesisVoiceQuality, identifier: String) {
+        if VoiceIdentifierShape.isEloquence(identifier) {
+            self = .superCompact
+            return
+        }
         switch quality {
         case .premium: self = .premium
         case .enhanced: self = .enhanced
