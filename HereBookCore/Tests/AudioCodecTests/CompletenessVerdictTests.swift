@@ -25,6 +25,17 @@ import Testing
         #expect(audio.verdict == .whole)
     }
 
+    /// design-2 §1.7: the server's closing silence shrinks with the prosody rate (about
+    /// 0.43 s at 1.5x), so the silence a whole answer ends in is divided by speeds above 1x.
+    @Test func theClosingSilenceIsDividedBySpeedsAboveOneTimes() async throws {
+        // The fixture without its last 10 frames: about 0.4 s of its closing silence left.
+        let audio = try await analyze(frames(Fixture.frameCount - 10))
+        #expect(audio.trailingSilence > 0.34 && audio.trailingSilence < AnalyzedAudio.minimumTrailingSilenceSeconds)
+        #expect(audio.verdict(speed: 1) == .cut)
+        #expect(audio.verdict(speed: 1.5) == .whole)
+        #expect(audio.verdict(speed: 0.5) == .cut)
+    }
+
     @Test func anAnswerThatStopsInTheMiddleOfSpeechWasCut() async throws {
         // 8.4 s in, inside the first sentence; and a byte later, inside a frame.
         for cut in [350 * Fixture.frameLength, 350 * Fixture.frameLength + 1] {

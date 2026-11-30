@@ -6,8 +6,11 @@ import UIKit
 // What the surface (the pages, or the scrolling text) reports to the reader: taps, moves,
 // selections and the sentence menu's actions (PLAN 4.5 selection).
 extension ReaderModel {
-    /// A tap that turned no page and closed no menu shows or hides the controls.
+    /// A tap that turned no page and closed no menu shows or hides the controls; not while
+    /// a finger scrubs (a second finger's tap must not hide the bar it holds).
     func surfaceTapped() {
+        guard !isScrubbing else { return }
+        if !isChromeVisible { controlsWillShow() }
         withAnimation(.easeInOut(duration: 0.2)) { isChromeVisible.toggle() }
     }
 
@@ -27,11 +30,13 @@ extension ReaderModel {
         followAgainIfShown()
     }
 
-    /// A surface's text came to rest, moved by the user or not: the place is saved, and the
-    /// text follows the voice again once the sentence read aloud is back in view.
+    /// A surface's text came to rest, moved by the user or not: the place is saved, the
+    /// text follows the voice again once the sentence read aloud is back in view, and
+    /// VoiceOver's "Position in Chapter" reads the new place.
     func surfaceSettled(at place: TextPosition, title: String, visible: ClosedRange<Int>) {
         settled(at: place, title: title, visible: visible)
         followAgainIfShown()
+        surfaceSpanChanged(surface?.scrubSpan())
     }
 
     /// The sentence menu's action on the selection it was made for, in the chapter it was

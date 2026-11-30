@@ -27,6 +27,13 @@ import Foundation
 ///   stays at never waits longer than that.
 /// A held request is sent when its time comes, if its target is still the current one.
 /// Later than 60 s after the latest seek nothing here applies: requests are playback's own.
+///
+/// **Not every new place is a seek** (design-2 §2.6 F1). A Play (cold start, resume, the
+/// reader's open → seek → play) and a retune (a speed commit or an audio-affecting voice
+/// edit) are not debounced: the caller asks `budgetReadyTime` instead of `readyTime` and
+/// records their starts with `start(now:bypassingDebounce:countsTowardBudget:)`. A
+/// retune's ladder starts share the seek budget (`countsTowardBudget`) whenever they come,
+/// so 3 of the limiter's 18 starts a minute stay free whatever the number of releases.
 public struct SeekDebouncer<Target: Hashable & Sendable>: Sendable, Hashable {
     public struct Configuration: Sendable, Hashable {
         public var debounceSeconds: TimeInterval
@@ -186,20 +193,44 @@ public struct SeekDebouncer<Target: Hashable & Sendable>: Sendable, Hashable {
         return now >= ready
     }
 
+    /// When the rolling budget of seek starts has room for one more: `now` while fewer
+    /// than `maxStartsPerWindow` starts counted in the last `startWindowSeconds`, else when
+    /// the oldest that still counts leaves the window. A Play or a retune waits for this
+    /// alone, never for the debounce or the spacing of seeks (F1).
+    public func budgetReadyTime(now: TimeInterval) -> TimeInterval {
+        let window = configuration.startWindowSeconds
+        let limit = configuration.maxStartsPerWindow
+        let recent = (startTimes + followUpTimes).filter { $0 + window > now }.sorted()
+        guard recent.count >= limit else { return now }
+        return max(now, recent[recent.count - limit] + window)
+    }
+
+    /// True when the budget has room now (`budgetReadyTime`).
+    public func budgetAllows(now: TimeInterval) -> Bool {
+        budgetReadyTime(now: now) <= now
+    }
+
     /// Records that a request for the current target is being sent now, and returns its
     /// ticket. Nil when no request may be sent yet (`mayRequest`). Call it for every request
     /// that is sent: the first one for a target counts as a seek start, the following ones
     /// as follow-up starts while they fall within 60 s of the seek. Both use the same
     /// rolling budget.
-    public mutating func start(now: TimeInterval) -> Ticket? {
-        guard let target, mayRequest(now: now) else { return nil }
+    ///
+    /// - `bypassingDebounce`: a Play's or a retune's request, which `budgetAllows` let
+    ///   through (F1); it is recorded the same way.
+    /// - `countsTowardBudget`: a retune's ladder step, which counts in the budget even
+    ///   later than 60 s after the latest seek.
+    public mutating func start(
+        now: TimeInterval, bypassingDebounce: Bool = false, countsTowardBudget: Bool = false
+    ) -> Ticket? {
+        guard let target, bypassingDebounce || mayRequest(now: now) else { return nil }
         let window = configuration.startWindowSeconds
         startTimes.removeAll { $0 + window <= now }
         followUpTimes.removeAll { $0 + window <= now }
         if !hasStarted {
             startTimes.append(now)
             startedGeneration = generation
-        } else if now - stableSince < window {
+        } else if now - stableSince < window || countsTowardBudget {
             followUpTimes.append(now)
         }
         return Ticket(target: target, generation: generation)

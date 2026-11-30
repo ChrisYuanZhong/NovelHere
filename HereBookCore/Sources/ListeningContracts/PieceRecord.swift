@@ -57,8 +57,23 @@ public struct PieceTiming: Sendable, Equatable, Codable {
 /// writes it and the coordinator that reads it (PLAN 6.4 rule 3: audio is only ever
 /// entered at a detected silence, never at a bare estimate).
 public enum SentenceTiming {
-    /// The shortest silence audio may be entered at.
+    /// The shortest silence audio may be entered at (tuned on 1× audio).
     public static let minimumEntrySilenceSeconds: TimeInterval = 0.120
+
+    /// What a pause threshold tuned on 1× audio is divided by for audio made at `speed`
+    /// (the SSML prosody rate, design-2 §1.7): the speed above 1×, else 1. Faster speech
+    /// has shorter pauses; slower speech has longer ones, which the 1× thresholds still
+    /// find. Until run B measures Azure's pauses at other speeds, this is the rule
+    /// `AnalyzedAudio.verdict(speed:)` already uses for the closing silence. A speed that
+    /// is not finite counts as 1.
+    public static func pauseDivisor(speed: Double) -> Double {
+        speed.isFinite ? max(speed, 1) : 1
+    }
+
+    /// `minimumEntrySilenceSeconds` for audio made at `speed`.
+    public static func minimumEntrySilenceSeconds(speed: Double) -> TimeInterval {
+        minimumEntrySilenceSeconds / pauseDivisor(speed: speed)
+    }
     /// An offset with at least this confidence lies in a detected silence of at least
     /// `minimumEntrySilenceSeconds`. The aligner gives every other offset less: an
     /// estimate, an interpolated boundary (`StoredPiece.resplit` uses 0), a silence that

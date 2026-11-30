@@ -15,7 +15,8 @@ import TTSControl
 /// The facade assembled from the real modules over a temporary Application Support: Storage
 /// on a file, AudioStore, AudioCodec, BookLibrary, the scheduler, the coordinator and
 /// Playback's renderer in offline rendering mode. Only the network (`ScriptedCloud`,
-/// `ScriptedPathMonitor`), the on-device voices and the app's adapters are fakes.
+/// `ScriptedPathMonitor`, and `ScriptedOneOff` for the setup's calls), the on-device voices
+/// and the app's adapters are fakes.
 ///
 /// Time moves only when the test moves it: `step` renders that much audio, moves the
 /// listening clock by as much, answers what the network has answered by then and lets
@@ -28,6 +29,8 @@ final class ServicesRig {
     let secrets: InMemorySecretStore
     let cloud: ScriptedCloud
     let monitor: ScriptedPathMonitor
+    /// The setup's and the editor's calls (design-2 §7.4); it counts every request.
+    let oneOff = ScriptedOneOff()
     let renderer = EngineAudioRenderer(offlineMaximumFrameCount: 512)
     let voices = ScriptedLocalVoices()
     let session = RecordingSession()
@@ -55,10 +58,12 @@ final class ServicesRig {
 
     var environment: HereBookServices.Environment {
         let renderer = renderer
+        let oneOff = oneOff
         return HereBookServices.Environment(
             applicationSupport: directory, secrets: secrets, pathMonitor: monitor, makeRenderer: { renderer },
             localVoices: voices, session: session, nowPlaying: nowPlaying, remoteCommands: RecordingRemoteCommands(),
-            backgroundTasks: RecordingBackgroundTasks(), clock: clock, dates: dates, cloud: cloud)
+            backgroundTasks: RecordingBackgroundTasks(), clock: clock, dates: dates, cloud: cloud,
+            makeOneOffClient: { secrets in oneOff.bound(to: secrets) })
     }
 
     /// Launches the facade. With `consenting` (what the tests written before the consent gate
@@ -140,6 +145,14 @@ final class ServicesRig {
             elapsed += step
         }
         return await condition()
+    }
+
+    /// A key's limiter keeps 1 s between two grants (PLAN 6.5), and a one-off call waits for
+    /// its slot on the listening clock (`SynthesisScheduler.oneOffSlot`), which moves only
+    /// when the test moves it: moves both clocks past the spacing before the next call.
+    func spaceOneOffCall() {
+        clock.advance(by: 1.1)
+        dates.advance(by: 1.1)
     }
 
     func answerDue() async {

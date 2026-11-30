@@ -196,6 +196,32 @@ public final class PlaybackCoordinator {
     var publishedNowPlaying: NowPlayingInfo?
     var lastDemand: ListeningDemand?
 
+    // MARK: Speed, retunes and the startup trace (design-2 §1.4, §1.6, §2.3, §2.4)
+
+    /// The request ramp the demand carries (`ListeningDemand.ramp`): set by a play, a seek,
+    /// a hand-off and a retune; cleared by an open, a stop, and when its chapter is left.
+    var ramp: Ramp?
+    /// A retune while playing whose cut to the new audio has not happened yet: the old
+    /// audio already queued plays on until a boundary where the new audio can be entered.
+    var pendingRetune: PendingRetune?
+    /// A speed or voice change made while paused: the next play starts the paused sentence
+    /// again at the new settings (design-2 §1.6).
+    var retuneOnPlay = false
+    /// The facade's config revision this coordinator has heard of last (design-2 §8.3).
+    var configRevision: UInt64 = 0
+    /// When a pending retune looks again for a response whose first audio is not in yet.
+    var retuneRecheckDeadline: TimeInterval?
+    /// The startup trace open now, if any, and when it gives up.
+    var trace: OpenTrace?
+    var traceDeadline: TimeInterval?
+    /// The last trace id given out: the first is the launch's wall-clock milliseconds, so
+    /// the ids of two launches in one log do not meet.
+    var lastTraceID = UInt64(max(Date().timeIntervalSince1970 * 1_000, 0))
+    #if DEBUG
+    /// `-HBFakeActiveVoice`: what `speedSupport` says instead of the voice's own.
+    var speedSupportOverride: SpeedSupport?
+    #endif
+
     public init(_ dependencies: Dependencies, preferences: ListeningPreferences = ListeningPreferences()) {
         self.dependencies = dependencies
         self.preferences = preferences
@@ -282,9 +308,23 @@ public final class PlaybackCoordinator {
         try await command { () async throws(PlaybackError) in try await self.performTrack(forward: false) }
     }
 
-    /// Changes the speed at once (`AudioRenderer.setRate`, no re-synthesis).
+    /// Commits a listening speed (design-2 §1.4): the release of the speed slider, a remote
+    /// `changePlaybackRate`, Siri. The speed is synthesized, so nothing restarts: while
+    /// playing, the audio already queued plays on, the new speed's audio is bought from the
+    /// first unit boundary at least 1 s ahead (the ramp 20, first, later), and playback cuts
+    /// over at the first boundary where it can be entered. While paused the next play starts
+    /// the paused sentence again at the new speed.
     public func setRate(_ rate: Double) async {
         await infallibleCommand { await self.performSetRate(rate) }
+    }
+
+    /// An audio-affecting change other than the speed (design-2 §8.3): the facade calls it
+    /// before it writes an edited voice and pushes the configs with the same revision. When
+    /// the edited voice is playing it retunes as a speed commit does; paused on it, the next
+    /// play starts the paused sentence again; otherwise only the revision is noted. Either
+    /// way the demand carries the revision.
+    public func retune(_ reason: RetuneReason) async {
+        await infallibleCommand { await self.performRetune(reason) }
     }
 
     /// Starts, replaces or (nil) cancels the sleep timer. When the minutes run out: fade out
@@ -294,12 +334,24 @@ public final class PlaybackCoordinator {
         await infallibleCommand { await self.performSetSleepTimer(setting) }
     }
 
+    #if DEBUG
+    /// `-HBFakeActiveVoice` (DEBUG): `speedSupport` says `support` whatever voice plays;
+    /// nil goes back to the voice's own. Published at once.
+    public func overrideSpeedSupport(_ support: SpeedSupport?) async {
+        await shielded {
+            self.speedSupportOverride = support
+            self.publishSnapshot()
+        }
+    }
+    #endif
+
     /// PLAN 8 `SwitchVoice`: passed on to the scheduler in the demand.
     public func setVoicePreference(_ preference: VoicePreference) async {
         await infallibleCommand { await self.performSetVoicePreference(preference) }
     }
 
-    /// New settings; takes effect at the next sentence (rate at once).
+    /// New settings; take effect at the next sentence. A new speed is committed as by
+    /// `setRate`.
     public func apply(_ preferences: ListeningPreferences) async {
         await shielded {
             await self.performApply(preferences)
@@ -429,6 +481,16 @@ struct AssemblyCursor: Equatable {
 
     /// The next item follows the last one queued (a join, not a fresh start).
     var joinsPrevious: Bool { previous != .none }
+
+    /// What played before the next sentence, for Play First's no-re-wait rule; nil at a
+    /// fresh start.
+    var playedSource: PlayedSource? {
+        switch previous {
+        case .none: nil
+        case .cloud: .current
+        case .local: .onDevice
+        }
+    }
 
     static func fresh(at position: SentencePosition) -> AssemblyCursor {
         AssemblyCursor(next: position)

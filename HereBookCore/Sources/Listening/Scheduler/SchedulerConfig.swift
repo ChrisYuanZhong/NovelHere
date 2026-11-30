@@ -1,5 +1,6 @@
 import CoreModel
 import Foundation
+import Synchronization
 import TTSConfig
 import TTSControl
 import TTSPlanning
@@ -19,9 +20,14 @@ public struct SchedulerConfig: Sendable, Equatable, Identifiable {
     public var tier: ConfigTier
     /// `StoredCloudConfig.hasSucceededBefore` (decides `configError` vs network trouble).
     public var hasSucceededBefore: Bool
-    /// "每次请求字数" (PLAN 6.2): the user's value, else the config's `maxWordCount`
-    /// (`AzureVoiceConfig.maxRequestCharacters`), clamped to `RequestSize.range`.
+    /// "每次请求字数" (PLAN 6.2), the later requests of design-2 §2.1: the user's value, else
+    /// the config's `maxWordCount` (`AzureVoiceConfig.maxRequestCharacters`), clamped to
+    /// `RequestSize.range`.
     public var requestSize: Int
+    /// "首次请求" (design-2 §2.1): the first request after Play, a seek or a retune,
+    /// clamped to `FirstRequestSize.range`; 100 for a config that never set one. In use it
+    /// never exceeds `requestSize` (`AheadPlanner.Ladder.steps`).
+    public var firstRequestSize: Int
     /// PLAN 5.3's editable limit; the limiter of the config's key keeps 2 of them free.
     public var requestsPerMinute: Int
     /// `ConfigSecrets.keyFingerprint` of the stored key: what usage and the rate limit are
@@ -35,7 +41,7 @@ public struct SchedulerConfig: Sendable, Equatable, Identifiable {
         id: String, azure: AzureVoiceConfig?, isEnabled: Bool = true, tier: ConfigTier = .unknown,
         hasSucceededBefore: Bool = false, requestSize: Int? = nil,
         requestsPerMinute: Int = ProviderLimitDefaults.requestsPerMinute, keyFingerprint: String?,
-        usageResetDay: Int? = nil
+        usageResetDay: Int? = nil, firstRequestSize: Int? = nil
     ) {
         self.id = id
         self.azure = azure
@@ -44,6 +50,7 @@ public struct SchedulerConfig: Sendable, Equatable, Identifiable {
         self.hasSucceededBefore = hasSucceededBefore
         self.requestSize = RequestSize.clamped(
             requestSize ?? azure?.maxRequestCharacters ?? RequestSize.defaultCharacters)
+        self.firstRequestSize = FirstRequestSize.clamped(firstRequestSize ?? FirstRequestSize.defaultCharacters)
         self.requestsPerMinute = max(1, requestsPerMinute)
         self.keyFingerprint = keyFingerprint
         self.usageResetDay = usageResetDay
@@ -58,12 +65,53 @@ public struct SchedulerSettings: Sendable, Equatable {
     /// "Downloads default to Wi-Fi only" (PLAN 6.3): buffering-purpose requests carry a
     /// `NetworkAllowance` without cellular and expensive networks.
     public var downloadsOnWiFiOnly: Bool
+    #if DEBUG
+    /// `-HBRequestSizeOverride n` (design-2 §2.5): every config's later requests are at
+    /// most n characters (the first size is never above the later one). From
+    /// `SchedulerConfig.requestSizeOverride` unless given.
+    public var requestSizeOverride: Int?
+    /// `-HBAheadTargetOverride s`: the ahead buffer is s seconds of listening instead of
+    /// the "向前缓冲" minutes. From `SchedulerConfig.aheadTargetOverride` unless given.
+    public var aheadTargetOverrideSeconds: TimeInterval?
+    #endif
 
     public init(buffer: BufferSettings = BufferSettings(), downloadsOnWiFiOnly: Bool = true) {
         self.buffer = buffer
         self.downloadsOnWiFiOnly = downloadsOnWiFiOnly
+        #if DEBUG
+        requestSizeOverride = SchedulerConfig.requestSizeOverride
+        aheadTargetOverrideSeconds = SchedulerConfig.aheadTargetOverride
+        #endif
     }
 }
+
+#if DEBUG
+/// The DEBUG overrides of the live Azure runs (design-2 §2.5, build plan §10), compiled
+/// only in DEBUG. The app's harness (`AppModel+DebugListening`, simulator only) sets them
+/// from `-HBRequestSizeOverride` and `-HBAheadTargetOverride` before the services launch;
+/// every `SchedulerSettings` made afterwards carries them to the scheduler.
+extension SchedulerConfig {
+    private struct DebugOverrides {
+        var requestSize: Int?
+        var aheadTarget: TimeInterval?
+    }
+
+    private static let debugOverrides = Mutex(DebugOverrides())
+
+    /// Later requests are at most this many characters (clamped to `RequestSize.range`);
+    /// nil: no override.
+    public static var requestSizeOverride: Int? {
+        get { debugOverrides.withLock { $0.requestSize } }
+        set { debugOverrides.withLock { $0.requestSize = newValue.map(RequestSize.clamped) } }
+    }
+
+    /// The ahead buffer in seconds of listening; nil: the "向前缓冲" setting.
+    public static var aheadTargetOverride: TimeInterval? {
+        get { debugOverrides.withLock { $0.aheadTarget } }
+        set { debugOverrides.withLock { $0.aheadTarget = newValue.map { $0.isFinite ? max($0, 0) : 0 } } }
+    }
+}
+#endif
 
 /// Records a config's first success (PLAN 6.7: `configError` is only for a config that has
 /// never succeeded). Implemented in the facade over `CloudConfigRepository.markSucceeded`;

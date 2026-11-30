@@ -7,25 +7,41 @@ import UIKit
 /// The reading screen (PLAN 4.5, 10): the book on the theme's page, opaque and full screen,
 /// as pages that turn as the appearance says (slide, curl, none) or as text that scrolls
 /// (Scroll, one chapter at a time; Scroll (Infinite), every chapter joined), running under
-/// the Dynamic Island as in Photos, with the status bar hidden. A tap in the middle shows
-/// and hides the controls in the standard bars (so their glass is on screen only while they
-/// are): close, the chapter's title in a glass capsule, a bookmark here, the appearance,
-/// the contents, previous and next chapter, play/pause and the full player. The top bar has
-/// no background, blur or edge effect in any page turn: its glass buttons float over the
-/// text, as in Photos. With VoiceOver on the bars stay shown, and the text is laid out
-/// between them. While the book is read aloud and the user has turned away from it,
-/// 回到朗读位置 brings the text back; it sits in the page's footer band, below the text,
-/// and goes while a sheet is up. The screen stays on while the appearance says so. In the
-/// background, and when memory runs short, the reader lets go of what it can make again.
+/// the Dynamic Island as in Photos. A tap in the middle shows and hides the controls (so
+/// their glass is on screen only while they are), and the status bar with them, in every
+/// page turn. The top bar is the system's navigation bar: close, the chapter's title in a
+/// glass capsule that opens the contents, a bookmark here, the appearance; it has no
+/// background, blur or edge effect in any page turn: its glass buttons float over the text,
+/// as in Photos. The bottom bar is the reader's own glass bar (`ReaderBottomBar`, the one
+/// exception to PLAN §10's standard glass): previous and next chapter around play/pause and
+/// the full player, whose capsule, held, stretches into the chapter scrubber. While a finger
+/// scrubs, nothing else on the screen takes a touch. The cover asks for its page's light or
+/// dark, so the status bar, the bars and the sheets read on the page; the theme is resolved
+/// against the system's (`systemColorScheme`). With VoiceOver on the bars stay shown, and
+/// the text is laid out between them. While the book is read aloud and the user has turned
+/// away from it, 回到朗读位置 brings the text back; it sits in the page's footer band, below
+/// the text, or above the bottom bar while that shows, and goes while a sheet is up. The
+/// screen stays on while the appearance says so. In the background, and when memory runs
+/// short, the reader lets go of what it can make again.
 struct ReaderPage: View {
     @State private var reader: ReaderModel
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.systemColorScheme) private var systemColorScheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.legibilityWeight) private var legibilityWeight
     @State private var longerSide: CGFloat = 0
+    /// The screen's height and the bottom of its safe area (the home indicator's band),
+    /// where the bottom bar and 回到朗读位置 go.
+    @State private var screenHeight: CGFloat = 0
+    @State private var bottomSafeArea: CGFloat = 0
+    /// The screen's width inside its side safe areas, for the title's room.
+    @State private var usableWidth: CGFloat = 0
+    /// The chapter title's width on one line, untruncated.
+    @State private var titleWidth: CGFloat = 0
+    /// The bottom bar's top edge on screen, for the text kept clear of it with VoiceOver on.
+    @State private var bottomBarTop: CGFloat?
     /// Where the reader was when the contents opened (its current entry).
     @State private var contentsPosition: TextPosition?
     @State private var isShowingAppearance = false
@@ -51,25 +67,32 @@ struct ReaderPage: View {
                     // The whole screen, safe area included, whatever covers it: a keyboard
                     // brought up by the search sheet (it shrank the safe area to 484 points,
                     // seen) changes no picture's size and lays nothing out again.
-                    .onGeometryChange(for: CGFloat.self) { proxy in
+                    .onGeometryChange(for: ScreenMetrics.self) { proxy in
                         let insets = proxy.safeAreaInsets
-                        return max(
-                            proxy.size.width + insets.leading + insets.trailing,
-                            proxy.size.height + insets.top + insets.bottom)
-                    } action: { longerSide = $0 }
+                        return ScreenMetrics(
+                            width: proxy.size.width + insets.leading + insets.trailing,
+                            height: proxy.size.height + insets.top + insets.bottom, bottomSafeArea: insets.bottom,
+                            usableWidth: proxy.size.width)
+                    } action: { metrics in
+                        longerSide = max(metrics.width, metrics.height)
+                        screenHeight = metrics.height
+                        usableWidth = metrics.usableWidth
+                        bottomSafeArea = metrics.bottomSafeArea
+                    }
                 status
             }
-            .overlay(alignment: .bottom) { returnToListening }
+            .overlay(alignment: .bottom) { bottomControls }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if hasShownControls { controls }
             }
-            .toolbarVisibility(showsControls ? .visible : .hidden, for: .navigationBar, .bottomBar)
+            .toolbarVisibility(showsControls ? .visible : .hidden, for: .navigationBar)
             // The top bar floats: no background or blur behind its buttons and title.
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         }
-        // The bars and the status over the page read in its colors.
-        .environment(\.colorScheme, palette.isDark ? .dark : .light)
+        // The cover reads in the page's light or dark: the status bar (which an environment
+        // value never reached), the bars, and the sheets presented from here.
+        .preferredColorScheme(palette.isDark ? .dark : .light)
         // The status bar comes and goes with the bars, in every page turn (the owner's call);
         // with the bars hidden, scrolling text runs under its place.
         .statusBarHidden(!showsControls)
@@ -162,11 +185,46 @@ struct ReaderPage: View {
         }
     }
 
+    /// 回到朗读位置 over the bottom bar. The bar is made the first time the controls show
+    /// and then kept, faded out, untouchable and hidden from VoiceOver while they are
+    /// hidden (design.md §1.2's keep-alive fallback: making it at each show cost more than a
+    /// 120 Hz frame, measured). It sits where the system's bottom bar sat, its bottom 6
+    /// points into the home indicator's band; with the bars hidden the button sits in the
+    /// page's footer band.
+    private var bottomControls: some View {
+        ZStack(alignment: .bottom) {
+            if hasShownControls {
+                ReaderBottomBar(reader: reader) { isShowingPlayer = true }
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bottomBarTop = $0 }
+                    .padding(.bottom, barBottomPadding)
+                    .opacity(showsControls ? 1 : 0)
+                    .allowsHitTesting(showsControls)
+                    .accessibilityHidden(!showsControls)
+            }
+            // 8 points between the button's capsule and the bar: the button is drawn 5
+            // points past its 18-point band on either side.
+            returnToListening
+                .padding(
+                    .bottom,
+                    showsControls
+                        ? barBottomPadding + ReaderBottomBar.circleSize + 13
+                        : max(bottomSafeArea, PageGeometry.minimumBottomPadding))
+        }
+        .ignoresSafeArea(.container, edges: .bottom)
+    }
+
+    /// From the screen's bottom edge to the bottom bar's: 28 points over a 34-point home
+    /// indicator band, as the system's bar.
+    private var barBottomPadding: CGFloat {
+        max(bottomSafeArea - 6, PageGeometry.minimumBottomPadding)
+    }
+
     /// Opaque, not glass: it sits on the page while reading. Centered on the page's footer
     /// band (`PageGeometry.footer`, whose title and number give way to it), between the
-    /// text and the home indicator, so it covers no line; while the bars show, on the
-    /// bottom bar's top edge, where the footer band is when the bars stay (VoiceOver). Its
-    /// type grows with Dynamic Type only as far as that band leaves room.
+    /// text and the home indicator, so it covers no line; while the bars show, just above
+    /// the bottom bar. Its type grows with Dynamic Type only as far as that band leaves
+    /// room. Not while a finger scrubs: a second finger could make the text follow again
+    /// while the scrub holds it.
     @ViewBuilder
     private var returnToListening: some View {
         if showsReturnButton {
@@ -177,67 +235,82 @@ struct ReaderPage: View {
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .fixedSize()
                 .frame(height: PageGeometry.footerHeight)
+                .allowsHitTesting(!reader.isScrubbing)
         }
     }
 
+    /// The top bar. While a finger scrubs, none of its items takes a touch, so a second
+    /// finger opens nothing.
     @ToolbarContentBuilder
     private var controls: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             Button("Close", systemImage: "xmark") { reader.close() }
+                .allowsHitTesting(!reader.isScrubbing)
         }
         // The chapter's title in a glass capsule (as Photos shows its date): with no bar
         // background, a bare title would sit on the text. The bar's own shared background
         // does not draw behind a principal item (seen on iOS 27), so the capsule is the
         // title's own, as tall as the bar's buttons. Its type is Photos' (subheadline,
-        // semibold) and tightens before it truncates. The bar sizes it (no fixed width), so
-        // it takes the room the trailing buttons leave. Tapping it opens the contents at the
-        // current chapter (there is no separate Contents button). An untitled chapter (front
-        // matter) shows the book's title instead, so the contents stay one tap away; with
-        // no title at all there is no capsule (an empty one would float over the text).
-        if !capsuleTitle.isEmpty {
-            ToolbarItem(placement: .principal) {
-                Button { contentsPosition = reader.currentPosition } label: {
-                    Text(capsuleTitle)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .allowsTightening(true)
-                        .minimumScaleFactor(0.85)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 44)
-                        .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .disabled(!isReading)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityHint(Text("Shows the contents"))
+        // semibold) and tightens before it truncates. There is no fixed width: it is as wide
+        // as its title, up to the room the side buttons leave. The bar alone gave it that room
+        // in portrait but only about 180 points in landscape (seen on iOS 27), so it asks for
+        // its title's width, capped at the room between the side groups. Tapping it opens the
+        // contents at the current chapter (there is no separate Contents button), so it is
+        // always there: an untitled chapter (front matter) shows the book's title, and a book
+        // with no title either shows "Contents". A control, not a heading: VoiceOver reads
+        // "Contents", the title, "button".
+        ToolbarItem(placement: .principal) {
+            Button { contentsPosition = reader.currentPosition } label: {
+                Text(capsuleTitle)
+                    .font(Self.titleFont)
+                    .lineLimit(1)
+                    .allowsTightening(true)
+                    .minimumScaleFactor(0.85)
+                    .frame(minWidth: min(titleWidth, titleRoom))
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .contentShape(.capsule)
+                    .background {
+                        Text(capsuleTitle)
+                            .font(Self.titleFont)
+                            .fixedSize()
+                            .hidden()
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { titleWidth = $0 }
+                    }
             }
-            .sharedBackgroundVisibility(.hidden)
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .disabled(!isReading)
+            .allowsHitTesting(!reader.isScrubbing)
+            .accessibilityLabel(Text("Contents"))
+            .accessibilityValue(Text(capsuleTitle))
+            .accessibilityHint(Text("Shows the contents"))
+            .accessibilityInputLabels([Text("Contents"), Text(capsuleTitle)])
         }
+        .sharedBackgroundVisibility(.hidden)
         ToolbarItemGroup(placement: .topBarTrailing) {
             bookmarkButton
+                .allowsHitTesting(!reader.isScrubbing)
             Button("Appearance", systemImage: "textformat.size") { isShowingAppearance = true }
-        }
-        ToolbarItem(placement: .bottomBar) {
-            Button("Previous Chapter", systemImage: "chevron.backward") { reader.goToChapter(reader.chapterIndex - 1) }
-                .disabled(!isReading || reader.chapterIndex == 0)
-        }
-        ToolbarSpacer(.flexible, placement: .bottomBar)
-        ToolbarItemGroup(placement: .bottomBar) {
-            playPause
-            Button("Now Playing", systemImage: "headphones") { isShowingPlayer = true }
-                .disabled(reader.app.nowPlaying.book == nil)
-        }
-        ToolbarSpacer(.flexible, placement: .bottomBar)
-        ToolbarItem(placement: .bottomBar) {
-            Button("Next Chapter", systemImage: "chevron.forward") { reader.goToChapter(reader.chapterIndex + 1) }
-                .disabled(!isReading || reader.chapterIndex + 1 >= reader.chapterCount)
+                .allowsHitTesting(!reader.isScrubbing)
         }
     }
 
-    /// The top bar's title: the chapter's, else the book's (front matter has no chapter title).
+    static let titleFont = Font.subheadline.weight(.semibold)
+
+    /// The most the title may ask for: the width between the top bar's side groups (the
+    /// trailing one, two buttons in a glass group, is the wider: about 120 points with its
+    /// margin), less the capsule's padding.
+    private var titleRoom: CGFloat {
+        max(usableWidth - 2 * 136 - 24, 0)
+    }
+
+    /// The top bar's title: the chapter's, else the book's (front matter has no chapter
+    /// title), else "Contents".
     private var capsuleTitle: String {
-        reader.chapterTitle.isEmpty ? (reader.book?.metadata.title ?? "") : reader.chapterTitle
+        if !reader.chapterTitle.isEmpty { return reader.chapterTitle }
+        if let title = reader.book?.metadata.title, !title.isEmpty { return title }
+        return String(localized: "Contents")
     }
 
     @ViewBuilder
@@ -246,16 +319,6 @@ struct ReaderPage: View {
             Button("Remove Bookmark", systemImage: "bookmark.fill") { Task { await reader.toggleBookmarkHere() } }
         } else {
             Button("Add Bookmark", systemImage: "bookmark") { Task { await reader.toggleBookmarkHere() } }
-                .disabled(!isReading)
-        }
-    }
-
-    @ViewBuilder
-    private var playPause: some View {
-        if reader.isPlayingHere {
-            Button("Pause", systemImage: "pause.fill") { Task { await reader.playOrPause() } }
-        } else {
-            Button("Play", systemImage: "play.fill") { Task { await reader.playOrPause() } }
                 .disabled(!isReading)
         }
     }
@@ -275,7 +338,10 @@ struct ReaderPage: View {
     }
 
     private var chrome: ReaderChrome {
-        ReaderChrome(barsShown: showsControls, barsPinned: isVoiceOverOn, returnButtonShown: showsReturnButton)
+        let pinnedInset = isVoiceOverOn && showsControls ? bottomBarTop.map { max(screenHeight - $0, 0) } ?? 0 : 0
+        return ReaderChrome(
+            barsShown: showsControls, barsPinned: isVoiceOverOn, returnButtonShown: showsReturnButton,
+            pinnedBottomInset: pinnedInset, sheetShown: isShowingSheet)
     }
 
     /// What the chapters' text is set from: a change sets them again.
@@ -286,9 +352,10 @@ struct ReaderPage: View {
             boldText: legibilityWeight == .bold)
     }
 
-    /// The appearance's theme, or the system's appearance's while none is picked.
+    /// The appearance's theme, or the system's appearance's while none is picked (the
+    /// system's as read outside the cover, which asks for the page's own).
     private var theme: ReaderTheme {
-        reader.appearance.resolvedTheme(systemIsDark: colorScheme == .dark)
+        reader.appearance.resolvedTheme(systemIsDark: systemColorScheme == .dark)
     }
 
     /// Not while the book opens (a moment), so that the cover comes up without them; when
@@ -309,4 +376,13 @@ struct ReaderPage: View {
     private var isShowingPlaybackError: Binding<Bool> {
         Binding(get: { reader.playbackError != nil }, set: { if !$0 { reader.playbackError = nil } })
     }
+}
+
+/// The screen's size, safe area included, and the bottom of its safe area.
+nonisolated private struct ScreenMetrics: Equatable, Sendable {
+    var width: CGFloat
+    var height: CGFloat
+    var bottomSafeArea: CGFloat
+    /// The width inside the side safe areas.
+    var usableWidth: CGFloat
 }

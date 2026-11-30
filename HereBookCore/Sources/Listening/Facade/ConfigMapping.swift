@@ -1,5 +1,6 @@
 import CoreModel
 import Foundation
+import ListeningContracts
 import ListeningScheduler
 import ListeningShared
 import Storage
@@ -17,7 +18,8 @@ extension SchedulerConfig {
             id: stored.id, azure: StoredConfigShape(stored).azure, isEnabled: stored.isEnabled, tier: stored.tier,
             hasSucceededBefore: stored.hasSucceededBefore, requestSize: stored.requestSize,
             requestsPerMinute: stored.requestsPerMinute ?? ProviderLimitDefaults.requestsPerMinute,
-            keyFingerprint: stored.keyFingerprint, usageResetDay: stored.usageResetDay)
+            keyFingerprint: stored.keyFingerprint, usageResetDay: stored.usageResetDay,
+            firstRequestSize: stored.firstRequestSize)
     }
 }
 
@@ -31,8 +33,34 @@ extension ConfigSummary {
         self.init(
             id: stored.id, name: stored.name, host: shape.host, voice: shape.azure?.voice, isEnabled: stored.isEnabled,
             tier: stored.tier, requestSize: requestSize(stored.requestSize), defaultRequestSize: requestSize(nil),
+            requestSizeSource: stored.requestSizeSource(shape),
+            firstRequestSize: FirstRequestSize.clamped(stored.firstRequestSize ?? FirstRequestSize.defaultCharacters),
             unsupportedReason: shape.unsupportedReason, hasKey: stored.keyFingerprint != nil,
+            keyID: ConfigSummary.keyID(ofFingerprint: stored.keyFingerprint), azure: shape.azure,
             link: link?.configs.first { $0.configID == stored.id })
+    }
+}
+
+extension StoredCloudConfig {
+    /// Where the later request size comes from: the user's value, else a `maxWordCount` the
+    /// importer reads as a size (a number of at least 1, as `TTSConfigImporter` takes it),
+    /// else the default.
+    func requestSizeSource(_ shape: StoredConfigShape) -> RequestSizeSource {
+        if requestSize != nil { return .user }
+        if shape.azure != nil, let size = storedJSON["maxWordCount"]?.looseDouble, size >= 1 { return .importedFile }
+        return .default
+    }
+}
+
+extension AzureVoiceConfig {
+    /// The config as the scheduler's roster makes it at the listening speed `rate`
+    /// (design-2 §1.3): the prosody rate of `PlaybackRate.ssmlRate`, for a voice that
+    /// `supportsProsody`; none for a Fixed Speed voice or at 1×. A rate of an imported
+    /// template is replaced.
+    func atSpeed(_ rate: Double) -> AzureVoiceConfig {
+        var config = self
+        config.serverRate = supportsProsody ? PlaybackRate.ssmlRate(rate) : nil
+        return config
     }
 }
 

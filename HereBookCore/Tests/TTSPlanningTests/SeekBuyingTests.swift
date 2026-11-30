@@ -208,6 +208,48 @@ import Testing
 
 // MARK: - The stages, rule by rule
 
+/// F1 of design-2 §2.6: a Play or a retune is not debounced; only the budget of seek starts
+/// holds it, and a retune's starts count in that budget whenever they come.
+@Suite struct PlayAndRetuneDebounceTests {
+    @Test func aPlayGoesAtOnceWhereASeekWaitsForTheDebounce() {
+        var debouncer = SeekDebouncer<Int>()
+        debouncer.seek(to: 4, at: 100)
+        #expect(!debouncer.mayRequest(now: 100))
+        #expect(debouncer.budgetAllows(now: 100))
+        #expect(debouncer.budgetReadyTime(now: 100) == 100)
+        // Recorded as the seek's first start, without waiting.
+        let ticket = debouncer.start(now: 100, bypassingDebounce: true)
+        #expect(ticket?.target == 4)
+        #expect(debouncer.hasStarted)
+        // Without the bypass nothing may go before the debounce ends.
+        var plain = SeekDebouncer<Int>()
+        plain.seek(to: 4, at: 100)
+        #expect(plain.start(now: 100) == nil)
+    }
+
+    @Test func playsAndRetunesShareTheBudgetOfSeekStarts() {
+        var debouncer = SeekDebouncer<Int>()
+        debouncer.seek(to: 1, at: 0)
+        // Long after the seek, a playback start is the playback's own: it does not count ...
+        _ = debouncer.start(now: 100, bypassingDebounce: true)
+        // ... but a retune's ladder steps do, whenever they come.
+        for index in 0..<14 {
+            #expect(debouncer.budgetAllows(now: 200 + Double(index)))
+            _ = debouncer.start(now: 200 + Double(index), bypassingDebounce: true, countsTowardBudget: true)
+        }
+        // 14 retune steps and nothing else in the last minute: one more fits, then none.
+        #expect(debouncer.budgetAllows(now: 214))
+        _ = debouncer.start(now: 214, bypassingDebounce: true, countsTowardBudget: true)
+        #expect(!debouncer.budgetAllows(now: 214.5))
+        // Room comes back when the oldest leaves the window.
+        #expect(debouncer.budgetReadyTime(now: 214.5) == 260)
+        #expect(debouncer.budgetAllows(now: 260))
+        // A seek now finds the budget used by the retunes: its first request waits too.
+        debouncer.seek(to: 2, at: 230)
+        #expect(debouncer.readyTime(now: 230) == 260)
+    }
+}
+
 @Suite struct StagedBuyingTests {
     /// 400 sentences of 20 characters in one paragraph; 0.2 s per character, so a sentence is 4 s.
     static let sentences = syntheticSentences(Array(repeating: 20, count: 400))
@@ -232,21 +274,27 @@ import Testing
         return (piece, priority)
     }
 
-    @Test func atOnceOnePieceWorthTwelveSecondsStartingExactlyAtTheTarget() throws {
-        // 1x: 60 characters. 2x: 120. 3x: 180.
-        for (speed, characters) in [(1.0, 60), (2.0, 120), (3.0, 180)] {
+    /// design-2 §2.1, §2.3: the first piece is the voice's first request size (100 by
+    /// default) at every speed, not 12 s of listening.
+    @Test func atOnceOnePieceOfTheFirstRequestSizeStartingExactlyAtTheTarget() throws {
+        for speed in [0.5, 1.0, 2.0] {
             let decision = planner(speed: speed).next(
                 coverage: coverage(), demand: .init(playheadSentence: 37, stayedSeconds: 0), caps: .none)
             let (piece, priority) = try #require(request(decision))
             #expect(priority == .interactive)
-            #expect(piece.sentenceRange.lowerBound == 37)
-            #expect(piece.characterCount == characters)
-            #expect(piece.sizeLimit == characters)
-            #expect(countedCharacters(piece) == 2 * characters + 40)      // 160 at 1x
+            #expect(piece.sentenceRange == 37..<42)
+            #expect(piece.characterCount == 100)
+            #expect(piece.sizeLimit == 100)
+            #expect(countedCharacters(piece) == 240)
         }
-        // Never above the request size.
-        let small = planner(speed: 3, requestSize: 100).next(coverage: coverage(), demand: .init(playheadSentence: 0, stayedSeconds: 0), caps: .none)
-        #expect(small.piece?.characterCount == 100)
+        // The voice's own first request size.
+        var custom = planner()
+        custom.policy.firstRequestCharacters = 200
+        #expect(custom.next(coverage: coverage(), demand: .init(playheadSentence: 0, stayedSeconds: 0), caps: .none)
+            .piece?.characterCount == 200)
+        // Never above the request size (the later size).
+        let small = planner(requestSize: 60).next(coverage: coverage(), demand: .init(playheadSentence: 0, stayedSeconds: 0), caps: .none)
+        #expect(small.piece?.characterCount == 60)
     }
 
     /// PLAN 6.2: "The same rule applies after a voice switch."
@@ -260,8 +308,8 @@ import Testing
         // The stay clock restarts: one first piece at the playhead, then nothing for 3 s.
         let (piece, priority) = try #require(request(planner().next(coverage: new, demand: .init(playheadSentence: 37, stayedSeconds: 0), caps: .none)))
         #expect(priority == .interactive)
-        #expect(piece.sentenceRange == 37..<40)
-        let flying = AheadPlanner.Demand(playheadSentence: 37, stayedSeconds: 0, inFlight: [37..<40], playbackRequestsInFlight: 1)
+        #expect(piece.sentenceRange == 37..<42)
+        let flying = AheadPlanner.Demand(playheadSentence: 37, stayedSeconds: 0, inFlight: [37..<42], playbackRequestsInFlight: 1)
         #expect(planner().next(coverage: new, demand: flying, caps: .none) == .wait(.enoughAhead))
     }
 
@@ -316,29 +364,30 @@ import Testing
 
     /// "sized so its expected latency fits inside the audio already queued minus a 2 s margin".
     @Test func theSecondPieceFitsItsLatencyInsideTheQueuedAudio() throws {
-        // The first piece is stored and 3 s of it have been played: 9 s are queued.
-        let stored = coverage(storing: [37..<40])
+        // The first piece (100 characters, 20 s) is stored and 3 s of it have been played:
+        // 17 s are queued.
+        let stored = coverage(storing: [37..<42])
         let demand = AheadPlanner.Demand(playheadSentence: 37, playheadAudioOffset: 3, stayedSeconds: 3)
         let cases: [(LatencyModel, Int)] = [
-            (.seed, 140),                                           // (9 − 2 − 0.5) / 0.010 = 650 -> 150
-            (LatencyModel(fixed: 2, perCharacter: 0.02), 140),      // 250 -> 150
-            (LatencyModel(fixed: 2, perCharacter: 0.05), 100),      // (9 − 2 − 2) / 0.05 = 100
-            (LatencyModel(fixed: 3, perCharacter: 0.05), 80),       // 80
-            (LatencyModel(fixed: 5.5, perCharacter: 0.02), 60),     // 75 -> three sentences
+            (.seed, 140),                                           // (17 − 2 − 0.5) / 0.010 = 1,450 -> 150
+            (LatencyModel(fixed: 2, perCharacter: 0.02), 140),      // 650 -> 150
+            (LatencyModel(fixed: 8, perCharacter: 0.05), 140),      // (17 − 2 − 8) / 0.05 = 140
+            (LatencyModel(fixed: 9, perCharacter: 0.05), 120),      // 120
+            (LatencyModel(fixed: 9.5, perCharacter: 0.05), 100),    // 110 -> five sentences
         ]
         for (latency, expected) in cases {
             let (piece, priority) = try #require(request(planner(latency: latency).next(coverage: stored, demand: demand, caps: .none)))
             #expect(priority == .playback)
-            #expect(piece.sentenceRange.lowerBound == 40)
+            #expect(piece.sentenceRange.lowerBound == 42)
             #expect(piece.characterCount == expected)
-            #expect(latency.expectedFinish(characters: piece.characterCount) <= 9 - 2 + 1e-9)
+            #expect(latency.expectedFinish(characters: piece.characterCount) <= 17 - 2 + 1e-9)
         }
         // When so little is queued that not even a first piece would arrive 2 s early, audio
         // must simply start again: a first piece, at interactive priority.
-        for latency in [LatencyModel(fixed: 6.5, perCharacter: 0.01), LatencyModel(fixed: 20, perCharacter: 0.05)] {
+        for latency in [LatencyModel(fixed: 14.5, perCharacter: 0.01), LatencyModel(fixed: 20, perCharacter: 0.05)] {
             let (piece, priority) = try #require(request(planner(latency: latency).next(coverage: stored, demand: demand, caps: .none)))
             #expect(priority == .interactive)
-            #expect(piece.sentenceRange == 40..<43)
+            #expect(piece.sentenceRange == 42..<47)
         }
     }
 
@@ -449,7 +498,7 @@ import Testing
         #expect(five.next(coverage: low, demand: demand([110..<120, 120..<130]), caps: .none) == .wait(.inFlightLimit))
         // An interactive request adds one: the playhead itself is a hole.
         let hole = AheadPlanner.Demand(playheadSentence: 100, inFlight: [200..<210, 300..<310], playbackRequestsInFlight: 2)
-        #expect(five.next(coverage: coverage(), demand: hole, caps: .none).piece?.sentenceRange == 100..<103)
+        #expect(five.next(coverage: coverage(), demand: hole, caps: .none).piece?.sentenceRange == 100..<105)
         var three = hole
         three.playbackRequestsInFlight = 3
         #expect(five.next(coverage: coverage(), demand: three, caps: .none) == .wait(.inFlightLimit))

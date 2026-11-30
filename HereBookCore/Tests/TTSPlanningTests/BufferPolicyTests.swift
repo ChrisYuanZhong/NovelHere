@@ -69,11 +69,11 @@ import Testing
     /// "the whole first 5 minutes at once, everything after 60 s".
     @Test func theAheadTargetGrowsWithTheTimeStayed() {
         let policy = policy(ahead: 30)
-        // Under 3 s: the first piece only, about 12 s.
-        #expect(policy.wantedAheadSeconds(playbackRunSeconds: 0) == 12)
-        #expect(policy.wantedAheadSeconds(playbackRunSeconds: 2.9) == 12)
-        // Then 4 × the time stayed (continuous at 3 s) ...
-        #expect(policy.wantedAheadSeconds(playbackRunSeconds: 3) == 12)
+        // Under 3 s: the first piece only, the first request size (100 × 0.214 s).
+        #expect(abs(policy.wantedAheadSeconds(playbackRunSeconds: 0) - 21.4) < 1e-9)
+        #expect(abs(policy.wantedAheadSeconds(playbackRunSeconds: 2.9) - 21.4) < 1e-9)
+        // Then 4 × the time stayed, never below the first piece (continuous at 3 s) ...
+        #expect(abs(policy.wantedAheadSeconds(playbackRunSeconds: 3) - 21.4) < 1e-9)
         #expect(policy.wantedAheadSeconds(playbackRunSeconds: 20) == 80)
         #expect(policy.wantedAheadSeconds(playbackRunSeconds: 60) == 240)
         #expect(abs(policy.wantedAheadSeconds(playbackRunSeconds: 74.9) - 299.6) < 1e-9)
@@ -94,7 +94,7 @@ import Testing
 
     @Test func aSmallAheadSettingIsNeverRaised() {
         let two = policy(ahead: 2)
-        #expect(two.wantedAheadSeconds(playbackRunSeconds: 0) == 12)
+        #expect(abs(two.wantedAheadSeconds(playbackRunSeconds: 0) - 21.4) < 1e-9)
         #expect(two.wantedAheadSeconds(playbackRunSeconds: 20) == 80)
         // 4 × 30 s reaches the 2-minute setting; it is held there.
         #expect(two.wantedAheadSeconds(playbackRunSeconds: 30) == 120)
@@ -113,7 +113,8 @@ import Testing
         let policy = policy(ahead: 30)
         let cap = PlanningCaps.lowerConfigWhileHigherIsRateLimited.maxAheadSeconds!
         #expect(cap == 120)
-        #expect(policy.wantedAheadSeconds(playbackRunSeconds: 0, maxAheadSeconds: cap) == 12)
+        #expect(abs(policy.wantedAheadSeconds(playbackRunSeconds: 0, maxAheadSeconds: cap) - 21.4) < 1e-9)
+        #expect(policy.wantedAheadSeconds(playbackRunSeconds: 0, maxAheadSeconds: 10) == 10)
         #expect(policy.wantedAheadSeconds(playbackRunSeconds: 20, maxAheadSeconds: cap) == 80)
         #expect(policy.wantedAheadSeconds(playbackRunSeconds: 40, maxAheadSeconds: cap) == 120)
         #expect(policy.wantedAheadSeconds(playbackRunSeconds: 6000, maxAheadSeconds: cap) == 120)
@@ -124,17 +125,20 @@ import Testing
         }
     }
 
-    /// PLAN 6.2: about 60 characters at 1x and about 120 at 2x for the first piece; the second
-    /// piece is at most 150–300 characters.
+    /// design-2 §2.1, §2.3: the first piece is the voice's first request size (100 by
+    /// default), whatever the speed and the pace; build 1's "about 12 s of listening" is
+    /// gone. The second piece is at most 150–300 characters.
     @Test func firstAndSecondPieceSizes() {
-        // With the measured 0.200 s per character the figures are exact.
         func seeded(_ speed: Double) -> BufferPolicy { self.policy(speed: speed, secondsPerCharacter: 0.2) }
-        #expect(seeded(1).firstPieceCharacters == 60)
-        #expect(seeded(2).firstPieceCharacters == 120)
-        #expect(seeded(3).firstPieceCharacters == 180)
-        // With the plan's default 0.214 s per character: 56 and 112.
-        #expect(policy().firstPieceCharacters == 56)
-        #expect(policy(speed: 2).firstPieceCharacters == 112)
+        for speed in [0.5, 1, 2, 3] {
+            #expect(seeded(speed).firstPieceCharacters == FirstRequestSize.defaultCharacters)
+            #expect(policy(speed: speed).firstPieceCharacters == 100)
+        }
+        #expect(BufferPolicy(firstRequestCharacters: 250).firstPieceCharacters == 250)
+        #expect(BufferPolicy(firstRequestCharacters: 0).firstPieceCharacters == 1)
+        // Its listening time follows the pace: about 10 s at 2x (0.1 s per character).
+        let fast = BufferPolicy(settings: BufferSettings(aheadMinutes: 30), secondsPerCharacter: 0.1)
+        #expect(abs(fast.wantedAheadSeconds(playbackRunSeconds: 0) - 10) < 1e-9)
 
         #expect(policy(speed: 0.5).secondPieceMaxCharacters == 150)
         #expect(policy().secondPieceMaxCharacters == 150)
@@ -158,6 +162,20 @@ import Testing
         #expect(policy(ahead: 60, lowData: true).aheadTargetSeconds == 300)
         #expect(policy(ahead: 60, lowData: true).farTargetSeconds == 0)
         #expect(policy(ahead: 2, lowData: true).aheadTargetSeconds == 120)
+    }
+
+    /// The DEBUG `-HBAheadTargetOverride` of the live runs (design-2 §2.5): seconds of
+    /// listening instead of the minutes setting, still limited by Low Data Mode.
+    @Test func theAheadTargetOverrideReplacesTheSetting() {
+        let policy = BufferPolicy(settings: BufferSettings(aheadMinutes: 10), aheadTargetOverrideSeconds: 30)
+        #expect(policy.aheadTargetSeconds == 30)
+        #expect(policy.nearTargetSeconds == 30)
+        #expect(policy.farTargetSeconds == 0)
+        #expect(policy.wantedAheadSeconds(playbackRunSeconds: 600) == 30)
+        #expect(BufferPolicy(isLowDataMode: true, aheadTargetOverrideSeconds: 900).aheadTargetSeconds == 300)
+        #expect(BufferPolicy(aheadTargetOverrideSeconds: -4).aheadTargetSeconds == 0)
+        #expect(BufferPolicy(aheadTargetOverrideSeconds: .nan).aheadTargetSeconds == 0)
+        #expect(BufferPolicy().aheadTargetSeconds == 600)
     }
 
     /// PLAN 6.1: 10 minutes of ahead buffer = 1.1% of the month × playback speed.

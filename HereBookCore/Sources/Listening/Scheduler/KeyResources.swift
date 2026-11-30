@@ -33,13 +33,22 @@ final class KeyResources: Sendable {
     }
 }
 
-/// What the configs of one key say about it together.
-struct KeyTerms: Sendable, Equatable {
+/// The terms `SynthesisScheduler.oneOffSlot` makes an unseen key's resources with.
+public typealias OneOffKeyTerms = KeyTerms
+
+/// What the configs of one key say about it together; for a key no config has yet (the
+/// setup's unsaved key), what the call asking for a slot says (`oneOffSlot`).
+public struct KeyTerms: Sendable, Equatable {
     /// The smallest "requests per minute" among the key's configs: the limiter keeps 2 of
     /// them free (PLAN 5.3, 6.5).
-    var requestsPerMinute: Int
+    public var requestsPerMinute: Int
     /// The reset day of the first config in the user's order that sets one.
-    var resetDay: Int?
+    public var resetDay: Int?
+
+    public init(requestsPerMinute: Int = ProviderLimitDefaults.requestsPerMinute, resetDay: Int? = nil) {
+        self.requestsPerMinute = max(1, requestsPerMinute)
+        self.resetDay = resetDay
+    }
 
     /// Per key fingerprint, from the configs in the user's order. Configs without a key
     /// have no terms.

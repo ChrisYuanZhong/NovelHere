@@ -20,15 +20,44 @@ struct ChapterView: Sendable {
     let sentences: [TTSSentence]
     /// In `ChapterAudio.voices` order.
     let voices: [Voice]
-    /// On its way for any voice: unsettled sinks (`AudioStore.unsettledSentenceRanges`)
-    /// and requests that were sent and whose response has not started. Counts as covered
-    /// for every planner (PLAN 6.7 rule 5).
-    let inFlight: RangeSet<Int>
+    /// Sinks of these voices that are open or were left unsettled
+    /// (`AudioStore.unsettledSentenceRanges`).
+    let unsettled: RangeSet<Int>
+    /// Requests sent and not settled, per fingerprint, the superseded ones included
+    /// (design-2 §1.5; design-3 reads in flight per fingerprint too).
+    let inFlightByFingerprint: [VoiceFingerprint: RangeSet<Int>]
     /// `LocalRequestFailure.nothingToSay`: no cloud voice is asked for these.
     let nothingToSay: RangeSet<Int>
     /// No cloud voice will be asked for anything: none is usable, or the on-device voice
     /// was chosen.
     let isLocalOnly: Bool
+
+    init(
+        chapter: ChapterKey, sentences: [TTSSentence], voices: [Voice], unsettled: RangeSet<Int> = RangeSet(),
+        inFlightByFingerprint: [VoiceFingerprint: RangeSet<Int>] = [:], nothingToSay: RangeSet<Int> = RangeSet(),
+        isLocalOnly: Bool = false
+    ) {
+        self.chapter = chapter
+        self.sentences = sentences
+        self.voices = voices
+        self.unsettled = unsettled
+        self.inFlightByFingerprint = inFlightByFingerprint
+        self.nothingToSay = nothingToSay
+        self.isLocalOnly = isLocalOnly
+    }
+
+    /// On its way for the current voices (`voices`): their unsettled sinks and their
+    /// requests in flight. Counts as covered for every planner (PLAN 6.7 rule 5). A
+    /// request of a superseded speed or voice settings does not (design-2 §1.5): the new
+    /// settings' first piece is planned at once, and the old request finishes and is
+    /// stored under its own fingerprint.
+    var inFlight: RangeSet<Int> {
+        var result = unsettled
+        for voice in voices {
+            if let ranges = inFlightByFingerprint[voice.fingerprint] { result.formUnion(ranges) }
+        }
+        return result
+    }
 
     var everything: RangeSet<Int> { RangeSet(0..<sentences.count) }
 

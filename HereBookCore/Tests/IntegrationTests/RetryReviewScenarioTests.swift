@@ -212,9 +212,11 @@ private extension GateAction {
         #expect(rig.localVoiceStarts.first == 164.75)
         let returned = (rig.returnsToCloud.first ?? .infinity) - 170
         #expect(returned <= 15, "cloud voice back \(returned) s after the internet")
-        // The first text after the internet returned is the hand-off piece: a rule-3 piece.
+        // The first text after the internet returned is the hand-off piece: a first piece
+        // (design-2 §2.2: the return from the on-device voice gets the first request size,
+        // with at most one long sentence taken along), never a later-size piece.
         let handoff = rig.texts(from: 170, to: 420).first
-        #expect((handoff?.characters ?? .max) <= 80)
+        #expect((handoff?.characters ?? .max) <= FirstRequestSize.defaultCharacters + RequestSize.longestSentenceCharacters)
         #expect((handoff?.time ?? .infinity) <= 176)       // right after the first check that passed
         // And the hole is filled once: nothing in it is bought twice.
         #expect(rig.mode == .cloud)

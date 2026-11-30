@@ -7,6 +7,8 @@ extension PagedReaderController: ReaderSurface {
     /// The page that holds the place; a chapter not laid out yet is laid out from its start,
     /// so a search hit's page breaks as it would for a reader turning to it.
     func show(_ position: TextPosition, mark: Range<Int>?) {
+        // A jump (Siri, a bookmark, the contents) ends a scrub first, saved.
+        if isScrubbing { reader.surfaceScrubInterrupted() }
         anchor = position
         pendingMark = mark.map { (position.chapterIndex, $0) }
         let target = PageTarget.containing(chapter: position.chapterIndex, offset: position.utf16Offset)
@@ -15,8 +17,9 @@ extension PagedReaderController: ReaderSurface {
 
     /// Turns to the page where the sentence starts, unless that page is shown; a turn to
     /// the page next to it is animated, a longer move is not. Not while a finger turns a
-    /// page, nor during a turn's animation (the next sentence catches up).
+    /// page or scrubs, nor during a turn's animation (the next sentence catches up).
     func reveal(_ sentence: ListeningMark) {
+        guard !isScrubbing else { return }
         let target = PageTarget.containing(chapter: sentence.chapterIndex, offset: sentence.utf16Range.lowerBound)
         // Nothing is shown yet: the book opens at the sentence.
         if current?.shown == nil, waiting == nil {

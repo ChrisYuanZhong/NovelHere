@@ -1,4 +1,5 @@
 import Foundation
+import ListeningContracts
 import ListeningCoordinator
 import Testing
 @testable import SystemAdapters
@@ -13,6 +14,14 @@ import Testing
         #expect(center.enabled == Set(RemoteCommandKind.allCases))
         #expect(center.skipIntervals == 15)
         #expect(center.rates == RemoteCommandConfiguration().supportedRates)
+    }
+
+    /// The lock screen's speed list (design-2 §1.2): the quarter steps of 0.5x to 2x, every
+    /// one a point of the speed grid, so a pick from it buys no audio of its own.
+    @Test func theLockScreenOffersHalfToTwiceInQuarterSteps() {
+        let rates = RemoteCommandConfiguration().supportedRates
+        #expect(rates == [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2])
+        #expect(rates.allSatisfy { PlaybackRate.normalized($0) == $0 && PlaybackRate.range.contains($0) })
     }
 
     @Test func firedCommandsBecomeRemoteCommandEvents() {

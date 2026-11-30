@@ -144,6 +144,9 @@ public actor SynthesisScheduler: SynthesisScheduling {
     var latestReport: NetworkPathReport?
     var pathWatcher: Task<Void, Never>?
     var pathGeneration: UInt64 = 0
+    /// Set while the current path monitor has not reported: nothing is checked or sent
+    /// before this time (`SchedulerTuning.pathReportWaitSeconds`).
+    var pathReportDue: TimeInterval?
     var pathReportsHandled = 0
     var isStarted = false
 
@@ -174,6 +177,19 @@ public actor SynthesisScheduler: SynthesisScheduling {
     var lastStates: [String: CloudState] = [:]
     let hub = SchedulerEventHub()
     let work = WorkTracker()
+
+    /// The facade's revision of the configs last pushed (design-2 §8.3). No new text is
+    /// planned while it differs from `demand.configRevision`.
+    var configsRevision: UInt64 = 0
+    /// The fingerprints that were current just before the latest change of speed or
+    /// voice settings: while a retune is pending they still play across the bridge, so
+    /// retention keeps their ahead spare until the cut (design-2 §1.8).
+    var retuneFingerprints: Set<VoiceFingerprint> = []
+    /// Seconds to the first audio byte of each config's recent 2xx answers, newest last
+    /// (the first-byte fit, design-2 §2.3).
+    var firstBytes: [String: [TimeInterval]] = [:]
+    /// The scheduler's stages of the startup trace the demand carries (design-2 §2.4).
+    var trace = StartupTraceRecorder()
 
     public init(_ dependencies: Dependencies) {
         self.dependencies = dependencies
@@ -208,9 +224,22 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// ledgers and limiters per key fingerprint (the smallest `requestsPerMinute` among a
     /// key's configs), and sends `.link`.
     public func setConfigs(_ configs: [SchedulerConfig]) async {
+        let before = roster.fingerprints
         apply(configs)
+        supersedeFlights(previous: before)
         await updateKeys()
         await runPass()
+    }
+
+    /// `setConfigs` tagged with the facade's config revision (design-2 §8.3): an
+    /// audio-affecting voice edit raises it, and the coordinator's demand carries the same
+    /// number once it has anchored the retune. The scheduler plans no new text while the
+    /// two differ, whichever arrived first, so the new fingerprint is never planned without
+    /// its anchor nor the anchor with the old fingerprint. `setConfigs(_:)` keeps the
+    /// revision last given.
+    public func setConfigs(_ configs: [SchedulerConfig], revision: UInt64) async {
+        configsRevision = revision
+        await setConfigs(configs)
     }
 
     public func setSettings(_ settings: SchedulerSettings) async {
@@ -260,8 +289,12 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// configs with that voice are credited in the user's order, each up to what it booked
     /// lost so.
     private func creditSalvage(ttsText: String, voice: VoiceFingerprint) async {
+        // The piece was made at the speed it names, which need not be today's.
         let configs = roster.all.compactMap { config -> (azure: AzureVoiceConfig, key: String)? in
-            guard let azure = config.azure, azure.fingerprint == voice, let key = config.keyFingerprint else { return nil }
+            guard let pushed = config.azure, let key = config.keyFingerprint else { return nil }
+            let rate = voice.serverRate.flatMap(Double.init) ?? PlaybackRate.normal
+            let azure = ConfigRoster.voice(pushed, at: rate)
+            guard azure.fingerprint == voice else { return nil }
             return (azure, key)
         }
         guard let first = configs.first else { return }
@@ -286,12 +319,15 @@ public actor SynthesisScheduler: SynthesisScheduling {
     public func update(_ demand: ListeningDemand) async {
         let previous = self.demand
         self.demand = demand
+        noteTrace()
         noteDemand(previous: previous)
+        noteRate()
         await runPass()
     }
 
     public func trigger(_ trigger: SchedulerTrigger) async {
         apply(trigger)
+        if trigger == .prepareToPlay { await prepareToPlay() }
         await runPass()
     }
 
@@ -317,13 +353,61 @@ public actor SynthesisScheduler: SynthesisScheduling {
         await runPass()
     }
 
-    /// Audio seconds per character that a voice's complete pieces measured (PLAN 6:
-    /// "calibrated per voice at runtime"); nil until enough of it was heard to be used. The
-    /// facade's usage meter turns the rest of an allowance into hours with it.
+    /// Seconds per character that a voice's complete pieces measured (PLAN 6: "calibrated
+    /// per voice at runtime"), at the speed the fingerprint names (design-2 §1.7): its own
+    /// measured pace, else the same voice's measured 1× pace ÷ that speed. Nil until enough
+    /// of either was heard to be used. The facade's usage meter turns the rest of an
+    /// allowance into hours with it.
     public func measuredSecondsPerCharacter(of fingerprint: VoiceFingerprint) -> Double? {
-        guard let measured = measuredAudio[fingerprint],
-              measured.characters >= SchedulerTuning.measuredCharactersBeforeUse else { return nil }
-        return secondsPerCharacter(for: fingerprint)
+        measuredPace(fingerprint)
+    }
+
+    /// The pace the scheduler plans with for a fingerprint: `measuredSecondsPerCharacter`,
+    /// else the seed (0.200 s per character at 1×) ÷ the fingerprint's speed.
+    public func secondsPerCharacterEstimate(of fingerprint: VoiceFingerprint) -> Double {
+        secondsPerCharacter(for: fingerprint)
+    }
+
+    /// A slot of the key's limiter for one call outside the scheduler (design-2 §7.4: the
+    /// voice list, Play Sample), class `.voiceList`, so the call shares the key's starts,
+    /// spacing and requests in flight with a book playing on the same key. A key not seen
+    /// yet gets its `KeyResources` as `setConfigs` makes them, kept for the process.
+    /// A free slot is granted at once, without waiting on the clock; otherwise it waits at
+    /// most `waitSeconds` (5 s) on the scheduler's clock, and nil when no slot came ("Azure
+    /// is busy"). The caller settles the slot (`OneOffSlot.settle(refund:)`) when its call
+    /// ended.
+    public func oneOffSlot(
+        keyFingerprint: String, terms: KeyTerms = KeyTerms(), waitSeconds: TimeInterval = OneOffSlot.maxWaitSeconds
+    ) async -> OneOffSlot? {
+        let resources: KeyResources
+        if let existing = keys[keyFingerprint] {
+            resources = existing
+        } else {
+            resources = KeyResources(
+                fingerprint: keyFingerprint, terms: terms, usageStore: dependencies.usageStore,
+                clock: dependencies.clock, dates: dependencies.dates)
+            keys[keyFingerprint] = resources
+        }
+        let clock = dependencies.clock
+        let deadline = clock.now() + max(waitSeconds, 0)
+        while true {
+            let now = clock.now()
+            let retryAt: TimeInterval?
+            switch resources.limiter.tryAcquire(.voiceList, isPlaying: demand.activity.isAudible) {
+            case .granted(let slot):
+                return OneOffSlot(slot: slot, ledger: resources.ledger)
+            case .refused(let at):
+                retryAt = at
+            }
+            guard now < deadline else { return nil }
+            // A retry time in the past says nothing new: poll instead of spinning.
+            let next = retryAt.flatMap { $0 > now ? $0 : nil } ?? now + OneOffSlot.pollSeconds
+            do {
+                try await clock.sleep(until: min(next, deadline))
+            } catch {
+                return nil
+            }
+        }
     }
 
     // MARK: - For tests and the facade
@@ -353,4 +437,88 @@ struct MeasuredAudio: Sendable {
     var seconds: TimeInterval = 0
     var characters = 0
     var pieces = 0
+}
+
+/// The scheduler's part of the startup trace (design-2 §2.4): the stages between the
+/// coordinator's demand and the first audio, measured from the trace's t0 on the same
+/// clock and recorded as `DiagnosticEvent.startup` (numbers and enums only). One trace is
+/// open at a time: the one the demand carries. Each stage is recorded once; the request,
+/// response and arrival stages belong to the first request sent while the trace is open.
+/// The coordinator closes a trace (`audioStarted`, `retuneCut`, `gaveUp`); the recorder
+/// stops with the first demand that carries another trace or none, and 30 s after t0.
+struct StartupTraceRecorder: Sendable {
+    /// Seconds after t0 at which the scheduler stops recording a trace (the coordinator
+    /// gives up then).
+    static let giveUpSeconds: TimeInterval = 30
+
+    struct Open: Sendable {
+        let trace: DemandTrace
+        let kind: StartupDiagnostic.Kind
+        var recorded: Set<StartupDiagnostic.Stage> = []
+        /// The gate's reasons for holding text back since the trace opened, in order, each
+        /// once (`permitGranted.waitedFor`).
+        var waitedFor: [StartupDiagnostic.WaitReason] = []
+        /// The flight of the trace's first request.
+        var flight: UInt64?
+    }
+
+    private(set) var open: Open?
+
+    /// The trace kind a ramp says: a start, a seek or a retune; a start without one.
+    static func kind(of ramp: Ramp?) -> StartupDiagnostic.Kind {
+        switch ramp?.kind {
+        case .seek: .seek
+        case .retune: .retune
+        case .start, nil: .start
+        }
+    }
+
+    /// A demand arrived: true when it opened a trace.
+    mutating func noteDemand(_ demand: ListeningDemand) -> Bool {
+        guard let trace = demand.trace else {
+            open = nil
+            return false
+        }
+        guard open?.trace != trace else { return false }
+        open = Open(trace: trace, kind: trace.kind ?? Self.kind(of: demand.ramp))
+        return true
+    }
+
+    /// Whether `stage` is still to be recorded for the open trace (of `flight`, for the
+    /// stages of a request).
+    func wants(_ stage: StartupDiagnostic.Stage, flight: UInt64? = nil, now: TimeInterval) -> Bool {
+        guard let open, !open.recorded.contains(stage), now - open.trace.startedAt <= Self.giveUpSeconds else {
+            return false
+        }
+        if let flight { return open.flight == flight }
+        return true
+    }
+
+    /// Records `stage` once, `characters` as the stage says (`StartupDiagnostic.characters`).
+    mutating func record(
+        _ stage: StartupDiagnostic.Stage, flight: UInt64? = nil, characters: Int? = nil, now: TimeInterval,
+        to diagnostics: any DiagnosticsSink
+    ) {
+        guard wants(stage, flight: flight, now: now), var open else { return }
+        open.recorded.insert(stage)
+        diagnostics.record(.startup(StartupDiagnostic(
+            trace: open.trace.id, kind: open.kind, stage: stage, seconds: now - open.trace.startedAt,
+            characters: characters, waitedFor: stage == .permitGranted ? open.waitedFor : [])))
+        self.open = open
+    }
+
+    /// The gate held text back while the trace was open.
+    mutating func noteHold(_ reason: HoldReason) {
+        guard var open, !open.recorded.contains(.permitGranted) else { return }
+        let reason = StartupDiagnostic.WaitReason(reason)
+        if !open.waitedFor.contains(reason) { open.waitedFor.append(reason) }
+        self.open = open
+    }
+
+    /// The trace's first request: its response stages are recorded for this flight.
+    mutating func noteRequest(_ flight: UInt64) {
+        guard var open, open.flight == nil else { return }
+        open.flight = flight
+        self.open = open
+    }
 }

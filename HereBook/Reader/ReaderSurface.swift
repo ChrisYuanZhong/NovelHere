@@ -56,4 +56,33 @@ protocol ReaderSurface: AnyObject {
     /// Back in the foreground after `releaseMemory`: what the next turn needs is made ready
     /// again.
     func memoryReturned()
+
+    // MARK: Scrubbing (design.md §1.8)
+
+    /// The chapter on screen, as the scrubber sees it; nil while no text is at rest. The
+    /// surface reports it again through `ReaderModel.surfaceSpanChanged(_:)` when the chapter
+    /// on screen grows (a pagination or column report), and calls
+    /// `ReaderModel.surfaceScrubInterrupted()` before anything lays the text out again or
+    /// shows another place.
+    func scrubSpan() -> ScrubSpan?
+
+    /// A scrub of the chapter on screen begins: the menu goes, the surface's own moves stop,
+    /// following the voice cannot move the text, other fingers cannot move it, and nothing
+    /// is reported or saved until it ends.
+    func beginScrub()
+
+    /// Pages: the page index; scroll: the fraction of the chapter's range. Applied at most
+    /// once per display frame.
+    func scrub(to position: Double)
+
+    /// It ended; `moved`: the place moves to what is shown, reported and saved once.
+    func endScrub(moved: Bool)
+}
+
+/// A surface that cannot scrub yet: the hold opens nothing.
+extension ReaderSurface {
+    func scrubSpan() -> ScrubSpan? { nil }
+    func beginScrub() {}
+    func scrub(to position: Double) {}
+    func endScrub(moved: Bool) {}
 }

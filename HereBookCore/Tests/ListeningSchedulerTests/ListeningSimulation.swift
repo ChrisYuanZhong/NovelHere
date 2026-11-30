@@ -15,8 +15,9 @@ import TTSPlanning
 /// grace. Every request is checked against PLAN 12's invariants as it is sent.
 ///
 /// The audio of every response is the fixture's real Azure answer, repeated to about the
-/// length the text would have (0.2 s per character), so the real analysis runs on every
-/// piece. The words do not match the text except in the fixture's own paragraph: sentence
+/// length the text would have (0.2 s per character at 1×, divided by the speed the request
+/// names: the voice makes the speed, design-2 §1.7), so the real analysis runs on every
+/// piece. Playback plays it at 1×. The words do not match the text except in the fixture's own paragraph: sentence
 /// offsets inside a piece are the aligner's guesses, so only whole pieces and their total
 /// length mean anything here (enough for buffer levels, never for highlight).
 final class ListeningSimulation {
@@ -47,6 +48,10 @@ final class ListeningSimulation {
     var rate: Double
     var graceSeconds: TimeInterval = 4
     var voice: VoicePreference = .automatic
+    /// The coordinator's request ramp (design-2 §2.3), sent with every demand.
+    var ramp: Ramp?
+    /// The coordinator's config revision (design-2 §8.3).
+    var configRevision: UInt64 = 0
     /// Seconds from sending to the whole answer (PLAN 6: 0.5 s + 10 ms per character).
     var latency: (Int) -> TimeInterval = { 0.5 + 0.01 * Double($0) }
     var answer: (Int, SynthesisRequest, TimeInterval) -> Answer = { _, _, _ in .whole }
@@ -80,10 +85,33 @@ final class ListeningSimulation {
 
     // MARK: - The listener
 
-    /// Cold start at the playhead: a playback command and the first demand.
-    func press() async {
+    /// Cold start at the playhead: a playback command and the first demand. With `ramp`,
+    /// the start ladder of design-2 §2.2 anchored at the playhead.
+    func press(ramp: Bool = false) async {
+        if ramp { self.ramp = .start(anchor: playhead) }
         await harness.scheduler.trigger(.playbackCommand(startsPlayback: true))
         await sendDemand()
+    }
+
+    /// A speed commit while playing, as the coordinator makes it (design-2 §1.4): the
+    /// retune ladder anchored at `anchor`, the cut not yet made. Nothing played changes.
+    func release(rate: Double, anchor: SentencePosition) async {
+        self.rate = rate
+        ramp = .retune(anchor: anchor, cutDone: false)
+        await sendDemand()
+    }
+
+    /// The coordinator's cut to the new audio: the ramp's cut is done and the stay starts
+    /// again.
+    func cut() async {
+        ramp = ramp?.afterCut
+        stayed = 0
+        await sendDemand()
+    }
+
+    /// The playhead, as the coordinator would anchor a retune: the next sentence.
+    var nextSentence: SentencePosition {
+        SentencePosition(chapterIndex: playhead.chapterIndex, sentenceIndex: playhead.sentenceIndex + 1)
     }
 
     /// A seek or skip to `target`: a playback command for the gate, a new seek generation.
@@ -129,7 +157,8 @@ final class ListeningSimulation {
     private func sendDemand() async {
         await harness.scheduler.update(ListeningDemand(
             bookID: TestBook.id, playhead: playhead, playedSecondsInSentence: mode == .cloud ? offset : 0,
-            activity: activity, rate: rate, stayedSeconds: stayed, seekGeneration: generation, voice: voice))
+            activity: activity, rate: rate, stayedSeconds: stayed, seekGeneration: generation, voice: voice,
+            ramp: ramp, configRevision: configRevision))
     }
 
     private func play(_ step: TimeInterval) async {
@@ -148,7 +177,8 @@ final class ListeningSimulation {
         case .cloud, .local:
             stayed += step
             if mode == .local { localVoiceSeconds += step }
-            var budget = step * rate
+            // Cloud audio is made at the speed; the on-device voice speaks at it.
+            var budget = mode == .local ? step * rate : step
             while budget > 1e-9, playhead.sentenceIndex < sentences.count {
                 let source = audio.source(forSentence: playhead.sentenceIndex)
                 if mode == .cloud, case .missing = source {
@@ -191,7 +221,9 @@ final class ListeningSimulation {
         if case .stored(let voice, _) = source, let stored = audio.voices[voice].coverage.duration(ofSentence: sentence) {
             return stored
         }
-        return Double(audio.sentences[sentence].characterCount) * SynthesisSeeds.audioSecondsPerCharacter
+        let estimate = Double(audio.sentences[sentence].characterCount) * SynthesisSeeds.audioSecondsPerCharacter
+        if case .localOnly = source { return estimate }
+        return estimate / PlaybackRate.clamped(rate)
     }
 
     // MARK: - The link
@@ -231,7 +263,8 @@ final class ListeningSimulation {
     }
 
     private func audio(for request: SynthesisRequest) -> Data {
-        let seconds = Double(request.text.count) * SynthesisSeeds.audioSecondsPerCharacter
+        let speed = request.config.serverRate.flatMap(Double.init) ?? 1
+        let seconds = Double(request.text.count) * SynthesisSeeds.audioSecondsPerCharacter / speed
         return Fixture.audio(copies: Int((seconds / Fixture.audioSeconds).rounded()))
     }
 

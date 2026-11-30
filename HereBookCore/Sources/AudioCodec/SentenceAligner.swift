@@ -12,10 +12,13 @@ struct SentenceAlignment: Equatable {
         /// also passes the aligner's checks for such audio (a silence no comma makes, a
         /// time that fits the sentences).
         var certainty: Double
+        /// The shortest silence audio of this speed may be entered at
+        /// (`SentenceTiming.minimumEntrySilenceSeconds(speed:)`).
+        var minimumEntrySilence: TimeInterval = SentenceTiming.minimumEntrySilenceSeconds
 
         /// Audio may be entered here, and a cut response may be cut here.
         var isConfirmed: Bool {
-            certainty >= SentenceTiming.entryConfidence && silence.duration >= SentenceTiming.minimumEntrySilenceSeconds
+            certainty >= SentenceTiming.entryConfidence && silence.duration >= minimumEntrySilence
         }
 
         /// Where the next sentence is entered: late in the silence, so that the soft
@@ -63,6 +66,12 @@ struct SentenceAlignment: Equatable {
 /// The weights were set on the six spoken responses of M0 spike a and on built audio.
 /// There is no ground truth for real speech yet (spike b).
 ///
+/// **Speed** (design-2 §1.7). The absolute pause thresholds were tuned on 1× audio: the
+/// default long pause, the shortest sure end of audio that is not whole, and the shortest
+/// silence audio may be entered at. For audio made faster than 1× (`speed`, the SSML
+/// prosody rate) each is divided by the speed (`SentenceTiming.pauseDivisor`); below 1×
+/// the 1× values stay. Everything else is measured on the piece itself.
+///
 /// Called by `AnalyzedAudio`, on the silences `PCMAnalysisPass` collected.
 struct SentenceAligner {
     /// How far before the end of its silence a sentence is entered.
@@ -96,6 +105,17 @@ struct SentenceAligner {
     let isComplete: Bool
     /// Seconds of audio per character, pauses included; used when the response is not whole.
     let secondsPerCharacter: Double
+    /// The speed the audio was made at (the SSML prosody rate); 1 for 1× audio.
+    var speed: Double = 1
+
+    /// `defaultPauseSeconds` at this speed.
+    var defaultPause: TimeInterval { Self.defaultPauseSeconds / SentenceTiming.pauseDivisor(speed: speed) }
+    /// `minimumSureEndSecondsWhenNotWhole` at this speed.
+    var minimumSureEndWhenNotWhole: TimeInterval {
+        Self.minimumSureEndSecondsWhenNotWhole / SentenceTiming.pauseDivisor(speed: speed)
+    }
+    /// `SentenceTiming.minimumEntrySilenceSeconds` at this speed.
+    var minimumEntrySilence: TimeInterval { SentenceTiming.minimumEntrySilenceSeconds(speed: speed) }
 
     func align() -> SentenceAlignment {
         let model = Model(self)
@@ -140,6 +160,9 @@ private extension SentenceAligner {
         let speechRate: Double
         let fullRate: Double
         let referencePause: TimeInterval
+        /// The aligner's speed-scaled thresholds.
+        let minimumSureEnd: TimeInterval
+        let minimumEntrySilence: TimeInterval
         /// `unusedBefore[r]`: what leaving the first `r` candidates unassigned costs.
         let unusedBefore: [Double]
         /// Per boundary, the candidates it may be assigned to.
@@ -176,8 +199,9 @@ private extension SentenceAligner {
             // as many as its text has places for one.
             let longest = candidates.map(\.duration).sorted(by: >).prefix(pauses.reduce(0, +))
             let pause = aligner.isComplete
-                ? (longest.isEmpty ? SentenceAligner.defaultPauseSeconds : longest[longest.count / 2])
-                : Self.longPause(ofAudioThatIsNotWhole: candidates, sampleCount: aligner.sampleCount)
+                ? (longest.isEmpty ? aligner.defaultPause : longest[longest.count / 2])
+                : Self.longPause(
+                    ofAudioThatIsNotWhole: candidates, sampleCount: aligner.sampleCount, defaultPause: aligner.defaultPause)
             let referencePause = min(max(pause, 0.2), 1.2)
 
             let fullRate: Double
@@ -225,6 +249,8 @@ private extension SentenceAligner {
             self.innerPauses = innerPauses
             self.fullRate = fullRate
             self.referencePause = referencePause
+            minimumSureEnd = aligner.minimumSureEndWhenNotWhole
+            minimumEntrySilence = aligner.minimumEntrySilence
             unusedBefore = unused
             self.windows = windows
             nodeBase = windows.reduce(into: [0]) { $0.append($0[$0.count - 1] + $1.count) }
@@ -236,11 +262,13 @@ private extension SentenceAligner {
         /// silences longer than the default pause count, and only those that have ended
         /// (the one the audio ends in may have been cut short); the upper median of them,
         /// never less than the default.
-        private static func longPause(ofAudioThatIsNotWhole candidates: [SilenceRun], sampleCount: Int) -> TimeInterval {
+        private static func longPause(
+            ofAudioThatIsNotWhole candidates: [SilenceRun], sampleCount: Int, defaultPause: TimeInterval
+        ) -> TimeInterval {
             let long = candidates
-                .filter { $0.endSample < sampleCount && $0.duration >= SentenceAligner.defaultPauseSeconds }
+                .filter { $0.endSample < sampleCount && $0.duration >= defaultPause }
                 .map(\.duration).sorted(by: >)
-            return long.isEmpty ? SentenceAligner.defaultPauseSeconds : long[(long.count - 1) / 2]
+            return long.isEmpty ? defaultPause : long[(long.count - 1) / 2]
         }
 
         /// Seconds per character, pauses included, of audio that is not whole.
@@ -497,21 +525,24 @@ private extension SentenceAligner {
                 let pace = spokenBefore.characters > 0 ? spokenBefore.seconds / Double(spokenBefore.characters) : speechRate
                 let canBeSure = isComplete || canEndBeSure(in: silence, after: seconds, sentences: spoken, pace: pace)
                 placements.append(SentenceAlignment.Placement(
-                    silence: silence, certainty: canBeSure ? certainty : min(certainty, SentenceTiming.entryConfidence.nextDown)))
+                    silence: silence, certainty: canBeSure ? certainty : min(certainty, SentenceTiming.entryConfidence.nextDown),
+                    minimumEntrySilence: minimumEntrySilence))
                 // Their time without the long pauses expected inside them (pace 0).
                 spokenBefore.seconds += max(seconds - expectedSeconds(of: spoken, pace: 0), 0)
                 spokenBefore.characters += characters[spoken.upperBound] - characters[spoken.lowerBound]
                 previous = (boundary, silence.end)
             }
             if isComplete, !sentences.isEmpty {
-                placements.append(trailing.map { SentenceAlignment.Placement(silence: $0, certainty: 1) })
+                placements.append(trailing.map {
+                    SentenceAlignment.Placement(silence: $0, certainty: 1, minimumEntrySilence: minimumEntrySilence)
+                })
             }
 
             var offsets: [StoredPiece.SentenceOffset] = []
             if !sentences.isEmpty { offsets.append(StoredPiece.SentenceOffset(time: 0, confidence: 1)) }
             for sentence in sentences.indices.dropFirst() {
                 if let placement = placements[sentence - 1] {
-                    let ceiling = placement.silence.duration >= SentenceTiming.minimumEntrySilenceSeconds
+                    let ceiling = placement.silence.duration >= minimumEntrySilence
                         ? 1 : SentenceTiming.entryConfidence.nextDown
                     offsets.append(StoredPiece.SentenceOffset(
                         time: placement.entryTime, confidence: min(placement.certainty, ceiling)))
@@ -539,7 +570,7 @@ private extension SentenceAligner {
         private func canEndBeSure(
             in silence: SilenceRun, after seconds: TimeInterval, sentences range: Range<Int>, pace: Double
         ) -> Bool {
-            silence.duration >= SentenceAligner.minimumSureEndSecondsWhenNotWhole
+            silence.duration >= minimumSureEnd
                 && deviationCost(seconds, expected: expectedSeconds(of: range, pace: pace)) <= SentenceAligner.unusedPenalty
         }
 

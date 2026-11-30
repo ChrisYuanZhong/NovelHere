@@ -32,6 +32,8 @@ struct PlanningPass: Sendable {
         /// A hand-off target the on-device voice has reached before its audio arrived:
         /// re-set once with doubled lead (PLAN 6.7 hand-off step 3).
         var passedHandoff: HandoffPlanner.Target?
+        /// The coordinator's request ramp (design-2 §2.2, §2.3), nil in steady state.
+        var ramp: Ramp?
     }
 
     /// A chapter as one config plans in it.
@@ -56,8 +58,9 @@ struct PlanningPass: Sendable {
     }
 
     enum Decision: Sendable {
-        /// Nothing now; ask again at `wakeAt`, or when something happens.
-        case nothing(wakeAt: TimeInterval?)
+        /// Nothing now; ask again at `wakeAt`, or when something happens. `hold`: the gate's
+        /// reason, when the gate held text back (for the startup trace).
+        case nothing(wakeAt: TimeInterval?, hold: HoldReason? = nil)
         case check(CheckPermit)
         case text(TextPlan)
     }
@@ -75,6 +78,9 @@ struct PlanningPass: Sendable {
         let isPlaying: Bool
         let bufferedSeconds: TimeInterval
         let deficitSeconds: TimeInterval
+        /// A step of the ramp's ladder (design-2 §2.3): a retune's steps share the seek
+        /// budget.
+        let isLadderStep: Bool
 
         var requestClass: RequestClass {
             switch priority {
@@ -99,14 +105,25 @@ struct PlanningPass: Sendable {
     // MARK: - Levels
 
     /// The planner's demand for `chapters[index]`.
+    ///
+    /// Before a retune's cut (design-2 §1.4) the new fingerprint is planned from the
+    /// anchor, never from the sentence still playing old audio: the chapters before the
+    /// anchor's have nothing to plan, and once the playhead has reached the anchor without
+    /// a cut, planning starts at the sentence after the playhead's.
     func demand(chapter index: Int, anchor: Int? = nil, aheadSecondsBefore: TimeInterval = 0) -> AheadPlanner.Demand {
         let chapter = chapters[index]
-        let isPlayheadChapter = index == 0 && chapter.view.chapter.chapterIndex == listener.playhead.chapterIndex
-        let start = anchor ?? (isPlayheadChapter ? listener.playhead.sentenceIndex : 0)
+        let chapterIndex = chapter.view.chapter.chapterIndex
+        let isPlayheadChapter = index == 0 && chapterIndex == listener.playhead.chapterIndex
+        var start = anchor ?? (isPlayheadChapter ? listener.playhead.sentenceIndex : 0)
+        var played = anchor == nil && isPlayheadChapter && listener.activity == .playing
+            ? listener.playedSecondsInSentence : 0
+        if anchor == nil, let retuneStart = retuneStart(in: chapter, isPlayheadChapter: isPlayheadChapter) {
+            start = retuneStart
+            played = 0
+        }
         return AheadPlanner.Demand(
             playheadSentence: start,
-            playheadAudioOffset: anchor == nil && isPlayheadChapter && listener.activity == .playing
-                ? listener.playedSecondsInSentence : 0,
+            playheadAudioOffset: played,
             stayedSeconds: listener.stayedSeconds,
             inFlight: chapter.inFlight,
             playbackRequestsInFlight: playbackRequestsInFlight,
@@ -114,7 +131,44 @@ struct PlanningPass: Sendable {
             isAudioPlaying: listener.activity.isAudible,
             aheadSecondsBefore: aheadSecondsBefore,
             excluded: chapter.excluded,
-            seeksKeepComing: listener.seeksKeepComing)
+            seeksKeepComing: listener.seeksKeepComing,
+            ladder: ladder(in: chapter, start: start))
+    }
+
+    /// Where the new fingerprint is planned from in `chapter` while a retune is in force;
+    /// nil when planning starts as usual. Nothing before the anchor is ever planned: the
+    /// sentences before it play old audio, also after the cut was made (the coordinator cuts
+    /// at a boundary ahead of the playhead, so the old item finishes the sentence playing).
+    /// Before the cut, once the playhead has reached the anchor (no cut yet), planning
+    /// starts at the sentence after the playhead's, which is the next one the new audio can
+    /// enter at. After the cut, from the playhead once it has reached the anchor.
+    private func retuneStart(in chapter: Chapter, isPlayheadChapter: Bool) -> Int? {
+        guard let ramp = listener.ramp, ramp.isRetune else { return nil }
+        let chapterIndex = chapter.view.chapter.chapterIndex
+        let count = chapter.view.sentences.count
+        if chapterIndex < ramp.anchor.chapterIndex { return count }
+        let playhead = isPlayheadChapter ? listener.playhead.sentenceIndex : 0
+        let anchor = chapterIndex == ramp.anchor.chapterIndex ? ramp.anchor.sentenceIndex : 0
+        if ramp.cutDone {
+            return playhead >= anchor ? nil : min(anchor, count)
+        }
+        let afterPlayhead = isPlayheadChapter ? playhead + 1 : 0
+        return min(max(anchor, afterPlayhead), count)
+    }
+
+    /// The ramp's ladder in `chapter`, in its sentence indices: only in the anchor's
+    /// chapter. Before a retune's cut it counts from where planning starts.
+    private func ladder(in chapter: Chapter, start: Int) -> AheadPlanner.Ladder? {
+        guard let ramp = listener.ramp, ramp.anchor.chapterIndex == chapter.view.chapter.chapterIndex else {
+            return nil
+        }
+        let kind: AheadPlanner.Ladder.Kind = switch ramp.kind {
+        case .start: .start
+        case .seek: .seek
+        case .retune(let cutDone): .retune(cutDone: cutDone)
+        }
+        let anchor = ramp.isRetune && !ramp.cutDone ? max(start, ramp.anchor.sentenceIndex) : ramp.anchor.sentenceIndex
+        return AheadPlanner.Ladder(kind: kind, anchorSentence: anchor)
     }
 
     /// Audio ahead of the playhead across the chapters loaded: each chapter that is covered
@@ -202,8 +256,8 @@ struct PlanningPass: Sendable {
             for: config.id, purpose: purpose, now: now, demand: audioDemand(bufferedSeconds: buffered, priority: priority),
             userSize: config.config.requestSize)
         switch action {
-        case .sendNothing(_, let wakeAt):
-            return .nothing(wakeAt: wakeAt)
+        case .sendNothing(let hold, let wakeAt):
+            return .nothing(wakeAt: wakeAt, hold: hold)
         case .runReachabilityCheck(let permit):
             return .check(permit)
         case .sendText(let permit):
@@ -214,7 +268,8 @@ struct PlanningPass: Sendable {
             return .text(TextPlan(
                 permit: permit, piece: planned.piece, priority: planned.priority, chapter: planned.chapter,
                 handoff: planned.handoff, network: network, isPlaying: listener.activity.isAudible,
-                bufferedSeconds: buffered, deficitSeconds: max(0, wantedAhead - buffered)))
+                bufferedSeconds: buffered, deficitSeconds: max(0, wantedAhead - buffered),
+                isLadderStep: planned.isLadderStep))
         }
     }
 
@@ -242,6 +297,7 @@ struct PlanningPass: Sendable {
         let priority: PlanningPriority
         let chapter: ChapterView
         let handoff: HandoffPlanner.Target?
+        var isLadderStep = false
     }
 
     /// The piece for `want` under the permit's caps, handed over unchanged.
@@ -275,7 +331,8 @@ struct PlanningPass: Sendable {
         let chapter = chapters[index]
         guard case .request(let piece, let priority) = planner.next(coverage: chapter.coverage, demand: demand, caps: caps)
         else { return nil }
-        return Planned(piece: piece, priority: priority, chapter: chapter.view, handoff: nil)
+        let isLadderStep = planner.ladderProgress(coverage: chapter.coverage, demand: demand)?.nextStep != nil
+        return Planned(piece: piece, priority: priority, chapter: chapter.view, handoff: nil, isLadderStep: isLadderStep)
     }
 
     /// PLAN 6.2 back-fill: the run before the seek target, on "上一句" or, with a behind

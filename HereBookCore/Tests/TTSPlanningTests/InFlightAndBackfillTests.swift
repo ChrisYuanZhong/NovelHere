@@ -63,7 +63,7 @@ import Testing
         let coverage = map(sentences)
         // A buffering job is already fetching 15..<30; playback needs 0 onward.
         let first = planner.next(coverage: coverage, demand: .init(playheadSentence: 0, inFlight: [15..<30]), caps: .none).piece
-        #expect(first?.sentenceRange == 0..<3)
+        #expect(first?.sentenceRange == 0..<5)          // the first request size, 100 characters
         // The settled planner fills up to the job's range and not into it.
         let partly = map(sentences, PiecePlanner(sentences: sentences).plan(hole: 0..<10).map { stored($0) })
         let second = planner.next(coverage: partly, demand: .init(playheadSentence: 0, inFlight: [15..<30]), caps: .none).piece
@@ -249,7 +249,8 @@ import Testing
 
     @Test func pressingPreviousSentenceBuysTheSentencesBeforeTheSeekPoint() {
         let map = coverage(storing: [50..<70])
-        // At once, whatever the stay: about 12 s worth (60 characters), ending at the seek point.
+        // At once, whatever the stay: a first piece (the first request size, 100 characters),
+        // ending at the seek point.
         for stayed: TimeInterval? in [0, 1, 100, nil] {
             let decision = planner().backfill(coverage: map, before: 50, previousSentencePressed: true, stayedSeconds: stayed, caps: .none)
             guard case .request(let piece, let priority) = decision else {
@@ -257,18 +258,18 @@ import Testing
                 continue
             }
             #expect(priority == .interactive)
-            #expect(piece.sentenceRange == 47..<50)
-            #expect(piece.characterCount == 60)
-            #expect(countedCharacters(piece) == 160)
+            #expect(piece.sentenceRange == 45..<50)
+            #expect(piece.characterCount == 100)
+            #expect(countedCharacters(piece) == 240)
         }
-        // 2x: 120 characters.
-        #expect(planner(speed: 2).backfill(coverage: map, before: 50, previousSentencePressed: true, caps: .none).piece?.sentenceRange == 44..<50)
+        // The same at 2x: a number of characters, not of seconds.
+        #expect(planner(speed: 2).backfill(coverage: map, before: 50, previousSentencePressed: true, caps: .none).piece?.sentenceRange == 45..<50)
         // Once it is stored or in flight there is nothing more to ask for at this point ...
-        #expect(planner().backfill(coverage: map, before: 50, previousSentencePressed: true, inFlight: [47..<50], caps: .none) == .wait(.rangeCovered(plannedAheadSeconds: 0)))
-        let filled = coverage(storing: [47..<70])
+        #expect(planner().backfill(coverage: map, before: 50, previousSentencePressed: true, inFlight: [45..<50], caps: .none) == .wait(.rangeCovered(plannedAheadSeconds: 0)))
+        let filled = coverage(storing: [45..<70])
         #expect(planner().backfill(coverage: filled, before: 50, previousSentencePressed: true, caps: .none) == .wait(.rangeCovered(plannedAheadSeconds: 0)))
         // ... and going further back asks from the new frontier.
-        #expect(planner().backfill(coverage: filled, before: 47, previousSentencePressed: true, caps: .none).piece?.sentenceRange == 44..<47)
+        #expect(planner().backfill(coverage: filled, before: 45, previousSentencePressed: true, caps: .none).piece?.sentenceRange == 40..<45)
     }
 
     @Test func aBackfillStopsAtStoredAudioInFlightRangesAndTheChapterStart() {
@@ -276,7 +277,7 @@ import Testing
         #expect(planner().backfill(coverage: coverage(storing: [50..<70]), before: 50, previousSentencePressed: true, inFlight: [40..<48], caps: .none).piece?.sentenceRange == 48..<50)
         #expect(planner().backfill(coverage: coverage(), before: 2, previousSentencePressed: true, caps: .none).piece?.sentenceRange == 0..<2)
         #expect(planner().backfill(coverage: coverage(), before: 0, previousSentencePressed: true, caps: .none) == .wait(.rangeCovered(plannedAheadSeconds: 0)))
-        #expect(planner().backfill(coverage: coverage(), before: 500, previousSentencePressed: true, caps: .none).piece?.sentenceRange == 97..<100)
+        #expect(planner().backfill(coverage: coverage(), before: 500, previousSentencePressed: true, caps: .none).piece?.sentenceRange == 95..<100)
 
         // A long sentence is still sent whole; skipped sentences ride along.
         let odd = syntheticSentences([20, 140, 30, 20, 20], skipped: [3])
@@ -308,7 +309,7 @@ import Testing
                 continue
             }
             #expect(priority == .download)
-            #expect(piece.sentenceRange == 47..<50)
+            #expect(piece.sentenceRange == 45..<50)
         }
         // It is a download: paused with the others.
         #expect(planner.backfill(
@@ -317,6 +318,6 @@ import Testing
         // A press still gets it at once, and at interactive priority.
         let pressed = planner.backfill(
             coverage: map, before: 50, previousSentencePressed: true, stayedSeconds: 0, caps: PlanningCaps(allowsDownloads: false))
-        #expect(pressed == .request(PiecePlanner(sentences: Self.sentences, requestSize: 700).plan(hole: 47..<50, mode: .capped(maxCharacters: 60))[0], .interactive))
+        #expect(pressed == .request(PiecePlanner(sentences: Self.sentences, requestSize: 700).plan(hole: 45..<50, mode: .capped(maxCharacters: 100))[0], .interactive))
     }
 }

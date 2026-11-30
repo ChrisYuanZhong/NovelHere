@@ -83,6 +83,15 @@ public enum NavigateAction: String, Sendable, Hashable, CaseIterable {
     }
 }
 
+/// An audio-affecting change other than the speed, for `PlaybackCoordinator.retune`
+/// (design-2 §8.3).
+public enum RetuneReason: Sendable, Equatable {
+    /// A cloud voice was edited so that its fingerprint changes (voice, pitch, style, style
+    /// strength, role, speaking language, quality). `revision` is the facade's config
+    /// revision, raised for this edit; the configs it pushes next carry the same.
+    case voiceEdit(configID: String, revision: UInt64)
+}
+
 /// The sleep timer (PLAN 6.9: minutes, end of chapter, N chapters; short fade-out).
 public enum SleepTimerSetting: Sendable, Equatable {
     case minutes(Int)
@@ -96,7 +105,7 @@ public enum SleepTimerSetting: Sendable, Equatable {
 public struct ListeningPreferences: Sendable, Equatable {
     /// "等待云端，多久后改用本地语音" (PLAN 6.7).
     public var localVoiceGrace: LocalVoiceGrace
-    /// Playback speed, `PlaybackRate.range`.
+    /// The listening speed, `PlaybackRate.range` on its 0.05 grid (`PlaybackRate.normalized`).
     public var rate: Double
     /// The on-device voice the user picked; nil = chosen automatically (PLAN 6.8).
     public var localVoiceID: String?
@@ -115,7 +124,7 @@ public struct ListeningPreferences: Sendable, Equatable {
         behind: BufferSettings.Behind = .audioMinutes(15), keepReadySeconds: TimeInterval = 20
     ) {
         self.localVoiceGrace = localVoiceGrace
-        self.rate = PlaybackRate.clamped(rate)
+        self.rate = PlaybackRate.normalized(rate)
         self.localVoiceID = localVoiceID
         self.speaksChapterTitles = speaksChapterTitles
         self.skipsFrontMatter = skipsFrontMatter

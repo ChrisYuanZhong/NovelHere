@@ -71,7 +71,7 @@ extension PlaybackCoordinator {
                 continue
             }
             let audio = book?.audio[chapter.index]
-            switch audio?.source(forSentence: position.sentenceIndex) ?? .missing {
+            switch audio.map({ source(forSentence: position.sentenceIndex, in: $0) }) ?? .missing {
             case .skipped:
                 assembly.next.sentenceIndex += 1
                 continue
@@ -132,6 +132,34 @@ extension PlaybackCoordinator {
         case .notPlaying, .queueFull, .localPending:
             break
         }
+    }
+
+    // MARK: - Play First
+
+    /// Where assembly takes sentence `index` from (FINAL v4, `ChapterAudio.source(forSentence:
+    /// playFirst:cloudCanPlay:previous:)`). Until the setting reaches the coordinator
+    /// (stage 3) Play First is Current, and with no downloads listed that is
+    /// `source(forSentence:)` exactly; a download it names is not played yet and counts as
+    /// missing.
+    func source(forSentence index: Int, in audio: ChapterAudio) -> SentenceAudioSource {
+        let choice = audio.source(
+            forSentence: index, playFirst: .current, cloudCanPlay: cloudPlayability.cloudCanPlay,
+            previous: assembly.playedSource)
+        switch choice {
+        case .current(let source): return source
+        case .skipped: return .skipped
+        case .localOnly: return .localOnly
+        case .missing, .download: return .missing
+        }
+    }
+
+    /// Whether the cloud can play now, from what the coordinator knows: the scheduler's link
+    /// and the buffer (the path and the gate's failed check come with stage 3).
+    var cloudPlayability: CloudPlayability {
+        let path: CloudPlayability.Path = link.networkUnavailableReason == nil ? .unproven : .offline
+        return CloudPlayability(
+            link: link, path: path, hasConsent: true, failedCheckInDegraded: false,
+            bufferedSeconds: buffer.storedAheadSeconds)
     }
 
     // MARK: - Cloud items
@@ -211,6 +239,7 @@ extension PlaybackCoordinator {
             chapterIndex: position.chapterIndex, requestedSentence: position.sentenceIndex, layout: candidate.layout,
             plan: plan, speechLevelDBFS: record?.speechLevelDBFS)
         queue.append(QueuedItem(id: id, content: .cloud(run)))
+        traceStage(.itemQueued)
         assembly = AssemblyCursor(
             next: SentencePosition(chapterIndex: position.chapterIndex, sentenceIndex: last + 1),
             titlePauseDue: plan.endsTitle, previous: .cloud)
@@ -236,13 +265,15 @@ extension PlaybackCoordinator {
     private func speakLocally(_ position: SentencePosition, sentence: TTSSentence) async -> LocalStep {
         guard !speech.isUnavailable else { return .noVoice }
         let oneWaits = queue.contains { !$0.hasStarted && $0.isLocal }
-        if let rendered = speech.rendered[position], rendered.ttsText == sentence.ttsText {
+        let rate = localRate
+        if let rendered = speech.rendered[position], rendered.ttsText == sentence.ttsText, rendered.rate == rate {
             guard !oneWaits else { return .full }
             speech.rendered[position] = nil
             await queueLocal(rendered, at: position)
             return .queued
         }
-        if speech.pending?.position != position { startRender(sentence.ttsText, at: position) }
+        // Rendered ahead or under way at another speed: made again at this one (design-2 §1.9).
+        if speech.pending?.position != position || speech.pending?.rate != rate { startRender(sentence.ttsText, at: position) }
         return oneWaits ? .full : .rendering
     }
 
@@ -251,7 +282,10 @@ extension PlaybackCoordinator {
         let gain = SpeechLevelMeter.gain(from: rendered.levelDBFS, to: await cloudLevelDBFS(near: position))
         await dependencies.renderer.enqueue(RenderItem(id: id, source: InMemoryPCMSource(rendered.chunk), gain: gain))
         queue.append(QueuedItem(
-            id: id, content: .local(LocalItem(position: position, voice: rendered.voice, duration: rendered.chunk.duration))))
+            id: id,
+            content: .local(LocalItem(
+                position: position, voice: rendered.voice, duration: rendered.chunk.duration, rate: rendered.rate))))
+        traceStage(.itemQueued)
         assembly = AssemblyCursor(
             next: SentencePosition(chapterIndex: position.chapterIndex, sentenceIndex: position.sentenceIndex + 1),
             titlePauseDue: book?.lastTitleSentence(
@@ -303,15 +337,18 @@ extension PlaybackCoordinator {
         let preferredID = preferences.localVoiceID
         let language = book?.outline.metadata.language
         let excluded = speech.excludedVoices
+        let rate = localRate
         let task = track { [weak self] in
             let result = await LocalSpeech.render(
-                text, provider: provider, preferredID: preferredID, language: language, excluding: excluded)
-            await self?.renderFinished(result, text: text, at: position)
+                text, provider: provider, preferredID: preferredID, language: language, excluding: excluded, rate: rate)
+            await self?.renderFinished(result, text: text, at: position, rate: rate)
         }
-        speech.pending = LocalSpeechState.Pending(position: position, task: task)
+        speech.pending = LocalSpeechState.Pending(position: position, task: task, rate: rate)
     }
 
-    private func renderFinished(_ result: LocalSpeech.Result, text: String, at position: SentencePosition) async {
+    private func renderFinished(
+        _ result: LocalSpeech.Result, text: String, at position: SentencePosition, rate: Double
+    ) async {
         await gate.run {
             self.speech.excludedVoices.formUnion(result.failedVoices)
             // A seek, a reset or a hand-off that replaced the queue, or a render for another
@@ -322,8 +359,8 @@ extension PlaybackCoordinator {
             switch result.outcome {
             case .rendered(let chunk, let voice, let level):
                 self.speech.rendered[position] = LocalSpeechState.Rendered(
-                    ttsText: text, chunk: chunk, voice: voice, levelDBFS: level)
-                self.speech.measure(chunk, characters: text.count)
+                    ttsText: text, chunk: chunk, voice: voice, levelDBFS: level, rate: rate)
+                self.speech.measure(chunk, characters: text.count, rate: rate)
             case .nothingToSay:
                 self.speech.nothingToSay.insert(position)
             case .noVoice:

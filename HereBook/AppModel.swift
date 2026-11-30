@@ -40,6 +40,13 @@ import SystemAdapters
 /// - Settings (`SettingsView`, `FirstRunView`, `ConsentView`): `configs`, `usage`,
 ///   `cloudConsent`, `needsCloudConsent`, `giveCloudConsent()`, `declineCloudConsent()`,
 ///   `withdrawCloudConsent()`, `dismissFirstRun()`, `requestCloudConsent()`.
+/// - The Azure setup and the voice editor (`Settings/`, design-2 §7, §8): `configs` (each
+///   with its `azure` settings and non-secret `keyID`), `voiceCatalogs` (read and written:
+///   the voice lists fetched in this process, by region host), and through `services` the
+///   setup's calls (`fetchAzureVoices`, `refreshAzureVoices`, `cachedAzureVoices`,
+///   `playSample`, `addAzureVoice`, `updateAzureVoice`, `audioSize(ofVoices:)`,
+///   `discardAudio(ofVoices:)`), each refused without consent. A typed key lives only in
+///   the setup's own state until Add.
 ///
 /// The root decides when the first-run and consent screens appear (`onboarding`); their
 /// views only call the helpers above. App Intents reach the launched facade without a
@@ -85,6 +92,10 @@ final class AppModel {
     /// The imported fonts, registered and usable by PostScript name; empty until the
     /// launch's registration has run.
     private(set) var importedFonts: [ImportedFont] = []
+    /// The Azure voice lists fetched in this process, by region host (design-2 §7.4): the
+    /// setup's and the editor's voice picker show them, and a fetch or Refresh replaces one.
+    /// The facade keeps the last one of each host on disk too (`cachedAzureVoices`).
+    var voiceCatalogs: [String: AzureVoiceCatalog] = [:]
 
     // MARK: Where the UI is
 
@@ -165,6 +176,7 @@ final class AppModel {
         #if DEBUG
             DebugLaunch.resetDataIfAsked(defaults)
         #endif
+        prepareBeforeLaunch()
         do throws(LaunchError) {
             let clock = ContinuousClock()
             let started = clock.now

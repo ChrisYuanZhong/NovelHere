@@ -3,8 +3,16 @@ import Listening
 import ListeningCoordinator
 import SwiftUI
 
-// After the launch, and the scene's phase handed to the facade (PLAN 7).
+// Before and after the launch, and the scene's phase handed to the facade (PLAN 7).
 extension AppModel {
+    /// What must be in place before `HereBookServices` launches: in debug simulator builds,
+    /// the spend guard of the live Azure runs and the planning caps (`DebugListening`).
+    func prepareBeforeLaunch() {
+        #if DEBUG && targetEnvironment(simulator)
+            DebugListening.prepareBeforeLaunch(defaults)
+        #endif
+    }
+
     /// What follows a successful launch: the scene's state, files handed over meanwhile,
     /// and in debug builds the automation of the launch arguments.
     func launched() async {

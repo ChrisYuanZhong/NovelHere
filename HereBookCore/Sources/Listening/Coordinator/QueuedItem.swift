@@ -83,6 +83,8 @@ struct TitlePause {
 struct LocalItem {
     let position: SentencePosition
     let voice: LocalVoice
-    /// Seconds at 1x.
+    /// Seconds of audio (spoken at `rate`, played at 1x).
     let duration: TimeInterval
+    /// The listening speed it was rendered at (design-2 §1.9).
+    var rate: Double = PlaybackRate.normal
 }

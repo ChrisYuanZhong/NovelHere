@@ -64,6 +64,7 @@ extension PlaybackCoordinator {
         waitingSince = nil
         graceDeadline = nil
         stayed.setAudible(true, now: now)
+        traceAudioStarted(isLocal: queue[0].isLocal)
         switch queue[0].content {
         case .cloud(let run):
             if lastAudibleWasLocal { record(.cloudVoiceResumed) }
@@ -84,6 +85,7 @@ extension PlaybackCoordinator {
         }
         await fillQueue()
         await afterFill()
+        await evaluateRetuneCut()
     }
 
     private func itemEnded(_ id: RenderItemID, failed: Bool) async {
@@ -110,6 +112,7 @@ extension PlaybackCoordinator {
         }
         await fillQueue()
         await afterFill()
+        await evaluateRetuneCut()
     }
 
     /// PLAN 7: the graph was rebuilt and everything queued is gone. Assembly starts again at
@@ -180,6 +183,7 @@ extension PlaybackCoordinator {
         defer { armTimer() }
         guard let (position, reading) = await readPosition() else { return false }
         if let next = reading.nextBoundary, lifecycle.phase == .playing, stallSince == nil {
+            // Audio seconds are listening seconds: the renderer plays at 1x (design-2 §1.7).
             let wait = max((next - position.seconds) / Self.renderRate, Self.minimumBoundaryWait)
             boundaryDeadline = now + wait
         }
@@ -207,6 +211,9 @@ extension PlaybackCoordinator {
         unitLastSentence = last
         submitPosition()
         if crossedChapter {
+            // A ramp ends when its chapter is left (design-2 §2.3); a pending retune's stays
+            // until its cut.
+            if pendingRetune == nil, let ramp, ramp.anchor.chapterIndex < sentence.chapterIndex { self.ramp = nil }
             await chapterCrossed()
             trimChapters()
         }
@@ -251,6 +258,7 @@ extension PlaybackCoordinator {
     func armTimer() {
         let next = [
             boundaryDeadline, stayRefreshDeadline, graceDeadline, keepReadyDeadline, fade?.deadline, sleepTimer?.deadline,
+            retuneRecheckDeadline, traceDeadline,
         ].compactMap { $0 }.min()
         guard next != armedDeadline else { return }
         timerTask?.cancel()
@@ -278,7 +286,8 @@ extension PlaybackCoordinator {
     }
 
     /// What `runDueWork` does inside the gate, in this order: a finished fade, the sleep
-    /// timer, the grace, the keep-ready window, the next boundary, the stay refresh.
+    /// timer, the grace, the keep-ready window, the next boundary (and a pending retune's
+    /// cut there), the stay refresh, the startup trace's give-up.
     func performDueWork() async {
         let now = self.now
         if let fade, fade.deadline <= now { await finishFade() }
@@ -291,8 +300,18 @@ extension PlaybackCoordinator {
             keepReadyDeadline = nil
             try? await perform(.graceWindowElapsed)
         }
-        if let deadline = boundaryDeadline, deadline <= now { await follow() }
+        var looksForCut = false
+        if let deadline = boundaryDeadline, deadline <= now {
+            await follow()
+            looksForCut = true
+        }
+        if let deadline = retuneRecheckDeadline, deadline <= now {
+            retuneRecheckDeadline = nil
+            looksForCut = true
+        }
+        if looksForCut { await evaluateRetuneCut() }
         if let deadline = stayRefreshDeadline, deadline <= now { await refreshStay() }
+        if let deadline = traceDeadline, deadline <= now { traceGaveUp() }
         armTimer()
     }
 }

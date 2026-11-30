@@ -8,6 +8,7 @@ import Synchronization
 import Testing
 import TTSConfig
 @testable import Listening
+import ListeningScheduler
 
 /// The facade's small parts on their own: the stream combiner, the usage keys, the stored
 /// config's shape, the cover in Now Playing.
@@ -117,6 +118,63 @@ import TTSConfig
         // A config of a shape v1 cannot use has the default.
         let unsupported = StoredCloudConfig(id: "x", name: "x", storedJSON: ["x": 1])
         #expect(ConfigSummary(unsupported, link: nil).defaultRequestSize == RequestSize.defaultCharacters)
+    }
+
+    /// design-2 §2.1, §8.1: where the later size comes from (the owner's build-1 voice says
+    /// 700 in its file), the first size (100 unless set, never above the later one in
+    /// use) and the non-secret key ID.
+    @Test func aSummaryNamesItsSizesSourcesAndKeyID() throws {
+        var object = try #require(Self.azureJSON.objectValue)
+        object["maxWordCount"] = "700"
+        var imported = StoredCloudConfig(
+            id: "a", name: "a", storedJSON: .object(object), keyFingerprint: "3f9a0123456789ab")
+        var summary = ConfigSummary(imported, link: nil)
+        #expect(summary.requestSize == 700)
+        #expect(summary.requestSizeSource == .importedFile)
+        #expect(summary.firstRequestSize == FirstRequestSize.defaultCharacters)
+        #expect(summary.effectiveRequestSize == 100)
+        #expect(summary.keyID == "3F9A")
+        #expect(summary.azure?.voice == "zh-CN-XiaoxiaoNeural")
+
+        imported.requestSize = 60
+        imported.firstRequestSize = 400
+        summary = ConfigSummary(imported, link: nil)
+        #expect(summary.requestSizeSource == .user)
+        #expect(summary.firstRequestSize == 400)
+        #expect(summary.effectiveRequestSize == 60)
+
+        object["maxWordCount"] = nil
+        let plain = StoredCloudConfig(id: "b", name: "b", storedJSON: .object(object), firstRequestSize: 1)
+        summary = ConfigSummary(plain, link: nil)
+        #expect(summary.requestSizeSource == .default)
+        #expect(summary.requestSize == RequestSize.defaultCharacters)
+        #expect(summary.firstRequestSize == FirstRequestSize.range.lowerBound)
+        #expect(summary.keyID == nil)
+        #expect(!summary.hasKey)
+        #expect(SchedulerConfig(plain).firstRequestSize == FirstRequestSize.range.lowerBound)
+    }
+
+    /// A voice is matched at every speed (design-2 §1.8): re-importing a config whose old
+    /// template asked for a speed leaves no audio of that voice unused.
+    @MainActor @Test func aVoiceLeavesOnlyWhenNoConfigHasItAtAnySpeed() throws {
+        let fast = StoredCloudConfig(id: "a", name: "a", storedJSON: try Self.template(rate: "1.20"))
+        let plain = try TTSConfigImporter.importConfigs(from: Self.template(rate: nil, id: "a").serialized())
+        #expect(StoredConfigShape(fast).azure?.serverRate == "1.20")
+        #expect(HereBookServices.voicesLeaving([fast], importing: plain).isEmpty)
+        let other = try TTSConfigImporter.importConfigs(
+            from: Self.template(rate: nil, id: "a", voice: "zh-CN-YunxiNeural").serialized())
+        #expect(HereBookServices.voicesLeaving([fast], importing: other).map(\.voice) == ["zh-CN-XiaoxiaoNeural"])
+    }
+
+    /// The fixture's config with another id, voice and a prosody rate in its template.
+    static func template(rate: String?, id: String = "a", voice: String = "zh-CN-XiaoxiaoNeural") throws -> JSONValue {
+        var text = try String(contentsOf: TestContent.configFile, encoding: .utf8)
+        text = text.replacingOccurrences(of: TestContent.configID, with: id)
+        text = text.replacingOccurrences(of: "zh-CN-XiaoxiaoNeural", with: voice)
+        if let rate {
+            text = text.replacingOccurrences(of: "%@content&", with: "<prosody rate=\\\"\(rate)\\\">%@content&</prosody>")
+        }
+        return try JSONValue.parse(Data(text.utf8))
     }
 
     /// The coordinator does not know the cover file; the facade's adapter fills it in.

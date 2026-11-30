@@ -228,25 +228,25 @@ private func map(_ sentences: [TTSSentence], _ pieces: [StoredPiece] = []) -> Co
 }
 
 @Suite struct RapidFirstPieceFindings {
-    /// PLAN 6.2 sizes the first piece by listening time (180 characters at 3x); PLAN 12
-    /// lets 20 seeks buy at most 4,000 counted characters. While seeks keep coming the
-    /// first piece is at most 100 characters.
-    @Test func whileSeeksKeepComingTheFirstPieceIsSmallAtHighSpeed() throws {
+    /// PLAN 12 lets 20 seeks buy at most 4,000 counted characters. While seeks keep coming
+    /// the first piece is at most 100 characters, whatever the voice's first request size
+    /// (design-2 §2.1 lets it go to 500; build 1 sized it by listening time, 180 at 3x).
+    @Test func whileSeeksKeepComingTheFirstPieceIsSmallWhateverTheFirstRequestSize() throws {
         let sentences = syntheticSentences(Array(repeating: 20, count: 200))
         let coverage = map(sentences)
-        let fast = AheadPlanner(policy: BufferPolicy(speed: 3.0, secondsPerCharacter: 0.2), requestSize: 700)
-        #expect(fast.policy.firstPieceCharacters == 180)
-        let staying = try #require(fast.next(
+        let large = AheadPlanner(policy: BufferPolicy(secondsPerCharacter: 0.2, firstRequestCharacters: 180), requestSize: 700)
+        #expect(large.policy.firstPieceCharacters == 180)
+        let staying = try #require(large.next(
             coverage: coverage, demand: AheadPlanner.Demand(playheadSentence: 50, stayedSeconds: 0), caps: .none).piece)
         #expect(staying.characterCount == 180)
-        let seeking = try #require(fast.next(
+        let seeking = try #require(large.next(
             coverage: coverage,
             demand: AheadPlanner.Demand(playheadSentence: 50, stayedSeconds: 0, seeksKeepComing: true), caps: .none).piece)
         #expect(seeking.characterCount == SeekBuyingDefaults.rapidFirstPieceCharacters)
         #expect(SeekBuyingDefaults.rapidFirstPieceCharacters == 100)
-        // At 1x and 1.5x the first piece is under that anyway: nothing changes.
-        for speed in [1.0, 1.5] {
-            let planner = AheadPlanner(policy: BufferPolicy(speed: speed), requestSize: 700)
+        // At the default first request size (100) nothing changes, at any speed.
+        for speed in [0.5, 1.0, 2.0] {
+            let planner = AheadPlanner(policy: BufferPolicy(secondsPerCharacter: 0.2 / speed), requestSize: 700)
             let demand = AheadPlanner.Demand(playheadSentence: 50, stayedSeconds: 0)
             var rapid = demand
             rapid.seeksKeepComing = true

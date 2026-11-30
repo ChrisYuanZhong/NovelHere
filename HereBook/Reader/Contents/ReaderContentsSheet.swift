@@ -42,14 +42,16 @@ struct ReaderContentsSheet: View {
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     // Symbols, not words (the owner's call; HIG allows either, never a mix).
-                    // VoiceOver reads each segment's name.
+                    // VoiceOver reads each segment's name. Sized to its symbols the control
+                    // gave each segment about 38 points (measured, iOS 27), under the 44-point
+                    // target, so it gets a width that leaves each segment 56 (design-2 §11).
                     Picker("Show", selection: $segment) {
                         Label("Contents", systemImage: "list.bullet").labelStyle(.iconOnly).tag(Segment.contents)
                         Label("Bookmarks", systemImage: "bookmark").labelStyle(.iconOnly).tag(Segment.bookmarks)
                         Label("Search", systemImage: "magnifyingglass").labelStyle(.iconOnly).tag(Segment.search)
                     }
                     .pickerStyle(.segmented)
-                    .fixedSize()
+                    .frame(width: CGFloat(Segment.allCases.count) * 56)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }

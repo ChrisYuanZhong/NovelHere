@@ -51,12 +51,13 @@ extension SynthesisScheduler {
         guard let flight = flights[id] else { return }
         gate.noteBytesReceived(flight.token, now: now)
         flights[id]?.head = head
+        recordTrace(.responseStarted, flight: id)
         guard (200..<300).contains(head.status), head.isAudio else { return }
         do {
             let sink = try await dependencies.audioStore.openSink(for: flight.plannedPiece(createdAt: dependencies.dates.now()))
             let analyzer = PieceAnalyzer(
                 bytes: sink.bytes, sentences: AlignmentSentence.spoken(in: flight.piece, of: flight.sentences),
-                secondsPerCharacter: flight.secondsPerCharacter)
+                secondsPerCharacter: flight.secondsPerCharacter, speed: flight.speed)
             flights[id]?.sink = sink
             flights[id]?.analyzer = analyzer
             flights[id]?.analysis = Task { try await analyzer.analyze() }
@@ -70,6 +71,7 @@ extension SynthesisScheduler {
         guard let flight = flights[id] else { return }
         gate.noteBytesReceived(flight.token, now: now)
         flights[id]?.bytesReceived += data.count
+        if !data.isEmpty, flight.isArriving { recordTrace(.firstAudioByte, flight: id) }
         guard let sink = flight.sink, flight.storeLoss == nil else { return }
         do {
             try await sink.append(data)
@@ -79,7 +81,7 @@ extension SynthesisScheduler {
             return
         }
         flights[id]?.bytesSinceOffsets += data.count
-        guard let analyzer = flight.analyzer, (flights[id]?.bytesSinceOffsets ?? 0) >= SchedulerTuning.offsetRefreshBytes
+        guard let analyzer = flight.analyzer, (flights[id]?.bytesSinceOffsets ?? 0) >= flight.bytesPerSecond
         else { return }
         flights[id]?.bytesSinceOffsets = 0
         let offsets = await analyzer.provisionalOffsets()
@@ -124,6 +126,9 @@ extension SynthesisScheduler {
         }
         guard let flight = flights[id] else { return }
         let ending = await end(flight, completion: completion, analysis: analysis)
+        if let firstByte = completion.timing.firstByteSeconds, flight.isArriving || flight.sink != nil {
+            noteFirstByte(firstByte, configID: flight.config.id)
+        }
 
         switch completion.localFailure {
         case .secretStoreUnavailable: heldForSecrets.insert(flight.config.id)
@@ -183,16 +188,16 @@ extension SynthesisScheduler {
             && completion.report.urlErrorCode == nil && !completion.report.canceledByUs
         let judgesAudio = transportComplete && flight.storeLoss == nil
         // Audio at a server rate above 1x ends in a shorter silence (`verdict(speed:)`).
-        let speed = flight.config.azure.serverRate.flatMap(Double.init) ?? 1
-        let verdict: ReceivedAudioVerdict = judgesAudio ? (analysis?.verdict(speed: speed) ?? .cut) : .whole
+        let verdict: ReceivedAudioVerdict = judgesAudio ? (analysis?.verdict(speed: flight.speed) ?? .cut) : .whole
         let outcome = completion.outcome(audio: verdict)
         switch outcome {
         case .complete:
             guard flight.storeLoss == nil, let sink = flight.sink, let analysis else {
                 return await endLocally(flight, completion: completion, analysis: analysis)
             }
+            // The audio is made at the listening speed: its seconds are listening seconds.
             let result = TextResult.complete(fasterThanPlayback: completion.timing.deliveredFasterThanPlayback(
-                audioSeconds: analysis.duration, rate: demand.rate))
+                audioSeconds: analysis.duration, rate: PlaybackRate.normal))
             do {
                 let stored = try await finishSink(sink, timing: analysis.wholeTiming())
                 return Ending(result: result, stored: stored, wholeAudio: analysis)
@@ -229,7 +234,7 @@ extension SynthesisScheduler {
     private func endLocally(_ flight: RequestFlight, completion: SynthesisCompletion, analysis: AnalyzedAudio?) async -> Ending {
         let audioSeconds = Double(flight.piece.characterCount) * flight.secondsPerCharacter
         let result = TextResult.complete(fasterThanPlayback: completion.timing.deliveredFasterThanPlayback(
-            audioSeconds: audioSeconds, rate: demand.rate))
+            audioSeconds: audioSeconds, rate: PlaybackRate.normal))
         guard flight.storeLoss == .storeFailed else { return Ending(result: result) }
         let kept = await keepConfirmedPart(of: flight, analysis: analysis)
         return Ending(result: result, stored: kept.stored, keptCounted: kept.counted)

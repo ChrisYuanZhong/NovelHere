@@ -127,20 +127,24 @@ import TTSPlanning
         #expect(services.coordinator.preferences.rate == 2.0)
     }
 
-    /// The speed is synthesized: one saved as the setting reaches the configs' server rate
-    /// at once, as one from a command does, not only at the next launch (where the first
-    /// process's audio would no longer match).
-    @Test func aSpeedSavedAsTheSettingIsTheConfigsServerRate() async throws {
+    /// The speed is synthesized, but it no longer travels in the configs (design-2 §1.3): a
+    /// speed saved as the setting goes to the coordinator, whose demand carries it to the
+    /// scheduler with its anchor. The pushed configs never carry a server rate, and the
+    /// coordinator has the new speed.
+    @Test func aSpeedSavedAsTheSettingReachesTheCoordinatorNotTheConfigs() async throws {
         let rig = ServicesRig()
         defer { rig.removeFiles() }
         try await rig.launch()
         try await rig.importConfig()
         #expect(rig.services.pushedConfigs?.first?.azure?.serverRate == nil)
         try await rig.services.update(ListeningSettings.playbackRate, to: 1.5)
-        #expect(rig.services.synthesisSpeed == 1.5)
-        #expect(rig.services.pushedConfigs?.first?.azure?.serverRate == "1.50")
-        try await rig.services.update(ListeningSettings.playbackRate, to: 1)
+        await rig.settle()
         #expect(rig.services.pushedConfigs?.first?.azure?.serverRate == nil)
+        #expect(rig.services.coordinator.preferences.rate == 1.5)
+        try await rig.services.update(ListeningSettings.playbackRate, to: 1)
+        await rig.settle()
+        #expect(rig.services.pushedConfigs?.first?.azure?.serverRate == nil)
+        #expect(rig.services.coordinator.preferences.rate == 1)
     }
 
     /// The coordinator shows the speed a push brings before the push's `apply` has returned
@@ -213,6 +217,44 @@ import TTSPlanning
         #expect(hours > 5 && hours < 50)
         let ledger = try #require(await rig.services.scheduler.ledger(forKey: fingerprint))
         #expect(await ledger.totals() == meter.totals)
+
+        // Hours of listening at the speed (design-2 §1.7): with nothing measured at 2×, the
+        // voice's 1× pace ÷ 2, so half the hours for the same allowance.
+        await rig.services.coordinator.pause()
+        try await rig.services.update(ListeningSettings.playbackRate, to: 2)
+        let committed = meter.totals
+        meter = try #require(await ConfigImportTests.next(of: &meters) {
+            $0.first?.totals == committed && $0.first?.hoursLeft != hours
+        }?.first)
+        let atDouble = try #require(meter.hoursLeft)
+        #expect(abs(atDouble - hours / 2) < 0.01)
+    }
+
+    /// design-2 §3: a step keeps an amount per unit. Saved as the setting, the amounts of
+    /// every unit reach the coordinator and come back from the settings and from a
+    /// relaunch; switching the unit shows that unit's amount.
+    @Test func perUnitStepAmountsTravelThroughTheSettings() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        var skip = SkipStep(.skip, unit: .second, amounts: [.second: 45, .sentence: 3])
+        let steps = StepSettings(skip: skip, bigSkip: SkipStep(.bigSkip, unit: .minute))
+        try await rig.services.update(ListeningSettings.steps, to: steps)
+        await rig.settle()
+        #expect(rig.services.coordinator.preferences.steps == steps)
+        var stream = rig.services.settings().makeAsyncIterator()
+        #expect(await stream.next()?.steps == steps)
+        skip.unit = .sentence
+        #expect(skip.amount == 3)
+        skip.unit = .paragraph
+        #expect(skip.amount == 1)
+        #expect(steps.bigSkip.amount == 5)
+
+        let next = rig.relaunched()
+        defer { next.removeFiles() }
+        try await next.launch()
+        #expect(next.services.coordinator.preferences.steps == steps)
+        #expect(next.services.coordinator.preferences.steps.skip.amounts == [.second: 45, .sentence: 3])
     }
 
     @Test func theDiagnosticsExportHoldsNoKeyAndNoBookText() async throws {

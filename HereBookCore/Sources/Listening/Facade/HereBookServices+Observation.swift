@@ -2,7 +2,9 @@ import CoreModel
 import Foundation
 import ListeningContracts
 import ListeningCoordinator
+import ListeningScheduler
 import Storage
+import TTSConfig
 import TTSControl
 
 // What the screens observe besides the library, configs and settings (PLAN 10), the
@@ -21,10 +23,12 @@ extension HereBookServices {
     }
 
     /// One meter per key fingerprint in use, in the order of the configs: now and after
-    /// every change of the configs or of a key's usage.
+    /// every change of the configs, of a key's usage or of the listening speed (the hours
+    /// left are hours of listening at it, design-2 §1.7).
     public func usage() -> AsyncStream<[UsageMeter]> {
         let configs = storage.lasting { [repository = database.cloudConfigs] in repository.observe() }
         let usage = database.usage
+        let settings = database.settings
         let storage = storage
         let scheduler = scheduler
         let dates = environment.dates
@@ -41,13 +45,14 @@ extension HereBookServices {
                         }
                         for key in keys where followers[key] == nil {
                             followers[key] = Task {
-                                let stream = storage.lasting {
+                                let totals = storage.lasting {
                                     usage.observeCurrentTotals(keyFingerprint: key.fingerprint, resetDay: key.resetDay)
                                 }
-                                for await totals in stream {
+                                let rates = storage.lasting { settings.observe(ListeningSettings.playbackRate) }
+                                await UsageKey.follow(totals: totals, rates: rates) { totals, rate in
                                     var pace: Double?
                                     if let voice = key.voice {
-                                        pace = await scheduler.measuredSecondsPerCharacter(of: voice)
+                                        pace = await UsageKey.pace(of: voice, rate: rate, scheduler: scheduler)
                                     }
                                     let figures = UsageFold.Figures(totals: totals, secondsPerCharacter: pace)
                                     update { $0.figures[key] = figures }
@@ -98,8 +103,50 @@ struct UsageKey: Hashable, Sendable {
     let fingerprint: String
     let resetDay: Int
     /// The voice whose measured pace turns the rest of the allowance into hours: that of
-    /// the first of the key's configs with a usable voice.
+    /// the first of the key's configs with a usable voice, at no speed (the usage is per
+    /// voice; the pace depends on the speed, `pace(of:rate:scheduler:)`).
     let voice: VoiceFingerprint?
+
+    /// Seconds of listening per character of `voice` at the listening speed `rate`
+    /// (design-2 §1.7): the measured pace of the audio made at that speed when there is
+    /// one, else the voice's measured 1× pace ÷ the speed (a Fixed Speed voice always
+    /// speaks at 1×). Nil when nothing of the voice has been measured.
+    static func pace(of voice: VoiceFingerprint, rate: Double, scheduler: SynthesisScheduler) async -> Double? {
+        let speed = AzureVoiceConfig.supportsProsody(voice: voice.voice) ? PlaybackRate.normalized(rate) : 1
+        let atSpeed = VoiceFingerprint(
+            serviceFamily: voice.serviceFamily, voice: voice.voice, style: voice.style, pitch: voice.pitch,
+            outputFormat: voice.outputFormat, serverRate: speed == PlaybackRate.normal ? nil : PlaybackRate.ssmlRate(speed))
+        if let measured = await scheduler.measuredSecondsPerCharacter(of: atSpeed) { return measured }
+        return await scheduler.measuredSecondsPerCharacter(of: voice).map { $0 / speed }
+    }
+
+    /// Calls `apply` with the latest totals and speed, after each change of either once both
+    /// have arrived, one call after another, until the calling task is canceled.
+    static func follow(
+        totals: AsyncStream<UsageTotals>, rates: AsyncStream<Double>,
+        apply: @Sendable (UsageTotals, Double) async -> Void
+    ) async {
+        enum Input: Sendable {
+            case totals(UsageTotals)
+            case rate(Double)
+        }
+        let (inputs, feed) = AsyncStream.makeStream(of: Input.self)
+        let feeders = [
+            Task { for await value in totals { feed.yield(.totals(value)) } },
+            Task { for await value in rates { feed.yield(.rate(value)) } },
+        ]
+        var latestTotals: UsageTotals?
+        var latestRate: Double?
+        for await input in inputs {
+            switch input {
+            case .totals(let value): latestTotals = value
+            case .rate(let value): latestRate = value
+            }
+            guard let latestTotals, let latestRate else { continue }
+            await apply(latestTotals, latestRate)
+        }
+        for feeder in feeders { feeder.cancel() }
+    }
 
     /// The keys of `configs`, in the order of their first config.
     static func keys(of configs: [StoredCloudConfig]) -> [UsageKey] {

@@ -318,8 +318,8 @@ final class SeamPositions: ListeningPositionStore {
     }
 
     @Test func consecutiveOnDeviceSentencesKeepTheVoicesSentencePause() async throws {
-        // At 1x throughout: the facades that other tests launch set the process's on-device speed.
-        let provider = SystemVoiceProvider(speed: { 1 })
+        // At 1x throughout: `render(_:voiceID:)` speaks at the voice's normal speed.
+        let provider = SystemVoiceProvider()
         guard let voice = LocalVoiceSelection.candidates(
             installed: await provider.installedVoices(), preferredID: nil, language: "zh-CN", excluding: []).first
         else { return }

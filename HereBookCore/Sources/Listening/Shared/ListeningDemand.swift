@@ -1,5 +1,6 @@
 import CoreModel
 import Foundation
+import ListeningContracts
 import TTSPlanning
 
 /// A sentence of a book: an index into `PreparedChapter.sentences` of one chapter.
@@ -165,10 +166,14 @@ public struct DemandTrace: Sendable, Hashable {
     public var id: UInt64
     /// t0: `ListeningClock` seconds when the command was received.
     public var startedAt: TimeInterval
+    /// What opened the trace (a start, a seek or a retune), so the scheduler's stages carry
+    /// the coordinator's kind; nil: the scheduler takes it from the demand's ramp.
+    public var kind: StartupDiagnostic.Kind?
 
-    public init(id: UInt64, startedAt: TimeInterval) {
+    public init(id: UInt64, startedAt: TimeInterval, kind: StartupDiagnostic.Kind? = nil) {
         self.id = id
         self.startedAt = startedAt
+        self.kind = kind
     }
 }
 

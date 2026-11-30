@@ -8,6 +8,27 @@ import Testing
 // scripted (`ListeningSimulation`); the seeds are the figures measured in
 // docs/spikes/azure-measurements.md: 0.5 s + 0.010 s per character, 0.200 s of audio per
 // character plus 0.84 s per request. Counting: 2 per character plus 40 per request.
+//
+// Speed is a synthesis setting (design-2 §1.7): the voice makes the audio at the speed, so a
+// simulation at speed s plans with a policy at speed 1 and the pace at the speed (0.2 / s
+// seconds per character), and its scripted provider returns audio of that length, played at 1.
+// The first piece is the first request size (100 characters), not 12 s of listening
+// (design-2 §2.3), so an abandoned seek costs the same at every speed.
+
+/// A policy and an audio model for audio made at `speed` (design-2 §1.7).
+enum SpeedModel {
+    static func policy(speed: Double, ahead: Int = 10, behind: BufferSettings.Behind = .audioMinutes(15)) -> BufferPolicy {
+        BufferPolicy(settings: BufferSettings(aheadMinutes: ahead, behind: behind), speed: 1, secondsPerCharacter: 0.2 / speed)
+    }
+
+    static func audio(speed: Double) -> AudioLengthModel {
+        AudioLengthModel(perCharacter: 0.2 / speed, perRequest: 0.84 / speed)
+    }
+
+    static func planner(speed: Double, requestSize: Int, latency: LatencyModel = .seed, behind: BufferSettings.Behind = .audioMinutes(15)) -> AheadPlanner {
+        AheadPlanner(policy: policy(speed: speed, behind: behind), requestSize: requestSize, latency: latency, audio: audio(speed: speed))
+    }
+}
 
 @Suite struct SeekCostSimulations {
     static let sentences = novelSentences(count: 3200, seed: 2026)
@@ -16,16 +37,16 @@ import Testing
         speed: Double = 1, requestSize: Int = 700, behind: BufferSettings.Behind = .audioMinutes(15),
         sentences: [TTSSentence] = SeekCostSimulations.sentences
     ) -> ListeningSimulation {
-        let policy = BufferPolicy(settings: BufferSettings(aheadMinutes: 10, behind: behind), speed: speed, secondsPerCharacter: 0.2)
-        return ListeningSimulation(
-            sentences: sentences,
-            planner: AheadPlanner(policy: policy, requestSize: requestSize, latency: .seed, audio: .seed))
+        ListeningSimulation(
+            sentences: sentences, planner: SpeedModel.planner(speed: speed, requestSize: requestSize, behind: behind),
+            audio: SpeedModel.audio(speed: speed))
     }
 
-    /// PLAN 6.2: "An abandoned seek costs ~160 counted characters at 3 s and ~1,300 at 20 s,
-    /// instead of ~2,900–4,700."
+    /// PLAN 6.2 with design-2 §2.3: an abandoned seek costs its first piece at 3 s (the
+    /// first request size, 100 characters: about 240 counted) and about 1,300 at 20 s,
+    /// instead of build 0's ~2,900–4,700.
     @Test(arguments: [300, 700, 1000])
-    func anAbandonedSeekCostsAbout160At3SecondsAndAbout1300At20(requestSize: Int) {
+    func anAbandonedSeekCostsItsFirstPieceAt3SecondsAndAbout1300At20(requestSize: Int) {
         var simulation = simulation(requestSize: requestSize)
         simulation.seek(to: 1500)
         simulation.run(until: 0.55)
@@ -34,7 +55,7 @@ import Testing
         #expect(simulation.starts.count == 1)
         #expect(simulation.starts[0].piece.sentenceRange.lowerBound == 1500)
         #expect(abs(simulation.starts[0].time - 0.6) < 0.051)
-        #expect((80...160).contains(simulation.countedCharacters))      // one piece of at most 60 characters
+        #expect((140...240).contains(simulation.countedCharacters))      // one piece of at most 100 characters
 
         let atThree = simulation.countedCharacters
         simulation.run(until: 20)
@@ -78,7 +99,7 @@ import Testing
         let meanAtThree = atThree.reduce(0, +) / atThree.count
         let meanAtTwenty = atTwenty.reduce(0, +) / atTwenty.count
         print("abandoned seek over \(atThree.count) targets at 1x: mean \(meanAtThree) at 3 s (max \(atThree.max()!)), mean \(meanAtTwenty) at 20 s (\(atTwenty.min()!)...\(atTwenty.max()!))")
-        #expect((110...160).contains(meanAtThree))
+        #expect((180...240).contains(meanAtThree))           // the first request size: 100 characters
         #expect((1000...1400).contains(meanAtTwenty))
         #expect(atTwenty.max()! <= 1500)
         // A first sentence too short to carry 3 s is topped up at once: at most one more
@@ -87,19 +108,21 @@ import Testing
         #expect(atThree.max()! <= 280)
     }
 
-    /// The same rule at other speeds: the cost follows the listening time, so it scales with
-    /// the speed.
-    @Test(arguments: [1.0, 1.5, 2.0, 3.0])
-    func theCostOfAnAbandonedSeekScalesWithSpeed(speed: Double) {
+    /// The same rule at other speeds: the first piece is a number of characters, so the
+    /// cost at 3 s is the same at every speed; later the ramp follows the listening time,
+    /// which holds more text at a higher speed.
+    @Test(arguments: [0.5, 1.0, 1.5, 2.0])
+    func theCostOfAnAbandonedSeekAtThreeSecondsDoesNotGrowWithSpeed(speed: Double) {
         var simulation = simulation(speed: speed)
         simulation.seek(to: 1500)
         simulation.run(until: 3)
         #expect(simulation.starts.count == 1)
-        #expect(Double(simulation.countedCharacters) <= 160 * speed + 40)
+        #expect(simulation.countedCharacters <= 240)
         let atThree = simulation.countedCharacters
         simulation.run(until: 20)
         print("abandoned seek at \(speed)x: \(atThree) counted at 3 s, \(simulation.countedCharacters) at 20 s in \(simulation.starts.count) requests")
-        #expect(Double(simulation.countedCharacters) <= 1500 * speed)
+        #expect(Double(simulation.countedCharacters) <= 1500 * max(speed, 1))
+        #expect(simulation.underruns == 0)
     }
 
     /// PLAN 12: "20 seeks 3 s apart ... buy ≤ 4,000 counted characters and never empty the
@@ -157,7 +180,7 @@ import Testing
         #expect(simulation.starts.count == 1)
         #expect(simulation.starts[0].piece.sentenceRange.lowerBound == 2000)
         #expect(abs(simulation.starts[0].time - 2.3) < 0.051)      // 1.5 s after the fifth press
-        #expect(simulation.countedCharacters <= 160)
+        #expect(simulation.countedCharacters <= 240)          // one first piece of the first request size
     }
 
     /// The same press pattern at any pace up to the debounce never sends more than one request
@@ -185,10 +208,9 @@ import Testing
 
     /// Cold start at `speed`, listening for 90 s: the whole ramp and the first settled requests.
     static func coldStart(speed: Double, seed: UInt64, requestSize: Int = 700) -> Outcome {
-        let policy = BufferPolicy(settings: BufferSettings(aheadMinutes: 10), speed: speed, secondsPerCharacter: 0.2)
         var simulation = ListeningSimulation(
             sentences: novelSentences(count: 800, seed: seed),
-            planner: AheadPlanner(policy: policy, requestSize: requestSize, latency: .seed, audio: .seed))
+            planner: SpeedModel.planner(speed: speed, requestSize: requestSize), audio: SpeedModel.audio(speed: speed))
         simulation.step = 0.1
         simulation.seek(to: 0)
         simulation.run(until: 90)
@@ -201,7 +223,7 @@ import Testing
     /// The buffer never reaches zero during the staged ramp with the seed latency model
     /// (0.5 s + 0.010 s per character; 0.200 s of audio per character + 0.84 s per request).
     /// The lowest stored audio ahead over 24 texts and two request sizes is printed.
-    @Test(arguments: [1.0, 2.0, 3.0])
+    @Test(arguments: [0.5, 1.0, 2.0])
     func theBufferNeverRunsOutDuringTheRamp(speed: Double) {
         var lowest = TimeInterval.infinity
         var slowestStart: TimeInterval = 0
@@ -218,23 +240,22 @@ import Testing
         }
         print("staged ramp at \(speed)x: minimum buffer \(String(format: "%.2f", lowest)) s, slowest start \(String(format: "%.2f", slowestStart)) s after the seek, smallest first piece \(smallestFirstPiece) characters")
         #expect(lowest >= 1.5)
-        // Audio starts within the debounce plus the latency of a first piece (which is at
-        // most one long sentence over its size).
-        #expect(slowestStart <= 0.6 + LatencyModel.seed.expectedFinish(characters: Int(12 * speed / 0.2) + 45) + 0.11)
+        // Audio starts within the debounce plus the latency of a first piece (the first
+        // request size, at most one long sentence over it).
+        #expect(slowestStart <= 0.6 + LatencyModel.seed.expectedFinish(characters: FirstRequestSize.defaultCharacters + 45) + 0.11)
     }
 
     /// The same with a link three times slower than measured: the latency fit shrinks the
     /// pieces instead of letting the queue run dry.
-    @Test(arguments: [1.0, 2.0, 3.0])
+    @Test(arguments: [0.5, 1.0, 2.0])
     func aSlowerLinkStillHoldsWhenThePlannerKnowsItsLatency(speed: Double) {
         let slow = LatencyModel(fixed: 1.5, perCharacter: 0.03)
-        let policy = BufferPolicy(settings: BufferSettings(aheadMinutes: 10), speed: speed, secondsPerCharacter: 0.2)
         var lowest = TimeInterval.infinity
         for seed in 1...12 {
             var simulation = ListeningSimulation(
                 sentences: novelSentences(count: 800, seed: UInt64(seed)),
-                planner: AheadPlanner(policy: policy, requestSize: 700, latency: slow, audio: .seed),
-                latency: slow)
+                planner: SpeedModel.planner(speed: speed, requestSize: 700, latency: slow),
+                latency: slow, audio: SpeedModel.audio(speed: speed))
             simulation.step = 0.1
             simulation.seek(to: 0)
             simulation.run(until: 90)
@@ -247,17 +268,18 @@ import Testing
 
     /// Sentences as long as the splitter allows (150 characters), and the worst opening for
     /// a cold start: a short first sentence followed by a very long one. Whole sentences under
-    /// the 12 s size would leave a first piece of a second or two there, and with request
-    /// starts 1 s apart no second request could arrive in time. The first piece therefore
-    /// takes the long sentence too when it would otherwise be under half its size.
-    @Test(arguments: [1.0, 2.0, 3.0])
+    /// the first request size would leave a first piece of a second or two there, and with
+    /// request starts 1 s apart no second request could arrive in time. The first piece
+    /// therefore takes the long sentence too when it would otherwise be under half its size.
+    @Test(arguments: [0.5, 1.0, 2.0])
     func longSentencesAndAwkwardOpeningsHold(speed: Double) {
-        let policy = BufferPolicy(settings: BufferSettings(aheadMinutes: 10), speed: speed, secondsPerCharacter: 0.2)
-        let planner = AheadPlanner(policy: policy, requestSize: 700, latency: .seed, audio: .seed)
+        let policy = SpeedModel.policy(speed: speed)
+        let planner = SpeedModel.planner(speed: speed, requestSize: 700)
+        let audio = SpeedModel.audio(speed: speed)
         var lowest = TimeInterval.infinity
         for seed in 1...12 {
             var simulation = ListeningSimulation(
-                sentences: novelSentences(count: 300, seed: UInt64(seed), lengths: 6...150), planner: planner)
+                sentences: novelSentences(count: 300, seed: UInt64(seed), lengths: 6...150), planner: planner, audio: audio)
             simulation.step = 0.1
             simulation.seek(to: 0)
             simulation.run(until: 90)
@@ -268,7 +290,7 @@ import Testing
         var smallestFirstPiece = Int.max
         for first in stride(from: 5, through: 150, by: 5) {
             let sentences = syntheticSentences([first, 150] + Array(repeating: 25, count: 200))
-            var simulation = ListeningSimulation(sentences: sentences, planner: planner)
+            var simulation = ListeningSimulation(sentences: sentences, planner: planner, audio: audio)
             simulation.seek(to: 0)
             simulation.run(until: 30)
             #expect(simulation.underruns == 0)
@@ -280,6 +302,9 @@ import Testing
         }
         print("long sentences at \(speed)x: minimum buffer \(String(format: "%.2f", lowest)) s; short-then-long openings: minimum buffer \(String(format: "%.2f", lowestOpening)) s, smallest first piece \(smallestFirstPiece) characters")
         #expect(lowest > 1)
-        #expect(lowestOpening > 1)
+        // At 2x a first piece of half the first request size is only 5 s of listening, and
+        // this simulation plays a response only once all of it is there (the app plays it
+        // while it arrives): the margin is thinner, and still never an underrun.
+        #expect(lowestOpening > (speed >= 2 ? 0.5 : 1))
     }
 }

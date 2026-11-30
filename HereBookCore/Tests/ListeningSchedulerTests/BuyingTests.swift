@@ -3,6 +3,7 @@ import Foundation
 import ListeningContracts
 import ListeningShared
 import Testing
+import TTSConfig
 import TTSControl
 import TTSPlanning
 @testable import ListeningScheduler
@@ -35,16 +36,17 @@ private func disjoint(_ sent: [ListeningSimulation.SentRecord]) -> Bool {
         await sim.run(until: start + 3)
         #expect(sim.sent.count == 1)
         #expect(sim.sent.first?.range?.lowerBound == target.sentenceIndex)
-        // About 12 s of listening: ~60 characters at 1x, or the one sentence that is longer.
+        // The first request size (design-2 §2.1), or the one sentence that is longer.
         let sentences = try await harness.sentences()
-        #expect((sim.sent.first?.characters ?? .max) <= max(60, sentences[target.sentenceIndex].characterCount))
+        #expect((sim.sent.first?.characters ?? .max)
+            <= max(FirstRequestSize.defaultCharacters, sentences[target.sentenceIndex].characterCount))
 
         for checkpoint in [10.0, 20, 40, 75] {
             await sim.run(until: start + checkpoint)
             let bought = sim.sent.reduce(0) { $0 + $1.characters }
-            // What was played, 4 × the stay ahead, the first piece's 12 s, and the request in
-            // flight; all at 0.2 s per character.
-            let allowed = Int((sim.stayed + 4 * sim.stayed + 12) / 0.2) + 300
+            // What was played, 4 × the stay ahead, the first piece (100 characters = 20 s),
+            // and the request in flight; all at 0.2 s per character.
+            let allowed = Int((sim.stayed + 4 * sim.stayed + 20) / 0.2) + 300
             #expect(bought <= allowed, "\(bought) characters bought after \(sim.stayed) s of listening")
         }
         #expect(sim.underruns.isEmpty)
@@ -64,6 +66,53 @@ private func disjoint(_ sent: [ListeningSimulation.SentRecord]) -> Bool {
         let counted = sim.sent.reduce(0) { $0 + $1.counted }
         #expect(sim.sent.count <= 2)
         #expect(counted <= 400)
+    }
+}
+
+/// design-2 §2.2, §2.6 F1: a Play is not debounced and buys first, then the later size after
+/// 3 s; a seek while listening is debounced and keeps the grow-with-time ramp.
+@Suite struct PlayLadderTests {
+    private static let large = SchedulerConfig(
+        id: "a", azure: AzureVoiceConfig(region: "westus", voice: "zh-CN-XiaoxiaoNeural", maxRequestCharacters: 1000),
+        tier: .f0, requestSize: 1000, keyFingerprint: "fp-a")
+
+    @Test func aPlayBuysTheFirstSizeAtOnceThenTheLaterSize() async throws {
+        let harness = try SchedulerHarness(chapters: TestBook.chapters(count: 2, repeats: 4))
+        defer { harness.removeFiles() }
+        await harness.start([Self.large])
+        let sim = ListeningSimulation(harness: harness)
+        let start = sim.now
+        await sim.press(ramp: true)
+        await harness.settle()
+        // No 0.6 s debounce for a Play.
+        try #require(harness.requests.count == 1)
+        #expect(harness.requests[0].at == start)
+        await sim.run(until: start + 8)
+        #expect(sim.sent.count >= 2)
+        #expect(sim.sent[0].characters <= 100 + 45)
+        // The later size after 3 s of playback.
+        #expect(sim.sent[1].characters > 500)
+        #expect(sim.sent[1].time >= (sim.sent.first.map { $0.time } ?? 0) + 3)
+        #expect(sim.violations.isEmpty, "\(sim.violations)")
+    }
+
+    @Test func aSeekWhileListeningKeepsTheDebounceAndTheStayRamp() async throws {
+        let harness = try SchedulerHarness(chapters: TestBook.chapters(count: 2, repeats: 4))
+        defer { harness.removeFiles() }
+        await harness.start([Self.large])
+        let sim = ListeningSimulation(harness: harness)
+        await sim.press(ramp: true)
+        await sim.run(for: 20)
+        let before = sim.sent.count
+        let target = SentencePosition(chapterIndex: 1, sentenceIndex: 10)
+        sim.ramp = .seek(anchor: target)
+        let seekAt = sim.now
+        await sim.seek(to: target)
+        #expect(harness.requests.count == before)               // debounced
+        await sim.run(until: seekAt + 8)
+        let after = sim.sent.dropFirst(before)
+        #expect(after.first.map { $0.time >= seekAt + 0.5 } == true)
+        #expect(after.allSatisfy { $0.characters <= 150 + 45 })    // the first size, then at most a second piece
     }
 }
 

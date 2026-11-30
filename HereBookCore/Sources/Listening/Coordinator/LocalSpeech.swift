@@ -35,8 +35,11 @@ enum LocalSpeech {
         var failedVoices: Set<String>
     }
 
+    /// `rate` is the listening speed (design-2 §1.9): the voice speaks at it, so a sentence
+    /// rendered ahead knows its own speed.
     static func render(
-        _ text: String, provider: any LocalVoiceProvider, preferredID: String?, language: String?, excluding: Set<String>
+        _ text: String, provider: any LocalVoiceProvider, preferredID: String?, language: String?, excluding: Set<String>,
+        rate: Double = PlaybackRate.normal
     ) async -> Result {
         var failed: Set<String> = []
         var stale: Set<String> = []
@@ -47,7 +50,7 @@ enum LocalSpeech {
                 excluding: excluding.union(failed).union(stale))
             guard let voice = candidates.first else { return Result(outcome: .noVoice, failedVoices: failed) }
             do {
-                let chunk = try await provider.render(text, voiceID: voice.id)
+                let chunk = try await provider.render(text, voiceID: voice.id, rate: rate)
                 let level = SpeechLevelMeter.level(of: chunk.samples)
                 return Result(
                     outcome: .rendered(withSentencePause(chunk, after: text), voice, levelDBFS: level), failedVoices: failed)
@@ -88,11 +91,15 @@ struct LocalSpeechState {
         let chunk: PCMChunk
         let voice: LocalVoice
         let levelDBFS: Double?
+        /// The listening speed it was rendered at.
+        var rate: Double = PlaybackRate.normal
     }
 
     struct Pending {
         let position: SentencePosition
         let task: Task<Void, Never>
+        /// The listening speed it is being rendered at.
+        var rate: Double = PlaybackRate.normal
     }
 
     /// Sentences rendered ahead in memory, not yet queued (PLAN 6.7 hand-off step 2).
@@ -113,15 +120,29 @@ struct LocalSpeechState {
     private var renderedSeconds: TimeInterval = 0
     private var renderedCharacters = 0
 
-    /// Audio seconds at 1x per character of TTS text, measured on what was rendered; the
-    /// default pace before the first sentence (`LocalVoicePlayhead.secondsPerCharacter`).
-    var secondsPerCharacter: TimeInterval {
-        renderedCharacters > 0 ? renderedSeconds / Double(renderedCharacters) : BufferPolicy.defaultSecondsPerCharacter
+    /// The listening speed the running pace was measured at; a render at another speed
+    /// starts the measurement again (design-2 §1.9).
+    private var measuredRate = PlaybackRate.normal
+
+    /// Listening seconds per character of TTS text at `rate`, measured on what was rendered
+    /// at that speed; before the first such sentence, the default pace at `rate`
+    /// (`LocalVoicePlayhead.secondsPerCharacter`).
+    func secondsPerCharacter(at rate: Double) -> TimeInterval {
+        if renderedCharacters > 0, measuredRate == rate { return renderedSeconds / Double(renderedCharacters) }
+        return BufferPolicy.defaultSecondsPerCharacter / max(rate, 0.01)
     }
 
-    mutating func measure(_ chunk: PCMChunk, characters: Int) {
+    mutating func measure(_ chunk: PCMChunk, characters: Int, rate: Double = PlaybackRate.normal) {
+        if rate != measuredRate { resetPace(to: rate) }
         renderedSeconds += chunk.duration
         renderedCharacters += max(characters, 0)
+    }
+
+    /// Forgets the running pace: the speed changed.
+    mutating func resetPace(to rate: Double) {
+        measuredRate = rate
+        renderedSeconds = 0
+        renderedCharacters = 0
     }
 
     /// Forgets what was rendered for a playhead that is no longer there.

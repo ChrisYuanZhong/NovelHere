@@ -67,10 +67,12 @@ public enum LocalVoiceError: Error, Equatable, Sendable {
 ///   after its first use, and the old identifier then gave `voiceNotInstalled`). A caller
 ///   that holds an identifier treats `voiceNotInstalled` as "choose again" (the automatic
 ///   choice of PLAN 6.8), not as a broken voice.
-/// - `render` speaks one sentence at the voice's normal rate (speed is the renderer's
-///   time-pitch, as for cloud audio) and returns the whole sentence as canonical PCM
-///   (`CanonicalAudio`), converted from whatever format the voice delivers, with
-///   `startSample` 0. Nothing is played and nothing is stored.
+/// - `render(_:voiceID:rate:)` speaks one sentence at the listening speed `rate` (a
+///   multiplier of the voice's normal speed, `PlaybackRate.range`; the speed is synthesized,
+///   as for cloud audio, and the renderer plays at 1x) and returns the whole sentence as
+///   canonical PCM (`CanonicalAudio`), converted from whatever format the voice delivers,
+///   with `startSample` 0. Nothing is played and nothing is stored. A speed above
+///   `maximumRate` is spoken at `maximumRate`. `render(_:voiceID:)` is the same at 1x.
 /// - It throws `LocalVoiceError` as documented there (`nothingToSay` at once, for text
 ///   with nothing speakable), and `CancellationError` when the calling task is canceled,
 ///   in which case the synthesis is stopped.
@@ -83,4 +85,19 @@ public enum LocalVoiceError: Error, Equatable, Sendable {
 public protocol LocalVoiceProvider: Sendable {
     func installedVoices() async -> [LocalVoice]
     func render(_ text: String, voiceID: String) async throws -> PCMChunk
+    /// One sentence at the listening speed `rate` (design-2 §1.9). The default renders at
+    /// the voice's normal speed, for providers that cannot change it (test fakes).
+    func render(_ text: String, voiceID: String, rate: Double) async throws -> PCMChunk
+    /// The fastest listening speed the voices reach (the measured table's top for the
+    /// system voices); the speed control and the coordinator's `SpeedSupport` stop there.
+    /// The default is the top of `PlaybackRate.range`.
+    var maximumRate: Double { get }
+}
+
+extension LocalVoiceProvider {
+    public func render(_ text: String, voiceID: String, rate: Double) async throws -> PCMChunk {
+        try await render(text, voiceID: voiceID)
+    }
+
+    public var maximumRate: Double { PlaybackRate.range.upperBound }
 }

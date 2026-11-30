@@ -130,4 +130,27 @@ import TTSPlanning
         #expect(await next.services.scheduler.roster.all.isEmpty)
         #expect(try await next.database.settings.value(for: PrivacySettings.cloudConsent) == nil)
     }
+
+    /// design-2 §2.6 F2: opening a book warms the connection with the keyless check a Play
+    /// would owe, only with the consent and a usable config; nothing else goes out.
+    @Test func prepareToPlayWarmsOnlyWithConsentAndAConfig() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch(consenting: false)
+        let book = try await rig.importBook()
+        await rig.services.prepareToPlay(bookID: book.id)
+        await rig.run(for: 1)
+        try await rig.importConfig()
+        await rig.services.prepareToPlay(bookID: book.id)
+        await rig.run(for: 1)
+        #expect(rig.cloud.checks.isEmpty, "no consent")
+
+        try await rig.services.giveCloudConsent()
+        await rig.run(for: 6)
+        let before = rig.cloud.checks.count
+        await rig.services.prepareToPlay(bookID: book.id)
+        await rig.run(for: 1)
+        #expect(rig.cloud.checks.count == before + 1, "one keyless check")
+        #expect(rig.cloud.requests.isEmpty, "no text, no key")
+    }
 }

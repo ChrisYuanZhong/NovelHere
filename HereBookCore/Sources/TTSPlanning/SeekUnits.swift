@@ -30,7 +30,7 @@ public protocol SeekTextSource {
     func sentences(inChapter chapterIndex: Int) -> [Sentence]
     /// The chapter's display text. Only asked for the `word` unit.
     func text(ofChapter chapterIndex: Int) -> String
-    /// Audio seconds at 1x of a sentence when stored audio says so (0 for a skipped sentence),
+    /// Listening seconds of a sentence when stored audio says so (audio is made at the speed) (0 for a skipped sentence),
     /// or nil to estimate from its length.
     func audioDuration(ofSentence sentenceIndex: Int, inChapter chapterIndex: Int) -> TimeInterval?
 }
@@ -70,18 +70,24 @@ public struct SeekResult: Sendable, Hashable {
 /// - `character`: UTF-16 units of display text; lands on the start of the containing sentence.
 /// - `word`: each CJK character is a word, as is each whitespace-delimited run of other
 ///   characters; lands on the start of the sentence containing the n-th word.
-/// - `second`, `minute`: listening time at `speed`, measured with stored sentence durations
+/// - `second`, `minute`: listening time (design-2 §1.7: the speed is synthesized, so stored
+///   audio already lasts as long as it is heard), measured with stored sentence durations
 ///   where the source has them and `secondsPerCharacter` otherwise; lands on the nearest
-///   sentence start.
+///   sentence start. The amount is the step of its unit (`SkipStep.amount(in:)`: each
+///   unit keeps its own).
 public struct SeekUnits: Sendable, Hashable {
-    /// Playback speed, 1 = normal.
+    /// The listening speed, 1 = normal. Only the default pace depends on it.
     public var speed: Double
-    /// Audio seconds per character at 1x.
+    /// Listening seconds per character of text with no stored audio: by default the 1x seed
+    /// divided by the speed.
     public var secondsPerCharacter: Double
 
-    public init(speed: Double = 1, secondsPerCharacter: Double = BufferPolicy.defaultSecondsPerCharacter) {
-        self.speed = speed > 0 ? speed : 1
-        self.secondsPerCharacter = secondsPerCharacter > 0 ? secondsPerCharacter : BufferPolicy.defaultSecondsPerCharacter
+    /// `secondsPerCharacter` nil (or not positive): the default pace at `speed`.
+    public init(speed: Double = 1, secondsPerCharacter: Double? = nil) {
+        let speed = speed.isFinite && speed > 0 ? speed : 1
+        self.speed = speed
+        let pace = BufferPolicy.defaultSecondsPerCharacter / speed
+        self.secondsPerCharacter = secondsPerCharacter.map { $0.isFinite && $0 > 0 ? $0 : pace } ?? pace
     }
 
     public func target(
@@ -157,7 +163,7 @@ public struct SeekUnits: Sendable, Hashable {
                 : finishBackward(landing, origin: origin, walker: &walker)
 
         case .second, .minute:
-            let audioSeconds = Double(amount) * (request.unit == .minute ? 60 : 1) * speed
+            let audioSeconds = Double(amount) * (request.unit == .minute ? 60 : 1)
             return timeTarget(audioSeconds: audioSeconds, forward: forward, current: current, origin: origin, walker: &walker)
         }
     }

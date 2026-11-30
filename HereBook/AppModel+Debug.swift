@@ -23,6 +23,21 @@ import OSLog
 /// | `-HBShowFirstRun 1` | Shows the first-run screen whatever the library holds. |
 ///
 /// They run in this order after the launch: consent, config, book, page turn, reader, play.
+///
+/// The listening and setup harnesses, in the order they act (`AppModel+DebugListening`,
+/// simulator only, and `AppModel+DebugVoices`):
+///
+/// | Argument | Effect |
+/// |---|---|
+/// | `-HBAzureBudgetReset 1` | Before the launch: removes the DEBUG spend guard's stored remainder (the guard is off). |
+/// | `-HBAzureBudget requests:characters` | Before the launch: arms the spend guard of the live Azure runs, only when no remainder is stored; otherwise ignored, and the remainder is logged. Persistent across launches; `-HBResetData` does not touch it. |
+/// | `-HBRequestSizeOverride n` | Before the launch: every config's later requests are at most n characters (150 on live runs, 300 on download runs). |
+/// | `-HBAheadTargetOverride s` | Before the launch: the ahead buffer is s seconds of listening (30 on live runs). |
+/// | `-HBVoiceListStub ok\|401\|offline\|429\|dns\|nonjson` | Right after the launch: every one-off call (voice list, Refresh, Play Sample, the region check) is answered by the stub after the consent check; nothing is sent. A voice added under it is saved turned off. |
+/// | `-HBVerifyVoices 1` | After consent and config: one voice-list fetch through the setup's path (the first Azure config's key, or a made-up key under the stub); logs the count, the key ID and the requests sent. |
+/// | `-HBFakeActiveVoice fixed` | After play: every snapshot reports a Fixed Speed voice (`SpeedSupport.fixed`). |
+/// | `-HBMeasureLocalRates 1` | After play: renders one fixed Chinese sentence with the zh-CN on-device voice at utterance rates 0.30 … 1.00 and logs each duration and multiplier (`LocalSpeechRate.table`). No request. |
+/// | `-HBSetRateAfter seconds:rate` | After play: sets the speed that many seconds after playback started (a release, as the lock screen's rate change). |
 enum DebugLaunch {
     private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "DebugLaunch")
     /// The reset runs once per process, not again on a retried launch.
@@ -67,12 +82,14 @@ enum DebugLaunch {
 
 extension AppModel {
     func runDebugLaunch(_ services: HereBookServices) async {
+        installDebugVoiceStub(services)
         if defaults.bool(forKey: "HBGrantConsent") {
             try? await services.giveCloudConsent()
         }
         if let path = defaults.string(forKey: "HBImportConfig") {
             await DebugLaunch.importConfigs(atPath: path, into: services)
         }
+        await verifyVoicesIfAsked(services)
         if let path = defaults.string(forKey: "HBImportBook") {
             await importBook(at: URL(fileURLWithPath: path))
         }
@@ -97,6 +114,9 @@ extension AppModel {
         if defaults.bool(forKey: "HBPlay"), services.coordinator.snapshot.book != nil {
             _ = try? await services.coordinator.play()
         }
+        #if targetEnvironment(simulator)
+            await runDebugListening(services)
+        #endif
     }
 }
 #endif

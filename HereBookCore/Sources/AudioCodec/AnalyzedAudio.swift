@@ -58,12 +58,17 @@ public struct AnalyzedAudio: Sendable {
     /// front of that point (none, if they never were audio).
     public let decodeError: MP3DecodeError?
 
+    /// The speed the audio was made at (the SSML prosody rate): the aligner's pause
+    /// thresholds are divided by it above 1× (design-2 §1.7). 1 for 1× audio.
+    public let speed: Double
+
     private let pass: PCMAnalysisPass
     private let secondsPerCharacter: Double
 
     init(
         pass: PCMAnalysisPass, sentences: [AlignmentSentence], frames: MP3FrameMap = MP3FrameMap(),
-        secondsPerCharacter: Double = AudioLengthModel.seed.perCharacter, decodeError: MP3DecodeError? = nil
+        secondsPerCharacter: Double = AudioLengthModel.seed.perCharacter, decodeError: MP3DecodeError? = nil,
+        speed: Double = 1
     ) {
         let flushed = pass.flushed()
         self.pass = flushed
@@ -71,6 +76,7 @@ public struct AnalyzedAudio: Sendable {
         self.frames = frames
         self.secondsPerCharacter = secondsPerCharacter > 0 ? secondsPerCharacter : AudioLengthModel.seed.perCharacter
         self.decodeError = decodeError
+        self.speed = speed.isFinite && speed > 0 ? speed : 1
         sampleCount = flushed.sampleCount
         silences = flushed.allSilences
         speechLevelDBFS = flushed.speechLevelDBFS
@@ -197,7 +203,7 @@ public struct AnalyzedAudio: Sendable {
     func alignment(isComplete: Bool) -> SentenceAlignment {
         SentenceAligner(
             sentences: sentences, silences: silences, sampleCount: sampleCount, isComplete: isComplete,
-            secondsPerCharacter: secondsPerCharacter
+            secondsPerCharacter: secondsPerCharacter, speed: speed
         ).align()
     }
 }

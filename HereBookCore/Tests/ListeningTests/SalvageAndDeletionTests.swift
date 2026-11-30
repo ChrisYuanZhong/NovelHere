@@ -18,11 +18,11 @@ import ListeningScheduler
     @Test func aRelaunchSalvagesTheResponseThatWasArriving() async throws {
         let rig = ServicesRig()
         try await rig.launch()
-        try await rig.importConfig()
-        // At 1.5x without spoken titles the first piece is exactly what the fixture audio
-        // says: its two sentences.
+        let configs = try await rig.importConfig()
+        // With a first request size of 80 (design-2 §2.1) and no spoken titles, the first
+        // piece is exactly what the 1x fixture audio says: its two sentences.
         try await rig.services.update(ListeningSettings.speaksChapterTitles, to: false)
-        try await rig.services.update(ListeningSettings.playbackRate, to: 1.5)
+        for id in configs { try await rig.services.setConfigFirstRequestSize(80, id: id) }
         let book = try await rig.importBook()
         rig.cloud.holdAnswers(true)
         try await rig.services.coordinator.open(bookID: book.id, at: .bookStart)

@@ -53,6 +53,27 @@ import TTSPlanning
         #expect(Fixture.reference[(entry - 1_200)..<(entry + 240)].allSatisfy { abs($0) < 0.003 })
     }
 
+    /// design-2 §1.7: the speed the audio was made at reaches the aligner; 1× audio
+    /// analyzed as 1× is what it always was.
+    @Test func theSpeedOfTheAudioReachesTheAnalysis() async throws {
+        let normal = try await analyze(Fixture.mp3)
+        #expect(normal.speed == 1)
+        let fast = try await PieceAnalyzer(
+            bytes: GrowingBytes(Fixture.mp3, ended: true), sentences: Self.sentences, speed: 1.5
+        ).analyze()
+        #expect(fast.speed == 1.5)
+        // The same samples; only the pause thresholds differ (lower), so a whole answer stays
+        // whole and keeps at least the entry points it had.
+        #expect(fast.sampleCount == normal.sampleCount)
+        #expect(fast.verdict(speed: fast.speed) == .whole)
+        let entries = { (audio: AnalyzedAudio) in (audio.wholeTiming().sentenceOffsets ?? []).filter(\.isEntryPoint).count }
+        #expect(entries(fast) >= entries(normal))
+        // A speed that is not a speed counts as 1.
+        let odd = try await PieceAnalyzer.analyze(
+            bytes: GrowingBytes(Fixture.mp3, ended: true), sentences: Self.sentences, speed: .nan)
+        #expect(odd.speed == 1)
+    }
+
     @Test func theAnalysisFollowsAResponseAndEndsWhenItsBytesEnd() async throws {
         let bytes = GrowingBytes()
         let analyzer = PieceAnalyzer(bytes: bytes, sentences: Self.sentences)

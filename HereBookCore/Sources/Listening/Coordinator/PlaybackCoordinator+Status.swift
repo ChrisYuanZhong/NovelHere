@@ -69,11 +69,12 @@ extension PlaybackCoordinator {
             laterCharacters += chapters[index].utf16Length
             next = book.outline.chapterToListen(after: index, skippingFrontMatter: preferences.skipsFrontMatter)
         }
+        // Listening seconds (design-2 §1.7): the audio is made at the speed, and the pace of
+        // what is not stored is the pace at the speed.
         let laterSeconds = Double(laterCharacters) * audioSecondsPerCharacter()
-        let rate = Self.renderRate
         return ListeningProgress(
             bookID: book.bookID, chapterIndex: playhead.chapterIndex, bookFraction: fraction,
-            chapterSecondsLeft: chapterLeft / rate, bookSecondsLeft: (chapterLeft + laterSeconds) / rate)
+            chapterSecondsLeft: chapterLeft, bookSecondsLeft: chapterLeft + laterSeconds)
     }
 
     private func playheadText() -> String? {

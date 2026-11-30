@@ -15,7 +15,7 @@ extension SynthesisScheduler {
     /// config's own state over (`credentialsChanged`) and releases a hold for its secrets.
     func apply(_ configs: [SchedulerConfig]) {
         let previous = roster
-        roster = ConfigRoster(configs)
+        roster = ConfigRoster(configs, synthesisRate: previous.synthesisRate)
         for config in roster.usable {
             let before = previous.usable(config.id)
             let credentialsChanged = before.map { $0.keyFingerprint != config.keyFingerprint || $0.host != config.host }
@@ -32,6 +32,33 @@ extension SynthesisScheduler {
         }
         gate.setOrder(roster.usable.map(\.id))
         if let held = heldNextConfigID, roster.usable(held) == nil { heldNextConfigID = nil }
+    }
+
+    /// The speed travels in the demand (design-2 §1.3): a new speed asks every usable
+    /// config at it. Not while no book is open, so that an idle demand does not supersede
+    /// the flights of the speed the listener left.
+    func noteRate() {
+        guard demand.bookID != nil else { return }
+        let rate = PlaybackRate.normalized(demand.rate)
+        guard rate != roster.synthesisRate else { return }
+        let before = roster.fingerprints
+        roster = roster.at(rate: rate)
+        supersedeFlights(previous: before)
+    }
+
+    /// The roster's fingerprints changed (a speed, an audio-affecting edit, a config gone):
+    /// each flight of a fingerprint that is no longer current gives up its limiter class
+    /// slot (design-2 §1.5). It is never canceled: it finishes and is stored under its own
+    /// fingerprint. The fingerprints current just before are remembered for retention
+    /// while the retune is pending.
+    func supersedeFlights(previous: Set<VoiceFingerprint>) {
+        let current = roster.fingerprints
+        guard previous != current else { return }
+        if !previous.subtracting(current).isEmpty { retuneFingerprints = previous.subtracting(current) }
+        for (id, flight) in flights where !flight.classSlotYielded && !current.contains(flight.config.fingerprint) {
+            flight.slot.yieldClassSlot()
+            flights[id]?.classSlotYielded = true
+        }
     }
 
     /// One limiter and one ledger per key fingerprint, for the life of the process

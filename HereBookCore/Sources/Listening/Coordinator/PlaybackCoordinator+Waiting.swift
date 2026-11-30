@@ -49,6 +49,7 @@ extension PlaybackCoordinator {
         await revalidateQueue(in: audio)
         await fillQueue()
         await afterFill()
+        await evaluateRetuneCut()
     }
 
     /// Queued items of a piece follow its newest offsets. A response that ended cut and was
@@ -59,6 +60,9 @@ extension PlaybackCoordinator {
             guard case .cloud(var run) = queue[index].content, run.chapterIndex == audio.chapter.chapterIndex else { continue }
             let wasArriving = run.layout.isArriving
             guard let layout = PieceLayout(pieceID: run.pieceID, in: audio) else {
+                // Old audio a pending retune bridges with (design-2 §1.4, C4): its voice is no
+                // longer current, so the chapter's audio no longer lists it; it plays on.
+                if pendingRetune?.bridge.contains(queue[index].id) == true { continue }
                 // Nothing of it was kept. One that is playing fails by itself (its bytes are
                 // gone); one that has not started is assembled again.
                 if !queue[index].hasStarted {
@@ -101,6 +105,8 @@ extension PlaybackCoordinator {
     private func revalidateQueue(in audio: ChapterAudio) async {
         let chapter = audio.chapter.chapterIndex
         for index in queue.indices where !queue[index].hasStarted && queue[index].chapterIndex == chapter {
+            // The bridge of a pending retune stays until the cut (design-2 §1.4, C4).
+            if pendingRetune?.bridge.contains(queue[index].id) == true { continue }
             let stale: Bool
             switch queue[index].content {
             case .local(let item):
@@ -117,7 +123,9 @@ extension PlaybackCoordinator {
         }
     }
 
-    private func resumeCursor(for item: QueuedItem, at index: Int) -> AssemblyCursor {
+    /// Where assembly goes on when `item`, at `index` in the queue, and what follows it are
+    /// dropped before they start.
+    func resumeCursor(for item: QueuedItem, at index: Int) -> AssemblyCursor {
         if case .titlePause(let pause) = item.content {
             return AssemblyCursor(next: pause.next, titlePauseDue: true)
         }
@@ -185,6 +193,9 @@ extension PlaybackCoordinator {
         isHandedOff = true
         graceDeadline = nil
         assembly = AssemblyCursor(next: assembly.next, titlePauseDue: assembly.titlePauseDue)
+        // The way back to the cloud voice (design-2 §2.2): a first-size piece, then the
+        // grow-with-time ramp, from the scheduler's hand-back target on.
+        if pendingRetune == nil { ramp = .seek(anchor: assembly.next) }
         await fillQueue()
         await afterFill()
     }

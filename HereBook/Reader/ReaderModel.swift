@@ -66,12 +66,36 @@ final class ReaderModel {
     /// is set by the tap): the first text's time on screen is counted from here.
     @ObservationIgnored private let createdAt = ContinuousClock.now
 
+    // MARK: Scrubbing (`ReaderModel+Scrub`, design.md §1.8)
+
+    // Set only by ReaderModel+Scrub (an extension in another file cannot reach a private
+    // setter). Each is read by as few views as possible: a touch event re-renders the track.
+
+    /// The scrub's working state (the tracker, the finger, the bar): not observed.
+    @ObservationIgnored var scrubSession: ScrubSession?
+    /// A finger is scrubbing the chapter: changes twice per scrub (`ReaderPage`,
+    /// `ReaderBottomBar`).
+    var isScrubbing = false
+    /// The scrubber's haptics trigger (`ReaderBottomBar` only).
+    var scrubFeedback = ScrubFeedback()
+    /// The dot, the label and their accessibility value (`ScrubTrackView` only).
+    var scrubDisplay: ScrubDisplay?
+    /// Where the text is in the chapter on screen, as of the last rest or report: the value
+    /// of VoiceOver's "Position in Chapter" item.
+    var chapterSpan: ScrubSpan?
+    /// When the controls were last asked to show, until the bottom bar is laid out (the
+    /// DEBUG "Bottom bar shown" measure).
+    @ObservationIgnored var controlsShowRequested: ContinuousClock.Instant?
+
     static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Reader")
 
     init(bookID: String, app: AppModel) {
         self.bookID = bookID
         self.app = app
         texts = ChapterTextLoader(bookID: bookID, library: app.services.library)
+        #if DEBUG
+        Self.logger.debug("Reader model made")
+        #endif
     }
 
     /// However the reader goes (closed, or replaced by another book), the bookmarks'
@@ -79,6 +103,9 @@ final class ReaderModel {
     isolated deinit {
         following?.cancel()
         pictureLoad?.cancel()
+        #if DEBUG
+        Self.logger.debug("Reader model released")
+        #endif
     }
 
     var book: BookRecord? { app.books.first { $0.id == bookID } }

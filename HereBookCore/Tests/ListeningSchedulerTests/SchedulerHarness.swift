@@ -60,6 +60,18 @@ enum Configs {
     static let azureB = AzureVoiceConfig(region: "eastus", voice: "zh-CN-YunxiNeural", maxRequestCharacters: 300)
     static let a = SchedulerConfig(id: "a", azure: azureA, tier: .f0, keyFingerprint: "fp-a")
     static let b = SchedulerConfig(id: "b", azure: azureB, tier: .f0, keyFingerprint: "fp-b")
+
+    /// `config` with another first request size (design-2 §2.1).
+    static func withFirstRequestSize(_ size: Int, _ config: SchedulerConfig) -> SchedulerConfig {
+        var config = config
+        config.firstRequestSize = size
+        return config
+    }
+
+    /// `azure` as the scheduler sends it at `rate` (the roster's prosody rate).
+    static func atRate(_ rate: Double, _ azure: AzureVoiceConfig) -> AzureVoiceConfig {
+        ConfigRoster.voice(azure, at: rate)
+    }
 }
 
 /// A real `SynthesisScheduler` over a real `AudioStore` in a temporary directory, Storage's

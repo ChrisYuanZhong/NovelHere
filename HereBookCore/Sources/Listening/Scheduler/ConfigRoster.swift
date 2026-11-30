@@ -1,16 +1,28 @@
 import CoreModel
 import Foundation
+import ListeningContracts
 import ListeningShared
 import TTSConfig
 import TTSControl
 
 /// The configs in the user's order, sorted into those the gate is told about (a voice v1
 /// can use, a stored key, enabled) and those it never sees. Pure; `SynthesisScheduler`
-/// keeps one and replaces it on every `setConfigs`.
+/// keeps one and replaces it on every `setConfigs` and on every change of the demand's
+/// speed.
+///
+/// **The speed is a synthesis setting** (design-2 §1.3). Every usable Azure config is
+/// asked at `synthesisRate`: its `serverRate` is `PlaybackRate.ssmlRate` of that speed for
+/// a voice that `supportsProsody`, and nil for a Fixed Speed voice (which speaks at 1×).
+/// A `serverRate` in a pushed config (an imported template, or the speed an older facade
+/// pushed) is replaced. It has to be every config, not only the first:
+/// `ChapterView.excluded(forVoiceAt:)` leaves out what the other listed voices have
+/// stored, so a mix of speeds would play old-speed audio and never buy it again.
 struct ConfigRoster: Sendable {
     /// A config the gate knows: one that can send.
     struct Usable: Sendable, Equatable {
+        /// The config as pushed (its `azure.serverRate` is not what is sent).
         let config: SchedulerConfig
+        /// What is sent: the pushed voice at the roster's speed.
         let azure: AzureVoiceConfig
         let keyFingerprint: String
 
@@ -21,18 +33,39 @@ struct ConfigRoster: Sendable {
 
     private(set) var all: [SchedulerConfig] = []
     private(set) var usable: [Usable] = []
+    /// The speed every usable config is asked at, `PlaybackRate.normalized`.
+    private(set) var synthesisRate: Double = PlaybackRate.normal
 
-    init(_ configs: [SchedulerConfig] = []) {
+    init(_ configs: [SchedulerConfig] = [], synthesisRate: Double = PlaybackRate.normal) {
+        let rate = PlaybackRate.normalized(synthesisRate)
         all = configs
+        self.synthesisRate = rate
         usable = configs.compactMap { config in
             guard config.isEnabled, let azure = config.azure, let key = config.keyFingerprint else { return nil }
-            return Usable(config: config, azure: azure, keyFingerprint: key)
+            return Usable(config: config, azure: Self.voice(azure, at: rate), keyFingerprint: key)
         }
+    }
+
+    /// The same configs asked at another speed.
+    func at(rate: Double) -> ConfigRoster {
+        ConfigRoster(all, synthesisRate: rate)
+    }
+
+    /// `azure` as it is sent at `rate`: the speed's multiplier for a voice that takes
+    /// prosody, nothing for a Fixed Speed voice or at 1×.
+    static func voice(_ azure: AzureVoiceConfig, at rate: Double) -> AzureVoiceConfig {
+        var voice = azure
+        voice.serverRate = azure.supportsProsody ? PlaybackRate.ssmlRate(rate) : nil
+        return voice
     }
 
     func usable(_ id: String) -> Usable? {
         usable.first { $0.id == id }
     }
+
+    /// The fingerprints the usable configs are asked for now: what counts as current for
+    /// coverage, the flights' class slots and retention (design-2 §1.5, §1.8).
+    var fingerprints: Set<VoiceFingerprint> { Set(usable.map(\.fingerprint)) }
 
     /// Why a config the gate never sees is out: `.unusable` for a shape v1 cannot use or a
     /// disabled config, `.missingKey` for one without a stored key. Nil for a usable one.

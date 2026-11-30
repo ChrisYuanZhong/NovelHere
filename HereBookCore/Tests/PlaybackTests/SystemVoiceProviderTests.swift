@@ -66,6 +66,20 @@ import Testing
         #expect(speech.samples.allSatisfy { $0.isFinite && abs($0) <= 1.5 })
     }
 
+    /// The listening speed is the utterance's rate (design-2 §1.9): the voice speaks
+    /// faster, the renderer plays at 1x.
+    @Test(.enabled(if: voice != nil, "no system voice installed"))
+    func aRenderAtAHigherSpeedIsShorter() async throws {
+        let voice = try #require(Self.voice)
+        let provider = SystemVoiceProvider()
+        let normal = try await provider.render(Self.sentence, voiceID: voice.id, rate: 1)
+        let fast = try await provider.render(Self.sentence, voiceID: voice.id, rate: provider.maximumRate)
+        #expect(fast.duration < normal.duration * 0.85, "\(fast.duration) s at \(provider.maximumRate)x, \(normal.duration) s at 1x")
+        // `render(_:voiceID:)` is 1x.
+        let plain = try await provider.render(Self.sentence, voiceID: voice.id)
+        #expect(abs(plain.duration - normal.duration) < 0.25 * normal.duration)
+    }
+
     @Test(.enabled(if: voice != nil, "no system voice installed"))
     func overlappingRendersAreIndependent() async throws {
         let voice = try #require(Self.voice)

@@ -56,6 +56,14 @@ public enum SchedulerTrigger: Sendable, Hashable {
     /// Protected data became available (the first unlock): a config held because its
     /// secrets could not be read is tried again.
     case protectedDataAvailable
+    /// F2 of design-2 §2.6: the reader opened a book, or 听书 or the full player shows one,
+    /// and the listener may press Play soon. When the next audio would come from a cloud
+    /// config (one is usable and not refused the on-device voice, and nothing of its voice
+    /// is stored at the demand's playhead), the scheduler runs the keyless check a Play
+    /// would owe now (`CloudGate.prepareToPlay`): free, no key and no text, and it warms
+    /// the connection the text requests after it reuse. It is not a playback command:
+    /// the check's validity, the early attempt and the path monitor are unchanged.
+    case prepareToPlay
 }
 
 /// The scheduler as the coordinator sees it. The only way the two talk: values in, values

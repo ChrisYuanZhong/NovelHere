@@ -88,6 +88,7 @@ extension PlaybackCoordinator {
         clearWaiting()
         speech.discardAhead()
         speech.nothingToSay = []
+        clearRetune()
         seekGeneration &+= 1
         previousSentenceRequested = false
         stayed.reset(now: now)
@@ -165,6 +166,7 @@ extension PlaybackCoordinator {
         record(.playRequested)
         await cancelFade()
         guard lifecycle.phase != .playing else { return playStart }
+        openTrace(.start)
         if hasEnded {
             hasEnded = false
             assembly = .fresh(at: playhead)
@@ -172,19 +174,59 @@ extension PlaybackCoordinator {
         // A voice installed since, or a list that changed: asked again.
         speech.isUnavailable = false
         _ = try await loadChapter(playhead.chapterIndex)
+        traceStage(.chapterReady)
         try await requireAVoice()
+        // The ladder (design-2 §2.2): a start buys first, then later; after a change made
+        // while paused, the paused sentence starts again at the new settings with 20,
+        // first, later (§1.6). The planner skips a ladder whose anchor is stored.
+        let retunes = queueHoldsStaleAudio
+        retuneOnPlay = false
+        pendingRetune = nil
+        if retunes {
+            await dropQueue()
+            resetPlayback(at: playhead)
+        }
+        ramp = retunes ? .retune(anchor: playhead, cutDone: true) : .start(anchor: playhead)
+        // F3 (design-2 §2.6): when the playhead needs cloud audio, the scheduler hears of the
+        // play before the session and the engine start, so the request goes out while they
+        // do. A play that then fails sends the paused demand after it.
+        let asksEarly = await needsCloudAudioAtPlayhead()
+        if asksEarly {
+            var early = demand
+            early.activity = .waitingForNetwork(since: now)
+            await send(early, force: true)
+            await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: true))
+        }
         // After a stop Now Playing was cleared; playing shows it again.
         showsNowPlaying = true
         try await perform(.play)
         await resumeAudio()
         await sendDemand(force: true)
-        await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: true))
+        if !asksEarly { await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: true)) }
         return playStart
     }
 
+    /// Nothing is queued and the first sentence to say from the playhead on has no audio
+    /// yet that cloud audio can still bring.
+    private func needsCloudAudioAtPlayhead() async -> Bool {
+        guard queue.isEmpty, speech.pending == nil, let source = await sourceAtPlayhead() else { return false }
+        guard case .missing = source else { return false }
+        if case .unavailable = link.outlook { return false }
+        return true
+    }
+
     /// After the renderer started (play, an interruption's end): what was queued before the
-    /// pause plays on; with nothing queued, assembly starts at the playhead.
+    /// pause plays on; with nothing queued, assembly starts at the playhead. What was queued
+    /// with settings changed since (design-2 §1.6) is dropped first: the paused sentence
+    /// starts again at the new ones.
     func resumeAudio() async {
+        if queueHoldsStaleAudio {
+            retuneOnPlay = false
+            pendingRetune = nil
+            await dropQueue()
+            resetPlayback(at: playhead)
+            if ramp?.isRetune != true { ramp = .retune(anchor: playhead, cutDone: true) }
+        }
         if queue.isEmpty, speech.pending == nil {
             assembly = .fresh(at: playhead)
             await fillQueue()
@@ -231,7 +273,7 @@ extension PlaybackCoordinator {
 
     /// The source of the first sentence with something to say from the playhead on, in the
     /// playhead's chapter; nil past its end.
-    private func sourceAtPlayhead() async -> SentenceAudioSource? {
+    func sourceAtPlayhead() async -> SentenceAudioSource? {
         guard let chapter = await preparedChapter(playhead.chapterIndex) else { return nil }
         let sentences = chapter.sentences(speakingTitle: preferences.speaksChapterTitles)
         var index = playhead.sentenceIndex
@@ -264,6 +306,7 @@ extension PlaybackCoordinator {
         try? await perform(.stop)
         clearWaiting()
         speech.discardAhead()
+        clearRetune()
         await sendDemand(force: true)
         await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
     }
@@ -276,6 +319,7 @@ extension PlaybackCoordinator {
         clearWaiting()
         speech.discardAhead()
         speech.nothingToSay = []
+        clearRetune()
         sleepTimer = nil
         book = nil
         isHandedOff = false
@@ -296,8 +340,14 @@ extension PlaybackCoordinator {
     /// landed on.
     func performSeek(_ request: SeekRequest) async throws(PlaybackError) {
         guard book != nil else { throw .noBookOpen }
-        if lifecycle.phase == .playing { await follow() }
-        let units = SeekUnits(speed: Self.renderRate, secondsPerCharacter: audioSecondsPerCharacter())
+        if lifecycle.phase == .playing {
+            openTrace(.seek)
+            await follow()
+        }
+        // Time steps are listening time: stored audio is made at the speed, and text not
+        // stored is estimated at the pace at the speed (design-2 §1.7).
+        let units = SeekUnits(
+            speed: speedSupport.speaks(at: preferences.rate), secondsPerCharacter: audioSecondsPerCharacter())
         let forward = Self.isForward(request)
         let isSentenceStep = request.unit == .sentence && request.amount != 0
         let steps = isSentenceStep ? Int(clamping: request.amount.magnitude) : 1
@@ -322,6 +372,7 @@ extension PlaybackCoordinator {
     /// A tap ("从这里朗读") is a request to hear that text: front matter included.
     func performSeek(to position: TextPosition) async throws(PlaybackError) {
         guard book != nil else { throw .noBookOpen }
+        if lifecycle.phase == .playing { openTrace(.seek) }
         let target = try await sentence(at: position, passingOverFrontMatter: false)
         previousSentenceRequested = false
         record(.seeked)
@@ -448,6 +499,12 @@ extension PlaybackCoordinator {
         resetPlayback(at: landing)
         seekGeneration &+= 1
         stayed.reset(now: now)
+        // A seek ends a pending retune and starts the seek ladder (design-2 §2.2): the new
+        // settings are what is bought from here.
+        pendingRetune = nil
+        retuneRecheckDeadline = nil
+        ramp = .seek(anchor: landing)
+        traceStage(.chapterReady)
         submitPosition()
         trimChapters()
         await fillQueue()
@@ -457,23 +514,12 @@ extension PlaybackCoordinator {
         await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
     }
 
-    // MARK: - Rate, sleep timer, voice, settings
-
-    func performSetRate(_ rate: Double) async {
-        let clamped = PlaybackRate.clamped(rate)
-        if clamped != preferences.rate {
-            // The audio carries the speed (it is synthesized at it), so the renderer stays
-            // at 1x; the facade hands the scheduler configs at the new speed and restarts the
-            // sentence playing.
-            preferences.rate = clamped
-            record(.rateChanged, value: clamped)
-            await publishNowPlaying(force: true)
-        }
-        await sendDemand(force: true)
-        await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
-    }
+    // MARK: - Sleep timer, voice, settings
 
     func performSetVoicePreference(_ preference: VoicePreference) async {
+        // A voice switch while paused starts the paused sentence again at the next play,
+        // as a speed change does (design-2 §2.2).
+        if preference != voicePreference, isPaused { retuneOnPlay = true }
         voicePreference = preference
         stayed.reset(now: now)
         await sendDemand(force: true)
@@ -486,6 +532,11 @@ extension PlaybackCoordinator {
         if old.localVoiceID != newPreferences.localVoiceID {
             speech.rendered = [:]
             refreshExpectedVoice()
+        }
+        // A new speed is a commit, as from `setRate` (design-2 §1.4).
+        if old.rate != newPreferences.rate {
+            await rateChanged()
+            await sendDemand(force: true)
         }
         if hasStarted, Self.remoteCommands(for: old.steps) != Self.remoteCommands(for: newPreferences.steps) {
             await dependencies.remoteCommands.configure(Self.remoteCommands(for: newPreferences.steps))
@@ -506,6 +557,14 @@ extension PlaybackCoordinator {
         unitLastSentence = position.sentenceIndex
         playedSecondsInSentence = 0
         assembly = .fresh(at: position)
+    }
+
+    /// Forgets a retune: an open, a stop or a close.
+    func clearRetune() {
+        pendingRetune = nil
+        retuneRecheckDeadline = nil
+        retuneOnPlay = false
+        ramp = nil
     }
 
     func clearWaiting() {

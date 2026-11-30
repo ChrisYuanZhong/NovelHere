@@ -14,6 +14,7 @@ extension SynthesisScheduler {
     func startPathMonitor() {
         pathWatcher?.cancel()
         pathGeneration += 1
+        pathReportDue = now + SchedulerTuning.pathReportWaitSeconds
         let generation = pathGeneration
         let reports = dependencies.pathMonitor.reports()
         pathWatcher = Task {
@@ -33,6 +34,7 @@ extension SynthesisScheduler {
 
     private func pathReported(_ report: NetworkPathReport, generation: UInt64) async {
         guard generation == pathGeneration else { return }
+        pathReportDue = nil
         latestReport = report
         pathReportsHandled += 1
         dependencies.diagnostics.record(.networkPath(PathDiagnostic(report)))
@@ -71,6 +73,13 @@ extension SynthesisScheduler {
         }
     }
 
+    /// The current path monitor has not reported yet, and its time to do so has not run
+    /// out: no check and no text now (rule 1).
+    var awaitsPathReport: Bool {
+        guard let due = pathReportDue else { return false }
+        return now < due
+    }
+
     // MARK: - Triggers
 
     func apply(_ trigger: SchedulerTrigger) {
@@ -95,7 +104,29 @@ extension SynthesisScheduler {
             recreatePathMonitor()
         case .protectedDataAvailable:
             heldForSecrets = []
+        case .prepareToPlay:
+            // Asynchronous (it may read the store): `trigger` runs `prepareToPlay()`.
+            break
         }
+    }
+
+    /// F2 (design-2 §2.6, `SchedulerTrigger.prepareToPlay`): the check the next Play would
+    /// owe, run now, when that Play would buy from a cloud config. Nothing when the
+    /// on-device voice was chosen, no config is usable, the voice already has the playhead's
+    /// sentence stored, or the gate owes no check or allows none (`CloudGate.prepareToPlay`).
+    func prepareToPlay() async {
+        guard demand.voice != .onDevice, !awaitsPathReport else { return }
+        selectActiveConfig()
+        guard let config = activeConfigID.flatMap(roster.usable) else { return }
+        if let bookID = demand.bookID, !forgottenBooks.contains(bookID) {
+            let chapter = ChapterKey(bookID: bookID, chapterIndex: demand.playhead.chapterIndex)
+            if let loaded = await loadChapter(chapter, voices: [config]),
+               loaded.audio[config.fingerprint]?.coverage.isCovered(demand.playhead.sentenceIndex) == true {
+                return
+            }
+        }
+        guard let permit = gate.prepareToPlay(for: config.id, now: now) else { return }
+        startCheck(permit)
     }
 
     /// What a new demand changes besides itself: the seek debouncer (on a new seek
@@ -123,6 +154,35 @@ extension SynthesisScheduler {
         if demand.activity.localVoice == nil { handoffTarget = nil }
     }
 
+    /// F1 (design-2 §2.6): a Play (`Ramp.Kind.start`) and a retune are not debounced; only
+    /// the shared budget of seek starts holds them. A seek while listening is debounced as
+    /// PLAN 6.2 says.
+    var bypassesDebounce: Bool {
+        switch demand.ramp?.kind {
+        case .start?, .retune?: true
+        case .seek?, nil: false
+        }
+    }
+
+    /// Whether the debounce, or for a Play or a retune the budget, lets a request through.
+    func debounceAllowsRequest() -> Bool {
+        bypassesDebounce ? debouncer.budgetAllows(now: now) : debouncer.mayRequest(now: now)
+    }
+
+    /// The startup trace of a new demand (design-2 §2.4): `demandReceived`, and for a Play
+    /// or a retune `debounceSkipped` at once.
+    func noteTrace() {
+        guard trace.noteDemand(demand) else { return }
+        recordTrace(.demandReceived)
+        if bypassesDebounce { recordTrace(.debounceSkipped) }
+    }
+
+    /// Records a stage of the open startup trace, once.
+    func recordTrace(_ stage: StartupDiagnostic.Stage, flight: UInt64? = nil, characters: Int? = nil) {
+        guard trace.wants(stage, flight: flight, now: now) else { return }
+        trace.record(stage, flight: flight, characters: characters, now: now, to: dependencies.diagnostics)
+    }
+
     // MARK: - Checks
 
     /// Rule 2's free check, run in a task of its own so the actor never waits on the
@@ -131,19 +191,24 @@ extension SynthesisScheduler {
         guard let token = gate.beginCheck(permit, now: now) else { return }
         let request = ProbeRequest(permit)
         let probe = dependencies.probe
+        let traced = trace.wants(.checkStarted, now: now)
+        if traced { recordTrace(.checkStarted) }
         work.begin()
         Task {
             let result = await probe.probe(request)
-            await self.checkFinished(token, request: request, isForced: permit.isForced, result: result)
+            await self.checkFinished(token, request: request, isForced: permit.isForced, result: result, traced: traced)
             self.work.end()
         }
     }
 
-    private func checkFinished(_ token: CheckToken, request: ProbeRequest, isForced: Bool, result: ProbeResult) async {
+    private func checkFinished(
+        _ token: CheckToken, request: ProbeRequest, isForced: Bool, result: ProbeResult, traced: Bool
+    ) async {
         if case .passed(let roundTrip) = gate.finishCheck(token, result: result.check, now: now) {
             lastCheckRoundTrip = roundTrip
         }
         dependencies.diagnostics.record(.check(CheckDiagnostic(request: request, isForced: isForced, result: result)))
+        if traced { recordTrace(.checkFinished) }
         await runPass()
     }
 
@@ -181,9 +246,16 @@ extension SynthesisScheduler {
         var deadlines: [TimeInterval] = []
         if !gate.isOffline {
             if let wake = gateWakeAt { deadlines.append(wake) }
-            if demand.activity.wantsAudio, let ready = debouncer.readyTime(now: now) { deadlines.append(ready) }
+            if demand.activity.wantsAudio {
+                if bypassesDebounce {
+                    deadlines.append(debouncer.budgetReadyTime(now: now))
+                } else if let ready = debouncer.readyTime(now: now) {
+                    deadlines.append(ready)
+                }
+            }
             if let until = storeBlockedUntil { deadlines.append(until) }
             if let retry = limiterRetryAt { deadlines.append(retry) }
+            if demand.activity.wantsAudio, let due = pathReportDue { deadlines.append(due) }
         }
         deadlines += flights.values.compactMap(\.recheckAt)
         let next = deadlines.filter { $0 > now }.min()

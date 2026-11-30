@@ -30,6 +30,15 @@ final class KeyLimiter: Sendable {
         func refund() {
             limiter.refund(ticket)
         }
+
+        /// The request's fingerprint is no longer current (design-2 §1.5): it stops
+        /// counting toward its class's requests in flight, so the new settings' first
+        /// piece is not held back by it. Its start stays in the window, the spacing after
+        /// it stands, and it is settled as before (`SlidingWindowRateLimiter.yieldInFlightSlot`;
+        /// a retired limiter's share honors it, since its usage no longer counts the ticket).
+        func yieldClassSlot() {
+            limiter.yieldInFlightSlot(ticket)
+        }
     }
 
     enum Acquired: Sendable {
@@ -154,5 +163,29 @@ final class KeyLimiter: Sendable {
 
     private static func limiter(requestsPerMinute: Int, clock: any TimeSource) -> SlidingWindowRateLimiter {
         SlidingWindowRateLimiter(configuration: RateLimiterConfiguration(requestsPerMinute: requestsPerMinute), clock: clock)
+    }
+}
+
+/// A slot of a key's limiter for one call made outside the scheduler (design-2 §7.4: the
+/// keyed voice list, Play Sample), from `SynthesisScheduler.oneOffSlot`. Class
+/// `.voiceList`: it shares the key's 60 s window, its one-second spacing and its requests
+/// in flight with every config on that key.
+public struct OneOffSlot: Sendable {
+    /// How long `oneOffSlot` waits for a slot before it gives up ("Azure is busy").
+    public static let maxWaitSeconds: TimeInterval = 5
+    /// How often a wait with no retry time asks the limiter again.
+    static let pollSeconds: TimeInterval = 0.25
+
+    let slot: KeyLimiter.Slot
+    /// The key's usage ledger: a call that bills reserves its counted characters here
+    /// before it is sent (`UsageLedger.reserve(billable:)`) and settles them as a text
+    /// request settles (PLAN 6.6), so the monthly figure includes samples.
+    public let ledger: UsageLedger
+
+    /// The call ended; call exactly once. `refund` true only when nothing was sent
+    /// (`AttemptClassifier.cost(of:).refundsLimiterSlot`: refused by consent, the spend
+    /// guard, a missing key): the start leaves the window. False keeps it there.
+    public func settle(refund: Bool) {
+        slot.settle(refund: refund)
     }
 }

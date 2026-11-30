@@ -46,6 +46,17 @@ struct RequestFlight: Sendable {
     var canceledBecauseNetworkWentAway = false
     /// When to ask `CloudGate.cancellationAdvice` again (`.recheck(at:)`).
     var recheckAt: TimeInterval?
+    /// Its fingerprint stopped being current and it gave up its limiter class slot
+    /// (`KeyLimiter.Slot.yieldClassSlot`, design-2 §1.5).
+    var classSlotYielded = false
+
+    /// The speed the audio is made at (the SSML prosody rate), 1 without one: the pause
+    /// thresholds of the analysis are divided by it above 1× (design-2 §1.7).
+    var speed: Double { SynthesisScheduler.speed(of: config.fingerprint) }
+
+    /// Bytes per second of the response's format (design-2 §7.6): its provisional offsets
+    /// are refreshed after one second of audio.
+    var bytesPerSecond: Int { SchedulerTuning.bytesPerSecond(of: config.azure) }
 
     /// Whether the response has started to arrive as audio that playback may read.
     var isArriving: Bool { sink != nil && storeLoss == nil }

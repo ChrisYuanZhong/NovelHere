@@ -6,16 +6,16 @@ import Foundation
 
 /// Cold start / seek into a hole: "buy in proportion to how long you stay" (PLAN 6.2).
 public enum SeekBuyingDefaults {
-    /// The first piece is worth about this many seconds of listening at the current speed
-    /// (about 60 characters at 1x, about 120 at 2x).
-    public static let firstPieceListeningSeconds: TimeInterval = 12
+    // The first piece is the voice's first request size (`FirstRequestSize`, design-2 §2.1);
+    // build 1's "about 12 s of listening at the current speed" is gone (design-2 §2.3).
+
     /// Not a number of PLAN 6.2: while seeks keep coming, the first piece is worth at most
-    /// this many characters. PLAN 6.2 sizes the first piece by listening time, which is 120
-    /// characters at 2x and 180 at 3x; PLAN 12 lets 20 seeks buy at most 4,000 counted
-    /// characters, which 180-character first pieces exceed (5,355 measured at 3x). Of 20
-    /// seeks 3 s apart about 14 are served, the first two before the run is recognized:
-    /// 100 characters for the others keeps the run near 3,500 at any speed. A seek the
-    /// listener stays at gets its second piece after 3 s as always.
+    /// this many characters, whatever the first request size. PLAN 12 lets 20 seeks buy at
+    /// most 4,000 counted characters, which 180-character first pieces exceed (5,355
+    /// measured at 3x in build 1). Of 20 seeks 3 s apart about 14 are served, the first two
+    /// before the run is recognized: 100 characters for the others keeps the run near
+    /// 3,500 at any speed. A seek the listener stays at gets its second piece after 3 s as
+    /// always.
     public static let rapidFirstPieceCharacters = 100
     /// Not a number of PLAN 6.2: when whole sentences leave the first piece under this share
     /// of its size (a short sentence in front of a long one), the long sentence is taken too.
@@ -73,6 +73,14 @@ public enum SynthesisSeeds {
     /// Audio of a piece of n characters: n × `audioSecondsPerCharacter` + `audioSecondsPerRequest`.
     public static let audioSecondsPerCharacter: TimeInterval = 0.200
     public static let audioSecondsPerRequest: TimeInterval = 0.84
+    /// Seconds from sending a request to its first audio byte, before a config has measured
+    /// its own (design-2 §2.3: the seed of the running p90). Azure's first byte barely
+    /// depends on the length (the spike: 134-516 ms from 80 to 1,014 characters); this
+    /// covers a check-less request on a warm connection with room to spare.
+    public static let firstByteSeconds: TimeInterval = 0.9
+    /// A ladder step plays from its first byte (PLAN 6.7 rule 5): it fits when the audio
+    /// queued ahead of it lasts at least the first byte plus this margin.
+    public static let firstByteMarginSeconds: TimeInterval = 1
 }
 
 /// The hand-off from the on-device voice back to the cloud voice (PLAN 6.7).

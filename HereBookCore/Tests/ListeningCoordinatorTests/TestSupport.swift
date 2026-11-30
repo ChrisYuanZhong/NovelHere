@@ -375,7 +375,8 @@ final class RecordingBackgroundTasks: BackgroundTaskRunning {
 }
 
 /// On-device voices as the test lists them. A render gives `samplesPerCharacter` samples per
-/// character at `amplitude`; a voice may be scripted to fail; renders may be held until the
+/// character at `amplitude`, divided by the speed it is rendered at (the voice speaks at the
+/// speed, design-2 §1.9); a voice may be scripted to fail; renders may be held until the
 /// test lets them go.
 final class FakeLocalVoices: LocalVoiceProvider {
     private struct State {
@@ -383,6 +384,8 @@ final class FakeLocalVoices: LocalVoiceProvider {
         var failures: [String: LocalVoiceError] = [:]
         var textFailures: [String: LocalVoiceError] = [:]
         var renders: [(text: String, voiceID: String)] = []
+        var rates: [Double] = []
+        var maximumRate = 2.0
         var isHolding = false
         var ignoresCancellation = false
         var held: [CheckedContinuation<Void, Never>] = []
@@ -405,8 +408,15 @@ final class FakeLocalVoices: LocalVoiceProvider {
     }
 
     func render(_ text: String, voiceID: String) async throws -> PCMChunk {
+        try await render(text, voiceID: voiceID, rate: 1)
+    }
+
+    var maximumRate: Double { state.withLock { $0.maximumRate } }
+
+    func render(_ text: String, voiceID: String, rate: Double) async throws -> PCMChunk {
         let (failure, holds, ignoresCancellation) = state.withLock { state -> (LocalVoiceError?, Bool, Bool) in
             state.renders.append((text, voiceID))
+            state.rates.append(rate)
             return (state.failures[voiceID] ?? state.textFailures[text], state.isHolding, state.ignoresCancellation)
         }
         if holds {
@@ -415,7 +425,8 @@ final class FakeLocalVoices: LocalVoiceProvider {
         if !ignoresCancellation { try Task.checkCancellation() }
         if let failure { throw failure }
         if text.isEmpty { throw LocalVoiceError.nothingToSay }
-        return PCMChunk(samples: [Float](repeating: amplitude, count: text.count * Self.samplesPerCharacter))
+        let count = Int((Double(text.count * Self.samplesPerCharacter) / max(min(rate, maximumRate), 0.5)).rounded())
+        return PCMChunk(samples: [Float](repeating: amplitude, count: count))
     }
 
     func setVoices(_ voices: [LocalVoice]) { state.withLock { $0.voices = voices } }
@@ -434,6 +445,9 @@ final class FakeLocalVoices: LocalVoiceProvider {
     }
 
     var renders: [(text: String, voiceID: String)] { state.withLock { $0.renders } }
+    /// The speed of every render, in order.
+    var rates: [Double] { state.withLock { $0.rates } }
+    func setMaximumRate(_ rate: Double) { state.withLock { $0.maximumRate = rate } }
     var heldCount: Int { state.withLock { $0.held.count } }
 }
 
@@ -504,7 +518,8 @@ enum Fixture {
     /// with offsets at the given confidences (1 = an entry point), then 0.64 s of padding.
     static func piece(
         _ chapter: PreparedChapter, sentences range: Range<Int>, seconds: TimeInterval = 2,
-        confidences: [Double]? = nil, aligned: Bool = true, speechStart: TimeInterval = 0.13
+        confidences: [Double]? = nil, aligned: Bool = true, speechStart: TimeInterval = 0.13,
+        fingerprint: VoiceFingerprint = voice
     ) -> PieceRecord {
         let spoken = range.filter { !chapter.sentences[$0].isSkipped }
         let entries = spoken.map {
@@ -517,7 +532,7 @@ enum Fixture {
         let piece = StoredPiece(
             bookID: chapter.bookID, chapterIndex: chapter.index,
             utf16Range: chapter.sentences[range.lowerBound].sentence.range.lowerBound..<chapter.sentences[range.upperBound - 1].sentence.range.upperBound,
-            sentences: entries, fingerprint: voice, duration: duration, sentenceOffsets: aligned ? offsets : nil,
+            sentences: entries, fingerprint: fingerprint, duration: duration, sentenceOffsets: aligned ? offsets : nil,
             byteCount: 1_000, createdAt: created)
         return PieceRecord(
             piece: piece, fileName: "\(piece.id).mp3", state: .complete, speechStart: speechStart,
@@ -526,27 +541,33 @@ enum Fixture {
 
     static func audio(
         _ chapter: PreparedChapter, stored: [PieceRecord] = [], arriving: [ArrivingPiece] = [],
-        localOnly: [Range<Int>] = [], revision: UInt64 = 1, speakingTitle: Bool = true
+        localOnly: [Range<Int>] = [], revision: UInt64 = 1, speakingTitle: Bool = true, fingerprint: VoiceFingerprint = voice,
+        listsVoice: Bool = false
     ) -> ChapterAudio {
         let sentences = chapter.sentences(speakingTitle: speakingTitle)
-        let voices = stored.isEmpty && arriving.isEmpty
+        let voices = stored.isEmpty && arriving.isEmpty && !listsVoice
             ? []
             : [VoiceCoverage(
-                configID: configID, fingerprint: voice,
-                coverage: CoverageMap(chapterIndex: chapter.index, fingerprint: voice, sentences: sentences, pieces: stored.map(\.piece)))]
+                configID: configID, fingerprint: fingerprint,
+                coverage: CoverageMap(
+                    chapterIndex: chapter.index, fingerprint: fingerprint, sentences: sentences, pieces: stored.map(\.piece)))]
         return ChapterAudio(
             chapter: ChapterKey(bookID: chapter.bookID, chapterIndex: chapter.index), sentences: sentences, voices: voices,
             arriving: arriving, localOnly: localOnly, revision: revision)
     }
 
     static func arriving(
-        _ chapter: PreparedChapter, sentences range: Range<Int>, offsets: [StoredPiece.SentenceOffset]? = nil, id: UUID = UUID()
+        _ chapter: PreparedChapter, sentences range: Range<Int>, offsets: [StoredPiece.SentenceOffset]? = nil, id: UUID = UUID(),
+        fingerprint: VoiceFingerprint = voice, bytes: any PieceByteSource = DataBytes(data: Data())
     ) -> ArrivingPiece {
         ArrivingPiece(
-            pieceID: id, configID: configID, fingerprint: voice, sentenceRange: range,
-            spokenSentences: range.filter { !chapter.sentences[$0].isSkipped }, bytes: DataBytes(data: Data()),
-            provisionalOffsets: offsets)
+            pieceID: id, configID: configID, fingerprint: fingerprint, sentenceRange: range,
+            spokenSentences: range.filter { !chapter.sentences[$0].isSkipped }, bytes: bytes, provisionalOffsets: offsets)
     }
+
+    /// The test voice at 1.5x: what the scheduler buys after a commit at 1.5.
+    static let fastVoice = VoiceFingerprint(
+        serviceFamily: "azure", voice: "zh-CN-TestNeural", outputFormat: "mp3-24k", serverRate: "1.50")
 
     static let healthy = LinkStatus(activeConfigID: configID, activeVoice: voice, state: .healthy, outlook: .expected)
 }
@@ -731,6 +752,11 @@ final class Harness {
 
     var playbackEvents: [PlaybackDiagnostic.Event] {
         diagnostics.events.compactMap { if case .playback(let event) = $0 { event.event } else { nil } }
+    }
+
+    /// Startup-trace stages recorded, in order (design-2 §2.4).
+    var startupStages: [StartupDiagnostic] {
+        diagnostics.events.compactMap { if case .startup(let stage) = $0 { stage } else { nil } }
     }
 
     func sentence(_ chapter: Int, _ index: Int) -> SentencePosition {

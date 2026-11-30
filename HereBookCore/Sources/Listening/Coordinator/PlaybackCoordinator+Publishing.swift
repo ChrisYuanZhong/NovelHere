@@ -51,14 +51,15 @@ extension PlaybackCoordinator {
         }
     }
 
-    /// Where the on-device voice is while it speaks, in wall-clock seconds at the current
-    /// speed (`LocalVoicePlayhead`), with the pace measured on its renders.
+    /// Where the on-device voice is while it speaks, in wall-clock seconds
+    /// (`LocalVoicePlayhead`): its audio is made at the speed and played at 1x, so audio
+    /// seconds are listening seconds (design-2 §1.7), with the pace measured on its renders
+    /// at the current speed.
     var localPlayhead: LocalVoicePlayhead? {
-        let rate = Self.renderRate
-        let secondsPerCharacter = speech.secondsPerCharacter / rate
+        let secondsPerCharacter = speech.secondsPerCharacter(at: localRate)
         if let item = queue.first(where: \.hasStarted), case .local(let local) = item.content {
             return LocalVoicePlayhead(
-                sentence: local.position, remainingSeconds: (local.duration - playedSecondsInSentence) / rate,
+                sentence: local.position, remainingSeconds: (local.duration - playedSecondsInSentence) / Self.renderRate,
                 secondsPerCharacter: secondsPerCharacter)
         }
         guard isHandedOff, !speech.isUnavailable else { return nil }
@@ -83,13 +84,14 @@ extension PlaybackCoordinator {
                 bookID: nil, playhead: SentencePosition(chapterIndex: 0, sentenceIndex: 0), activity: .idle,
                 // The scheduler plans and checks audio at the synthesis speed.
                 rate: preferences.rate, voice: voicePreference, speaksChapterTitles: preferences.speaksChapterTitles,
-                skipsFrontMatter: preferences.skipsFrontMatter)
+                skipsFrontMatter: preferences.skipsFrontMatter, configRevision: configRevision)
         }
         return ListeningDemand(
             bookID: book.bookID, playhead: playhead, playedSecondsInSentence: playedSecondsInSentence,
             activity: activity, rate: preferences.rate, stayedSeconds: stayed.seconds(now: now),
             seekGeneration: seekGeneration, previousSentenceRequested: previousSentenceRequested, voice: voicePreference,
-            speaksChapterTitles: preferences.speaksChapterTitles, skipsFrontMatter: preferences.skipsFrontMatter)
+            speaksChapterTitles: preferences.speaksChapterTitles, skipsFrontMatter: preferences.skipsFrontMatter,
+            ramp: ramp, trace: trace?.demandTrace, configRevision: configRevision)
     }
 
     /// `SynthesisScheduling.update`: forced at every boundary and command, otherwise when a
@@ -97,13 +99,18 @@ extension PlaybackCoordinator {
     /// stay ramp runs, and while the on-device voice speaks, it is sent again
     /// `stayRampRefreshSeconds` after the last one.
     func sendDemand(force: Bool) async {
-        let demand = self.demand
+        await send(demand, force: force)
+    }
+
+    /// `sendDemand` for a demand made elsewhere (the play command's early one, F3).
+    func send(_ demand: ListeningDemand, force: Bool) async {
         if !force, let last = lastDemand, last.ignoringStayedTime == demand.ignoringStayedTime { return }
         lastDemand = demand
         let refreshes = demand.activity.isAudible
             && (demand.stayedSeconds < Self.stayRampSeconds || demand.activity.localVoice != nil)
         stayRefreshDeadline = refreshes ? now + Self.stayRampRefreshSeconds : nil
         armTimer()
+        if demand.trace != nil { traceStage(.demandSent) }
         await dependencies.scheduler.update(demand)
     }
 
@@ -139,13 +146,13 @@ extension PlaybackCoordinator {
         case .paused, .ended: .paused
         case .idle: .stopped
         }
-        let timing = chapterTiming()
+        let timing = bookTiming()
         let chapter = book.outline.chapters.first { $0.index == playhead.chapterIndex }
         return NowPlayingInfo(
             bookID: book.bookID, bookTitle: book.outline.metadata.title, author: book.outline.metadata.author,
             chapterTitle: chapter?.title ?? "", chapterIndex: playhead.chapterIndex,
             chapterCount: book.outline.chapters.count, elapsedSeconds: timing.elapsed, durationSeconds: timing.duration,
-            rate: state == .playing ? Self.renderRate : 0, state: state, isOnDeviceVoice: playState == .onDeviceVoice)
+            rate: state == .playing ? audibleSpeed : 0, state: state, isOnDeviceVoice: playState == .onDeviceVoice)
     }
 
     /// Publishes Now Playing when what it shows changed (state, chapter, rate, the voice) or
@@ -169,7 +176,8 @@ extension PlaybackCoordinator {
 
     private func makeSnapshot() -> NowPlayingSnapshot {
         guard let book else {
-            return NowPlayingSnapshot(rate: preferences.rate, buffer: buffer, link: link, lastError: lastError)
+            return NowPlayingSnapshot(
+                rate: preferences.rate, speedSupport: speedSupport, buffer: buffer, link: link, lastError: lastError)
         }
         let chapter = book.chapters[playhead.chapterIndex]
         let highlight = chapter.flatMap { chapter -> HighlightedSentence? in
@@ -180,14 +188,15 @@ extension PlaybackCoordinator {
                 utf16Range: chapter.sentences[playhead.sentenceIndex].sentence.range.lowerBound
                     ..< chapter.sentences[last].sentence.range.upperBound)
         }
-        let timing = chapterTiming()
+        let timing = bookTiming()
         let outlineChapter = book.outline.chapters.first { $0.index == playhead.chapterIndex }
         return NowPlayingSnapshot(
             book: OpenBook(
                 bookID: book.bookID, title: book.outline.metadata.title, author: book.outline.metadata.author,
                 chapterCount: book.outline.chapters.count),
             chapterIndex: playhead.chapterIndex, chapterTitle: outlineChapter?.title, sentence: highlight,
-            state: playState, voice: voiceInUse, rate: preferences.rate, chapterElapsedSeconds: timing.elapsed,
+            state: playState, voice: voiceInUse, rate: preferences.rate, speedSupport: speedSupport,
+            chapterElapsedSeconds: timing.elapsed,
             chapterDurationSeconds: timing.duration, buffer: buffer, link: link,
             sleepTimer: sleepTimer.map {
                 SleepTimerStatus(
@@ -216,36 +225,51 @@ extension PlaybackCoordinator {
 
     // MARK: - Chapter timing
 
-    /// Audio seconds at 1x of the playhead's chapter: heard so far and in all. Stored audio
-    /// says how long a sentence is where there is some; elsewhere its characters at the pace
-    /// stored audio shows, or the default.
+    /// Listening seconds of the playhead's chapter at the current speed: heard so far and in
+    /// all (design-2 §1.7: the audio is made at the speed, so nothing divides by it). Stored
+    /// audio of the current voices says how long a sentence is where there is some;
+    /// elsewhere its characters at the default pace at the speed.
     func chapterTiming() -> (elapsed: TimeInterval, duration: TimeInterval?) {
         guard let chapter = book?.chapters[playhead.chapterIndex] else { return (0, nil) }
         let sentences = chapter.sentences(speakingTitle: preferences.speaksChapterTitles)
         let audio = book?.audio[playhead.chapterIndex]
+        let pace = defaultPace
         var elapsed: TimeInterval = 0
         var total: TimeInterval = 0
         for (index, sentence) in sentences.enumerated() {
-            let duration = Self.duration(of: sentence, at: index, in: audio)
+            let duration = Self.duration(of: sentence, at: index, in: audio, pace: pace)
             if index < playhead.sentenceIndex { elapsed += duration }
             total += duration
         }
         return (elapsed + playedSecondsInSentence, total)
     }
 
-    /// Audio seconds at 1x of the playhead's sentence as far as it is known.
+    /// The chapter in book time (design-2 §1.7, owner question 11): `chapterTiming` times the
+    /// speed of the audio heard (`audibleSpeed`), so that the lock screen and the player,
+    /// which move the elapsed time on at the published rate, keep in step with the audio.
+    /// Parts not stored are estimated at 1x.
+    func bookTiming() -> (elapsed: TimeInterval, duration: TimeInterval?) {
+        let timing = chapterTiming()
+        let speed = audibleSpeed
+        return (timing.elapsed * speed, timing.duration.map { $0 * speed })
+    }
+
+    /// Listening seconds of a sentence as far as it is known.
     func sentenceDuration(at position: SentencePosition) -> TimeInterval {
         guard let chapter = book?.chapters[position.chapterIndex] else { return 0 }
         let sentences = chapter.sentences(speakingTitle: preferences.speaksChapterTitles)
         guard sentences.indices.contains(position.sentenceIndex) else { return 0 }
-        return Self.duration(of: sentences[position.sentenceIndex], at: position.sentenceIndex, in: book?.audio[position.chapterIndex])
+        return Self.duration(
+            of: sentences[position.sentenceIndex], at: position.sentenceIndex, in: book?.audio[position.chapterIndex],
+            pace: defaultPace)
     }
 
-    /// Audio seconds at 1x per character of display text in the playhead's chapter, from
-    /// its stored audio (`SeekUnits.secondsPerCharacter`); the default without any.
+    /// Listening seconds per character of display text in the playhead's chapter, from the
+    /// stored audio of the current voices, which is made at the speed
+    /// (`SeekUnits.secondsPerCharacter`); without any, the default pace at the speed.
     func audioSecondsPerCharacter() -> Double {
         guard let chapter = book?.chapters[playhead.chapterIndex], let audio = book?.audio[playhead.chapterIndex] else {
-            return BufferPolicy.defaultSecondsPerCharacter
+            return defaultPace
         }
         var seconds: TimeInterval = 0
         var characters = 0
@@ -258,15 +282,67 @@ extension PlaybackCoordinator {
                 }
             }
         }
-        return characters > 0 ? seconds / Double(characters) : BufferPolicy.defaultSecondsPerCharacter
+        return characters > 0 ? seconds / Double(characters) : defaultPace
     }
 
-    private static func duration(of sentence: TTSSentence, at index: Int, in audio: ChapterAudio?) -> TimeInterval {
+    /// The default pace at the speed the voice in use speaks at: listening seconds per
+    /// character of text not stored (design-2 §1.7: the 1x seed divided by the speed).
+    var defaultPace: Double {
+        BufferPolicy.defaultSecondsPerCharacter / max(speedSupport.speaks(at: preferences.rate), 0.01)
+    }
+
+    private static func duration(of sentence: TTSSentence, at index: Int, in audio: ChapterAudio?, pace: Double) -> TimeInterval {
         guard !sentence.isSkipped else { return 0 }
         for voice in audio?.voices ?? [] {
             if let duration = voice.coverage.duration(ofSentence: index) { return duration }
         }
-        return Double(sentence.characterCount) * BufferPolicy.defaultSecondsPerCharacter
+        return Double(sentence.characterCount) * pace
+    }
+
+    // MARK: - Speed
+
+    /// What speeds the voice in use can make (design-2 §1.1): the voice of the item playing;
+    /// with nothing playing, the on-device voice while it has taken over or no cloud audio
+    /// can come, else the cloud voice in use; before the scheduler has named one, the
+    /// on-device voice.
+    var speedSupport: SpeedSupport {
+        #if DEBUG
+        if let speedSupportOverride { return speedSupportOverride }
+        #endif
+        if let item = queue.first(where: \.hasStarted) {
+            switch item.content {
+            case .cloud(let run): return .cloudVoice(named: run.layout.voiceName)
+            case .local: return onDeviceSpeedSupport
+            case .titlePause: break
+            }
+        }
+        if isHandedOff { return onDeviceSpeedSupport }
+        if case .unavailable = link.outlook { return onDeviceSpeedSupport }
+        if let voice = link.activeVoice { return .cloudVoice(named: voice.voice) }
+        return onDeviceSpeedSupport
+    }
+
+    var onDeviceSpeedSupport: SpeedSupport {
+        .onDevice(maximumRate: dependencies.localVoices.maximumRate)
+    }
+
+    /// The speed the on-device voice renders at: the listening speed, at most its fastest.
+    var localRate: Double {
+        onDeviceSpeedSupport.speaks(at: preferences.rate)
+    }
+
+    /// The speed of the audio heard now: the item playing was made at it (a cloud piece's
+    /// fingerprint, an on-device sentence's render). With nothing playing, the speed the
+    /// voice in use would speak at.
+    var audibleSpeed: Double {
+        if let item = queue.first(where: \.hasStarted) {
+            switch item.content {
+            case .cloud(let run): return run.layout.fingerprint == nil ? preferences.rate : run.layout.speed
+            case .local(let local): return local.rate
+            case .titlePause: break
+            }
+        }
+        return speedSupport.speaks(at: preferences.rate)
     }
 }
 

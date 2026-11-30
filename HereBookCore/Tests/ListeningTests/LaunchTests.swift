@@ -126,6 +126,38 @@ import TTSPlanning
         #expect(try next.storeProblems() == [])
     }
 
+    /// design-2 §1.8: the launch's retention knows what playback would ask for now. Audio
+    /// made at 1× is not current once the speed is 1.5×: over the size cap it keeps no
+    /// resume reserve and goes, where at 1× the reserve stays (`retentionRunsAtLaunch`).
+    @Test func audioOfAnotherSpeedKeepsNoReserveAtLaunch() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        try await rig.importConfig()
+        let book = try await rig.importBook()
+        try await rig.services.coordinator.open(bookID: book.id, at: .bookStart)
+        _ = try await rig.services.coordinator.play()
+        await rig.run(for: 40)
+        await rig.services.coordinator.pause()
+        await rig.settle()
+        #expect(try rig.pieceRows(bookID: book.id).allSatisfy { $0.fingerprint.serverRate == nil })
+        try await rig.services.update(ListeningSettings.buffer, to: BufferSettings(sizeCapBytes: 1))
+        try await rig.services.update(ListeningSettings.playbackRate, to: 1.5)
+        await rig.settle()
+        #expect(!(try rig.pieceRows(bookID: book.id)).isEmpty)
+
+        let stored = try await rig.database.cloudConfigs.all()
+        let current = HereBookServices.currentFingerprints(stored, rate: 1.5)
+        #expect(current.map(\.serverRate) == ["1.50"])
+        #expect(HereBookServices.currentFingerprints(stored, rate: 1).map(\.serverRate) == [nil])
+
+        let next = rig.relaunched()
+        defer { next.removeFiles() }
+        try await next.launch()
+        #expect(try next.pieceRows(bookID: book.id).isEmpty)
+        #expect(try next.storeProblems() == [])
+    }
+
     /// An edited config file with a new key was committed and the process died between the
     /// two writes of the commit: the new key is in the secret store, the row still names
     /// the old key's fingerprint (review probe). The next launch names the stored key, in

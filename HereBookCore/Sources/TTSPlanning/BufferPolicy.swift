@@ -74,17 +74,29 @@ public struct BufferPolicy: Sendable, Hashable {
     /// Audio seconds per character at 1x.
     public var secondsPerCharacter: Double
     public var isLowDataMode: Bool
+    /// The voice's first request size (design-2 §2.1, "First Request", 50–500, default
+    /// 100): the size of a first piece after a seek or a cold start, and of any piece
+    /// bought because audio must start. It replaces build 1's "about 12 s of listening".
+    public var firstRequestCharacters: Int
+    /// The whole ahead buffer in listening seconds instead of the "向前缓冲" minutes: the
+    /// DEBUG `-HBAheadTargetOverride` of the live runs (design-2 §2.5), which keeps the
+    /// buffering after a ladder from buying toward ten minutes. Nil in Release builds.
+    public var aheadTargetOverrideSeconds: TimeInterval?
 
     public init(
         settings: BufferSettings = BufferSettings(),
         speed: Double = 1,
         secondsPerCharacter: Double = BufferPolicy.defaultSecondsPerCharacter,
-        isLowDataMode: Bool = false
+        isLowDataMode: Bool = false,
+        firstRequestCharacters: Int = FirstRequestSize.defaultCharacters,
+        aheadTargetOverrideSeconds: TimeInterval? = nil
     ) {
         self.settings = settings
         self.speed = speed > 0 ? speed : 1
         self.secondsPerCharacter = secondsPerCharacter > 0 ? secondsPerCharacter : Self.defaultSecondsPerCharacter
         self.isLowDataMode = isLowDataMode
+        self.firstRequestCharacters = max(firstRequestCharacters, 1)
+        self.aheadTargetOverrideSeconds = aheadTargetOverrideSeconds.map { $0.isFinite ? max($0, 0) : 0 }
     }
 
     // MARK: - Units
@@ -106,6 +118,10 @@ public struct BufferPolicy: Sendable, Hashable {
 
     /// The whole ahead buffer, in listening seconds (Low Data Mode limits it to 5 minutes).
     public var aheadTargetSeconds: TimeInterval {
+        let lowDataSeconds = Double(Self.lowDataAheadMinutes) * 60
+        if let override = aheadTargetOverrideSeconds {
+            return isLowDataMode ? min(override, lowDataSeconds) : override
+        }
         let minutes = isLowDataMode ? min(settings.aheadMinutes, Self.lowDataAheadMinutes) : settings.aheadMinutes
         return Double(max(minutes, 0)) * 60
     }
@@ -125,9 +141,10 @@ public struct BufferPolicy: Sendable, Hashable {
     ///
     /// `playbackRunSeconds` is the listening time played since the last seek, cold start or
     /// voice switch.
-    /// - Under 3 s: the first piece only, about 12 s.
-    /// - From 3 s: 4 × the time stayed, until that reaches the first-five-minutes figure
-    ///   (at about 75 s), and never beyond it before playback has run for 60 s.
+    /// - Under 3 s: the first piece only (`firstPieceCharacters`, about 21 s at 1x).
+    /// - From 3 s: 4 × the time stayed, never less than the first piece, until that
+    ///   reaches the first-five-minutes figure (at about 75 s), and never beyond it before
+    ///   playback has run for 60 s.
     /// - After that: the whole ahead setting; the part beyond 5 minutes is fetched at
     ///   download priority.
     /// - `maxAheadSeconds`: a cap from the caller (PLAN 6.7: a lower config playing while a
@@ -136,13 +153,14 @@ public struct BufferPolicy: Sendable, Hashable {
         playbackRunSeconds: TimeInterval, maxAheadSeconds: TimeInterval? = nil
     ) -> TimeInterval {
         let run = max(playbackRunSeconds, 0)
+        let firstPiece = min(listeningSeconds(forCharacters: firstPieceCharacters), nearTargetSeconds)
         let wanted: TimeInterval
         if run < SeekBuyingDefaults.secondPieceAfterSeconds {
-            wanted = min(SeekBuyingDefaults.firstPieceListeningSeconds, nearTargetSeconds)
+            wanted = firstPiece
         } else {
             let grown = SeekBuyingDefaults.aheadGrowthFactor * run
             if grown < nearTargetSeconds {
-                wanted = grown
+                wanted = max(grown, firstPiece)
             } else {
                 wanted = run < Self.settleSeconds ? nearTargetSeconds : aheadTargetSeconds
             }
@@ -222,11 +240,11 @@ public struct BufferPolicy: Sendable, Hashable {
 
     // MARK: - Seek and cold start (PLAN 6.2)
 
-    /// Size limit of the first piece after a seek or cold start into a hole: about 12 s of
-    /// listening at the current speed (about 60 characters at 1x, about 120 at 2x).
-    public var firstPieceCharacters: Int {
-        max(characters(forListeningSeconds: SeekBuyingDefaults.firstPieceListeningSeconds), 1)
-    }
+    /// Size limit of the first piece after a seek or cold start into a hole: the voice's
+    /// first request size (design-2 §2.1, 100 by default). It is a number of characters,
+    /// not of seconds: the voice makes the speed, so the same text is the same request at
+    /// any speed.
+    public var firstPieceCharacters: Int { firstRequestCharacters }
 
     /// Upper limit of the second piece: 150 characters at 1x, growing with the speed to 300
     /// (about 32 s of listening up to 2x).

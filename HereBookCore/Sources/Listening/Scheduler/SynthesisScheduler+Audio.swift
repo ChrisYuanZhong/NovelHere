@@ -26,6 +26,9 @@ extension SynthesisScheduler {
     func publishAudio(_ chapter: ChapterKey) async {
         guard let audio = await chapterAudioSnapshot(chapter) else { return }
         hub.yield(.audio(audio))
+        if let traced = trace.open?.flight, let flight = flights[traced], flight.chapter == chapter, flight.isArriving {
+            recordTrace(.arrivingAnnounced, flight: traced)
+        }
     }
 
     /// Sends `ChapterAudio` for the chapters of a pass that were not announced since the
@@ -59,6 +62,16 @@ extension SynthesisScheduler {
         hub.yield(.buffer(level))
     }
 
+    /// What retention counts as current (design-2 §1.8, C3): the fingerprints of every
+    /// usable config at today's speed, and while a retune waits for its cut the ones current
+    /// just before it, which play across the bridge. Audio of every other fingerprint gets
+    /// no resume reserve and no ahead spare and goes first under the size cap.
+    func retentionFingerprints() -> Set<VoiceFingerprint> {
+        var current = roster.fingerprints
+        if let ramp = demand.ramp, ramp.isRetune, !ramp.cutDone { current.formUnion(retuneFingerprints) }
+        return current
+    }
+
     /// PLAN 6.3 after pieces were stored, at most once a minute: the behind setting, the
     /// size cap, the resume reserve of every recent book (the playing one from its playhead).
     func applyRetentionIfDue() async {
@@ -76,9 +89,10 @@ extension SynthesisScheduler {
             }
         }
         let fingerprint = activeConfigID.flatMap(roster.usable)?.fingerprint ?? roster.usable.first?.fingerprint
-        let policy = fingerprint.map(policy(for:)) ?? BufferPolicy(settings: settings.buffer, speed: demand.rate)
+        let policy = fingerprint.map { policy(for: $0) } ?? BufferPolicy(settings: settings.buffer)
         guard let evicted = try? await dependencies.audioStore.applyRetention(
-            policy, resumePositions: positions, playingBookID: demand.bookID), !evicted.pieceIDs.isEmpty else { return }
+            policy, resumePositions: positions, playingBookID: demand.bookID,
+            currentFingerprints: retentionFingerprints()), !evicted.pieceIDs.isEmpty else { return }
         plans.forgetAudio(ofBook: nil)
         audioRevision += 1
         announcedChapters = []

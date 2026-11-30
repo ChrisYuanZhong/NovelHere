@@ -161,6 +161,17 @@ import TTSPlanning
         #expect(!StoredPiece.SentenceOffset(time: 1, confidence: 0).isEntryPoint)
     }
 
+    /// design-2 §1.7: for audio made faster than 1× the entry silence is divided by the
+    /// speed; at or below 1× it stays.
+    @Test func theEntrySilenceFollowsTheSpeedAboveOneTimes() {
+        #expect(SentenceTiming.minimumEntrySilenceSeconds(speed: 1) == 0.120)
+        #expect(abs(SentenceTiming.minimumEntrySilenceSeconds(speed: 1.5) - 0.08) < 1e-12)
+        #expect(abs(SentenceTiming.minimumEntrySilenceSeconds(speed: 2) - 0.06) < 1e-12)
+        #expect(SentenceTiming.minimumEntrySilenceSeconds(speed: 0.5) == 0.120)
+        #expect(SentenceTiming.minimumEntrySilenceSeconds(speed: .infinity) == 0.120)
+        #expect(SentenceTiming.pauseDivisor(speed: 1.25) == 1.25)
+    }
+
     @Test func savedLinkMemoryAgesByWallClockTime() {
         let saved = Date(timeIntervalSince1970: 1_800_000_000)
         let memory = SavedLinkMemory(savedAt: saved, links: [

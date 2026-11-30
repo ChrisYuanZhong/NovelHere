@@ -1,4 +1,5 @@
 import AudioCodec
+import CoreModel
 import Foundation
 import ListeningContracts
 import ListeningShared
@@ -13,6 +14,9 @@ struct PieceLayout: Sendable, Equatable {
     let configID: String
     /// The cloud voice's name (`VoiceFingerprint.voice`), for the snapshot.
     let voiceName: String
+    /// The piece's voice settings, speed included; nil only in tests that build a layout by
+    /// hand.
+    let fingerprint: VoiceFingerprint?
     let isArriving: Bool
     /// Start of each entry on the piece's timeline, seconds at 1x.
     let entryStarts: [TimeInterval]
@@ -30,13 +34,23 @@ struct PieceLayout: Sendable, Equatable {
         isArriving || entryPoints[entry]
     }
 
-    init(pieceID: UUID, configID: String, voiceName: String, isArriving: Bool, entryStarts: [TimeInterval], entryPoints: [Bool]) {
+    init(
+        pieceID: UUID, configID: String, voiceName: String, fingerprint: VoiceFingerprint? = nil, isArriving: Bool,
+        entryStarts: [TimeInterval], entryPoints: [Bool]
+    ) {
         self.pieceID = pieceID
         self.configID = configID
         self.voiceName = voiceName
+        self.fingerprint = fingerprint
         self.isArriving = isArriving
         self.entryStarts = entryStarts
         self.entryPoints = entryPoints
+    }
+
+    /// The speed the audio was made at: its fingerprint's server rate (`PlaybackRate.ssmlRate`
+    /// text), 1 without one (1x, a Fixed Speed voice, or a layout made by hand).
+    var speed: Double {
+        fingerprint.map(Self.speed(of:)) ?? PlaybackRate.normal
     }
 
     /// A stored piece: its aligned offsets, or for a piece that could not be aligned the
@@ -44,8 +58,8 @@ struct PieceLayout: Sendable, Equatable {
     init(stored piece: StoredPiece, configID: String) {
         if let offsets = piece.sentenceOffsets, offsets.count == piece.sentences.count, !offsets.isEmpty {
             self.init(
-                pieceID: piece.id, configID: configID, voiceName: piece.fingerprint.voice, isArriving: false,
-                entryStarts: offsets.map(\.time), entryPoints: Self.points(offsets))
+                pieceID: piece.id, configID: configID, voiceName: piece.fingerprint.voice, fingerprint: piece.fingerprint,
+                isArriving: false, entryStarts: offsets.map(\.time), entryPoints: Self.points(offsets))
         } else {
             var start: TimeInterval = 0
             let starts = piece.sentences.indices.map { index -> TimeInterval in
@@ -53,31 +67,43 @@ struct PieceLayout: Sendable, Equatable {
                 return start
             }
             self.init(
-                pieceID: piece.id, configID: configID, voiceName: piece.fingerprint.voice, isArriving: false,
-                entryStarts: starts, entryPoints: starts.indices.map { $0 == 0 })
+                pieceID: piece.id, configID: configID, voiceName: piece.fingerprint.voice, fingerprint: piece.fingerprint,
+                isArriving: false, entryStarts: starts, entryPoints: starts.indices.map { $0 == 0 })
         }
     }
 
     /// A response still arriving: its provisional offsets, or before the first estimate the
-    /// sentences' characters at the default pace, where only the piece start may be entered.
+    /// sentences' characters at the default pace at the piece's speed (design-2 §1.7: the
+    /// audio is made at the speed), where only the piece start may be entered.
     init(arriving piece: ArrivingPiece, sentences: [TTSSentence]) {
         if let offsets = piece.provisionalOffsets, offsets.count == piece.spokenSentences.count, !offsets.isEmpty {
             self.init(
-                pieceID: piece.pieceID, configID: piece.configID, voiceName: piece.fingerprint.voice, isArriving: true,
-                entryStarts: offsets.map(\.time), entryPoints: Self.points(offsets))
+                pieceID: piece.pieceID, configID: piece.configID, voiceName: piece.fingerprint.voice,
+                fingerprint: piece.fingerprint, isArriving: true, entryStarts: offsets.map(\.time),
+                entryPoints: Self.points(offsets))
         } else {
+            let pace = BufferPolicy.defaultSecondsPerCharacter / Self.speed(of: piece.fingerprint)
             var start: TimeInterval = 0
             let starts = piece.spokenSentences.map { index -> TimeInterval in
                 defer {
                     let characters = sentences.indices.contains(index) ? sentences[index].characterCount : 0
-                    start += Double(characters) * BufferPolicy.defaultSecondsPerCharacter
+                    start += Double(characters) * pace
                 }
                 return start
             }
             self.init(
-                pieceID: piece.pieceID, configID: piece.configID, voiceName: piece.fingerprint.voice, isArriving: true,
-                entryStarts: starts, entryPoints: starts.indices.map { $0 == 0 })
+                pieceID: piece.pieceID, configID: piece.configID, voiceName: piece.fingerprint.voice,
+                fingerprint: piece.fingerprint, isArriving: true, entryStarts: starts,
+                entryPoints: starts.indices.map { $0 == 0 })
         }
+    }
+
+    /// The speed a fingerprint's audio is made at (see `speed`).
+    static func speed(of fingerprint: VoiceFingerprint) -> Double {
+        guard let text = fingerprint.serverRate, let value = Double(text), value.isFinite, value > 0 else {
+            return PlaybackRate.normal
+        }
+        return value
     }
 
     /// The layout of `pieceID` in `audio`, stored or arriving; nil when the chapter has no

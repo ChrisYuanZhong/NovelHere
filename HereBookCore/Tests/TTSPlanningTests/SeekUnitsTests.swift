@@ -208,12 +208,28 @@ private typealias Boundary = SeekResult.Boundary
         #expect(seek(5, .second, .backward, from: (0, 25)) == result(0, 0))
     }
 
-    @Test func secondsAreListeningTimeAtTheCurrentSpeed() {
-        // 5 s at 2x is 10 s of audio = five sentences.
-        #expect(seek(5, .second, .forward, from: (0, 0), speed: 2) == result(2, 0))
+    /// The speed is synthesized (design-2 §1.7): stored audio and a measured pace are
+    /// listening time already, so a step of 5 s is 5 s at every speed. Only the default
+    /// pace, for text with no audio, depends on the speed: the 1x seed divided by it.
+    @Test func secondsAreListeningTimeAndOnlyTheDefaultPaceDependsOnTheSpeed() {
+        #expect(seek(5, .second, .forward, from: (0, 0), speed: 2) == result(0, 20))
         #expect(seek(5, .second, .forward, from: (0, 0), speed: 1) == result(0, 20))
-        #expect(seek(2, .second, .backward, from: (2, 0), speed: 2) == result(0, 31))
+        #expect(seek(3, .second, .backward, from: (2, 0), speed: 2) == result(0, 41))
         #expect(seek(3, .second, .backward, from: (2, 0), speed: 1) == result(0, 41))
+
+        let seed = BufferPolicy.defaultSecondsPerCharacter
+        #expect(SeekUnits().secondsPerCharacter == seed)
+        #expect(abs(SeekUnits(speed: 2).secondsPerCharacter - seed / 2) < 1e-12)
+        #expect(abs(SeekUnits(speed: 0.5).secondsPerCharacter - seed * 2) < 1e-12)
+        #expect(abs(SeekUnits(speed: 2, secondsPerCharacter: -1).secondsPerCharacter - seed / 2) < 1e-12)
+        #expect(SeekUnits(speed: .nan).secondsPerCharacter == seed)
+        // At 2x with the default pace a sentence of ten characters lasts 1.07 s: 5 s ahead
+        // lands on the next text, chapter 2 (5.35 s; chapter 1 has none).
+        let units = SeekUnits(speed: 2)
+        let target = units.target(
+            for: SeekRequest(amount: 5, unit: .second, direction: .forward), from: TextPosition(chapterIndex: 0, utf16Offset: 0),
+            in: chineseBook)
+        #expect(target == result(2, 0))
     }
 
     @Test func minutesAndTheEndsOfTheBook() {
@@ -230,7 +246,8 @@ private typealias Boundary = SeekResult.Boundary
         let long = FakeBook(texts: [String(repeating: "一二三四五六七八九。", count: 100)])
         #expect(seek(1, .minute, .forward, from: (0, 0), in: long) == result(0, 300))
         #expect(seek(1, .minute, .forward, from: (0, 0), in: long) == seek(60, .second, .forward, from: (0, 0), in: long))
-        #expect(seek(2, .minute, .backward, from: (0, 900), in: long, speed: 0.5) == result(0, 600))
+        // Listening time at every speed (design-2 §1.7): 2 minutes back is 60 sentences.
+        #expect(seek(2, .minute, .backward, from: (0, 900), in: long, speed: 0.5) == result(0, 300))
     }
 
     @Test func storedDurationsReplaceTheEstimate() {

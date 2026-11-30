@@ -188,3 +188,87 @@ import TTSControl
         #expect(restricted.allSatisfy { !$0.request.network.allowsCellular && !$0.request.network.allowsExpensive })
     }
 }
+
+/// F2 of design-2 §2.6: `SchedulerTrigger.prepareToPlay` runs the keyless check the next Play
+/// would owe, and nothing else.
+@Suite struct PrepareToPlayTests {
+    private func opened(_ harness: SchedulerHarness, at sentence: Int = 0, voice: VoicePreference = .automatic) -> ListeningDemand {
+        ListeningDemand(
+            bookID: TestBook.id, playhead: SentencePosition(chapterIndex: 0, sentenceIndex: sentence), activity: .paused,
+            seekGeneration: 1, voice: voice)
+    }
+
+    @Test func openingABookWarmsTheConnectionWithOneCheckAndNoText() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.start()
+        await harness.scheduler.update(opened(harness))
+        await harness.settle()
+        #expect(harness.checks.isEmpty)
+        await harness.trigger(.prepareToPlay)
+        #expect(harness.checks.count == 1)
+        #expect(harness.requests.isEmpty)
+        // It is valid for 5 s: a second trigger at once owes nothing.
+        await harness.trigger(.prepareToPlay)
+        #expect(harness.checks.count == 1)
+        // A Play within the 5 s needs no check of its own; the text goes on the same session.
+        await harness.scheduler.update(ListeningDemand(
+            bookID: TestBook.id, playhead: SentencePosition(chapterIndex: 0, sentenceIndex: 0),
+            activity: .waitingForNetwork(since: harness.clock.now()), seekGeneration: 1,
+            ramp: .start(anchor: SentencePosition(chapterIndex: 0, sentenceIndex: 0))))
+        await harness.settle()
+        try #require(harness.requests.count == 1)
+        #expect(harness.checks.count == 1)
+        #expect(harness.requests[0].request.session.generation == harness.checks[0].request.session.generation)
+        // Long after, the check's validity is unchanged: another trigger checks again.
+        await harness.answer(0, with: Responses.whole(Fixture.audio))
+        await harness.scheduler.update(opened(harness, at: 60))
+        await harness.advance(by: 30)
+        await harness.trigger(.prepareToPlay)
+        #expect(harness.checks.count == 2)
+    }
+
+    @Test func nothingWhenTheVoiceHasTheSentenceOrTheOnDeviceVoiceWasChosen() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.start()
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
+        await harness.advance(by: 0.6)
+        await harness.answer(0, with: Responses.whole(Fixture.audio))
+        let checks = harness.checks.count
+        await harness.scheduler.update(opened(harness))
+        await harness.advance(by: 30)
+        // The playhead's sentence is stored for the voice: nothing to warm.
+        await harness.trigger(.prepareToPlay)
+        #expect(harness.checks.count == checks)
+        // The on-device voice chosen: no cloud at all.
+        await harness.scheduler.update(opened(harness, at: 60, voice: .onDevice))
+        await harness.trigger(.prepareToPlay)
+        #expect(harness.checks.count == checks)
+        #expect(harness.requests.count == 1)
+    }
+
+    /// CO7 in the package: with no config (or no consent: the facade then pushes none),
+    /// nothing of any kind is sent.
+    @Test func withNoConfigNothingIsSent() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.start([])
+        await harness.scheduler.update(opened(harness))
+        await harness.trigger(.prepareToPlay)
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
+        await harness.advance(by: 10)
+        #expect(harness.checks.isEmpty)
+        #expect(harness.requests.isEmpty)
+    }
+
+    /// With no path the gate allows no check (rule 1): the trigger sends nothing.
+    @Test func withNoPathTheTriggerSendsNothing() async throws {
+        let harness = try SchedulerHarness(path: .noPath)
+        defer { harness.removeFiles() }
+        await harness.start()
+        await harness.scheduler.update(opened(harness))
+        await harness.trigger(.prepareToPlay)
+        #expect(harness.checks.isEmpty)
+    }
+}

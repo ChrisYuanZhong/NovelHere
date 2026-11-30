@@ -14,11 +14,12 @@ import TTSPlanning
 
 private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
 
-/// A cold start at 1.5x at sentence 0: the first piece is exactly the fixture's two
-/// sentences (80 characters), the text its audio speaks.
+/// A cold start at 1x at sentence 0 with a first request size of 80 (design-2 §2.1): the
+/// first piece is exactly the fixture's two sentences (80 characters), the text its 1x
+/// audio speaks.
 private func coldStartOnTheFixturesParagraph(_ harness: SchedulerHarness, configs: [SchedulerConfig] = [Configs.a]) async {
-    await harness.start(configs)
-    await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0, rate: 1.5)
+    await harness.start(configs.map { Configs.withFirstRequestSize(80, $0) })
+    await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
     await harness.advance(by: 0.6)
 }
 
@@ -51,10 +52,10 @@ private func coldStartOnTheFixturesParagraph(_ harness: SchedulerHarness, config
 
         // Rule 4: a loss at the smallest size opens a 15 s gap; then a check and the rest,
         // once playback wants it.
-        await harness.listen(.playing, at: 0, stayed: 1, rate: 1.5)
+        await harness.listen(.playing, at: 0, stayed: 1)
         await harness.advance(by: 16)
         #expect(harness.requests.count == 1)
-        await harness.listen(.playing, at: 0, stayed: 5, played: 7, rate: 1.5)
+        await harness.listen(.playing, at: 0, stayed: 5, played: 7)
         try #require(harness.requests.count == 2)
         // Rule 3: at most 80 characters and no more than the cut response delivered (the
         // 68 characters kept), starting at the first sentence that was not kept.
@@ -91,7 +92,7 @@ private func coldStartOnTheFixturesParagraph(_ harness: SchedulerHarness, config
         }
 
         // The listener goes on; nothing of the silent range is asked for again.
-        let sim = ListeningSimulation(harness: harness, rate: 1.5)
+        let sim = ListeningSimulation(harness: harness)
         await sim.run(for: 60)
         #expect(sim.sent.count > 1)
         #expect(sim.sent.allSatisfy { ($0.range?.lowerBound ?? 0) >= 2 })
@@ -104,7 +105,7 @@ private func coldStartOnTheFixturesParagraph(_ harness: SchedulerHarness, config
         defer { harness.removeFiles() }
         await coldStartOnTheFixturesParagraph(harness, configs: [Configs.a, Configs.b])
         await harness.answer(0, with: Responses.whole(Fixture.silence, chunks: 1))
-        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0, rate: 1.5)
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
         // A piece after the seek's first one: the debouncer paces it (~4.3 s).
         await harness.advance(by: 4)
         let handedOn = harness.requests.dropFirst().first { harness.configID(forHost: $0.request.session.host) == "b" }
@@ -201,7 +202,7 @@ enum SpikeAudio {
         await coldStartOnTheFixturesParagraph(harness, configs: [sized])
         await harness.answer(0, with: Responses.whole(Fixture.audio))
         // Settled playback: the next piece is a full one, from the end of what is stored.
-        await harness.listen(.playing, at: 0, stayed: 100, rate: 1.5)
+        await harness.listen(.playing, at: 0, stayed: 100)
         await harness.advance(by: 4.5)
         try #require(harness.requests.count == 2)
         try #require(harness.requests[1].request.text == text300)
@@ -214,7 +215,7 @@ enum SpikeAudio {
         #expect(firstMissing > sent.range.lowerBound + 1)            // several sentences were kept
         #expect(sent.range[..<firstMissing].allSatisfy { coverage.isCovered($0) || audio.sentences[$0].isSkipped })
 
-        await harness.listen(.playing, at: 1, stayed: 110, rate: 1.5)
+        await harness.listen(.playing, at: 1, stayed: 110)
         await harness.advance(by: 2)
         let resumed = try #require(await harness.piece(of: 2))
         #expect(resumed.range.lowerBound == firstMissing)

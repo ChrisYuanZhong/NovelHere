@@ -95,20 +95,41 @@ public struct ConfigSummary: Sendable, Equatable, Identifiable {
     public var voice: String?
     public var isEnabled: Bool
     public var tier: ConfigTier
-    /// The effective "每次请求字数".
+    /// The effective "Later Requests" (后续请求, design-2 §2.1; build 1's "每次请求字数"):
+    /// the user's value, else the config's `maxWordCount`, else `RequestSize.defaultCharacters`,
+    /// clamped to `RequestSize.range`.
     public var requestSize: Int
     /// What `requestSize` is without the user's own value (`setConfigRequestSize(nil, ...)`):
     /// the config's `maxWordCount`, else `RequestSize.defaultCharacters`, clamped.
     public var defaultRequestSize: Int
+    /// Where `requestSize` comes from: the editor shows "700, from the imported file." with
+    /// a "Use 1,000" button for `.importedFile` (design-2 §2.1).
+    public var requestSizeSource: RequestSizeSource
+    /// "First Request" (首次请求) as set: the user's value, else
+    /// `FirstRequestSize.defaultCharacters`, clamped to `FirstRequestSize.range`. The
+    /// editor's stepper shows it, with `requestSize` as its upper bound.
+    public var firstRequestSize: Int
+    /// The size the first request really has: `min(firstRequestSize, requestSize)`
+    /// (design-2 §2.1, "first never exceeds later").
+    public var effectiveRequestSize: Int
     /// Nil for a config v1 can use.
     public var unsupportedReason: UnsupportedReason?
     public var hasKey: Bool
+    /// The first four hex digits of the stored key's fingerprint, uppercased ("3F9A"): a
+    /// non-secret ID that tells two keys apart (design-2 §8.1, "Saved · ID 3F9A"). The key
+    /// itself is never read for it. Nil without a key.
+    public var keyID: String?
+    /// The config's Azure settings (voice, options, region, voice choices), for the voice
+    /// editor; nil for a config v1 cannot use. Holds no key.
+    public var azure: AzureVoiceConfig?
     /// The scheduler's view of it; nil before the scheduler has seen the config.
     public var link: ConfigLinkStatus?
 
     public init(
         id: String, name: String, host: String?, voice: String?, isEnabled: Bool, tier: ConfigTier, requestSize: Int,
-        defaultRequestSize: Int, unsupportedReason: UnsupportedReason?, hasKey: Bool, link: ConfigLinkStatus?
+        defaultRequestSize: Int, requestSizeSource: RequestSizeSource = .default,
+        firstRequestSize: Int = FirstRequestSize.defaultCharacters, unsupportedReason: UnsupportedReason?,
+        hasKey: Bool, keyID: String? = nil, azure: AzureVoiceConfig? = nil, link: ConfigLinkStatus?
     ) {
         self.id = id
         self.name = name
@@ -118,10 +139,53 @@ public struct ConfigSummary: Sendable, Equatable, Identifiable {
         self.tier = tier
         self.requestSize = requestSize
         self.defaultRequestSize = defaultRequestSize
+        self.requestSizeSource = requestSizeSource
+        self.firstRequestSize = firstRequestSize
+        effectiveRequestSize = min(firstRequestSize, requestSize)
         self.unsupportedReason = unsupportedReason
         self.hasKey = hasKey
+        self.keyID = keyID
+        self.azure = azure
         self.link = link
     }
+
+    /// The non-secret key ID of a key fingerprint (`keyID`).
+    public static func keyID(ofFingerprint fingerprint: String?) -> String? {
+        guard let fingerprint, fingerprint.count >= 4 else { return nil }
+        return String(fingerprint.prefix(4)).uppercased()
+    }
+}
+
+/// Where a config's later request size comes from (design-2 §2.1).
+public enum RequestSizeSource: Sendable, Equatable {
+    /// The user set it (`setConfigRequestSize`).
+    case user
+    /// The imported file's `maxWordCount` (the owner's build-1 voice says 700).
+    case importedFile
+    /// Neither: `RequestSize.defaultCharacters`.
+    case `default`
+}
+
+/// Why adding or editing a voice failed (design-2 §7.7, §8.2). Typed; the app localizes.
+public enum ConfigSaveFailure: Error, Equatable, Sendable {
+    /// No config has this id.
+    case notFound
+    /// The config is not an Azure config v1 can use: it has no editor.
+    case notAzure
+    /// The name is empty after trimming.
+    case emptyName
+    /// The key is empty or has characters a request header can't carry.
+    case invalidKey
+    /// The pitch is outside −50%…+50% or not a percentage (`AzureVoiceEdit.pitch`).
+    case invalidPitch
+    /// The voice is not in the region's cached voice list.
+    case voiceNotListed
+    /// The key could not be stored (`SecretStoreError`); nothing was saved.
+    case secretStoreFailed
+    /// The JSON the setup wrote was refused by the importer or by Storage's redaction
+    /// check: an app bug, shown with the storage message.
+    case rejectedJSON
+    case storage(StorageError)
 }
 
 /// The usage meter of one subscription key (PLAN 6.6: 已用 / 约剩余小时数, and the losses

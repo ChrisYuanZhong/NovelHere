@@ -156,6 +156,13 @@ extension HereBookServices {
         try await editConfig(id) { $0.requestSize = size.map(RequestSize.clamped) }
     }
 
+    /// "First Request" (首次请求, design-2 §2.1) for one config, clamped to
+    /// `FirstRequestSize.range`; nil returns to `FirstRequestSize.defaultCharacters`. In use
+    /// it is never more than the later size (`ConfigSummary.effectiveRequestSize`).
+    public func setConfigFirstRequestSize(_ size: Int?, id: String) async throws(StorageError) {
+        try await editConfig(id) { $0.firstRequestSize = size.map(FirstRequestSize.clamped) }
+    }
+
     /// The user's order, primary first (PLAN 5.4).
     public func reorderConfigs(_ ids: [String]) async throws(StorageError) {
         try await database.cloudConfigs.reorder(ids)
@@ -201,23 +208,42 @@ extension HereBookServices {
         await push(list)
     }
 
-    /// Hands the list to the scheduler (an empty one without the cloud consent), unless it is
-    /// what the scheduler has already.
+    /// Hands the list to the scheduler (an empty one without the cloud consent), tagged with
+    /// the config revision (design-2 §8.3), unless both are what the scheduler has already.
     func push(_ list: [StoredCloudConfig]) async {
         storedConfigs = list
-        let configs = Self.schedulerConfigs(list, hasCloudConsent: hasCloudConsent, speed: synthesisSpeed)
+        let configs = Self.schedulerConfigs(list, hasCloudConsent: hasCloudConsent)
+        let revision = configRevision
         let scheduler = scheduler
         await pushes.run { [weak self] in
-            guard let self, await self.takeConfigs(configs) else { return }
-            await scheduler.setConfigs(configs)
+            guard let self, await self.takeConfigs(configs, revision: revision) else { return }
+            await scheduler.setConfigs(configs, revision: revision)
         }
     }
 
-    /// True when `configs` differ from those pushed last, which they now are.
-    private func takeConfigs(_ configs: [SchedulerConfig]) -> Bool {
-        guard configs != pushedConfigs else { return false }
+    /// True when `configs` or `revision` differ from those pushed last, which they now are.
+    private func takeConfigs(_ configs: [SchedulerConfig], revision: UInt64) -> Bool {
+        guard configs != pushedConfigs || revision != pushedRevision else { return false }
         pushedConfigs = configs
+        pushedRevision = revision
         return true
+    }
+
+    // MARK: - Warming up (design-2 §2.6 F2)
+
+    /// The reader opened `bookID`, or 听书 or the full player shows it: if the next Play
+    /// would ask a cloud config for audio, the scheduler runs the keyless check that Play
+    /// would owe now (`SchedulerTrigger.prepareToPlay`), so DNS, TCP and TLS are done when
+    /// the text request goes. Free: no key, no text, and only with consent and a usable
+    /// config. The scheduler itself skips it when the on-device voice was chosen or the
+    /// voice in use has the sentence at the listening playhead stored. The check is of the
+    /// config's host, not of the book, so a book that is not the one open for listening
+    /// (the reader's first open of it) warms the connection as well.
+    public func prepareToPlay(bookID: String) async {
+        guard hasCloudConsent, !bookID.isEmpty,
+              storedConfigs.contains(where: { $0.isEnabled && $0.keyFingerprint != nil && StoredConfigShape($0).azure != nil })
+        else { return }
+        await scheduler.trigger(.prepareToPlay)
     }
 }
 

@@ -44,7 +44,7 @@ extension PagedReaderController {
     /// tap replaces it). False when there is no such page, or a finger is turning one.
     @discardableResult
     func turnPage(forward: Bool, animated: Bool = true) -> Bool {
-        guard !isUserTurning, let current else { return false }
+        guard !isScrubbing, !isUserTurning, let current else { return false }
         if isAnimatingTurn {
             guard animated else { return false }
             queuedTurn = forward
@@ -159,6 +159,8 @@ extension PagedReaderController {
                 DispatchQueue.main.async { controller.setViewControllers([page], direction: direction, animated: false) }
             }
             settle(page)
+            // A scrub that began during the turn shows its page now.
+            applyPendingScrub()
             DispatchQueue.main.async { [weak self] in self?.turnQueued() }
         }
         if !animates { settle(page) }
@@ -166,7 +168,8 @@ extension PagedReaderController {
 
     /// The page shown came to rest: the reader's place moves to it (unless it keeps where
     /// it was put), a search hit on it is marked, the chapters beside it are made ready,
-    /// and the reader saves the place.
+    /// and the reader saves the place. While scrubbing the place moves with each page, but
+    /// nothing is reported or saved, and following does not resume, until the scrub ends.
     func settle(_ page: PageViewController) {
         guard page === current, let shown = page.shown else { return }
         if !page.keepsAnchor || anchor == nil { anchor = shown.position }
@@ -179,7 +182,7 @@ extension PagedReaderController {
             announcesPage = false
             UIAccessibility.post(notification: .pageScrolled, argument: page.pageAnnouncement)
         }
-        guard isAttached, let anchor else { return }
+        guard isAttached, !isScrubbing, let anchor else { return }
         logSettled(shown, anchor: anchor)
         reader.surfaceSettled(at: anchor, title: shown.chapter.chapter.title, visible: shown.visibleOffsets)
     }

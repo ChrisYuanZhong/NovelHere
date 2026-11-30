@@ -23,6 +23,7 @@ public actor PieceAnalyzer {
     private let bytes: any PieceByteSource
     private let sentences: [AlignmentSentence]
     private let secondsPerCharacter: Double
+    private let speed: Double
     private let decoder = MP3StreamDecoder()
     private var pass = PCMAnalysisPass()
     private var readOffset = 0
@@ -30,16 +31,20 @@ public actor PieceAnalyzer {
     /// - Parameters:
     ///   - sentences: the spoken sentences of the piece in audio order, one per entry of
     ///     `PlannedPiece.sentences` (`AlignmentSentence.spoken(in:of:)`).
-    ///   - secondsPerCharacter: audio seconds per character of this voice at 1x, pauses
-    ///     included, as measured on its earlier pieces. It places the sentences of a
-    ///     response that has not ended or was cut; a whole response is measured by itself.
+    ///   - secondsPerCharacter: audio seconds per character of this voice at the speed the
+    ///     audio is made at, pauses included, as measured on its earlier pieces. It places
+    ///     the sentences of a response that has not ended or was cut; a whole response is
+    ///     measured by itself.
+    ///   - speed: the speed the audio is made at (the SSML prosody rate); the pause
+    ///     thresholds tuned on 1× audio are divided by it above 1× (design-2 §1.7).
     public init(
         bytes: any PieceByteSource, sentences: [AlignmentSentence],
-        secondsPerCharacter: Double = AudioLengthModel.seed.perCharacter
+        secondsPerCharacter: Double = AudioLengthModel.seed.perCharacter, speed: Double = 1
     ) {
         self.bytes = bytes
         self.sentences = sentences
         self.secondsPerCharacter = secondsPerCharacter
+        self.speed = speed
     }
 
     /// Reads the bytes to their end and returns what the audio is. To be called once.
@@ -81,14 +86,16 @@ public actor PieceAnalyzer {
     /// One call for bytes that have ended or will: `analyze()` on a new analyzer.
     public static func analyze(
         bytes: any PieceByteSource, sentences: [AlignmentSentence],
-        secondsPerCharacter: Double = AudioLengthModel.seed.perCharacter
+        secondsPerCharacter: Double = AudioLengthModel.seed.perCharacter, speed: Double = 1
     ) async throws -> AnalyzedAudio {
-        try await PieceAnalyzer(bytes: bytes, sentences: sentences, secondsPerCharacter: secondsPerCharacter).analyze()
+        try await PieceAnalyzer(
+            bytes: bytes, sentences: sentences, secondsPerCharacter: secondsPerCharacter, speed: speed
+        ).analyze()
     }
 
     private func result(decodeError: MP3DecodeError? = nil) -> AnalyzedAudio {
         AnalyzedAudio(
             pass: pass, sentences: sentences, frames: decoder.frames,
-            secondsPerCharacter: secondsPerCharacter, decodeError: decodeError)
+            secondsPerCharacter: secondsPerCharacter, decodeError: decodeError, speed: speed)
     }
 }

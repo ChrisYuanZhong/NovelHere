@@ -4,9 +4,11 @@ import Foundation
 import Storage
 import TTSConfig
 
-// What re-importing a config with another voice costs in stored audio, before it takes
-// effect (PLAN 6.2: a piece becomes invalid when the voice changes; 5.5: stored audio is
-// tagged with the voice, never the key).
+// What re-importing a config with another voice, or editing its voice, costs in stored
+// audio (PLAN 6.2: a piece becomes invalid when the voice changes; 5.5: stored audio is
+// tagged with the voice, never the key). A voice is matched at every speed
+// (`VoiceFingerprint.isSameVoice(as:)`, design-2 §1.8): one voice's audio at any speed is
+// that voice's audio.
 extension HereBookServices {
     /// What committing `preview` (all of it, or the configs in `ids`) would leave unused of
     /// the stored audio: the audio of each voice a config imported again has now and not in
@@ -15,20 +17,30 @@ extension HereBookServices {
     public func previewConfigImportAudio(
         _ preview: ConfigImportPreview, ids: Set<String>? = nil
     ) async throws(AudioStoreError) -> StoredAudioAmount {
+        try await audioSize(ofVoices: Self.voicesLeaving(storedConfigs, importing: preview.configs(in: ids)))
+    }
+
+    /// The stored audio of `voices`, each at every speed (`AudioStore.audio(of:)`): what
+    /// the editor's earlier-audio row shows after a change of the voice (design-2 §8.4).
+    /// Changes nothing.
+    public func audioSize(ofVoices voices: [VoiceFingerprint]) async throws(AudioStoreError) -> StoredAudioAmount {
         var total = StoredAudioAmount.nothing
-        for voice in Self.voicesLeaving(storedConfigs, importing: preview.configs(in: ids)) {
+        var counted: [VoiceFingerprint] = []
+        for voice in voices where !counted.contains(where: { $0.isSameVoice(as: voice) }) {
+            counted.append(voice)
             total.add(try await audioStore.audio(of: voice))
         }
         return total
     }
 
-    /// After a commit with `discardingUnusedAudio`: removes the audio of the voices in
-    /// `leaving` that no config has now (`AudioStore.removeVoice`). Audio that cannot be
+    /// Removes the audio of the voices in `leaving`, each at every speed, that no config
+    /// has now (`AudioStore.removeVoice`): after a commit with `discardingUnusedAudio`, and
+    /// the editor's "Delete…" of the earlier audio (design-2 §8.4). Audio that cannot be
     /// removed now stays, as if it had been kept.
-    func discardAudio(ofVoices leaving: [VoiceFingerprint]) async {
+    public func discardAudio(ofVoices leaving: [VoiceFingerprint]) async {
         guard !leaving.isEmpty, let configs = try? await database.cloudConfigs.all() else { return }
-        let kept = Set(configs.compactMap { StoredConfigShape($0).azure?.fingerprint })
-        for voice in leaving where !kept.contains(voice) {
+        let kept = configs.compactMap { StoredConfigShape($0).azure?.fingerprint }
+        for voice in leaving where !kept.contains(where: { $0.isSameVoice(as: voice) }) {
             _ = try? await audioStore.removeVoice(voice)
         }
     }
@@ -39,13 +51,13 @@ extension HereBookServices {
         _ stored: [StoredCloudConfig], importing: [ImportedCloudConfig]
     ) -> [VoiceFingerprint] {
         let replaced = Set(importing.map(\.id))
-        let after = Set(
-            stored.filter { !replaced.contains($0.id) }.compactMap { StoredConfigShape($0).azure?.fingerprint }
-                + importing.compactMap { $0.azure?.fingerprint })
+        let after = stored.filter { !replaced.contains($0.id) }.compactMap { StoredConfigShape($0).azure?.fingerprint }
+            + importing.compactMap { $0.azure?.fingerprint }
         var leaving: [VoiceFingerprint] = []
         for config in stored where replaced.contains(config.id) {
-            guard let voice = StoredConfigShape(config).azure?.fingerprint, !after.contains(voice),
-                  !leaving.contains(voice) else { continue }
+            guard let voice = StoredConfigShape(config).azure?.fingerprint,
+                  !after.contains(where: { $0.isSameVoice(as: voice) }),
+                  !leaving.contains(where: { $0.isSameVoice(as: voice) }) else { continue }
             leaving.append(voice)
         }
         return leaving

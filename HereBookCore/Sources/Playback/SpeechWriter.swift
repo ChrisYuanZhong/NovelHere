@@ -16,28 +16,22 @@ protocol SpeechWriter: Sendable {
     func stop()
 }
 
-/// One sentence on one `AVSpeechSynthesizer` of its own, at the listening speed.
+/// One sentence on one `AVSpeechSynthesizer` of its own, at an utterance rate.
 ///
-/// Made by `SystemVoiceProvider.render` per call. `AVSpeechSynthesizer` is not `Sendable`:
-/// it is told to write once, by the session, and to stop on the main thread, where the
-/// system runs its callbacks; that is what the unchecked `Sendable` stands on.
+/// Made by `SystemVoiceProvider.render` per call, with the rate `LocalSpeechRate` gives
+/// for the listening speed, and by `LocalSpeechRate.measure` with raw rates.
+/// `AVSpeechSynthesizer` is not `Sendable`: it is told to write once, by the session, and
+/// to stop on the main thread, where the system runs its callbacks; that is what the
+/// unchecked `Sendable` stands on.
 final class SystemSpeechWriter: SpeechWriter, @unchecked Sendable {
     private let synthesizer = AVSpeechSynthesizer()
     private let utterance: AVSpeechUtterance
 
-    init(text: String, voice: AVSpeechSynthesisVoice, speed: Double = 1) {
+    /// `utteranceRate` is `AVSpeechUtterance.rate` itself, clamped to the system's limits.
+    init(text: String, voice: AVSpeechSynthesisVoice, utteranceRate: Float = AVSpeechUtteranceDefaultSpeechRate) {
         utterance = AVSpeechUtterance(string: text)
         utterance.voice = voice
-        utterance.rate = Self.utteranceRate(speed: speed)
-    }
-
-    /// `AVSpeechUtterance.rate` for a listening speed: the default rate at 1x, the maximum
-    /// at 2x, proportionally below 1x.
-    static func utteranceRate(speed: Double) -> Float {
-        let normal = AVSpeechUtteranceDefaultSpeechRate
-        let speed = Float(min(max(speed, 0.5), 2))
-        if speed <= 1 { return max(normal * speed, AVSpeechUtteranceMinimumSpeechRate) }
-        return normal + (AVSpeechUtteranceMaximumSpeechRate - normal) * (speed - 1)
+        utterance.rate = min(max(utteranceRate, AVSpeechUtteranceMinimumSpeechRate), AVSpeechUtteranceMaximumSpeechRate)
     }
 
     func write(to deliver: @escaping AVSpeechSynthesizer.BufferCallback) {

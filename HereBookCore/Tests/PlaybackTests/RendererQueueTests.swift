@@ -132,6 +132,30 @@ import Testing
         #expect(await rig.sawEvents([.started(long), .finished(long), .started(next), .finished(next)]))
     }
 
+    /// The lazy cut (design-2 §1.4) as the coordinator makes it: the item playing ends at a
+    /// future unit boundary, the item queued behind it is dropped (truncated at its first
+    /// sample), and the new audio is queued. Beyond the scheduled horizon (2.5 s ahead) and
+    /// inside it (a third of a second ahead, which takes back what the player node holds):
+    /// the old audio stops on the sample and the new audio follows with no gap.
+    @Test(arguments: [60_000, 20_000])
+    func aCutAtAFutureBoundaryLandsOnTheSampleAndTheNewAudioFollowsWithNoGap(cut: Int) async throws {
+        let rig = await OfflineRig()
+        let playing = await rig.enqueue(Signal.ramp(0..<96_000))
+        let bridged = await rig.enqueue(Signal.ramp(100_000..<148_000), startSample: 100_000)
+        try await rig.renderer.play()
+        var output = await rig.render(12_000)
+        await rig.renderer.truncate(playing, atSample: cut)
+        await rig.renderer.truncate(bridged, atSample: 0)
+        let new = await rig.enqueue(Signal.ramp(300_000..<312_000), startSample: 300_000)
+        output += await rig.render(cut + 12_000)
+
+        #expect(Array(Run.runs(in: Array(output[Self.startUpFrames...])).prefix(2)) == [
+            .ramp(first: Self.startUpFrames, count: cut - Self.startUpFrames),
+            .ramp(first: 300_000, count: 12_000),
+        ])
+        #expect(await rig.sawEvents([.started(playing), .finished(playing), .finished(bridged), .started(new), .finished(new)]))
+    }
+
     @Test func truncateIgnoresUnknownItemsAndALaterEnd() async throws {
         let rig = await OfflineRig()
         let item = await rig.enqueue(Signal.ramp(0..<24_000), endSample: 12_000)

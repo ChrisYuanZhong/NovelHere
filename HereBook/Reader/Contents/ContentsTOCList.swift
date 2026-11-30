@@ -5,47 +5,55 @@ import ListeningContracts
 import ListeningShared
 import SwiftUI
 
-/// The contents segment: the book's table of contents, nested by indentation as the TOC
-/// nests, scrolled to and marked at the last entry at or before where the reader is. A book
-/// without a TOC lists its chapters by title, read from the library's outline.
+/// The contents segment (design-2 §6.2): the book's table of contents as a tree
+/// (`TOCOutline`), the upper levels collapsed when the sheet opens except the path to where
+/// the reader is, which is open, with that entry marked and scrolled to. A volume (卷) with a
+/// title page of its own opens it when tapped, and its trailing chevron shows or hides its
+/// chapters (as the Mail app's mailboxes); a parent that is only a label shows or hides its
+/// entries when tapped. A flat contents, and a book without one (its chapters listed by
+/// title, read from the library's outline), are the plain list they always were.
 struct ContentsTOCList: View {
     let book: BookRecord
     let current: TextPosition
     let onChoose: (TextPosition, Range<Int>?) -> Void
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var chapterList: [TOCEntry] = []
+    @State private var outline: TOCOutline
+    /// The open parents: set from where the reader is each time the sheet opens, not kept
+    /// across openings (the owner: collapsed by default).
+    @State private var expanded: Set<Int>
     @ScaledMetric(relativeTo: .body) private var indentStep = 16.0
 
+    init(book: BookRecord, current: TextPosition, onChoose: @escaping (TextPosition, Range<Int>?) -> Void) {
+        self.book = book
+        self.current = current
+        self.onChoose = onChoose
+        let outline = TOCOutline(book.toc)
+        _outline = State(initialValue: outline)
+        _expanded = State(initialValue: outline.initialExpansion(current: Self.currentIndex(in: book.toc, at: current)))
+    }
+
     var body: some View {
+        let entries = entries
+        let currentIndex = Self.currentIndex(in: entries, at: current)
+        let marked = outline.shownCurrent(currentIndex, expanded: expanded)
         ScrollViewReader { proxy in
-            List(entries.indices, id: \.self) { index in
-                let entry = entries[index]
-                let isCurrent = index == currentIndex
-                Button {
-                    onChoose(entry.position, nil)
-                } label: {
-                    HStack {
-                        Text(entry.title)
-                            .fontWeight(isCurrent ? .semibold : .regular)
-                            .padding(.leading, CGFloat(min(entry.level, 4)) * indentStep)
-                        Spacer(minLength: 8)
-                        if isCurrent {
-                            Image(systemName: "checkmark")
-                                .foregroundStyle(.primary)
-                                .accessibilityLabel("Current")
-                        }
-                    }
+            List(outline.visibleRows(expanded: expanded), id: \.entry) { row in
+                if entries.indices.contains(row.entry) {
+                    rowView(row, entry: entries[row.entry], entries: entries, isMarked: row.entry == marked,
+                            isCurrent: row.entry == currentIndex)
                 }
-                // An entry reads as text, not as a tinted button.
-                .tint(.primary)
-                .accessibilityAddTraits(isCurrent ? .isSelected : [])
             }
             .listStyle(.plain)
             .onAppear {
-                if let currentIndex { proxy.scrollTo(currentIndex, anchor: .center) }
+                if let marked { proxy.scrollTo(marked, anchor: .center) }
             }
             .onChange(of: entries.count) {
-                if let currentIndex { proxy.scrollTo(currentIndex, anchor: .center) }
+                outline = TOCOutline(entries)
+                expanded = outline.initialExpansion(current: currentIndex)
+                let shown = outline.shownCurrent(currentIndex, expanded: expanded)
+                if let shown { proxy.scrollTo(shown, anchor: .center) }
             }
         }
         .task {
@@ -54,12 +62,79 @@ struct ContentsTOCList: View {
         }
     }
 
+    // MARK: - Rows
+
+    /// The title button (go there, or for a parent that is only a label, show or hide its
+    /// entries) and, for a parent with a page of its own, the chevron button beside it.
+    @ViewBuilder
+    private func rowView(_ row: TOCOutline.Row, entry: TOCEntry, entries: [TOCEntry], isMarked: Bool, isCurrent: Bool)
+        -> some View
+    {
+        let hasTarget = outline.hasOwnTarget(row.entry, entries: entries)
+        let togglesOnTap = row.isParent && !hasTarget
+        HStack(spacing: 0) {
+            Button {
+                if togglesOnTap { toggle(row.entry) } else { onChoose(entry.position, nil) }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(entry.title)
+                        .fontWeight(isMarked ? .semibold : .regular)
+                        .padding(.leading, CGFloat(min(row.depth, 4)) * indentStep)
+                    Spacer(minLength: 0)
+                    if isMarked {
+                        Image(systemName: "checkmark")
+                            .foregroundStyle(.primary)
+                            .accessibilityLabel("Current")
+                            .accessibilityHidden(!isCurrent)
+                    }
+                    if togglesOnTap { chevron(isExpanded: row.isExpanded) }
+                }
+                .contentShape(Rectangle())
+                .frame(minHeight: 44)
+            }
+            // Its own style per button: two default buttons in a list row would both fire.
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isMarked ? .isSelected : [])
+            .accessibilityValue(isMarked && !isCurrent ? Text("Contains the current chapter") : Text(verbatim: ""))
+            .accessibilityActions {
+                if row.isParent {
+                    Button(row.isExpanded ? "Collapse" : "Expand") { toggle(row.entry) }
+                }
+            }
+            if row.isParent && hasTarget {
+                Button { toggle(row.entry) } label: {
+                    chevron(isExpanded: row.isExpanded)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(row.isExpanded ? Text("Collapse") : Text("Expand"))
+            }
+        }
+    }
+
+    private func chevron(isExpanded: Bool) -> some View {
+        Image(systemName: "chevron.forward")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+            .accessibilityHidden(true)
+    }
+
+    private func toggle(_ entry: Int) {
+        withAnimation(reduceMotion ? nil : .snappy) {
+            if expanded.contains(entry) { expanded.remove(entry) } else { expanded.insert(entry) }
+        }
+    }
+
+    // MARK: - Entries
+
     private var entries: [TOCEntry] {
         book.toc.isEmpty ? chapterList : book.toc
     }
 
     /// The last entry at or before the reader's place.
-    private var currentIndex: Int? {
+    private static func currentIndex(in entries: [TOCEntry], at current: TextPosition) -> Int? {
         entries.lastIndex { $0.position <= current }
     }
 }

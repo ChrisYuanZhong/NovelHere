@@ -95,4 +95,56 @@ import TTSControl
         }
         #expect(limiter.usage().startsInWindow == 2)
     }
+
+    /// design-2 §1.5: a flight of a superseded speed yields its class slot. The start stays
+    /// in the window and the spacing after it stands; it settles as before.
+    @Test func aYieldedSlotFreesItsClassButKeepsItsStart() {
+        let clock = ManualListeningClock(start: 0)
+        let limiter = KeyLimiter(requestsPerMinute: 20, clock: clock)
+        guard case .granted(let old) = limiter.tryAcquire(.interactive, isPlaying: true) else {
+            Issue.record("no slot")
+            return
+        }
+        clock.advance(by: 1)
+        guard case .refused(nil) = limiter.tryAcquire(.interactive, isPlaying: true) else {
+            Issue.record("a second interactive request next to the first")
+            return
+        }
+        old.yieldClassSlot()
+        #expect(limiter.usage().inFlight[.interactive, default: 0] == 0)
+        guard case .granted(let new) = limiter.tryAcquire(.interactive, isPlaying: true) else {
+            Issue.record("the yielded slot was not free")
+            return
+        }
+        #expect(limiter.usage().startsInWindow == 2)
+        #expect(limiter.usage().inFlight[.interactive] == 1)
+        // Both settle as before; a refund still takes the start out of the window.
+        old.settle(refund: true)
+        #expect(limiter.usage().startsInWindow == 1)
+        new.settle(refund: false)
+        #expect(limiter.usage().inFlight[.interactive, default: 0] == 0)
+    }
+
+    /// A retired limiter (an edited "requests per minute") honors a yield: its in-flight
+    /// share no longer counts the ticket.
+    @Test func aRetiredLimiterHonorsAYield() {
+        let clock = ManualListeningClock(start: 0)
+        let limiter = KeyLimiter(requestsPerMinute: 20, clock: clock)
+        guard case .granted(let old) = limiter.tryAcquire(.interactive, isPlaying: true) else {
+            Issue.record("no slot")
+            return
+        }
+        limiter.setRequestsPerMinute(19)
+        clock.advance(by: 1)
+        guard case .refused(nil) = limiter.tryAcquire(.interactive, isPlaying: true) else {
+            Issue.record("the retired limiter's request in flight was not counted")
+            return
+        }
+        old.yieldClassSlot()
+        guard case .granted = limiter.tryAcquire(.interactive, isPlaying: true) else {
+            Issue.record("the retired limiter did not honor the yield")
+            return
+        }
+        #expect(limiter.usage().startsInWindow == 2)
+    }
 }

@@ -62,7 +62,9 @@ import TTSPlanning
 /// reachability check, nothing else of the cloud, whatever configs are stored and enabled.
 /// Configs can still be imported, listed and edited, and playback uses stored audio and the
 /// on-device voice. `withdrawCloudConsent` takes the configs from the scheduler before it
-/// returns; a response already arriving may finish.
+/// returns; a response already arriving may finish. The calls outside the scheduler (the
+/// Azure setup's voice list, Refresh, Play Sample, the region check) refuse without the
+/// consent before any request is built (`oneOffCloudCall`, design-2 §7.4).
 @MainActor
 public final class HereBookServices {
     /// What the app hands over at launch.
@@ -90,6 +92,10 @@ public final class HereBookServices {
         /// Simulator builds: the simulator's path monitor can stick on "no path" (PLAN 6.7
         /// rule 1, `CloudGate.Policy.treatNoPathAsDegraded`).
         public var treatsNoPathAsDegraded: Bool
+        /// The calls of the setup and the editor (design-2 §7.4), given the secret store they
+        /// read keys from (the Keychain with the setup's unsaved key laid over it,
+        /// `TransientSecretStore`); nil builds `AzureOneOffClient`. Tests pass a scripted one.
+        public var makeOneOffClient: (@Sendable (any SecretStore) -> any OneOffCloudCalling)?
 
         public init(
             applicationSupport: URL, secrets: any SecretStore, pathMonitor: any NetworkPathMonitoring,
@@ -97,7 +103,8 @@ public final class HereBookServices {
             session: any AudioSessionControlling, nowPlaying: any NowPlayingPublishing,
             remoteCommands: any RemoteCommandConfiguring, backgroundTasks: any BackgroundTaskRunning,
             clock: any ListeningClock = SystemListeningClock(), dates: any DateSource = SystemDateSource(),
-            cloud: (any CloudSpeechProvider & ReachabilityProbing)? = nil, treatsNoPathAsDegraded: Bool = false
+            cloud: (any CloudSpeechProvider & ReachabilityProbing)? = nil, treatsNoPathAsDegraded: Bool = false,
+            makeOneOffClient: (@Sendable (any SecretStore) -> any OneOffCloudCalling)? = nil
         ) {
             self.applicationSupport = applicationSupport
             self.secrets = secrets
@@ -112,6 +119,7 @@ public final class HereBookServices {
             self.dates = dates
             self.cloud = cloud
             self.treatsNoPathAsDegraded = treatsNoPathAsDegraded
+            self.makeOneOffClient = makeOneOffClient
         }
     }
 
@@ -140,15 +148,31 @@ public final class HereBookServices {
     /// The configs as last read, for `previewConfigImport` ("replaces an existing one").
     var storedConfigs: [StoredCloudConfig]
     var pushedConfigs: [SchedulerConfig]?
+    /// The config revision of design-2 §8.3: raised by an audio-affecting voice edit, which
+    /// the coordinator's demand then carries too; every config push is tagged with it. In
+    /// memory only: it and the coordinator's start at 0 at every launch.
+    var configRevision: UInt64 = 0
+    /// The revision the configs were last pushed with.
+    var pushedRevision: UInt64 = 0
     var pushedSettings: ListeningSettingsValues?
     /// The speeds the coordinator has had and is getting from those pushes (`keepRate`).
     var appliedRates: AppliedRates
     /// The replacement rules as the library was last told about them (`push(_:)`).
     var pushedRules: [ReplacementRule]
-    /// `PrivacySettings.cloudConsent` is set: the scheduler gets the configs (`push(_:)`).
+    /// `PrivacySettings.cloudConsent` is set: the scheduler gets the configs (`push(_:)`),
+    /// and the one-off calls may send (`oneOffCloudCall`).
     var hasCloudConsent: Bool
-    /// The listening speed the configs were last pushed with (their server rate).
-    var synthesisSpeed: Double
+    /// The Keychain with the setup's unsaved key laid over it for one call (design-2 §7.3).
+    let transientSecrets: TransientSecretStore
+    /// The calls of the setup and the editor (design-2 §7.4), reading keys from
+    /// `transientSecrets`.
+    let oneOffClient: any OneOffCloudCalling
+    /// Requests the one-off client has handed to the network (`oneOffRequestsSent`).
+    var oneOffSent = 0
+    #if DEBUG
+        /// `-HBVoiceListStub`: answers every one-off call (`installOneOffStub`).
+        var oneOffStub: OneOffStub?
+    #endif
     /// The reader's positions on their way to the database (`saveReadingPosition`).
     let readingPositions: ReadingPositionWriter
     /// The observations of launch step 6; they end with the object.
@@ -174,9 +198,11 @@ public final class HereBookServices {
         self.salvage = salvage
         self.storedConfigs = storedConfigs
         self.hasCloudConsent = hasCloudConsent
-        synthesisSpeed = settings.preferences.rate
-        LocalSpeechSpeed.current.withLock { $0 = settings.preferences.rate }
-        pushedConfigs = Self.schedulerConfigs(storedConfigs, hasCloudConsent: hasCloudConsent, speed: settings.preferences.rate)
+        let transientSecrets = TransientSecretStore(over: environment.secrets)
+        self.transientSecrets = transientSecrets
+        oneOffClient = environment.makeOneOffClient?(transientSecrets)
+            ?? AzureOneOffCalls(AzureOneOffClient(secrets: transientSecrets))
+        pushedConfigs = Self.schedulerConfigs(storedConfigs, hasCloudConsent: hasCloudConsent)
         pushedSettings = settings
         appliedRates = AppliedRates(settled: settings.preferences.rate)
         pushedRules = rules

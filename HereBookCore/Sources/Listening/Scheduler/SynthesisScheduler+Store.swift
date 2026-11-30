@@ -24,17 +24,24 @@ extension SynthesisScheduler {
     /// of the playing chapter with no sentences, as large as the largest piece that config
     /// may buy, is written and discarded. It ends the hold when it passes; otherwise the
     /// next one is `storeRetrySeconds` later. Nothing is checked while offline (rule 1).
+    /// The size of the store check for `config`: as many bytes as the largest piece it
+    /// may buy, at its pace and in its format (design-2 §7.6: 12,000 bytes a second at
+    /// High, so the check is not half of what a piece needs).
+    func storeProbeBytes(for config: ConfigRoster.Usable) -> Int {
+        let seconds = Double(requestSize(of: config)) * secondsPerCharacter(for: config.fingerprint)
+        return Int(seconds * Double(SchedulerTuning.bytesPerSecond(of: config.azure)))
+    }
+
     func checkHeldStore(bookID: String) async {
         guard let due = storeBlockedUntil, due <= now, !gate.isOffline, demand.voice != .onDevice,
               let config = activeConfigID.flatMap(roster.usable) ?? probeCandidates().first else { return }
-        let seconds = Double(config.config.requestSize) * secondsPerCharacter(for: config.fingerprint)
         let probe = StoredPiece(
             bookID: bookID, chapterIndex: demand.playhead.chapterIndex, utf16Range: 0..<0, sentences: [],
             fingerprint: config.fingerprint, duration: 0, byteCount: 0, createdAt: dependencies.dates.now())
         do {
             let sink = try await dependencies.audioStore.openSink(for: probe)
             do {
-                try await sink.append(Data(count: Int(seconds * Double(SchedulerTuning.audioBytesPerSecond))))
+                try await sink.append(Data(count: storeProbeBytes(for: config)))
             } catch {
                 _ = try? await sink.fail(keeping: nil)
                 throw error

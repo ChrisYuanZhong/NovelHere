@@ -2,6 +2,9 @@ import Foundation
 import GRDB
 import ListeningContracts
 import Synchronization
+#if DEBUG
+import os
+#endif
 
 /// One stored line of the diagnostics log.
 public struct DiagnosticEntry: Sendable, Equatable, Identifiable {
@@ -48,6 +51,9 @@ public final class DiagnosticsLog: DiagnosticsSink {
     // MARK: - DiagnosticsSink
 
     public func record(_ event: DiagnosticEvent) {
+        #if DEBUG
+        if case .startup(let stage) = event { Self.logStartup(stage) }
+        #endif
         let schedule = waiting.withLock { waiting in
             waiting.events.append((core.dateSource.now(), event))
             defer { waiting.isWriteScheduled = true }
@@ -57,6 +63,24 @@ public final class DiagnosticsLog: DiagnosticsSink {
             writeQueue.async { self.writeWaiting() }
         }
     }
+
+    #if DEBUG
+    /// The startup trace in the system log as well (design-2 §2.4), for `simctl log stream`
+    /// and `startup-trace.py`: DEBUG builds only, numbers and enums only (the payload holds
+    /// nothing else), one line per stage.
+    private static let startupLog = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Startup")
+
+    static func startupLine(_ stage: StartupDiagnostic) -> String {
+        let characters = stage.characters.map(String.init) ?? "-"
+        let waited = stage.waitedFor.isEmpty ? "-" : stage.waitedFor.map(\.rawValue).joined(separator: ",")
+        return "startup trace=\(stage.trace) kind=\(stage.kind.rawValue) stage=\(stage.stage.rawValue) "
+            + "ms=\(stage.milliseconds) characters=\(characters) waited=\(waited)"
+    }
+
+    private static func logStartup(_ stage: StartupDiagnostic) {
+        startupLog.notice("\(startupLine(stage), privacy: .public)")
+    }
+    #endif
 
     /// Returns when every event recorded before the call is in the database (or was
     /// dropped because the write failed). For the moments the process may be suspended or

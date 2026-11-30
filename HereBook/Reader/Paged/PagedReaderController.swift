@@ -68,10 +68,24 @@ final class PagedReaderController: UIViewController {
     /// Swipes that turn the page when pages turn without animation, which has no dragging.
     let swipes = [UISwipeGestureRecognizer(), UISwipeGestureRecognizer()]
 
-    /// Holds the page view. A scroll view that never scrolls: the bottom bar finds it under
-    /// it and gives itself the standard edge effect, as over any scrolling content. Its top
-    /// edge effect is hidden: the top bar has no background, blur or edge effect, its glass
-    /// buttons floating over the page as in Photos (PLAN 10, 2026-11-29).
+    // The bottom bar's scrub (`PagedReaderController+Scrub`, design.md §1.8 "Paged").
+    /// A finger is scrubbing the chapter on screen: no turn, reveal or report until it ends.
+    var isScrubbing = false
+    /// The chapter being scrubbed.
+    var scrubChapter: Int?
+    /// The page index to show at the next display frame.
+    var pendingScrubPage: Int?
+    /// Applies the pending page once per frame; it targets a weak proxy (a display link
+    /// keeps its target), and is invalidated when the scrub ends, the view goes and in
+    /// `deinit`.
+    var scrubLink: CADisplayLink?
+
+    /// Holds the page view. A scroll view that never scrolls. It once gave the system's
+    /// bottom bar its edge effect; the reader's bottom bar is now its own glass bar floating
+    /// with no edge effect (design.md §1.2), and this stays because the page view's
+    /// hierarchy is built on it. Its top edge effect is hidden: the top bar has no
+    /// background, blur or edge effect, its glass buttons floating over the page as in
+    /// Photos (PLAN 10, 2026-11-29).
     private let barEdge = UIScrollView()
 
     static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Reader")
@@ -90,6 +104,7 @@ final class PagedReaderController: UIViewController {
 
     isolated deinit {
         for task in reading.values { task.cancel() }
+        scrubLink?.invalidate()
     }
 
     /// The page on screen.
@@ -133,6 +148,11 @@ final class PagedReaderController: UIViewController {
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         updateGeometry()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        stopScrubLink()
     }
 
     // MARK: - Page turn style
@@ -209,14 +229,15 @@ final class PagedReaderController: UIViewController {
 
     /// The window's safe area, which the text stays inside whether the bars show or not
     /// (showing them never moves the text); while they stay shown (VoiceOver), the view's
-    /// own, which leaves them out too.
+    /// own, which leaves the top bar out too, and the bottom bar's measured height (it
+    /// floats over this view and leaves its safe area alone).
     private func textInsets(in window: UIWindow) -> UIEdgeInsets {
         guard chrome.barsPinned else { return window.safeAreaInsets }
         let own = view.safeAreaInsets
         let windows = window.safeAreaInsets
         return UIEdgeInsets(
-            top: max(own.top, windows.top), left: max(own.left, windows.left), bottom: max(own.bottom, windows.bottom),
-            right: max(own.right, windows.right))
+            top: max(own.top, windows.top), left: max(own.left, windows.left),
+            bottom: max(own.bottom, windows.bottom, chrome.pinnedBottomInset), right: max(own.right, windows.right))
     }
 
     /// Sets and lays out the chapters anew (another style or geometry) and shows the
@@ -226,6 +247,8 @@ final class PagedReaderController: UIViewController {
     /// the colors changed) the engine stays, and every chapter comes back with its pages as
     /// they were. Waits while a finger is turning a page.
     func layOutAgain(keepingPages: Bool = false) {
+        // A scrub ends first, saved, before its pages go.
+        if isScrubbing { reader.surfaceScrubInterrupted() }
         guard !isUserTurning else {
             needsLayout = true
             return
@@ -298,6 +321,9 @@ final class PagedReaderController: UIViewController {
             self.waiting = nil
             present(waiting.page, direction: waiting.direction, animated: waiting.animated)
         }
+        // More of the chapter on screen is known: the scrubber's scale and VoiceOver's
+        // position follow.
+        if isAttached, current?.shown?.chapter === chapter { reader.surfaceSpanChanged(scrubSpan()) }
     }
 
     /// The chapter on screen and the ones on either side are kept and laid out ahead; the
@@ -353,7 +379,8 @@ final class PagedReaderController: UIViewController {
         if chrome.hidesFooter != old.hidesFooter {
             for page in pages.allObjects { page.setFooterHidden(chrome.hidesFooter, animated: true) }
         }
-        if chrome.barsPinned != old.barsPinned { updateGeometry() }
+        let insetMoved = chrome.barsPinned && chrome.pinnedBottomInset != old.pinnedBottomInset
+        if chrome.barsPinned != old.barsPinned || insetMoved { updateGeometry() }
     }
 
     // MARK: - Memory

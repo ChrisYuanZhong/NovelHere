@@ -31,28 +31,19 @@ extension HereBookServices {
     /// speed read is that of the coordinator's latest snapshot, not of the one that woke
     /// this call: a snapshot published by a command that held the coordinator's gate while
     /// a push waited for it still carries the speed from before the push.
+    ///
+    /// Nothing else follows from it here: the coordinator puts the speed in its demand, the
+    /// scheduler asks every config at it, and the on-device voice renders at it (design-2
+    /// §1.3, §1.4, §1.9).
     func keepRate() async {
         let rate = coordinator.snapshot.rate
         guard !appliedRates.contains(rate) else { return }
         try? await update(ListeningSettings.playbackRate, to: rate)
-        await synthesize(at: rate)
     }
 
-    /// A new listening speed: the configs go to the scheduler with it, and the sentence
-    /// playing starts again so the audio after it is made at that speed.
-    func synthesize(at speed: Double) async {
-        guard abs(speed - synthesisSpeed) > 0.001 else { return }
-        synthesisSpeed = speed
-        LocalSpeechSpeed.current.withLock { $0 = speed }
-        await push(storedConfigs)
-        let snapshot = coordinator.snapshot
-        guard snapshot.state == .playing || snapshot.state == .loading || snapshot.state == .waitingForNetwork,
-              let sentence = snapshot.sentence else { return }
-        try? await coordinator.seek(to: TextPosition(chapterIndex: sentence.chapterIndex, utf16Offset: sentence.utf16Range.lowerBound))
-    }
-
-    /// Hands the settings over, unless they are what was handed over last. A speed saved as
-    /// the setting is synthesized at, as one taken from a command is (`keepRate`).
+    /// Hands the settings over, unless they are what was handed over last. The speed goes
+    /// to the coordinator with the other preferences (`apply` with a new speed is a retune:
+    /// the lazy cut while playing, design-2 §1.4); it reaches synthesis in its demand.
     func push(_ values: ListeningSettingsValues) async {
         let scheduler = scheduler
         await pushes.run { [weak self] in
@@ -64,7 +55,6 @@ extension HereBookServices {
                 await self.applyPreferences(values.preferences)
             }
         }
-        if let rate = pushedSettings?.preferences.rate { await synthesize(at: rate) }
     }
 
     /// The settings pushed before `values`, which are now the pushed ones; nil when
@@ -95,3 +85,14 @@ struct AppliedRates: Equatable {
         rate == settled || rate == pending
     }
 }
+
+#if DEBUG
+    extension HereBookServices {
+        /// `-HBFakeActiveVoice fixed` (design-2 §16 item 1): every snapshot from now on
+        /// reports `support` as the playing voice's speed support (`.fixed` shows the Fixed
+        /// Speed state with the on-device voice); nil returns to the real one.
+        public func overrideSpeedSupport(_ support: SpeedSupport?) async {
+            await coordinator.overrideSpeedSupport(support)
+        }
+    }
+#endif

@@ -115,4 +115,137 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         #expect(sim.playhead.chapterIndex == 0 && sim.playhead.sentenceIndex > 70)
         #expect(audio.voices.first?.coverage.isCovered(sim.playhead.sentenceIndex) == true)
     }
+
+    /// design-2 §1.8 (C3): audio of a superseded speed gets no ahead spare and goes first
+    /// under the size cap; the current speed's audio ahead stays.
+    @Test func audioOfASupersededSpeedGoesFirstUnderTheCap() async throws {
+        let harness = try SchedulerHarness(chapters: TestBook.chapters(count: 2, repeats: 4))
+        defer { harness.removeFiles() }
+        let settings = SchedulerSettings(buffer: BufferSettings(
+            aheadMinutes: 2, behind: .keepAll, sizeCapBytes: 300_000, resumeReserveSeconds: 0))
+        await harness.start(settings: settings)
+        let sim = ListeningSimulation(harness: harness)
+        await sim.press()
+        await sim.run(for: 20)
+        func stored(rate: String?) throws -> Int {
+            try harness.database.audioPieces.summaries(bookID: TestBook.id)
+                .filter { $0.state == .complete && $0.fingerprint.serverRate == rate }.count
+        }
+        #expect(try stored(rate: nil) > 0)
+        // The listener goes to 1.5×: the 1× audio is superseded.
+        sim.rate = 1.5
+        await sim.run(for: 90)
+        #expect(try stored(rate: "1.50") > 0)
+        #expect(try stored(rate: nil) == 0)
+    }
+}
+
+/// design-2 §2.4: the scheduler's stages of the startup trace, measured from the trace's t0
+/// on the same clock, each once; and F1 (§2.6): a Play or a retune is not debounced.
+@Suite struct StartupTraceStageTests {
+    private func stages(_ harness: SchedulerHarness) -> [StartupDiagnostic] {
+        harness.diagnostics.events.compactMap { if case .startup(let stage) = $0 { stage } else { nil } }
+    }
+
+    private func demand(
+        _ harness: SchedulerHarness, ramp: Ramp?, trace: DemandTrace?, at sentence: Int = 0, generation: UInt64 = 1
+    ) -> ListeningDemand {
+        ListeningDemand(
+            bookID: TestBook.id, playhead: SentencePosition(chapterIndex: 0, sentenceIndex: sentence),
+            activity: .waitingForNetwork(since: harness.clock.now()), seekGeneration: generation, ramp: ramp, trace: trace)
+    }
+
+    @Test func aPlayRecordsEveryStageFromTheDemandToTheArrivingPiece() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.start()
+        let t0 = harness.clock.now() - 0.05
+        let trace = DemandTrace(id: 7, startedAt: t0)
+        let start = SentencePosition(chapterIndex: 0, sentenceIndex: 0)
+        await harness.scheduler.update(demand(harness, ramp: .start(anchor: start), trace: trace))
+        await harness.settle()
+        // F1: no debounce for a Play; the unproven link's check first, then the text.
+        try #require(harness.requests.count == 1)
+        #expect(harness.checks.count == 1)
+        await harness.answer(0, with: [.responseStarted(ResponseHead(status: 200, contentType: "audio/mpeg")),
+                                       .bytes(Fixture.audio.prefix(7_000))])
+        let recorded = stages(harness)
+        // The arriving piece is announced with its response head, before its first byte.
+        #expect(recorded.map(\.stage) == [
+            .demandReceived, .debounceSkipped, .checkStarted, .checkFinished, .permitGranted, .requestSent,
+            .responseStarted, .arrivingAnnounced, .firstAudioByte,
+        ])
+        #expect(recorded.allSatisfy { $0.trace == 7 && $0.kind == .start })
+        #expect(recorded.allSatisfy { $0.milliseconds == 50 })        // the manual clock did not move
+        let sent = try #require(recorded.first { $0.stage == .requestSent })
+        #expect(sent.characters == harness.requests[0].request.text.count)
+        #expect(recorded.filter { $0.stage != .requestSent }.allSatisfy { $0.characters == nil })
+        // More bytes and more demands of the same trace record nothing again.
+        await harness.answer(0, with: [.bytes(Fixture.audio.dropFirst(7_000).prefix(7_000))])
+        await harness.scheduler.update(demand(harness, ramp: .start(anchor: start), trace: trace))
+        await harness.settle()
+        #expect(stages(harness).count == recorded.count)
+    }
+
+    /// A seek while listening is debounced: `debounceEnded` after the 0.6 s.
+    @Test func aSeekRecordsTheEndOfItsDebounce() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.start()
+        let t0 = harness.clock.now()
+        let target = SentencePosition(chapterIndex: 0, sentenceIndex: 30)
+        await harness.scheduler.update(demand(harness, ramp: .seek(anchor: target), trace: DemandTrace(id: 3, startedAt: t0), at: 30))
+        await harness.settle()
+        #expect(harness.requests.isEmpty)
+        await harness.advance(by: 0.6)
+        let recorded = stages(harness)
+        #expect(recorded.first?.stage == .demandReceived)
+        #expect(!recorded.contains { $0.stage == .debounceSkipped })
+        let ended = try #require(recorded.first { $0.stage == .debounceEnded })
+        #expect(ended.milliseconds == 600)
+        #expect(ended.kind == .seek)
+        #expect(recorded.contains { $0.stage == .requestSent && $0.milliseconds == 600 })
+    }
+
+    /// `.start` and `.retune` give `debounceSkipped`; the gate's holds before the permit are
+    /// listed with it.
+    @Test func aRetuneSkipsTheDebounceAndListsTheGatesHolds() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        harness.probe.answer { _ in .timedOut }
+        await harness.start()
+        let t0 = harness.clock.now()
+        let anchor = SentencePosition(chapterIndex: 0, sentenceIndex: 5)
+        var playing = demand(harness, ramp: .retune(anchor: anchor, cutDone: false), trace: DemandTrace(id: 9, startedAt: t0), at: 4)
+        playing.activity = .playing
+        playing.rate = 1.5
+        await harness.scheduler.update(playing)
+        await harness.settle()
+        // The check fails: the gate holds text until one passes.
+        harness.probe.answer { _ in .passed }
+        for _ in 0..<12 where harness.requests.isEmpty { await harness.advance(by: 1) }
+        try #require(harness.requests.count == 1)
+        let recorded = stages(harness)
+        #expect(recorded.allSatisfy { $0.kind == .retune })
+        #expect(recorded.prefix(2).map(\.stage) == [.demandReceived, .debounceSkipped])
+        let granted = try #require(recorded.first { $0.stage == .permitGranted })
+        #expect(!granted.waitedFor.isEmpty)
+        #expect(granted.milliseconds >= 1000)
+    }
+
+    /// No trace in the demand: nothing is recorded. 30 s after t0 the recorder stops.
+    @Test func withoutATraceOrAfterThirtySecondsNothingIsRecorded() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.start()
+        await harness.scheduler.update(demand(harness, ramp: .start(anchor: SentencePosition(chapterIndex: 0, sentenceIndex: 0)), trace: nil))
+        await harness.settle()
+        #expect(harness.requests.count == 1)
+        #expect(stages(harness).isEmpty)
+        let old = DemandTrace(id: 11, startedAt: harness.clock.now() - 31)
+        await harness.scheduler.update(demand(
+            harness, ramp: .start(anchor: SentencePosition(chapterIndex: 0, sentenceIndex: 40)), trace: old, at: 40, generation: 2))
+        await harness.advance(by: 1)
+        #expect(stages(harness).isEmpty)
+    }
 }

@@ -33,9 +33,10 @@ enum LeftoverSalvager {
         }
         let analysis: AnalyzedAudio
         do {
+            // The audio was made at the speed its fingerprint names (design-2 §1.7).
             analysis = try await PieceAnalyzer.analyze(
                 bytes: leftover.sink.bytes, sentences: AlignmentSentence.spoken(in: piece, of: chapter.sentences),
-                secondsPerCharacter: secondsPerCharacter)
+                secondsPerCharacter: secondsPerCharacter, speed: SynthesisScheduler.speed(of: planned.fingerprint))
         } catch {
             return await end(leftover.sink, keeping: nil)
         }

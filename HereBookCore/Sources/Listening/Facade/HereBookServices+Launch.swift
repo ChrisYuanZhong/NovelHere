@@ -8,6 +8,7 @@ import ListeningCoordinator
 import ListeningScheduler
 import ReaderFonts
 import Storage
+import TTSConfig
 import TTSControl
 import TTSPlanning
 
@@ -57,8 +58,8 @@ extension HereBookServices {
         configs = await matchingStoredKeys(configs, secrets: environment.secrets, repository: database.cloudConfigs)
         let resumePositions = Self.resumePositions(recent)
         _ = try? await audioStore.applyRetention(
-            BufferPolicy(settings: settings.buffer, speed: settings.playbackRate), resumePositions: resumePositions,
-            playingBookID: recent.first?.bookID)
+            launchRetentionPolicy(settings), resumePositions: resumePositions, playingBookID: recent.first?.bookID,
+            currentFingerprints: currentFingerprints(configs, rate: settings.playbackRate))
 
         let library = BookLibrary(
             root: layout.books, catalog: database.books, rules: StoredRuleSource(rules: database.replacementRules),
@@ -66,7 +67,7 @@ extension HereBookServices {
         await library.removeOrphanedDirectories()
 
         let scheduler = makeScheduler(environment, database: database, audioStore: audioStore, library: library)
-        await scheduler.setConfigs(schedulerConfigs(configs, hasCloudConsent: consent != nil, speed: settings.playbackRate))
+        await scheduler.setConfigs(schedulerConfigs(configs, hasCloudConsent: consent != nil))
         await scheduler.setSettings(settings.scheduler)
         await scheduler.setResumePositions(resumePositions)
         await scheduler.start()
@@ -115,6 +116,30 @@ extension HereBookServices {
 
     static func resumePositions(_ recent: [SavedPosition]) -> [String: TextPosition] {
         Dictionary(recent.map { ($0.bookID, $0.position) }, uniquingKeysWith: { newest, _ in newest })
+    }
+
+    /// The launch's retention policy (design-2 §1.7): stored audio is already at the speed,
+    /// so the policy is built at speed 1 with the pace at the speed. Nothing is measured
+    /// before the scheduler runs, so the pace is the seed's ÷ the speed.
+    static func launchRetentionPolicy(_ settings: ListeningSettingsValues) -> BufferPolicy {
+        let speed = PlaybackRate.normalized(settings.playbackRate)
+        return BufferPolicy(
+            settings: settings.buffer, speed: 1, secondsPerCharacter: BufferPolicy.defaultSecondsPerCharacter / speed)
+    }
+
+    /// What playback would ask for now (design-2 §1.8): the voice of every enabled Azure
+    /// config with a key, at the listening speed (`AzureVoiceConfig.atSpeed`, the
+    /// scheduler's roster rule). Retention gives every other group (an old speed, old
+    /// voice settings, a voice no config has) no resume reserve and evicts it first under
+    /// the size cap. The consent does not enter into it: withdrawing it stops requests,
+    /// not what the stored audio is worth.
+    static func currentFingerprints(_ configs: [StoredCloudConfig], rate: Double) -> Set<VoiceFingerprint> {
+        Set(configs.compactMap { config in
+            guard config.isEnabled, config.keyFingerprint != nil, let azure = StoredConfigShape(config).azure else {
+                return nil
+            }
+            return azure.atSpeed(rate).fingerprint
+        })
     }
 
     // MARK: - Step 6
@@ -170,6 +195,9 @@ struct ApplicationSupportLayout {
     let fonts: URL
     /// The reader's theme pictures (`ThemeImageStore`), backed up.
     let themes: URL
+    /// The Azure voice lists last fetched, one file per region host (design-2 §7.4):
+    /// public data, no key.
+    let voiceLists: URL
 
     init(_ applicationSupport: URL) {
         database = applicationSupport.appendingPathComponent("HereBook.sqlite")
@@ -177,5 +205,12 @@ struct ApplicationSupportLayout {
         books = applicationSupport.appendingPathComponent("Books", isDirectory: true)
         fonts = applicationSupport.appendingPathComponent("Fonts", isDirectory: true)
         themes = applicationSupport.appendingPathComponent("Themes", isDirectory: true)
+        voiceLists = applicationSupport.appendingPathComponent("VoiceLists", isDirectory: true)
+    }
+
+    /// The cached voice list of `host` (lowercased; a host has no path characters).
+    func voiceList(host: String) -> URL {
+        let name = host.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }
+        return voiceLists.appendingPathComponent(name + ".json")
     }
 }

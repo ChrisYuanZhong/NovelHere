@@ -19,14 +19,32 @@ enum SchedulerTuning {
     /// Retention runs at most this often, after pieces are stored.
     static let retentionIntervalSeconds: TimeInterval = 60
     /// Azure's default format: 48 kbit/s, constant bit rate (docs/spikes/azure-measurements.md).
+    /// Only the fallback of `bytesPerSecond(of:)` for a format name it cannot read.
     static let audioBytesPerSecond = 6000
-    /// Provisional sentence offsets of an arriving response are refreshed after this many
-    /// new bytes: one second of audio.
-    static let offsetRefreshBytes = audioBytesPerSecond
     /// A voice's own seconds per character are used once its complete pieces hold this
     /// many characters; the seed before.
     static let measuredCharactersBeforeUse = 200
-    static let secondsPerCharacterRange = 0.1...0.4
+    /// The measured pace is kept inside this range (design-2 §1.7): seconds of audio per
+    /// character at the speed the audio was made, so 2× speech (about 0.1) and 0.5× speech
+    /// (about 0.4) both fit; at 2× the 1× seed of 0.2 is exactly build 1's floor.
+    static let secondsPerCharacterRange = 0.05...0.8
+    /// The first-byte fit's estimate is the p90 of a config's last this many 2xx answers ...
+    static let firstByteSamples = 20
+    /// ... once it has this many; the seed before.
+    static let firstByteSamplesBeforeUse = 3
+    /// After a path monitor is (re-)created, nothing is checked or sent until it reports,
+    /// for at most this long (rule 1). A Play is no longer held by the seek debounce (F1),
+    /// so without this its first pass would run on the `.unknown` path of a monitor that
+    /// is about to report none. NWPathMonitor reports its current path at once.
+    static let pathReportWaitSeconds: TimeInterval = 0.6
+
+    /// Bytes per second of audio in a config's output format (design-2 §7.6): 6,000 at
+    /// Standard (48 kbit/s), 12,000 at High, 4,000 at Data Saver. Provisional offsets of an
+    /// arriving response are refreshed after one second of it, and the store's check
+    /// writes as many bytes as the largest piece takes.
+    static func bytesPerSecond(of azure: AzureVoiceConfig) -> Int {
+        MP3StreamFormat(azureOutputFormat: azure.outputFormat)?.bytesPerSecond ?? audioBytesPerSecond
+    }
 }
 
 // The planning pass: what is loaded before a decision, the decision, and acting on it with
@@ -96,11 +114,17 @@ extension SynthesisScheduler {
     }
 
     /// Whether anything may be planned now: playback wants audio from the cloud, a config
-    /// can take it, the store can take it, and the seek debounce is over.
+    /// can take it, the store can take it, the configs and the demand name the same
+    /// revision (design-2 §8.3), and the seek debounce is over (for a Play or a retune: the
+    /// seek budget has room, F1).
     private func mayPlan() -> Bool {
         guard demand.voice != .onDevice, activeConfigID != nil || !probeCandidates().isEmpty else { return false }
         if storeBlockedUntil != nil { return false }
-        return debouncer.mayRequest(now: now)
+        if awaitsPathReport { return false }
+        if configsRevision != demand.configRevision { return false }
+        guard debounceAllowsRequest() else { return false }
+        if !bypassesDebounce { recordTrace(.debounceEnded) }
+        return true
     }
 
     // MARK: - Deciding and acting (synchronous)
@@ -111,8 +135,9 @@ extension SynthesisScheduler {
         let now = self.now
         for pass in passes(for: chain) {
             switch pass.decide(gate: gate, now: now, report: latestReport) {
-            case .nothing(let wakeAt):
+            case .nothing(let wakeAt, let hold):
                 if let wakeAt { gateWakeAt = min(gateWakeAt ?? wakeAt, wakeAt) }
+                if let hold { trace.noteHold(hold) }
             case .check(let permit):
                 startCheck(permit)
                 return .stopped
@@ -154,9 +179,11 @@ extension SynthesisScheduler {
                 view: view, voiceIndex: voiceIndex, excluded: Array(excluded.ranges), inFlight: Array(view.inFlight.ranges))
         }
         guard !handedOn || anyHandedOn else { return nil }
-        let own = flights.values.filter { $0.config.id == config.id }
+        // Only flights of the config's current fingerprint count (design-2 §1.5): one of a
+        // superseded speed or voice settings holds no share of the healthy cap.
+        let own = flights.values.filter { $0.config.id == config.id && $0.config.fingerprint == config.fingerprint }
         return PlanningPass(
-            config: config, planner: planner(for: config), handoff: HandoffPlanner(requestSize: config.config.requestSize),
+            config: config, planner: planner(for: config), handoff: HandoffPlanner(requestSize: requestSize(of: config)),
             listener: listener(), chapters: chapters,
             playbackRequestsInFlight: own.count { $0.priority != .download },
             downloadRequestsInFlight: own.count { $0.priority == .download },
@@ -169,7 +196,12 @@ extension SynthesisScheduler {
             activity: demand.activity, playhead: demand.playhead, playedSecondsInSentence: demand.playedSecondsInSentence,
             stayedSeconds: demand.stayedSeconds, previousSentenceRequested: demand.previousSentenceRequested,
             seekTarget: debouncer.target, seeksKeepComing: debouncer.seeksKeepComing(now: now),
-            lastCheckRoundTrip: lastCheckRoundTrip, passedHandoff: passedHandoff())
+            lastCheckRoundTrip: lastCheckRoundTrip, passedHandoff: passedHandoff(), ramp: currentRamp)
+    }
+
+    /// The demand's ramp, when it is about the open book.
+    private var currentRamp: Ramp? {
+        demand.bookID == nil ? nil : demand.ramp
     }
 
     /// The hand-off target the on-device voice has reached while it still speaks: its
@@ -212,8 +244,15 @@ extension SynthesisScheduler {
             piece: plan.piece, priority: plan.priority, purpose: plan.permit.purpose, chapter: plan.chapter.chapter,
             sentences: plan.chapter.sentences, secondsPerCharacter: pass.planner.policy.secondsPerCharacter,
             handoff: plan.handoff, receiver: receiver)
+        recordTrace(.permitGranted)
+        if trace.wants(.requestSent, now: now) {
+            trace.noteRequest(lastFlightID)
+            recordTrace(.requestSent, flight: lastFlightID, characters: plan.piece.characterCount)
+        }
         dependencies.provider.synthesize(request, to: receiver)
-        _ = debouncer.start(now: now)
+        _ = debouncer.start(
+            now: now, bypassingDebounce: bypassesDebounce,
+            countsTowardBudget: plan.isLadderStep && (currentRamp?.isRetune ?? false))
         if let handoff = plan.handoff { handoffTarget = (plan.chapter.chapter, handoff) }
         return lastFlightID
     }
@@ -228,26 +267,84 @@ extension SynthesisScheduler {
 
     // MARK: - Planners
 
+    /// Seconds of audio per character for a voice at the speed its fingerprint names
+    /// (design-2 §1.7: audio is made at the speed, so everything is in real seconds):
+    /// - the rate-aware fingerprint's measured pace;
+    /// - else the same voice's measured 1× pace ÷ the speed;
+    /// - else the seed (0.200 s per character) ÷ the speed;
+    /// kept inside `SchedulerTuning.secondsPerCharacterRange`.
     func secondsPerCharacter(for fingerprint: VoiceFingerprint) -> Double {
-        guard let measured = measuredAudio[fingerprint],
-              measured.characters >= SchedulerTuning.measuredCharactersBeforeUse else {
-            return AudioLengthModel.seed.perCharacter
-        }
-        let speech = measured.seconds - Double(measured.pieces) * AudioLengthModel.seed.perRequest
         let range = SchedulerTuning.secondsPerCharacterRange
-        return min(max(speech / Double(measured.characters), range.lowerBound), range.upperBound)
+        let pace = measuredPace(fingerprint) ?? AudioLengthModel.seed.perCharacter / Self.speed(of: fingerprint)
+        return min(max(pace, range.lowerBound), range.upperBound)
     }
 
-    func policy(for fingerprint: VoiceFingerprint) -> BufferPolicy {
-        BufferPolicy(
-            settings: settings.buffer, speed: PlaybackRate.clamped(demand.rate),
-            secondsPerCharacter: secondsPerCharacter(for: fingerprint), isLowDataMode: latestReport?.isConstrained ?? false)
+    /// The measured part of `secondsPerCharacter`: nil until the voice was heard enough.
+    func measuredPace(_ fingerprint: VoiceFingerprint) -> Double? {
+        let range = SchedulerTuning.secondsPerCharacterRange
+        func pace(_ voice: VoiceFingerprint) -> Double? {
+            guard let measured = measuredAudio[voice],
+                  measured.characters >= SchedulerTuning.measuredCharactersBeforeUse else { return nil }
+            let speech = measured.seconds - Double(measured.pieces) * AudioLengthModel.seed.perRequest
+            return speech / Double(measured.characters)
+        }
+        let own = pace(fingerprint)
+            ?? (fingerprint.serverRate == nil ? nil : pace(fingerprint.ignoringRate).map { $0 / Self.speed(of: fingerprint) })
+        return own.map { min(max($0, range.lowerBound), range.upperBound) }
+    }
+
+    /// The speed a fingerprint's audio is made at: its prosody rate, 1 without one.
+    static func speed(of fingerprint: VoiceFingerprint) -> Double {
+        guard let rate = fingerprint.serverRate.flatMap(Double.init), rate.isFinite, rate > 0 else { return 1 }
+        return rate
+    }
+
+    func policy(for fingerprint: VoiceFingerprint, firstRequestSize: Int = FirstRequestSize.defaultCharacters) -> BufferPolicy {
+        #if DEBUG
+        let aheadOverride = settings.aheadTargetOverrideSeconds
+        #else
+        let aheadOverride: TimeInterval? = nil
+        #endif
+        return BufferPolicy(
+            settings: settings.buffer, speed: 1, secondsPerCharacter: secondsPerCharacter(for: fingerprint),
+            isLowDataMode: latestReport?.isConstrained ?? false, firstRequestCharacters: firstRequestSize,
+            aheadTargetOverrideSeconds: aheadOverride)
+    }
+
+    /// The config's later request size, under the DEBUG `-HBRequestSizeOverride`.
+    func requestSize(of config: ConfigRoster.Usable) -> Int {
+        #if DEBUG
+        if let override = settings.requestSizeOverride { return min(config.config.requestSize, override) }
+        #endif
+        return config.config.requestSize
     }
 
     private func planner(for config: ConfigRoster.Usable) -> AheadPlanner {
-        AheadPlanner(
-            policy: policy(for: config.fingerprint), requestSize: config.config.requestSize,
-            audio: AudioLengthModel(perCharacter: secondsPerCharacter(for: config.fingerprint)))
+        let later = requestSize(of: config)
+        return AheadPlanner(
+            policy: policy(for: config.fingerprint, firstRequestSize: min(config.config.firstRequestSize, later)),
+            requestSize: later, audio: AudioLengthModel(perCharacter: secondsPerCharacter(for: config.fingerprint)),
+            firstByteSeconds: firstByteEstimate(of: config.id))
+    }
+
+    /// The p90 of the config's recent first bytes (design-2 §2.3), the seed until it has
+    /// a few.
+    func firstByteEstimate(of configID: String) -> TimeInterval {
+        guard let samples = firstBytes[configID], samples.count >= SchedulerTuning.firstByteSamplesBeforeUse else {
+            return SynthesisSeeds.firstByteSeconds
+        }
+        let sorted = samples.sorted()
+        let index = min(sorted.count - 1, Int((Double(sorted.count) * 0.9).rounded(.up)) - 1)
+        return sorted[max(index, 0)]
+    }
+
+    /// A 2xx answer's first byte, for `firstByteEstimate`.
+    func noteFirstByte(_ seconds: TimeInterval, configID: String) {
+        guard seconds.isFinite, seconds >= 0 else { return }
+        var samples = firstBytes[configID] ?? []
+        samples.append(seconds)
+        if samples.count > SchedulerTuning.firstByteSamples { samples.removeFirst(samples.count - SchedulerTuning.firstByteSamples) }
+        firstBytes[configID] = samples
     }
 
     // MARK: - Loading
@@ -299,11 +396,13 @@ extension SynthesisScheduler {
     }
 
     /// The view the decision and `ChapterAudio` read: what was loaded, with the requests in
-    /// flight as they are now.
+    /// flight as they are now, per fingerprint. Only those of `voices` count as covered
+    /// (design-2 §1.5): a flight of a superseded speed or voice settings leaves its text a
+    /// hole for the new ones.
     func view(of loaded: LoadedChapter, voices: [ConfigRoster.Usable]) -> ChapterView {
-        var inFlight = loaded.unsettled
+        var byFingerprint: [VoiceFingerprint: RangeSet<Int>] = [:]
         for flight in flights.values where flight.chapter == loaded.key {
-            inFlight.insert(contentsOf: flight.piece.sentenceRange)
+            byFingerprint[flight.config.fingerprint, default: RangeSet()].insert(contentsOf: flight.piece.sentenceRange)
         }
         return ChapterView(
             chapter: loaded.key, sentences: loaded.sentences,
@@ -313,7 +412,8 @@ extension SynthesisScheduler {
                         configID: voice.id, fingerprint: voice.fingerprint, coverage: $0.coverage, excluded: $0.excluded)
                 }
             },
-            inFlight: inFlight, nothingToSay: plans.nothingToSay[loaded.key] ?? RangeSet(),
+            unsettled: loaded.unsettled, inFlightByFingerprint: byFingerprint,
+            nothingToSay: plans.nothingToSay[loaded.key] ?? RangeSet(),
             isLocalOnly: demand.voice == .onDevice || activeConfigID == nil)
     }
 

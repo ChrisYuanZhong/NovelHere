@@ -248,7 +248,9 @@ private let warmUp: TimeInterval = 300
         await rig.run(until: 3600)
 
         let firstLoss = rig.losses.first?.counted ?? 0
-        #expect((rig.texts.first?.characters ?? .max) <= 80)
+        // A first piece: the first request size (design-2 §2.1; build 1's 12 s piece was
+        // about 60), with at most one long sentence taken along by the minimum share.
+        #expect((rig.texts.first?.characters ?? .max) <= FirstRequestSize.defaultCharacters + RequestSize.longestSentenceCharacters)
         #expect(firstLoss <= 220)
         // At most 80 while the link is unproven; a clean success lets the ladder try 150.
         #expect(rig.texts.allSatisfy { $0.characters <= ($0.state == .degraded ? 80 : 150) })
