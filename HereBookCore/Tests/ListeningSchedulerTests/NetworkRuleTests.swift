@@ -164,12 +164,13 @@ import TTSControl
 }
 
 @Suite struct DownloadAllowanceTests {
-    /// PLAN 6.3 "downloads default to Wi-Fi only": on cellular the far part of the ahead
-    /// buffer is not asked for; playback's first five minutes are.
+    /// With "Buffer on Wi-Fi Only" on (off by default since 2026-11-30): on cellular the far
+    /// part of the ahead buffer is not asked for; playback's first five minutes are.
     @Test func farAheadBufferingWaitsForWiFi() async throws {
         let harness = try SchedulerHarness(chapters: TestBook.chapters(count: 4, repeats: 4), path: .cellular)
         defer { harness.removeFiles() }
         await harness.start()
+        await harness.scheduler.setSettings(SchedulerSettings(downloadsOnWiFiOnly: true))
         let sim = ListeningSimulation(harness: harness)
         let start = sim.now
         await sim.press()

@@ -165,13 +165,17 @@ struct DownloadSheetValueTests {
         #expect(model(defaults: defaults).hoursText == "7.5")
     }
 
-    /// Use Cellular Data: off the first time, then the last choice (C9, design-3 §3.6).
-    @Test func cellularIsOffFirstThenTheLastChoice() {
+    /// Use Cellular Data: on the first time (owner, 2026-11-30), then the last choice.
+    @Test func cellularIsOnFirstThenTheLastChoice() {
         let defaults = freshDefaults()
         let first = model(defaults: defaults)
-        #expect(!first.allowsCellular)
-        first.allowsCellular = true
-        #expect(first.request()?.allowsCellular == true)
+        #expect(first.allowsCellular)
+        first.allowsCellular = false
+        #expect(first.request()?.allowsCellular == false)
+        #expect(!model(defaults: defaults).allowsCellular)
+        let flipped = model(defaults: defaults)
+        flipped.allowsCellular = true
+        _ = flipped.request()
         #expect(model(defaults: defaults).allowsCellular)
         let third = model(defaults: defaults)
         third.allowsCellular = false

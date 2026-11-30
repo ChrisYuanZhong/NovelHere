@@ -30,8 +30,8 @@ public enum ListeningSettings {
     /// automatically (PLAN 6.8).
     public static let localVoiceID = SettingKey<String?>("listening.localVoiceID", default: nil)
 
-    /// "Downloads default to Wi-Fi only" (PLAN 6.3).
-    public static let downloadsOnWiFiOnly = SettingKey("listening.downloadsOnWiFiOnly", default: true)
+    /// "Buffer on Wi-Fi Only": off by default, so buffering uses cellular data too (owner, 2026-11-30).
+    public static let downloadsOnWiFiOnly = SettingKey("listening.downloadsOnWiFiOnly", default: false)
 
     /// "Play First" / 优先播放 (FINAL v4): Current (the default) or Downloads. Stored as the
     /// choice's raw value; one this version does not know reads as the default.

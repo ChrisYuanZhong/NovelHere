@@ -84,7 +84,7 @@ public struct SchedulerSettings: Sendable, Equatable {
     public var injectedDownloadFaults: Int
     #endif
 
-    public init(buffer: BufferSettings = BufferSettings(), downloadsOnWiFiOnly: Bool = true, playFirst: PlayFirst = .default) {
+    public init(buffer: BufferSettings = BufferSettings(), downloadsOnWiFiOnly: Bool = false, playFirst: PlayFirst = .default) {
         self.buffer = buffer
         self.downloadsOnWiFiOnly = downloadsOnWiFiOnly
         self.playFirst = playFirst

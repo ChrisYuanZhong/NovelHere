@@ -26,7 +26,7 @@ final class DownloadSheetModel {
 
     /// The listening time the sheet shows first: the last one used, 5 h the first time.
     static let lastHoursKey = "downloads.lastHours"
-    /// The last "Use Cellular Data" choice; off the first time (C9, design-3 §3.6).
+    /// The last "Use Cellular Data" choice; on the first time (owner, 2026-11-30).
     static let lastAllowsCellularKey = "downloads.lastAllowsCellular"
     static let firstHours = 5.0
     /// The exact estimate waits for the value to rest this long.
@@ -68,7 +68,7 @@ final class DownloadSheetModel {
         self.notify = notify
         let start = plan.start(plan.defaultStart)?.kind ?? plan.starts.first?.kind ?? plan.defaultStart
         self.start = start
-        allowsCellular = defaults.object(forKey: Self.lastAllowsCellularKey) as? Bool ?? false
+        allowsCellular = defaults.object(forKey: Self.lastAllowsCellularKey) as? Bool ?? true
         let rest = plan.start(start)?.restOfBookSeconds ?? 0
         let last = defaults.object(forKey: Self.lastHoursKey) as? Double
         let first = (last.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }) ?? Self.firstHours

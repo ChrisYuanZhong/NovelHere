@@ -136,7 +136,7 @@ import TTSPlanning
         #expect(try await database.settings.value(for: ListeningSettings.localVoiceGrace) == .seconds4)
         #expect(try await database.settings.value(for: ListeningSettings.playbackRate) == PlaybackRate.normal)
         #expect(try await database.settings.value(for: ListeningSettings.localVoiceID) == nil)
-        #expect(try await database.settings.value(for: ListeningSettings.downloadsOnWiFiOnly) == true)
+        #expect(try await database.settings.value(for: ListeningSettings.downloadsOnWiFiOnly) == false)
         #expect(try await database.settings.value(for: ListeningSettings.speaksChapterTitles) == true)
         // PLAN 6.11: front matter "is skipped when listening from the start".
         #expect(try await database.settings.value(for: ListeningSettings.skipsFrontMatter) == true)
