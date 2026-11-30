@@ -38,7 +38,7 @@ public struct ReaderAppearance: Sendable, Hashable, Codable {
     public init(
         theme: ReaderTheme? = nil, font: ReaderFont = .system, fontSize: Double = 19, lineSpacing: Double = 0.45,
         paragraphSpacing: Double = 0.75, horizontalMargin: Double = 20, indentsFirstLine: Bool = true,
-        justifies: Bool = true, keepsScreenOn: Bool = false, pageTurn: PageTurn = .slide
+        justifies: Bool = true, keepsScreenOn: Bool = false, pageTurn: PageTurn = .infiniteScroll
     ) {
         self.theme = theme
         self.font = font

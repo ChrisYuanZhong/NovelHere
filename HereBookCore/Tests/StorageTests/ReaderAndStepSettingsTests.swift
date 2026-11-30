@@ -28,7 +28,8 @@ import TTSPlanning
         #expect(appearance.indentsFirstLine)
         #expect(appearance.justifies)
         #expect(!appearance.keepsScreenOn)
-        #expect(appearance.pageTurn == .slide)
+        // Scroll (Infinite) is the default page turn (owner, 2026-11-30).
+        #expect(appearance.pageTurn == .infiniteScroll)
     }
 
     /// The row's text is what another version of the app will have to read.
@@ -36,7 +37,7 @@ import TTSPlanning
         let (database, _) = try makeDatabase()
         try await database.settings.set(ReaderAppearance(), for: ReaderSettings.appearance)
         #expect(try database.strings(Self.appearanceRow) == [
-            #"{"font":"system","fontSize":19,"horizontalMargin":20,"indentsFirstLine":true,"justifies":true,"keepsScreenOn":false,"lineSpacing":0.45,"pageTurn":"slide","paragraphSpacing":0.75}"#,
+            #"{"font":"system","fontSize":19,"horizontalMargin":20,"indentsFirstLine":true,"justifies":true,"keepsScreenOn":false,"lineSpacing":0.45,"pageTurn":"infiniteScroll","paragraphSpacing":0.75}"#,
         ])
         let picture = UserTheme(
             id: UUID(uuidString: "0A1B2C3D-0000-4000-8000-000000000001")!, name: "Night Photo",
@@ -56,7 +57,7 @@ import TTSPlanning
             id: UUID(uuidString: "0A1B2C3D-0000-4000-8000-000000000002")!, name: nil, page: .color(ReaderColor(hex: 0x336699)))
         try await database.settings.set(ReaderAppearance(theme: .user(color)), for: ReaderSettings.appearance)
         #expect(try database.strings(Self.appearanceRow) == [
-            #"{"font":"system","fontSize":19,"horizontalMargin":20,"indentsFirstLine":true,"justifies":true,"keepsScreenOn":false,"lineSpacing":0.45,"pageTurn":"slide","paragraphSpacing":0.75,"theme":"user","themeColor":{"blue":0.6,"green":0.4,"red":0.2},"themeID":"0A1B2C3D-0000-4000-8000-000000000002"}"#,
+            #"{"font":"system","fontSize":19,"horizontalMargin":20,"indentsFirstLine":true,"justifies":true,"keepsScreenOn":false,"lineSpacing":0.45,"pageTurn":"infiniteScroll","paragraphSpacing":0.75,"theme":"user","themeColor":{"blue":0.6,"green":0.4,"red":0.2},"themeID":"0A1B2C3D-0000-4000-8000-000000000002"}"#,
         ])
     }
 
@@ -137,7 +138,7 @@ import TTSPlanning
             text: #"{"fontSize":21,"pageTurn":"scroll"}"#, expected: ReaderAppearance(fontSize: 21, pageTurn: .scroll)),
         ForeignRow(
             testDescription: "a page turn this version does not know",
-            text: #"{"fontSize":21,"pageTurn":"continuous"}"#, expected: ReaderAppearance(fontSize: 21, pageTurn: .slide)),
+            text: #"{"fontSize":21,"pageTurn":"continuous"}"#, expected: ReaderAppearance(fontSize: 21, pageTurn: .infiniteScroll)),
         ForeignRow(
             testDescription: "members of another type",
             text: #"{"fontSize":"big","pageTurn":3,"keepsScreenOn":true}"#, expected: ReaderAppearance(keepsScreenOn: true)),
