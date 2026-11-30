@@ -139,9 +139,9 @@ struct LibraryView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            // The HIG's standard More symbol holds the sort order inline, as Files and Notes
-            // do; the HIG has no standard Sort symbol.
-            Menu("More", systemImage: "ellipsis") {
+            // The sort button: the standard arrow.up.arrow.down symbol at the bar's standard
+            // size (no custom scaling), as the owner prefers (2026-11-30).
+            Menu("Sort", systemImage: "arrow.up.arrow.down") {
                 // An inline picker, alone or in a section, draws no heading in a menu on
                 // iOS 27 (AS3): a titled section of checkmarked toggles does.
                 Section("Sort By") {

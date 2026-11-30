@@ -5748,23 +5748,6 @@
         }
       }
     },
-    "More" : {
-      "comment" : "Library toolbar menu (ellipsis) that holds the sort order.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "More"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更多"
-          }
-        }
-      }
-    },
     "Move" : {
       "comment" : "Navigate's parameter and option type (后退, 上一章, ...).",
       "localizations" : {
@@ -8806,6 +8789,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "抱歉"
+          }
+        }
+      }
+    },
+    "Sort" : {
+      "comment" : "Library toolbar: the sort menu button (arrow.up.arrow.down); its menu lists the sort orders.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "排序"
           }
         }
       }
