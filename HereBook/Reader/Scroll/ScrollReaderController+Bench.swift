@@ -17,12 +17,21 @@
     ///    scroll and shift it.
     /// 3. Three jumps (a chapter's start, the middle of the largest chapter attached, a far
     ///    chapter), each timed to its first slice drawn.
+    /// 4. With `-HBScrollBenchScrub 1` (read here; design.md §10), the bottom bar's scrub,
+    ///    driving the surface directly (`beginScrub`, `scrub(to:)`, `endScrub`) at 120
+    ///    events a second: the place's chapter (or, when that is under four screens, the
+    ///    largest chapter attached, shown first) from 0 to 1 over 1 s, back to 0.3 over 0.5 s,
+    ///    then to 1 within 0.1 s (the fast case), then the lift once the text is there. Each
+    ///    frame the scrub's own display link moves the text is timed as the scroll's are.
     ///
     /// It logs, under the category ScrollBench, the frames' p50, p95 and max, the frames over
     /// 8.3 and 16.7 ms, the most slices made in one frame, the shifts and the largest drift of
     /// a probe line across them (0 when the text holds still), the most blocks attached, the
-    /// live slices and their backing, and `phys_footprint`. The stepped scroll never
-    /// decelerates; a real fling is tried by hand.
+    /// live slices and their backing, and `phys_footprint`. For the scroll and scrub phases
+    /// also the blank-slice frames (a slice view meeting the screen with its content set but
+    /// no image yet) and the slices drawn on the main actor per frame; for the scrub, the
+    /// renders started and skipped as canceled, and its p95 against the scroll phases'. The
+    /// stepped scroll never decelerates; a real fling is tried by hand.
     final class ScrollBench {
         static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "ScrollBench")
         fileprivate static var hasRun = false
@@ -34,8 +43,45 @@
         static let maximumJumpFrames = 300
 
         private enum Phase: String {
-            case down, up, jumps, done
+            case down, up, jumps, scrub, done
         }
+
+        /// The scrub phase's steps.
+        private enum ScrubStep {
+            /// The chapter to scrub is picked (and shown, when it is not the place's).
+            case choosing
+            /// Waiting for that chapter at rest, for so many frames.
+            case showing(chapter: Int, frames: Int)
+            /// The scripted scrub, from its first event's time; `events` fed so far.
+            case scripted(chapter: Int, start: CFTimeInterval, events: Int)
+            /// The script is over; the text catches up with the last place, for so many frames.
+            case catchingUp(frames: Int)
+        }
+
+        /// Where a frame the scrub's display link applies begins: what the bench reads before
+        /// the offset moves (`ScrollReaderController.scrubFrame`).
+        struct FrameStart {
+            let time: CFTimeInterval
+            let offset: CGFloat
+            let shifted: CGFloat
+            let made: Int
+            let drawnNow: Int
+
+            init(_ controller: ScrollReaderController) {
+                offset = controller.scrollView.contentOffset.y
+                shifted = controller.shiftTotal
+                made = controller.scrollView.slicesMade
+                drawnNow = ScrollSliceView.rendersNow
+                time = CACurrentMediaTime()
+            }
+        }
+
+        /// The scrub phase runs (`-HBScrollBenchScrub 1`).
+        static var runsScrub: Bool { UserDefaults.standard.bool(forKey: "HBScrollBenchScrub") }
+        /// The scrub's events a second.
+        static let scrubEventRate: Double = 120
+        /// A chapter under this many screens is too short to measure a scrub in.
+        static let shortestScrub: CGFloat = 4
 
         private weak var controller: ScrollReaderController?
         private var link: CADisplayLink?
@@ -62,6 +108,17 @@
         private var jumpTimes: [Double] = []
         private var jumpDrawn: CFTimeInterval?
         private var jumpTarget: TextPosition?
+        /// The scroll phases' p95, which the scrub's is held against.
+        private var scrollP95: [Phase: Double] = [:]
+        private var scrubState = ScrubStep.choosing
+        /// The scrub's display link frames are timed here.
+        private(set) var measuresScrubFrames = false
+        /// Frames with a slice view meeting the screen whose content has no image yet.
+        private var blankFrames = 0
+        /// Slices drawn on the main actor in each frame timed.
+        private var drawnNow: [Int] = []
+        private var rendersAtStart = (started: 0, skipped: 0)
+        private var scrubChapter: Int?
 
         init(controller: ScrollReaderController) {
             self.controller = controller
@@ -90,6 +147,7 @@
             switch phase {
             case .down, .up: scroll(controller)
             case .jumps: jump(controller)
+            case .scrub: scrub(controller, at: link.targetTimestamp)
             case .done: link.invalidate()
             }
         }
@@ -101,6 +159,8 @@
             frames = []
             parts = []
             waits = 0
+            blankFrames = 0
+            drawnNow = []
             mostSlices = 0
             maximumDrift = 0
             mostBlocks = controller.strip.blocks.count
@@ -121,25 +181,42 @@
                 return
             }
             waits = 0
-            let made = scrollView.slicesMade
-            let shifted = controller.shiftTotal
-            let start = CACurrentMediaTime()
+            let start = FrameStart(controller)
             scrollView.contentOffset.y = requested
+            measure(start, controller)
+            if isFinished(controller) || frames.count >= Self.maximumFrames { endPhase(controller) }
+        }
+
+        /// A frame whose offset was just set: its layout and commit are timed, with what it
+        /// made and drew, whether a slice on screen was left without its image, and the
+        /// probe line's drift.
+        private func measure(_ start: FrameStart, _ controller: ScrollReaderController) {
+            let scrollView = controller.scrollView
             let offsetSet = CACurrentMediaTime()
             scrollView.layoutIfNeeded()
             let laidOut = CACurrentMediaTime()
             CATransaction.flush()
             let end = CACurrentMediaTime()
-            frames.append((end - start) * 1000)
-            parts.append(
-                ((offsetSet - start) * 1000, (laidOut - offsetSet) * 1000, (end - laidOut) * 1000, scrollView.slicesMade - made))
-            mostSlices = max(mostSlices, scrollView.slicesMade - made)
+            let made = scrollView.slicesMade - start.made
+            frames.append((end - start.time) * 1000)
+            parts.append(((offsetSet - start.time) * 1000, (laidOut - offsetSet) * 1000, (end - laidOut) * 1000, made))
+            mostSlices = max(mostSlices, made)
+            drawnNow.append(ScrollSliceView.rendersNow - start.drawnNow)
+            if hasBlankSlice(controller) { blankFrames += 1 }
             mostBlocks = max(mostBlocks, controller.strip.blocks.count)
             // What the scroll itself moved: the offset's change (UIScrollView keeps it on the
             // pixel grid) less the shifts that came with it.
-            checkProbe(controller, moved: scrollView.contentOffset.y - old - (controller.shiftTotal - shifted))
+            checkProbe(controller, moved: scrollView.contentOffset.y - start.offset - (controller.shiftTotal - start.shifted))
             if frames.count % 30 == 0 { footprintPeak = max(footprintPeak, Self.footprint()) }
-            if isFinished(controller) || frames.count >= Self.maximumFrames { endPhase(controller) }
+        }
+
+        /// A slice view meeting the screen shows nothing although its slice is set: its
+        /// render has not come back.
+        private func hasBlankSlice(_ controller: ScrollReaderController) -> Bool {
+            let bounds = controller.scrollView.bounds
+            return controller.scrollView.live.values.contains { view in
+                view.content != nil && view.layer.contents == nil && view.frame.intersects(bounds)
+            }
         }
 
         private func isFinished(_ controller: ScrollReaderController) -> Bool {
@@ -157,7 +234,7 @@
                 let atTop = scrollView.contentOffset.y <= 0.5 && first?.extent.lead != nil
                 if controller.isContinuous { return place.chapterIndex <= startPlace.chapterIndex - 3 || (atTop && first?.chapter == 0) }
                 return atTop
-            case .jumps, .done:
+            case .jumps, .scrub, .done:
                 return true
             }
         }
@@ -188,7 +265,7 @@
         }
 
         private func endPhase(_ controller: ScrollReaderController) {
-            if phase == .down || phase == .up { report(controller) }
+            if phase == .down || phase == .up || phase == .scrub { report(controller) }
             switch phase {
             case .down:
                 beginPhase(.up, controller)
@@ -198,7 +275,11 @@
                 Self.logger.info(
                     "Bench jumps to: \(self.jumps.map { "\($0.chapterIndex):\($0.utf16Offset)" }.joined(separator: ", "), privacy: .public)"
                 )
-            case .jumps, .done:
+            case .jumps where Self.runsScrub:
+                logJumps()
+                beginPhase(.scrub, controller)
+                scrubState = .choosing
+            case .jumps, .scrub, .done:
                 finish(controller)
             }
         }
@@ -211,6 +292,7 @@
             }
             let p50 = sorted[sorted.count / 2]
             let p95 = sorted[Int((Double(sorted.count - 1) * 0.95).rounded())]
+            if phase == .down || phase == .up { scrollP95[phase] = p95 }
             let maximum = sorted[sorted.count - 1]
             let over8 = frames.filter { $0 > 8.3 }.count
             let over16 = frames.filter { $0 > 16.7 }.count
@@ -234,6 +316,25 @@
                 Bench \(self.phase.rawValue, privacy: .public) slowest (offset+layout+commit): \(described.joined(separator: ", "), privacy: .public); \
                 frames making a slice \(withSlice.count), mean \(Self.mean(withSlice), format: .fixed(precision: 2)) ms; \
                 others \(without.count), mean \(Self.mean(without), format: .fixed(precision: 2)) ms
+                """)
+            Self.logger.info(
+                """
+                Bench \(self.phase.rawValue, privacy: .public) slices: blank-slice frames \(self.blankFrames), \
+                slices drawn on the main actor per frame max \(self.drawnNow.max() ?? 0), total \(self.drawnNow.reduce(0, +))
+                """)
+            guard phase == .scrub else { return }
+            let reference = max(scrollP95[.down] ?? 0, scrollP95[.up] ?? 0)
+            let ratio = reference > 0 ? p95 / reference : 0
+            let passes = blankFrames == 0 && (drawnNow.max() ?? 0) <= 1 && ratio <= 1.1 && maximumDrift < 0.5
+            Self.logger.info(
+                """
+                Bench scrub: chapter \(self.scrubChapter ?? -1), step cap \(Int(controller.scrubStep)) pt, \
+                renders started \(ScrollSliceView.rendersStarted - self.rendersAtStart.started), \
+                skipped as canceled \(ScrollSliceView.rendersSkipped - self.rendersAtStart.skipped); \
+                p95 \(p95, format: .fixed(precision: 2)) ms against the scroll phases' \(reference, format: .fixed(precision: 2)) ms \
+                (down \(self.scrollP95[.down] ?? 0, format: .fixed(precision: 2)), up \(self.scrollP95[.up] ?? 0, format: .fixed(precision: 2))), \
+                ratio \(ratio, format: .fixed(precision: 3)); \(passes ? "PASS" : "FAIL", privacy: .public) \
+                (zero blank-slice frames, at most one slice drawn on the main actor per frame, p95 within 10%, drift 0)
                 """)
         }
 
@@ -297,14 +398,21 @@
             }
         }
 
+        private func logJumps() {
+            ScrollSliceView.drawnHook = nil
+            guard !jumpTimes.isEmpty else { return }
+            let times = jumpTimes.map { $0 < 0 ? "not drawn" : String(format: "%.1f ms", $0) }
+            Self.logger.info("Bench jumps: \(times.joined(separator: ", "), privacy: .public)")
+            jumpTimes = []
+        }
+
         private func finish(_ controller: ScrollReaderController) {
             phase = .done
             isMoving = false
-            ScrollSliceView.drawnHook = nil
+            measuresScrubFrames = false
             link?.invalidate()
             link = nil
-            let times = jumpTimes.map { $0 < 0 ? "not drawn" : String(format: "%.1f ms", $0) }
-            Self.logger.info("Bench jumps: \(times.joined(separator: ", "), privacy: .public)")
+            logJumps()
             let scale = controller.traitCollection.displayScale
             let backing = controller.scrollView.live.values.reduce(0) { total, view in
                 total + view.bounds.width * view.bounds.height * scale * scale * 4
@@ -318,6 +426,102 @@
                 chapters attached \(controller.strip.blocks.count), prepared \(controller.chapters.count)
                 """)
             controller.bench = nil
+        }
+
+        // MARK: - Scrub
+
+        private func scrub(_ controller: ScrollReaderController, at time: CFTimeInterval) {
+            switch scrubState {
+            case .choosing:
+                guard let place = controller.placeChapter else {
+                    endPhase(controller)
+                    return
+                }
+                let chapter = longEnough(place, controller) ? place : largestChapter(controller) ?? place
+                if chapter != place { controller.show(TextPosition(chapterIndex: chapter), mark: nil) }
+                scrubState = .showing(chapter: chapter, frames: 0)
+            case .showing(let chapter, let frames):
+                let ready = controller.target == nil && controller.placeChapter == chapter && controller.isAtRest
+                guard ready, frames >= 30 else {
+                    scrubState = frames > Self.maximumJumpFrames ? .catchingUp(frames: 0) : .showing(chapter: chapter, frames: frames + 1)
+                    if frames > Self.maximumJumpFrames { Self.logger.info("Bench scrub: chapter \(chapter) not shown") }
+                    return
+                }
+                beginScrub(chapter, controller, at: time)
+            case .scripted(let chapter, let start, let events):
+                // Every event due by this frame, at 120 a second, as a finger's would come.
+                let due = Int(((time - start) * Self.scrubEventRate).rounded(.down)) + 1
+                for event in events..<max(due, events) {
+                    controller.scrub(to: Self.scripted(Double(event) / Self.scrubEventRate))
+                }
+                scrubState =
+                    Double(due) / Self.scrubEventRate > Self.scriptLength
+                    ? .catchingUp(frames: 0) : .scripted(chapter: chapter, start: start, events: max(due, events))
+            case .catchingUp(let frames):
+                guard controller.isScrubbing else {
+                    endPhase(controller)
+                    return
+                }
+                guard controller.scrubTarget == nil || frames > Self.maximumJumpFrames else {
+                    scrubState = .catchingUp(frames: frames + 1)
+                    return
+                }
+                measuresScrubFrames = false
+                controller.endScrub(moved: true)
+                endPhase(controller)
+            }
+        }
+
+        private func beginScrub(_ chapter: Int, _ controller: ScrollReaderController, at time: CFTimeInterval) {
+            scrubChapter = chapter
+            let range = controller.scrubRange(of: chapter)
+            let screens = range.map { ($0.upperBound - $0.lowerBound) / max(controller.scrollView.bounds.height, 1) } ?? 0
+            Self.logger.info(
+                "Bench scrub start: chapter \(chapter), range \(screens, format: .fixed(precision: 1)) screens, step cap \(Int(controller.scrubStep)) pt"
+            )
+            rendersAtStart = (ScrollSliceView.rendersStarted, ScrollSliceView.rendersSkipped)
+            frames = []
+            parts = []
+            drawnNow = []
+            blankFrames = 0
+            maximumDrift = 0
+            shiftsAtStart = controller.shiftCount
+            mostBlocks = controller.strip.blocks.count
+            pickProbe(controller)
+            controller.beginScrub()
+            measuresScrubFrames = true
+            controller.scrub(to: Self.scripted(0))
+            scrubState = .scripted(chapter: chapter, start: time, events: 1)
+        }
+
+        /// The script's length in seconds: up over 1 s, back to 0.3 over 0.5 s, to the end
+        /// within 0.1 s.
+        private static let scriptLength = 1.6
+
+        /// Where the script has the scrub at `t` seconds, a fraction of the range.
+        static func scripted(_ t: Double) -> Double {
+            switch t {
+            case ..<1: max(t, 0)
+            case ..<1.5: 1 - 0.7 * (t - 1) / 0.5
+            case ..<1.6: 0.3 + 0.7 * (t - 1.5) / 0.1
+            default: 1
+            }
+        }
+
+        /// The chapter's range is at least `shortestScrub` screens.
+        private func longEnough(_ chapter: Int, _ controller: ScrollReaderController) -> Bool {
+            guard let range = controller.scrubRange(of: chapter) else { return false }
+            return range.upperBound - range.lowerBound >= Self.shortestScrub * controller.scrollView.bounds.height
+        }
+
+        private func largestChapter(_ controller: ScrollReaderController) -> Int? {
+            controller.blocks.values.max { $0.chapter.text.length < $1.chapter.text.length }?.index
+        }
+
+        /// A frame of the scrub's display link: the offset moved; timed as the scroll's are.
+        func scrubFrameApplied(_ start: FrameStart, _ controller: ScrollReaderController) {
+            guard measuresScrubFrames else { return }
+            measure(start, controller)
         }
 
         // MARK: - Memory

@@ -31,7 +31,16 @@ import SystemAdapters
 ///   root's sheet cannot come up over the cover).
 /// - Reader (`Reader/`, and its sheets through `ReaderNavigating`): `readerAppearance` and
 ///   `setReaderAppearance(_:)`, `importedFonts` and `fontsChanged()`; `services` for
-///   bookmarks, search, fonts and theme pictures.
+///   bookmarks, search, fonts and theme pictures. The page shows `themeDraft` over the
+///   stored theme (`themeInEffect(systemIsDark:)`) and lays out again when `fontGeneration`
+///   grows.
+/// - The appearance sheet (`Reader/Appearance/`, design-2 §4, §5): `userThemes`,
+///   `themeDraft`, `editedTheme`, and the theme actions of `AppModel+Themes`
+///   (`editTheme`, `selectTheme`, `saveThemeDraft`, `discardThemeDraft`, `renameTheme`,
+///   `deleteTheme`, `defaultThemeName`, `themeWrites.flush()`); `fontDownloads` (each Apple
+///   font's state, Cancel, the failure), `downloadFont(_:)` and `availability(of:)`.
+/// - Downloads (`Downloads/`, 听书's Downloads section, Settings → Storage, the library
+///   ring): `downloads` (records, totals, per-book shelf marks, and the download actions).
 /// - Player (`MiniPlayerView`, `FullPlayerView`, `ListenView`): `usage`, `configs`,
 ///   `sleepTimerDeadline`, `needsCloudConsent`, `requestCloudConsent()`, `showFullPlayer()`;
 ///   writes `isFullPlayerPresented`, `selectedTab`. `FullPlayerView` closes itself with
@@ -77,6 +86,8 @@ final class AppModel {
     /// observable value per book: a row of the shelf follows its own book only, so the
     /// listening position, which moves at every sentence, re-renders one row.
     let shelf = ShelfPositions()
+    /// The downloads, mirrored from the facade (design-3 §9), with their actions.
+    let downloads = DownloadsModel()
     private(set) var configs: [ConfigSummary] = []
     private(set) var settings = ListeningSettingsValues()
     private(set) var nowPlaying = NowPlayingSnapshot.idle
@@ -92,6 +103,18 @@ final class AppModel {
     /// The imported fonts, registered and usable by PostScript name; empty until the
     /// launch's registration has run.
     private(set) var importedFonts: [ImportedFont] = []
+    /// Grows each time the fonts this process can use change (an import or a removal, an
+    /// Apple font downloaded or activated: `fontsChanged()`); the reader's text style
+    /// carries it, so the page is set again in a family that just became usable.
+    var fontGeneration = 0
+    /// The user's themes, in the order they were made (design-2 §4), as the facade lists
+    /// them; the theme actions (`AppModel+Themes`) change it at once too, so a swatch does
+    /// not wait for the list's echo.
+    var userThemes: [UserTheme] = []
+    /// The theme being made from a built-in in the appearance sheet, in memory only until it
+    /// is named (design-2 §4.4): the reader shows it over the stored theme
+    /// (`ReaderPage.theme`), and a kill loses it.
+    var themeDraft: ThemeDraft?
     /// The Azure voice lists fetched in this process, by region host (design-2 §7.4): the
     /// setup's and the editor's voice picker show them, and a fetch or Refresh replaces one.
     /// The facade keeps the last one of each host on disk too (`cachedAzureVoices`).
@@ -108,6 +131,9 @@ final class AppModel {
     /// Every book import, the library's picker and "Open in" alike; the library shows its
     /// progress, questions and failures.
     let bookImporter = BookImporter()
+    /// Apple's downloadable Chinese fonts: each family's download state, the downloads and
+    /// their Cancel, and the launch's activation of the reader's family (design-2 §5.4).
+    let fontDownloads: FontDownloader
 
     // MARK: Internals
 
@@ -122,6 +148,9 @@ final class AppModel {
     @ObservationIgnored var onboardingState = OnboardingState()
     /// The launch under way or done (`ready()` waits for it).
     @ObservationIgnored private var launching: Task<Void, Never>?
+    /// The appearance's and the user themes' writes in order, and the themes' in-place
+    /// edits coalesced (design-2 §4.4).
+    @ObservationIgnored let themeWrites = ThemeWriteQueue()
     /// Counts `setReaderAppearance` calls: only the latest one's outcome is shown.
     @ObservationIgnored private var appearanceChanges = 0
     /// The appearances saved here whose echo from the database has not come yet, oldest
@@ -136,6 +165,9 @@ final class AppModel {
         system = SystemEnvironment(onDeviceVoiceLabel: PlayerStateText.onDeviceVoice)
         #if DEBUG
             selectedTab = DebugLaunch.initialTab(defaults) ?? .library
+            fontDownloads = FontDownloader(matcher: DebugFonts.matcher(defaults) ?? CoreTextFontMatcher())
+        #else
+            fontDownloads = FontDownloader()
         #endif
     }
 
@@ -227,6 +259,9 @@ final class AppModel {
                 for await appearance in services.readerAppearance() { self?.storedAppearanceChanged(to: appearance) }
             },
             Task { [weak self] in
+                for await themes in services.userThemes() { self?.userThemes = themes }
+            },
+            Task { [weak self] in
                 let fonts = await services.importedFonts()
                 self?.importedFonts = fonts
             },
@@ -254,20 +289,38 @@ extension AppModel {
     /// Shows `appearance` at once and saves it. A save that fails is in the diagnostics log,
     /// and the mirror goes back to what is stored, unless the appearance was set again
     /// meanwhile.
+    ///
+    /// The saves go one after another with the user themes' writes (`themeWrites`): two
+    /// saves made in one go (a draft saved, then the theme tapped selected) are stored in
+    /// the order they were made, not in the order their tasks happen to run (seen).
     func setReaderAppearance(_ appearance: ReaderAppearance) {
         readerAppearance = appearance
         appearanceChanges += 1
         unechoedAppearances.append(appearance)
         let change = appearanceChanges
         let services = services
-        Task {
+        themeWrites.enqueue { [weak self] in
             await services.setReaderAppearance(appearance)
             var stored = services.readerAppearance().makeAsyncIterator()
-            guard let value = await stored.next(), change == appearanceChanges, value != appearance else { return }
+            guard let value = await stored.next(), let self, change == appearanceChanges, value != appearance else { return }
             // The save failed: what is stored is shown, and no echo of the saves is coming.
             unechoedAppearances = []
             readerAppearance = value
         }
+    }
+
+    /// Shows an appearance without saving it: a user theme's in-place edit before its
+    /// coalesced write, or a change the facade stores by itself (`AppModel+Themes`).
+    func showReaderAppearance(_ appearance: ReaderAppearance) {
+        readerAppearance = appearance
+    }
+
+    /// An appearance this model wrote by another way than `setReaderAppearance` (a user
+    /// theme's write, which writes the selected theme's copy in the appearance too): its
+    /// echo from the database is not shown over a newer value.
+    func expectEcho(of appearance: ReaderAppearance) {
+        appearanceChanges += 1
+        unechoedAppearances.append(appearance)
     }
 
     /// The database's appearance changed: an echo of a save made here (shown already), an
@@ -281,9 +334,11 @@ extension AppModel {
         readerAppearance = appearance
     }
 
-    /// The imported fonts changed (an import or a removal): read the list again.
+    /// The imported fonts changed (an import or a removal): read the list again, and set the
+    /// page again (`fontGeneration`).
     func fontsChanged() async {
         importedFonts = await services.importedFonts()
+        fontGeneration += 1
     }
 }
 

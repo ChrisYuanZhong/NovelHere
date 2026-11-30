@@ -20,7 +20,9 @@ import UIKit
 /// The place (`anchor`) is the character jumped to or laid out around until the user moves
 /// the text, then the first line below the reading top. Scrolling and following are in
 /// `+Scrolling`, the strip and its chapters in `+Window`, what the reader's model asks in
-/// `+Surface`, the long-press menu in `+Selection`, VoiceOver in `+Accessibility`.
+/// `+Surface`, the long-press menu in `+Selection`, VoiceOver in `+Accessibility`, the bottom
+/// bar's chapter scrubber in `+Scrub`, and the status bar's tap (to the chapter's start) in
+/// `+ChapterStart`.
 final class ScrollReaderController: UIViewController {
     /// What a chapter not shown yet is awaited for, and where its text goes once it comes.
     enum TargetKind: Equatable {
@@ -95,6 +97,23 @@ final class ScrollReaderController: UIViewController {
     /// Our own animated scroll (following the voice) is under way: changes above the screen
     /// wait for its end.
     var isAnimatingFollow = false
+    /// Our own animated scroll to a chapter's start (the status bar's tap, `+ChapterStart`)
+    /// is under way: changes above the screen wait for its end, as for following.
+    var isAnimatingToStart = false
+
+    // The bottom bar's scrub (`+Scrub`, design.md §1.8 "Scroll").
+    /// A finger scrubs the chapter on screen: only the scrub moves the text, nothing is
+    /// reported or saved until it ends, and the window releases nothing.
+    var isScrubbing = false
+    /// The chapter scrubbed: the place's at the hold (for a long TXT chapter, the part).
+    var scrubChapter: Int?
+    /// The offset the scrub began at, relative to the scrubbed chapter's block origin (joins
+    /// above move origins), which its range includes.
+    var scrubHold: CGFloat?
+    /// Where the scrub takes the text, relative to the same origin; nil once it is there.
+    var scrubTarget: CGFloat?
+    /// Applies the scrub once per display frame; its target is a weak proxy.
+    var scrubLink: CADisplayLink?
     /// A change above the screen waits for rest.
     var needsStripSync = false
     /// The offset is being moved by a strip change, not by scrolling.
@@ -148,6 +167,7 @@ final class ScrollReaderController: UIViewController {
     isolated deinit {
         for read in reading.values { read.task.cancel() }
         unmarking?.cancel()
+        scrubLink?.invalidate()
     }
 
     /// The model drives this surface while it is the one on screen.
@@ -170,7 +190,9 @@ final class ScrollReaderController: UIViewController {
         // The text runs under the island and the home indicator; nothing blurs it there.
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.topEdgeEffect.isHidden = true
-        scrollView.scrollsToTop = false
+        // The status bar's tap goes to the chapter's start, never the strip's top (an earlier
+        // chapter or part): `scrollViewShouldScrollToTop` moves the text itself and refuses.
+        scrollView.scrollsToTop = true
         scrollView.alwaysBounceVertical = true
         scrollView.showsHorizontalScrollIndicator = false
         // In Scroll (Infinite) the content is the window, not the book: no indicator (nor in
@@ -193,6 +215,13 @@ final class ScrollReaderController: UIViewController {
         updateGeometry()
     }
 
+    /// A scrub cannot outlive the screen: it ends, saved, and its display link goes.
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isScrubbing { interruptScrub() }
+        stopScrubLink()
+    }
+
     // MARK: - Layout
 
     func setStyle(_ style: ReaderTextStyle) {
@@ -213,6 +242,8 @@ final class ScrollReaderController: UIViewController {
         let page = PageGeometry(size: view.bounds.size, safeArea: insets, margin: style.horizontalMargin)
         let geometry = ScrollGeometry(page: page, readingTop: insets.top)
         guard geometry != self.geometry else { return false }
+        // A rotation or bars pinned mid-scrub: the scrub ends first, saved where it is.
+        interruptScrub()
         // The place on screen, found with the geometry it is shown in (a rotation's new
         // reading top would read the old strip wrongly).
         if !keepsAnchor, let live = livePlace {
@@ -226,14 +257,16 @@ final class ScrollReaderController: UIViewController {
     }
 
     /// The window's safe area, as the pages have it (showing the bars never moves the
-    /// text); while the bars stay shown (VoiceOver), the view's own, which leaves them out.
+    /// text); while the bars stay shown (VoiceOver), the view's own, which leaves the top bar
+    /// out, and the bottom bar's band (`ReaderChrome.pinnedBottomInset`: it floats over this
+    /// view and leaves its safe area alone).
     private func textInsets(in window: UIWindow) -> UIEdgeInsets {
         guard chrome.barsPinned else { return window.safeAreaInsets }
         let own = view.safeAreaInsets
         let windows = window.safeAreaInsets
         return UIEdgeInsets(
-            top: max(own.top, windows.top), left: max(own.left, windows.left), bottom: max(own.bottom, windows.bottom),
-            right: max(own.right, windows.right))
+            top: max(own.top, windows.top), left: max(own.left, windows.left),
+            bottom: max(own.bottom, windows.bottom, chrome.pinnedBottomInset), right: max(own.right, windows.right))
     }
 
     /// Lays the text out anew (another style or geometry) around the place: the old strip
@@ -245,6 +278,7 @@ final class ScrollReaderController: UIViewController {
             recolor()
             return
         }
+        interruptScrub()
         if !keepsAnchor, let live = livePlace { anchor = live }
         if anchor != nil { keepsAnchor = true }
         layoutCount += 1
@@ -288,6 +322,7 @@ final class ScrollReaderController: UIViewController {
     /// leaving it keeps the place's chapter alone, the place unmoved.
     func setContinuous(_ continuous: Bool) {
         guard continuous != isContinuous else { return }
+        interruptScrub()
         isContinuous = continuous
         guard !continuous, let geometry else {
             applyWindow()
@@ -310,12 +345,16 @@ final class ScrollReaderController: UIViewController {
         backdrop.image = picture
     }
 
-    /// Pinned bars change where the text goes; the footer and 回到朗读位置 change nothing
-    /// (there is no footer, and the button floats below the band).
+    /// Pinned bars change where the text goes, and so does the bottom bar's band while
+    /// they stay; the footer and 回到朗读位置 change nothing (there is no footer, and the
+    /// button floats below the band). Whether the bars show and whether a sheet is up are
+    /// what the status bar's tap asks (`+ChapterStart`).
     func setChrome(_ chrome: ReaderChrome) {
         let old = self.chrome
         self.chrome = chrome
-        if chrome.barsPinned != old.barsPinned { updateGeometry() }
+        if chrome.barsPinned != old.barsPinned || (chrome.barsPinned && chrome.pinnedBottomInset != old.pinnedBottomInset) {
+            updateGeometry()
+        }
     }
 
     func setListening(_ sentence: ListeningMark?) {
@@ -345,12 +384,19 @@ final class ScrollReaderController: UIViewController {
         return top..<(top + scrollView.bounds.height)
     }
 
-    /// Not scrolling, by the finger, by momentum or by ourselves.
+    /// Not scrolling, by the finger, by momentum, by a scrub or by ourselves.
     var isAtRest: Bool {
         #if DEBUG
             if bench?.isMoving == true { return false }
         #endif
         return !scrollView.isTracking && !scrollView.isDragging && !scrollView.isDecelerating && !isAnimatingFollow
+            && !isAnimatingToStart && !isScrubbing
+    }
+
+    /// The place's chapter, which the title capsule, the scrubber and the status bar's tap
+    /// use (for a long TXT chapter, the part).
+    var placeChapter: Int? {
+        (keepsAnchor ? anchor : livePlace ?? anchor)?.chapterIndex
     }
 
     /// What is marked in a chapter: the sentence read aloud, a search hit, the selection.

@@ -21,8 +21,12 @@ import UIKit
 /// the text is laid out between them. While the book is read aloud and the user has turned
 /// away from it, 回到朗读位置 brings the text back; it sits in the page's footer band, below
 /// the text, or above the bottom bar while that shows, and goes while a sheet is up. The
-/// screen stays on while the appearance says so. In the background, and when memory runs
-/// short, the reader lets go of what it can make again.
+/// Play First notice (design-3 §8.9, FINAL v4) takes the same place for its few seconds,
+/// unless 回到朗读位置 is there, and its button opens Play First. A theme being made in the
+/// appearance sheet (`AppModel.themeDraft`) shows on the page before it is named, and a font
+/// that becomes usable sets the page again (`AppModel.fontGeneration`). Opening the book warms
+/// the connection its Play would use. The screen stays on while the appearance says so. In
+/// the background, and when memory runs short, the reader lets go of what it can make again.
 struct ReaderPage: View {
     @State private var reader: ReaderModel
     @Environment(\.systemColorScheme) private var systemColorScheme
@@ -47,9 +51,12 @@ struct ReaderPage: View {
     @State private var isShowingAppearance = false
     /// The full player, presented here: the root's sheet cannot come up over this cover.
     @State private var isShowingPlayer = false
-    /// The bars' buttons are made the first time the controls show, not with the cover:
-    /// making them costs the main thread about 35 ms (measured, simulator), which would add
-    /// to the cover's own setup and the first chapter's.
+    /// Play First, from the notice's button.
+    @State private var isShowingPlayFirst = false
+    /// The bars' buttons are made a second after the text first shows (or at the first show,
+    /// if that comes sooner), not with the cover: making them costs the main thread about
+    /// 35 ms (measured, simulator), which would add to the cover's own setup and the first
+    /// chapter's.
     @State private var hasShownControls = false
     /// The reader let go of memory when the app went to the background.
     @State private var isMemoryReleased = false
@@ -111,6 +118,15 @@ struct ReaderPage: View {
         .onChange(of: showsControls, initial: true) { _, shows in
             if shows { hasShownControls = true }
         }
+        // The bars are made a second after the text first shows, while they are hidden: made
+        // in the update that shows them, the status bar did not come with them that first
+        // time (iOS 27 simulator), so the status bar's tap had nothing to tap. A tap sooner
+        // still makes them at once.
+        .task(id: isReading) {
+            guard isReading, !hasShownControls else { return }
+            try? await Task.sleep(for: .seconds(1))
+            hasShownControls = true
+        }
         .onChange(of: chrome, initial: true) { _, chrome in
             reader.setChrome(chrome)
         }
@@ -130,6 +146,10 @@ struct ReaderPage: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             reader.releaseMemory(leavingTheScreen: false)
         }
+        // Opening the book warms the connection its Play would use (design-2 §2.6 F2).
+        .task(id: reader.bookID) {
+            await reader.prepareToPlay()
+        }
         // However the reader goes (closed, or replaced by another book from the full player).
         .onDisappear {
             reader.saveNow()
@@ -146,6 +166,12 @@ struct ReaderPage: View {
         .sheet(isPresented: $isShowingPlayer) {
             FullPlayerView()
         }
+        .sheet(isPresented: $isShowingPlayFirst) {
+            PlayFirstSheet()
+        }
+        // The Play First notice's feed: the snapshot's notice, and whether VoiceOver or
+        // Switch Control keeps it up until dismissed.
+        .playbackNoticeUpdates()
         .sheet(item: $reader.lookUpTerm) { term in
             // The dictionary closes itself with its own button, past SwiftUI's binding:
             // the term is cleared here, or the sheet would come back after the next one.
@@ -204,13 +230,21 @@ struct ReaderPage: View {
             // 8 points between the button's capsule and the bar: the button is drawn 5
             // points past its 18-point band on either side.
             returnToListening
-                .padding(
-                    .bottom,
-                    showsControls
-                        ? barBottomPadding + ReaderBottomBar.circleSize + 13
-                        : max(bottomSafeArea, PageGeometry.minimumBottomPadding))
+                .padding(.bottom, footerBandBottom)
+            // The notice's card sits on the same line, 8 points above the bar, growing upward.
+            playbackNotice
+                .padding(.horizontal, 16)
+                .padding(.bottom, showsControls ? barBottomPadding + ReaderBottomBar.circleSize + 8 : footerBandBottom)
         }
+        .animation(.default, value: shownNotice?.id)
         .ignoresSafeArea(.container, edges: .bottom)
+    }
+
+    /// From the screen's bottom edge to the footer band's bottom (回到朗读位置's line): above
+    /// the bottom bar while it shows, else the page's own footer band.
+    private var footerBandBottom: CGFloat {
+        showsControls
+            ? barBottomPadding + ReaderBottomBar.circleSize + 13 : max(bottomSafeArea, PageGeometry.minimumBottomPadding)
     }
 
     /// From the screen's bottom edge to the bottom bar's: 28 points over a 34-point home
@@ -237,6 +271,25 @@ struct ReaderPage: View {
                 .frame(height: PageGeometry.footerHeight)
                 .allowsHitTesting(!reader.isScrubbing)
         }
+    }
+
+    /// The Play First notice (design-3 §8.9, FINAL v4): opaque, for its few seconds (until
+    /// dismissed under VoiceOver or Switch Control), in the footer band; 回到朗读位置 wins
+    /// that place, and neither shows while a sheet is up. Not while a finger scrubs.
+    @ViewBuilder
+    private var playbackNotice: some View {
+        if let notice = shownNotice {
+            PlaybackNoticeBanner(
+                notice: notice, onPlayFirst: { isShowingPlayFirst = true }, onDismiss: { PlaybackNotices.shared.dismiss() }
+            )
+            .allowsHitTesting(!reader.isScrubbing)
+        }
+    }
+
+    /// The notice the reader shows now: none while 回到朗读位置 or a sheet is up.
+    private var shownNotice: SourceNotice? {
+        guard !showsReturnButton, !isShowingSheet else { return nil }
+        return PlaybackNotices.shared.shown
     }
 
     /// The top bar. While a finger scrubs, none of its items takes a touch, so a second
@@ -334,7 +387,7 @@ struct ReaderPage: View {
     }
 
     private var isShowingSheet: Bool {
-        contentsPosition != nil || isShowingAppearance || isShowingPlayer || reader.lookUpTerm != nil
+        contentsPosition != nil || isShowingAppearance || isShowingPlayer || isShowingPlayFirst || reader.lookUpTerm != nil
     }
 
     private var chrome: ReaderChrome {
@@ -349,13 +402,15 @@ struct ReaderPage: View {
         ReaderTextStyle(
             appearance: reader.appearance, palette: theme.palette, language: reader.book?.metadata.language,
             displayScale: displayScale, longerSide: longerSide, importedFonts: reader.app.importedFonts,
-            boldText: legibilityWeight == .bold)
+            boldText: legibilityWeight == .bold, fontGeneration: reader.app.fontGeneration)
     }
 
-    /// The appearance's theme, or the system's appearance's while none is picked (the
-    /// system's as read outside the cover, which asks for the page's own).
+    /// The theme being made in the appearance sheet, shown before it is named (design-2
+    /// §4.4); else the appearance's theme, or the system's appearance's while none is picked
+    /// (the system's as read outside the cover, which asks for the page's own; §9).
     private var theme: ReaderTheme {
-        reader.appearance.resolvedTheme(systemIsDark: systemColorScheme == .dark)
+        reader.app.themeDraft.map { .user($0.theme) }
+            ?? reader.appearance.resolvedTheme(systemIsDark: systemColorScheme == .dark)
     }
 
     /// Not while the book opens (a moment), so that the cover comes up without them; when

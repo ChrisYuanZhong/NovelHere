@@ -13,24 +13,43 @@ import SwiftUI
 /// the reader at once (`ReaderNavigating.setAppearance`), which lays out again in place and
 /// saves it for every book. The sheet takes the page's light or dark, so its glass reads
 /// over the page.
+///
+/// The theme section (design-2 §4.4): the five built-ins, which are read-only; My Themes
+/// with the draft last; Page Color, Page Picture and Text Color, which change the theme on
+/// the page. Changing a color or picture while a built-in is in effect makes a draft based on
+/// it, held in memory (`AppModel.themeDraft`) and shown on the page; the sheet can't be
+/// swiped away while there is one, and Done, or tapping another theme, asks for its name
+/// first (`ThemeNameAlert`). A user theme is changed in place.
 struct ReaderAppearanceSheet: View {
     let reader: any ReaderNavigating
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.systemColorScheme) private var systemColorScheme
+    @State private var nameRequest: ThemeNameRequest?
+    @State private var themeToDelete: UserTheme?
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Theme") {
-                    ThemeSwatchRow(reader: reader)
-                    CustomColorPicker(reader: reader)
-                    ThemePicturePicker(reader: reader)
+                Section {
+                    themeSwatches
+                    CustomColorPicker()
+                    ThemePicturePicker()
+                    TextColorPicker()
+                } header: {
+                    Text("Theme")
+                } footer: {
+                    themeFooter
                 }
                 Section {
                     NavigationLink {
                         ReaderFontList(reader: reader)
                     } label: {
-                        LabeledContent("Font", value: ReaderFontName.of(reader.appearance.font, imported: model.importedFonts))
+                        LabeledContent {
+                            fontValue
+                        } label: {
+                            Text("Font")
+                        }
                     }
                     AppearanceStepper(
                         "Text Size", value: reader.appearanceSetting(\.fontSize), in: ReaderAppearance.fontSizeRange, step: 1,
@@ -68,13 +87,142 @@ struct ReaderAppearanceSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button("Done") { leave(then: .close) }
                 }
             }
+            .themeNameAlert($nameRequest, onSave: save, onDiscard: discard)
+            .confirmationDialog(
+                Text("Delete “\(themeToDelete.map { ThemeSwatchRow.title(of: .user($0)) } ?? "")”?"),
+                isPresented: Binding(get: { themeToDelete != nil }, set: { if !$0 { themeToDelete = nil } }),
+                titleVisibility: .visible,
+                presenting: themeToDelete
+            ) { theme in
+                Button("Delete", role: .destructive) { model.deleteTheme(id: theme.id) }
+            }
+        }
+        // SwiftUI can't ask on a swipe: while a draft waits for its name, Done is the way out.
+        .interactiveDismissDisabled(model.themeDraft != nil)
+        .onDisappear {
+            // Closed some other way (the reader went): an unnamed draft is not kept.
+            model.themeWrites.flush()
+            model.discardThemeDraft()
         }
         .presentationDetents([.medium, .large])
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .readerSheetColorScheme(reader)
+    }
+
+    // MARK: - Themes
+
+    private var inEffect: ReaderTheme {
+        model.themeInEffect(systemIsDark: systemColorScheme == .dark)
+    }
+
+    @ViewBuilder
+    private var themeSwatches: some View {
+        ThemeSwatchRow(themes: ReaderTheme.named, inEffect: inEffect, onSelect: select)
+        if !model.userThemes.isEmpty || model.themeDraft != nil {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("My Themes", comment: "Appearance sheet: caption of the row of the user's own themes (我的主题).")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                ThemeSwatchRow(
+                    themes: userThemes, draft: model.themeDraft, inEffect: inEffect,
+                    onSelect: select,
+                    onRename: { theme in
+                        nameRequest = ThemeNameRequest(kind: .rename(id: theme.id), name: ThemeSwatchRow.title(of: .user(theme)))
+                    },
+                    onDelete: { themeToDelete = $0 })
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    /// The user's themes, the selected one as edited in place (its write may be a moment
+    /// behind).
+    private var userThemes: [ReaderTheme] {
+        let selected = model.readerAppearance.theme?.userTheme
+        return model.userThemes.map { theme in .user(theme.id == selected?.id ? selected ?? theme : theme) }
+    }
+
+    /// What an edit does now, and whether the chosen text color is hard to read.
+    private var themeFooter: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let draft = model.themeDraft {
+                Text(
+                    "Unsaved theme based on \(ThemeSwatchRow.title(of: draft.base)). Tap Done to name it.",
+                    comment: "Appearance sheet's theme footer while a theme is being made; the built-in it is made from (基于“纸张”的未保存主题。轻点“完成”为其命名。).")
+            } else if let theme = model.readerAppearance.theme?.userTheme {
+                Text(
+                    "Changes are saved to “\(ThemeSwatchRow.title(of: .user(theme)))”.",
+                    comment: "Appearance sheet's theme footer while a user theme is on the page: edits change it in place (更改会保存到“我的主题”。).")
+            } else {
+                Text(
+                    "Changing a color or picture makes a new theme based on \(ThemeSwatchRow.title(of: inEffect)).",
+                    comment: "Appearance sheet's theme footer while a built-in theme is on the page; its name (更改颜色或图片会基于“纸张”创建新主题。).")
+            }
+            if model.editedTheme?.hasLowContrast == true {
+                Text(
+                    "Text may be hard to read on this page.",
+                    comment: "Appearance sheet's theme footer when the chosen text color reads below 4.5:1 on the page (在此页面上，文字可能不易阅读。).")
+            }
+        }
+    }
+
+    /// A swatch tapped: with a draft, its name first.
+    private func select(_ theme: ReaderTheme) {
+        guard model.themeDraft == nil else { return leave(then: .select(theme)) }
+        model.selectTheme(theme)
+    }
+
+    /// Done or another theme: asks for the draft's name first, if there is one.
+    private func leave(then action: ThemePendingAction) {
+        if let draft = model.themeDraft {
+            nameRequest = ThemeNameRequest(kind: .save(pending: action, base: draft.base), name: model.defaultThemeName())
+        } else {
+            run(action)
+        }
+    }
+
+    private func save(_ request: ThemeNameRequest, name: String) {
+        switch request.kind {
+        case .save(let pending, _):
+            model.saveThemeDraft(named: name)
+            run(pending)
+        case .rename(let id):
+            model.renameTheme(id: id, to: name)
+        }
+    }
+
+    private func discard(_ request: ThemeNameRequest) {
+        guard case .save(let pending, _) = request.kind else { return }
+        model.discardThemeDraft()
+        run(pending)
+    }
+
+    private func run(_ action: ThemePendingAction) {
+        switch action {
+        case .close:
+            model.themeWrites.flush()
+            dismiss()
+        case .select(let theme):
+            model.selectTheme(theme)
+        }
+    }
+
+    // MARK: - Font
+
+    /// The font's name, and under it "Not Downloaded" or "Unavailable" when the page can't
+    /// use it now (design-2 §5.3).
+    private var fontValue: some View {
+        let font = reader.appearance.font
+        return VStack(alignment: .trailing, spacing: 2) {
+            Text(verbatim: ReaderFontName.of(font, imported: model.importedFonts))
+            if let word = ReaderFontName.word(for: model.availability(of: font)) {
+                Text(verbatim: word).font(.footnote)
+            }
+        }
     }
 
     /// Points, as a whole number (text size, margins).

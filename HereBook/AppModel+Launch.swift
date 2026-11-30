@@ -21,12 +21,15 @@ extension AppModel {
     /// and in debug builds the automation of the launch arguments.
     func launched() async {
         await services.setDownloadWording(AppDownloadWording())
+        downloads.start(services)
+        // The reader's Apple font, made usable in this process without delaying the rest.
+        let services = services
+        Task { await activateChosenFont(services) }
         if isInBackground {
             send(.enteredBackground)
         } else {
             // The first launch into the foreground: downloads paused by a kill continue
             // (design-3 §5.5); later returns come as `.enteredForeground`.
-            let services = services
             let previous = lastLifecycleEvent
             lastLifecycleEvent = Task {
                 await previous?.value
@@ -47,6 +50,8 @@ extension AppModel {
         switch scenePhase {
         case .background where !isInBackground:
             isInBackground = true
+            // A theme's in-place edit still waiting for its write (design-2 §4.4).
+            themeWrites.flush()
             send(.enteredBackground)
         case .active where isInBackground:
             isInBackground = false

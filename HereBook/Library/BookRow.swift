@@ -3,9 +3,10 @@ import Listening
 import ListeningContracts
 import SwiftUI
 
-/// One book on the shelf: cover, title, author and how far the user is. The row reads no
-/// position itself (`ShelfProgressLine` does), so a position that moves at every sentence
-/// re-renders that line only.
+/// One book on the shelf: cover, title, author, how far the user is, and its download ring
+/// (design-3 §8.1). The row reads no position or download itself (`ShelfProgressLine` and
+/// `ShelfDownloadIndicator` do), so a position that moves at every sentence, or a download's
+/// progress, re-renders that part only.
 struct BookRow: View {
     let book: BookRecord
     let progress: ShelfProgress
@@ -27,6 +28,8 @@ struct BookRow: View {
                 }
                 ShelfProgressLine(book: book, mark: model.shelf.mark(for: book.id), progress: progress)
             }
+            Spacer(minLength: 8)
+            ShelfDownloadIndicator(mark: model.downloads.mark(for: book.id))
         }
         .accessibilityElement(children: .combine)
         .task(id: book) {

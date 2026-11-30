@@ -18,10 +18,13 @@ extension View {
 
 private struct ReaderSheetColorScheme: ViewModifier {
     let reader: any ReaderNavigating
+    @Environment(AppModel.self) private var model
     @Environment(\.systemColorScheme) private var systemColorScheme
 
     func body(content: Content) -> some View {
-        let palette = reader.appearance.resolvedTheme(systemIsDark: systemColorScheme == .dark).palette
+        // A theme being made is on the page too (design-2 §4.4), so the sheets follow it.
+        let palette = (model.themeDraft.map { ReaderTheme.user($0.theme) }
+            ?? reader.appearance.resolvedTheme(systemIsDark: systemColorScheme == .dark)).palette
         content.preferredColorScheme(palette.isDark ? .dark : .light)
     }
 }

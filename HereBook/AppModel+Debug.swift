@@ -18,11 +18,20 @@ import OSLog
 /// | `-HBPageTurn slide\|curl\|none\|scroll\|infiniteScroll` | Sets the stored appearance's page turn (the rest of it as stored) before the reader opens. |
 /// | `-HBOpenFirstBook 1` | Opens the newest book in the reader. |
 /// | `-HBScrollBench 1` | Runs the scrolling reader's bench once, two seconds after its text first comes to rest (`ScrollBench`; log category ScrollBench). |
+/// | `-HBScrollBenchScrub 1` | With `-HBScrollBench 1`: the bench adds a scrub phase after its jumps (the place's chapter scrubbed 0 → 1 over 1 s, back to 0.3 over 0.5 s, then to 1 within 0.1 s, at 120 events a second; blank-slice frames, slices drawn at once per frame, renders canceled; log category ScrollBench). |
 /// | `-HBPlay 1` | Starts playback once a book is open. |
 /// | `-HBInitialTab library\|listen\|settings` | The tab shown first. |
 /// | `-HBShowFirstRun 1` | Shows the first-run screen whatever the library holds. |
 ///
-/// They run in this order after the launch: consent, config, book, page turn, reader, play.
+/// They run in this order after the launch, after the font report (below): consent, config,
+/// book, page turn, reader, play.
+///
+/// The fonts' harnesses (`AppModel+DebugFonts`, design-2 §5.2):
+///
+/// | Argument | Effect |
+/// |---|---|
+/// | `-HBFontDownloadFail 1` | Before the launch: every font match shows about 4 s of progress, then fails as a connection failure (Cancel Download, and the download's failure alert); nothing is contacted. |
+/// | `-HBFontReport 1\|probe` | First in the launch automation: logs what the process can see of the fonts (category FontReport) and writes it to Library/Caches/font-report.txt; `probe` also asks Apple's font catalog about each catalog family not on the device, downloading nothing. |
 ///
 /// The listening and setup harnesses, in the order they act (`AppModel+DebugListening`,
 /// simulator only, and `AppModel+DebugVoices`):
@@ -50,6 +59,17 @@ import OSLog
 /// | `-HBFakePath offline\|satellite\|online@s[,…]` | Before the launch: the path monitor reports no path or a satellite-only one from s seconds after the launch, and the real path again from `online` (C20: the Mac's network is never touched). |
 /// | `-HBPlayFirst current\|downloads` | Before the automation's play: saves Play First; logs each change of the playing source and notice. |
 /// | `-HBDownloadHours h` | Last in the launch automation: downloads h hours of the newest book (Wi-Fi only, no notifications). |
+///
+/// The downloads' and Play First's UI previews, read by their views (`DownloadsDebug`,
+/// `NoticeDebug`) from `UserDefaults` when they appear, not by the launch automation:
+///
+/// | Argument | Effect |
+/// |---|---|
+/// | `-HBDownloadStates 1` | The Downloads list, 听书's Downloads section, the library rings, the book's Details row and Settings → Storage show fake downloads in every state and wait (no network, nothing stored, nothing sent); their actions only change the fakes (`DownloadsDebug`). |
+/// | `-HBFakeProvisioningExpiry <days>` | The signing line (Downloads header, Settings → Storage) shows as if the build's profile expired that many days from now (2 shows the warning). |
+/// | `-HBShowNotice <kind>` | UI-only preview, no playback: the Play First notice shows in the full player, 听书 and the reader's footer band for 6 s each time one of them appears, and the voice row shows "From download · Xiaoxiao 1.2×". Kinds: `startsAfterDownload`, `startsAfterDownloadVoice`, `downloadBypassed`, `downloadBypassedVoice`, `offline`, `outOfQuota` (log category NoticeDebug). |
+/// | `-HBShowNoticeHold 1` | With `-HBShowNotice`: the notice stays until Dismiss, as under VoiceOver or Switch Control (which the simulator lacks). |
+/// | `-HBNoticeAXProbe list\|invoke` | 3 s after a screen with the notice appears: logs every accessibility element with custom actions (label, action names); `invoke` also performs the "Play First" action of the status line's element, as VoiceOver's actions rotor would (log category NoticeDebug). |
 enum DebugLaunch {
     private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "DebugLaunch")
     /// The reset runs once per process, not again on a retried launch.
@@ -94,6 +114,7 @@ enum DebugLaunch {
 
 extension AppModel {
     func runDebugLaunch(_ services: HereBookServices) async {
+        await DebugFonts.reportIfAsked(defaults)
         installDebugVoiceStub(services)
         if defaults.bool(forKey: "HBGrantConsent") {
             try? await services.giveCloudConsent()

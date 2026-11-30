@@ -5,32 +5,31 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-/// A picture of the user's behind the text (PLAN 4.5 "custom ... image"), picked from the
-/// photo library with the system picker (out of process: no photo-library permission is
-/// asked). The picture is handed to the facade, which keeps a copy scaled to the screen
-/// with its average color (`importThemeImage`), and becomes the page of a user theme at
-/// once (`UserTheme.withPage`): the facade removes a picture no theme and no appearance
-/// names. While it is the theme's page, the row shows a thumbnail of it.
+/// A picture of the user's behind the text (design-2 §4.4 "Page Picture", PLAN 4.5 "custom
+/// ... image"), picked from the photo library with the system picker (out of process: no
+/// photo-library permission is asked). The picture is handed to the facade, which keeps a
+/// copy scaled to the screen with its average color and holds it (`importThemeImage`), and
+/// becomes the page of the theme on the page at once (`AppModel.editTheme`): the draft's, or
+/// the selected user theme's, written at once; while a built-in is in effect a draft based on
+/// it starts. A draft's picture is let go when the draft is discarded or its page replaced.
+/// While the page is a picture, the row shows a thumbnail of it.
 struct ThemePicturePicker: View {
-    let reader: any ReaderNavigating
     @Environment(AppModel.self) private var model
+    @Environment(\.systemColorScheme) private var systemColorScheme
     @State private var item: PhotosPickerItem?
     @State private var isImporting = false
     @State private var thumbnail: UIImage?
     @State private var failure: String?
-    @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .body) private var thumbnailSide = 28.0
 
     var body: some View {
         // The picker builds its label off the main actor: it gets the row's values, not the view.
         let label = PictureRowLabel(
-            isImporting: isImporting, thumbnail: pictureInEffect == nil ? nil : thumbnail, isSelected: pictureInEffect != nil,
-            thumbnailSide: thumbnailSide)
+            isImporting: isImporting, thumbnail: pictureInEffect == nil ? nil : thumbnail, thumbnailSide: thumbnailSide)
         PhotosPicker(selection: $item, matching: .images) { label }
-        // A choice among the themes, not a link: it reads as the rows above it do.
+        // An editor of the theme, like the color rows above it: it reads as they do.
         .tint(.primary)
         .disabled(isImporting)
-        .accessibilityAddTraits(pictureInEffect != nil ? .isSelected : [])
         .onChange(of: item) { _, picked in
             guard let picked else { return }
             item = nil
@@ -54,12 +53,13 @@ struct ThemePicturePicker: View {
         }
     }
 
+    /// The picture of the theme on the page (the draft's, or the selected user theme's).
     private var pictureInEffect: ThemeImage? {
-        reader.appearance.theme?.picture
+        model.themeInEffect(systemIsDark: systemColorScheme == .dark).picture
     }
 
     /// Reads the picked photo, hands it to the facade through a temporary file (the facade
-    /// takes a file, as it would from Files) and sets it as the theme.
+    /// takes a file, as it would from Files) and sets it as the page.
     private func use(_ picked: PhotosPickerItem) async {
         isImporting = true
         defer { isImporting = false }
@@ -74,21 +74,16 @@ struct ThemePicturePicker: View {
         }
         do throws(ThemeImageFailure) {
             let image = try await model.services.importThemeImage(from: file)
-            // The selected user theme takes the picture, or the unnamed custom theme while a
-            // built-in is in effect (`UserTheme.withPage`).
-            let theme = UserTheme.withPage(.image(image), in: reader.appearance, systemIsDark: colorScheme == .dark)
-            var appearance = reader.appearance
-            appearance.theme = .user(theme)
-            reader.setAppearance(appearance)
-            await model.services.saveUserTheme(theme)
+            model.editTheme(systemIsDark: systemColorScheme == .dark, writesNow: true) { $0.page = .image(image) }
         } catch {
             failure = error.message
         }
     }
 
-    /// A small copy of the stored picture for the row, decoded off the main actor.
+    /// A small copy of a stored picture (this row's thumbnail, a swatch), decoded off the
+    /// main actor.
     @concurrent
-    private nonisolated static func thumbnail(at url: URL, maxPixels: Int) async -> UIImage? {
+    nonisolated static func thumbnail(at url: URL, maxPixels: Int) async -> UIImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -99,17 +94,16 @@ struct ThemePicturePicker: View {
     }
 }
 
-/// The picture row: its name, a spinner while a picture is taken in, the thumbnail of the
-/// picture in effect and its checkmark.
+/// The picture row: its name, a spinner while a picture is taken in, and the thumbnail of
+/// the page's picture.
 private struct PictureRowLabel: View {
     let isImporting: Bool
     let thumbnail: UIImage?
-    let isSelected: Bool
     let thumbnailSide: Double
 
     var body: some View {
         HStack {
-            Text("Custom Picture")
+            Text("Page Picture", comment: "Appearance sheet: the row that picks a photo for the page of the theme on the page (页面图片).")
             Spacer()
             if isImporting {
                 ProgressView()
@@ -119,11 +113,6 @@ private struct PictureRowLabel: View {
                     .scaledToFill()
                     .frame(width: thumbnailSide, height: thumbnailSide)
                     .clipShape(.rect(cornerRadius: 6))
-                    .accessibilityHidden(true)
-            }
-            if isSelected {
-                Image(systemName: "checkmark")
-                    .foregroundStyle(.primary)
                     .accessibilityHidden(true)
             }
         }

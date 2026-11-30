@@ -87,6 +87,15 @@ extension ReaderModel {
         surface?.paintListening(mark)
     }
 
+    /// The reader opened the book (design-2 §2.6 F2): if its Play would ask a cloud voice,
+    /// the connection is warmed with a free, keyless check, so the first request does not
+    /// wait for DNS, TCP and TLS. The facade decides whether anything is sent: nothing
+    /// without consent and a usable cloud voice, nor when the voice in use has the sentence
+    /// at the listening position stored.
+    func prepareToPlay() async {
+        await app.prepareToPlay(bookID: bookID, from: "Reader")
+    }
+
     /// 回到朗读位置.
     func returnToListening() {
         guard let listening else { return }

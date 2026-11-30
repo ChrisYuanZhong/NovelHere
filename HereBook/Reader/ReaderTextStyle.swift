@@ -25,10 +25,14 @@ nonisolated struct ReaderTextStyle: Sendable, Hashable {
     var importedFonts: [ImportedFont]
     /// Bold Text is on (Settings, Accessibility): the body is set one weight heavier.
     var boldText: Bool
+    /// `AppModel.fontGeneration`: it grows when a family becomes usable in this process
+    /// (an Apple font downloaded or activated, design-2 §5.4), so a page set in the system
+    /// font while the family was missing is set again in it.
+    var fontGeneration: Int
 
     init(
         appearance: ReaderAppearance, palette: ReaderPalette, language: String?, displayScale: CGFloat,
-        longerSide: CGFloat, importedFonts: [ImportedFont], boldText: Bool
+        longerSide: CGFloat, importedFonts: [ImportedFont], boldText: Bool, fontGeneration: Int = 0
     ) {
         self.appearance = appearance
         self.palette = palette
@@ -36,6 +40,7 @@ nonisolated struct ReaderTextStyle: Sendable, Hashable {
         imageMaxPixels = (longerSide * displayScale).rounded(.up)
         self.importedFonts = importedFonts
         self.boldText = boldText
+        self.fontGeneration = fontGeneration
     }
 
     /// The other style sets every character where this one does: it differs only in what

@@ -270,6 +270,150 @@ struct ScrollGeometryTests {
         #expect(read.count == 200)
     }
 
+    // MARK: - A chapter's range (the scrubber) and its start (the status bar's tap)
+
+    /// Chapter 0 alone: from its top (the first line at the band's top) to its last line at
+    /// the band's bottom, which is the strip's end.
+    @Test func aSingleChaptersRangeIsTheWholeStrip() throws {
+        let setup = one
+        let range = try #require(geometry.chapterRange(of: 0, in: setup.strip, columns: setup.columns))
+        #expect(range == 0...CGFloat(3_130 - 874))
+        #expect(!ScrollGeometry.fits(range))
+        #expect(geometry.chapterRange(of: 1, in: setup.strip, columns: setup.columns) == nil)
+    }
+
+    /// A chapter between others: its first line at the band's top (its lead above it), its
+    /// last line at the band's bottom (its tail below), whatever is joined around it.
+    @Test func aMiddleChaptersRangeIsItsOwnLines() throws {
+        let setup = two
+        let first = try #require(geometry.chapterRange(of: 0, in: setup.strip, columns: setup.columns))
+        #expect(first == 0...2_256)
+        let second = try #require(geometry.chapterRange(of: 1, in: setup.strip, columns: setup.columns))
+        let block = try #require(setup.strip.block(chapter: 1))
+        #expect(second.lowerBound == block.top)
+        #expect(second.lowerBound == block.stripY(0) - geometry.band.minY)
+        #expect(second.upperBound == block.stripY(setup.columns[1]!.bottom) - geometry.band.maxY)
+        // The last line is at the band's bottom there.
+        #expect(block.stripY(setup.columns[1]!.bottom) - second.upperBound == geometry.band.maxY)
+    }
+
+    /// A TXT part joined above and below has the same range, relative to its column, as the
+    /// chapter alone: seams never change it. Joined above, its range starts with the part
+    /// above's last lines showing above its first.
+    @Test func aJoinedPartsRangeIsTheSameAsUnjoined() throws {
+        let column = column(lines: 100)
+        var joined = ScrollStrip()
+        joined.reset(chapter: 0, geometry.extent(of: column, joinedBelow: true))
+        joined.append(chapter: 1, geometry.extent(of: column, joinedAbove: true, joinedBelow: true))
+        joined.append(chapter: 2, geometry.extent(of: column, joinedAbove: true))
+        let columns = [0: column, 1: column, 2: column]
+        let setup = two
+        for chapter in [0, 1] {
+            let joinedBlock = try #require(joined.block(chapter: chapter))
+            let alone = try #require(setup.strip.block(chapter: chapter))
+            let joinedRange = try #require(geometry.chapterRange(of: chapter, in: joined, columns: columns))
+            let aloneRange = try #require(geometry.chapterRange(of: chapter, in: setup.strip, columns: setup.columns))
+            #expect(joinedRange.lowerBound - joinedBlock.origin == aloneRange.lowerBound - alone.origin, "chapter \(chapter)")
+            #expect(joinedRange.upperBound - joinedBlock.origin == aloneRange.upperBound - alone.origin, "chapter \(chapter)")
+        }
+        // Part 1's range begins above its block's top: the part above shows over its first line.
+        let middle = try #require(joined.block(chapter: 1))
+        let range = try #require(geometry.chapterRange(of: 1, in: joined, columns: columns))
+        #expect(range.lowerBound < middle.top)
+    }
+
+    /// A chapter no taller than the band has a range of no length (the scrubber shows "100%").
+    @Test func aChapterShorterThanTheScreenFits() throws {
+        let short = column(lines: 10)
+        var alone = ScrollStrip()
+        alone.reset(chapter: 0, extent(short))
+        let range = try #require(geometry.chapterRange(of: 0, in: alone, columns: [0: short]))
+        #expect(ScrollGeometry.fits(range))
+        #expect(geometry.fraction(of: 0, in: range) == 0)
+        // Between two long chapters too.
+        let long = column(lines: 100)
+        var middle = ScrollStrip()
+        middle.reset(chapter: 0, extent(long))
+        middle.append(chapter: 1, extent(short))
+        middle.append(chapter: 2, extent(long))
+        let between = try #require(geometry.chapterRange(of: 1, in: middle, columns: [0: long, 1: short, 2: long]))
+        #expect(ScrollGeometry.fits(between))
+        #expect(between.lowerBound == middle.block(chapter: 1)!.top)
+    }
+
+    /// The offset a scrub began at is in the range: a reading top in the chapter's lead or
+    /// in the previous chapter's tail (where the place is already this chapter's start), or
+    /// below where the last line reaches the band's bottom.
+    @Test func theHoldOffsetIsIncluded() throws {
+        let setup = two
+        // Strip 3,092 is in chapter 0's tail: the place is chapter 1's start.
+        #expect(place(3_030, in: setup) == TextPosition(chapterIndex: 1, utf16Offset: 0))
+        let held = try #require(geometry.chapterRange(of: 1, in: setup.strip, columns: setup.columns, including: 3_030))
+        #expect(held.lowerBound == 3_030)
+        #expect(geometry.fraction(of: 3_030, in: held) == 0)
+        let below = try #require(geometry.chapterRange(of: 0, in: setup.strip, columns: setup.columns, including: 2_300))
+        #expect(below == 0...2_300)
+        #expect(geometry.fraction(of: 2_300, in: below) == 1)
+        // Inside the range it changes nothing.
+        #expect(geometry.chapterRange(of: 0, in: setup.strip, columns: setup.columns, including: 1_000) == 0...2_256)
+    }
+
+    @Test func offsetsAndFractionsRoundTripInWholePoints() throws {
+        let setup = two
+        for chapter in [0, 1] {
+            let range = try #require(geometry.chapterRange(of: chapter, in: setup.strip, columns: setup.columns))
+            for offset in stride(from: range.lowerBound, through: range.upperBound, by: 37) {
+                let fraction = geometry.fraction(of: offset, in: range)
+                #expect(geometry.offset(atFraction: fraction, in: range) == offset)
+            }
+            #expect(geometry.offset(atFraction: 0, in: range) == range.lowerBound)
+            #expect(geometry.offset(atFraction: 1, in: range) == range.upperBound)
+            #expect(geometry.offset(atFraction: -3, in: range) == range.lowerBound)
+            #expect(geometry.offset(atFraction: 4, in: range) == range.upperBound)
+            #expect(geometry.offset(atFraction: 0.5, in: range).rounded() == geometry.offset(atFraction: 0.5, in: range))
+        }
+        #expect(geometry.fraction(of: -50, in: 0...2_256) == 0)
+        #expect(geometry.fraction(of: 9_000, in: 0...2_256) == 1)
+    }
+
+    /// The status bar's tap: deep in a chapter it goes up to the chapter's first line at the
+    /// band's top; with the reading top in the chapter's lead, or in the previous chapter's
+    /// tail where the place is this chapter already, the start is at or below it, so nothing
+    /// moves (never down, never to the previous chapter).
+    @Test func theChapterStartIsAboveOrNothingMoves() throws {
+        let setup = two
+        let start = try #require(geometry.chapterStartTarget(of: 1, in: setup.strip, columns: setup.columns))
+        let block = try #require(setup.strip.block(chapter: 1))
+        #expect(start == block.top)
+        #expect(block.stripY(0) - start == geometry.band.minY)
+        // Deep in chapter 1.
+        #expect(place(4_000, in: setup)?.chapterIndex == 1)
+        #expect(start < 4_000 - 0.5)
+        // The reading top in chapter 1's lead, and in chapter 0's tail: no move.
+        for offset: CGFloat in [3_100, 3_068, 3_030, start] {
+            #expect(place(offset, in: setup)?.chapterIndex == 1, "offset \(offset)")
+            #expect(start >= offset - 0.5, "offset \(offset)")
+        }
+        // Never chapter 0: its own start is the strip's top.
+        #expect(start > geometry.chapterStartTarget(of: 0, in: setup.strip, columns: setup.columns)!)
+        #expect(geometry.chapterStartTarget(of: 0, in: setup.strip, columns: setup.columns) == 0)
+    }
+
+    /// A column laid out around an anchor, not reaching its chapter's start yet: no target
+    /// (the reader jumps to the chapter's start instead).
+    @Test func aColumnNotReachingItsStartHasNoTarget() {
+        let lines = (0..<50).map { index in
+            let top = CGFloat(index) * 30
+            return ColumnLine(range: (1_000 + index * 10)..<(1_010 + index * 10), top: top, bottom: top + 24, baseline: top + 19)
+        }
+        let partial = ChapterColumn(lines: lines, chapterLength: 3_000, lineSpacing: 6, paragraphGap: 20)
+        #expect(!partial.reachesStart)
+        var strip = ScrollStrip()
+        strip.reset(chapter: 4, geometry.extent(of: partial))
+        #expect(geometry.chapterStartTarget(of: 4, in: strip, columns: [4: partial]) == nil)
+        #expect(geometry.chapterRange(of: 4, in: strip, columns: [4: partial]) != nil)
+    }
+
     @Test func offsetsAreClampedToTheStrip() {
         let setup = one
         #expect(geometry.clamped(-20, in: setup.strip) == 0)

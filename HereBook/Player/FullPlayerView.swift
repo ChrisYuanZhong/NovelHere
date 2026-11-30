@@ -5,7 +5,9 @@ import SwiftUI
 /// The full player, a sheet over the root (PLAN 10): cover, book and chapter, the time in
 /// the chapter, every move (sentence, 15 s, chapter), speed (a popover, design-2 §1.10) and
 /// sleep timer, the voice and the cloud's health with the retry tap, the buffer bar, the
-/// last failed command, and the way into the reader.
+/// last failed command, and the way into the reader. The Play First notice shows under the
+/// transport controls and the "From download" status line under the voice (FINAL v4;
+/// design-3 §8.9); both open Play First.
 struct FullPlayerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -14,6 +16,7 @@ struct FullPlayerView: View {
     /// The book to show in the reader once this sheet is gone: the reader is a full-screen
     /// cover of the same root, which cannot come up while the sheet is still on screen.
     @State private var readerBookID: String?
+    @State private var showsPlayFirst = false
 
     var body: some View {
         NavigationStack {
@@ -41,6 +44,10 @@ struct FullPlayerView: View {
         }
         .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
+        .playbackNoticeUpdates()
+        .sheet(isPresented: $showsPlayFirst) {
+            PlayFirstSheet()
+        }
         // design-2 §2.6 F2: showing a book warms the connection its Play would use (a free,
         // keyless check; nothing without consent and a usable cloud voice).
         .task(id: model.nowPlaying.book?.bookID) {
@@ -81,6 +88,12 @@ struct FullPlayerView: View {
 
                 PlayerTransportControls()
 
+                if let notice = PlaybackNotices.shared.shown {
+                    PlaybackNoticeBanner(
+                        notice: notice, onPlayFirst: { showsPlayFirst = true },
+                        onDismiss: { PlaybackNotices.shared.dismiss() })
+                }
+
                 // Side by side while both fit on one line each; stacked at the largest text
                 // sizes.
                 ViewThatFits {
@@ -105,7 +118,7 @@ struct FullPlayerView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Divider()
                     if let voice = snapshot.voice {
-                        PlayerVoiceRow(voice: voice)
+                        PlayerVoiceRow(voice: voice, onPlayFirst: { showsPlayFirst = true })
                     }
                     PlayerCloudStatus()
                     if PlayerBufferBar.isShown(in: model) {
@@ -115,6 +128,7 @@ struct FullPlayerView: View {
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 24)
+            .animation(.default, value: PlaybackNotices.shared.shown?.id)
         }
     }
 }

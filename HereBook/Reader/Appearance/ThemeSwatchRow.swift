@@ -1,44 +1,78 @@
 import CoreModel
+import ImageIO
 import Listening
 import SwiftUI
+import UIKit
 
-/// The five named themes (PLAN 4.5: 纸张, 羊皮纸, 护眼绿, 深色, 纯黑) and the user's themes
-/// (design-2 §4) as swatches: the page's color with a sample of its text color on it, the
-/// name under it, and a ring round the theme in effect. While no theme is picked, the one
-/// that follows the system (纸张 in light mode, 深色 in dark mode) shows as chosen. The
-/// swatches wrap onto a second line at large text sizes rather than scroll out of sight.
+/// A row of theme swatches: the five built-ins (PLAN 4.5: 纸张, 羊皮纸, 护眼绿, 深色, 纯黑),
+/// or the user's themes under My Themes with the draft last (design-2 §4.4). Each is the
+/// page's color, or its picture cropped to the circle, with a sample of its text color on
+/// it, the name under it, and a ring round the theme on the page; the draft's ring is
+/// dashed. While no theme is picked, the built-in that follows the system (纸张 in light
+/// mode, 深色 in dark mode) shows as chosen. The swatches wrap onto a second line at large
+/// text sizes rather than scroll out of sight.
 ///
-/// The user's themes come straight from the facade's list here; the full sheet of
-/// design-2 §4.4 (My Themes, drafts, rename and delete) replaces this.
+/// Built-ins are read-only: only a user theme has Rename… and Delete, in a menu its long
+/// press shows and as VoiceOver actions. Choosing is the sheet's (`onSelect`): with a draft it asks for
+/// the draft's name first.
 struct ThemeSwatchRow: View {
-    let reader: any ReaderNavigating
-    @Environment(AppModel.self) private var model
-    @Environment(\.colorScheme) private var colorScheme
+    let themes: [ReaderTheme]
+    /// The draft, shown last with a dashed ring (the My Themes row).
+    var draft: ThemeDraft?
+    /// The theme on the page.
+    let inEffect: ReaderTheme
+    let onSelect: (ReaderTheme) -> Void
+    var onRename: (UserTheme) -> Void = { _ in }
+    var onDelete: (UserTheme) -> Void = { _ in }
     @ScaledMetric(relativeTo: .caption) private var columnWidth = 58.0
-    @State private var userThemes: [UserTheme] = []
 
     var body: some View {
-        let inEffect = reader.appearance.resolvedTheme(systemIsDark: colorScheme == .dark)
         LazyVGrid(columns: [GridItem(.adaptive(minimum: columnWidth), spacing: 4, alignment: .top)], spacing: 12) {
-            ForEach(ReaderTheme.named + userThemes.map(ReaderTheme.user), id: \.self) { theme in
-                let isSelected = Self.isSame(theme, inEffect)
-                Button {
-                    var appearance = reader.appearance
-                    appearance.theme = theme
-                    reader.setAppearance(appearance)
-                } label: {
-                    ThemeSwatch(palette: theme.palette, name: Self.name(of: theme), isSelected: isSelected)
+            ForEach(themes, id: \.self) { theme in
+                let isSelected = draft == nil && Self.isSame(theme, inEffect)
+                let swatch = ThemeSwatch(theme: theme, name: Text(verbatim: Self.title(of: theme)), isSelected: isSelected, isDraft: false)
+                Group {
+                    if let user = theme.userTheme {
+                        // A menu with a primary action, not a context menu: in a form row,
+                        // SwiftUI gives the whole row the first swatch's context menu (seen).
+                        Menu {
+                            UserThemeMenu(theme: user, onRename: onRename, onDelete: onDelete)
+                        } label: {
+                            swatch
+                        } primaryAction: {
+                            onSelect(theme)
+                        }
+                        .menuStyle(.button)
+                        .accessibilityAction(named: Text("Rename…")) { onRename(user) }
+                        .accessibilityAction(named: Text("Delete")) { onDelete(user) }
+                    } else {
+                        Button {
+                            onSelect(theme)
+                        } label: {
+                            swatch
+                        }
+                    }
                 }
-                // Each swatch its own button: in a form row, plain buttons are tapped one by one.
+                // Each swatch its own control: in a form row, plain buttons are tapped one by one.
                 .buttonStyle(.plain)
-                .accessibilityLabel(Self.name(of: theme))
+                .accessibilityLabel(Text(verbatim: Self.title(of: theme)))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+            if let draft {
+                ThemeSwatch(
+                    theme: .user(draft.theme),
+                    name: Text("Unsaved", comment: "Caption under the swatch of a theme being made and not named yet; its ring is dashed (未保存)."),
+                    isSelected: true, isDraft: true
+                )
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(
+                    Text(
+                        "Unsaved theme based on \(Self.title(of: draft.base))",
+                        comment: "VoiceOver label of the swatch of a theme being made and not named yet; the built-in theme it is made from (基于“纸张”的未保存主题)."))
+                .accessibilityAddTraits(.isSelected)
             }
         }
         .padding(.vertical, 6)
-        .task {
-            for await themes in model.services.userThemes() { userThemes = themes }
-        }
     }
 
     /// A user theme is the same theme by id: the appearance's copy may be a moment ahead of
@@ -48,42 +82,80 @@ struct ThemeSwatchRow: View {
         return theme == inEffect
     }
 
-    static func name(of theme: ReaderTheme) -> Text {
-        switch theme {
-        case .paper: Text("Paper")
-        case .parchment: Text("Parchment")
-        case .eyeCareGreen: Text("Eye-Care Green")
-        case .dark: Text("Dark")
-        case .black: Text("Black")
-        case .user(let user):
-            if let name = user.name {
-                Text(verbatim: name)
-            } else if user.picture == nil {
-                Text("Custom Color")
-            } else {
-                Text("Custom Picture")
+    /// The theme's name as the sheet shows it. Build 1's unnamed custom theme is "Custom
+    /// Color" or "Custom Picture".
+    static func title(of theme: ReaderTheme) -> String {
+        if let builtIn = theme.builtIn { return title(of: builtIn) }
+        guard let user = theme.userTheme else { return "" }
+        if let name = user.name { return name }
+        return user.picture == nil ? String(localized: "Custom Color") : String(localized: "Custom Picture")
+    }
+
+    static func title(of builtIn: BuiltInTheme) -> String {
+        switch builtIn {
+        case .paper: String(localized: "Paper")
+        case .parchment: String(localized: "Parchment")
+        case .eyeCareGreen: String(localized: "Eye-Care Green")
+        case .dark: String(localized: "Dark")
+        case .black: String(localized: "Black")
+        }
+    }
+}
+
+/// Rename… and Delete on a user theme's swatch, Delete last; a long press shows them, and
+/// VoiceOver has them as actions. Nothing on a built-in.
+private struct UserThemeMenu: View {
+    let theme: UserTheme
+    let onRename: (UserTheme) -> Void
+    let onDelete: (UserTheme) -> Void
+
+    var body: some View {
+        Button {
+            onRename(theme)
+        } label: {
+            Label {
+                Text("Rename…", comment: "Context menu item and VoiceOver action on a user theme's swatch: rename it (重新命名…).")
+            } icon: {
+                Image(systemName: "pencil")
             }
+        }
+        Button(role: .destructive) {
+            onDelete(theme)
+        } label: {
+            Label("Delete", systemImage: "trash")
         }
     }
 }
 
 /// One theme's swatch. The hairline border keeps a light page color visible on a light
 /// sheet (and darkens with Increase Contrast); the ring and the bolder name mark the theme
-/// in effect without relying on color alone.
+/// in effect without relying on color alone; a draft's ring is dashed.
 ///
 /// The sheets' marks of what is chosen (this ring, the checkmarks) are in the primary color,
 /// not the accent: at a medium detent the sheet's glass takes on the page's color, and on
 /// a custom blue page an accent-blue mark vanished (seen in the simulator).
 private struct ThemeSwatch: View {
-    let palette: ReaderPalette
+    let theme: ReaderTheme
     let name: Text
     let isSelected: Bool
+    let isDraft: Bool
+    @Environment(AppModel.self) private var model
     @ScaledMetric(relativeTo: .body) private var diameter = 44.0
+    @State private var picture: UIImage?
 
     var body: some View {
+        let palette = theme.palette
         VStack(spacing: 6) {
             Circle()
                 .fill(palette.background.sheetColor)
+                .overlay {
+                    if let picture {
+                        Image(uiImage: picture)
+                            .resizable()
+                            .scaledToFill()
+                            .clipShape(.circle)
+                    }
+                }
                 .overlay {
                     Text("Aa", comment: "Sample of the text color on a reader theme's swatch; one Han character in Chinese (文).")
                         .font(.system(size: diameter * 0.38, weight: .medium))
@@ -93,7 +165,11 @@ private struct ThemeSwatch: View {
                 .frame(width: diameter, height: diameter)
                 .padding(4)
                 .overlay {
-                    if isSelected { Circle().strokeBorder(.primary, lineWidth: 3) }
+                    if isDraft {
+                        Circle().strokeBorder(.primary, style: StrokeStyle(lineWidth: 2.5, dash: [5, 3.5]))
+                    } else if isSelected {
+                        Circle().strokeBorder(.primary, lineWidth: 3)
+                    }
                 }
             name
                 .font(.caption)
@@ -104,5 +180,12 @@ private struct ThemeSwatch: View {
         }
         .frame(maxWidth: .infinity)
         .contentShape(.rect)
+        .task(id: theme.picture) {
+            guard let image = theme.picture, let url = model.services.themeImageURL(image) else {
+                picture = nil
+                return
+            }
+            picture = await ThemePicturePicker.thumbnail(at: url, maxPixels: Int(diameter * 3))
+        }
     }
 }

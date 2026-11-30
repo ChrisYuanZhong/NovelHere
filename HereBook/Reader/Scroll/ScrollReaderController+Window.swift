@@ -317,6 +317,8 @@ extension ScrollReaderController {
         stripChanged(shift: strip.update(chapter: index, extent))
         scrollView.tile()
         scrollView.reconfigure { [unfinished] key in key.chapter == index && unfinished.contains(key) }
+        // The scrubbed chapter grew: its range did, and the text holds still.
+        if isScrubbing, index == scrubChapter, isAttached { reader.surfaceSpanChanged(scrubSpan()) }
     }
 
     /// The changes that waited for rest, now.
@@ -350,11 +352,12 @@ extension ScrollReaderController {
         #endif
     }
 
-    /// The offset may move with the strip now: not during our own animated scroll, nor
-    /// while the text is pulled past its ends (bouncing).
+    /// The offset may move with the strip now: not during our own animated scroll
+    /// (following, or to a chapter's start), nor while the text is pulled past its ends
+    /// (bouncing).
     var canShiftNow: Bool {
         let y = scrollView.contentOffset.y
-        return !isAnimatingFollow && y >= 0 && y <= max(strip.height - scrollView.bounds.height, 0)
+        return !isAnimatingFollow && !isAnimatingToStart && y >= 0 && y <= max(strip.height - scrollView.bounds.height, 0)
     }
 
     /// A block's size from its column (`ScrollGeometry.extent`), joined to the chapter above

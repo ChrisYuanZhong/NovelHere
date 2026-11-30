@@ -26,6 +26,14 @@ extension AppModel {
         isFullPlayerPresented = true
     }
 
+    /// 听书, in front of everything: a tapped download notification opens it (design-3 §5.7),
+    /// where the downloads show.
+    func showListen() {
+        isFullPlayerPresented = false
+        reader = nil
+        selectedTab = .listen
+    }
+
     /// Play or pause the open book. A failure shows in the snapshot (`lastError`, worded by
     /// `PlaybackError.message`).
     func togglePlayPause() async {

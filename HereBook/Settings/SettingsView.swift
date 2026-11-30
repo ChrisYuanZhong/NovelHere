@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// 设置 (PLAN 10): the screens this version has, in this order, and the app's version.
+/// 设置 (PLAN 10): the screens this version has, in this order, Storage (design-3 §8.6), and
+/// the app's version.
 struct SettingsView: View {
     var body: some View {
         NavigationStack {
@@ -27,6 +28,7 @@ struct SettingsView: View {
                         Label("Reading Aloud", systemImage: "text.bubble")
                     }
                 }
+                StorageSettingsSection()
                 Section {
                     NavigationLink {
                         SiriShortcutsView()

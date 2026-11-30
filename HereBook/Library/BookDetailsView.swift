@@ -5,7 +5,8 @@ import ListeningContracts
 import SwiftUI
 
 /// 详细信息 (PLAN 10, the library's long-press): format, chapters, file size and when the
-/// book was imported, in a sheet.
+/// book was imported, in a sheet; and its Downloads ("2 · 640 MB", design-3 §2), which opens
+/// the book's list.
 struct BookDetailsView: View {
     let book: BookRecord
     @Environment(AppModel.self) private var model
@@ -33,6 +34,7 @@ struct BookDetailsView: View {
                     }
                     LabeledContent("Imported", value: book.importedAt.formatted(date: .long, time: .shortened))
                 }
+                downloadsSection
             }
             .navigationTitle("Details")
             .navigationBarTitleDisplayMode(.inline)
@@ -45,6 +47,25 @@ struct BookDetailsView: View {
         .presentationDetents([.medium, .large])
         .task(id: book.id) {
             fileSize = await BookFileSize.ofSource(of: book, in: model.services.library)
+        }
+    }
+
+    /// The book's downloads, when it has any: how many and their size.
+    @ViewBuilder
+    private var downloadsSection: some View {
+        let records = model.downloads.records(bookID: book.id)
+        if !records.isEmpty {
+            Section {
+                NavigationLink {
+                    DownloadsView(bookID: book.id)
+                } label: {
+                    LabeledContent {
+                        Text(records.count.formatted() + " · " + DownloadText.bytes(model.downloads.bytes(of: records)))
+                    } label: {
+                        Text("Downloads", comment: "The feature's name and its list's title (design-3 §2); the short-term setting stays Buffer Ahead.")
+                    }
+                }
+            }
         }
     }
 

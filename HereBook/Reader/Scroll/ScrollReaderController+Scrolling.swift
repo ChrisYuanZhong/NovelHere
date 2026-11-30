@@ -5,7 +5,8 @@ import UIKit
 // Scrolling (PLAN 4.5, 6.11): the finger moves the text and the strip follows the screen;
 // following the voice scrolls without fighting the finger; and every rest reports the place
 // to the reader's model, which saves it and follows the voice again once the sentence read
-// aloud is back in view.
+// aloud is back in view. A scrub (`+Scrub`) moves the text with no rest until it ends; the
+// status bar's tap goes to the chapter's start (`+ChapterStart`).
 extension ScrollReaderController: UIScrollViewDelegate {
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard !isShifting else { return }
@@ -17,6 +18,7 @@ extension ScrollReaderController: UIScrollViewDelegate {
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         keepsAnchor = false
         isAnimatingFollow = false
+        isAnimatingToStart = false
         closeMenu()
         reader.surfaceBeganMoving()
     }
@@ -39,7 +41,16 @@ extension ScrollReaderController: UIScrollViewDelegate {
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
         isAnimatingFollow = false
+        isAnimatingToStart = false
         settle()
+    }
+
+    /// The status bar's tap: the text goes to the chapter's start, not the strip's top,
+    /// which is an earlier chapter or part (`+ChapterStart`); the system's own scroll is
+    /// refused.
+    func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+        scrollToChapterStart()
+        return false
     }
 
     // MARK: - Moving the text ourselves
@@ -50,10 +61,12 @@ extension ScrollReaderController: UIScrollViewDelegate {
         scrollView.contentOffset = CGPoint(x: 0, y: offset)
     }
 
-    /// Stops our animated follow where it is.
+    /// Stops our own animated scroll (following the voice, or to a chapter's start) where
+    /// it is.
     func stopFollowAnimation() {
-        guard isAnimatingFollow else { return }
+        guard isAnimatingFollow || isAnimatingToStart else { return }
         isAnimatingFollow = false
+        isAnimatingToStart = false
         scrollView.setContentOffset(scrollView.contentOffset, animated: false)
     }
 
@@ -81,6 +94,11 @@ extension ScrollReaderController: UIScrollViewDelegate {
     /// anchor, a search hit waiting is marked, the window fills and empties, and the reader
     /// saves the place.
     func settle() {
+        // Mid-scrub nothing rests: the scrubber only hears where the chapter is now.
+        guard !isScrubbing else {
+            if isAttached { reader.surfaceSpanChanged(scrubSpan()) }
+            return
+        }
         guard let geometry, !strip.blocks.isEmpty, target == nil, stripLayout == layoutCount else { return }
         syncStrip()
         applyWindow()

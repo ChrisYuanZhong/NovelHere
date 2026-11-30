@@ -3,20 +3,29 @@ import ListeningCoordinator
 import SwiftUI
 
 /// 听书 (PLAN 10): the book being heard (or a way to the library when none is open), its
-/// buffer, the voice and the cloud's health, and the usage meter of every key. The voice row,
-/// whichever voice it shows, opens 语音配置 in this tab's own stack: the cloud voice
-/// configurations 设置 links to (the owner's request of 2026-11-29). Buffering jobs join this
-/// screen with proactive buffering (PLAN 9), a later milestone.
+/// buffer and Download for Offline…, the voice and the cloud's health, the Play First notice,
+/// the downloads (design-3 §8.2), and the usage meter of every key. The voice row, whichever
+/// voice it shows, opens 语音配置 in this tab's own stack: the cloud voice configurations
+/// 设置 links to (the owner's request of 2026-11-29).
 struct ListenView: View {
     @Environment(AppModel.self) private var model
+    /// The book whose Download for Offline sheet is up.
+    @State private var downloadBook: DownloadSheetBook?
+    @State private var showsPlayFirst = false
 
     var body: some View {
         let snapshot = model.nowPlaying
+        let notices = PlaybackNotices.shared
         NavigationStack {
             List {
                 if let book = snapshot.book {
                     Section {
                         PlayerNowPlayingCard(book: book)
+                        Button {
+                            downloadBook = DownloadSheetBook(id: book.bookID)
+                        } label: {
+                            Label("Download for Offline…", systemImage: "arrow.down.circle")
+                        }
                     }
                     if PlayerBufferBar.isShown(in: model) {
                         Section("Buffer") {
@@ -45,16 +54,43 @@ struct ListenView: View {
                             } label: {
                                 PlayerVoiceRow(voice: voice)
                             }
+                            // The status line's action (design-3 §8.9): the link is the
+                            // element VoiceOver and Switch Control reach.
+                            .accessibilityActions {
+                                if notices.source != nil {
+                                    Button("Play First") { showsPlayFirst = true }
+                                }
+                            }
                         }
                         PlayerCloudStatus()
                     }
                 }
 
+                if let notice = notices.shown {
+                    Section {
+                        PlaybackNoticeBanner(
+                            notice: notice, onPlayFirst: { showsPlayFirst = true },
+                            onDismiss: { notices.dismiss() })
+                    }
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                }
+
+                PlayerDownloadsSection()
+
                 ForEach(model.usage) { meter in
                     PlayerUsageSection(meter: meter)
                 }
             }
+            .animation(.default, value: notices.shown?.id)
             .navigationTitle("Listen")
+        }
+        .playbackNoticeUpdates()
+        .sheet(item: $downloadBook) { book in
+            DownloadSheet(bookID: book.id)
+        }
+        .sheet(isPresented: $showsPlayFirst) {
+            PlayFirstSheet()
         }
         // design-2 §2.6 F2: showing a book warms the connection its Play would use (a free,
         // keyless check; nothing without consent and a usable cloud voice).
@@ -63,4 +99,9 @@ struct ListenView: View {
             await model.prepareToPlay(bookID: bookID, from: "Listen")
         }
     }
+}
+
+/// The book of a Download for Offline sheet, as `sheet(item:)` wants it.
+private struct DownloadSheetBook: Identifiable {
+    let id: String
 }

@@ -10,10 +10,12 @@ import UIKit
 /// layer's contents (design risk 2): drawing it on the main thread took about 5 ms a slice,
 /// and up to 20 ms when a picture arrived (the scroll bench, simulator), over a 120 Hz
 /// frame. Marks, colors and pictures that change render it again; the image shown stays
-/// until the new one is ready. The exception is a slice that has to be on screen at once
-/// with nothing shown yet (a jump, a new layout): it is drawn on the main actor, as a page
-/// is, so no frame shows the page without its text. The `ColumnSlice` for hit testing and
-/// the menu's rects is made on the main actor only when asked for.
+/// until the new one is ready. A new render cancels the one before it, so renders not
+/// started yet are skipped once their slice has moved on (a scrub crossing many screens).
+/// The exception is a slice that has to be on screen at once with nothing shown yet (a
+/// jump, a new layout): it is drawn on the main actor, as a page is, so no frame shows the
+/// page without its text. The `ColumnSlice` for hit testing and the menu's rects is made on
+/// the main actor only when asked for.
 final class ScrollSliceView: UIView {
     /// What the view shows: a slice of a chapter's column, laid out for a page spec.
     nonisolated struct Content: Sendable {
@@ -41,6 +43,11 @@ final class ScrollSliceView: UIView {
     #if DEBUG
         /// The bench (`ScrollBench`) times a jump to the first slice shown.
         static var drawnHook: ((ScrollSliceView) -> Void)?
+        /// For the bench's scrub phase: renders started off the main actor, those skipped as
+        /// canceled before drawing, and slices drawn on the main actor.
+        static var rendersStarted = 0
+        static var rendersSkipped = 0
+        static var rendersNow = 0
     #endif
 
     init() {
@@ -127,16 +134,24 @@ final class ScrollSliceView: UIView {
         layer.contents = nil
     }
 
-    /// Renders the slice off the main actor and shows the image once it is the latest.
+    /// Renders the slice off the main actor and shows the image once it is the latest; the
+    /// render before it, now stale, is canceled.
     private func render() {
         guard let content else { return }
+        rendering?.cancel()
         renderCount += 1
         let count = renderCount
         let highlights = highlights
         let pictures = pictures
         let scale = traitCollection.displayScale
+        #if DEBUG
+            Self.rendersStarted += 1
+        #endif
         rendering = Task { [weak self] in
             let image = await Self.rendered(content, highlights: highlights, pictures: pictures, scale: scale)
+            #if DEBUG
+                if image == nil, Task.isCancelled { Self.rendersSkipped += 1 }
+            #endif
             guard let self, count == renderCount else { return }
             setImage(image, scale: scale)
         }
@@ -148,6 +163,9 @@ final class ScrollSliceView: UIView {
         guard let content else { return }
         rendering?.cancel()
         renderCount += 1
+        #if DEBUG
+            Self.rendersNow += 1
+        #endif
         let scale = traitCollection.displayScale
         setImage(Self.image(of: content, highlights: highlights, pictures: pictures, scale: scale), scale: scale)
     }
@@ -177,10 +195,12 @@ final class ScrollSliceView: UIView {
         image(of: content, highlights: highlights, pictures: pictures, scale: scale)
     }
 
-    /// The slice drawn into a transparent bitmap at `scale`, y downward as in a view.
+    /// The slice drawn into a transparent bitmap at `scale`, y downward as in a view; nothing
+    /// for a render canceled before it drew.
     private nonisolated static func image(
         of content: Content, highlights: [PageHighlight], pictures: [String: CGImage], scale: CGFloat
     ) -> CGImage? {
+        guard !Task.isCancelled else { return nil }
         let slice = ColumnSlice(text: content.text, column: content.column, slice: content.range, spec: content.spec)
         let width = Int((slice.size.width * scale).rounded(.up))
         let height = Int((slice.size.height * scale).rounded(.up))

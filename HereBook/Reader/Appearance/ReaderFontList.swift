@@ -4,19 +4,24 @@ import ReaderFonts
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The reader's font (PLAN 4.5 "font family (system list, font picker, imported TTF/OTF)"),
-/// pushed from the appearance sheet: the system font; the installed families that set
-/// Chinese, as iOS lists them; any other installed family through the system's font
-/// picker; and the user's imported fonts, with 导入字体 (TTF, OTF, TTC from Files) and a
-/// swipe to delete one. Each name is shown in its own face, and choosing one sets it at
-/// once on the page above.
+/// The reader's font (PLAN 4.5 "font family (system list, font picker, imported TTF/OTF)";
+/// design-2 §5.3), pushed from the appearance sheet:
+/// - the system font;
+/// - Chinese (Simplified) and Chinese (Traditional): the installed families that set
+///   Chinese, and Apple's downloadable families not on the device yet, which download on a
+///   tap (a ring that cancels) and are chosen when they arrive;
+/// - any other installed family through the system's font picker;
+/// - the user's imported fonts, with 导入字体 (TTF, OTF, TTC from Files) and a swipe to
+///   delete one.
 ///
-/// A family picked in the system picker that is not in the short list stays listed while
-/// it is the reader's font, so the choice in effect is always on the list.
+/// Each name on the device is shown in its own face, and choosing one sets it at once on the
+/// page above. The font in effect is always on the list: a family picked in the system
+/// picker stays listed while it is the reader's font, and one that is gone says so ("Not
+/// Downloaded" for Apple's, "Unavailable" for any other).
 struct ReaderFontList: View {
     let reader: any ReaderNavigating
     @Environment(AppModel.self) private var model
-    @State private var families: [InstalledFontFamily] = []
+    @State private var sections = FontSections()
     @State private var isPickingFamily = false
     @State private var isChoosingFile = false
     @State private var isImporting = false
@@ -26,13 +31,30 @@ struct ReaderFontList: View {
         List {
             Section {
                 row(.system, name: Text("System Font"), sampleFontName: nil)
-                ForEach(families) { family in
-                    row(.family(family.name), name: Text(verbatim: family.displayName), sampleFontName: family.sampleFontName)
-                }
+            }
+            Section {
+                ForEach(sections.simplified) { familyRow($0) }
+            } header: {
+                Text("Chinese (Simplified)", comment: "Font list section: Chinese families for simplified Chinese text (简体中文).")
+            }
+            Section {
+                ForEach(sections.traditional) { familyRow($0) }
+            } header: {
+                Text("Chinese (Traditional)", comment: "Font list section: Chinese families for traditional Chinese text (繁体中文).")
+            } footer: {
+                Text(
+                    "Apple fonts are downloaded the first time you choose one, then work offline.",
+                    comment: "Font list: footer of the Chinese sections, under Apple's downloadable fonts (design-2 §5.3).")
+            }
+            Section {
                 if let picked = pickedFamilyOutsideList {
-                    row(.family(picked.name), name: Text(verbatim: picked.displayName), sampleFontName: picked.sampleFontName)
+                    familyRow(picked)
                 }
                 Button("Other Fonts…") { isPickingFamily = true }
+            } footer: {
+                Text(
+                    "Fonts installed by other apps can't be shown here yet. To use one, import its font file under Imported Fonts.",
+                    comment: "Font list: footer of the Other Fonts row. Fonts from font apps need the paid Fonts capability; importing the file is the free way (design-2 §5.3, §5.6).")
             }
             Section {
                 ForEach(shownImportedFonts) { font in
@@ -62,8 +84,18 @@ struct ReaderFontList: View {
         }
         .navigationTitle("Font")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: model.importedFonts) {
-            families = await InstalledFontFamily.chinese(excluding: Set(model.importedFonts.map(\.familyName)))
+        .task(id: SectionsKey(importedFonts: model.importedFonts, generation: model.fontDownloads.generation)) {
+            let installed = await InstalledFontFamily.chinese(excluding: Set(model.importedFonts.map(\.familyName)))
+            sections = FontSections(installed: installed, catalog: AppleChineseFonts.all)
+        }
+        .onChange(of: model.fontDownloads.failure) { _, failed in
+            guard let failed else { return }
+            model.fontDownloads.failure = nil
+            failure = Failure(title: "Couldn't Download the Font", message: Self.message(for: failed.reason))
+        }
+        .onDisappear {
+            // A download that fails while the list is not on screen just shows its icon again.
+            model.fontDownloads.failure = nil
         }
         .sheet(isPresented: $isPickingFamily) {
             SystemFontPicker(
@@ -97,16 +129,39 @@ struct ReaderFontList: View {
                 name
                     .font(sampleFontName.map { .custom($0, size: 17, relativeTo: .body) } ?? .body)
                 Spacer()
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(.primary)
-                        .accessibilityHidden(true)
-                }
+                if isSelected { Checkmark() }
             }
         }
         // A choice in a list reads as text, not as a tinted button.
         .tint(.primary)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// A family's row: on the device, a choice in its own face; else one of Apple's fonts to
+    /// download, or a family that is gone.
+    @ViewBuilder
+    private func familyRow(_ family: FontRow) -> some View {
+        if let sampleFontName = family.sampleFontName {
+            row(.family(family.family), name: Text(verbatim: family.displayName), sampleFontName: sampleFontName)
+        } else if family.isDownloadable {
+            DownloadableFontRow(
+                family: family.family, displayName: family.displayName,
+                isSelected: reader.appearance.font == .family(family.family))
+        } else {
+            // The reader's family, gone from the system: named as stored.
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: family.displayName)
+                    if let word = ReaderFontName.word(for: .unavailable) {
+                        Text(verbatim: word).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Checkmark()
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isSelected)
+        }
     }
 
     /// The imported faces a reader would pick. A collection taken from a system's fonts can
@@ -121,12 +176,14 @@ struct ReaderFontList: View {
         !font.familyName.hasPrefix(".") && !font.postScriptName.hasPrefix(".")
     }
 
-    /// The reader's family when it came from the system picker and the short list lacks it.
-    private var pickedFamilyOutsideList: InstalledFontFamily? {
-        guard case .family(let name) = reader.appearance.font, !families.contains(where: { $0.name == name }) else {
-            return nil
+    /// The reader's family when the Chinese sections lack it: picked in the system picker,
+    /// or gone from the system.
+    private var pickedFamilyOutsideList: FontRow? {
+        guard case .family(let name) = reader.appearance.font, !sections.contains(name) else { return nil }
+        guard let family = InstalledFontFamily(name: name) else {
+            return FontRow(family: name, displayName: name, sampleFontName: nil, isDownloadable: false)
         }
-        return InstalledFontFamily(name: name)
+        return FontRow(family: name, displayName: family.displayName, sampleFontName: family.sampleFontName, isDownloadable: false)
     }
 
     private func choose(_ font: ReaderFont) {
@@ -162,9 +219,158 @@ struct ReaderFontList: View {
         await model.fontsChanged()
     }
 
+    private static func message(for reason: FontDownloadFailure) -> String {
+        switch reason {
+        case .connection:
+            String(localized: "Check your internet connection and try again.", comment: "Message of the alert when one of Apple's fonts couldn't download: offline, a network error, or no progress for 30 seconds.")
+        case .notFound, .other:
+            String(localized: "iOS couldn't download this font.", comment: "Message of the alert when one of Apple's fonts couldn't download for a reason other than the connection.")
+        }
+    }
+
     private struct Failure {
         var title: LocalizedStringKey
         var message: String
+    }
+
+    private struct SectionsKey: Equatable {
+        var importedFonts: [ImportedFont]
+        var generation: Int
+    }
+}
+
+/// One family in the font list.
+private struct FontRow: Identifiable, Equatable {
+    let family: String
+    let displayName: String
+    /// The face its name is shown in; nil when the family is not on the device.
+    let sampleFontName: String?
+    /// One of Apple's fonts, not on the device: a tap downloads it.
+    let isDownloadable: Bool
+
+    var id: String { family }
+}
+
+/// The Chinese sections (design-2 §5.3): the installed families that set each script, and
+/// Apple's downloadable families of it that are not on the device, sorted by shown name.
+private struct FontSections: Equatable {
+    var simplified: [FontRow] = []
+    var traditional: [FontRow] = []
+
+    init() {}
+
+    init(installed: [InstalledFontFamily], catalog: [AppleChineseFont]) {
+        let onDevice = Set(installed.map(\.name))
+        var simplified: [FontRow] = []
+        var traditional: [FontRow] = []
+        for family in installed {
+            let row = FontRow(family: family.name, displayName: family.displayName, sampleFontName: family.sampleFontName, isDownloadable: false)
+            if family.script == .traditional { traditional.append(row) } else { simplified.append(row) }
+        }
+        for font in catalog where !onDevice.contains(font.family) {
+            let row = FontRow(family: font.family, displayName: font.displayName, sampleFontName: nil, isDownloadable: true)
+            if font.script == .traditional { traditional.append(row) } else { simplified.append(row) }
+        }
+        let byName = { (lhs: FontRow, rhs: FontRow) in
+            lhs.displayName.localizedStandardCompare(rhs.displayName) == .orderedAscending
+        }
+        self.simplified = simplified.sorted(by: byName)
+        self.traditional = traditional.sorted(by: byName)
+    }
+
+    func contains(_ family: String) -> Bool {
+        simplified.contains { $0.family == family } || traditional.contains { $0.family == family }
+    }
+}
+
+/// One of Apple's fonts not on the device: its catalog name in the body font and a download
+/// icon; a tap starts the download, and a ring shows its progress and cancels it (design-2
+/// §5.3). When the download finishes the font is chosen, unless another font was chosen
+/// meanwhile (`AppModel.downloadFont`).
+private struct DownloadableFontRow: View {
+    let family: String
+    let displayName: String
+    /// The reader's font, not on the device: "Not Downloaded" under its name.
+    let isSelected: Bool
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if case .downloading(let fraction) = model.fontDownloads.state(of: family) {
+            HStack {
+                label
+                Spacer()
+                Button {
+                    model.fontDownloads.cancel(family)
+                } label: {
+                    FontDownloadRing(fraction: fraction)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(Text("Cancel Download", comment: "VoiceOver label of the ring that shows a font's download and cancels it (取消下载)."))
+                .accessibilityValue(
+                    Text(
+                        "Downloading, \(Int((fraction * 100).rounded())) percent",
+                        comment: "VoiceOver value of a font's download ring: the share downloaded (正在下载，42%)."))
+            }
+        } else {
+            Button {
+                model.downloadFont(family)
+            } label: {
+                HStack {
+                    label
+                    Spacer()
+                    if isSelected { Checkmark() }
+                    Image(systemName: "arrow.down.circle")
+                        .foregroundStyle(.tint)
+                        .imageScale(.large)
+                        .accessibilityHidden(true)
+                }
+            }
+            .tint(.primary)
+            .accessibilityLabel(Text("Download \(displayName)", comment: "VoiceOver label of a font list row for one of Apple's fonts not on the device: a tap downloads it; the font's name (下载“宋体-简”)."))
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+        }
+    }
+
+    private var label: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: displayName)
+            if isSelected, let word = ReaderFontName.word(for: .notDownloaded) {
+                Text(verbatim: word).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// A download's progress as a ring around a stop square: what the App Store shows, and a
+/// determinate ring at every iOS version (a circular `ProgressView` with a value is a
+/// spinner on some).
+private struct FontDownloadRing: View {
+    let fraction: Double
+    @ScaledMetric(relativeTo: .body) private var side = 24.0
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(.quaternary, lineWidth: 2.5)
+            Circle()
+                .trim(from: 0, to: max(fraction, 0.03))
+                .stroke(.tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.linear(duration: 0.2), value: fraction)
+            RoundedRectangle(cornerRadius: 1.5)
+                .fill(.tint)
+                .frame(width: side * 0.3, height: side * 0.3)
+        }
+        .frame(width: side, height: side)
+        .contentShape(.rect)
+    }
+}
+
+/// The mark of the font in effect, in the primary color (see `ThemeSwatch`).
+private struct Checkmark: View {
+    var body: some View {
+        Image(systemName: "checkmark")
+            .foregroundStyle(.primary)
+            .accessibilityHidden(true)
     }
 }
 

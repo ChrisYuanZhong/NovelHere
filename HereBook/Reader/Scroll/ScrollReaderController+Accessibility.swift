@@ -68,14 +68,18 @@ extension ScrollReaderController: ScrollReadingSource {
     }
 
     /// After a VoiceOver scroll: the chapter's title when it entered another, else how far
-    /// into the chapter the place is, never the status said last (`ScrollStatus`).
+    /// into the chapter the place is, never the status said last (`ScrollStatus`). How far
+    /// is the chapter's shown fraction, the scrubber's measure (`shownFraction(of:)`): one
+    /// place, one percent.
     func announceScroll(at place: TextPosition, visible: ClosedRange<Int>?) {
         guard let from = announcesFrom else { return }
         announcesFrom = nil
         let chapter = blocks[place.chapterIndex]?.chapter
+        let length = Double(max(chapter?.text.length ?? 1, 1))
+        let share = shownFraction(of: place.chapterIndex) ?? Double(place.utf16Offset) / length
         let status = ScrollStatus.text(
-            title: from != place.chapterIndex ? chapter?.title : nil, offset: place.utf16Offset,
-            length: chapter?.text.length ?? 1, step: visible?.count ?? 1, last: lastScrollStatus)
+            title: from != place.chapterIndex ? chapter?.title : nil, share: share,
+            step: Double(visible?.count ?? 1) / length, last: lastScrollStatus)
         lastScrollStatus = status
         UIAccessibility.post(notification: .pageScrolled, argument: status)
     }

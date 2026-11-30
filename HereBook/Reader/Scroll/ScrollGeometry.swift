@@ -156,6 +156,61 @@ struct ScrollGeometry: Equatable {
         min(max(offset, 0), max((strip.height - screen).rounded(.down), 0))
     }
 
+    // MARK: - A chapter's range (the scrubber and the status bar's tap; design.md §1.8, §3)
+
+    /// The offsets that show a chapter from its first line at the band's top (`lowerBound`)
+    /// to its last line at the band's bottom (`upperBound`), as far as its column is laid
+    /// out. Both come from the column, not from the block's top and bottom, so a part's
+    /// joins above or below (`extent(of:joinedAbove:joinedBelow:)`) change neither: a part
+    /// joined above shows the part before it above its first line, as one text. A chapter no
+    /// taller than the band has `upperBound == lowerBound`.
+    ///
+    /// `holding`, an offset (where a scrub began), is included, so the first movement from it
+    /// never jumps: a reading top in the chapter's lead or in the previous chapter's tail
+    /// (where `place` already names this chapter), or the chapter's last lines above the
+    /// band's bottom. Nil while the chapter is not in the strip.
+    func chapterRange(
+        of chapter: Int, in strip: ScrollStrip, columns: [Int: ChapterColumn], including holding: CGFloat? = nil
+    ) -> ClosedRange<CGFloat>? {
+        guard let block = strip.block(chapter: chapter), let column = columns[chapter] else { return nil }
+        var lower = clamped((block.stripY(column.top) - lead).rounded(), in: strip)
+        var upper = clamped((block.stripY(column.bottom) + tail - screen).rounded(), in: strip)
+        if let holding {
+            lower = min(lower, holding)
+            upper = max(upper, holding)
+        }
+        return lower...max(upper, lower)
+    }
+
+    /// The range is less than half a point long: the chapter fits the band, and nothing
+    /// scrubs.
+    static func fits(_ range: ClosedRange<CGFloat>) -> Bool {
+        range.upperBound - range.lowerBound < 0.5
+    }
+
+    /// The offset at `fraction` (0...1) of the range: a whole point within it.
+    func offset(atFraction fraction: Double, in range: ClosedRange<CGFloat>) -> CGFloat {
+        let share = CGFloat(min(max(fraction, 0), 1))
+        let offset = (range.lowerBound + share * (range.upperBound - range.lowerBound)).rounded()
+        return min(max(offset, range.lowerBound), range.upperBound)
+    }
+
+    /// Where `offset` is in the range, 0...1; 0 for a chapter that fits the band.
+    func fraction(of offset: CGFloat, in range: ClosedRange<CGFloat>) -> Double {
+        guard !Self.fits(range) else { return 0 }
+        let share = (offset - range.lowerBound) / (range.upperBound - range.lowerBound)
+        return Double(min(max(share, 0), 1))
+    }
+
+    /// The status bar's tap (design.md §3): the offset that puts the chapter's first line at
+    /// the band's top, clear of the Dynamic Island, with the room above a heading (the
+    /// range's lower bound, with no hold). Nil while the chapter is not in the strip or its
+    /// column does not reach its start yet.
+    func chapterStartTarget(of chapter: Int, in strip: ScrollStrip, columns: [Int: ChapterColumn]) -> CGFloat? {
+        guard columns[chapter]?.reachesStart == true else { return nil }
+        return chapterRange(of: chapter, in: strip, columns: columns)?.lowerBound
+    }
+
     private func locate(
         _ position: TextPosition, in strip: ScrollStrip, columns: [Int: ChapterColumn]
     ) -> (ScrollStrip.Block, ChapterColumn, ColumnLine)? {

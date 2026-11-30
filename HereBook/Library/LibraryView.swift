@@ -3,12 +3,14 @@ import CoreModel
 import Listening
 import ListeningContracts
 import SwiftUI
+import TTSPlanning
 import UniformTypeIdentifiers
 
 /// 书架 (PLAN 2, 10): the books, the one read or listened to last first (Recently Read, the
 /// default), newest import first or by title, with search, import from Files (an updated
-/// file of a book on the shelf may replace it), and a long-press menu with the details and
-/// delete. Tapping a book opens the reader.
+/// file of a book on the shelf may replace it), and a long-press menu with Download for
+/// Offline…, the download's Pause or Resume, Show Downloads, the details and delete
+/// (design-3 §2). Tapping a book opens the reader.
 struct LibraryView: View {
     @Environment(AppModel.self) private var model
     /// The order picked last; Recently Read for anyone who has not picked one.
@@ -17,6 +19,10 @@ struct LibraryView: View {
     @State private var progress = ShelfProgress()
     @State private var isPickingFiles = false
     @State private var detailsBook: BookRecord?
+    /// The book of the Download sheet (design-3 §3).
+    @State private var downloadBook: BookRecord?
+    /// The book whose Downloads list is shown (Show Downloads).
+    @State private var downloadsBook: BookRecord?
     @State private var bookToDelete: BookRecord?
     @State private var deletionFailure: BookDeletionFailure?
 
@@ -34,6 +40,12 @@ struct LibraryView: View {
         }
         .sheet(item: $detailsBook) { book in
             BookDetailsView(book: book)
+        }
+        .sheet(item: $downloadBook) { book in
+            DownloadSheet(bookID: book.id)
+        }
+        .sheet(item: $downloadsBook) { book in
+            DownloadsSheet(bookID: book.id)
         }
         .alert("Couldn't Delete the Book", isPresented: isShowingDeletionFailure, presenting: deletionFailure) { _ in
             Button("OK") {}
@@ -94,6 +106,8 @@ struct LibraryView: View {
                         BookRow(book: book, progress: progress)
                     }
                     .contextMenu {
+                        LibraryDownloadMenuItems(
+                            bookID: book.id, download: { downloadBook = book }, showDownloads: { downloadsBook = book })
                         Button("Details", systemImage: "info.circle") { detailsBook = book }
                         Button("Delete", systemImage: "trash", role: .destructive) { bookToDelete = book }
                     }
@@ -104,7 +118,11 @@ struct LibraryView: View {
                     ) {
                         Button("Delete", role: .destructive) { delete(book) }
                     } message: {
-                        Text("The book, its reading position and its stored audio are deleted.")
+                        if model.downloads.hasDownloads(bookID: book.id) {
+                            Text("The book, its reading position, its stored audio and its downloads are deleted.", comment: "Deleting a book that has downloads: they go with it (design-3 §2).")
+                        } else {
+                            Text("The book, its reading position and its stored audio are deleted.")
+                        }
                     }
                 }
             }
@@ -124,12 +142,15 @@ struct LibraryView: View {
             // The HIG's standard More symbol holds the sort order inline, as Files and Notes
             // do; the HIG has no standard Sort symbol.
             Menu("More", systemImage: "ellipsis") {
-                Picker("Sort By", selection: $sort) {
+                // An inline picker, alone or in a section, draws no heading in a menu on
+                // iOS 27 (AS3): a titled section of checkmarked toggles does.
+                Section("Sort By") {
                     ForEach(LibrarySort.allCases) { order in
-                        Text(order.label).tag(order)
+                        Toggle(isOn: Binding(get: { sort == order }, set: { if $0 { sort = order } })) {
+                            Text(order.label)
+                        }
                     }
                 }
-                .pickerStyle(.inline)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -200,5 +221,58 @@ struct LibraryView: View {
         Binding(
             get: { importer.replacementQuestion != nil && importer.encodingQuestion == nil },
             set: { if !$0 { importer.replacementQuestion = nil } })
+    }
+}
+
+/// The long-press menu's download items (design-3 §2), in a view of their own so that only
+/// the menu follows the downloads, not the shelf: Download for Offline…; Pause or Resume
+/// Download while the book has an unfinished download (the running one, else the first
+/// paused one); Show Downloads while it has any.
+private struct LibraryDownloadMenuItems: View {
+    let bookID: String
+    let download: () -> Void
+    let showDownloads: () -> Void
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button(action: download) {
+            Label {
+                Text("Download for Offline…", comment: "The library's long-press menu and 听书: open the Download sheet (design-3 §2).")
+            } icon: {
+                Image(systemName: "arrow.down.circle")
+            }
+        }
+        if let unfinished = model.downloads.pausableDownload(bookID: bookID) {
+            if unfinished.state == .paused {
+                Button {
+                    model.downloads.resume(unfinished.id)
+                } label: {
+                    Label {
+                        Text("Resume Download", comment: "Resume a paused download; it goes to the back of the queue (design-3 §2, §8.3).")
+                    } icon: {
+                        Image(systemName: "arrow.clockwise.circle")
+                    }
+                }
+            } else {
+                Button {
+                    model.downloads.pause(unfinished.id)
+                } label: {
+                    Label {
+                        Text("Pause Download", comment: "Pause a running or waiting download (design-3 §2, §8.3).")
+                    } icon: {
+                        Image(systemName: "pause.circle")
+                    }
+                }
+            }
+        }
+        if model.downloads.hasDownloads(bookID: bookID) {
+            Button(action: showDownloads) {
+                Label {
+                    Text("Show Downloads", comment: "The library's long-press menu: the book's Downloads list (design-3 §2).")
+                } icon: {
+                    Image(systemName: "list.bullet")
+                }
+            }
+        }
     }
 }

@@ -7,8 +7,9 @@ extension ScrollReaderController: ReaderSurface {
     /// The place, kept until the user moves the text: a chapter's top when the position is
     /// in its first band, else the position's line at the band's top. A chapter not in the
     /// strip is read first, the text on screen staying meanwhile; a search hit is marked
-    /// once shown.
+    /// once shown. A scrub ends first, saved where it is.
     func show(_ position: TextPosition, mark: Range<Int>?) {
+        interruptScrub()
         closeMenu()
         anchor = position
         keepsAnchor = true
@@ -17,9 +18,10 @@ extension ScrollReaderController: ReaderSurface {
     }
 
     /// Scrolls the sentence a fifth of the way down the band, unless it is where following
-    /// leaves it, or the finger, momentum or the menu has the text. In another chapter:
-    /// scrolled to when in the strip, else shown as a jump is.
+    /// leaves it, or the finger, momentum, a scrub or the menu has the text. In another
+    /// chapter: scrolled to when in the strip, else shown as a jump is.
     func reveal(_ sentence: ListeningMark) {
+        guard !isScrubbing else { return }
         let position = TextPosition(chapterIndex: sentence.chapterIndex, utf16Offset: sentence.utf16Range.lowerBound)
         let following = Target(position: position, kind: .follow(sentence))
         // Nothing is shown yet: the book opens at the sentence.
