@@ -32,16 +32,17 @@
       }
     },
     "${applicationName} continue" : {
-      "comment" : "App Shortcut phrases (PLAN 8), Continue: ${applicationName} is HereBook or a spoken name, 听书 in Chinese (\"继续听书\"). One phrase per line; at most one option, no numbers.",
+      "comment" : "Audiobook Continue (requests-4 decision 21): plays the book read or listened to last. ${applicationName} is HereBook or a spoken name, 听书 in Chinese (“听书继续”). One phrase per line; no options, no numbers.",
       "localizations" : {
         "zh-Hans" : {
           "stringSet" : {
             "state" : "translated",
             "values" : [
-              "继续${applicationName}",
               "${applicationName}继续",
+              "继续${applicationName}",
               "${applicationName}继续播放",
               "继续播放${applicationName}",
+              "${applicationName}接着听",
               "${applicationName}播放"
             ]
           }
@@ -49,7 +50,7 @@
       }
     },
     "${applicationName} pause" : {
-      "comment" : "Pause (\"听书暂停\").",
+      "comment" : "Audiobook Pause (“听书暂停”).",
       "localizations" : {
         "zh-Hans" : {
           "stringSet" : {
@@ -64,13 +65,15 @@
       }
     },
     "${applicationName} stop at ${timer}" : {
-      "comment" : "Sleep timer: ${timer} is 15 分钟后, 30 分钟后, 60 分钟后, 本章结束后 or 关闭 (\"听书本章结束后停止\").",
+      "comment" : "Audiobook Sleep Timer: ${timer} is 15 分钟后, 30 分钟后, 60 分钟后, 本章结束后 or 关闭 (“听书本章结束后停止”). The phrases without ${timer} (“听书定时关闭”) use the length set on Settings → Siri Shortcuts (requests-4 decision 23).",
       "localizations" : {
         "zh-Hans" : {
           "stringSet" : {
             "state" : "translated",
             "values" : [
               "${applicationName}${timer}停止",
+              "${applicationName}定时关闭",
+              "${applicationName}睡眠定时",
               "${applicationName}定时${timer}",
               "${applicationName}睡眠定时${timer}"
             ]
