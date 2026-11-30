@@ -6,16 +6,21 @@ import ListeningContracts
 import ListeningCoordinator
 import ListeningShared
 import Observation
+import OSLog
+import ReaderLayout
 import Storage
+import UIKit
 
-/// The reader's state (PLAN 4.5 first listening build, 6.11): which chapter is on screen,
-/// reading it off the main actor and setting it in the text view, the reading position
-/// (restored on open, saved as the text comes to rest and on close), and the chapter
-/// moves of the controls. Listening from the reader is in `ReaderModel+Listening`.
+/// The reader's state (PLAN 4.5, 6.11), apart from the pages that show the text
+/// (`ReaderSurface`): where the reader is (restored on open, saved as the text comes to rest
+/// and on close), the chapter on screen, the controls' chapter moves, the type it sets text
+/// in and the theme's page, the book's bookmarks, and the chapters read for the pages
+/// (`texts`). Listening from the reader is in `ReaderModel+Listening`, what the pages
+/// report in `ReaderModel+Surface`, and what the sheets may use is `ReaderNavigating`.
 @Observable
 final class ReaderModel {
     enum Phase: Equatable {
-        /// The first chapter is being read.
+        /// The first text is being read.
         case opening
         case reading
         /// The reading position or a chapter could not be read (worded by Shared).
@@ -27,144 +32,176 @@ final class ReaderModel {
     /// The chapter on screen.
     private(set) var chapterIndex = 0
     private(set) var chapterTitle = ""
-    /// A chapter on its way to the screen; the one before stays there meanwhile.
-    private(set) var loadingChapter: Int?
     var isChromeVisible = false
     /// The text keeps the sentence being read aloud in view.
     var isFollowing = false
     /// The sentence being read aloud in this book, as last received.
     var listening: ListeningMark?
     var playbackError: PlaybackError?
+    /// A selection to look up (查询), presented by the page.
+    var lookUpTerm: LookUpTerm?
+    /// The book's bookmarks, found again by their chapters' text (`HereBookServices.bookmarks`).
+    private(set) var bookmarks: [Bookmark] = []
+    /// The first and last character on screen when the text last came to rest.
+    private(set) var visibleOffsets: ClosedRange<Int>?
 
     @ObservationIgnored let app: AppModel
-    @ObservationIgnored weak var textView: ReaderTextView?
-    @ObservationIgnored private var style: ChapterStyle?
-    /// A chapter read before the text view existed.
-    @ObservationIgnored private var waitingText: (text: NSAttributedString, placement: ReaderTextView.Placement)?
-    @ObservationIgnored private var loading: Task<Void, Never>?
-    /// The sentences of the chapter on screen, for the long-press; nil until read.
-    @ObservationIgnored private(set) var sentences: PreparedChapter?
+    /// The chapters set for the pages.
+    @ObservationIgnored let texts: ChapterTextLoader
+    @ObservationIgnored private(set) weak var surface: (any ReaderSurface)?
+    @ObservationIgnored private(set) var style: ReaderTextStyle?
+    /// Where the reader is: where the book opened, then wherever the pages last came to
+    /// rest. Nil until the book opens; the pages start here.
+    @ObservationIgnored private(set) var place: TextPosition?
+    @ObservationIgnored private var following: Task<Void, Never>?
+    /// The theme on the page, its picture once read, and the read.
+    @ObservationIgnored private var shownTheme: ReaderTheme?
+    @ObservationIgnored private var picture: UIImage?
+    @ObservationIgnored private var pictureLoad: Task<Void, Never>?
+    /// The theme's picture was let go in the background (`releaseMemory`).
+    @ObservationIgnored private var isPictureReleased = false
+    /// What lies over the text (`ReaderPage`), for the pages.
+    @ObservationIgnored private(set) var chrome = ReaderChrome()
+    /// When the reader was made, which is when the book was tapped (the route that makes it
+    /// is set by the tap): the first text's time on screen is counted from here.
+    @ObservationIgnored private let createdAt = ContinuousClock.now
+
+    static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Reader")
 
     init(bookID: String, app: AppModel) {
         self.bookID = bookID
         self.app = app
+        texts = ChapterTextLoader(bookID: bookID, library: app.services.library)
+    }
+
+    /// However the reader goes (closed, or replaced by another book), the bookmarks'
+    /// observation ends with it.
+    isolated deinit {
+        following?.cancel()
+        pictureLoad?.cancel()
     }
 
     var book: BookRecord? { app.books.first { $0.id == bookID } }
     var chapterCount: Int { book?.chapterCount ?? 0 }
 
-    /// Where the reader is: the chapter on screen at its top line.
+    /// Where the reader is now (`ReaderSurface.place`).
     var currentPosition: TextPosition {
-        TextPosition(chapterIndex: chapterIndex, utf16Offset: textView?.topVisibleOffset ?? 0)
+        surface?.place ?? place ?? TextPosition(chapterIndex: 0)
     }
 
     // MARK: - Opening
 
-    /// The type to set chapters in, at first and after a Dynamic Type change. The first
-    /// call opens the book, in a task of its own: the view's changes (its size settling as
-    /// the cover comes up) do not cancel the read of the reading position.
-    func setStyle(_ style: ChapterStyle) {
+    /// The type to set chapters in, at first and after a change of the appearance or the
+    /// screen. The first call opens the book, in a task of its own: the view's changes (its
+    /// size settling as the cover comes up) do not cancel the read of the reading position.
+    func setStyle(_ style: ReaderTextStyle) {
         guard style != self.style else { return }
         let isFirst = self.style == nil
         self.style = style
-        if isFirst {
-            Task { await open() }
-        } else if phase == .reading {
-            load(chapter: chapterIndex, at: .top(currentPosition.utf16Offset))
-        }
+        surface?.setStyle(style)
+        if isFirst { Task { await open() } }
     }
 
     /// At the sentence being read aloud when this book is playing (the reader follows it),
-    /// else at the stored reading position, else at the start.
+    /// else at the stored reading position, else at the start. The bookmarks are followed
+    /// from here until the reader closes.
     private func open() async {
+        followBookmarks()
         listening = ListeningMark(app.nowPlaying, bookID: bookID)
         if let listening {
             isFollowing = true
-            load(chapter: listening.chapterIndex, at: .revealing(listening.range))
-            return
-        }
-        do throws(StorageError) {
-            // Not read, the stored position stays: the reader does not start at the
-            // beginning and write that over it.
-            let saved = try await app.services.readingPosition(bookID: bookID)
-            let place = saved ?? TextPosition(chapterIndex: 0)
-            load(chapter: place.chapterIndex, at: .top(place.utf16Offset))
-        } catch {
-            phase = .failed(error.message)
-        }
-    }
-
-    func attach(_ view: ReaderTextView) {
-        textView = view
-        view.reader = self
-        guard let waiting = waitingText else { return }
-        waitingText = nil
-        view.show(waiting.text, at: waiting.placement)
-        paintListening()
-    }
-
-    // MARK: - Chapters
-
-    /// Reads the chapter and its images off the main actor, then shows it at `placement`.
-    /// A newer request cancels this one.
-    func load(chapter index: Int, at placement: ReaderTextView.Placement) {
-        guard let style else { return }
-        loading?.cancel()
-        loadingChapter = index
-        let library = app.services.library
-        let bookID = bookID
-        loading = Task {
-            do throws(BookTextError) {
-                let content = try await library.displayChapter(bookID: bookID, index: index)
-                let text = await ChapterRenderer.render(content, bookID: bookID, library: library, style: style)
-                guard !Task.isCancelled else { return }
-                show(text, chapter: index, title: content.title, at: placement)
-                loadingChapter = nil
-                let prepared = try? await library.chapter(bookID: bookID, index: index)
-                if !Task.isCancelled { sentences = prepared }
+            place = TextPosition(chapterIndex: listening.chapterIndex, utf16Offset: listening.utf16Range.lowerBound)
+        } else {
+            do throws(StorageError) {
+                // Not read, the stored position stays: the reader does not start at the
+                // beginning and write that over it.
+                let saved = try await app.services.readingPosition(bookID: bookID)
+                place = saved ?? TextPosition(chapterIndex: 0)
             } catch {
-                guard !Task.isCancelled else { return }
-                loadingChapter = nil
                 phase = .failed(error.message)
+                return
+            }
+        }
+        if let surface { showPlace(on: surface) }
+    }
+
+    private func followBookmarks() {
+        let stream = app.services.bookmarks(bookID: bookID)
+        following = Task { [weak self] in
+            for await list in stream {
+                guard let self else { return }
+                bookmarks = list
             }
         }
     }
 
-    private func show(_ text: NSAttributedString, chapter: Int, title: String, at placement: ReaderTextView.Placement) {
-        chapterIndex = chapter
-        chapterTitle = title
-        sentences = nil
-        phase = .reading
-        guard let textView else {
-            waitingText = (text, placement)
-            return
-        }
-        textView.show(text, at: placement)
-        paintListening()
+    /// The pages came on screen: they get the type, the page and the place.
+    func attach(_ surface: any ReaderSurface) {
+        self.surface = surface
+        surface.setChrome(chrome)
+        if let style { surface.setStyle(style) }
+        if let shownTheme { surface.setBackground(shownTheme.palette.background.uiColor, picture: picture) }
+        if place != nil { showPlace(on: surface) }
     }
+
+    /// The sentence being read aloud while following it, else the reader's place.
+    private func showPlace(on surface: any ReaderSurface) {
+        if isFollowing, let listening {
+            surface.reveal(listening)
+        } else if let place {
+            surface.show(place, mark: nil)
+        }
+        surface.paintListening(listening)
+    }
+
+    /// The theme in effect (the appearance's, or the system's while none is picked) on the
+    /// page: its colour at once, its picture once read off the main actor.
+    func setTheme(_ theme: ReaderTheme) {
+        guard theme != shownTheme else { return }
+        shownTheme = theme
+        isPictureReleased = false
+        picture = nil
+        pictureLoad?.cancel()
+        surface?.setBackground(theme.palette.background.uiColor, picture: nil)
+        loadPicture(of: theme)
+    }
+
+    private func loadPicture(of theme: ReaderTheme) {
+        guard case .image(let image) = theme, let url = app.services.themeImageURL(image) else { return }
+        let palette = theme.palette
+        pictureLoad = Task {
+            let picture = await Self.picture(at: url, palette: palette)
+            guard !Task.isCancelled, shownTheme == theme else { return }
+            self.picture = picture
+            surface?.setBackground(palette.background.uiColor, picture: picture)
+        }
+    }
+
+    /// The theme picture decoded for display, under the veil that keeps the theme's text
+    /// readable over its brightest or darkest parts (`ThemePictureVeil`).
+    @concurrent
+    private nonisolated static func picture(at url: URL, palette: ReaderPalette) async -> UIImage? {
+        guard let image = UIImage(contentsOfFile: url.path) else { return nil }
+        if let decoded = image.cgImage {
+            let veiled = ThemePictureVeil.veiled(decoded, palette: palette)
+            if veiled !== decoded { return UIImage(cgImage: veiled) }
+        }
+        return image.preparingForDisplay() ?? image
+    }
+
+    // MARK: - Moving
 
     func goToChapter(_ index: Int) {
         guard (0..<chapterCount).contains(index) else { return }
         stopFollowing()
-        load(chapter: index, at: .top(0))
-    }
-
-    /// A table-of-contents entry.
-    func go(to position: TextPosition) {
-        stopFollowing()
-        if position.chapterIndex == chapterIndex, loadingChapter == nil, let textView {
-            textView.jump(to: .top(position.utf16Offset))
-        } else {
-            load(chapter: position.chapterIndex, at: .top(position.utf16Offset))
-        }
+        surface?.show(TextPosition(chapterIndex: index), mark: nil)
     }
 
     // MARK: - Reading position
 
-    /// Hands the top line to the facade, which coalesces the writes (`saveReadingPosition`).
-    func saveReadingPosition(top offset: Int) {
+    /// Hands the place to the facade, which coalesces the writes (`saveReadingPosition`).
+    func saveReadingPosition(_ position: TextPosition) {
         guard phase == .reading else { return }
-        let position = TextPosition(chapterIndex: chapterIndex, utf16Offset: offset)
         let services = app.services
         let bookID = bookID
         Task { await services.saveReadingPosition(position, bookID: bookID) }
@@ -172,13 +209,99 @@ final class ReaderModel {
 
     /// The scene is going away or the reader closes.
     func saveNow() {
-        guard let textView else { return }
-        saveReadingPosition(top: textView.topVisibleOffset)
+        guard let position = surface?.place ?? place else { return }
+        saveReadingPosition(position)
     }
 
     func close() {
         saveNow()
-        loading?.cancel()
         app.closeReader()
+    }
+
+    /// The pages came to rest at `place` with `visible` on screen.
+    func settled(at place: TextPosition, title: String, visible: ClosedRange<Int>) {
+        if phase == .opening {
+            let milliseconds = (ContinuousClock.now - createdAt) / .milliseconds(1)
+            Self.logger.info("First text on screen: \(milliseconds, format: .fixed(precision: 1)) ms after the reader opened")
+        }
+        phase = .reading
+        self.place = place
+        chapterIndex = place.chapterIndex
+        chapterTitle = title
+        visibleOffsets = visible
+        saveReadingPosition(place)
+    }
+
+    /// A chapter on its way to the screen could not be read.
+    func failed(_ error: BookTextError) {
+        phase = .failed(error.message)
+    }
+
+    // MARK: - Screen and memory
+
+    /// What lies over the text now (`ReaderPage`).
+    func setChrome(_ chrome: ReaderChrome) {
+        guard chrome != self.chrome else { return }
+        self.chrome = chrome
+        surface?.setChrome(chrome)
+    }
+
+    /// Lets go of what can be made again (PLAN 7: "release decoded audio and images" once
+    /// paused, a suspended app under 50 MB): the chapters set and pictures decoded, the
+    /// surface's pages and chapters off screen, and when the app leaves the screen the
+    /// theme's picture too. `memoryReturned` brings back what the next page turn needs.
+    func releaseMemory(leavingTheScreen: Bool) {
+        texts.releaseMemory()
+        surface?.releaseMemory()
+        guard leavingTheScreen, let shownTheme, picture != nil || pictureLoad != nil else { return }
+        pictureLoad?.cancel()
+        pictureLoad = nil
+        picture = nil
+        isPictureReleased = true
+        surface?.setBackground(shownTheme.palette.background.uiColor, picture: nil)
+    }
+
+    /// The app is back on screen after `releaseMemory`.
+    func memoryReturned() {
+        surface?.memoryReturned()
+        guard isPictureReleased, let shownTheme else { return }
+        isPictureReleased = false
+        loadPicture(of: shownTheme)
+    }
+}
+
+// What the sheets use (`ReaderNavigating`).
+extension ReaderModel: ReaderNavigating {
+    var appearance: ReaderAppearance { app.readerAppearance }
+
+    func setAppearance(_ appearance: ReaderAppearance) {
+        app.setReaderAppearance(appearance)
+    }
+
+    func jump(to position: TextPosition, mark: Range<Int>?) {
+        stopFollowing()
+        // The controls go, so the place jumped to (a page's first line, a marked search
+        // hit) is not under the top bar.
+        isChromeVisible = false
+        surface?.show(position, mark: mark)
+    }
+
+    var isBookmarkedHere: Bool {
+        !bookmarksOnScreen.isEmpty
+    }
+
+    func toggleBookmarkHere() async {
+        let onScreen = bookmarksOnScreen
+        guard onScreen.isEmpty else {
+            for bookmark in onScreen { await app.services.removeBookmark(id: bookmark.id) }
+            return
+        }
+        _ = try? await app.services.addBookmark(at: currentPosition, bookID: bookID)
+    }
+
+    /// The bookmarks between the first and the last character on screen.
+    private var bookmarksOnScreen: [Bookmark] {
+        guard let visibleOffsets, phase == .reading else { return [] }
+        return bookmarks.filter { $0.position.chapterIndex == chapterIndex && visibleOffsets.contains($0.position.utf16Offset) }
     }
 }

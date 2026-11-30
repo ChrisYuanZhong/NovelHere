@@ -9,7 +9,11 @@ import TTSPlanning
 // `command` publish the result.
 extension PlaybackCoordinator {
     /// `start` inside the gate: the readers of the three event streams, the remote commands,
-    /// the renderer's rate and graph.
+    /// the renderer's rate, and the renderer's graph built in the background. Building the
+    /// graph is the costliest part of a launch (about 220 ms in the simulator, measured), and
+    /// nothing but play needs it, which builds it itself when it is not ready yet
+    /// (`startRenderer`): so the launch, and an App Intent that only asks, does not wait
+    /// for it (PLAN 8 cold start).
     func performStart() async {
         guard !hasStarted else { return }
         hasStarted = true
@@ -26,13 +30,16 @@ extension PlaybackCoordinator {
         Task { [weak self] in
             for await change in textChanges { await self?.handleTextChange(change) }
         }
-        await dependencies.remoteCommands.configure(RemoteCommandConfiguration())
+        await dependencies.remoteCommands.configure(Self.remoteCommands(for: preferences.steps))
         await dependencies.renderer.setRate(preferences.rate)
-        do {
-            try await dependencies.renderer.prepare()
-        } catch {
-            // Not fatal here: `play` prepares again and reports.
-            record(.engineStartFailed, code: Self.rendererError(error).code)
+        let renderer = dependencies.renderer
+        track { [weak self] in
+            do {
+                try await renderer.prepare()
+            } catch {
+                // Not fatal here: `play` prepares again and reports.
+                self?.record(.engineStartFailed, code: Self.rendererError(error).code)
+            }
         }
         publishSnapshot()
     }
@@ -83,6 +90,7 @@ extension PlaybackCoordinator {
         await refreshAudio(chapter: chapter.index)
         _ = lifecycle.handle(.open, now: now, keepReadySeconds: preferences.keepReadySeconds)
         showsNowPlaying = true
+        refreshExpectedVoice()
         await publishNowPlaying(force: true)
         await sendDemand(force: true)
         await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
@@ -318,13 +326,22 @@ extension PlaybackCoordinator {
 
     func performTrack(forward: Bool) async throws(PlaybackError) {
         let direction: SeekDirection = forward ? .forward : .backward
-        let request = switch preferences.trackStep {
+        let request = switch preferences.steps.track {
         case .sentence: SeekRequest(amount: 1, unit: .sentence, direction: direction)
         case .paragraph: SeekRequest(amount: 1, unit: .paragraph, direction: direction)
         case .chapter: SeekRequest(amount: 1, unit: .chapter, direction: direction)
-        case .seekStep: SeekRequest(amount: Self.wholeSeconds(preferences.stepSeconds), unit: .second, direction: direction)
+        case .skipStep: preferences.steps.skip.request(direction)
         }
         try await performSeek(request)
+    }
+
+    /// What the lock screen's skip buttons say and do (PLAN 6.9, 8): the 后退 / 前进 step
+    /// when it is a time, else the 15 s the system shows by default
+    /// (`RemoteCommandConfiguration`).
+    static func remoteCommands(for steps: StepSettings) -> RemoteCommandConfiguration {
+        var configuration = RemoteCommandConfiguration()
+        if let seconds = steps.skip.seconds { configuration.skipIntervalSeconds = seconds }
+        return configuration
     }
 
     /// The request moves forward: a positive amount forward, a negative one backward. "The
@@ -467,6 +484,10 @@ extension PlaybackCoordinator {
         }
         if old.localVoiceID != newPreferences.localVoiceID {
             speech.rendered = [:]
+            refreshExpectedVoice()
+        }
+        if hasStarted, Self.remoteCommands(for: old.steps) != Self.remoteCommands(for: newPreferences.steps) {
+            await dependencies.remoteCommands.configure(Self.remoteCommands(for: newPreferences.steps))
         }
         if old.localVoiceGrace != newPreferences.localVoiceGrace, waitingSince != nil {
             await evaluateWaiting()

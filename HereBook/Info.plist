@@ -39,11 +39,17 @@
 	<array>
 		<dict>
 			<key>INAlternativeAppName</key>
-			<string>HB_ALTERNATIVE_APP_NAME</string>
+			<string>Audiobook</string>
+		</dict>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>听书</string>
 		</dict>
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>LSHasLocalizedDisplayName</key>
+	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
 	<key>UIApplicationSceneManifest</key>

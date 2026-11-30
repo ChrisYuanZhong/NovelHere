@@ -78,6 +78,18 @@ let listeningModules = [
     Module(name: "Playback", uses: ["ListeningContracts", "CoreModel"]),
 ]
 
+/// The paged reader's parts that need no UIKit (M4), tested on the Mac: imported fonts
+/// (CoreText), and the pagination the reader lays pages out with.
+let readerModules = [
+    // Font files under Application Support/Fonts, registered for the process.
+    Module(name: "ReaderFonts"),
+    // CoreText pagination and page ranges (PLAN 4.5 paged reader). It names UIKit's (on the
+    // Mac AppKit's) paragraph style and colour only, so the scrolling reader's TextKit can
+    // show the same string. The timing test reads the owner's test EPUB (skipped when absent);
+    // the language test imports a TXT book, which declares no language.
+    Module(name: "ReaderLayout", uses: ["CoreModel"], testUses: ["EPUBImport", "TXTImport"]),
+]
+
 /// The listening layer and the library (M3). Three modules are written side by side and
 /// meet only in `ListeningShared`, which none of their authors edits: the scheduler and the
 /// coordinator talk through `SynthesisScheduling`, and both read books through
@@ -126,7 +138,7 @@ let layerModules = [
         uses: [
             "ListeningShared", "BookLibrary", "ListeningScheduler", "ListeningCoordinator",
             "ListeningContracts", "CoreModel", "TTSConfig", "TTSControl", "TTSPlanning",
-            "Storage", "AzureTTS", "AudioCodec", "AudioStore",
+            "Storage", "AzureTTS", "AudioCodec", "AudioStore", "ReaderFonts",
         ],
         path: "Sources/Listening/Facade",
         testUses: ["Playback"]
@@ -148,7 +160,7 @@ let appModules = [
     ),
 ]
 
-let modules = logicModules + listeningModules + layerModules + appModules
+let modules = logicModules + listeningModules + readerModules + layerModules + appModules
 
 let package = Package(
     name: "HereBookCore",

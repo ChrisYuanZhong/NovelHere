@@ -53,10 +53,9 @@ struct LibraryView: View {
         } message: { _ in
             Text(BookImportFailure.encodingUndetermined.message)
         }
-        .confirmationDialog(
-            replacementTitle, isPresented: isAskingToReplace, titleVisibility: .visible,
-            presenting: importer.replacementQuestion
-        ) { question in
+        // An alert, not a confirmation dialog: on iPhone, iOS 27 draws the dialog as a
+        // popover, which leaves out its cancel button, and Keep Both is that button.
+        .alert(replacementTitle, isPresented: isAskingToReplace, presenting: importer.replacementQuestion) { question in
             Button("Replace") { importer.replace(question, into: model) }
             Button("Keep Both", role: .cancel) {}
         } message: { _ in

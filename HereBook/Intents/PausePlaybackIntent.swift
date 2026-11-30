@@ -1,0 +1,23 @@
+import AppIntents
+import Listening
+import ListeningCoordinator
+
+/// PLAN 8 `PausePlayback`: App Shortcut 2, "Audiobook pause" / "听书暂停". A pause leaves
+/// HereBook ready to continue long after (PLAN 7): the session stays active and Now Playing
+/// stays registered.
+struct PausePlaybackIntent: AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "Pause Listening"
+    static let description = IntentDescription("Pauses listening. Continue later with Siri, a shortcut or the lock screen.")
+    static let supportedModes: IntentModes = .background
+    static let allowedExecutionTargets: IntentExecutionTargets = .main
+
+    @Dependency private var provider: ServicesProvider
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        try await provider.perform("PausePlayback") { services throws(IntentFailure) in
+            await services.coordinator.pause()
+        }
+        return .result()
+    }
+}

@@ -106,6 +106,16 @@ public struct BookRepository: BookCatalog {
         core.observe { try Self.fetchChapters($0, bookID: bookID) }
     }
 
+    /// One book's chapter text hashes in index order (`ChapterRecord.textHash`), now and
+    /// after every change (a re-import): what bookmarks are found again by, without
+    /// reading every chapter's style runs. Empty when the book does not exist.
+    public func observeChapterHashes(bookID: String) -> AsyncStream<[String]> {
+        core.observe { db in
+            try String.fetchAll(
+                db, sql: "SELECT textHash FROM chapter WHERE bookID = ? ORDER BY chapterIndex", arguments: [bookID])
+        }
+    }
+
     // MARK: - Rows
 
     /// The invariant of `BookCatalog`: the book's own chapters, numbered 0..<chapterCount,

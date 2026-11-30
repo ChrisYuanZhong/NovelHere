@@ -1,0 +1,23 @@
+import AppIntents
+import Listening
+import ListeningCoordinator
+
+/// PLAN 8 `StopPlayback` (Shortcuts app): stops and lets go of the audio session and Now
+/// Playing (PLAN 7: the one command besides closing the book that does). The book stays
+/// open at its position.
+struct StopPlaybackIntent: AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "Stop Listening"
+    static let description = IntentDescription("Stops listening and leaves the lock screen's player. The place in the book is kept.")
+    static let supportedModes: IntentModes = .background
+    static let allowedExecutionTargets: IntentExecutionTargets = .main
+
+    @Dependency private var provider: ServicesProvider
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        try await provider.perform("StopPlayback") { services throws(IntentFailure) in
+            await services.coordinator.stop()
+        }
+        return .result()
+    }
+}

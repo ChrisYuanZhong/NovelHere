@@ -41,7 +41,7 @@ The fallback named in the plan (partial audio used only for salvage after a drop
 |---|---|
 | Samples returned for the first frame fed | 47 (576 − 529) |
 | Samples returned for every later frame | 576 |
-| Samples returned when the end of the stream is signalled | the 529 that were kept back |
+| Samples returned when the end of the stream is signaled | the 529 that were kept back |
 | The first 47 samples a decoder returns | Zeros, also when it starts in the middle of speech |
 | A frame whose bytes are not decodable (header kept, rest overwritten with `0xFF` or `0x55`) | Dropped without an error: the output is 576 samples shorter per dropped frame. `AudioCodec` puts 576 zeros in its place so that later positions do not move. |
 | The same as the first frame of the stream | Dropped; the decoder starts with the second frame (47 samples, then 576 per frame). |
@@ -64,7 +64,7 @@ The fallback named in the plan (partial audio used only for salvage after a drop
 
 `AudioCodec` starts 10 frames early (1,024 bytes of earlier frames, plus two) and discards their samples. With that, a source positioned at any of nine sample offsets of `A_80_run1` (1, 575, 576, 577, 5,760, 5,761, 100,000, 240,000, 388,223) and at every fifth frame boundary returned exactly the samples of the decode from the start.
 
-**Resampling.** No response at another rate was available. A 16 kHz stream was made by relabelling `A_80_run1` (header byte 3 from `0x64` to `0x48`: 32 kbit/s at 16 kHz keeps the 144-byte frames); it decodes to slowed speech. Measured with `AVAudioConverter` PCM-to-PCM, prime method `normal`:
+**Resampling.** No response at another rate was available. A 16 kHz stream was made by relabeling `A_80_run1` (header byte 3 from `0x64` to `0x48`: 32 kbit/s at 16 kHz keeps the 144-byte frames); it decodes to slowed speech. Measured with `AVAudioConverter` PCM-to-PCM, prime method `normal`:
 
 | Input | Output samples for 2 s of a 440 Hz sine | Lag against the ideal 24 kHz sine | Largest error |
 |---|---|---|---|
@@ -74,7 +74,7 @@ The fallback named in the plan (partial audio used only for salvage after a drop
 
 - Prime method `none` gave 48,048 / 48,016 / 48,034 samples, the output about 24 / 8 / 72 samples late; `pre` gave 47,953 / 47,984 / 47,966 samples, the output tens of samples early. Only `normal` keeps output sample `n` at time `n / 24,000`.
 - The output did not depend on the input block size (1,000 against 577 samples per block).
-- The relabelled 16 kHz stream decoded through `MP3StreamDecoder` gave 674 × 864 samples, each within 10⁻⁴ of the system's one-call conversion of the whole 16 kHz decode; a source started at sample 200,001 was within 10⁻⁴ of the decode from the start.
+- The relabeled 16 kHz stream decoded through `MP3StreamDecoder` gave 674 × 864 samples, each within 10⁻⁴ of the system's one-call conversion of the whole 16 kHz decode; a source started at sample 200,001 was within 10⁻⁴ of the decode from the start.
 
 ## Time
 

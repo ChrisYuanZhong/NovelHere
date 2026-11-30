@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 
 @main
@@ -6,11 +7,14 @@ struct HereBookApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     /// The model, its system adapters and the launch start here, before any window (PLAN 7:
-    /// a background launch by a remote command has none).
+    /// a background launch by a remote command has none), and App Intents get the way to the
+    /// launched facade (`ServicesProvider`, PLAN 8).
     init() {
         let model = AppModel()
         model.start()
         _model = State(initialValue: model)
+        let provider = ServicesProvider(model: model)
+        AppDependencyManager.shared.add(dependency: provider)
     }
 
     var body: some Scene {

@@ -1,0 +1,173 @@
+import BookLibrary
+import CoreModel
+import Foundation
+import ListeningContracts
+import ReaderFonts
+import Storage
+
+// The reader's settings and tools (PLAN 4.5 "Appearance", 2 Reader: fonts, bookmarks,
+// in-book search; 10 sheets: reader appearance, TOC / bookmarks / search).
+extension HereBookServices {
+    // MARK: - Appearance
+
+    /// The reader's appearance: now and after every change.
+    public func readerAppearance() -> AsyncStream<ReaderAppearance> {
+        storage.lasting { [settings = database.settings] in settings.observe(ReaderSettings.appearance) }
+    }
+
+    /// Saves the appearance; the pictures of themes it no longer names are removed. A write
+    /// that fails is recorded in the diagnostics log, and the stream keeps the stored value.
+    public func setReaderAppearance(_ appearance: ReaderAppearance) async {
+        do throws(StorageError) {
+            try await database.settings.set(appearance, for: ReaderSettings.appearance)
+        } catch {
+            database.diagnostics.record(.storage(StorageDiagnostic(.writeFailed)))
+            return
+        }
+        let kept: String? = if case .image(let image)? = appearance.theme { image.fileName } else { nil }
+        let themes = themeImages
+        await Task.detached { themes.removeAll(except: kept) }.value
+    }
+
+    /// Copies a picture into Application Support/Themes for a custom image theme (scaled
+    /// to what a screen shows, with its average colour). Nothing is saved: the caller sets
+    /// an appearance with `.image` of it; until then the next `setReaderAppearance` removes it.
+    public func importThemeImage(from url: URL) async throws(ThemeImageFailure) -> ThemeImage {
+        try await themeImages.importImage(from: url)
+    }
+
+    /// The file of a theme picture, for the reader to draw; nil when it is gone.
+    public nonisolated func themeImageURL(_ image: ThemeImage) -> URL? {
+        ThemeImageStore(root: ApplicationSupportLayout(environment.applicationSupport).themes).url(of: image)
+    }
+
+    // MARK: - Fonts
+
+    /// Every imported face, once the launch's registration has run (a face listed here can
+    /// be found by its PostScript name).
+    public func importedFonts() async -> [ImportedFont] {
+        _ = await fontRegistration.value
+        return await fonts.fonts()
+    }
+
+    /// Copies a TTF / OTF / TTC / OTC file into Application Support/Fonts, checks it with
+    /// CoreText and registers it for the process; returns its faces.
+    public func importFont(from url: URL) async throws(FontImportFailure) -> [ImportedFont] {
+        _ = await fontRegistration.value
+        return try await fonts.importFont(from: url)
+    }
+
+    /// Unregisters and deletes the file that holds `font` (a collection's other faces go
+    /// with it). An appearance set in one of them goes back to the system font.
+    public func removeFont(_ font: ImportedFont) async throws(FontImportFailure) {
+        _ = await fontRegistration.value
+        let removed = Set(try await fonts.remove(font).map(\.postScriptName))
+        guard let appearance = try? await database.settings.value(for: ReaderSettings.appearance) else { return }
+        let fallen = appearance.withoutFonts(removed)
+        if fallen != appearance { await setReaderAppearance(fallen) }
+    }
+
+    // MARK: - Search
+
+    /// `BookLibrary.search`: the book's display text, chapter by chapter, off the main actor.
+    public nonisolated func search(bookID: String, query: String) -> AsyncThrowingStream<SearchHit, Error> {
+        library.search(bookID: bookID, query: query)
+    }
+
+    // MARK: - Bookmarks
+
+    /// A book's bookmarks in reading order, now and after every change to them or to its
+    /// chapters, each found again the way `readingPosition` is (PLAN 4.1): in its chapter
+    /// while that has the text it was made in; else in the one chapter that has that text
+    /// now, at the same offset; else at the start of its chapter, whose text changed. A
+    /// bookmark whose chapter is gone and whose text is nowhere is left out (its row stays).
+    public func bookmarks(bookID: String) -> AsyncStream<[Bookmark]> {
+        let repositories = (bookmarks: database.bookmarks, books: database.books)
+        let marks = storage.lasting { repositories.bookmarks.observe(bookID: bookID) }
+        let hashes = storage.lasting { repositories.books.observeChapterHashes(bookID: bookID) }
+        return CombinedStream.make(
+            BookmarksFold(),
+            sources: [
+                { update in
+                    for await list in marks { update { $0.bookmarks = list } }
+                },
+                { update in
+                    for await list in hashes { update { $0.chapterHashes = list } }
+                },
+            ],
+            output: { $0.output })
+    }
+
+    /// Bookmarks the place, with its chapter's text hash. A bookmark at that very place is
+    /// returned as it is, not made twice. Throws `.unknownBook` for a book that is not in the
+    /// library, `.notFound` for a chapter it does not have.
+    public func addBookmark(at position: TextPosition, bookID: String) async throws(StorageError) -> Bookmark {
+        try await Self.addBookmark(at: position, bookID: bookID, database: database, now: environment.dates.now())
+    }
+
+    /// Removes the bookmark; one that is not there is not an error. A write that fails is
+    /// recorded in the diagnostics log, and the bookmark stays in the stream.
+    public func removeBookmark(id: UUID) async {
+        do throws(StorageError) {
+            try await database.bookmarks.remove(id: id)
+        } catch {
+            database.diagnostics.record(.storage(StorageDiagnostic(.writeFailed)))
+        }
+    }
+
+    /// Off the main actor: the chapter row is read for its hash.
+    @concurrent
+    nonisolated static func addBookmark(
+        at position: TextPosition, bookID: String, database: StorageDatabase, now: Date
+    ) async throws(StorageError) -> Bookmark {
+        guard let chapter = try database.books.chapter(bookID: bookID, index: position.chapterIndex) else {
+            throw try database.books.book(id: bookID) == nil ? .unknownBook : .notFound
+        }
+        let place = TextPosition(
+            chapterIndex: position.chapterIndex, utf16Offset: min(max(position.utf16Offset, 0), chapter.utf16Length))
+        let existing = { () async throws(StorageError) -> Bookmark? in
+            try await database.bookmarks.bookmarks(bookID: bookID).first { $0.position == place }
+        }
+        if let bookmark = try await existing() { return bookmark }
+        let bookmark = Bookmark(bookID: bookID, position: place, chapterTextHash: chapter.textHash, createdAt: now)
+        do throws(StorageError) {
+            try await database.bookmarks.save(bookmark)
+        } catch .duplicate {
+            // Made at the same place meanwhile.
+            if let other = try await existing() { return other }
+            throw .duplicate
+        }
+        return bookmark
+    }
+}
+
+/// What `bookmarks(bookID:)` has received: the rows and the chapters' text hashes.
+struct BookmarksFold: Sendable {
+    var bookmarks: [Bookmark]?
+    var chapterHashes: [String]?
+
+    var output: [Bookmark]? {
+        guard let bookmarks, let chapterHashes else { return nil }
+        return Self.anchored(bookmarks, chapterHashes: chapterHashes)
+    }
+
+    /// Each bookmark where its text is now (see `HereBookServices.bookmarks`), in reading
+    /// order; one with nowhere to go is left out.
+    static func anchored(_ bookmarks: [Bookmark], chapterHashes: [String]) -> [Bookmark] {
+        let indicesByHash = Dictionary(grouping: chapterHashes.indices, by: { chapterHashes[$0] })
+        return bookmarks.compactMap { bookmark -> Bookmark? in
+            var moved = bookmark
+            let index = bookmark.position.chapterIndex
+            let indexHolds = chapterHashes.indices.contains(index)
+            if indexHolds, chapterHashes[index] == bookmark.chapterTextHash { return bookmark }
+            if let same = indicesByHash[bookmark.chapterTextHash], same.count == 1 {
+                moved.position.chapterIndex = same[0]
+                return moved
+            }
+            guard indexHolds else { return nil }
+            moved.position.utf16Offset = 0
+            return moved
+        }
+        .sorted { ($0.position, $0.createdAt) < ($1.position, $1.createdAt) }
+    }
+}

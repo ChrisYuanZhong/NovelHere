@@ -2,6 +2,7 @@ import Foundation
 import ListeningContracts
 import Testing
 import TTSControl
+import TTSPlanning
 @testable import ListeningCoordinator
 
 @Suite struct PreferencesTests {
@@ -12,8 +13,9 @@ import TTSControl
     @Test func theDefaultsAreThePlans() {
         let preferences = ListeningPreferences()
         #expect(preferences.localVoiceGrace == .seconds4)
-        #expect(preferences.trackStep == .paragraph)
-        #expect(preferences.stepSeconds == 30)
+        #expect(preferences.steps.track == .paragraph)
+        #expect(preferences.steps.skip == SkipStep(amount: 30, unit: .second))
+        #expect(preferences.steps.bigSkip == SkipStep(amount: 5, unit: .minute))
         #expect(preferences.keepReadySeconds == 20)
         #expect(preferences.speaksChapterTitles)
         #expect(preferences.skipsFrontMatter)

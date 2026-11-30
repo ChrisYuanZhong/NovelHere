@@ -47,6 +47,8 @@ extension PlaybackCoordinator {
             isInBackground = false
             record(.enteredForeground)
             speech.isUnavailable = false
+            // A voice may have been installed in Settings meanwhile.
+            refreshExpectedVoice()
             await dependencies.scheduler.trigger(.enteredForeground)
         case .protectedDataAvailable:
             await dependencies.scheduler.trigger(.protectedDataAvailable)

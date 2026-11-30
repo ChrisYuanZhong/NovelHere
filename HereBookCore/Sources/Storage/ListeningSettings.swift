@@ -41,6 +41,63 @@ public enum ListeningSettings {
     /// The usage reminder (PLAN 6.6): the percentage of the monthly allowance at which
     /// the user is told, nil for none, "off by default".
     public static let usageReminderPercent = SettingKey<Int?>("usage.reminderPercent", default: nil)
+
+    /// 跳转步长 (PLAN 8): 后退 / 前进 (default 30 秒), 大步后退 / 大步前进 (5 分钟) and
+    /// headphone next / previous (段). One row in the form of `StoredStepSettings`.
+    public static let steps = SettingKey(
+        "listening.steps", default: StepSettings(), stored: StoredStepSettings.init, value: \.settings)
+}
+
+/// How `StepSettings` is kept in its row of `settings`: Storage's own shape (a test pins
+/// the stored text), each step and the track step read by themselves, so one this version
+/// cannot read is its default and takes nothing else with it.
+struct StoredStepSettings: Codable, Equatable {
+    var skip: StoredStep?
+    var bigSkip: StoredStep?
+    /// `TrackStep.rawValue`.
+    var track: String?
+
+    struct StoredStep: Codable, Equatable {
+        var amount: Int?
+        /// `SkipUnit.rawValue`.
+        var unit: String?
+
+        init(_ step: SkipStep) {
+            amount = step.amount
+            unit = step.unit.rawValue
+        }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            amount = try? container.decodeIfPresent(Int.self, forKey: .amount)
+            unit = try? container.decodeIfPresent(String.self, forKey: .unit)
+        }
+
+        /// Both members or nothing: an amount without its unit means nothing.
+        var step: SkipStep? {
+            guard let amount, let unit = unit.flatMap(SkipUnit.init(rawValue:)) else { return nil }
+            return SkipStep(amount: amount, unit: unit)
+        }
+    }
+
+    init(_ settings: StepSettings) {
+        skip = StoredStep(settings.skip)
+        bigSkip = StoredStep(settings.bigSkip)
+        track = settings.track.rawValue
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        skip = try? container.decodeIfPresent(StoredStep.self, forKey: .skip)
+        bigSkip = try? container.decodeIfPresent(StoredStep.self, forKey: .bigSkip)
+        track = try? container.decodeIfPresent(String.self, forKey: .track)
+    }
+
+    var settings: StepSettings {
+        StepSettings(
+            skip: skip?.step ?? StepSettings.defaultSkip, bigSkip: bigSkip?.step ?? StepSettings.defaultBigSkip,
+            track: track.flatMap(TrackStep.init(rawValue:)) ?? StepSettings.defaultTrack)
+    }
 }
 
 /// How `BufferSettings` is kept in its row of `settings`. The shape is Storage's own, so

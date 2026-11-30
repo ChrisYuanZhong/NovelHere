@@ -11,8 +11,8 @@ import TTSPlanning
     @Test func startConfiguresTheRemoteCommandsAndPreparesTheRenderer() async {
         let harness = Harness()
         await harness.start()
-        #expect(harness.remote.all == [RemoteCommandConfiguration()])
-        #expect(harness.remote.all.first?.skipIntervalSeconds == 15)
+        // The lock screen's skip is the 后退 / 前进 step, 30 s by default (PLAN 8).
+        #expect(harness.remote.all == [RemoteCommandConfiguration(skipIntervalSeconds: 30)])
         // The lock screen offers the whole range the app plays, as the app's speed menu does.
         let rates = RemoteCommandConfiguration().supportedRates
         #expect(rates.first == PlaybackRate.range.lowerBound)

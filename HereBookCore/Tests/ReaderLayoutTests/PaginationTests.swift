@@ -1,0 +1,273 @@
+import CoreGraphics
+import CoreModel
+import CoreText
+import Foundation
+import Testing
+@testable import ReaderLayout
+
+/// Pagination (PLAN 4.5 "paginate with CTFramesetter + CTFrameGetVisibleStringRange off the
+/// main thread; cache page ranges; re-anchor by character offset"): pages cover the chapter,
+/// each fits, the anchor's page comes first, re-anchoring keeps the character, paginations
+/// are kept per layout.
+@Suite struct PaginationTests {
+    static let longChapter = Fixture.chapter(repeats: 6)
+
+    /// Pages in order, each beginning where the one before ends, from 0 to the end.
+    static func expectCovers(_ pagination: Pagination, _ text: ChapterText, sourceLocation: SourceLocation = #_sourceLocation) {
+        #expect(pagination.isComplete, sourceLocation: sourceLocation)
+        #expect(pagination.chapterLength == text.length, sourceLocation: sourceLocation)
+        #expect(pagination.pages.first?.range.lowerBound == 0, sourceLocation: sourceLocation)
+        #expect(pagination.pages.last?.range.upperBound == text.length, sourceLocation: sourceLocation)
+        for (page, next) in zip(pagination.pages, pagination.pages.dropFirst()) {
+            #expect(page.range.upperBound == next.range.lowerBound, sourceLocation: sourceLocation)
+        }
+        #expect(pagination.pages.allSatisfy { !$0.range.isEmpty }, sourceLocation: sourceLocation)
+    }
+
+    @Test(arguments: [0, 0.5, 1.0])
+    func pagesCoverTheChapterWithoutGapOrOverlap(anchorShare: Double) async {
+        let engine = PageLayoutEngine()
+        let text = Fixture.text(Self.longChapter)
+        for spec in [Fixture.phone, Fixture.phoneLandscape] {
+            let anchor = Int(Double(text.length - 1) * anchorShare)
+            let pagination = await engine.pagination(of: text, in: spec, around: anchor)
+            Self.expectCovers(pagination, text)
+            #expect(pagination.pages.count > 10)
+        }
+    }
+
+    /// Every page fits its column whole: laid out from the whole chapter's string as the
+    /// paginator does, and as `PageFrame` lays it out alone.
+    @Test(arguments: [0, 0.6])
+    func everyPageFits(anchorShare: Double) async {
+        let engine = PageLayoutEngine()
+        let text = Fixture.text(Self.longChapter)
+        let anchor = Int(Double(text.length) * anchorShare)
+        let pagination = await engine.pagination(of: text, in: Fixture.phone, around: anchor)
+        for page in pagination.pages {
+            let frame = chapterFrame(text, page: page, spec: Fixture.phone)
+            #expect(CTFrameGetVisibleStringRange(frame).length == page.range.count, "page \(page.range)")
+            #expect(PageFrame(text: text, page: page, spec: Fixture.phone).visibleRange == page.range)
+        }
+    }
+
+    /// Pages are full: from each page's start, the column holds no more than up to the next
+    /// page's start (laid out forwards) or the page plus one more line would not fit (laid
+    /// out backwards). Only the chapter's first page may be short.
+    @Test func pagesBeforeTheAnchorAreFullToo() async {
+        let engine = PageLayoutEngine()
+        let text = Fixture.text(Self.longChapter)
+        let pagination = await engine.pagination(of: text, in: Fixture.phone, around: text.length * 3 / 4)
+        let column = Fixture.phone.textRect.size
+        let lineHeight = CTFontGetAscent(text.style.body) + CTFontGetDescent(text.style.body)
+        for page in pagination.pages.dropFirst().dropLast() {
+            let frame = PageFrame(text: text, page: page, spec: Fixture.phone)
+            let used = frame.lines.last!.rect.maxY - frame.lines.first!.rect.minY
+            #expect(column.height - used < lineHeight + text.style.lineSpacing + text.style.paragraphSpacing + 1,
+                    "page \(page.range) uses \(used) of \(column.height)")
+        }
+    }
+
+    @Test func theAnchorsPageComesFirstAndBeginsAtItsLine() async throws {
+        let engine = PageLayoutEngine()
+        let text = Fixture.text(Self.longChapter)
+        // A character on the third line of a paragraph past the middle.
+        let lines = PageFrame(text: text, page: Page(range: 0..<text.length), spec: Fixture.phone).lines
+        let starts = Set(text.paragraphs.starts)
+        let third = try #require(lines.indices.first { index in
+            index >= lines.count / 2 && !starts.contains(lines[index].range.lowerBound)
+                && !starts.contains(lines[index - 1].range.lowerBound)
+        })
+        let anchor = lines[third].range.lowerBound + 3
+        let snapshots = await engine.snapshots(of: text, in: Fixture.phone, around: anchor)
+        let first = try #require(snapshots.first)
+        #expect(first.pages.count == 1)
+        let page = try #require(first.pages.first)
+        #expect(page.range.contains(anchor))
+        let frame = PageFrame(text: text, page: page, spec: Fixture.phone)
+        #expect(frame.lines.first?.range.contains(anchor) == true)
+        // Then its neighbours on both sides.
+        let second = try #require(snapshots.dropFirst().first)
+        #expect(second.pages.count == 3)
+        #expect(second.pages[1] == page)
+        // Each snapshot holds the one before it, and the last is complete.
+        for (earlier, later) in zip(snapshots, snapshots.dropFirst()) {
+            let start = try #require(later.pages.firstIndex(of: earlier.pages[0]))
+            #expect(Array(later.pages[start..<(start + earlier.pages.count)]) == earlier.pages)
+        }
+        Self.expectCovers(try #require(snapshots.last), text)
+        #expect(snapshots.count <= 3 + snapshots.last!.pages.count / PaginationJob.reportInterval)
+    }
+
+    /// Five changes of text size in a row, each re-anchored on the first character of the
+    /// page shown before: every new page holds that character, and the character the reader
+    /// started from is still on the page at the end. Kept as the anchor instead, it is on the
+    /// first line of every page.
+    @Test func reanchoringAfterFiveSizeChangesKeepsTheCharacter() async throws {
+        let engine = PageLayoutEngine()
+        let content = Self.longChapter
+        let start = await engine.pagination(of: Fixture.text(content), in: Fixture.phone)
+        let original = start.pages[10].range.lowerBound + 5
+        var shownFirst = try #require(start.pageIndex(containing: original).map { start.pages[$0].range.lowerBound })
+        for size in [23.0, 15, 31, 12, 26] {
+            let text = Fixture.text(content, size: size)
+            let pagination = await engine.pagination(of: text, in: Fixture.phone, around: shownFirst)
+            let index = try #require(pagination.pageIndex(containing: shownFirst))
+            #expect(pagination.pages[index].range.contains(shownFirst), "size \(size)")
+            shownFirst = pagination.pages[index].range.lowerBound
+        }
+        let final = await engine.pagination(of: Fixture.text(content, size: 26), in: Fixture.phone, around: shownFirst)
+        let finalPage = final.pages[try #require(final.pageIndex(containing: shownFirst))]
+        #expect(finalPage.range.contains(original))
+
+        for size in [22.0, 17, 35, 13, 28] {
+            let text = Fixture.text(content, size: size)
+            let pagination = await engine.pagination(of: text, in: Fixture.phoneLandscape, around: original)
+            let page = pagination.pages[try #require(pagination.pageIndex(containing: original))]
+            let frame = PageFrame(text: text, page: page, spec: Fixture.phoneLandscape)
+            #expect(frame.lines.first?.range.contains(original) == true, "size \(size)")
+        }
+    }
+
+    @Test func turningThePageReanchors() async throws {
+        let engine = PageLayoutEngine()
+        let text = Fixture.text(Self.longChapter)
+        let portrait = await engine.pagination(of: text, in: Fixture.phone)
+        let anchor = portrait.pages[7].range.lowerBound
+        let landscape = await engine.pagination(of: text, in: Fixture.phoneLandscape, around: anchor)
+        let index = try #require(landscape.pageIndex(containing: anchor))
+        #expect(landscape.pages[index].range.lowerBound <= anchor)
+        #expect(landscape.pages != portrait.pages)
+        Self.expectCovers(landscape, text)
+    }
+
+    @Test func aKeptPaginationIsServedAtOnceWhateverItsAnchor() async throws {
+        let engine = PageLayoutEngine()
+        let text = Fixture.text(Self.longChapter)
+        let laidOut = await engine.pagination(of: text, in: Fixture.phone, around: 400)
+        let served = await engine.snapshots(of: text, in: Fixture.phone, around: text.length - 10)
+        #expect(served == [laidOut])
+        // A theme changes no page.
+        let dark = Fixture.text(Self.longChapter, appearance: ReaderAppearance(theme: .dark))
+        #expect(await engine.snapshots(of: dark, in: Fixture.phone, around: 0) == [laidOut])
+        #expect(await engine.cachedPagination(of: dark, in: Fixture.phone) == laidOut)
+        #expect(await engine.paginationsStarted == 1)
+        // Anything that moves a character is another layout.
+        _ = await engine.pagination(of: text, in: Fixture.phoneLandscape)
+        _ = await engine.pagination(of: Fixture.text(Self.longChapter, size: 20), in: Fixture.phone)
+        var inset = Fixture.phone
+        inset.insets.top += 1
+        #expect(await engine.cachedPagination(of: text, in: inset) == nil)
+        _ = await engine.pagination(of: text, in: inset)
+        #expect(await engine.paginationsStarted == 4)
+    }
+
+    @Test func theLeastRecentlyUsedPaginationIsDropped() async {
+        let engine = PageLayoutEngine(cacheLimit: 2)
+        let texts = [19.0, 20, 21].map { Fixture.text(size: $0) }
+        for text in texts { _ = await engine.pagination(of: text, in: Fixture.phone) }
+        #expect(await engine.cachedPagination(of: texts[0], in: Fixture.phone) == nil)
+        #expect(await engine.cachedPagination(of: texts[1], in: Fixture.phone) != nil)
+        // Used just now: the 21 pt one is dropped next.
+        _ = await engine.pagination(of: texts[0], in: Fixture.phone)
+        #expect(await engine.cachedPagination(of: texts[2], in: Fixture.phone) == nil)
+        #expect(await engine.cachedPagination(of: texts[1], in: Fixture.phone) != nil)
+        #expect(await engine.paginationsStarted == 4)
+    }
+
+    /// A cancelled pagination stops and has no result, so the engine keeps nothing of it.
+    @Test func aCancelledPaginationStops() async {
+        let text = Fixture.text(Self.longChapter)
+        let reports = await Task { () -> (result: Pagination?, reports: Int) in
+            let job = PaginationJob(text: text, spec: Fixture.phone)
+            var reports = 0
+            let result = job.run(anchor: 0) { _ in
+                reports += 1
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+            return (result, reports)
+        }.value
+        #expect(reports.result == nil)
+        #expect(reports.reports == 1)
+    }
+
+    @Test func aTallPictureGetsAPageOfItsOwn() async throws {
+        let before = Fixture.passages[0...3].joined(separator: "\n")
+        let after = Fixture.passages[4...6].joined(separator: "\n")
+        let content = ChapterContent(
+            title: "T", text: before + "\n\u{FFFC}\n" + after,
+            attachments: [.init(utf16Offset: before.utf16.count + 1, resourceName: "tall.png")])
+        let picture = Fixture.image(width: 1200, height: 3000)
+        let text = Fixture.text(content, images: ["tall.png": picture])
+        let engine = PageLayoutEngine()
+        let pagination = await engine.pagination(of: text, in: Fixture.phone, around: text.length - 1)
+        Self.expectCovers(pagination, text)
+        let imageStart = before.utf16.count + 1
+        let index = try #require(pagination.pages.firstIndex { $0.isImagePage })
+        let page = pagination.pages[index]
+        #expect(page.range == imageStart..<(imageStart + 2))
+        #expect(pagination.pages[index - 1].range.upperBound == imageStart)
+        #expect(pagination.pages.filter(\.isImagePage).count == 1)
+
+        // Scaled to fit the column, centred on its page, drawn upright.
+        let frame = PageFrame(text: text, page: page, spec: Fixture.phone)
+        #expect(frame.visibleRange == page.range)
+        let rect = try #require(frame.pictures.first?.rect)
+        #expect(frame.pictures.first?.name == "tall.png")
+        let column = Fixture.phone.textRect
+        #expect(rect.width <= column.width && rect.height <= column.height)
+        #expect(rect.height > column.height * 0.9)
+        let line = try #require(frame.lines.first?.rect)
+        #expect(abs((line.minY - column.minY) - (column.maxY - line.maxY)) <= 1)
+        #expect(rect.minY >= line.minY - 1 && rect.maxY <= line.maxY + 1)
+        let drawn = DrawnPage(frame, pictures: ["tall.png": picture])
+        let top = drawn.pixel(x: Int(line.midX), y: Int(line.minY) + 20)
+        let bottom = drawn.pixel(x: Int(line.midX), y: Int(line.minY + rect.height) - 20)
+        #expect(top.red > 200 && top.green < 60)
+        #expect(bottom.green > 200 && bottom.red < 60)
+    }
+
+    @Test func aSmallPictureStaysInTheText() async throws {
+        let content = ChapterContent(
+            title: "T", text: "图前的一段文字\n\u{FFFC}\n图后",
+            attachments: [.init(utf16Offset: 8, resourceName: "small.png")])
+        let text = Fixture.text(content, images: ["small.png": Fixture.image(width: 120, height: 80)])
+        let pagination = await PageLayoutEngine().pagination(of: text, in: Fixture.phone)
+        #expect(pagination.pages.count == 1)
+        let frame = PageFrame(text: text, page: pagination.pages[0], spec: Fixture.phone)
+        let rect = try #require(frame.pictures.first?.rect)
+        #expect(rect.size == CGSize(width: 120, height: 80))
+        // Centred on its line, in page coordinates.
+        #expect(abs(rect.midX - Fixture.phone.textRect.midX) <= 1)
+    }
+
+    @Test func aLineTallerThanThePageStillGetsAPage() async {
+        let tiny = PageSpec(size: CGSize(width: 200, height: 20), insets: PageInsets())
+        let text = Fixture.text(size: 40)
+        let pagination = await PageLayoutEngine().pagination(of: text, in: tiny, around: text.length / 2)
+        Self.expectCovers(pagination, text)
+        let frame = PageFrame(text: text, page: pagination.pages[0], spec: tiny)
+        #expect(frame.visibleRange == pagination.pages[0].range)
+    }
+
+    @Test func anEmptyChapterIsOneEmptyPage() async {
+        let text = Fixture.text(ChapterContent(title: "T", text: ""))
+        let pagination = await PageLayoutEngine().pagination(of: text, in: Fixture.phone)
+        #expect(pagination.pages == [Page(range: 0..<0)])
+        #expect(pagination.isComplete)
+        #expect(pagination.pageIndex(containing: 0) == 0)
+    }
+
+    @Test func pageIndexClampsAndWaitsForPagesNotLaidOut() {
+        let pages = [Page(range: 10..<20), Page(range: 20..<30)]
+        let partial = Pagination(pages: pages, chapterLength: 50)
+        #expect(partial.pageIndex(containing: 10) == 0)
+        #expect(partial.pageIndex(containing: 29) == 1)
+        #expect(partial.pageIndex(containing: 5) == nil)
+        #expect(partial.pageIndex(containing: 30) == nil)
+        let complete = Pagination(pages: [Page(range: 0..<10)] + pages + [Page(range: 30..<50)], chapterLength: 50)
+        #expect(complete.pageIndex(containing: 50) == 3)
+        #expect(complete.pageIndex(containing: 900) == 3)
+        #expect(complete.pageIndex(containing: -4) == 0)
+    }
+}

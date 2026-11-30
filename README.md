@@ -4,7 +4,7 @@ A native iOS e-book reader whose main feature is listening. It reads TXT and EPU
 
 The product and technical plan is [PLAN.md](PLAN.md). It is the specification: read the relevant section before changing a module.
 
-Status: early implementation. The app runs in the simulator: library with Files and "Open in" import, a scrolling reader with sentence highlight and 从这里朗读, the mini and full player, 听书 with the usage meter, settings (voice configs, on-device voices, buffer, privacy and consent, diagnostics, acknowledgements) and first run, in English and Simplified Chinese. Below the screens, book import, storage, the Azure client, MP3 decoding with sentence timing, the audio store, the playback engine, the synthesis scheduler and the playback coordinator are tested on the Mac. A short live session in the simulator played Azure audio with the highlight following. Not built yet: the paged reader and appearance settings, bookmarks and search, Siri and Shortcuts, proactive buffering, MOBI/AZW3. Nothing has run on a device.
+Status: early implementation. The app runs in the simulator: library with Files and "Open in" import, a scrolling reader with sentence highlight and 从这里朗读, the mini and full player, 听书 with the usage meter, settings (voice configs, on-device voices, buffer, privacy and consent, diagnostics, acknowledgments) and first run, in English and Simplified Chinese. Below the screens, book import, storage, the Azure client, MP3 decoding with sentence timing, the audio store, the playback engine, the synthesis scheduler and the playback coordinator are tested on the Mac. A short live session in the simulator played Azure audio with the highlight following. Not built yet: the paged reader and appearance settings, bookmarks and search, Siri and Shortcuts, proactive buffering, MOBI/AZW3. Nothing has run on a device.
 
 ## Layout
 
@@ -21,7 +21,7 @@ Modules in `HereBookCore` (one target each under `Sources/`, tests under `Tests/
 
 | Target | Role |
 |---|---|
-| `CoreModel` | Book and chapter model, text normaliser, sentence splitter, voice fingerprint, stable hashes, shared constants |
+| `CoreModel` | Book and chapter model, text normalizer, sentence splitter, voice fingerprint, stable hashes, shared constants |
 | `TXTImport` | TXT import: encoding detection, chapter detection |
 | `EPUBImport` | EPUB 2/3 import |
 | `TTSConfig` | Import and export of cloud voice configs, SSML, request building, character counting |
@@ -83,6 +83,6 @@ No test calls a network service unless asked to. `HEREBOOK_LIVE_AZURE=1` enables
 
 `TestFixtures/azure-tts.local.json` holds a real API key for manual measurements. It is listed in `.gitignore` and must never be committed, copied into another file, printed or logged. Tests and fixtures in the repository use placeholder keys only.
 
-## Licence notes
+## License notes
 
 No GPL or LGPL code. Format support is written from public specifications.

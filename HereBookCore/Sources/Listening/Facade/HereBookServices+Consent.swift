@@ -29,8 +29,7 @@ extension HereBookServices {
         try await database.settings.set(nil, for: PrivacySettings.cloudConsent)
     }
 
-    /// Pushes the configs again when the consent changed (the observation of launch step 6,
-    /// and the two calls above).
+    /// Pushes the configs again when the consent changed (the two calls above).
     func setCloudConsent(_ given: Bool) async {
         guard given != hasCloudConsent else { return }
         hasCloudConsent = given

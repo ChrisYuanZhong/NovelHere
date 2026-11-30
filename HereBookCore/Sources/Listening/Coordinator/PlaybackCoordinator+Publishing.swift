@@ -195,7 +195,7 @@ extension PlaybackCoordinator {
             lastError: lastError)
     }
 
-    private var voiceInUse: VoiceInUse? {
+    var voiceInUse: VoiceInUse? {
         if let item = queue.first(where: \.hasStarted) {
             switch item.content {
             case .local(let local): return .onDevice(voiceID: local.voice.id, name: local.voice.name)
@@ -205,6 +205,11 @@ extension PlaybackCoordinator {
         }
         if isHandedOff, let voice = speech.lastVoice { return .onDevice(voiceID: voice.id, name: voice.name) }
         if let configID = link.activeConfigID, let voice = link.activeVoice { return .cloud(configID: configID, voice: voice.voice) }
+        // No cloud audio can come (no config, no consent, the on-device voice chosen): the
+        // on-device voice will speak, also after a relaunch before anything has played.
+        if case .unavailable = link.outlook, let voice = speech.expectedVoice {
+            return .onDevice(voiceID: voice.id, name: voice.name)
+        }
         return nil
     }
 

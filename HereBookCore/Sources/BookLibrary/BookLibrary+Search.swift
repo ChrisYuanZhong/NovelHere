@@ -1,0 +1,114 @@
+import CoreModel
+import Foundation
+import ListeningShared
+
+/// One place a search found (PLAN 2 Reader "in-book search", 10 TOC / bookmarks / search).
+public struct SearchHit: Sendable, Equatable {
+    public var chapterIndex: Int
+    public var chapterTitle: String
+    /// UTF-16 offsets into the chapter's display text: what the reader jumps to and marks.
+    public var utf16Range: Range<Int>
+    /// About 20 characters each side of the match, on one line (`TextSearch.snippet`).
+    public var snippet: String
+    /// Where the match is in `snippet`, UTF-16 offsets.
+    public var snippetMatch: Range<Int>
+
+    public init(chapterIndex: Int, chapterTitle: String, utf16Range: Range<Int>, snippet: String, snippetMatch: Range<Int>) {
+        self.chapterIndex = chapterIndex
+        self.chapterTitle = chapterTitle
+        self.utf16Range = utf16Range
+        self.snippet = snippet
+        self.snippetMatch = snippetMatch
+    }
+
+    /// The match's start, where the reader goes.
+    public var position: TextPosition {
+        TextPosition(chapterIndex: chapterIndex, utf16Offset: utf16Range.lowerBound)
+    }
+}
+
+/// How a search stream ends other than by finishing.
+public enum BookSearchError: Error, Equatable, Sendable {
+    /// `BookLibrary.searchHitLimit` hits were delivered and the search stopped there: there
+    /// may be more. Not a failure; the reader says the list is cut short.
+    case hitLimitReached(limit: Int)
+    /// The book's text could not be read (`BookTextError`).
+    case text(BookTextError)
+}
+
+extension BookLibrary {
+    /// The most hits one search delivers.
+    public static let searchHitLimit = 1_000
+
+    /// Searches the book's display text for `query` (`TextSearch`: Latin letters and digits
+    /// whatever their case and width, everything else as typed), chapter by chapter in
+    /// order, off the actor: each chapter's text is read on the actor, searched outside it,
+    /// so playback's chapter requests are answered meanwhile.
+    ///
+    /// The stream delivers each chapter's hits as that chapter is searched and finishes
+    /// after the last chapter. After `searchHitLimit` hits it ends with
+    /// `BookSearchError.hitLimitReached`; a book whose text cannot be read ends it with
+    /// `.text`. A query of white space finds nothing. When the reader stops reading the
+    /// stream (cancels its task, or drops it), the search stops before the next chapter.
+    public nonisolated func search(bookID: String, query: String) -> AsyncThrowingStream<SearchHit, Error> {
+        Self.searchStream(
+            query: query, outline: { () async throws(BookTextError) -> BookOutline in try await self.outline(bookID: bookID) },
+            chapter: { (index: Int) async throws(BookTextError) -> ChapterContent in
+                try await self.displayChapter(bookID: bookID, index: index)
+            })
+    }
+
+    /// `search` over any source of chapters (tests pace the reads).
+    static func searchStream(
+        query: String, outline: @escaping @Sendable () async throws(BookTextError) -> BookOutline,
+        chapter: @escaping @Sendable (Int) async throws(BookTextError) -> ChapterContent
+    ) -> AsyncThrowingStream<SearchHit, Error> {
+        let (stream, continuation) = AsyncThrowingStream.makeStream(of: SearchHit.self, throwing: Error.self)
+        guard let search = TextSearch(query: query) else {
+            continuation.finish()
+            return stream
+        }
+        let task = Task.detached {
+            do throws(BookSearchError) {
+                try await run(search, outline: outline, chapter: chapter, into: continuation)
+                continuation.finish()
+            } catch {
+                continuation.finish(throwing: error)
+            }
+        }
+        continuation.onTermination = { _ in task.cancel() }
+        return stream
+    }
+
+    private static func run(
+        _ search: TextSearch, outline: @Sendable () async throws(BookTextError) -> BookOutline,
+        chapter read: @Sendable (Int) async throws(BookTextError) -> ChapterContent,
+        into continuation: AsyncThrowingStream<SearchHit, Error>.Continuation
+    ) async throws(BookSearchError) {
+        let book: BookOutline
+        do throws(BookTextError) {
+            book = try await outline()
+        } catch {
+            throw .text(error)
+        }
+        var delivered = 0
+        for chapter in book.chapters {
+            if Task.isCancelled { return }
+            let content: ChapterContent
+            do throws(BookTextError) {
+                content = try await read(chapter.index)
+            } catch {
+                throw .text(error)
+            }
+            let units = Array(content.text.utf16)
+            for match in search.matches(in: units, limit: searchHitLimit - delivered) {
+                let snippet = TextSearch.snippet(of: match, in: units)
+                continuation.yield(SearchHit(
+                    chapterIndex: chapter.index, chapterTitle: chapter.title, utf16Range: match,
+                    snippet: snippet.text, snippetMatch: snippet.match))
+                delivered += 1
+            }
+            if delivered == searchHitLimit { throw .hitLimitReached(limit: searchHitLimit) }
+        }
+    }
+}

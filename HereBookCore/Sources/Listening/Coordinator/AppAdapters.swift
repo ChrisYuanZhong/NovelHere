@@ -95,7 +95,9 @@ public enum RemoteCommandKind: String, Sendable, Hashable, CaseIterable {
 /// Which commands are enabled and how they are presented.
 public struct RemoteCommandConfiguration: Sendable, Equatable {
     public var enabled: Set<RemoteCommandKind>
-    /// "skip ±15 s in true seconds" (PLAN 6.9).
+    /// "skip ±15 s in true seconds" (PLAN 6.9): the coordinator sets the 后退 / 前进 step
+    /// here when it is a time (PLAN 8) and leaves 15 s for a step in sentences, paragraphs
+    /// or characters, which the system's skip buttons cannot show.
     public var skipIntervalSeconds: Double
     /// The speeds offered on the lock screen; by default the app's own steps, from the
     /// slowest to the fastest of `PlaybackRate.range` (PLAN 6.9: 0.5x–3x).

@@ -47,6 +47,8 @@ final class ScriptedRenderer: AudioRenderer {
 
     private let state = Mutex(State())
     private let broadcaster = StreamBroadcaster<RendererEvent>()
+    /// `prepare` waits while held (a graph that takes its time to build).
+    private let preparing = Mutex((holds: false, held: [CheckedContinuation<Void, Never>]()))
     let log: CallLog
 
     init(log: CallLog) {
@@ -55,7 +57,24 @@ final class ScriptedRenderer: AudioRenderer {
 
     func events() async -> AsyncStream<RendererEvent> { broadcaster.subscribe() }
 
-    func prepare() async throws { record(.prepare) }
+    func prepare() async throws {
+        if preparing.withLock({ $0.holds }) {
+            await withCheckedContinuation { continuation in preparing.withLock { $0.held.append(continuation) } }
+        }
+        record(.prepare)
+    }
+
+    func holdPrepare() { preparing.withLock { $0.holds = true } }
+
+    func releasePrepare() {
+        let held = preparing.withLock { state in
+            defer { state = (false, []) }
+            return state.held
+        }
+        for continuation in held { continuation.resume() }
+    }
+
+    var heldPrepares: Int { preparing.withLock { $0.held.count } }
 
     func rebuild() async { record(.rebuild) }
 

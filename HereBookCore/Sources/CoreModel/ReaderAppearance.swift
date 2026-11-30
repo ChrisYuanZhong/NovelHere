@@ -1,0 +1,201 @@
+import Foundation
+
+/// How the reader sets a book (PLAN 4.5 "Appearance", 10: the reader appearance sheet). One
+/// value for the whole app, stored as one setting (`Storage.ReaderSettings.appearance`).
+///
+/// The defaults are chosen for Chinese text: 19 pt (the size the first reader used at the
+/// default text size), lines 0.45 em apart and paragraphs 0.75 em apart (the same reader's
+/// figures), 20 pt side margins, a first-line indent of 2 em and justified lines, as
+/// Chinese books are set; the screen may lock as usual; pages slide. Until the user picks
+/// a theme the reader follows the system: 纸张 in light mode, 深色 in dark mode.
+public struct ReaderAppearance: Sendable, Hashable, Codable {
+    /// The theme the user picked; nil until they pick one (`resolvedTheme`).
+    public var theme: ReaderTheme?
+    public var font: ReaderFont
+    /// Points.
+    public var fontSize: Double
+    /// Extra space between lines, in em (multiples of `fontSize`).
+    public var lineSpacing: Double
+    /// Extra space after a paragraph, in em.
+    public var paragraphSpacing: Double
+    /// Space left and right of the text, in points.
+    public var horizontalMargin: Double
+    /// Every paragraph's first line is indented by `firstLineIndentEm`.
+    public var indentsFirstLine: Bool
+    /// Lines are justified (both edges straight); else ragged on the trailing edge.
+    public var justifies: Bool
+    /// The screen does not lock while a book is open in the reader.
+    public var keepsScreenOn: Bool
+    public var pageTurn: PageTurn
+
+    public static let fontSizeRange: ClosedRange<Double> = 12...40
+    public static let lineSpacingRange: ClosedRange<Double> = 0...1.5
+    public static let paragraphSpacingRange: ClosedRange<Double> = 0...2
+    public static let horizontalMarginRange: ClosedRange<Double> = 8...64
+    /// The first-line indent: two characters, as Chinese paragraphs are indented.
+    public static let firstLineIndentEm = 2.0
+
+    public init(
+        theme: ReaderTheme? = nil, font: ReaderFont = .system, fontSize: Double = 19, lineSpacing: Double = 0.45,
+        paragraphSpacing: Double = 0.75, horizontalMargin: Double = 20, indentsFirstLine: Bool = true,
+        justifies: Bool = true, keepsScreenOn: Bool = false, pageTurn: PageTurn = .slide
+    ) {
+        self.theme = theme
+        self.font = font
+        self.fontSize = Self.clamped(fontSize, to: Self.fontSizeRange, default: 19)
+        self.lineSpacing = Self.clamped(lineSpacing, to: Self.lineSpacingRange, default: 0.45)
+        self.paragraphSpacing = Self.clamped(paragraphSpacing, to: Self.paragraphSpacingRange, default: 0.75)
+        self.horizontalMargin = Self.clamped(horizontalMargin, to: Self.horizontalMarginRange, default: 20)
+        self.indentsFirstLine = indentsFirstLine
+        self.justifies = justifies
+        self.keepsScreenOn = keepsScreenOn
+        self.pageTurn = pageTurn
+    }
+
+    /// The theme in effect: the user's, or the system's appearance's (纸张 in light mode,
+    /// 深色 in dark mode) while they have picked none.
+    public func resolvedTheme(systemIsDark: Bool) -> ReaderTheme {
+        theme ?? (systemIsDark ? .dark : .paper)
+    }
+
+    /// The same appearance with `font` gone back to the system font when it was one of
+    /// `postScriptNames` (an imported font that was removed).
+    public func withoutFonts(_ postScriptNames: Set<String>) -> ReaderAppearance {
+        guard case .imported(let name) = font, postScriptNames.contains(name) else { return self }
+        var copy = self
+        copy.font = .system
+        return copy
+    }
+
+    /// A number outside the range is brought into it; one that is not a number is the
+    /// default.
+    static func clamped(_ value: Double, to range: ClosedRange<Double>, default fallback: Double) -> Double {
+        guard value.isFinite else { return fallback }
+        return min(max(value, range.lowerBound), range.upperBound)
+    }
+}
+
+/// A reading theme (PLAN 4.5: 纸张, 羊皮纸, 护眼绿, 深色, 纯黑, custom colour or image).
+public enum ReaderTheme: Sendable, Hashable, Codable {
+    case paper
+    case parchment
+    case eyeCareGreen
+    case dark
+    case black
+    /// A background colour of the user's; the text is dark or light to suit it.
+    case color(ReaderColor)
+    /// A picture of the user's behind the text (copied into Application Support/Themes).
+    case image(ThemeImage)
+
+    /// The five themes with names, in the order the sheet offers them.
+    public static let named: [ReaderTheme] = [.paper, .parchment, .eyeCareGreen, .dark, .black]
+
+    /// The colours the reader sets this theme in.
+    public var palette: ReaderPalette {
+        switch self {
+        case .paper: ReaderPalette(background: ReaderColor(hex: 0xF7F3EA), text: ReaderColor(hex: 0x1F1F1F))
+        case .parchment: ReaderPalette(background: ReaderColor(hex: 0xEEDFC2), text: ReaderColor(hex: 0x3B2F22))
+        case .eyeCareGreen: ReaderPalette(background: ReaderColor(hex: 0xCCE8CF), text: ReaderColor(hex: 0x1F3322))
+        case .dark: ReaderPalette(background: ReaderColor(hex: 0x1C1C1E), text: ReaderColor(hex: 0xCFCFD4))
+        case .black: ReaderPalette(background: ReaderColor(hex: 0x000000), text: ReaderColor(hex: 0xA6A6AB))
+        case .color(let color): ReaderPalette(onBackground: color)
+        case .image(let image): ReaderPalette(onBackground: image.averageColor)
+        }
+    }
+}
+
+/// An sRGB colour, each component 0...1.
+public struct ReaderColor: Sendable, Hashable, Codable {
+    public var red: Double
+    public var green: Double
+    public var blue: Double
+
+    public init(red: Double, green: Double, blue: Double) {
+        self.red = ReaderAppearance.clamped(red, to: 0...1, default: 0)
+        self.green = ReaderAppearance.clamped(green, to: 0...1, default: 0)
+        self.blue = ReaderAppearance.clamped(blue, to: 0...1, default: 0)
+    }
+
+    /// 0xRRGGBB.
+    public init(hex: UInt32) {
+        self.init(
+            red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+
+    /// WCAG relative luminance, 0 (black) ... 1 (white).
+    public var luminance: Double {
+        func linear(_ component: Double) -> Double {
+            component <= 0.04045 ? component / 12.92 : pow((component + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    }
+}
+
+/// A theme picture: its file under Application Support/Themes and its average colour,
+/// measured when it was imported (the text colour is chosen from it, and it fills the page
+/// while the picture loads).
+public struct ThemeImage: Sendable, Hashable, Codable {
+    public var fileName: String
+    public var averageColor: ReaderColor
+
+    public init(fileName: String, averageColor: ReaderColor) {
+        self.fileName = fileName
+        self.averageColor = averageColor
+    }
+}
+
+/// The colours of a theme.
+public struct ReaderPalette: Sendable, Hashable {
+    public var background: ReaderColor
+    public var text: ReaderColor
+
+    public init(background: ReaderColor, text: ReaderColor) {
+        self.background = background
+        self.text = text
+    }
+
+    /// Text for a background of the user's (custom colour, a picture's average colour): of
+    /// the text colours of 纸张 and 深色, the one with more contrast; pure black or white
+    /// when even that is under WCAG AA's 4.5:1, which happens on mid-tone backgrounds
+    /// (relative luminance about 0.10 to 0.24). Black or white reaches at least 4.58:1 on
+    /// any background.
+    init(onBackground background: ReaderColor) {
+        let themed = [ReaderTheme.paper.palette.text, ReaderTheme.dark.palette.text]
+        let pure = [ReaderColor(hex: 0x000000), ReaderColor(hex: 0xFFFFFF)]
+        func best(_ candidates: [ReaderColor]) -> ReaderColor {
+            candidates.max { Self.contrast($0, background) < Self.contrast($1, background) }!
+        }
+        let text = best(themed)
+        self.init(background: background, text: Self.contrast(text, background) >= Self.minimumContrast ? text : best(pure))
+    }
+
+    /// WCAG AA's minimum contrast for body text.
+    public static let minimumContrast = 4.5
+
+    /// The WCAG contrast ratio of two colours, 1 ... 21.
+    public static func contrast(_ first: ReaderColor, _ second: ReaderColor) -> Double {
+        let (lighter, darker) = (max(first.luminance, second.luminance), min(first.luminance, second.luminance))
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    /// Light text on a darker background: the system's dark appearance suits the reader's
+    /// controls.
+    public var isDark: Bool { text.luminance > background.luminance }
+}
+
+/// The type the reader sets text in (PLAN 4.5: system list, font picker, imported TTF/OTF).
+public enum ReaderFont: Sendable, Hashable, Codable {
+    /// The system font (PingFang for Chinese).
+    case system
+    /// A font family the system has, by family name.
+    case family(String)
+    /// A font the user imported (`ReaderFonts.ImportedFont`), by PostScript name.
+    case imported(postScriptName: String)
+}
+
+/// How pages turn (PLAN 4.5: slide by default; curl and none optional). Vertical scrolling
+/// is a v1.x reading mode (PLAN 2), so it is no page turn here; the "scroll" an earlier
+/// build stored reads as the default (`Storage.ReaderSettings`).
+public enum PageTurn: String, Sendable, Hashable, Codable, CaseIterable {
+    case slide, curl, none
+}

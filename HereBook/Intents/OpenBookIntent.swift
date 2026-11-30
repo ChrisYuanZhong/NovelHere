@@ -1,0 +1,31 @@
+import AppIntents
+import Listening
+
+/// PLAN 8 `OpenBook` (Shortcuts app): brings HereBook forward with the book in the reader.
+/// Reading does not change what plays (PLAN 6.11): the book is opened for listening only
+/// when none is open.
+struct OpenBookIntent: OpenIntent {
+    static let title: LocalizedStringResource = "Open Book"
+    static let description = IntentDescription("Opens a book in HereBook's reader.")
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    static let allowedExecutionTargets: IntentExecutionTargets = .main
+
+    @Parameter(title: "Book")
+    var target: BookEntity
+
+    @Dependency private var provider: ServicesProvider
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let bookID = target.id
+        let provider = provider
+        try await provider.perform("OpenBook") { _ throws(IntentFailure) in
+            do throws(LaunchError) {
+                try await provider.openReader(bookID: bookID)
+            } catch {
+                throw .launch(error)
+            }
+        }
+        return .result()
+    }
+}

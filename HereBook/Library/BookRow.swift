@@ -3,7 +3,9 @@ import Listening
 import ListeningContracts
 import SwiftUI
 
-/// One book on the shelf: cover, title, author and how far the user is.
+/// One book on the shelf: cover, title, author and how far the user is. The row reads no
+/// position itself (`ShelfProgressLine` does), so a position that moves at every sentence
+/// re-renders that line only.
 struct BookRow: View {
     let book: BookRecord
     let progress: ShelfProgress
@@ -23,10 +25,7 @@ struct BookRow: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                Text(progress.text(for: book, positions: model.positions[book.id]) ?? String(localized: "Not started"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+                ShelfProgressLine(book: book, mark: model.shelf.mark(for: book.id), progress: progress)
             }
         }
         .accessibilityElement(children: .combine)

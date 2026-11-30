@@ -7,7 +7,7 @@ public enum RemoteCommand: Sendable, Equatable {
     case pause
     case togglePlayPause
     case stop
-    /// Headphone and steering-wheel next / previous: `ListeningPreferences.trackStep`.
+    /// Headphone and steering-wheel next / previous: `StepSettings.track`.
     case nextTrack
     case previousTrack
     /// "skip ±15 s in true seconds, landing on the nearest sentence start" (PLAN 6.9).

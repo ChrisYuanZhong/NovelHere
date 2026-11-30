@@ -86,8 +86,10 @@ import TTSPlanning
     }
 
     @Test func trackStepsFollowTheSetting() async throws {
-        for (step, expected) in [(TrackStep.sentence, 1), (.paragraph, 3), (.chapter, 0), (.seekStep, 4)] {
-            let harness = await Self.harness(preferences: ListeningPreferences(trackStep: step, stepSeconds: 9))
+        let nineSeconds = SkipStep(amount: 9, unit: .second)
+        for (step, expected) in [(TrackStep.sentence, 1), (.paragraph, 3), (.chapter, 0), (.skipStep, 4)] {
+            let harness = await Self.harness(
+                preferences: ListeningPreferences(steps: StepSettings(skip: nineSeconds, track: step)))
             try await harness.coordinator.open(bookID: Fixture.bookID)
             try await harness.coordinator.nextTrack()
             let chapter = step == .chapter ? 1 : 0

@@ -1,0 +1,177 @@
+import CoreGraphics
+import CoreModel
+import CoreText
+import Foundation
+import ImageIO
+
+/// One chapter of the internal model (PLAN 4.1: display text, style runs, image
+/// attachments) as attributed text in the reader's type (PLAN 4.5): what the paged reader
+/// paginates (`PageLayoutEngine`) and draws (`PageFrame`), with CoreText's attributes (see
+/// PlatformText.swift).
+///
+/// The characters are the display text's, unchanged, so every UTF-16 offset of a position,
+/// a highlight or a sentence points at the same character on a page. Pictures are not in the
+/// string: their space depends on the page, so the layout adds it (`LayoutString`).
+///
+/// A chapter holds its pictures' names and sizes only, never their bitmaps: a page draws the
+/// pictures it shows (`PageFrame.pictures`), decoded by whoever draws it, so the memory
+/// decoded pictures take is bounded by the pages on screen, not by the chapters kept. The
+/// sizes come from the image files' headers (`imagePixelSize`), without decoding.
+///
+/// Built off the main actor (a chapter can be over 100,000 characters) and then only read:
+/// every stored value is immutable, and so are the string's attribute values (`CTFont`,
+/// which CoreText documents as safe to use from several threads at once, `CGColor`,
+/// immutable paragraph styles and colours). That is why it may be shared between the
+/// paginator's task and the main actor.
+public final class ChapterText: @unchecked Sendable {
+    /// What a layout of this text depends on besides the page: the text itself, by hash,
+    /// and everything of the appearance that moves a character. The theme (colours only),
+    /// keep-screen-on and the page turn are left out, so changing them reuses the pages.
+    struct LayoutKey: Hashable, Sendable {
+        let textHash: String
+        let appearance: ReaderAppearance
+        let fontScale: Double
+        /// The face the appearance's font came to (`TextStyle.fontName`), Bold Text's
+        /// heavier face included.
+        let fontName: String
+        let language: String?
+        /// Pixel sizes of the pictures, by placeholder offset.
+        let imageSizes: [Int: CGSize]
+    }
+
+    /// The display text with its attributes.
+    public let string: NSAttributedString
+    /// The display text (`ChapterContent.text`).
+    public let text: String
+    /// The pictures, by the UTF-16 offset of their U+FFFC placeholder. An attachment whose
+    /// picture is missing takes no room and is not here.
+    public let pictures: [Int: ChapterPicture]
+    /// The language the chapter is set for (`TextLanguage`): the book's, or for a book that
+    /// declares none, Chinese when the chapter is.
+    public let language: String?
+    let layoutKey: LayoutKey
+    /// The theme's page colour, drawn behind the text.
+    public let backgroundColor: CGColor
+
+    let style: TextStyle
+    /// Every attachment whose placeholder is in place, in text order.
+    let attachments: [PlacedAttachment]
+    /// The sentences `SentenceSplitter` makes of `text`: the listening side's own
+    /// (`PreparedChapter.sentences` has the same ranges).
+    let sentences: [Sentence]
+    let paragraphs: ParagraphIndex
+
+    /// The UTF-16 length of the text.
+    public var length: Int { string.length }
+
+    /// - Parameters:
+    ///   - appearance: the reader's appearance; its font, size, spacings, indent and
+    ///     justification set the text.
+    ///   - palette: the theme's colours (`ReaderTheme.palette` of the resolved theme).
+    ///   - fontScale: multiplies the appearance's size (and with it the spacings, which are
+    ///     in em).
+    ///   - language: the book's language (`BookMetadata.language`); nil, or a tag of no known
+    ///     language, lets the chapter's own characters decide (`TextLanguage`).
+    ///   - pictureSizes: the pixel sizes of the chapter's pictures by
+    ///     `ChapterContent.Attachment.resourceName`, as `imagePixelSize` reads them; an
+    ///     attachment without one takes no room.
+    ///   - boldText: the system's Bold Text is on: the body is set one weight heavier.
+    public init(
+        content: ChapterContent, appearance: ReaderAppearance, palette: ReaderPalette, fontScale: Double = 1,
+        language: String? = nil, pictureSizes: [String: CGSize] = [:], boldText: Bool = false
+    ) {
+        let language = TextLanguage.resolved(declared: language, text: content.text)
+        let style = TextStyle(
+            appearance: appearance, palette: palette, fontScale: fontScale, language: language, boldText: boldText)
+        let built = ChapterStringBuilder(content: content, style: style, pictureSizes: pictureSizes)
+        string = built.string
+        text = content.text
+        self.language = language
+        self.style = style
+        attachments = built.attachments
+        paragraphs = built.paragraphs
+        pictures = built.attachments.reduce(into: [:]) { result, attachment in
+            if let image = attachment.image { result[attachment.offset] = image.picture }
+        }
+        sentences = SentenceSplitter().sentences(in: content.text)
+        backgroundColor = palette.background.cgColor
+        var layoutAppearance = appearance
+        layoutAppearance.theme = nil
+        layoutAppearance.keepsScreenOn = false
+        layoutAppearance.pageTurn = .slide
+        layoutKey = LayoutKey(
+            textHash: StableHash.sha256Hex(content.text), appearance: layoutAppearance, fontScale: fontScale,
+            fontName: style.fontName, language: language, imageSizes: pictures.mapValues(\.pixelSize))
+    }
+
+    /// An image of the book decoded for the reader: at most `maxPixelSize` on its longer
+    /// side (the screen's longer side in pixels, so no image is held larger than it can be
+    /// shown), turned upright. Nil for data that is not an image.
+    public static func decodeImage(_ data: Data, maxPixelSize: CGFloat) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(maxPixelSize, 1),
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    /// The size `decodeImage` gives this image, from the file's header alone: what a chapter
+    /// is laid out with before, or without, its pictures being decoded. Nil for data that is
+    /// not an image.
+    public static func imagePixelSize(_ data: Data, maxPixelSize: CGFloat) -> CGSize? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+            let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue, width > 0, height > 0
+        else { return nil }
+        // EXIF orientations 5 to 8 turn the picture a quarter.
+        let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        let upright = (5...8).contains(orientation) ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+        let longer = max(upright.width, upright.height)
+        let limit = max(maxPixelSize.rounded(.down), 1)
+        guard longer > limit else { return upright }
+        let scale = limit / longer
+        return CGSize(width: max((upright.width * scale).rounded(), 1), height: max((upright.height * scale).rounded(), 1))
+    }
+}
+
+/// A picture of a chapter: the book's resource it is read from and the size of its bitmap
+/// as the reader decodes it (`ChapterText.imagePixelSize`).
+public struct ChapterPicture: Sendable, Hashable {
+    public let name: String
+    public let pixelSize: CGSize
+
+    public init(name: String, pixelSize: CGSize) {
+        self.name = name
+        self.pixelSize = pixelSize
+    }
+}
+
+/// An attachment whose U+FFFC is where the content says.
+struct PlacedAttachment {
+    let offset: Int
+    /// Nil when the book has no readable image for it: it takes no room.
+    let image: LayoutImage?
+    /// The paragraph holds nothing else (whitespace aside): the image is set on a line of
+    /// its own, centred, and a tall one gets a page of its own.
+    let isAlone: Bool
+}
+
+/// A picture in the text, by name and size. A class, so a run delegate and a run's
+/// attributes can hold it.
+final class LayoutImage: Sendable {
+    let picture: ChapterPicture
+
+    init(_ picture: ChapterPicture) {
+        self.picture = picture
+    }
+
+    /// The size the image is shown at when nothing limits it: one point per pixel, as a web
+    /// view sizes an EPUB's images (CSS pixels).
+    var naturalSize: CGSize {
+        picture.pixelSize
+    }
+}

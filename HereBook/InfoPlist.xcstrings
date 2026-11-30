@@ -1,6 +1,24 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Audiobook" : {
+      "comment" : "Spoken app name for Siri, the first INAlternativeAppNames entry in Info.plist; the name is also its key, as SiriKit's \"Specifying Synonyms for Your App Name\" describes. The build's App Shortcut training does not read this translation (measured with Xcode 27.1), so Info.plist lists 听书 as a second name too.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audiobook"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "听书"
+          }
+        }
+      }
+    },
     "CFBundleDisplayName" : {
       "comment" : "Bundle display name",
       "extractionState" : "extracted_with_value",
@@ -51,24 +69,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "EPUB 图书"
-          }
-        }
-      }
-    },
-    "HB_ALTERNATIVE_APP_NAME" : {
-      "comment" : "Spoken app name for Siri (INAlternativeAppNames in Info.plist).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audiobook"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书"
           }
         }
       }

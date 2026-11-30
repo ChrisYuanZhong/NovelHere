@@ -13,7 +13,7 @@
 | Tool | `Spikes/azure-measure` (Swift package); raw results in `Spikes/azure-measure/out/` (gitignored) |
 | Audio kept | `/tmp/hb_spike_audio/` — each `.mp3` with its exact input `.txt` and a `.json` (chars, seconds, bytes) |
 
-The subscription key was read from the local fixture by the tool at run time and appears in no output file; all outputs were checked for it afterwards.
+The subscription key was read from the local fixture by the tool at run time and appears in no output file; all outputs were checked for it afterward.
 
 **Sample size is small**: six latency requests from one network on one afternoon. Treat the numbers as seeds for run-time estimates, not as constants.
 
@@ -132,7 +132,7 @@ Measured with `curl` during the review of PLAN draft 6 (2026-11-28, about 18:35 
 
 - No `WWW-Authenticate`, `Retry-After` or rate-limit header appeared on any of these responses.
 - The check of PLAN §6.7 rule 2 is therefore a `GET` (a `HEAD` gets 404 and would say nothing about the route), it passes on the expected 401, and its result is never read as a verdict on the key.
-- Nothing identifies a subscription in such a request, so it cannot be billed or counted against a key's rate limit. Microsoft documents no such endpoint and no such guarantee; the behaviour is to be verified again in device validation (PLAN §6.7 **[U]**).
+- Nothing identifies a subscription in such a request, so it cannot be billed or counted against a key's rate limit. Microsoft documents no such endpoint and no such guarantee; the behavior is to be verified again in device validation (PLAN §6.7 **[U]**).
 - A keyed `voices/list` call is a different matter: its documented statuses include 429, so it takes a limiter slot (PLAN §6.5).
 
 ## Characters synthesized
@@ -156,7 +156,7 @@ Estimated billable count: **4,559** (Han × 2 + punctuation and other characters
    - Add the network on top: these were taken about 25 ms from the host. The stream arrives at 1.2–2.5 Mbit/s when the server sets the pace; on a slower link the download time is roughly *n* × 1.2 KB ÷ bandwidth instead.
    - Synthesis runs 24–57× faster than 1x playback, so §6.1's "filling 10 minutes from empty" is about 25–30 s with sequential 700-character requests, not 0.5–2.5 min.
 2. **Responses are streamed.** Bytes arrive from ~0.15–0.5 s onward in 120 ms-aligned chunks with gaps of up to ~0.5 s. Streaming to a temp file gives real progress (§5.3), a 10 s idle timeout is far above normal gaps (§6.7), and because the MP3 is constant bit rate with no `Content-Length`, progress is known as seconds of audio (`bytes ÷ 6000`) but the total is not known until the stream ends. Estimate the total from the character count.
-3. **429 semantics were not observed.** 30 requests in 6.2 s all succeeded, so status, `Retry-After` and body wording remain **unverified**. PLAN §6.7 (`rateLimited`) therefore honours `Retry-After` or a wait stated in the body when present, and otherwise decides by what HereBook itself was doing: one in flight and a retry after 2 s if several requests were in flight, the oldest send plus 60 s if the per-minute limit was reachable, else 30, 60, 120, 240, 240 s (±20%); never sooner than 30 s after a 429 except in the first case. The simulation tests cover both the with- and without-`Retry-After` cases. Do not expect an error body: the one error seen (400) had none.
+3. **429 semantics were not observed.** 30 requests in 6.2 s all succeeded, so status, `Retry-After` and body wording remain **unverified**. PLAN §6.7 (`rateLimited`) therefore honors `Retry-After` or a wait stated in the body when present, and otherwise decides by what HereBook itself was doing: one in flight and a retry after 2 s if several requests were in flight, the oldest send plus 60 s if the per-minute limit was reachable, else 30, 60, 120, 240, 240 s (±20%); never sooner than 30 s after a 429 except in the first case. The simulation tests cover both the with- and without-`Retry-After` cases. Do not expect an error body: the one error seen (400) had none.
 4. **18 starts per rolling 60 s is under what was observed.** At least 30 starts within one 60 s window were accepted, and 18 is also under the documented 20. The actual limit, and whether the window is fixed or sliding, is still unknown; the sliding-window limiter is the safe choice either way.
 5. **Punctuation-only input returns HTTP 200 with 2,736 bytes of silent audio.** It is not an error and not an empty body, and it is presumably billed. The provider must filter such pieces before sending (already the rule in §5.3). "Near-empty body" cannot be the failure test on its own: use "shorter than ~0.5 s or no sample above −50 dBFS".
 6. **A 400 carries no explanation.** Empty body, no reason phrase over HTTP/2. The client can only treat it as a piece error (§6.7) and log the status.

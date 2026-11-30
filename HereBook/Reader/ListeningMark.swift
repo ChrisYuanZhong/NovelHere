@@ -12,6 +12,10 @@ struct ListeningMark: Equatable {
         guard snapshot.book?.bookID == bookID, AppModel.isAudible(snapshot.state), let sentence = snapshot.sentence else {
             return nil
         }
+        self.init(sentence)
+    }
+
+    init(_ sentence: HighlightedSentence) {
         chapterIndex = sentence.chapterIndex
         utf16Range = sentence.utf16Range
     }

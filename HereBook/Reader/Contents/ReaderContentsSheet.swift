@@ -1,0 +1,70 @@
+import CoreModel
+import ListeningContracts
+import SwiftUI
+
+/// The reader's contents sheet (PLAN 10 sheets: TOC / bookmarks / search), three segments:
+/// 目录 (the book's nested table of contents, where the reader is marked), 书签 (the
+/// book's bookmarks) and 搜索 (in-book search). Choosing an entry, a bookmark or a hit goes
+/// there through the reader (`ReaderNavigating.jump`; a hit is marked for a moment) and
+/// closes the sheet.
+///
+/// The search belongs to the sheet, not to its segment: switching to the contents and back
+/// keeps the query and its results, and closing the sheet stops it. Searching opens the
+/// sheet to its full height, where the keyboard leaves room for results.
+struct ReaderContentsSheet: View {
+    enum Segment: Hashable, CaseIterable {
+        case contents, bookmarks, search
+    }
+
+    let reader: any ReaderNavigating
+    let book: BookRecord
+    /// The chapter and top line on screen when the sheet opened.
+    let current: TextPosition
+    @Environment(\.dismiss) private var dismiss
+    @State private var segment = Segment.contents
+    @State private var detent = PresentationDetent.medium
+    @State private var search = BookSearch()
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                switch segment {
+                case .contents:
+                    ContentsTOCList(book: book, current: current, onChoose: go)
+                case .bookmarks:
+                    BookmarkList(reader: reader, bookID: book.id, onChoose: go)
+                case .search:
+                    BookSearchList(search: search, bookID: book.id, onChoose: go)
+                }
+            }
+            .navigationTitle(book.metadata.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Picker("Show", selection: $segment) {
+                        Text("Contents").tag(Segment.contents)
+                        Text("Bookmarks").tag(Segment.bookmarks)
+                        Text("Search").tag(Segment.search)
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large], selection: $detent)
+        .readerSheetColorScheme(reader)
+        .onChange(of: segment) { _, segment in
+            if segment == .search { detent = .large }
+        }
+        .onDisappear { search.stop() }
+    }
+
+    /// Goes to a place in the book with `mark` (a search hit) marked, and closes the sheet.
+    private func go(to position: TextPosition, mark: Range<Int>?) {
+        reader.jump(to: position, mark: mark)
+        dismiss()
+    }
+}

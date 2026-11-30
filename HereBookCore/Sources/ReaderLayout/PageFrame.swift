@@ -1,0 +1,175 @@
+import CoreGraphics
+import CoreText
+import Foundation
+
+/// A picture on a page, in page coordinates: where it is drawn and the book's resource it
+/// is (`ChapterPicture.name`). Whoever draws the page decodes it.
+public struct PagePicture: Hashable, Sendable {
+    public let rect: CGRect
+    public let name: String
+}
+
+/// One line of a page, in page coordinates (origin at the top left, y downwards).
+public struct PageLine: Hashable, Sendable {
+    /// UTF-16 range in the chapter's display text.
+    public let range: Range<Int>
+    /// From the line's ascent to its descent, as wide as its glyphs.
+    public let rect: CGRect
+    /// The baseline's y.
+    public let baseline: CGFloat
+}
+
+/// A page set for showing: its lines and pictures, where they are, and how to draw them
+/// (PLAN 4.5 "highlight rects from `CTLine` offsets"). Made from a `Page` of a `Pagination`
+/// on the thread that uses it (the main actor in the app): it holds CoreText layout objects,
+/// which are used on one thread at a time.
+///
+/// It lays out only the page's own text, with one character before it when the page begins
+/// inside a paragraph (so its first line is not taken for a paragraph's first) and a little
+/// after it (so its last line is justified as a line inside a paragraph is): the same lines
+/// the paginator found, at a fraction of the cost of the whole chapter's layout.
+///
+/// Justification is capped: a line CoreText would spread by more than
+/// `maximumJustification` em between each two characters, because what follows cannot
+/// start a line (a run of digits, a character kept with the …… after it), is left ragged at
+/// its natural spacing instead of letter-spaced across the column. The lines break where
+/// they did, so the pages stay the paginator's.
+public final class PageFrame {
+    public let page: Page
+    public let pageSize: CGSize
+    /// Where the text goes (`PageSpec.textRect`).
+    public let textRect: CGRect
+    /// The page's lines, top to bottom.
+    public let lines: [PageLine]
+
+    let text: ChapterText
+    let ctLines: [CTLine]
+    /// Line origins in the text column's own coordinates (origin at its bottom left, y
+    /// upwards, as CoreText has them).
+    let origins: [CGPoint]
+    /// The chapter offset of the laid-out string's first character.
+    let stringStart: Int
+    /// The pictures on the page, in page coordinates, top to bottom.
+    public let pictures: [PagePicture]
+    /// The same rects in the column's own coordinates, for drawing.
+    let pictureRects: [CGRect]
+
+    /// The height of the column a page that does not fit (one line taller than the page) is
+    /// laid out in; it is drawn cut off.
+    static let overflowHeight: CGFloat = 100_000
+    /// Characters after the page laid out with it.
+    static let trailingContext = 64
+    /// Characters before the page laid out with it, when it begins inside a paragraph.
+    static let leadingContext = 16
+    /// The most space justification adds between two characters, in em of the body font.
+    static let maximumJustification: CGFloat = 0.15
+
+    public init(text: ChapterText, page: Page, spec: PageSpec) {
+        self.text = text
+        self.page = page
+        pageSize = spec.size
+        textRect = spec.textRect
+        let column = textRect.size
+        let units = text.string.string as NSString
+
+        // A paragraph's start, or a few characters into the paragraph before the page;
+        // never half a surrogate pair either way.
+        var start = max(text.paragraphs.start(containing: page.range.lowerBound), page.range.lowerBound - Self.leadingContext)
+        if start > 0, start < units.length, UTF16.isTrailSurrogate(units.character(at: start)) { start -= 1 }
+        let paragraphEnd = text.paragraphs.end(containing: max(page.range.upperBound - 1, page.range.lowerBound))
+        var end = min(max(paragraphEnd, page.range.upperBound), page.range.upperBound + Self.trailingContext, units.length)
+        if end < units.length, end > 0, UTF16.isLeadSurrogate(units.character(at: end - 1)) { end += 1 }
+        stringStart = start
+
+        let string = NSMutableAttributedString(attributedString: text.string.attributedSubstring(from: NSRange(start..<end)))
+        ImageRun.addRuns(for: text.attachments, in: start..<end, to: string, column: column, style: text.style)
+        let framesetter = CTFramesetterCreateWithAttributedString(string)
+        let range = CFRange(location: page.range.lowerBound - start, length: page.range.count)
+        var frame = CTFramesetterCreateFrame(
+            framesetter, range, CGPath(rect: CGRect(origin: .zero, size: column), transform: nil), nil)
+        var lift: CGFloat = 0
+        if CTFrameGetVisibleStringRange(frame).length < page.range.count {
+            let tall = CGRect(x: 0, y: 0, width: column.width, height: Self.overflowHeight)
+            frame = CTFramesetterCreateFrame(framesetter, range, CGPath(rect: tall, transform: nil), nil)
+            lift = Self.overflowHeight - column.height
+        }
+        let typesetter = CTFramesetterGetTypesetter(framesetter)
+        let ctLines = (CTFrameGetLines(frame) as? [CTLine] ?? []).map { line in
+            Self.capped(line, typesetter: typesetter, em: CTFontGetSize(text.style.body))
+        }
+        var origins = [CGPoint](repeating: .zero, count: ctLines.count)
+        CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
+        origins = origins.map { CGPoint(x: $0.x, y: $0.y - lift) }
+        if page.isImagePage { origins = Self.centred(origins, of: ctLines, in: column) }
+        self.ctLines = ctLines
+        self.origins = origins
+
+        var lines: [PageLine] = []
+        var pictures: [PagePicture] = []
+        var pictureRects: [CGRect] = []
+        for (line, origin) in zip(ctLines, origins) {
+            var ascent: CGFloat = 0
+            var descent: CGFloat = 0
+            let width = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
+            let lineRange = CTLineGetStringRange(line)
+            let baseline = textRect.minY + column.height - origin.y
+            lines.append(
+                PageLine(
+                    range: (start + lineRange.location)..<(start + lineRange.location + lineRange.length),
+                    rect: CGRect(x: textRect.minX + origin.x, y: baseline - ascent, width: width, height: ascent + descent),
+                    baseline: baseline))
+            for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
+                let attributes = CTRunGetAttributes(run) as? [NSAttributedString.Key: Any] ?? [:]
+                guard let image = attributes[.readerLayoutImage] as? LayoutImage else { continue }
+                let location = CTRunGetStringRange(run).location
+                let size = ImageRun.size(of: image, column: column, style: text.style)
+                let x = origin.x + CTLineGetOffsetForStringIndex(line, location, nil)
+                let rect = CGRect(x: x, y: origin.y, width: size.width, height: size.height)
+                pictureRects.append(rect)
+                pictures.append(
+                    PagePicture(
+                        rect: CGRect(x: textRect.minX + x, y: textRect.maxY - rect.maxY, width: size.width, height: size.height),
+                        name: image.picture.name))
+            }
+        }
+        self.lines = lines
+        self.pictures = pictures
+        self.pictureRects = pictureRects
+    }
+
+    /// The line as laid out, or at its natural spacing when justification spreads it by
+    /// more than `maximumJustification` em between characters.
+    private static func capped(_ line: CTLine, typesetter: CTTypesetter, em: CGFloat) -> CTLine {
+        let range = CTLineGetStringRange(line)
+        let natural = CTTypesetterCreateLine(typesetter, range)
+        let spread = visibleWidth(of: line) - visibleWidth(of: natural)
+        let gaps = max(CTLineGetGlyphCount(natural) - 1, 1)
+        return spread > CGFloat(gaps) * em * maximumJustification ? natural : line
+    }
+
+    /// A line's width without the spaces it ends with.
+    private static func visibleWidth(of line: CTLine) -> CGFloat {
+        CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) - CGFloat(CTLineGetTrailingWhitespaceWidth(line))
+    }
+
+    /// The text range the page's lines show (the page's range, once laid out).
+    public var visibleRange: Range<Int> {
+        guard let first = lines.first, let last = lines.last else { return page.range.lowerBound..<page.range.lowerBound }
+        return first.range.lowerBound..<last.range.upperBound
+    }
+
+    /// A picture page's lines moved down so they sit in the middle of the column.
+    private static func centred(_ origins: [CGPoint], of lines: [CTLine], in column: CGSize) -> [CGPoint] {
+        guard let firstLine = lines.first, let lastLine = lines.last, let first = origins.first,
+            let last = origins.last
+        else { return origins }
+        var ascent: CGFloat = 0
+        var descent: CGFloat = 0
+        CTLineGetTypographicBounds(firstLine, &ascent, nil, nil)
+        CTLineGetTypographicBounds(lastLine, nil, &descent, nil)
+        let top = first.y + ascent
+        let used = top - (last.y - descent)
+        let drop = max(((column.height - used) / 2).rounded(.down) - (column.height - top), 0)
+        return origins.map { CGPoint(x: $0.x, y: $0.y - drop) }
+    }
+}

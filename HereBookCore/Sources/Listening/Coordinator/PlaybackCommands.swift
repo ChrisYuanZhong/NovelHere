@@ -52,13 +52,35 @@ public enum PlaybackError: Error, Equatable, Sendable {
     case noVoiceAvailable
 }
 
-/// What headphone and steering-wheel next / previous do (PLAN 8, 跳转步长; default 段).
-public enum TrackStep: String, Sendable, Hashable, Codable, CaseIterable {
-    case sentence
-    case paragraph
-    case chapter
-    /// The 后退 / 前进 step (`ListeningPreferences.stepSeconds`).
-    case seekStep
+/// The options of PLAN 8's `Navigate` shortcut ("Audiobook go back", "听书上一章"): short
+/// named moves, the step sizes coming from the settings (`StepSettings`), never from what
+/// is said.
+public enum NavigateAction: String, Sendable, Hashable, CaseIterable {
+    /// 后退 / 前进: the `StepSettings.skip` step.
+    case goBack, goForward
+    /// 大步后退 / 大步前进: the `StepSettings.bigSkip` step.
+    case bigStepBack, bigStepForward
+    /// 上一句 / 下一句; 重听本句 is the start of the sentence playing.
+    case lastSentence, nextSentence, repeatSentence
+    case lastParagraph, nextParagraph
+    case lastChapter, nextChapter
+
+    /// The seek the action makes with `steps`.
+    public func request(with steps: StepSettings) -> SeekRequest {
+        switch self {
+        case .goBack: steps.skip.request(.backward)
+        case .goForward: steps.skip.request(.forward)
+        case .bigStepBack: steps.bigSkip.request(.backward)
+        case .bigStepForward: steps.bigSkip.request(.forward)
+        case .lastSentence: SeekRequest(amount: 1, unit: .sentence, direction: .backward)
+        case .nextSentence: SeekRequest(amount: 1, unit: .sentence, direction: .forward)
+        case .repeatSentence: SeekRequest(amount: 0, unit: .sentence, direction: .backward)
+        case .lastParagraph: SeekRequest(amount: 1, unit: .paragraph, direction: .backward)
+        case .nextParagraph: SeekRequest(amount: 1, unit: .paragraph, direction: .forward)
+        case .lastChapter: SeekRequest(amount: 1, unit: .chapter, direction: .backward)
+        case .nextChapter: SeekRequest(amount: 1, unit: .chapter, direction: .forward)
+        }
+    }
 }
 
 /// The sleep timer (PLAN 6.9: minutes, end of chapter, N chapters; short fade-out).
@@ -80,9 +102,8 @@ public struct ListeningPreferences: Sendable, Equatable {
     public var localVoiceID: String?
     public var speaksChapterTitles: Bool
     public var skipsFrontMatter: Bool
-    public var trackStep: TrackStep
-    /// The 后退 / 前进 step in listening seconds (PLAN 8 default 30 s; M5 makes it a setting).
-    public var stepSeconds: TimeInterval
+    /// 跳转步长 (PLAN 8): 后退 / 前进, 大步后退 / 大步前进, headphone next / previous.
+    public var steps: StepSettings
     /// "向后保留": with `.keepAll` what was heard is pinned (`PieceAudioSource.markPlayed`).
     public var behind: BufferSettings.Behind
     /// "暂停后保持就绪" (PLAN 7, default 20 s): the grace window after a pause.
@@ -90,16 +111,15 @@ public struct ListeningPreferences: Sendable, Equatable {
 
     public init(
         localVoiceGrace: LocalVoiceGrace = .default, rate: Double = PlaybackRate.normal, localVoiceID: String? = nil,
-        speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true, trackStep: TrackStep = .paragraph,
-        stepSeconds: TimeInterval = 30, behind: BufferSettings.Behind = .audioMinutes(15), keepReadySeconds: TimeInterval = 20
+        speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true, steps: StepSettings = StepSettings(),
+        behind: BufferSettings.Behind = .audioMinutes(15), keepReadySeconds: TimeInterval = 20
     ) {
         self.localVoiceGrace = localVoiceGrace
         self.rate = PlaybackRate.clamped(rate)
         self.localVoiceID = localVoiceID
         self.speaksChapterTitles = speaksChapterTitles
         self.skipsFrontMatter = skipsFrontMatter
-        self.trackStep = trackStep
-        self.stepSeconds = stepSeconds
+        self.steps = steps
         self.behind = behind
         self.keepReadySeconds = keepReadySeconds
     }

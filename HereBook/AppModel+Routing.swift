@@ -11,7 +11,9 @@ extension AppModel {
     /// book does not change it. The reader's play button opens its own book.
     func openReader(bookID: String) async {
         reader = ReaderRoute(bookID: bookID)
-        guard nowPlaying.book == nil else { return }
+        // The coordinator's own state, not the mirror, which may not have caught up yet
+        // (an App Shortcut right at a cold start).
+        guard services.coordinator.snapshot.book == nil else { return }
         // A failure shows in the snapshot (`lastError`).
         try? await services.coordinator.open(bookID: bookID, at: .resume)
     }

@@ -42,7 +42,7 @@ How far the player was past the item's end, in samples, at the end of the last q
 
 The renderer sends `finished` when the player is 3,072 + 1,920 × rate samples past the item's end (1,792 + 511 at exactly 1x), which lies 600 to 850 samples above every figure in the table.
 
-**Speed.** A 2 s sine was still sounding (above 0.05) for 97,235 frames at 0.5x (96,000 expected), 24,431 at 2x (24,000) and 16,432 at 3x (16,000). The centre of a 10 ms burst came out later than rate × frames by, in samples of the source: -145 and -165 (0.5x), -73 (0.75x), 0 (1x), +112 (1.25x), +166 and +252 (1.5x), +91 and +504 (2x), +664 and +209 (2.5x), +638 and +1,009 (3x); two bursts per rate. A constant input of 0.25 came out as 0.1667 at 2x; a sine kept its level.
+**Speed.** A 2 s sine was still sounding (above 0.05) for 97,235 frames at 0.5x (96,000 expected), 24,431 at 2x (24,000) and 16,432 at 3x (16,000). The center of a 10 ms burst came out later than rate × frames by, in samples of the source: -145 and -165 (0.5x), -73 (0.75x), 0 (1x), +112 (1.25x), +166 and +252 (1.5x), +91 and +504 (2x), +664 and +209 (2.5x), +638 and +1,009 (3x); two bursts per rate. A constant input of 0.25 came out as 0.1667 at 2x; a sine kept its level.
 
 **Player time.**
 - `playerTime(forNodeTime:)` raises an Objective-C exception ("nodeTime.sampleTimeValid || nodeTime.hostTimeValid") for the `lastRenderTime` of an engine that has not rendered yet. It returns nil while the player is not playing. `lastRenderTime` is nil while the engine is paused, and is the old value again after `engine.start()`, before anything is rendered.
@@ -60,7 +60,7 @@ The renderer sends `finished` when the player is 3,072 + 1,920 × rate samples p
 | `playAudio(at:)` with the node's own `lastRenderTime` | no | 0.5x, 1x, 2x, 3x | 0 | delivered = player time exactly, from the first quantum on (also with 300-frame quanta, where the count of whole 32-sample buffers was up to 28 behind) |
 | the same after `engine.pause()` and `engine.start()` | no | 0.5x | 0 | delivered = player time exactly |
 
-A start at the node's own time after a reset is wrong, because the reset moves node time afterwards: after the first quantum player time was 5,376 with 1,664 delivered at 0.5x, and -9,216 (2x) and -18,944 (3x) with nothing delivered. In one case (2x, 1,024 frames played, reset) the stale reading and the first true one were the same number, 3,584.
+A start at the node's own time after a reset is wrong, because the reset moves node time afterward: after the first quantum player time was 5,376 with 1,664 delivered at 0.5x, and -9,216 (2x) and -18,944 (3x) with nothing delivered. In one case (2x, 1,024 frames played, reset) the stale reading and the first true one were the same number, 3,584.
 
 The same probe built for the iOS simulator (iPhone 18 Pro, iOS 27.2, offline engine) printed the same numbers in every row it ran (0.5x, 1x, 2x and 3x, with and without a reset, start at the node's time unless reset).
 

@@ -106,6 +106,10 @@ struct LocalSpeechState {
     var isUnavailable = false
     /// The voice of the last sentence rendered.
     var lastVoice: LocalVoice?
+    /// The voice that would speak the open book now (`LocalVoiceSelection.candidates`'
+    /// first), looked up at open, after the pick changed and on return to the foreground:
+    /// what the player names before anything has played (`voiceInUse`).
+    var expectedVoice: LocalVoice?
     private var renderedSeconds: TimeInterval = 0
     private var renderedCharacters = 0
 

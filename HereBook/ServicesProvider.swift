@@ -1,0 +1,34 @@
+import Listening
+
+/// How code without a view reaches the launched facade: App Intents, which run in the app's
+/// process, possibly on a cold launch into the background with no window (PLAN 8). Made
+/// with the model in `HereBookApp.init`, before any scene, and registered with App Intents'
+/// `AppDependencyManager`, so an intent declares
+/// `@Dependency private var provider: ServicesProvider` and calls `ready()`.
+///
+/// `ready()` waits for the launch that `HereBookApp.init` started: it does not wait for a
+/// window, the library's list or any book to be parsed (PLAN 8: "cold start does not wait
+/// for library scanning or parsing").
+@MainActor
+final class ServicesProvider {
+    private let model: AppModel
+
+    init(model: AppModel) {
+        self.model = model
+    }
+
+    /// The facade, once launched; throws the launch's failure (the app shows it in its window).
+    func ready() async throws(LaunchError) -> HereBookServices {
+        try await model.ready()
+    }
+
+    /// Shows the book in the reader once launched (the reader needs the facade): PLAN 8
+    /// `OpenBook`. Reading does not change what plays (PLAN 6.11). The full player closes
+    /// first: the reader's cover cannot come up over the root's sheet, and would wait behind
+    /// it. A first-run or consent screen stays up, and the book opens when it is closed.
+    func openReader(bookID: String) async throws(LaunchError) {
+        _ = try await model.ready()
+        model.isFullPlayerPresented = false
+        await model.openReader(bookID: bookID)
+    }
+}

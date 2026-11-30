@@ -163,6 +163,8 @@ public struct ListeningSettingsValues: Sendable, Equatable {
     public var speaksChapterTitles: Bool
     public var skipsFrontMatter: Bool
     public var usageReminderPercent: Int?
+    /// 跳转步长 (PLAN 8).
+    public var steps: StepSettings
 
     public init(
         buffer: BufferSettings = ListeningSettings.buffer.defaultValue,
@@ -172,7 +174,8 @@ public struct ListeningSettingsValues: Sendable, Equatable {
         downloadsOnWiFiOnly: Bool = ListeningSettings.downloadsOnWiFiOnly.defaultValue,
         speaksChapterTitles: Bool = ListeningSettings.speaksChapterTitles.defaultValue,
         skipsFrontMatter: Bool = ListeningSettings.skipsFrontMatter.defaultValue,
-        usageReminderPercent: Int? = ListeningSettings.usageReminderPercent.defaultValue
+        usageReminderPercent: Int? = ListeningSettings.usageReminderPercent.defaultValue,
+        steps: StepSettings = ListeningSettings.steps.defaultValue
     ) {
         self.buffer = buffer
         self.localVoiceGrace = localVoiceGrace
@@ -182,6 +185,7 @@ public struct ListeningSettingsValues: Sendable, Equatable {
         self.speaksChapterTitles = speaksChapterTitles
         self.skipsFrontMatter = skipsFrontMatter
         self.usageReminderPercent = usageReminderPercent
+        self.steps = steps
     }
 }
 

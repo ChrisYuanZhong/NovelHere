@@ -204,7 +204,8 @@ public final class PlaybackCoordinator {
     }
 
     /// Subscribes to the renderer's and the scheduler's events, configures the remote
-    /// commands and prepares the renderer. Call once at launch.
+    /// commands and starts preparing the renderer (returning before the graph is built).
+    /// Call once at launch.
     public func start() async {
         await shielded { await self.performStart() }
     }
@@ -272,7 +273,7 @@ public final class PlaybackCoordinator {
         try await command { () async throws(PlaybackError) in try await self.performSeek(to: position) }
     }
 
-    /// Headphone / steering-wheel next and previous (PLAN 6.9), by `ListeningPreferences.trackStep`.
+    /// Headphone / steering-wheel next and previous (PLAN 6.9), by `StepSettings.track`.
     public func nextTrack() async throws(PlaybackError) {
         try await command { () async throws(PlaybackError) in try await self.performTrack(forward: true) }
     }

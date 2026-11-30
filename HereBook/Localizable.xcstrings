@@ -1,6 +1,33 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "${move}" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "${move}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "${move}"
+          }
+        }
+      }
+    },
+    "%@" : {
+      "comment" : "An entity's title shown as it is (a book or chapter title).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@"
+          }
+        }
+      }
+    },
     "%@ buffered" : {
       "comment" : "Buffer bar caption: listening time of cloud audio stored ahead of the playhead, e.g. \"3:20 buffered\".",
       "localizations" : {
@@ -45,6 +72,186 @@
         }
       }
     },
+    "0.75×" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0.75×"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0.75 倍速"
+          }
+        }
+      }
+    },
+    "1.25×" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1.25×"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1.25 倍速"
+          }
+        }
+      }
+    },
+    "1.5×" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1.5×"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1.5 倍速"
+          }
+        }
+      }
+    },
+    "1.75×" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1.75×"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1.75 倍速"
+          }
+        }
+      }
+    },
+    "15 Minutes" : {
+      "comment" : "Sleep timer option; zh says 'after 15 minutes' because the Chinese Siri phrase is ${applicationName}${timer}停止 (听书15 分钟后停止), as End of Chapter is already 本章结束后.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 Minutes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 分钟后"
+          }
+        }
+      }
+    },
+    "2.5×" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2.5×"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2.5 倍速"
+          }
+        }
+      }
+    },
+    "2×" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2×"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2 倍速"
+          }
+        }
+      }
+    },
+    "30 Minutes" : {
+      "comment" : "See '15 Minutes'.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 Minutes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 分钟后"
+          }
+        }
+      }
+    },
+    "3×" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3×"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 倍速"
+          }
+        }
+      }
+    },
+    "60 Minutes" : {
+      "comment" : "See '15 Minutes'.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 Minutes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60 分钟后"
+          }
+        }
+      }
+    },
+    "Aa" : {
+      "comment" : "Sample of the text colour on a reader theme's swatch; one Han character in Chinese (文).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aa"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文"
+          }
+        }
+      }
+    },
     "About %@ hours" : {
       "comment" : "Usage meter value after the label \"Listening left\": listening hours the rest of the monthly allowance buys. In zh-Hans the label already says 约剩余.",
       "localizations" : {
@@ -68,6 +275,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "致谢"
+          }
+        }
+      }
+    },
+    "Add Bookmark" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Bookmark"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加书签"
           }
         }
       }
@@ -111,6 +334,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自 %@ 起已允许"
+          }
+        }
+      }
+    },
+    "Amount" : {
+      "comment" : "The N of a skip step, beside a stepper.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amount"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "数量"
+          }
+        }
+      }
+    },
+    "Appearance" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appearance"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外观"
           }
         }
       }
@@ -219,6 +475,121 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "回到朗读位置"
+          }
+        }
+      }
+    },
+    "Big Step Back" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Big Step Back"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大步后退"
+          }
+        }
+      }
+    },
+    "Big Step Back / Big Step Forward" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Big Step Back / Big Step Forward"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大步后退 / 大步前进"
+          }
+        }
+      }
+    },
+    "Big Step Forward" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Big Step Forward"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大步前进"
+          }
+        }
+      }
+    },
+    "Black" : {
+      "comment" : "Reader theme 纯黑 (PLAN 4.5).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Black"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "纯黑"
+          }
+        }
+      }
+    },
+    "Book" : {
+      "comment" : "Book entity type and parameter name in Shortcuts.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "书"
+          }
+        }
+      }
+    },
+    "Bookmark" : {
+      "comment" : "Sentence menu: add a bookmark at this sentence (书签).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "书签"
+          }
+        }
+      }
+    },
+    "Bookmarks" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmarks"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "书签"
           }
         }
       }
@@ -337,6 +708,39 @@
         }
       }
     },
+    "Change Speed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Speed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "调整语速"
+          }
+        }
+      }
+    },
+    "Chapter" : {
+      "comment" : "An option of 'Moves By': one chapter (章).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chapter"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "章"
+          }
+        }
+      }
+    },
     "Chapter %lld" : {
       "comment" : "Library progress line while the book's share read is not known yet; the number is the chapter's position in the book.",
       "localizations" : {
@@ -344,6 +748,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "第%lld章"
+          }
+        }
+      }
+    },
+    "Chapter Number" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chapter Number"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "章节号"
           }
         }
       }
@@ -364,6 +784,23 @@
         }
       }
     },
+    "Chapter Title" : {
+      "comment" : "A chapter entity's title (not the book's: 'Title' is 书名).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chapter Title"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "章节标题"
+          }
+        }
+      }
+    },
     "Chapters" : {
       "comment" : "Book details: how many chapters the book has.",
       "localizations" : {
@@ -377,6 +814,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "章节数"
+          }
+        }
+      }
+    },
+    "Characters" : {
+      "comment" : "The unit of a skip step: N characters of text (字).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Characters"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字"
+          }
+        }
+      }
+    },
+    "Characters Used This Month" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Characters Used This Month"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月已用字符数"
           }
         }
       }
@@ -435,6 +905,22 @@
         }
       }
     },
+    "Choosing the voice automatically." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choosing the voice automatically."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将自动选择语音。"
+          }
+        }
+      }
+    },
     "Close" : {
       "localizations" : {
         "en" : {
@@ -447,6 +933,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭"
+          }
+        }
+      }
+    },
+    "Cloud Audio Ready" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloud Audio Ready"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已缓冲的云端音频"
           }
         }
       }
@@ -648,6 +1150,39 @@
         }
       }
     },
+    "Continue" : {
+      "comment" : "Short title of the Continue App Shortcut tile.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续"
+          }
+        }
+      }
+    },
+    "Continue Listening" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue Listening"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续收听"
+          }
+        }
+      }
+    },
     "Converting chapter %lld of %lld…" : {
       "comment" : "Import progress: chapters converted so far, of the book's chapter count.",
       "localizations" : {
@@ -708,6 +1243,38 @@
         }
       }
     },
+    "Couldn't Delete the Font" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't Delete the Font"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法删除字体"
+          }
+        }
+      }
+    },
+    "Couldn't Import the Font" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't Import the Font"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法导入字体"
+          }
+        }
+      }
+    },
     "Couldn't Import “%@”" : {
       "comment" : "Alert title; the name of the file that could not be imported.",
       "localizations" : {
@@ -751,6 +1318,22 @@
         }
       }
     },
+    "Couldn't Search the Book" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't Search the Book"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法搜索此书"
+          }
+        }
+      }
+    },
     "Couldn't Start Listening" : {
       "localizations" : {
         "en" : {
@@ -763,6 +1346,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法开始朗读"
+          }
+        }
+      }
+    },
+    "Couldn't Use the Picture" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't Use the Picture"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法使用此图片"
+          }
+        }
+      }
+    },
+    "Curl" : {
+      "comment" : "Page turn style 仿真: the page curls like paper (PLAN 4.5).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Curl"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仿真"
           }
         }
       }
@@ -780,6 +1396,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "当前位置"
+          }
+        }
+      }
+    },
+    "Custom Colour" : {
+      "comment" : "A reader theme: a page colour the user picks (PLAN 4.5 'custom colour').",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom Colour"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定颜色"
+          }
+        }
+      }
+    },
+    "Custom Picture" : {
+      "comment" : "A reader theme: a photo behind the text (PLAN 4.5 'custom ... image').",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom Picture"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定图片"
+          }
+        }
+      }
+    },
+    "Dark" : {
+      "comment" : "Reader theme 深色 (PLAN 4.5).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dark"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色"
           }
         }
       }
@@ -856,6 +1523,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "诊断日志"
+          }
+        }
+      }
+    },
+    "Direction" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Direction"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方向"
           }
         }
       }
@@ -969,6 +1652,55 @@
         }
       }
     },
+    "Eye-Care Green" : {
+      "comment" : "Reader theme 护眼绿 (PLAN 4.5).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eye-Care Green"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "护眼绿"
+          }
+        }
+      }
+    },
+    "Faster" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faster"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加快"
+          }
+        }
+      }
+    },
+    "Find words anywhere in the book." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find words anywhere in the book."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在全书中查找文字。"
+          }
+        }
+      }
+    },
     "Finished" : {
       "comment" : "Play state: the end of the book was reached.",
       "localizations" : {
@@ -982,6 +1714,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已听完"
+          }
+        }
+      }
+    },
+    "First-Line Indent" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First-Line Indent"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "首行缩进"
+          }
+        }
+      }
+    },
+    "Font" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Font"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体"
           }
         }
       }
@@ -1089,6 +1853,38 @@
         }
       }
     },
+    "Get Current Sentence" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get Current Sentence"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "获取当前句子"
+          }
+        }
+      }
+    },
+    "Get Listening Status" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get Listening Status"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "获取收听状态"
+          }
+        }
+      }
+    },
     "Get More Voices" : {
       "localizations" : {
         "en" : {
@@ -1105,6 +1901,135 @@
         }
       }
     },
+    "Gives the book, chapter, progress, time left, speed, cloud buffer and usage, for use in a shortcut." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gives the book, chapter, progress, time left, speed, cloud buffer and usage, for use in a shortcut."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提供书、章节、进度、剩余时间、语速、云端缓冲和用量，供快捷指令使用。"
+          }
+        }
+      }
+    },
+    "Gives the text of the sentence being read." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gives the text of the sentence being read."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提供正在朗读的句子的文字。"
+          }
+        }
+      }
+    },
+    "Go Back" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go Back"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后退"
+          }
+        }
+      }
+    },
+    "Go Back / Go Forward" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go Back / Go Forward"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后退 / 前进"
+          }
+        }
+      }
+    },
+    "Go Back / Go Forward Step" : {
+      "comment" : "An option of 'Moves By': use the 后退 / 前进 step.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go Back / Go Forward Step"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后退 / 前进的步长"
+          }
+        }
+      }
+    },
+    "Go Forward" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go Forward"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前进"
+          }
+        }
+      }
+    },
+    "Go to ${chapter}" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to ${chapter}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前往${chapter}"
+          }
+        }
+      }
+    },
+    "Go to Chapter" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Chapter"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前往章节"
+          }
+        }
+      }
+    },
     "Go to Library" : {
       "localizations" : {
         "en" : {
@@ -1117,6 +2042,71 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前往书架"
+          }
+        }
+      }
+    },
+    "Goes back or forward by a number of sentences, paragraphs, characters, words, seconds, minutes or chapters." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goes back or forward by a number of sentences, paragraphs, characters, words, seconds, minutes or chapters."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按一定数量的句、段、字、词、秒、分钟或章后退或前进。"
+          }
+        }
+      }
+    },
+    "Goes back or forward by the steps set in HereBook, or to the last or next sentence, paragraph or chapter." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goes back or forward by the steps set in HereBook, or to the last or next sentence, paragraph or chapter."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按 HereBook 中设置的步长后退或前进，或跳到上一句、下一句、上一段、下一段、上一章或下一章。"
+          }
+        }
+      }
+    },
+    "Goes to the start of a chapter, picked by name or by number." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goes to the start of a chapter, picked by name or by number."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳到某一章的开头，可按名称或章节号选择。"
+          }
+        }
+      }
+    },
+    "Headphone Previous / Next" : {
+      "comment" : "Section header: what the headphone and steering-wheel previous/next buttons do (PLAN 8).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Headphone Previous / Next"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "耳机上一首 / 下一首"
           }
         }
       }
@@ -1169,6 +2159,22 @@
         }
       }
     },
+    "HereBook couldn't start. Open the app to see why." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook couldn't start. Open the app to see why."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook 无法启动。请打开 App 查看原因。"
+          }
+        }
+      }
+    },
     "HereBook is built with these open-source libraries, used under the MIT License." : {
       "localizations" : {
         "en" : {
@@ -1213,6 +2219,33 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "HereBook 为你朗读书籍。导入 Microsoft Azure 语音配置并使用你自己的密钥，即可由自然的云端语音朗读；没有配置时，由本地语音朗读。"
+          }
+        }
+      }
+    },
+    "HereBook will stop at the end of this chapter." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook will stop at the end of this chapter."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook 将在本章结束后停止。"
+          }
+        }
+      }
+    },
+    "HereBook will stop in %@." : {
+      "comment" : "Sleep timer reply; %@ is a duration such as '15 minutes' / '15分钟'.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook 将在%@后停止。"
           }
         }
       }
@@ -1310,6 +2343,22 @@
         }
       }
     },
+    "Import Font" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Font"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入字体"
+          }
+        }
+      }
+    },
     "Import TXT or EPUB books from the Files app." : {
       "localizations" : {
         "en" : {
@@ -1391,6 +2440,23 @@
         }
       }
     },
+    "Imported Fonts" : {
+      "comment" : "Section header: fonts the user imported from files.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imported Fonts"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入的字体"
+          }
+        }
+      }
+    },
     "Importing “%@”" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1440,6 +2506,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "它的密钥会从本机删除，已存储的音频会保留。"
+          }
+        }
+      }
+    },
+    "Justify" : {
+      "comment" : "Toggle: lines of reading text are justified (both edges straight).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Justify"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "两端对齐"
           }
         }
       }
@@ -1510,6 +2593,22 @@
         }
       }
     },
+    "Keep Screen On" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Screen On"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "屏幕常亮"
+          }
+        }
+      }
+    },
     "Key readable after unlock" : {
       "comment" : "Short status: the Keychain cannot be read before the phone's first unlock.",
       "localizations" : {
@@ -1560,6 +2659,70 @@
         }
       }
     },
+    "Last Chapter" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last Chapter"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一章"
+          }
+        }
+      }
+    },
+    "Last Paragraph" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last Paragraph"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一段"
+          }
+        }
+      }
+    },
+    "Last Sentence" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last Sentence"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一句"
+          }
+        }
+      }
+    },
+    "Leave empty for the book you were listening to." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave empty for the book you were listening to."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "留空则使用正在听的书。"
+          }
+        }
+      }
+    },
     "Library" : {
       "localizations" : {
         "en" : {
@@ -1576,6 +2739,22 @@
         }
       }
     },
+    "Line Spacing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Line Spacing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "行距"
+          }
+        }
+      }
+    },
     "Listen" : {
       "localizations" : {
         "en" : {
@@ -1588,6 +2767,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "听书"
+          }
+        }
+      }
+    },
+    "Listening Status" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listening Status"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收听状态"
           }
         }
       }
@@ -1638,6 +2833,122 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在载入"
+          }
+        }
+      }
+    },
+    "Look Up" : {
+      "comment" : "Sentence menu: look the selection up in the dictionary (查询).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look Up"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查询"
+          }
+        }
+      }
+    },
+    "Margins" : {
+      "comment" : "Space left and right of the reading text.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Margins"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "页边距"
+          }
+        }
+      }
+    },
+    "Minutes" : {
+      "comment" : "The unit of a skip step: N minutes of listening (分钟).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minutes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分钟"
+          }
+        }
+      }
+    },
+    "Monthly Allowance" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monthly Allowance"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每月额度"
+          }
+        }
+      }
+    },
+    "Move" : {
+      "comment" : "Navigate's parameter and option type (后退, 上一章, ...).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳转"
+          }
+        }
+      }
+    },
+    "Move in Book" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move in Book"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在书中跳转"
+          }
+        }
+      }
+    },
+    "Moves By" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moves By"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳转单位"
           }
         }
       }
@@ -1706,6 +3017,38 @@
         }
       }
     },
+    "Next Cloud Voice" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Cloud Voice"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一个云端语音"
+          }
+        }
+      }
+    },
+    "Next Paragraph" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Paragraph"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一段"
+          }
+        }
+      }
+    },
     "Next Sentence" : {
       "localizations" : {
         "en" : {
@@ -1718,6 +3061,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下一句"
+          }
+        }
+      }
+    },
+    "No Animation" : {
+      "comment" : "Page turn style: the next page replaces this one without animation (无).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Animation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无"
+          }
+        }
+      }
+    },
+    "No Bookmarks" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Bookmarks"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有书签"
           }
         }
       }
@@ -1766,6 +3142,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有可用的云端语音"
+          }
+        }
+      }
+    },
+    "No cloud voice is available, so the on-device voice reads." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No cloud voice is available, so the on-device voice reads."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可用的云端语音，将由本地语音朗读。"
           }
         }
       }
@@ -1884,7 +3276,7 @@
       }
     },
     "None" : {
-      "comment" : "Option of 向后保留 (keep behind): keep nothing after it was heard.",
+      "comment" : "Page turn style: the next page replaces this one without animation (无).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1896,6 +3288,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不保留"
+          }
+        }
+      }
+    },
+    "Normal Speed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normal Speed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正常速度"
           }
         }
       }
@@ -2100,6 +3508,23 @@
         }
       }
     },
+    "On-device Voice" : {
+      "comment" : "SwitchVoice option; always 本地语音 in Chinese.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On-device Voice"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地语音"
+          }
+        }
+      }
+    },
     "On-device voice" : {
       "comment" : "The voice heard is one installed on the device, not the cloud voice (PLAN 6.7: the mini player shows 离线语音).",
       "localizations" : {
@@ -2166,6 +3591,33 @@
         }
       }
     },
+    "Only the first %lld results are shown. Type more to narrow the search." : {
+      "comment" : "%lld is the search's hit limit (1,000).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅显示前 %lld 个结果。输入更多文字可缩小搜索范围。"
+          }
+        }
+      }
+    },
+    "Open Book" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Book"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开图书"
+          }
+        }
+      }
+    },
     "Open Settings" : {
       "localizations" : {
         "en" : {
@@ -2214,6 +3666,77 @@
         }
       }
     },
+    "Opens a book in HereBook's reader." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens a book in HereBook's reader."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 HereBook 的阅读器中打开一本书。"
+          }
+        }
+      }
+    },
+    "Other Fonts…" : {
+      "comment" : "Opens the system font picker for any installed font family.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other Fonts…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他字体…"
+          }
+        }
+      }
+    },
+    "Page %lld" : {
+      "comment" : "Spoken by VoiceOver after it turns a page while the chapter's page count is still being worked out: the page's number in its chapter.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 页"
+          }
+        }
+      }
+    },
+    "Page %lld of %lld" : {
+      "comment" : "Spoken by VoiceOver after it turns a page: the page's number in its chapter and the chapter's page count.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 页，共 %lld 页"
+          }
+        }
+      }
+    },
+    "Page Turn" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page Turn"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻页方式"
+          }
+        }
+      }
+    },
     "Paid (S0)" : {
       "localizations" : {
         "en" : {
@@ -2226,6 +3749,90 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "付费 (S0)"
+          }
+        }
+      }
+    },
+    "Paper" : {
+      "comment" : "Reader theme 纸张 (PLAN 4.5).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paper"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "纸张"
+          }
+        }
+      }
+    },
+    "Paragraph" : {
+      "comment" : "An option of 'Moves By': one paragraph (段).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paragraph"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "段"
+          }
+        }
+      }
+    },
+    "Paragraph Spacing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paragraph Spacing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "段距"
+          }
+        }
+      }
+    },
+    "Paragraphs" : {
+      "comment" : "The unit of a skip step: N paragraphs (段).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paragraphs"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "段"
+          }
+        }
+      }
+    },
+    "Parchment" : {
+      "comment" : "Reader theme 羊皮纸 (PLAN 4.5).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parchment"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "羊皮纸"
           }
         }
       }
@@ -2310,6 +3917,70 @@
         }
       }
     },
+    "Pause Listening" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause Listening"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂停收听"
+          }
+        }
+      }
+    },
+    "Pauses listening, or continues it when paused." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pauses listening, or continues it when paused."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂停收听；已暂停时继续。"
+          }
+        }
+      }
+    },
+    "Pauses listening. Continue later with Siri, a shortcut or the lock screen." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pauses listening. Continue later with Siri, a shortcut or the lock screen."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂停收听。之后可以用 Siri、快捷指令或锁定屏幕继续。"
+          }
+        }
+      }
+    },
+    "Percent Complete" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Percent Complete"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完成百分比"
+          }
+        }
+      }
+    },
     "Piper adds neural voices to the system. Once installed, they are listed here too." : {
       "localizations" : {
         "en" : {
@@ -2358,6 +4029,39 @@
         }
       }
     },
+    "Play ${book} from ${start}" : {
+      "comment" : "Parameter summary in the Shortcuts app; ${...} are the parameters. Not extracted by the compiler: add it by hand.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play ${book} from ${start}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放${book}：${start}"
+          }
+        }
+      }
+    },
+    "Play or Pause" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play or Pause"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放或暂停"
+          }
+        }
+      }
+    },
     "Playback Speed" : {
       "localizations" : {
         "en" : {
@@ -2370,6 +4074,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "播放速度"
+          }
+        }
+      }
+    },
+    "Playing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在播放"
+          }
+        }
+      }
+    },
+    "Plays a book from where you left off, from the start of its chapter, or from the start of the book." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plays a book from where you left off, from the start of its chapter, or from the start of the book."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从上次听到的地方、本章开头或全书开头播放一本书。"
           }
         }
       }
@@ -2429,6 +4165,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "定价层级"
+          }
+        }
+      }
+    },
+    "Primary Cloud Voice" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primary Cloud Voice"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "首选云端语音"
           }
         }
       }
@@ -2549,6 +4301,38 @@
         }
       }
     },
+    "Reads faster or slower, at normal speed, or at a speed from 0.75× to 3×." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads faster or slower, at normal speed, or at a speed from 0.75× to 3×."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加快或减慢语速、恢复正常速度，或设为 0.75× 到 3× 之间的语速。"
+          }
+        }
+      }
+    },
+    "Reads with the primary or the next cloud voice, the on-device voice, or chooses automatically." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads with the primary or the next cloud voice, the on-device voice, or chooses automatically."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用首选云端语音、下一个云端语音或本地语音朗读，或自动选择。"
+          }
+        }
+      }
+    },
     "Ready" : {
       "comment" : "State of a cloud voice configuration that is set up and has had no trouble (it may never have been tried).",
       "localizations" : {
@@ -2616,6 +4400,22 @@
         }
       }
     },
+    "Remove Bookmark" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Bookmark"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除书签"
+          }
+        }
+      }
+    },
     "Remove “%@”?" : {
       "comment" : "Confirmation title before removing a voice configuration; %@ is its name.",
       "localizations" : {
@@ -2623,6 +4423,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移除“%@”？"
+          }
+        }
+      }
+    },
+    "Repeat Sentence" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repeat Sentence"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重听本句"
           }
         }
       }
@@ -2722,6 +4538,72 @@
         }
       }
     },
+    "Search" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索"
+          }
+        }
+      }
+    },
+    "Search This Book" : {
+      "comment" : "Placeholder of the reader's search segment until search is built there.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search This Book"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在本书中搜索"
+          }
+        }
+      }
+    },
+    "Searching…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Searching…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在搜索…"
+          }
+        }
+      }
+    },
+    "Seconds" : {
+      "comment" : "The unit of a skip step: N seconds of listening (秒).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seconds"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "秒"
+          }
+        }
+      }
+    },
     "Sent To" : {
       "localizations" : {
         "en" : {
@@ -2755,6 +4637,40 @@
         }
       }
     },
+    "Sentence" : {
+      "comment" : "An option of 'Moves By' for headphone previous / next: move by one sentence (PLAN 8: 句).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sentence"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "句"
+          }
+        }
+      }
+    },
+    "Sentences" : {
+      "comment" : "The unit of a skip step: N sentences (句). PLAN 8 wording.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sentences"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "句"
+          }
+        }
+      }
+    },
     "Service having trouble" : {
       "comment" : "Short status: the voice service answers with server errors.",
       "localizations" : {
@@ -2768,6 +4684,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务异常"
+          }
+        }
+      }
+    },
+    "Set Sleep Timer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Sleep Timer"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置定时关闭"
+          }
+        }
+      }
+    },
+    "Set Speed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Speed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置语速"
           }
         }
       }
@@ -2788,6 +4736,38 @@
         }
       }
     },
+    "Set speed to ${speed}" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set speed to ${speed}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将语速设为${speed}"
+          }
+        }
+      }
+    },
+    "Sets the reading speed to a number from 0.5 to 3." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sets the reading speed to a number from 0.5 to 3."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将朗读语速设为 0.5 到 3 之间的数值。"
+          }
+        }
+      }
+    },
     "Settings" : {
       "localizations" : {
         "en" : {
@@ -2800,6 +4780,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设置"
+          }
+        }
+      }
+    },
+    "Show" : {
+      "comment" : "Accessibility label of the segmented picker in the reader's contents sheet (目录 / 书签 / 搜索); not shown on screen.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示"
           }
         }
       }
@@ -2838,6 +4835,22 @@
         }
       }
     },
+    "Siri uses these steps when you say “Audiobook go back” or “Audiobook big step forward”, so you never say a number." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siri uses these steps when you say “Audiobook go back” or “Audiobook big step forward”, so you never say a number."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "说“听书后退”或“听书大步前进”时，Siri 会使用这里的步长，所以不用说出数字。"
+          }
+        }
+      }
+    },
     "Size" : {
       "comment" : "Book details: size of the imported file.",
       "localizations" : {
@@ -2851,6 +4864,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "大小"
+          }
+        }
+      }
+    },
+    "Skip" : {
+      "comment" : "Title of the Shortcuts action that skips N units back or forward (PLAN 8 Seek).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按数量跳转"
+          }
+        }
+      }
+    },
+    "Skip ${direction} ${amount} ${unit}" : {
+      "comment" : "Parameter summary, e.g. 后退 3 句.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip ${direction} ${amount} ${unit}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "${direction} ${amount} ${unit}"
           }
         }
       }
@@ -2871,6 +4918,22 @@
         }
       }
     },
+    "Skip Steps" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip Steps"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳转步长"
+          }
+        }
+      }
+    },
     "Sleep Timer" : {
       "localizations" : {
         "en" : {
@@ -2883,6 +4946,71 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "定时关闭"
+          }
+        }
+      }
+    },
+    "Sleep timer off." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleep timer off."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已关闭定时。"
+          }
+        }
+      }
+    },
+    "Sleep timer: ${timer}" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleep timer: ${timer}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "定时关闭：${timer}"
+          }
+        }
+      }
+    },
+    "Slide" : {
+      "comment" : "Page turn style 滑动: pages slide sideways (PLAN 4.5, the default).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slide"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "滑动"
+          }
+        }
+      }
+    },
+    "Slower" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slower"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "减慢"
           }
         }
       }
@@ -2952,6 +5080,98 @@
         }
       }
     },
+    "Speed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语速"
+          }
+        }
+      }
+    },
+    "Speed %@." : {
+      "comment" : "Reply after Faster / Slower; %@ is a speed such as 1.25×.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语速 %@。"
+          }
+        }
+      }
+    },
+    "Speed: ${speed}" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speed: ${speed}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语速：${speed}"
+          }
+        }
+      }
+    },
+    "Start" : {
+      "comment" : "PlayBook parameter: where to start (继续 / 本章开头 / 全书开头).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始位置"
+          }
+        }
+      }
+    },
+    "Start of Book" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start of Book"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全书开头"
+          }
+        }
+      }
+    },
+    "Start of Chapter" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start of Chapter"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本章开头"
+          }
+        }
+      }
+    },
     "Start with On-Device Voices" : {
       "localizations" : {
         "en" : {
@@ -2984,6 +5204,22 @@
         }
       }
     },
+    "Stop Listening" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Listening"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止收听"
+          }
+        }
+      }
+    },
     "Stop Preview" : {
       "localizations" : {
         "en" : {
@@ -2996,6 +5232,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "停止试听"
+          }
+        }
+      }
+    },
+    "Stops listening after 15, 30 or 60 minutes or at the end of the chapter, or turns the timer off." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stops listening after 15, 30 or 60 minutes or at the end of the chapter, or turns the timer off."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 15、30 或 60 分钟后或本章结束后停止收听，或关闭定时。"
+          }
+        }
+      }
+    },
+    "Stops listening and leaves the lock screen's player. The place in the book is kept." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stops listening and leaves the lock screen's player. The place in the book is kept."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止收听并退出锁定屏幕上的播放器。书中的位置会保留。"
           }
         }
       }
@@ -3049,6 +5317,55 @@
         }
       }
     },
+    "Switch Voice" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch Voice"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换语音"
+          }
+        }
+      }
+    },
+    "System Font" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Font"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统字体"
+          }
+        }
+      }
+    },
+    "Tap Add Bookmark, or the bookmark button at the top of the page, to mark your place." : {
+      "comment" : "Empty state of the bookmarks segment; 'Add Bookmark' is the button under it.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap Add Bookmark, or the bookmark button at the top of the page, to mark your place."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点“添加书签”或页面顶部的书签按钮，即可标记当前位置。"
+          }
+        }
+      }
+    },
     "Target %@" : {
       "comment" : "Buffer bar caption: how far ahead the app is filling now, m:ss.",
       "localizations" : {
@@ -3056,6 +5373,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "目标 %@"
+          }
+        }
+      }
+    },
+    "Tells you the book and chapter you're listening to, how far you are, and the time left in the chapter." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tells you the book and chapter you're listening to, how far you are, and the time left in the chapter."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "告诉你正在听的书和章节、进度以及本章剩余时间。"
+          }
+        }
+      }
+    },
+    "Text Size" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text Size"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字号"
           }
         }
       }
@@ -3104,6 +5453,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法将此书存入书架。"
+          }
+        }
+      }
+    },
+    "The book couldn't be searched." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book couldn't be searched."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法搜索此书。"
           }
         }
       }
@@ -3371,6 +5736,22 @@
         }
       }
     },
+    "The font's file couldn't be deleted." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The font's file couldn't be deleted."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法删除此字体的文件。"
+          }
+        }
+      }
+    },
     "The import was cancelled." : {
       "localizations" : {
         "en" : {
@@ -3457,6 +5838,22 @@
         }
       }
     },
+    "The lock screen's skip buttons use this step when it is in seconds or minutes, and 15 seconds otherwise." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The lock screen's skip buttons use this step when it is in seconds or minutes, and 15 seconds otherwise."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "锁定屏幕上的快退、快进按钮在步长以秒或分钟为单位时使用这个步长，否则使用 15 秒。"
+          }
+        }
+      }
+    },
     "The log couldn't be written to a file." : {
       "localizations" : {
         "en" : {
@@ -3500,6 +5897,39 @@
         }
       }
     },
+    "The number in the chapter's title, such as 3 for “第3章” or “Chapter 3”. Used when no chapter is picked." : {
+      "comment" : "Shortcuts app: description of Go to Chapter's Chapter Number parameter.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The number in the chapter's title, such as 3 for “第3章” or “Chapter 3”. Used when no chapter is picked."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "章节标题中的数字，例如“第3章”中的 3。未选择章节时使用。"
+          }
+        }
+      }
+    },
+    "The picture couldn't be read." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The picture couldn't be read."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取此图片。"
+          }
+        }
+      }
+    },
     "The stored audio couldn't be checked." : {
       "localizations" : {
         "en" : {
@@ -3528,6 +5958,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法识别文本编码。请选择编码后重新导入此书。"
+          }
+        }
+      }
+    },
+    "Theme" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Theme"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主题"
           }
         }
       }
@@ -3581,6 +6027,38 @@
         }
       }
     },
+    "This file isn't a TrueType or OpenType font." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file isn't a TrueType or OpenType font."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件不是 TrueType 或 OpenType 字体。"
+          }
+        }
+      }
+    },
+    "This file isn't a picture HereBook can show." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file isn't a picture HereBook can show."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件不是 HereBook 能显示的图片。"
+          }
+        }
+      }
+    },
     "This is already saved." : {
       "localizations" : {
         "en" : {
@@ -3593,6 +6071,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已存在相同的内容。"
+          }
+        }
+      }
+    },
+    "This is taking longer than usual. HereBook will finish it in the background." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is taking longer than usual. HereBook will finish it in the background."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这次比平时慢一些，HereBook 会在后台完成。"
           }
         }
       }
@@ -3693,6 +6187,38 @@
         }
       }
     },
+    "Time Left in Book" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time Left in Book"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全书剩余时间"
+          }
+        }
+      }
+    },
+    "Time Left in Chapter" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time Left in Chapter"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本章剩余时间"
+          }
+        }
+      }
+    },
     "Title" : {
       "comment" : "Library sort order by book title, and the title row in a book's details.",
       "localizations" : {
@@ -3760,6 +6286,22 @@
         }
       }
     },
+    "TrueType or OpenType font files (TTF, OTF, TTC). Swipe left on a font to delete it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TrueType or OpenType font files (TTF, OTF, TTC). Swipe left on a font to delete it."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TrueType 或 OpenType 字体文件（TTF、OTF、TTC）。向左轻扫字体即可将其删除。"
+          }
+        }
+      }
+    },
     "Try Again" : {
       "localizations" : {
         "en" : {
@@ -3776,6 +6318,22 @@
         }
       }
     },
+    "Unit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unit"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "单位"
+          }
+        }
+      }
+    },
     "Updating “%@”" : {
       "comment" : "Library progress row while a book on the shelf takes a new file; %@ is its title.",
       "localizations" : {
@@ -3783,6 +6341,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在更新“%@”"
+          }
+        }
+      }
+    },
+    "Use ${voice}" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use ${voice}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用${voice}"
           }
         }
       }
@@ -3843,6 +6417,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已用"
+          }
+        }
+      }
+    },
+    "Using the next cloud voice." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Using the next cloud voice."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在使用下一个云端语音。"
+          }
+        }
+      }
+    },
+    "Using the on-device voice." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Using the on-device voice."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在使用本地语音。"
+          }
+        }
+      }
+    },
+    "Using the primary cloud voice." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Using the primary cloud voice."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在使用首选云端语音。"
           }
         }
       }
@@ -4011,6 +6633,56 @@
         }
       }
     },
+    "Where Am I" : {
+      "comment" : "Title of the status App Shortcut (PLAN 8 GetReadingStatus, \"听书读到哪了\").",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where Am I"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读到哪了"
+          }
+        }
+      }
+    },
+    "Where I Left Off" : {
+      "comment" : "PlayBook start option 继续 (PLAN 8): play from the listening position. Shown after 播放${book}：.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where I Left Off"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续"
+          }
+        }
+      }
+    },
+    "Which chapter?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which chapter?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "哪一章？"
+          }
+        }
+      }
+    },
     "Wireless data is turned off for HereBook." : {
       "localizations" : {
         "en" : {
@@ -4071,6 +6743,224 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在你同意之前，书籍由本地语音朗读，不会发送任何内容。"
+          }
+        }
+      }
+    },
+    "You're at %@ in %@, %@ through. About %@ left in this chapter." : {
+      "comment" : "Siri's answer to 听书读到哪了 (GetReadingStatus). %1$@ is the chapter's title (e.g. 第1章 开场) or 第N章 for a chapter without one, %2$@ the book's title, %3$@ a percentage, %4$@ a time such as 12分钟.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读到《%2$@》%1$@，已听 %3$@，本章还剩约 %4$@。"
+          }
+        }
+      }
+    },
+    "You're at %@ in %@, %@ through. About %@ left in this chapter. %@ of cloud audio is ready, and %@ of this month's allowance is used." : {
+      "comment" : "As above; %6$@ is the share of the month's Azure allowance used, a percentage.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读到《%2$@》%1$@，已听 %3$@，本章还剩约 %4$@。已缓冲 %5$@的云端音频，本月额度已用 %6$@。"
+          }
+        }
+      }
+    },
+    "You're at %@ in %@, %@ through. About %@ left in this chapter. %@ of cloud audio is ready." : {
+      "comment" : "As above; %5$@ is the cloud audio buffered ahead, a time.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读到《%2$@》%1$@，已听 %3$@，本章还剩约 %4$@。已缓冲 %5$@的云端音频。"
+          }
+        }
+      }
+    },
+    "^[%lld result](inflect: true)" : {
+      "comment" : "Number of in-book search results so far; English uses automatic grammar agreement for the plural.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个结果"
+          }
+        }
+      }
+    },
+    "back" : {
+      "comment" : "Seek direction, lower case inside 'Skip back 3 sentences'.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "back"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后退"
+          }
+        }
+      }
+    },
+    "chapters" : {
+      "comment" : "Seek unit 章. Not 'Chapters', whose zh is 章节数 (a count).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "chapters"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "章"
+          }
+        }
+      }
+    },
+    "characters" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "characters"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字"
+          }
+        }
+      }
+    },
+    "forward" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "forward"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前进"
+          }
+        }
+      }
+    },
+    "iOS couldn't make this font available to HereBook." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS couldn't make this font available to HereBook."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS 无法让 HereBook 使用此字体。"
+          }
+        }
+      }
+    },
+    "minutes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "minutes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分钟"
+          }
+        }
+      }
+    },
+    "paragraphs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "paragraphs"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "段"
+          }
+        }
+      }
+    },
+    "seconds" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "seconds"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "秒"
+          }
+        }
+      }
+    },
+    "sentences" : {
+      "comment" : "Seek unit, lower case because the Shortcuts app shows it inside 'Skip back 3 sentences'. 句 (PLAN 8).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sentences"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "句"
+          }
+        }
+      }
+    },
+    "words" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "words"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "词"
+          }
+        }
+      }
+    },
+    "“%@” is already imported." : {
+      "comment" : "%@ is the full name of an imported font face.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”已导入。"
           }
         }
       }

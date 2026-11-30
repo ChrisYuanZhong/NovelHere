@@ -4,7 +4,7 @@
 |---|---|
 | Date | 2026-11-29, one session |
 | Machine | Apple M3 Pro (Mac15,7), 36 GB, macOS 27.2, Swift 6.4, debug build. **Not run on a device.** |
-| Code | `BookLibrary.importBook` with `TXTBook` (no `cacheDirectory`: the normalised text is held in memory), Storage on an in-memory database |
+| Code | `BookLibrary.importBook` with `TXTBook` (no `cacheDirectory`: the normalized text is held in memory), Storage on an in-memory database |
 | Probe | `ReviewRobustLibraryTests.theMemoryOfALargeTXTImport` in `HereBookCore/Tests/BookLibraryTests`, opt-in: `HB_REVIEW_MEMORY=1`, size `HB_REVIEW_MEMORY_MB`, chapter length `HB_REVIEW_MEMORY_CHAPTER`, encoding `HB_REVIEW_MEMORY_ENCODING` |
 | Text | Generated: a heading `第N章 山路`, then the test's own paragraphs (`SampleText.simplified`) repeated to the chapter length, chapter after chapter up to the size |
 | Measure | Peak `phys_footprint` (`task_info` `TASK_VM_INFO`), sampled every 5 ms during the import, minus the footprint just before it |

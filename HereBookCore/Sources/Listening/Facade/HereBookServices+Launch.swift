@@ -6,6 +6,7 @@ import Foundation
 import ListeningContracts
 import ListeningCoordinator
 import ListeningScheduler
+import ReaderFonts
 import Storage
 import TTSControl
 import TTSPlanning
@@ -86,10 +87,15 @@ extension HereBookServices {
             try? await coordinator.open(bookID: last.bookID, at: .resume)
         }
 
+        // Fonts are the reader's, not playback's: registered after the launch returns.
+        let fonts = FontLibrary(root: layout.fonts)
+        let fontRegistration = Task.detached { await fonts.registerAll() }
+
         let services = HereBookServices(
             environment: environment, database: database, audioStore: audioStore, library: library,
-            scheduler: scheduler, coordinator: coordinator, salvage: salvage, storedConfigs: configs, settings: settings,
-            rules: rules, hasCloudConsent: consent != nil)
+            scheduler: scheduler, coordinator: coordinator, salvage: salvage, fonts: fonts,
+            fontRegistration: fontRegistration, themeImages: ThemeImageStore(root: layout.themes), storedConfigs: configs,
+            settings: settings, rules: rules, hasCloudConsent: consent != nil)
         services.observeStores()
         return services
     }
@@ -114,14 +120,17 @@ extension HereBookServices {
     // MARK: - Step 6
 
     /// Follows the tables whose changes steer the listening layer: settings and configs
-    /// (pushed, see `push`), replacement rules (the library prepares TTS text again),
-    /// recent listening positions (retention's resume reserve) and the cloud consent (the
-    /// configs are pushed again); and the coordinator's speed, which a remote command can
-    /// change (`keepRate`). Each table through `storage`, so a read failure does not end the
-    /// following.
+    /// (pushed, see `push`), replacement rules (the library prepares TTS text again) and
+    /// recent listening positions (retention's resume reserve); and the coordinator's speed,
+    /// which a remote command can change (`keepRate`). Each table through `storage`, so a
+    /// read failure does not end the following.
+    ///
+    /// The cloud consent is not followed: only `giveCloudConsent` and `withdrawCloudConsent`
+    /// write it, and they push the configs themselves. Following it as well let a value read
+    /// before one of them (the launch's nil, arriving late) take the configs away again
+    /// after `giveCloudConsent` had returned.
     private func observeStores() {
         let settings = settings()
-        let consent = cloudConsent()
         let repositories = (configs: database.cloudConfigs, rules: database.replacementRules, positions: database.positions)
         let recentBooks = Self.resumeReserveBooks
         let configs = storage.lasting { repositories.configs.observe() }
@@ -146,9 +155,6 @@ extension HereBookServices {
             Task { [weak self] in
                 for await _ in snapshots { await self?.keepRate() }
             },
-            Task { [weak self] in
-                for await date in consent { await self?.setCloudConsent(date != nil) }
-            },
         ]
     }
 }
@@ -160,10 +166,16 @@ struct ApplicationSupportLayout {
     let audio: URL
     /// One directory per book (`BookLibrary`), backed up.
     let books: URL
+    /// Imported font files (`FontLibrary`), backed up.
+    let fonts: URL
+    /// The reader's theme pictures (`ThemeImageStore`), backed up.
+    let themes: URL
 
     init(_ applicationSupport: URL) {
         database = applicationSupport.appendingPathComponent("HereBook.sqlite")
         audio = applicationSupport.appendingPathComponent("Audio", isDirectory: true)
         books = applicationSupport.appendingPathComponent("Books", isDirectory: true)
+        fonts = applicationSupport.appendingPathComponent("Fonts", isDirectory: true)
+        themes = applicationSupport.appendingPathComponent("Themes", isDirectory: true)
     }
 }

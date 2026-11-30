@@ -13,7 +13,7 @@ Legend: **[V]** verified against a primary source or the local SDK; **[U]** unve
 
 | Topic | Decision |
 |---|---|
-| Distribution | Private use first, then the **US / worldwide App Store**; mainland China later. Patents, copyrights and licences matter (§14). |
+| Distribution | Private use first, then the **US / worldwide App Store**; mainland China later. Patents, copyrights and licenses matter (§14). |
 | Accounts | Personal Apple ID (already a developer account) and personal GitHub only. No company logins anywhere in this project. |
 | iOS | Target the **latest iOS: deployment target 27.0.** |
 | Testing | **Simulator first.** Device testing comes later, as its own milestone. |
@@ -42,7 +42,7 @@ Legend: **[V]** verified against a primary source or the local SDK; **[U]** unve
 4. **Azure's REST endpoint returns audio only, no sentence timings [V].** Sentence boundaries inside a multi-sentence request are recovered on-device from the pauses in the audio (§6.4). Accuracy at 300 / 700 / 1,000 characters is measured in M0.
 5. **Every audio app is suspended within seconds of pausing in the background; what differs is whether it stays resumable.** HereBook treats suspension as certain and makes resume-from-suspended and resume-from-terminated first-class (§7). An optional extended keep-alive exists for parity with apps that stay running.
 6. **Starting playback from Siri with the app not running** is supported by API shape (`AudioPlaybackIntent`) but only provable on a device **[U]**.
-7. **The iReadNote config format has no official schema.** The `@dyn:` script in your config deletes `&` and `<` from the text; HereBook recognises that idiom and does proper XML escaping instead. `ratePercent` appears to be an app-side speed slider.
+7. **The iReadNote config format has no official schema.** The `@dyn:` script in your config deletes `&` and `<` from the text; HereBook recognizes that idiom and does proper XML escaping instead. `ratePercent` appears to be an app-side speed slider.
 8. **App Store IP review found no blocker outside mainland China.** The mainland storefront is deferred and audio export is not a feature (§14).
 
 ---
@@ -66,7 +66,7 @@ Legend: **[V]** verified against a primary source or the local SDK; **[U]** unve
 | Privacy & support | Key in Keychain; consent screen before the first cloud request; no analytics; on-device diagnostics log (no book text, no key) |
 
 ### v1.x
-Generic HTTP TTS configs (non-Azure), QR / deep-link config import, Wi-Fi transfer, 繁简转换, vertical-scroll reading mode, Control Center controls widget, per-book voice and speed, listening statistics, iCloud sync of progress and settings, settings/config backup export, narration/dialogue voices, per-punctuation pause control, notes and highlights, more Shortcuts actions.
+Generic HTTP TTS configs (non-Azure), QR / deep-link config import, Wi-Fi transfer, 繁简转换, vertical-scroll reading mode, Control Center controls widget, per-book voice and speed, listening statistics, iCloud sync of progress and settings, settings/config backup export, narration/dialog voices, per-punctuation pause control, notes and highlights, more Shortcuts actions.
 
 ### Later
 Mainland China storefront (§14), HereBook's own downloadable offline voice pack (§6.8), vertical text (竖排), PDF/FB2/CBZ, WebDAV/OPDS, word-level highlight (Azure WebSocket), other providers, CarPlay app, Watch.
@@ -87,16 +87,16 @@ Online book sources (书源); audio export; DRM removal; unofficial Edge "read a
 | Language mode | Swift 6 (changed from the template's 5); MainActor default isolation in the app target; core package nonisolated | Pipeline code lives in actors. |
 | Structure | One app target + one local package `HereBookCore` (UI-free: formats, text pipeline, config codec, Azure client, limiter, usage ledger, scheduler, retry, audio index). All App Intents in the app target. | Core is testable with `swift test` on macOS, including deterministic network simulation. |
 | Storage | GRDB (SQLite, WAL), MIT | Concurrent UI reads while the audio pipeline writes. |
-| Dependencies | GRDB, ZIPFoundation (both MIT). XML/HTML via system libxml2. No GPL/LGPL code, no UI libraries, no Azure Speech SDK in the app. | Minimal and licence-clean. |
+| Dependencies | GRDB, ZIPFoundation (both MIT). XML/HTML via system libxml2. No GPL/LGPL code, no UI libraries, no Azure Speech SDK in the app. | Minimal and license-clean. |
 | Networking | `https://` only | App Transport Security. |
-| Localisation | English (development language) and Simplified Chinese, both complete, via String Catalogs. The app follows iOS's per-app language setting (设置 → HereBook → 语言), which appears once two localisations ship. | Owner's decision. |
+| Localization | English (development language) and Simplified Chinese, both complete, via String Catalogs. The app follows iOS's per-app language setting (设置 → HereBook → 语言), which appears once two localizations ship. | Owner's decision. |
 
 ---
 
 ## 4. Books: formats, text model, reader
 
 ### 4.1 One internal model
-Every format is converted at import into chapters of **normalised plain text + style runs + image attachments**. Reader, TTS, search and bookmarks all work on this model.
+Every format is converted at import into chapters of **normalized plain text + style runs + image attachments**. Reader, TTS, search and bookmarks all work on this model.
 
 - **Position** = `(bookID, chapterIndex, utf16Offset)` into the chapter's display text, stored with a chapter text hash. Page numbers and sentence indices are derived, never stored.
 - **Re-import** matches old and new chapters by text hash only: chapters whose hash is unique on both sides are anchors, and only the longest run of anchors in order is kept; inside each gap, equal hashes are matched from both ends, and a gap with as many chapters on both sides is paired in order (a chapter edited in place). Positions, bookmarks and stored audio of matched chapters move with them in one transaction. Resume looks the chapter up by the stored text hash when the stored index no longer holds it (same offset), else starts that chapter, or the first chapter to listen. Chapters that swapped places, or a TXT split anew by other chapter rules, keep their rows at the old index.
@@ -105,7 +105,7 @@ Every format is converted at import into chapters of **normalised plain text + s
 
 ### 4.2 TXT
 - Encoding: BOM → strict UTF-8 validation → `NSString.stringEncoding(for:…)` on a sample with GB18030 / Big5 / UTF-16 suggested → default GB18030, manual override.
-- Transcode once to normalised UTF-8, memory-map, index chapters by offset, load one chapter at a time.
+- Transcode once to normalized UTF-8, memory-map, index chapters by offset, load one chapter at a time.
 - Chapter detection: our own default regex list (第X章/回/卷/节…, 序章, 楔子, 番外, 后记…), user-editable with live TOC preview; title-less stretches are split by size.
 
 ### 4.3 EPUB 2/3
@@ -123,7 +123,7 @@ Every format is converted at import into chapters of **normalised plain text + s
 - **First listening build**: a plain per-chapter scrolling text view (`UITextView`) with sentence highlight and tap-to-read. Enough to listen, and it keeps the paginator off the critical path.
 - **Paged reader** (later milestone): CoreText — paginate with `CTFramesetter` + `CTFrameGetVisibleStringRange` off the main thread; cache page ranges per (chapter, font, size, spacing, insets, view size); highlight rects from `CTLine` offsets. `UIPageViewController` with ~3 live pages (slide default; curl / none optional). Re-paginate on any size or font change and re-anchor by character offset.
 - Selection in v1: long-press selects the sentence or paragraph → 从这里朗读 / 拷贝 / 书签 / 查询.
-- Appearance: themes (纸张, 羊皮纸, 护眼绿, 深色, 纯黑, custom colour or image), font family (system list, font picker, imported TTF/OTF), size, line/paragraph spacing, margins, indent, justification, keep-screen-on while reading. Only system or OFL-licensed fonts are bundled.
+- Appearance: themes (纸张, 羊皮纸, 护眼绿, 深色, 纯黑, custom color or image), font family (system list, font picker, imported TTF/OTF), size, line/paragraph spacing, margins, indent, justification, keep-screen-on while reading. Only system or OFL-licensed fonts are bundled.
 
 ---
 
@@ -140,7 +140,7 @@ Every format is converted at import into chapters of **normalised plain text + s
 ### 5.2 What v1 understands
 The **Azure shape**: one `ttsHandles` entry, URL `https://{region}.tts.speech.microsoft.com/cognitiveservices/v1` (or the `*.azure.cn` equivalent), `parser.playData == "ResponseData"`, SSML template with `%@content&` / `%@` / `%@voiceName&`, optional `voiceList`.
 - Parsed into the native Azure provider: region, key, output format, voice, style, pitch.
-- `@dyn:`: only the sanitizer idiom in your config is recognised (and replaced by real XML escaping).
+- `@dyn:`: only the sanitizer idiom in your config is recognized (and replaced by real XML escaping).
 - `maxWordCount` (yours: 700) becomes that config's default request size (§6.2).
 - `ratePercent` is not applied by default. 0.5 is treated as normal speed (1.0x); an optional "沿用原语速" on import maps 0 → 0.5x, 0.5 → 1.0x, 1 → 2.0x (so your 0.66 ≈ 1.25x).
 - Anything else (non-Azure hosts, multi-step handles, `@json:` parsers, web view, login, WebSocket) is **saved but marked "暂不支持"** with the reason; generic HTTP configs come in v1.x.
@@ -216,7 +216,7 @@ Playback needs about 0.3–3 requests per minute, so the 20/60 s limit leaves a 
 ### 6.4 Sentence timing inside a piece
 Needed for highlight, previous/next sentence, exact resume and voice switching.
 1. A streaming analysis pass over the decoded audio finds silence runs (no full-piece PCM is held).
-2. One monotonic alignment (dynamic programming) assigns the piece's N−1 sentence boundaries to silence runs, using character-proportional estimates as the prior, favouring longer silences and sentence-final punctuation. Each boundary gets a confidence.
+2. One monotonic alignment (dynamic programming) assigns the piece's N−1 sentence boundaries to silence runs, using character-proportional estimates as the prior, favoring longer silences and sentence-final punctuation. Each boundary gets a confidence.
 3. **Audio is only ever entered at a detected silence** (≥ 120 ms, with a short fade-in), never at a bare estimate. Sentences separated by a low-confidence boundary merge into one skip/highlight unit.
 4. Offsets and confidences are stored with the piece.
 
@@ -244,7 +244,7 @@ Two owner rules shape this section: **nothing is retried while there is no inter
 
 Classification reads `URLSessionTaskMetrics` (delivered before the task completes), not just the error code, because one code can mean opposite things: a timeout while connecting sent nothing, a timeout after the body left may have been synthesized.
 
-| Outcome | How it is recognised | Characters counted | Treated as |
+| Outcome | How it is recognized | Characters counted | Treated as |
 |---|---|---|---|
 | Never sent | no path (`-1009`), DNS, connection or TLS failure, or any failure whose metrics show the request never started | no | free; limiter slot refunded; no loss back-off (repeated rounds of passed check and unsent text follow rule 2's failed-check schedule) |
 | Not fully sent | request started, body not completely written | no | free in characters; slot kept |
@@ -259,7 +259,7 @@ Sizes below are in characters of text. A piece of n Chinese characters counts ab
 
 #### States (per config, except `offline`)
 
-| State | Entered on | Behaviour |
+| State | Entered on | Behavior |
 |---|---|---|
 | `healthy` | — | Normal scheduling at the user's request size, subject to rule 2's pre-flight check. A change of network keeps the state, owes a check and starts a new session. |
 | `offline` (all configs) | the path monitor reports `.unsatisfied` | **Nothing is sent**: no text, no checks, no timers. Responses still delivering bytes are left alone. A path appearing leads to `degraded`. An `offline` spell under 5 s in which no request failed restores the previous state and size after one passed check. |
@@ -283,7 +283,7 @@ Sizes below are in characters of text. A piece of n Chinese characters counts ab
 - The first network use after install is always attempted, so a system network-permission prompt can appear. When iOS gives a reason (cellular data off for HereBook, wireless data not permitted), the UI says so and links to Settings.
 
 **Rule 2 — a free check comes before text whenever the link is unproven.**
-- **The check**: an HTTPS `GET` (not `HEAD`) to the config's own host with no key and no text; for Azure `/cognitiveservices/voices/list`. Measured: `401`, empty body, ~85 ms; 40 in 1.4 s were not throttled. It passes on any HTTP status below 500 other than 429. A 5xx leads to `serverTrouble`; a 429 or a certificate failure is a failed check (a certificate failure on a config that has never succeeded is `configError`). Its result is never read as a verdict on the key. Microsoft documents no such endpoint, so the behaviour is re-verified in device validation **[U]**. A pass means the host answers, not that a full response will arrive; rules 3–6 cover that.
+- **The check**: an HTTPS `GET` (not `HEAD`) to the config's own host with no key and no text; for Azure `/cognitiveservices/voices/list`. Measured: `401`, empty body, ~85 ms; 40 in 1.4 s were not throttled. It passes on any HTTP status below 500 other than 429. A 5xx leads to `serverTrouble`; a 429 or a certificate failure is a failed check (a certificate failure on a config that has never succeeded is `configError`). Its result is never read as a verdict on the key. Microsoft documents no such endpoint, so the behavior is re-verified in device validation **[U]**. A pass means the host answers, not that a full response will arrive; rules 3–6 cover that.
 - **When it is required**: (a) always in `degraded`; (b) in any state, before a text request when no byte has arrived from the host in the last 10 s on the session new requests use (bytes of a response finishing on an old network do not count; at steady state requests are 1–2 minutes apart, so nearly every request gets one; it adds ~0.1 s); (c) after a resume from suspension and on a cold start. A failed check moves to `degraded` with **no loss recorded**.
 - **A slow check is a warning**: if its round trip is over three times the running median (over 500 ms until three round trips have been measured), a link at full size starts its next text request at the small-piece ladder **[U: thresholds need device data]**. The round trip is request start to response start, without connection set-up.
 - **Connection**: on entering `degraded` or leaving `offline` the URLSession is retired (responses still arriving finish) and a new one is created. The check and the text request after it run on that same new session, so the check proves DNS, TCP and TLS from scratch and the text request reuses the connection it opened. Timeouts: 8 s to connect, 3 s for the answer on an open connection; a timed-out check does not tear the session down.
@@ -292,21 +292,21 @@ Sizes below are in characters of text. A piece of n Chinese characters counts ab
 - **When checks run at all**: only while audio is needed — playing, waiting for network (below), or an unfinished buffering job exists (jobs with nothing playing use 30 s, then 60 s). Never while paused by the user or with the buffer at its target.
 - **Triggers**: path change, return to foreground, any playback command, any success on the same host, the retry tap. A trigger starts a check, never a text request.
 
-**Rule 3 — the first text after trouble is small and useful.** One piece of ≤ 80 characters ending at a sentence end, for the sentences playback needs next (the buffer frontier, or just ahead of the on-device voice), and no larger than what the last response actually delivered: one sentence when it delivered nothing (a request cancelled because its network went away does not count as delivering nothing). It is audio that gets played, not a test. Exactly one request is in flight in every state except `healthy`; this overrides the cold-start ramp and the in-flight numbers of §6.2–6.3.
+**Rule 3 — the first text after trouble is small and useful.** One piece of ≤ 80 characters ending at a sentence end, for the sentences playback needs next (the buffer frontier, or just ahead of the on-device voice), and no larger than what the last response actually delivered: one sentence when it delivered nothing (a request canceled because its network went away does not count as delivering nothing). It is audio that gets played, not a test. Exactly one request is in flight in every state except `healthy`; this overrides the cold-start ramp and the in-flight numbers of §6.2–6.3.
 
 **Rule 4 — a loss lowers the size ceiling and slows the next text request.**
 - **Size ceiling**: after losing a piece of size S the ceiling is max(80, S/2) for 10 minutes, and the next piece is ≤ 80. The ladder 80 → 150 → 300 → … climbs only to the ceiling; the ceiling rises one step per three clean successes at it. If a piece above 80 is lost again before the user's size has been reached, the new, lower ceiling stays for its full 10 minutes without rising, so a link that carries small pieces and cuts larger ones is not asked for the failing size every three pieces. A *clean success* is a complete response delivered faster than playback. A request that was sent before a loss and completes after it is stored and counted and changes nothing else.
 - **Gap**: after a loss at the smallest size (the check passes but the audio does not arrive), the minimum wait before the next text request is 15, 60, 300, 900, then 1,800 s for consecutive such losses. "Smallest size" is judged by the piece sent (≤ 80 characters). Any clean success opens the current gap; the level steps back one per clean success of a full small piece (80 characters, or the user's size if smaller). Passed checks do not shorten it. Level and ceiling survive an app restart.
 - **One early attempt** (the ladder position is kept) is granted, at most once per 60 s, by: `offline` → path available, a change of network (Wi-Fi ↔ cellular, a different Wi-Fi network, VPN up or down), a playback command, the retry tap, a return to foreground, or three consecutive checks faster than twice the healthy median **[U]**. Each early attempt risks at most ~200 counted characters. The 60 s run from the attempt. An early attempt whose check fails is used up. A lost early attempt restarts the gap of the same level and never ends it sooner. It opens this rule's gap only, not strict mode's 5 minutes (rule 6).
-- A request cancelled because its network went away (rule 5) counts for rule 6 but not as a consecutive loss here.
+- A request canceled because its network went away (rule 5) counts for rule 6 but not as a consecutive loss here.
 
 **Rule 5 — the same text is not bought twice.**
-- **A response is played through from its start while it is still arriving** (one streaming MP3 parser and decoder per response). A slow response therefore serves the urgent sentences itself, and no second request is sent alongside it. Highlight and skip inside an unfinished response use estimates and are finalised by §6.4 when it ends.
+- **A response is played through from its start while it is still arriving** (one streaming MP3 parser and decoder per response). A slow response therefore serves the urgent sentences itself, and no second request is sent alongside it. Highlight and skip inside an unfinished response use estimates and are finalized by §6.4 when it ends.
 - **After a mid-transfer drop** the received part is aligned on its own and kept up to its last high-confidence sentence boundary. Only the sentences after it are requested again, under rule 3.
 - **Is the answer whole?** Independently of the transport (a chunked HTTP/1.x answer cut on a chunk boundary looks complete), a 2xx whose audio ends in under 0.5 s of silence counts as a drop. Measured on the spike files (one voice, zh-CN-XiaoxiaoMultilingualNeural at default rate): whole answers end in 0.62–1.30 s of silence; 3.8% of simulated cuts still end in ≥ 0.5 s and are judged whole. Re-checked per voice in M8.
 - A device store that cannot write publishes the cloud as unavailable: the on-device voice speaks at once, without the grace, until a free-space check passes. Nothing is bought that cannot be kept.
 - A response that is still delivering bytes is never aborted. Idle timeout is 10 s with **no fixed total timeout**.
-- **Network changes**: each URLSession belongs to one network epoch. When the primary interface changes, new requests use a new session and the old one finishes its running responses. A request on the old session is cancelled only if the interface it started on is gone from the path **and** it has received nothing for 3 s; otherwise it is left to the idle timeout. A path update that leaves the primary interface unchanged cancels nothing.
+- **Network changes**: each URLSession belongs to one network epoch. When the primary interface changes, new requests use a new session and the old one finishes its running responses. A request on the old session is canceled only if the interface it started on is gone from the path **and** it has received nothing for 3 s; otherwise it is left to the idle timeout. A path update that leaves the primary interface unchanged cancels nothing.
 - A range that is in flight counts as covered for every planner (playback, far-ahead, buffering jobs).
 - URLSession never retries the POST by itself.
 
@@ -344,7 +344,7 @@ Sizes below are in characters of text. A piece of n Chinese characters counts ab
 - **Getting more voices**: a "获取更多语音" row at the top of the list explains the path 设置 → 辅助功能 → 阅读与朗读 → 声音, recommends specific high-quality Chinese voices, and refreshes the list when you return. It also links to the **"Piper – Neural TTS"** app on the App Store (`https://apps.apple.com/app/id6759636010`, by Ihor Shevchuk, free, iOS 18+; looked up 2026-11-28), which installs additional neural voices system-wide; once installed they show up in this list. No private URL schemes and no private download calls.
 - Rendering: `AVSpeechSynthesizer.write(_:toBufferCallback:)` per sentence into the same player as cloud audio, converting from each voice's own format.
 - App Store text says "system voices", not "Siri voices".
-- **Later, if wanted — HereBook's own in-app voice pack**: sherpa-onnx ≥ 2.0 (Apache-2.0; earlier builds statically link GPL code) with the Kokoro multi-lang v1.1 model (Apache-2.0, ~365 MB download). Not planned for v1; it would need a spike on speed, memory and Chinese text normalisation first.
+- **Later, if wanted — HereBook's own in-app voice pack**: sherpa-onnx ≥ 2.0 (Apache-2.0; earlier builds statically link GPL code) with the Kokoro multi-lang v1.1 model (Apache-2.0, ~365 MB download). Not planned for v1; it would need a spike on speed, memory and Chinese text normalization first.
 
 ### 6.9 Playback engine
 - One long-lived `AVAudioEngine`: `AVAudioPlayerNode` → `AVAudioUnitTimePitch` → mixer, behind a small protocol so the renderer can be swapped. Cloud MP3 and on-device speech are converted to one canonical PCM format and scheduled back-to-back; decoding is streamed in ~30 s windows.
@@ -360,7 +360,7 @@ Display text → TTS text per sentence → XML escaping.
 - User replacement dictionary (plain or regex), scope "仅朗读" or "显示 + 朗读", global or per book — for 多音字 and names.
 - Positions are anchored on display text, so rules never shift bookmarks.
 
-### 6.11 Playback behaviour
+### 6.11 Playback behavior
 - **Position**: the playhead is written at every sentence boundary; reading position and listening position are separate. Paging away during playback suspends page-follow and shows "回到朗读位置".
 - **Chapter titles** are spoken (setting, default on), followed by ~0.8 s of client-side silence (no counted markup).
 - **Front matter** is skipped when listening from the start (setting).
@@ -413,7 +413,7 @@ The goal: after "Hey Siri, pause" (or any pause), HereBook can be resumed hands-
 - Rebuild the audio graph on engine configuration change or media-services reset.
 - Never leak a background task (the system terminates the app if one is never ended).
 
-**Simulator coverage.** The simulator never suspends apps, so suspension is emulated by freezing the process (`kill -STOP` / `-CONT`); remote commands are injected by a scratch tool kept outside the app. Suspension timing, Siri voice, lock-screen behaviour and relaunch after termination are device-only.
+**Simulator coverage.** The simulator never suspends apps, so suspension is emulated by freezing the process (`kill -STOP` / `-CONT`); remote commands are injected by a scratch tool kept outside the app. Suspension timing, Siri voice, lock-screen behavior and relaunch after termination are device-only.
 
 ---
 
@@ -425,7 +425,7 @@ The goal: after "Hey Siri, pause" (or any pause), HereBook can be resumed hands-
 - `perform()` returns once playback is **committed** (session activated, engine started, first buffer scheduled), with a 5 s internal deadline. Source order: stored cloud audio → a cloud request under the `grace` setting → on-device voice.
 - Cold start does not wait for library scanning or parsing.
 - Phrases contain the spoken app name and at most one enum or entity parameter; 3–5 variants per shortcut. **English is the primary Siri language and is tested first; Chinese phrases ship too and both must work.** No numbers are spoken: step sizes are configured in the app.
-- Spoken app name: **"Audiobook"** in English and **"听书"** in Chinese, registered as alternative app names next to "HereBook". Whether Siri honours alternative names for App Shortcuts is **[U]** and is checked in M5; the fallback is saying "HereBook".
+- Spoken app name: **"Audiobook"** in English and **"听书"** in Chinese, registered as alternative app names next to "HereBook". Whether Siri honors alternative names for App Shortcuts is **[U]** and is checked in M5; the fallback is saying "HereBook".
 
 **Step settings (设置 → 朗读 → 跳转步长)**
 
@@ -480,8 +480,8 @@ Free with these: Action button, Back Tap, and automations such as "CarPlay 连�
 ## 10. UI (Liquid Glass, minimal)
 
 - Glass comes only from standard components: `TabView`, toolbars, sheets with detents, menus. No custom bar or sheet backgrounds; `Glass.regular` only; the reading page is opaque content.
-- **Root**: `TabView` with 书架 / 听书 / 设置, tab bar minimising on scroll, mini-player in `.tabViewBottomAccessory`.
-- **Reader**: full-screen cover; chrome toggled by a centre tap (no glass on screen while reading, which keeps page turns smooth). The cover-zoom transition is used only if its built-in swipe-to-dismiss can be suppressed so page-turn gestures never close the book; otherwise a plain transition.
+- **Root**: `TabView` with 书架 / 听书 / 设置, tab bar minimizing on scroll, mini-player in `.tabViewBottomAccessory`.
+- **Reader**: full-screen cover; chrome toggled by a center tap (no glass on screen while reading, which keeps page turns smooth). The cover-zoom transition is used only if its built-in swipe-to-dismiss can be suppressed so page-turn gestures never close the book; otherwise a plain transition.
 
 | Where | Screens |
 |---|---|
@@ -508,7 +508,7 @@ Accessibility: Dynamic Type in chrome, VoiceOver labels, Reduce Transparency / I
 - **Books**: `Application Support/Books/<id>/`. **Fonts**: `Application Support/Fonts/`.
 - Database and audio use file protection "until first user authentication" so playback works while locked.
 - **Backup position**: books, positions, bookmarks, rules and configs (without keys) are in device backups; audio is not.
-- **Keys** are Keychain items (service `com.chrisyuanzhong.HereBook.config-secrets`, after first unlock, this device only, never synchronised), one per config. At launch, after the configs are read, items that no config names are removed; this also clears keys an earlier install left behind (iOS keeps Keychain items across a reinstall). Removing a config deletes its key first and keeps the config if that fails.
+- **Keys** are Keychain items (service `com.chrisyuanzhong.HereBook.config-secrets`, after first unlock, this device only, never synchronized), one per config. At launch, after the configs are read, items that no config names are removed; this also clears keys an earlier install left behind (iOS keeps Keychain items across a reinstall). Removing a config deletes its key first and keeps the config if that fails.
 
 ---
 
@@ -535,8 +535,8 @@ Accessibility: Dynamic Type in chrome, VoiceOver labels, Reduce Transparency / I
 | M5 | **Siri / Shortcuts**: v1 set, step settings, English and Chinese phrases, spoken-name check | M | All shortcuts run from the Shortcuts app and by English phrase in the simulator, including from a terminated app; Chinese phrases verified too. |
 | M6 | **Proactive buffering**: long-press entry, range + estimate sheet, job queue, progress UI, storage management (foreground and playback drivers) | M | A range buffers without listening, survives relaunch, and resumes after a simulated outage. |
 | M7 | **MOBI/AZW3** (own parser), rule dictionary editor, TXT chapter-rule editor, config export, Azure setup form, voice list / 试听 | L | DRM-free samples open; DRM files refused cleanly; config round-trip passes. |
-| M8 | **Device validation** (table below) and fixes | M | Each device item has a recorded result; settings defaults finalised. |
-| M9 | **Release prep**: accessibility, performance profiling, iPad check, acknowledgements, privacy policy, name clearance | M | Private TestFlight build in daily use; then US / worldwide submission. |
+| M8 | **Device validation** (table below) and fixes | M | Each device item has a recorded result; settings defaults finalized. |
+| M9 | **Release prep**: accessibility, performance profiling, iPad check, acknowledgments, privacy policy, name clearance | M | Private TestFlight build in daily use; then US / worldwide submission. |
 
 **M0 — runs on the Mac and simulator**
 
@@ -550,7 +550,7 @@ Accessibility: Dynamic Type in chrome, VoiceOver labels, Reduce Transparency / I
 | f | UI prototypes: `tabViewBottomAccessory` mini-player; reader cover with zoom vs page-turn gestures | Decides the reader transition. |
 | g | Project skeleton under the personal team: Xcode project, `HereBookCore`, Swift 6 + MainActor default compiling one audio intent, one entity + query, one enum, the shortcuts provider; `swift test` running | Builds clean. |
 | h | Streaming MP3 decode (§6.7 rule 5): the six spike MP3s decoded through the streaming path in 720-byte, 6,480-byte and 32 KB blocks | Matches a whole-file decode sample for sample apart from one constant offset, with no silent buffers. If it fails, partial audio is used only for salvage after a drop. |
-| i | Billing check against the Azure portal's "Synthesized Characters" metric: first for the spike-a window (no new requests), then one 1,000-character request cancelled after its first chunk | Settles how newlines, full-width punctuation, silent 200s and dropped requests are counted; corrects the cost table in §6.7. Needs the owner's portal. |
+| i | Billing check against the Azure portal's "Synthesized Characters" metric: first for the spike-a window (no new requests), then one 1,000-character request canceled after its first chunk | Settles how newlines, full-width punctuation, silent 200s and dropped requests are counted; corrects the cost table in §6.7. Needs the owner's portal. |
 
 **M8 — device only** (the simulator cannot show these)
 
@@ -586,7 +586,7 @@ Accessibility: Dynamic Type in chrome, VoiceOver labels, Reduce Transparency / I
 
 ---
 
-## 14. IP, licences and store rules
+## 14. IP, licenses and store rules
 
 This is an engineering checklist, not legal advice.
 
@@ -601,9 +601,9 @@ This is an engineering checklist, not legal advice.
 | Audio export | Not a feature. Buffered audio is an in-app playback cache only. |
 | Apple | Consent screen before the first cloud request (5.1.2(i)); privacy label "Data Not Collected" with no analytics; background audio only for playback (2.5.4); no volume-button capture (2.5.9); no private APIs (2.5.1); "system voices" not "Siri voices" in store text. |
 | Storefronts | Private testing first, then US / worldwide. **Mainland China later**: it may require an ICP filing, an answer on the AI-content declaration for a TTS app, and possibly a publishing permit. |
-| Patents | Independent implementation with dated design notes. Text highlight synchronised with speech is long-standing prior art; the feature with live litigation is syncing professionally narrated audiobooks with e-book text across devices, which HereBook does not do. Not a clearance. |
+| Patents | Independent implementation with dated design notes. Text highlight synchronized with speech is long-standing prior art; the feature with live litigation is syncing professionally narrated audiobooks with e-book text across devices, which HereBook does not do. Not a clearance. |
 | Name | Knockout searches for "HereBook" and the Chinese name (USPTO, EUIPO, WIPO, CNIPA; classes 9/41/42; App Store per storefront) before reserving. HERE Technologies holds "HERE" marks in software classes. |
-| Open source | Acknowledgements screen with MIT notices (GRDB, ZIPFoundation). No GPL/LGPL/AGPL in the binary. Only system or OFL fonts bundled. No built-in books. |
+| Open source | Acknowledgments screen with MIT notices (GRDB, ZIPFoundation). No GPL/LGPL/AGPL in the binary. Only system or OFL fonts bundled. No built-in books. |
 
 Worth a lawyer's look before public submission: naming the other app and importing its format; name clearance (including the generic spoken names); the mainland storefront when it comes; and your employment agreement's outside-work and invention-assignment clauses, since the app ships under your personal account.
 

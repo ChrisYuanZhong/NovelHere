@@ -1,0 +1,74 @@
+import ListeningCoordinator
+import ListeningShared
+import Testing
+import TTSPlanning
+@testable import HereBook
+
+/// Each option of the App Shortcuts maps to the facade's call PLAN 8 names.
+struct OptionMappingTests {
+    @Test func navigateOptionsAreTheCoordinatorsActions() {
+        for option in NavigateOption.allCases {
+            #expect(option.action.rawValue == option.rawValue)
+        }
+        #expect(Set(NavigateOption.allCases.map(\.action)) == Set(NavigateAction.allCases))
+    }
+
+    @Test(arguments: [
+        (1.0, 1.25), (1.25, 1.5), (2.0, 2.5), (2.5, 3.0), (3.0, 3.0), (1.1, 1.25), (0.5, 0.75),
+    ])
+    func fasterGoesToTheNextStep(current: Double, expected: Double) {
+        #expect(SpeedOption.faster.rate(from: current) == expected)
+    }
+
+    @Test(arguments: [
+        (1.0, 0.75), (0.75, 0.5), (0.5, 0.5), (3.0, 2.5), (1.1, 1.0), (2.2, 2.0),
+    ])
+    func slowerGoesToTheStepBelow(current: Double, expected: Double) {
+        #expect(SpeedOption.slower.rate(from: current) == expected)
+    }
+
+    @Test func normalAndPresetsAreFixedSpeeds() {
+        #expect(SpeedOption.normal.rate(from: 2.5) == 1)
+        let presets: [SpeedOption: Double] = [
+            .x0_75: 0.75, .x1_25: 1.25, .x1_5: 1.5, .x1_75: 1.75, .x2: 2, .x2_5: 2.5, .x3: 3,
+        ]
+        for (option, rate) in presets {
+            #expect(option.rate(from: 1) == rate)
+        }
+        #expect(SpeedOption.steps == [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3])
+    }
+
+    @Test func sleepTimerOptions() {
+        #expect(SleepTimerOption.fifteenMinutes.setting == .minutes(15))
+        #expect(SleepTimerOption.thirtyMinutes.setting == .minutes(30))
+        #expect(SleepTimerOption.sixtyMinutes.setting == .minutes(60))
+        #expect(SleepTimerOption.endOfChapter.setting == .endOfChapter)
+        #expect(SleepTimerOption.off.setting == nil)
+    }
+
+    @Test func voiceOptions() {
+        #expect(VoiceOption.primaryCloud.preference == .primaryCloud)
+        #expect(VoiceOption.nextCloud.preference == .nextCloud)
+        #expect(VoiceOption.onDevice.preference == .onDevice)
+        #expect(VoiceOption.automatic.preference == .automatic)
+    }
+
+    @Test func playFromOptions() {
+        #expect(PlayFromOption.whereLeftOff.openPosition == .resume)
+        #expect(PlayFromOption.chapterStart.openPosition == .chapterStart)
+        #expect(PlayFromOption.bookStart.openPosition == .bookStart)
+    }
+
+    @Test func seekUnitsAndDirections() {
+        let units: [SeekUnitOption: SeekUnit] = [
+            .sentences: .sentence, .paragraphs: .paragraph, .characters: .character, .words: .word,
+            .seconds: .second, .minutes: .minute, .chapters: .chapter,
+        ]
+        for (option, unit) in units {
+            #expect(option.unit == unit)
+        }
+        #expect(Set(SeekUnitOption.allCases.map(\.unit)) == Set(SeekUnit.allCases))
+        #expect(SeekDirectionOption.back.direction == .backward)
+        #expect(SeekDirectionOption.forward.direction == .forward)
+    }
+}

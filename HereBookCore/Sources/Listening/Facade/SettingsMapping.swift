@@ -18,7 +18,8 @@ extension ListeningSettingsValues {
             downloadsOnWiFiOnly: try await settings.value(for: ListeningSettings.downloadsOnWiFiOnly),
             speaksChapterTitles: try await settings.value(for: ListeningSettings.speaksChapterTitles),
             skipsFrontMatter: try await settings.value(for: ListeningSettings.skipsFrontMatter),
-            usageReminderPercent: try await settings.value(for: ListeningSettings.usageReminderPercent))
+            usageReminderPercent: try await settings.value(for: ListeningSettings.usageReminderPercent),
+            steps: try await settings.value(for: ListeningSettings.steps))
     }
 
     /// What the scheduler plans with (PLAN 6.3).
@@ -26,12 +27,13 @@ extension ListeningSettingsValues {
         SchedulerSettings(buffer: buffer, downloadsOnWiFiOnly: downloadsOnWiFiOnly)
     }
 
-    /// What the coordinator plays with. The track step, the seek step and the keep-ready
-    /// window have no stored setting yet (PLAN 8, M5; PLAN 7): their defaults.
+    /// What the coordinator plays with. The keep-ready window has no stored setting yet
+    /// (PLAN 7): its default.
     var preferences: ListeningPreferences {
         ListeningPreferences(
             localVoiceGrace: localVoiceGrace, rate: playbackRate, localVoiceID: localVoiceID,
-            speaksChapterTitles: speaksChapterTitles, skipsFrontMatter: skipsFrontMatter, behind: buffer.behind)
+            speaksChapterTitles: speaksChapterTitles, skipsFrontMatter: skipsFrontMatter, steps: steps,
+            behind: buffer.behind)
     }
 
     /// One `CombinedStream` source per stored setting, each observed through `storage`; the
@@ -46,6 +48,7 @@ extension ListeningSettingsValues {
             follow(ListeningSettings.speaksChapterTitles, in: settings, storage) { $0.speaksChapterTitles = $1 },
             follow(ListeningSettings.skipsFrontMatter, in: settings, storage) { $0.skipsFrontMatter = $1 },
             follow(ListeningSettings.usageReminderPercent, in: settings, storage) { $0.usageReminderPercent = $1 },
+            follow(ListeningSettings.steps, in: settings, storage) { $0.steps = $1 },
         ]
     }
 

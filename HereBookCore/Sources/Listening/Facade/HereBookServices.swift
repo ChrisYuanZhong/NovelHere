@@ -7,6 +7,7 @@ import ListeningContracts
 import ListeningCoordinator
 import ListeningScheduler
 import ListeningShared
+import ReaderFonts
 import Storage
 import TTSConfig
 import TTSControl
@@ -35,11 +36,20 @@ import TTSPlanning
 ///    settings and resume positions,
 ///    `start()`. The reconciliation's leftovers go to `SynthesisScheduler.salvageLeftovers`
 ///    in a task of their own (cold start does not wait for it, PLAN 8).
-/// 5. The coordinator with the preferences from the database, `start()`, and the most
-///    recently listened book opened paused at its position (PLAN 7: never autoplays).
-/// 6. Observation of settings, configs, rules, recent positions and the cloud consent, pushed
-///    to the scheduler, the coordinator and the library as they change. An observation that a read failure
+/// 5. The coordinator with the preferences from the database, `start()` (which builds the
+///    renderer's graph in the background: play builds it if it is not ready, so neither the
+///    launch nor an App Intent that only asks waits for it, PLAN 8), and the most recently
+///    listened book opened paused at its position (PLAN 7: never autoplays).
+/// 6. Observation of settings, configs, rules and recent positions, pushed to the
+///    scheduler, the coordinator and the library as they change (the cloud consent is pushed
+///    by the two calls that change it). An observation that a read failure
 ///    ends is taken up again (`StorageWatch`, `storageState`).
+/// 7. The imported fonts registered for the process (`FontLibrary.registerAll`), in a task of
+///    its own that the launch does not wait for (`importedFonts()` does).
+///
+/// Measured in the simulator with the 576-chapter test book on the shelf: the launch took
+/// 327-352 ms while it waited for the renderer's graph (about 220 ms of it) and 111-129 ms
+/// since; retention, the Keychain and directory clean-up take 1-4 ms each and stay in it.
 ///
 /// Every write the facade makes (a config, a setting, a rule) is pushed to whoever it steers
 /// before the call returns; the observations catch the writes made elsewhere (a config's
@@ -115,6 +125,13 @@ public final class HereBookServices {
     let environment: Environment
     /// The salvage of what a killed process left (launch step 4); tests wait for it.
     let salvage: Task<LeftoverSalvageReport, Never>
+    /// The fonts the user imported (PLAN 4.5), registered for the process after launch
+    /// (`fontRegistration`).
+    let fonts: FontLibrary
+    /// `FontLibrary.registerAll` of launch step 7; `importedFonts()` waits for it.
+    let fontRegistration: Task<[ImportedFont], Never>
+    /// The reader's theme pictures.
+    let themeImages: ThemeImageStore
 
     /// Every observation of the database goes through it (`storageState`).
     let storage: StorageWatch
@@ -138,10 +155,14 @@ public final class HereBookServices {
     init(
         environment: Environment, database: StorageDatabase, audioStore: AudioStore, library: BookLibrary,
         scheduler: SynthesisScheduler, coordinator: PlaybackCoordinator, salvage: Task<LeftoverSalvageReport, Never>,
+        fonts: FontLibrary, fontRegistration: Task<[ImportedFont], Never>, themeImages: ThemeImageStore,
         storedConfigs: [StoredCloudConfig], settings: ListeningSettingsValues, rules: [ReplacementRule],
         hasCloudConsent: Bool
     ) {
         self.environment = environment
+        self.fonts = fonts
+        self.fontRegistration = fontRegistration
+        self.themeImages = themeImages
         storage = StorageWatch(clock: environment.clock)
         self.database = database
         self.audioStore = audioStore

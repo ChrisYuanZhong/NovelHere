@@ -7,8 +7,8 @@ import Observation
 import Storage
 
 /// The progress line under each book ("第3章 时间 · 12%"): the chapter of the newer of the
-/// book's stored reading and listening positions, by its title, and how far that is into
-/// the book's text. Both come from the library's outline, read once per book (off the main
+/// book's stored reading and listening positions (`ShelfPositions`), by its title, and how
+/// far that is into the book's text. Both come from the library's outline, read once per book (off the main
 /// actor) and kept for the life of the library tab.
 @Observable
 final class ShelfProgress {
@@ -29,8 +29,8 @@ final class ShelfProgress {
 
     /// "第3章 时间 · 12%"; "Chapter 4" while the outline is unknown (or the chapter has no
     /// title); nil when the book has no stored position.
-    func text(for book: BookRecord, positions: BookPositions?) -> String? {
-        guard let position = Self.latest(positions) else { return nil }
+    func text(for book: BookRecord, at position: TextPosition?) -> String? {
+        guard let position else { return nil }
         guard let outline = outlines[book.id], position.chapterIndex < outline.titles.count,
             let total = outline.starts.last, total > 0
         else {
@@ -43,9 +43,4 @@ final class ShelfProgress {
         return chapter + " · " + share.formatted(.percent.precision(.fractionLength(0)))
     }
 
-    /// The position the user moved last, reading or listening.
-    private static func latest(_ positions: BookPositions?) -> TextPosition? {
-        let saved = [positions?.reading, positions?.listening].compactMap(\.self)
-        return saved.max { $0.updatedAt < $1.updatedAt }?.position
-    }
 }
