@@ -291,4 +291,31 @@ import TTSPlanning
         await rig.settle()
         #expect(rig.snapshot.state == .paused)
     }
+
+    /// Play First (FINAL v4) reaches the scheduler and the coordinator; the download
+    /// notifications reach the download runner; both are kept for the next launch.
+    @Test func playFirstAndDownloadNotificationsAreSavedAndPushed() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        #expect(await rig.services.scheduler.settings.playFirst == .current)
+        #expect(rig.services.coordinator.preferences.playFirst == .current)
+        #expect(await rig.services.downloadRunner.notificationsEnabled)
+
+        try await rig.services.update(ListeningSettings.playFirst, to: .downloads)
+        try await rig.services.update(ListeningSettings.downloadNotifications, to: false)
+        #expect(await rig.services.scheduler.settings.playFirst == .downloads)
+        #expect(rig.services.coordinator.preferences.playFirst == .downloads)
+        #expect(await rig.services.downloadRunner.notificationsEnabled == false)
+        var values = rig.services.settings().makeAsyncIterator()
+        let seen = await ConfigImportTests.next(of: &values) { $0.playFirst == .downloads && !$0.downloadNotifications }
+        #expect(seen != nil)
+
+        let next = rig.relaunched()
+        defer { next.removeFiles() }
+        try await next.launch()
+        #expect(await next.services.scheduler.settings.playFirst == .downloads)
+        #expect(next.services.coordinator.preferences.playFirst == .downloads)
+        #expect(await next.services.downloadRunner.notificationsEnabled == false)
+    }
 }

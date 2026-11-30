@@ -1,0 +1,138 @@
+import Listening
+import SwiftUI
+import TTSConfig
+
+/// The setup's page 2 (design-2 §7.5): the voice (Xiaoxiao Multilingual by default), Play
+/// Sample, and Advanced. Next goes to the name.
+struct AzureVoicePage: View {
+    @Bindable var setup: AzureSetupModel
+    @Environment(AppModel.self) private var model
+    @State private var showsPicker = false
+
+    var body: some View {
+        Form {
+            Section {
+                Button {
+                    showsPicker = true
+                } label: {
+                    AzureVoiceRowLabel(name: setup.voice.map { AzureSetupText.voiceName($0) })
+                }
+                .tint(.primary)
+                .disabled(setup.catalog == nil)
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    if setup.voice?.isFixedSpeed == true {
+                        Text("This voice can't change speed or pitch.")
+                    }
+                    if setup.optionsWereReset {
+                        Text("Some options were reset for this voice.")
+                    }
+                }
+            }
+
+            AzureSampleSection(
+                isAvailable: setup.sampleText != nil, isPlaying: setup.samplePlayer.isPlaying,
+                isLoading: setup.isSampleLoading, failure: sampleFailure,
+                characters: setup.sampleCharacters(model)
+            ) {
+                setup.toggleSample(model)
+            }
+
+            Section {
+                NavigationLink("Advanced") {
+                    AzureAdvancedOptionsView(
+                        voice: setup.voice, values: setup.options, laterSizeNote: nil
+                    ) { change in
+                        setup.options.apply(change)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Voice")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Next") {
+                    setup.stopSample()
+                    setup.showsNamePage = true
+                }
+                .buttonStyle(.glassProminent)
+                .disabled(setup.voice == nil)
+            }
+        }
+        .navigationDestination(isPresented: $showsPicker) {
+            if let catalog = setup.catalog {
+                AzureVoicePicker(catalog: catalog, selected: setup.voice?.shortName) { voice in
+                    setup.choose(voice)
+                }
+            }
+        }
+        .navigationDestination(isPresented: $setup.showsNamePage) {
+            AzureNamePage(setup: setup)
+        }
+        // Leaving the page (the picker, Advanced, the name, back) stops a sample.
+        .onDisappear { setup.stopSample() }
+    }
+
+    private var sampleFailure: String? {
+        guard case .failed(let failure) = setup.sample else { return nil }
+        return AzureSetupText.message(failure)
+    }
+}
+
+/// The Voice row: "Voice" and the voice's name, with a disclosure chevron (it pushes the
+/// picker).
+struct AzureVoiceRowLabel: View {
+    let name: String?
+
+    var body: some View {
+        LabeledContent("Voice") {
+            HStack(spacing: 6) {
+                if let name {
+                    Text(verbatim: name)
+                        .lineLimit(1)
+                }
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .contentShape(.rect)
+    }
+}
+
+/// Play Sample (试听) with its footnote (design-2 §7.5): one request, only when tapped;
+/// tapping again stops it. Disabled when the voice has no sample in its language.
+struct AzureSampleSection: View {
+    let isAvailable: Bool
+    let isPlaying: Bool
+    let isLoading: Bool
+    let failure: String?
+    let characters: Int?
+    let toggle: () -> Void
+
+    var body: some View {
+        Section {
+            Button(action: toggle) {
+                HStack {
+                    Label {
+                        Text("Play Sample")
+                    } icon: {
+                        Image(systemName: isPlaying ? "stop.circle" : "play.circle")
+                    }
+                    Spacer(minLength: 0)
+                    if isLoading { ProgressView() }
+                }
+            }
+            .disabled(!isAvailable)
+            .accessibilityValue(isPlaying ? Text("Playing") : Text(verbatim: ""))
+        } footer: {
+            if let failure {
+                FailureLabel(text: failure)
+            } else if isAvailable, let characters {
+                Text("Uses about \(characters) characters of your monthly allowance.")
+            }
+        }
+    }
+}

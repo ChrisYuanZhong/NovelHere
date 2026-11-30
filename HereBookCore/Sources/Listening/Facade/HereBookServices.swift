@@ -96,6 +96,18 @@ public final class HereBookServices {
         /// read keys from (the Keychain with the setup's unsaved key laid over it,
         /// `TransientSecretStore`); nil builds `AzureOneOffClient`. Tests pass a scripted one.
         public var makeOneOffClient: (@Sendable (any SecretStore) -> any OneOffCloudCalling)?
+        /// `BGContinuedProcessingTask`, asked for only after a person's tap (design-3 §5.3):
+        /// `SystemContinuedProcessing` in the app; the default has none (`unavailable`).
+        public var continuedProcessing: any ContinuedProcessingRunning
+        /// The free space a download checks before it writes (design-3 §6.7).
+        public var freeSpace: any FreeSpaceReading
+        /// Low Power Mode and Background App Refresh, read before a download starts.
+        public var backgroundAvailability: any BackgroundAvailabilityReading
+        /// The local notifications of downloads (design-3 §5.7); the default posts nothing.
+        public var notifier: any DownloadNotifying
+        /// One per process: raised by every ordered stop and by the background task's
+        /// expiration handler; the scheduler starts no download request while it is up.
+        public var stopFlag: DownloadStopFlag
 
         public init(
             applicationSupport: URL, secrets: any SecretStore, pathMonitor: any NetworkPathMonitoring,
@@ -104,7 +116,11 @@ public final class HereBookServices {
             remoteCommands: any RemoteCommandConfiguring, backgroundTasks: any BackgroundTaskRunning,
             clock: any ListeningClock = SystemListeningClock(), dates: any DateSource = SystemDateSource(),
             cloud: (any CloudSpeechProvider & ReachabilityProbing)? = nil, treatsNoPathAsDegraded: Bool = false,
-            makeOneOffClient: (@Sendable (any SecretStore) -> any OneOffCloudCalling)? = nil
+            makeOneOffClient: (@Sendable (any SecretStore) -> any OneOffCloudCalling)? = nil,
+            continuedProcessing: any ContinuedProcessingRunning = NoContinuedProcessing(),
+            freeSpace: any FreeSpaceReading = UnknownFreeSpace(),
+            backgroundAvailability: any BackgroundAvailabilityReading = FixedBackgroundAvailability(),
+            notifier: any DownloadNotifying = NoDownloadNotifications(), stopFlag: DownloadStopFlag = DownloadStopFlag()
         ) {
             self.applicationSupport = applicationSupport
             self.secrets = secrets
@@ -120,6 +136,11 @@ public final class HereBookServices {
             self.cloud = cloud
             self.treatsNoPathAsDegraded = treatsNoPathAsDegraded
             self.makeOneOffClient = makeOneOffClient
+            self.continuedProcessing = continuedProcessing
+            self.freeSpace = freeSpace
+            self.backgroundAvailability = backgroundAvailability
+            self.notifier = notifier
+            self.stopFlag = stopFlag
         }
     }
 
@@ -177,15 +198,29 @@ public final class HereBookServices {
     let readingPositions: ReadingPositionWriter
     /// The observations of launch step 6; they end with the object.
     var observers: [Task<Void, Never>] = []
+    /// Downloads for offline listening (design-3 §4–§7): the state machine, the queue, the
+    /// background task and the notifications.
+    let downloadRunner: DownloadRunner
+    /// The runner's way back to the facade (its hooks), set once the facade exists.
+    let downloadLink: FacadeLink
 
     init(
         environment: Environment, database: StorageDatabase, audioStore: AudioStore, library: BookLibrary,
         scheduler: SynthesisScheduler, coordinator: PlaybackCoordinator, salvage: Task<LeftoverSalvageReport, Never>,
         fonts: FontLibrary, fontRegistration: Task<[ImportedFont], Never>, themeImages: ThemeImageStore,
         storedConfigs: [StoredCloudConfig], settings: ListeningSettingsValues, rules: [ReplacementRule],
-        hasCloudConsent: Bool
+        hasCloudConsent: Bool, downloads: [StoredDownload] = []
     ) {
         self.environment = environment
+        let link = FacadeLink()
+        downloadLink = link
+        downloadRunner = DownloadRunner(
+            DownloadRunner.Dependencies(
+                store: database.downloads, scheduler: scheduler, audioStore: audioStore,
+                continuedProcessing: environment.continuedProcessing, backgroundTasks: environment.backgroundTasks,
+                notifier: environment.notifier, stopFlag: environment.stopFlag, clock: environment.clock,
+                hooks: Self.downloadHooks(link)),
+            rows: downloads, notificationsOn: settings.downloadNotifications)
         self.fonts = fonts
         self.fontRegistration = fontRegistration
         self.themeImages = themeImages
@@ -209,9 +244,12 @@ public final class HereBookServices {
         readingPositions = ReadingPositionWriter(
             store: StorageReadingPositions(books: database.books, positions: database.positions),
             diagnostics: database.diagnostics)
+        link.services = self
     }
 
     isolated deinit {
         for observer in observers { observer.cancel() }
+        let runner = downloadRunner
+        Task { await runner.stop() }
     }
 }

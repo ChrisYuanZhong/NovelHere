@@ -82,6 +82,12 @@ public actor SynthesisScheduler: SynthesisScheduling {
         public var gatePolicy: CloudGate<String>.Policy
         /// Per-config health tuning; tests set `cooldownJitterFraction` to 0.
         public var healthConfiguration: ProviderHealth.Configuration
+        /// The process's one stop flag, shared with the download runner (design-3 §5.3):
+        /// read before every download request is started; while it is raised none starts.
+        public var downloadStopFlag: DownloadStopFlag
+        /// Bytes free for important usage on the audio's volume (`FreeSpaceReading`,
+        /// design-3 §6.7); nil when it can't be read, which never holds a download.
+        public var freeSpace: @Sendable () -> Int64?
 
         public init(
             provider: any CloudSpeechProvider, probe: any ReachabilityProbing, pathMonitor: any NetworkPathMonitoring,
@@ -89,7 +95,8 @@ public actor SynthesisScheduler: SynthesisScheduling {
             linkMemory: any LinkMemoryStore, configSuccess: any ConfigSuccessRecording,
             diagnostics: any DiagnosticsSink, clock: any ListeningClock, dates: any DateSource,
             gatePolicy: CloudGate<String>.Policy = CloudGate<String>.Policy(),
-            healthConfiguration: ProviderHealth.Configuration = ProviderHealth.Configuration()
+            healthConfiguration: ProviderHealth.Configuration = ProviderHealth.Configuration(),
+            downloadStopFlag: DownloadStopFlag = DownloadStopFlag(), freeSpace: @escaping @Sendable () -> Int64? = { nil }
         ) {
             self.provider = provider
             self.probe = probe
@@ -104,6 +111,8 @@ public actor SynthesisScheduler: SynthesisScheduling {
             self.dates = dates
             self.gatePolicy = gatePolicy
             self.healthConfiguration = healthConfiguration
+            self.downloadStopFlag = downloadStopFlag
+            self.freeSpace = freeSpace
         }
     }
 
@@ -116,7 +125,7 @@ public actor SynthesisScheduler: SynthesisScheduling {
     var gate: CloudGate<String>
     var roster = ConfigRoster()
     var keys: [String: KeyResources] = [:]
-    var settings = SchedulerSettings()
+    var settings = SchedulerSettings.beforeFirstPush
     var resumePositions: [String: TextPosition] = [:]
     var demand = ListeningDemand.idle
     var debouncer = SeekDebouncer<SentencePosition>()
@@ -139,6 +148,9 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// Audio of complete pieces per voice: seconds, characters and pieces.
     var measuredAudio: [VoiceFingerprint: MeasuredAudio] = [:]
     var lastCheckRoundTrip: TimeInterval = 0
+    /// Hosts whose latest reachability check failed (`LinkStatus.failedCheckInDegraded`,
+    /// design-3 §7.3): cleared when a check passes or meets server trouble.
+    var failedCheckHosts: Set<HostKey> = []
     /// The latest hand-off piece sent while the on-device voice played.
     var handoffTarget: (chapter: ChapterKey, target: HandoffPlanner.Target)?
     var latestReport: NetworkPathReport?
@@ -191,6 +203,32 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// The scheduler's stages of the startup trace the demand carries (design-2 §2.4).
     var trace = StartupTraceRecorder()
 
+    // Downloads (design-3 §6, §7; FINAL v4), in `SynthesisScheduler+Downloads.swift`.
+    /// The running download (`setDownload`); nil when none runs.
+    var download: DownloadDemand?
+    /// The holds of every download (`setDownloadHolds`, `setDownloadSources`): retention
+    /// exempts what they hold.
+    var downloadHolds: [DownloadHold] = []
+    /// Every download with what playback's fallbacks name (`setDownloadSources`).
+    var downloadSources: [DownloadSource] = []
+    /// The running download's chapters, its scan and what the runner was last told.
+    var downloadChapters = DownloadChapters()
+    let downloadHub = DownloadEventHub()
+    /// When the download pass looks again by itself (the free-space recheck).
+    var downloadWakeAt: TimeInterval?
+    /// The last free-space reading (`Dependencies.freeSpace`) and when it was taken.
+    var freeSpaceReading: (at: TimeInterval, bytes: Int64?)?
+    #if DEBUG
+    /// `SchedulerSettings.injectedDownloadFaults` still to be used.
+    var downloadFaultsLeft = 0
+    #endif
+    /// The next `.download`-class start is the download's: while a background task is
+    /// attached, the download and the playing book's far-ahead buffer take turns (design-3
+    /// §6.2, §5.4).
+    var downloadTurn = false
+    /// `ChapterAudio.fallbacks` per chapter, for the audio revision it was built at.
+    var fallbackCache: [ChapterPlans.TextKey: (revision: UInt64, fallbacks: [SourcedCoverage])] = [:]
+
     public init(_ dependencies: Dependencies) {
         self.dependencies = dependencies
         gate = CloudGate(policy: dependencies.gatePolicy)
@@ -211,7 +249,17 @@ public actor SynthesisScheduler: SynthesisScheduling {
         }
         gate.restoreLosses(losses, now: now)
         if let saved = try? dependencies.linkMemory.loadLinkMemory() {
-            gate.restoreLinkMemory(saved.aged(to: dependencies.dates.now()), now: now)
+            let date = dependencies.dates.now()
+            gate.restoreLinkMemory(saved.aged(to: date), now: now)
+            // Each config's 429 run and quota state (design-3 §6.4), dropped after 24 h and
+            // at the start of a new usage month of its key.
+            var monthStarts: [String: Date] = [:]
+            for config in roster.all {
+                guard let key = config.keyFingerprint, let ledger = keys[key]?.ledger else { continue }
+                monthStarts[config.id] = await ledger.currentPeriod().start
+            }
+            let starts = monthStarts
+            gate.restoreConfigHealth(saved.agedConfigs(to: date, usageMonthStart: { starts[$0] }), now: now)
         }
         watchTextChanges()
         startPathMonitor()
@@ -243,6 +291,15 @@ public actor SynthesisScheduler: SynthesisScheduling {
     }
 
     public func setSettings(_ settings: SchedulerSettings) async {
+        #if DEBUG
+        if settings.injectedDownloadFaults != self.settings.injectedDownloadFaults {
+            downloadFaultsLeft = settings.injectedDownloadFaults
+        }
+        #endif
+        if settings.playFirst != self.settings.playFirst {
+            // What playback buys around downloads changed (FINAL v4).
+            announcedChapters = []
+        }
         self.settings = settings
         await runPass()
     }
@@ -290,12 +347,19 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// lost so.
     private func creditSalvage(ttsText: String, voice: VoiceFingerprint) async {
         // The piece was made at the speed it names, which need not be today's.
-        let configs = roster.all.compactMap { config -> (azure: AzureVoiceConfig, key: String)? in
+        var configs = roster.all.compactMap { config -> (azure: AzureVoiceConfig, key: String)? in
             guard let pushed = config.azure, let key = config.keyFingerprint else { return nil }
             let rate = voice.serverRate.flatMap(Double.init) ?? PlaybackRate.normal
             let azure = ConfigRoster.voice(pushed, at: rate)
             guard azure.fingerprint == voice else { return nil }
             return (azure, key)
+        }
+        // A download's piece was made with its frozen voice, which the config may no longer
+        // have (design-3 §6.1).
+        for downloadVoice in downloadSources.flatMap(\.voices) + (download.map { [$0.voice] } ?? [])
+        where downloadVoice.fingerprint == voice {
+            guard let frozen = roster.usable(downloadVoice.configID)?.withFrozenVoice(downloadVoice.synthesis) else { continue }
+            configs.append((frozen.azure, frozen.keyFingerprint))
         }
         guard let first = configs.first else { return }
         var left = BillableCounter.count(text: ttsText, config: first.azure)
@@ -343,6 +407,8 @@ public actor SynthesisScheduler: SynthesisScheduling {
         forgottenBooks.insert(bookID)
         checkHeldStoreSoon()
         plans.forgetBook(bookID)
+        downloadTextChanged(bookID: bookID)
+        fallbackCache = [:]
         announcedChapters = announcedChapters.filter { $0.bookID != bookID }
         audioRevision += 1
         if demand.bookID == bookID {

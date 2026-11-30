@@ -8,7 +8,8 @@ import TTSConfig
 // audio (PLAN 6.2: a piece becomes invalid when the voice changes; 5.5: stored audio is
 // tagged with the voice, never the key). A voice is matched at every speed
 // (`VoiceFingerprint.isSameVoice(as:)`, design-2 §1.8): one voice's audio at any speed is
-// that voice's audio.
+// that voice's audio. Audio a download holds is never counted or removed with its voice
+// (design-3 §7.2).
 extension HereBookServices {
     /// What committing `preview` (all of it, or the configs in `ids`) would leave unused of
     /// the stored audio: the audio of each voice a config imported again has now and not in
@@ -24,11 +25,14 @@ extension HereBookServices {
     /// the editor's earlier-audio row shows after a change of the voice (design-2 §8.4).
     /// Changes nothing.
     public func audioSize(ofVoices voices: [VoiceFingerprint]) async throws(AudioStoreError) -> StoredAudioAmount {
+        // Audio a download holds is never removed with its voice (design-3 §7.2), so it is
+        // not counted either.
+        let holds = (try? await database.downloads.all())?.map(\.hold) ?? []
         var total = StoredAudioAmount.nothing
         var counted: [VoiceFingerprint] = []
         for voice in voices where !counted.contains(where: { $0.isSameVoice(as: voice) }) {
             counted.append(voice)
-            total.add(try await audioStore.audio(of: voice))
+            total.add(try await audioStore.audio(of: voice, holds: holds))
         }
         return total
     }
@@ -38,10 +42,14 @@ extension HereBookServices {
     /// the editor's "Delete…" of the earlier audio (design-2 §8.4). Audio that cannot be
     /// removed now stays, as if it had been kept.
     public func discardAudio(ofVoices leaving: [VoiceFingerprint]) async {
-        guard !leaving.isEmpty, let configs = try? await database.cloudConfigs.all() else { return }
+        // Without the downloads' holds nothing can be known safe to remove (design-3 §7.2:
+        // a voice change never deletes a download).
+        guard !leaving.isEmpty, let configs = try? await database.cloudConfigs.all(),
+              let downloads = try? await database.downloads.all() else { return }
+        let holds = downloads.map(\.hold)
         let kept = configs.compactMap { StoredConfigShape($0).azure?.fingerprint }
         for voice in leaving where !kept.contains(where: { $0.isSameVoice(as: voice) }) {
-            _ = try? await audioStore.removeVoice(voice)
+            _ = try? await audioStore.removeVoice(voice, holds: holds)
         }
     }
 

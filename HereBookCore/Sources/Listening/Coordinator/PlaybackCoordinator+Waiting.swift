@@ -23,15 +23,28 @@ extension PlaybackCoordinator {
             buffer = level
         case .link(let status):
             link = status
+            let couldPlay = lastCloudCanPlay
+            lastCloudCanPlay = cloudCanPlay
             // Nothing will come from the cloud: the on-device voice takes the sentences it
             // has not delivered, at once (and right behind what is queued).
-            guard case .unavailable = status.outlook else { return }
-            if waitingSince != nil {
-                await evaluateWaiting()
-            } else {
-                await fillQueue()
-                await afterFill()
+            if case .unavailable = status.outlook {
+                if waitingSince != nil {
+                    await evaluateWaiting()
+                } else {
+                    await fillQueue()
+                    await afterFill()
+                }
+                return
             }
+            // Play First (FINAL v4): the cloud stopped being able to play, so a download
+            // covering what is next plays at once, with no grace; or it can play again, so
+            // what is queued is chosen again.
+            guard couldPlay != lastCloudCanPlay, book != nil else { return }
+            for chapter in Set(queue.map(\.chapterIndex) + [assembly.next.chapterIndex]).sorted() {
+                if let audio = book?.audio[chapter] { await revalidateQueue(in: audio) }
+            }
+            await fillQueue()
+            await afterFill()
         }
     }
 
@@ -59,7 +72,7 @@ extension PlaybackCoordinator {
         for index in queue.indices {
             guard case .cloud(var run) = queue[index].content, run.chapterIndex == audio.chapter.chapterIndex else { continue }
             let wasArriving = run.layout.isArriving
-            guard let layout = PieceLayout(pieceID: run.pieceID, in: audio) else {
+            guard let layout = PieceLayout(pieceID: run.pieceID, in: audio, asDownload: run.layout.isDownload) else {
                 // Old audio a pending retune bridges with (design-2 §1.4, C4): its voice is no
                 // longer current, so the chapter's audio no longer lists it; it plays on.
                 if pendingRetune?.bridge.contains(queue[index].id) == true { continue }
@@ -99,20 +112,44 @@ extension PlaybackCoordinator {
     }
 
     /// Items that have not started and are no longer what assembly would queue now are
-    /// dropped with everything after them and assembled again: an on-device sentence the
-    /// cloud voice now covers at an entry point (hand-off step 4), a cloud item whose piece
-    /// no longer serves the sentence it was made for (a voice switch, a removed piece).
-    private func revalidateQueue(in audio: ChapterAudio) async {
+    /// dropped with everything after them and assembled again (by Play First, FINAL v4):
+    /// - an on-device sentence the cloud voice, or a download, now covers at an entry point
+    ///   (hand-off step 4, generalized to "a download plays");
+    /// - a download's item current audio now takes over at an entry point under Current (the
+    ///   return at a covered boundary), a download's item Play First now ranks another
+    ///   download above, or one whose piece is gone;
+    /// - a cloud item whose piece no longer serves the sentence it was made for (a voice
+    ///   switch, a removed piece), or that a download now comes before under Downloads.
+    func revalidateQueue(in audio: ChapterAudio) async {
         let chapter = audio.chapter.chapterIndex
         for index in queue.indices where !queue[index].hasStarted && queue[index].chapterIndex == chapter {
             // The bridge of a pending retune stays until the cut (design-2 §1.4, C4).
             if pendingRetune?.bridge.contains(queue[index].id) == true { continue }
+            let previous = AssemblyCursor.previous(queue.indices.contains(index - 1) ? queue[index - 1] : nil)
             let stale: Bool
             switch queue[index].content {
             case .local(let item):
-                stale = cloudCanTakeOver(at: item.position.sentenceIndex, in: audio)
+                let sentence = item.position.sentenceIndex
+                if cloudCanTakeOver(at: sentence, in: audio) {
+                    stale = true
+                } else if case .download(let placement) = playFirstSource(
+                    forSentence: sentence, in: audio, previous: .some(.onDevice)) {
+                    stale = downloadCanTakeOver(placement, at: sentence, in: audio)
+                } else {
+                    stale = false
+                }
+            case .cloud(let run) where run.layout.isDownload:
+                stale = isStale(downloadRun: run, in: audio, after: previous)
             case .cloud(let run):
-                stale = cloudCandidate(for: run.requestedSentence, in: audio)?.layout.pieceID != run.pieceID
+                if cloudCandidate(for: run.requestedSentence, in: audio)?.layout.pieceID != run.pieceID {
+                    stale = true
+                } else if preferences.playFirst == .downloads,
+                          case .download(let placement) = playFirstSource(
+                              forSentence: run.requestedSentence, in: audio, previous: .some(AssemblyCursor.playedSource(after: previous))) {
+                    stale = downloadCanTakeOver(placement, at: run.requestedSentence, in: audio)
+                } else {
+                    stale = false
+                }
             case .titlePause:
                 stale = false
             }
@@ -120,6 +157,25 @@ extension PlaybackCoordinator {
                 await truncateTail(from: index, resumingAt: resumeCursor(for: queue[index], at: index))
                 return
             }
+        }
+    }
+
+    /// A download's item that has not started is no longer what Play First would queue:
+    /// its piece is gone, current audio takes over at its sentence (Current), or Play First
+    /// now names another download's piece that can be entered there.
+    private func isStale(downloadRun run: CloudRun, in audio: ChapterAudio, after previous: AssemblyCursor.Previous) -> Bool {
+        let sentence = run.requestedSentence
+        guard PieceLayout(pieceID: run.pieceID, in: audio, asDownload: true)?.isDownload == true else { return true }
+        switch playFirstSource(forSentence: sentence, in: audio, previous: .some(AssemblyCursor.playedSource(after: previous))) {
+        case .current:
+            return cloudCanTakeOver(at: sentence, in: audio)
+        case .download(let placement):
+            guard placement.location.pieceID != run.pieceID else { return false }
+            return downloadCanTakeOver(placement, at: sentence, in: audio)
+        case .missing(let afterGrace?) where afterGrace.location.pieceID != run.pieceID:
+            return downloadCanTakeOver(afterGrace, at: sentence, in: audio)
+        case .missing, .localOnly, .skipped:
+            return false
         }
     }
 

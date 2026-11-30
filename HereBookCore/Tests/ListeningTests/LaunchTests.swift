@@ -219,6 +219,37 @@ import TTSPlanning
     }
 
     /// What a later version's migration would leave: an applied step this one does not know.
+    /// design-3 §5.5: "active" means running in this process, so a launch writes every
+    /// active download as paused(appClosed) before the scheduler hears of any, and gives the
+    /// scheduler every download's hold before it starts (retention respects them).
+    @Test func activeDownloadsArePausedAsAppClosedAndTheirHoldsReachTheScheduler() async throws {
+        let rig = ServicesRig()
+        try await rig.launch()
+        try await rig.importConfig()
+        let book = try await rig.importBook()
+        let config = try #require(try await rig.database.cloudConfigs.all().first)
+        let azure = try #require(StoredConfigShape(config).azure)
+        let start = TextPosition(chapterIndex: 0, utf16Offset: 0)
+        let row = StoredDownload(
+            bookID: book.id, requestedSeconds: nil, speed: 1, allowsCellular: false, speaksChapterTitles: true,
+            skipsFrontMatter: true, start: start, startTextHash: nil, end: TextPosition(chapterIndex: 1, utf16Offset: 0),
+            totalCharacters: 400, countedRatio: 2)
+        // Written as a killed process left it: active, never paused.
+        let stored = try await rig.database.downloads.create(
+            download: row,
+            startingVoice: StoredDownloadVoice(configID: config.id, displayName: config.name, synthesis: azure, from: start, reason: .start))
+
+        let next = rig.relaunched()
+        defer { next.removeFiles() }
+        try await next.launch(consenting: false)
+        let relaunched = try #require(try await next.database.downloads.download(id: stored.id))
+        #expect(relaunched.state == .paused)
+        #expect(relaunched.pauseReason == .appClosed)
+        #expect(await next.services.scheduler.allDownloadHolds == [relaunched.hold])
+        #expect(await next.services.downloadRunner.current.running == nil)
+        #expect(next.cloud.requests.isEmpty)
+    }
+
     static func markNewerSchema(_ file: URL) throws {
         var database: OpaquePointer?
         guard sqlite3_open(file.path, &database) == SQLITE_OK else { throw CocoaError(.fileReadUnknown) }

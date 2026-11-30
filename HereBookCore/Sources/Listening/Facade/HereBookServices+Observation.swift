@@ -87,12 +87,27 @@ extension HereBookServices {
     /// System events (PLAN 7) go to the coordinator, which gives the scheduler the triggers
     /// they stand for (foreground, protected data, the first event after a suspension). On
     /// entering the background the diagnostics log is written out, as the process may be
-    /// suspended next.
+    /// suspended next. Entering the background and the foreground also go to the download
+    /// runner (design-3 §5.1–5.2).
     public func handle(_ event: SystemEvent) async {
         await coordinator.handle(event)
-        if event == .enteredBackground {
+        switch event {
+        case .enteredBackground:
             database.diagnostics.flush()
+            await downloadRunner.enteredBackground()
+        case .enteredForeground:
+            await downloadRunner.enteredForeground()
+        default:
+            break
         }
+    }
+
+    /// The scene became active at launch, with no background before it (the first launch
+    /// into the foreground; `.enteredForeground` covers every later return): downloads
+    /// paused as `appClosed` or `stoppedInBackground` continue, with no background task
+    /// until a tap (design-3 §5.1, §5.5). Nothing is sent while a launch is in the background.
+    public func sceneBecameActive() async {
+        await downloadRunner.enteredForeground()
     }
 }
 

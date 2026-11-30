@@ -52,6 +52,9 @@ public enum RetryDefaults {
     public static let checkIntervalFloorRelaxedSeconds: TimeInterval = 30
     /// Buffer above which the relaxed interval applies.
     public static let relaxedCheckBufferSeconds: TimeInterval = 180
+    /// Failed-check retries of a download in the background under a background task with
+    /// nothing playing (design-3 §6.3): every 5 s, without decay.
+    public static let backgroundJobCheckIntervalSeconds: TimeInterval = 5
 
     // MARK: Rules 3 and 4 - sizes and gaps after trouble
 

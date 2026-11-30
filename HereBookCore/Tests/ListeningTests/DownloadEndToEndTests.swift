@@ -1,0 +1,342 @@
+import CoreModel
+import Foundation
+import ListeningContracts
+import ListeningCoordinator
+import ListeningShared
+import Storage
+import Testing
+import TTSPlanning
+@testable import Listening
+
+/// Downloads end to end over the real modules (design-3 §12, `DownloadEndToEndTests`): the
+/// runner, the scheduler's download pass, the store and retention, with the scripted
+/// network. Every scenario that touches stored audio checks that no text is bought twice
+/// and no held piece is evicted.
+@MainActor
+@Suite(.serialized)
+struct DownloadEndToEndTests {
+    /// A rig with the config, the consent and the test book.
+    private func ready() async throws -> (ServicesRig, BookRecord) {
+        let rig = ServicesRig()
+        try await rig.launch()
+        try await rig.importConfig()
+        let book = try await rig.importBook()
+        await rig.services.sceneBecameActive()
+        await rig.settle()
+        return (rig, book)
+    }
+
+    /// The text of the requests that went out, by chapter and range, to find any bought twice.
+    private func boughtTwice(_ rig: ServicesRig) throws -> [String] {
+        try rig.storeProblems()
+    }
+
+    @Test func aDownloadBuysItsRangeAndStopsWithNothingPlayed() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let end = TextPosition(chapterIndex: 1, utf16Offset: 0)
+        let id = try await rig.startDownload(book, end: end)
+
+        #expect(await rig.runUntilFinished(id, limit: 300))
+        let row = try #require(try await rig.download(id))
+        #expect(row.state == .finished)
+        #expect(row.doneCharacters > 0)
+        #expect(row.countedCharacters > 0)
+        #expect(rig.snapshot.state != .playing)
+        #expect(rig.session.activations == 0)
+        // Every request is the download's, at most the config's request size.
+        var summaries = rig.services.configs().makeAsyncIterator()
+        let size = try #require(await summaries.next()?.first).requestSize
+        #expect(!rig.cloud.requests.isEmpty)
+        #expect(rig.cloud.requests.allSatisfy { $0.request.text.count <= size })
+        // The range is covered: the held pieces reach its end, and nothing overlaps.
+        let held = try await rig.heldPieces(id)
+        #expect(!held.isEmpty)
+        #expect(try boughtTwice(rig).isEmpty)
+        let records = await rig.services.downloadRunner.current
+        #expect(records.running == nil)
+        #expect(rig.stopFlag.isRaised == false)
+    }
+
+    @Test func retentionAndRemovingTheVoiceNeverTouchHeldAudio() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book, end: TextPosition(chapterIndex: 1, utf16Offset: 0))
+        #expect(await rig.runUntilFinished(id, limit: 300))
+        let held = Set(try await rig.heldPieces(id).map(\.id))
+        #expect(!held.isEmpty)
+
+        // A size cap far below what is stored, and a long while for retention to run.
+        var buffer = rig.services.pushedSettings?.buffer ?? ListeningSettings.buffer.defaultValue
+        buffer.sizeCapBytes = 1
+        buffer.behind = .audioMinutes(0)
+        try await rig.services.update(ListeningSettings.buffer, to: buffer)
+        await rig.run(for: 130, step: 5)
+        #expect(Set(try await rig.heldPieces(id).map(\.id)) == held)
+
+        // Removing the voice's audio (the editor's Delete…, a re-import) keeps it too.
+        let voice = try #require(try await rig.download(id)?.voices.first?.fingerprint)
+        await rig.services.discardAudio(ofVoices: [voice])
+        #expect(Set(try await rig.heldPieces(id).map(\.id)) == held)
+        // A voice or speed change afterwards deletes nothing either.
+        try await rig.services.update(ListeningSettings.playbackRate, to: 1.5)
+        await rig.run(for: 65, step: 5)
+        #expect(Set(try await rig.heldPieces(id).map(\.id)) == held)
+        #expect(try await rig.download(id)?.state == .finished)
+    }
+
+    @Test func deleteRemovesOnlyWhatNoOtherDownloadHolds() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let first = try await rig.startDownload(book, end: TextPosition(chapterIndex: 2, utf16Offset: 0))
+        #expect(await rig.runUntilFinished(first, limit: 400))
+        // The second covers chapter 1 only: the first already bought it, so it buys nothing.
+        let requests = rig.cloud.requests.count
+        let second = try await rig.startDownload(
+            book, start: TextPosition(chapterIndex: 1, utf16Offset: 0), end: TextPosition(chapterIndex: 2, utf16Offset: 0))
+        #expect(await rig.runUntilFinished(second, limit: 60))
+        #expect(rig.cloud.requests.count == requests)
+        let shared = Set(try await rig.heldPieces(second).map(\.id))
+        let all = Set(try await rig.heldPieces(first).map(\.id))
+        #expect(!shared.isEmpty)
+        #expect(shared.isSubset(of: all))
+
+        await rig.services.deleteDownload(first)
+        await rig.run(until: { await rig.services.downloadRunner.pendingTails == 0 }, limit: 30)
+        #expect(try await rig.download(first) == nil)
+        let left = Set(try rig.pieceRows(bookID: book.id).filter { $0.state == .complete }.map(\.id))
+        // The second download's audio stays; the rest of the first's is gone.
+        #expect(shared.isSubset(of: left))
+        #expect(all.subtracting(shared).isDisjoint(with: left))
+        #expect(Set(try await rig.heldPieces(second).map(\.id)) == shared)
+        #expect(try rig.storeProblems().isEmpty)
+    }
+
+    @Test func cancelKeepingEndsAfterTheFurthestStoredPiece() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book)
+        await rig.run(until: { (try? await rig.heldPieces(id).count) ?? 0 >= 2 }, limit: 120)
+        let pieces = try await rig.heldPieces(id)
+        #expect(pieces.count >= 2)
+
+        await rig.services.cancelDownload(id, keepingAudio: true)
+        // The end is written once the responses in flight settled (the stop's tail).
+        await rig.run(until: { await rig.services.downloadRunner.pendingTails == 0 }, limit: 60)
+        let row = try #require(try await rig.download(id))
+        #expect(row.state == .finished)
+        let stored = try await rig.heldPieces(id)
+        let furthest = try #require(stored.map {
+            TextPosition(chapterIndex: $0.chapterIndex, utf16Offset: $0.utf16Range.upperBound)
+        }.max())
+        #expect(row.end == furthest, "end \(row.end) furthest \(furthest) pieces \(stored.map { "\($0.chapterIndex):\($0.utf16Range)" })")
+        // Nothing paid for lost its hold, and nothing more is bought.
+        #expect(Set(stored.map(\.id)).isSuperset(of: Set(pieces.map(\.id))))
+        let requests = rig.cloud.requests.count
+        await rig.run(for: 30, step: 1)
+        #expect(rig.cloud.requests.count == requests)
+    }
+
+    @Test func cancelDeletingRemovesTheRowsAndTheAudio() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book)
+        await rig.run(until: { (try? await rig.heldPieces(id).count) ?? 0 >= 2 }, limit: 120)
+        let pieces = Set(try await rig.heldPieces(id).map(\.id))
+
+        await rig.services.cancelDownload(id, keepingAudio: false)
+        await rig.run(until: { await rig.services.downloadRunner.pendingTails == 0 }, limit: 60)
+        #expect(try await rig.download(id) == nil)
+        let left = Set(try rig.pieceRows(bookID: book.id).filter { $0.state == .complete }.map(\.id))
+        #expect(pieces.isDisjoint(with: left))
+        let requests = rig.cloud.requests.count
+        await rig.run(for: 30, step: 1)
+        #expect(rig.cloud.requests.count == requests)
+        #expect(rig.backgroundTasks.openCount == 0)
+    }
+
+    @Test func twoDownloadsRunOneAfterTheOtherInQueueOrder() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let first = try await rig.startDownload(book, end: TextPosition(chapterIndex: 1, utf16Offset: 0))
+        let second = try await rig.startDownload(
+            book, start: TextPosition(chapterIndex: 3, utf16Offset: 0), end: TextPosition(chapterIndex: 4, utf16Offset: 0))
+        var machine = await rig.services.downloadRunner.current
+        #expect(machine.running == first)
+        #expect(machine.activity(of: second) == .queued)
+        // While the first runs, nothing of the second's range is bought.
+        await rig.run(for: 5, step: 0.5)
+        #expect(try await rig.heldPieces(second).isEmpty)
+
+        #expect(await rig.runUntilFinished(first, limit: 300))
+        machine = await rig.services.downloadRunner.current
+        #expect(machine.running == second)
+        #expect(await rig.runUntilFinished(second, limit: 300))
+        #expect(!(try await rig.heldPieces(second)).isEmpty)
+        #expect(try rig.storeProblems().isEmpty)
+    }
+
+    @Test func pauseSendsNothingAndResumeBuysOnlyTheHoles() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book, end: TextPosition(chapterIndex: 2, utf16Offset: 0))
+        await rig.run(until: { (try? await rig.heldPieces(id).count) ?? 0 >= 2 }, limit: 120)
+        await rig.services.pauseDownload(id)
+        await rig.run(for: 15, step: 0.5)
+        let row = try #require(try await rig.download(id))
+        #expect(row.state == .paused)
+        #expect(row.pauseReason == .user)
+        let requests = rig.cloud.requests.count
+        await rig.run(for: 60, step: 1)
+        #expect(rig.cloud.requests.count == requests)
+
+        await rig.services.resumeDownload(id)
+        #expect(await rig.runUntilFinished(id, limit: 300))
+        #expect(try rig.storeProblems().isEmpty)
+        #expect(rig.continued.requests == 2)
+    }
+
+    @Test func theRecordsFollowTheDownload() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        var records = rig.services.downloads().makeAsyncIterator()
+        _ = await records.next()
+        let id = try await rig.startDownload(book, end: TextPosition(chapterIndex: 1, utf16Offset: 0))
+        var seen: DownloadRecord?
+        for _ in 0..<20 {
+            seen = await records.next()?.first { $0.id == id }
+            if seen != nil { break }
+        }
+        let record = try #require(seen)
+        #expect(record.bookID == book.id)
+        #expect(record.state == .active)
+        #expect(await rig.runUntilFinished(id, limit: 300))
+        await rig.settle()
+        var finished: DownloadRecord?
+        for _ in 0..<40 {
+            finished = await records.next()?.first { $0.id == id }
+            if finished?.state == .finished { break }
+        }
+        #expect(finished?.state == .finished)
+    }
+
+    // MARK: - Through the API (the planner's plan and range)
+
+    @Test func theAPIPlansStartsAndCapsADownload() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        HereBookServices.downloadCapCharacters = 300
+        defer { HereBookServices.downloadCapCharacters = nil }
+        rig.notifier.set(.notDetermined)
+        guard case .ready(let plan) = await rig.services.downloadPlan(bookID: book.id) else {
+            Issue.record("no plan")
+            return
+        }
+        #expect(plan.downloadsAhead == 0)
+        let id = try await rig.services.startDownload(plan, hours: 1, allowsCellular: false, notify: true)
+        await rig.settle()
+        // Notify Me asked for permission once.
+        #expect(rig.notifier.requested == 1)
+        let row = try #require(try await rig.download(id))
+        #expect(row.totalCharacters >= 300)
+        #expect(row.totalCharacters < 600)
+        #expect(row.voices.map(\.reason) == [.start])
+        #expect(row.voices.first?.fingerprint == plan.voice.fingerprint)
+        // A capped range is never topped up to the hour asked for (the quota guard).
+        #expect(row.requestedSeconds == nil)
+        #expect(row.allowsCellular == false)
+        #expect(await rig.runUntilFinished(id, limit: 120))
+        let bought = rig.cloud.requests.reduce(0) { $0 + $1.request.text.count }
+        #expect(bought <= row.totalCharacters + 10)
+        guard case .ready(let next) = await rig.services.downloadPlan(bookID: book.id) else {
+            Issue.record("no second plan")
+            return
+        }
+        #expect(next.downloadsAhead == 0)
+    }
+
+    @Test func aShortfallExtendsTheRangeAtMostTwice() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let end = TextPosition(chapterIndex: 0, utf16Offset: 300)
+        // Asked for ten minutes; the first range holds far less audio.
+        let id = try await rig.startDownload(book, end: end, requestedSeconds: 600)
+        #expect(await rig.runUntilFinished(id, limit: 600))
+        let row = try #require(try await rig.download(id))
+        #expect(row.topUps >= 1)
+        #expect(row.topUps <= DownloadTopUp.maxSteps)
+        #expect(row.end > end)
+        #expect(try rig.storeProblems().isEmpty)
+    }
+
+    @Test func continueWithAnotherVoiceAfterTheConfigIsRemoved() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let json = try String(contentsOf: TestContent.configFile, encoding: .utf8)
+            .replacingOccurrences(of: "hb-test-azure-xiaoxiao", with: "hb-test-azure-yunxi")
+            .replacingOccurrences(of: "zh-CN-XiaoxiaoNeural", with: "zh-CN-YunxiNeural")
+            .replacingOccurrences(of: "placeholder-test-key-for-herebook-tests", with: "placeholder-second-key-for-herebook")
+        let preview = try rig.services.previewConfigImport(json: Data(json.utf8))
+        try await rig.services.commitConfigImport(preview)
+        await rig.settle()
+        let id = try await rig.startDownload(book)
+        await rig.run(until: { (try? await rig.heldPieces(id).count) ?? 0 >= 1 }, limit: 120)
+
+        try await rig.services.removeConfig(id: TestContent.configID)
+        await rig.run(for: 5, step: 0.5)
+        let requests = rig.cloud.requests.count
+        await rig.run(for: 20, step: 1)
+        #expect(rig.cloud.requests.count == requests)
+
+        try await rig.services.continueDownload(id, with: "hb-test-azure-yunxi")
+        await rig.settle()
+        let row = try #require(try await rig.download(id))
+        #expect(row.voices.map(\.reason) == [.start, .manual])
+        #expect(row.voices.last?.configID == "hb-test-azure-yunxi")
+        #expect(row.voices.last?.fingerprint.voice == "zh-CN-YunxiNeural")
+        #expect(await rig.runUntilFinished(id, limit: 600))
+        let held = try await rig.heldPieces(id)
+        #expect(held.contains { $0.fingerprint.voice == "zh-CN-YunxiNeural" })
+        #expect(rig.cloud.requests.dropFirst(requests).allSatisfy { $0.request.config.voice == "zh-CN-YunxiNeural" })
+    }
+
+    @Test func offlineTheDownloadPlaysWithNoRequest() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book, end: TextPosition(chapterIndex: 1, utf16Offset: 0))
+        #expect(await rig.runUntilFinished(id, limit: 300))
+        let requests = rig.cloud.requests.count
+        let checks = rig.cloud.checks.count
+
+        await rig.report(.noPath)
+        try await rig.services.coordinator.open(bookID: book.id, at: .bookStart)
+        _ = try await rig.services.coordinator.play()
+        await rig.run(for: 20)
+        #expect(rig.snapshot.state == .playing)
+        #expect(rig.cloud.requests.count == requests)
+        #expect(rig.cloud.checks.count == checks)
+        #expect(rig.sentWithoutPath.isEmpty)
+    }
+
+    @Test func aResponseArrivingAfterDeleteIsKeptAsOrdinaryAudio() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book)
+        rig.cloud.holdAnswers(true)
+        await rig.run(until: { await !rig.services.scheduler.downloadInFlightProgress().isEmpty }, limit: 30)
+        #expect(try rig.pieceRows(bookID: book.id).filter { $0.state == .complete }.isEmpty)
+
+        await rig.services.deleteDownload(id)
+        #expect(try await rig.download(id) == nil)
+        // The stop waits for the response; it arrives and is stored, held by nothing.
+        #expect(await rig.services.downloadRunner.pendingTails == 1)
+        rig.cloud.holdAnswers(false)
+        await rig.run(until: { await rig.services.downloadRunner.pendingTails == 0 }, limit: 40)
+        let stored = try rig.pieceRows(bookID: book.id).filter { $0.state == .complete }
+        #expect(!stored.isEmpty)
+        #expect(rig.backgroundTasks.openCount == 0)
+        let requests = rig.cloud.requests.count
+        await rig.run(for: 20, step: 1)
+        #expect(rig.cloud.requests.count == requests)
+    }
+}

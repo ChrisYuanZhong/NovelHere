@@ -71,3 +71,29 @@ struct StoredConfigSuccess: ConfigSuccessRecording {
         try? await configs.markSucceeded(id: configID)
     }
 }
+
+/// What the download runner reads and writes of the `download` and `downloadVoice` tables
+/// (design-3 §4.1): `DownloadRepository`, behind a protocol so tests can refuse writes
+/// (design-3 §4.4 rule 6).
+protocol DownloadStoring: Sendable {
+    func all() async throws(StorageError) -> [StoredDownload]
+    func observe() -> AsyncStream<[StoredDownload]>
+    @discardableResult
+    func create(download: StoredDownload, startingVoice: StoredDownloadVoice) async throws(StorageError) -> StoredDownload
+    func checkpoint(id: DownloadID, cursor: TextPosition, doneCharacters: Int, countedDelta: Int) async throws(StorageError)
+    @discardableResult
+    func addVoice(_ voice: StoredDownloadVoice, to id: DownloadID) async throws(StorageError) -> StoredDownloadVoice
+    func setState(id: DownloadID, state: DownloadState, reason: DownloadPauseReason?, detail: String?) async throws(StorageError)
+    func setEnd(id: DownloadID, end: TextPosition, totalCharacters: Int, isTopUp: Bool) async throws(StorageError)
+    func moveToBack(id: DownloadID) async throws(StorageError)
+    func moveNext(id: DownloadID, after running: DownloadID?) async throws(StorageError)
+    func remove(id: DownloadID) async throws(StorageError)
+}
+
+extension DownloadStoring {
+    func setState(id: DownloadID, state: DownloadState) async throws(StorageError) {
+        try await setState(id: id, state: state, reason: nil, detail: nil)
+    }
+}
+
+extension DownloadRepository: DownloadStoring {}

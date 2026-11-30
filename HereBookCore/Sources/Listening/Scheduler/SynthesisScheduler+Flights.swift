@@ -22,6 +22,9 @@ extension SynthesisScheduler {
         var keptCounted: Int?
         /// The analysis of the response as stored whole: the voice's pace is measured on it.
         var wholeAudio: AnalyzedAudio?
+        /// TTS characters of what was stored (`stored`): the whole piece, or the salvaged
+        /// sentences. A download's progress counts them (`DownloadEvent.stored`).
+        var storedCharacters = 0
     }
 
     func startPump(_ id: UInt64) {
@@ -61,7 +64,7 @@ extension SynthesisScheduler {
             flights[id]?.sink = sink
             flights[id]?.analyzer = analyzer
             flights[id]?.analysis = Task { try await analyzer.analyze() }
-            await publishAudio(flight.chapter)
+            if publishesAudio(of: flight) { await publishAudio(flight.chapter) }
         } catch {
             storeLost(storeLoss(after: error, in: flight.chapter), flight: id)
         }
@@ -77,7 +80,7 @@ extension SynthesisScheduler {
             try await sink.append(data)
         } catch {
             storeLost(storeLoss(after: error, in: flight.chapter), flight: id)
-            await publishAudio(flight.chapter)
+            if publishesAudio(of: flight) { await publishAudio(flight.chapter) }
             return
         }
         flights[id]?.bytesSinceOffsets += data.count
@@ -86,7 +89,13 @@ extension SynthesisScheduler {
         flights[id]?.bytesSinceOffsets = 0
         let offsets = await analyzer.provisionalOffsets()
         flights[id]?.provisionalOffsets = offsets
-        await publishAudio(flight.chapter)
+        if publishesAudio(of: flight) { await publishAudio(flight.chapter) }
+    }
+
+    /// Playback hears of a request's audio while it arrives and when it settles, unless it
+    /// is a download's in a book playback is not in.
+    private func publishesAudio(of flight: RequestFlight) -> Bool {
+        flight.downloadID == nil || flight.chapter.bookID == demand.bookID
     }
 
     /// The store did not take the response: it is received to its end all the same and
@@ -145,7 +154,11 @@ extension SynthesisScheduler {
             settlement?.usage.lost = reserved - min(kept, reserved)
         }
         flight.slot.settle(refund: settlement?.refundLimiterSlot ?? false)
-        if settlement?.wasRateLimited == true { flight.keys.limiter.noteRateLimited() }
+        if settlement?.wasRateLimited == true {
+            flight.keys.limiter.noteRateLimited()
+            // The 429 evidence survives a relaunch (design-3 §6.4).
+            saveLinkMemory()
+        }
         if settlement?.followUp == .resanitizeThenHandOn { await noteRejection(flight) }
         if gate.health(for: flight.config.id)?.state != healthBefore, sentWithOldCredentials(flight) {
             restartAfterEdit(flight.config.id)
@@ -173,7 +186,8 @@ extension SynthesisScheduler {
             await noteSuccess(flight, analysis: ending.wholeAudio)
         }
         if ending.stored != nil { await applyRetentionIfDue() }
-        await publishAudio(flight.chapter)
+        if publishesAudio(of: flight) { await publishAudio(flight.chapter) }
+        await downloadFlightSettled(flight, stored: ending.stored, storedCharacters: ending.storedCharacters)
         await runPass()
     }
 
@@ -200,7 +214,8 @@ extension SynthesisScheduler {
                 audioSeconds: analysis.duration, rate: PlaybackRate.normal))
             do {
                 let stored = try await finishSink(sink, timing: analysis.wholeTiming())
-                return Ending(result: result, stored: stored, wholeAudio: analysis)
+                return Ending(
+                    result: result, stored: stored, wholeAudio: analysis, storedCharacters: flight.piece.characterCount)
             } catch PieceWriteError.invalidSalvage, PieceWriteError.io {
                 holdStore()
                 var failed = flight
@@ -237,7 +252,7 @@ extension SynthesisScheduler {
             audioSeconds: audioSeconds, rate: PlaybackRate.normal))
         guard flight.storeLoss == .storeFailed else { return Ending(result: result) }
         let kept = await keepConfirmedPart(of: flight, analysis: analysis)
-        return Ending(result: result, stored: kept.stored, keptCounted: kept.counted)
+        return Ending(result: result, stored: kept.stored, keptCounted: kept.counted, storedCharacters: kept.characters)
     }
 
     /// `finish`, repeated once when the index refused (the call may be repeated).
@@ -258,7 +273,7 @@ extension SynthesisScheduler {
             result: .dropped(
                 keptCounted: kept.counted, deliveredCharacters: kept.stored == nil ? estimate : kept.characters,
                 canceledBecauseNetworkWentAway: flight.canceledBecauseNetworkWentAway),
-            stored: kept.stored)
+            stored: kept.stored, storedCharacters: kept.characters)
     }
 
     /// Ends the sink with the sentences up to the last sure sentence end of the bytes that
@@ -336,9 +351,10 @@ extension SynthesisScheduler {
             isEnabled: true, credentialsChanged: true, healthConfiguration: dependencies.healthConfiguration)
     }
 
-    /// PLAN 6.6: each host's loss gap level and size ceiling survive a restart.
-    private func saveLinkMemory() {
-        try? dependencies.linkMemory.saveLinkMemory(
-            SavedLinkMemory(savedAt: dependencies.dates.now(), links: gate.linkMemory(now: now)))
+    /// PLAN 6.6: each host's loss gap level and size ceiling survive a restart, and so do
+    /// each config's 429 run and quota state (design-3 §6.4).
+    func saveLinkMemory() {
+        try? dependencies.linkMemory.saveLinkMemory(SavedLinkMemory(
+            savedAt: dependencies.dates.now(), links: gate.linkMemory(now: now), configs: gate.configHealthMemory(now: now)))
     }
 }

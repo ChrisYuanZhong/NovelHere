@@ -173,4 +173,29 @@ import TTSPlanning
 
         #expect(await rig.services.onDeviceVoices() == [LocalVoiceGroup(language: "zh-CN", voices: [ScriptedLocalVoices.voice])])
     }
+
+    /// The scene's lifecycle reaches the download runner (design-3 §5.1–5.2): the background
+    /// pauses a download that nothing keeps running, the foreground continues it, and the
+    /// records the screens follow say so.
+    @Test func theLifecycleReachesTheDownloads() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        rig.continued.answer(.unavailable)
+        try await rig.launch()
+        try await rig.importConfig()
+        let book = try await rig.importBook()
+        await rig.services.handle(.enteredForeground)
+        let id = try await rig.startDownload(book)
+        var records = rig.services.downloads().makeAsyncIterator()
+        #expect(await ConfigImportTests.next(of: &records) { $0.first?.state == .active }?.first?.id == id)
+
+        await rig.services.handle(.enteredBackground)
+        await rig.settle()
+        let paused = await ConfigImportTests.next(of: &records) { $0.first?.state == .paused }
+        #expect(paused?.first?.pauseReason == .stoppedInBackground)
+
+        await rig.services.handle(.enteredForeground)
+        await rig.settle()
+        #expect(await ConfigImportTests.next(of: &records) { $0.first?.state == .active }?.first?.id == id)
+    }
 }

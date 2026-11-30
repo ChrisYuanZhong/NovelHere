@@ -104,11 +104,26 @@ public struct LinkStatus: Sendable, Equatable {
     /// Counted characters lost in the rolling hour, device-wide ("已发送未收到音频",
     /// `CloudGate.lostInWindow`).
     public var lostInLastHour: Int
+    /// The network path as the scheduler last heard it, as Play First reads it (design-3
+    /// §6.3, §7.3): `.unproven` before the first report, while a re-created monitor has not
+    /// reported, and for a path the scheduler's gate treats as unproven (the simulator's
+    /// "no path", `CloudGate.Policy.treatNoPathAsDegraded`); `.satelliteOnly` for an
+    /// ultra-constrained path, on which nothing is sent, not even a check.
+    public var path: CloudPlayability.Path
+    /// A reachability check failed in the current `degraded` stretch of the shown config's
+    /// host (`state`): the "bad signal in the national park" case, in which the cloud
+    /// counts as unable to play (design-3 §7.3). False outside `degraded`.
+    public var failedCheckInDegraded: Bool
+    /// The shown config is `rateLimited` and its wait (`ConfigLinkStatus.retryInSeconds`)
+    /// is longer than the audio the scheduler has stored ahead of the playhead, or of an
+    /// unknown length (PLAN 6.7: then the cloud can't play). False outside `rateLimited`.
+    public var rateLimitOutlastsBuffer: Bool
 
     public init(
         activeConfigID: String? = nil, activeVoice: VoiceFingerprint? = nil, state: LinkState? = nil,
         configs: [ConfigLinkStatus] = [], outlook: CloudOutlook, networkUnavailableReason: NetworkUnavailableReason? = nil,
-        lostInLastHour: Int = 0
+        lostInLastHour: Int = 0, path: CloudPlayability.Path = .unproven, failedCheckInDegraded: Bool = false,
+        rateLimitOutlastsBuffer: Bool = false
     ) {
         self.activeConfigID = activeConfigID
         self.activeVoice = activeVoice
@@ -117,8 +132,31 @@ public struct LinkStatus: Sendable, Equatable {
         self.outlook = outlook
         self.networkUnavailableReason = networkUnavailableReason
         self.lostInLastHour = lostInLastHour
+        self.path = path
+        self.failedCheckInDegraded = failedCheckInDegraded
+        self.rateLimitOutlastsBuffer = rateLimitOutlastsBuffer
     }
 
     /// Before the scheduler has looked at any config.
     public static let initial = LinkStatus(outlook: .unavailable(.noConfig))
+
+    /// Whether current audio can come from the cloud now, from this status alone
+    /// (`CloudPlayability(link:hasConsent:)`): what the coordinator passes to Play First.
+    public func cloudCanPlay(hasConsent: Bool = true) -> Bool {
+        CloudPlayability(link: self, hasConsent: hasConsent).cloudCanPlay
+    }
+}
+
+extension CloudPlayability {
+    /// Play First's input from the scheduler's `LinkStatus` alone (design-3 §7.3): its path,
+    /// its failed check in `degraded`, and its verdict on a rate-limit wait against the
+    /// audio stored ahead (`rateLimitOutlastsBuffer`). Consent withdrawn reaches the
+    /// scheduler as an empty roster (`.unavailable(.noConfig)`), so `hasConsent` is true
+    /// unless the caller knows better.
+    public init(link: LinkStatus, hasConsent: Bool = true) {
+        self.init(
+            link: link, path: link.path, hasConsent: hasConsent, failedCheckInDegraded: link.failedCheckInDegraded,
+            bufferedSeconds: 0)
+        if activeState == .rateLimited { rateLimitRetrySeconds = link.rateLimitOutlastsBuffer ? nil : 0 }
+    }
 }

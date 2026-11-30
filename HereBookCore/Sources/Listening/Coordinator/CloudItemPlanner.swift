@@ -23,8 +23,14 @@ struct PieceLayout: Sendable, Equatable {
     /// Audio may be entered at the entry (PLAN 6.4 rule 3: the piece start always, other
     /// entries only at a detected silence).
     let entryPoints: [Bool]
+    /// The piece is a download's audio, played by Play First (FINAL v4), not audio of a
+    /// current voice: what the status line names. Nil for current audio.
+    var download: DownloadAudioLabel?
 
     var entryCount: Int { entryStarts.count }
+
+    /// A download's audio, played as a source of its own (Play First).
+    var isDownload: Bool { download != nil }
 
     /// A highlight and skip unit begins at the entry (PLAN 6.4 rule 3: sentences separated
     /// by a boundary audio may not be entered at are one unit). While the response arrives
@@ -106,9 +112,22 @@ struct PieceLayout: Sendable, Equatable {
         return value
     }
 
+    /// A download's stored piece (`ChapterAudio.fallbacks`), labeled by the download's own
+    /// record of its voice: its config may no longer be in the roster.
+    init(stored piece: StoredPiece, download fallback: SourcedCoverage) {
+        self.init(stored: piece, configID: fallback.configID)
+        download = DownloadAudioLabel(downloadID: fallback.downloadID, voiceName: fallback.voiceName, speed: fallback.speed)
+    }
+
     /// The layout of `pieceID` in `audio`, stored or arriving; nil when the chapter has no
-    /// such piece any more.
-    init?(pieceID: UUID, in audio: ChapterAudio) {
+    /// such piece any more. With `asDownload` (a download's item) the downloads are looked
+    /// in first, so the item stays one while its download lists the piece; current audio
+    /// is never relabeled a download (old audio a retune bridges with stays what it was).
+    init?(pieceID: UUID, in audio: ChapterAudio, asDownload: Bool = false) {
+        if asDownload, let found = Self.downloadPiece(pieceID, in: audio) {
+            self.init(stored: found.piece, download: found.fallback)
+            return
+        }
         for voice in audio.voices {
             if let piece = voice.coverage.pieces.first(where: { $0.id == pieceID }) {
                 self.init(stored: piece, configID: voice.configID)
@@ -117,6 +136,14 @@ struct PieceLayout: Sendable, Equatable {
         }
         guard let piece = audio.arriving.first(where: { $0.pieceID == pieceID }) else { return nil }
         self.init(arriving: piece, sentences: audio.sentences)
+    }
+
+    /// The stored piece `pieceID` of a download listed in `audio`, with its download.
+    private static func downloadPiece(_ pieceID: UUID, in audio: ChapterAudio) -> (piece: StoredPiece, fallback: SourcedCoverage)? {
+        for fallback in audio.fallbacks {
+            if let piece = fallback.coverage.pieces.first(where: { $0.id == pieceID }) { return (piece, fallback) }
+        }
+        return nil
     }
 
     private static func points(_ offsets: [StoredPiece.SentenceOffset]) -> [Bool] {

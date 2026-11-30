@@ -42,18 +42,199 @@ final class RecordingRemoteCommands: RemoteCommandConfiguring {
 
 final class RecordingBackgroundTasks: BackgroundTaskRunning {
     private let state = Mutex((next: 1, open: Set<Int>()))
+    /// Where the downloads' ordered stop is recorded (`beginUIKitTask`, `endUIKitTask`).
+    let log: EffectLog
+
+    init(log: EffectLog = EffectLog()) {
+        self.log = log
+    }
 
     func begin(onExpiration: @escaping @Sendable () -> Void) async -> BackgroundTaskID? {
-        state.withLock { state in
+        let id = state.withLock { state in
             defer { state.next += 1 }
             state.open.insert(state.next)
             return BackgroundTaskID(rawValue: state.next)
         }
+        log.append("beginUIKitTask")
+        return id
     }
 
     func end(_ task: BackgroundTaskID) async {
         _ = state.withLock { $0.open.remove(task.rawValue) }
+        log.append("endUIKitTask")
     }
+
+    /// UIKit tasks begun and not ended.
+    var openCount: Int { state.withLock { $0.open.count } }
+}
+
+/// One ordered list of what the download fakes were asked to do, so a test can check the
+/// ordered stop (design-3 §5.4): a UIKit task first, the task completed after it.
+final class EffectLog: Sendable {
+    private let entries = Mutex<[String]>([])
+
+    func append(_ entry: String) {
+        entries.withLock { $0.append(entry) }
+    }
+
+    var all: [String] { entries.withLock { $0 } }
+
+    func clear() {
+        entries.withLock { $0.removeAll() }
+    }
+}
+
+/// `BGContinuedProcessingTask` as a test drives it: every request is pending until the test
+/// attaches it (`attach`) or the test makes it expire (`expire`, as the adapter's
+/// expiration handler would: a UIKit task, the stop flag, then `expired`).
+final class FakeContinuedProcessing: ContinuedProcessingRunning {
+    private struct State {
+        var requests = 0
+        var canceled: [String] = []
+        var events: [String: ContinuedTaskEvents] = [:]
+        var lastIdentifier: String?
+        var result: ContinuedRequestResult?
+    }
+
+    private let state = Mutex(State())
+    let log: EffectLog
+
+    init(log: EffectLog) {
+        self.log = log
+    }
+
+    /// The answer to the next requests; nil (the default) makes them pending.
+    func answer(_ result: ContinuedRequestResult?) {
+        state.withLock { $0.result = result }
+    }
+
+    func request(title: String, subtitle: String, events: ContinuedTaskEvents) async -> ContinuedRequestResult {
+        log.append("submitTask")
+        return state.withLock { state in
+            state.requests += 1
+            if let result = state.result { return result }
+            let identifier = "com.chrisyuanzhong.HereBook.buffer.test-\(state.requests)"
+            state.events[identifier] = events
+            state.lastIdentifier = identifier
+            return .pending(identifier)
+        }
+    }
+
+    /// Recorded; the request's handler can still run afterwards (the race design-3 §5.3
+    /// names), as `attach` shows.
+    func cancelPending(_ identifier: String) {
+        log.append("cancelPending")
+        state.withLock { $0.canceled.append(identifier) }
+    }
+
+    var requests: Int { state.withLock { $0.requests } }
+    var canceled: [String] { state.withLock { $0.canceled } }
+
+    /// The handler runs for the latest request: the progress is read first, then `attached`.
+    @discardableResult
+    func attach() -> FakeContinuedTask? {
+        guard let events = state.withLock({ state in state.lastIdentifier.flatMap { state.events[$0] } }) else { return nil }
+        let task = FakeContinuedTask(log: log)
+        let progress = events.progressNow()
+        task.report(completed: progress.completed, total: progress.total)
+        events.attached(task)
+        return task
+    }
+
+    /// The task expires (or the card's Cancel): the adapter takes a UIKit task, raises the
+    /// stop flag and calls `expired`, in that order.
+    func expire(bridge: BackgroundTaskID?) {
+        guard let events = state.withLock({ state in state.lastIdentifier.flatMap { state.events[$0] } }) else { return }
+        log.append("expired")
+        events.raiseStopFlag()
+        events.expired(bridge)
+    }
+}
+
+/// An attached fake task: records progress, titles and how it finished.
+final class FakeContinuedTask: ContinuedTask {
+    private struct State {
+        var reports: [(completed: Int64, total: Int64)] = []
+        var titles: [String] = []
+        var finished: Bool?
+    }
+
+    private let state = Mutex(State())
+    let log: EffectLog
+
+    init(log: EffectLog) {
+        self.log = log
+    }
+
+    func report(completed: Int64, total: Int64) {
+        state.withLock { $0.reports.append((completed, total)) }
+    }
+
+    func update(title: String, subtitle: String) {
+        state.withLock { $0.titles.append(title) }
+    }
+
+    func finish(success: Bool) {
+        let first = state.withLock { state -> Bool in
+            guard state.finished == nil else { return false }
+            state.finished = success
+            return true
+        }
+        if first { log.append("setTaskCompleted(\(success))") }
+    }
+
+    var reports: [(completed: Int64, total: Int64)] { state.withLock { $0.reports } }
+    var titles: [String] { state.withLock { $0.titles } }
+    var finished: Bool? { state.withLock { $0.finished } }
+}
+
+/// Free space the test sets.
+final class FakeFreeSpace: FreeSpaceReading {
+    private let bytes = Mutex<Int64?>(10_000_000_000)
+
+    func set(_ value: Int64?) {
+        bytes.withLock { $0 = value }
+    }
+
+    func availableForImportantUsage() -> Int64? { bytes.withLock { $0 } }
+}
+
+/// Local notifications as a test sees them.
+final class FakeNotifier: DownloadNotifying {
+    private struct State {
+        var authorization = NotificationAuthorization.authorized
+        var requested = 0
+        var posted: [DownloadNotification] = []
+        var removed: [String] = []
+    }
+
+    private let state = Mutex(State())
+
+    func set(_ authorization: NotificationAuthorization) {
+        state.withLock { $0.authorization = authorization }
+    }
+
+    func authorization() async -> NotificationAuthorization { state.withLock { $0.authorization } }
+
+    func requestAuthorization() async -> Bool {
+        state.withLock { state in
+            state.requested += 1
+            state.authorization = .authorized
+            return true
+        }
+    }
+
+    func post(_ notice: DownloadNotification) async {
+        state.withLock { $0.posted.append(notice) }
+    }
+
+    func remove(identifier: String) async {
+        state.withLock { $0.removed.append(identifier) }
+    }
+
+    var posted: [DownloadNotification] { state.withLock { $0.posted } }
+    var removed: [String] { state.withLock { $0.removed } }
+    var requested: Int { state.withLock { $0.requested } }
 }
 
 /// One installed zh-CN voice that renders 0.1 s of a quiet tone per character, and records

@@ -117,11 +117,16 @@ public struct ListeningPreferences: Sendable, Equatable {
     public var behind: BufferSettings.Behind
     /// "暂停后保持就绪" (PLAN 7, default 20 s): the grace window after a pause.
     public var keepReadySeconds: TimeInterval
+    /// Play First / 优先播放 (FINAL v4): whether a download covering a sentence plays before
+    /// the current voice and speed (`.downloads`), or only after the grace or while the
+    /// cloud can't play (`.current`, the default).
+    public var playFirst: PlayFirst
 
     public init(
         localVoiceGrace: LocalVoiceGrace = .default, rate: Double = PlaybackRate.normal, localVoiceID: String? = nil,
         speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true, steps: StepSettings = StepSettings(),
-        behind: BufferSettings.Behind = .audioMinutes(15), keepReadySeconds: TimeInterval = 20
+        behind: BufferSettings.Behind = .audioMinutes(15), keepReadySeconds: TimeInterval = 20,
+        playFirst: PlayFirst = .default
     ) {
         self.localVoiceGrace = localVoiceGrace
         self.rate = PlaybackRate.normalized(rate)
@@ -131,5 +136,6 @@ public struct ListeningPreferences: Sendable, Equatable {
         self.steps = steps
         self.behind = behind
         self.keepReadySeconds = keepReadySeconds
+        self.playFirst = playFirst
     }
 }

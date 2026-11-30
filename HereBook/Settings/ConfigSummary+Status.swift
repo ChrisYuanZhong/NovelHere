@@ -9,7 +9,7 @@ extension ConfigSummary {
     /// key. Shown with a warning sign.
     var warning: String? {
         if let unsupportedReason { return unsupportedReason.text }
-        if !hasKey { return String(localized: "No key. Import the configuration again with its key.") }
+        if !hasKey { return AzureSetupText.noKey }
         return nil
     }
 

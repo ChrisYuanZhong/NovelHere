@@ -2,11 +2,14 @@ import Storage
 import SwiftUI
 
 /// The consent's content and its two answers, for the root's consent sheet (`ConsentView`)
-/// and pushed by the config import before the first config that could reach the cloud is
-/// saved (PLAN 14).
+/// and pushed by Add Voice's Next before the key is checked (PLAN 14: nothing goes to
+/// Azure before the consent; design-2 §7.2 step 1).
 struct ConsentPage: View {
     let agreeTitle: LocalizedStringKey
-    /// Records the consent; what follows it (the import) is the caller's.
+    /// One more line for where the page is shown ("Checking the key sends it to Microsoft
+    /// Azure."); nil for none.
+    var context: LocalizedStringKey?
+    /// Records the consent; what follows it (the key check) is the caller's.
     let onAgree: () async throws(StorageError) -> Void
     let onDecline: () -> Void
 
@@ -24,6 +27,10 @@ struct ConsentPage: View {
                     .font(.title.bold())
                     .accessibilityAddTraits(.isHeader)
                 CloudPrivacyText()
+                if let context {
+                    Text(context)
+                        .fontWeight(.semibold)
+                }
                 if let failure {
                     Label(failure, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)

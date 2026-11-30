@@ -57,11 +57,15 @@ extension SynthesisScheduler {
         let sentences: [TTSSentence]
         let audio: [VoiceFingerprint: ChapterPlans.VoiceAudio]
         let unsettled: RangeSet<Int>
+        /// Under Play First = Downloads, what a download covers (FINAL v4); empty otherwise.
+        var playsFromDownloads = RangeSet<Int>()
     }
 
     private enum Acted {
         case sent(UInt64)
         case stopped
+        /// A far-ahead request waits: it is the download's turn (design-3 §6.2).
+        case heldForDownload
     }
 
     /// The voices playback may use, preferred first (`ChapterAudio.voices`).
@@ -88,39 +92,57 @@ extension SynthesisScheduler {
         armTimer()
     }
 
+    /// Playback's passes, then the download's (design-3 §6.1, §6.2). The order is
+    /// interactive, playback, the playing book's far-ahead buffer, then the download; while
+    /// a background task is attached the far-ahead buffer and the download take turns for
+    /// the `.download` class, one start each, so the task reports progress every piece or
+    /// two. A far-ahead request held for the download's turn goes after all when the
+    /// download starts nothing.
     private func planRound() async {
         gateWakeAt = nil
         limiterRetryAt = nil
         selectActiveConfig()
         noteVoiceOrder()
-        guard let bookID = demand.bookID, !forgottenBooks.contains(bookID), demand.activity.wantsAudio else { return }
+        let holdFarAhead = download?.isTaskAttached == true && downloadTurn
+        let held = await planPlayback(holdingFarAhead: holdFarAhead)
+        let started = await planDownload()
+        if held, !started { _ = await planPlayback(holdingFarAhead: false) }
+    }
+
+    /// Playback's passes, up to `SchedulerTuning.textsPerRound` requests. True when a
+    /// far-ahead request was held back for the download's turn.
+    private func planPlayback(holdingFarAhead: Bool) async -> Bool {
+        guard let bookID = demand.bookID, !forgottenBooks.contains(bookID), demand.activity.wantsAudio else { return false }
         await checkHeldStore(bookID: bookID)
         for _ in 0..<SchedulerTuning.textsPerRound {
-            guard var chain = await loadChain(bookID: bookID) else { return }
+            guard var chain = await loadChain(bookID: bookID) else { return false }
             if await announce(chain) {
                 // Announcing waited: decide only on what is still current.
-                guard let fresh = await loadChain(bookID: bookID) else { return }
+                guard let fresh = await loadChain(bookID: bookID) else { return false }
                 chain = fresh
             }
             if let active = activeConfigID.flatMap(roster.usable), let pass = pass(for: active, handedOn: false, chain: chain) {
                 publishBuffer(pass.bufferLevel(maxAheadSeconds: gate.lowerConfigCap(for: active.id)?.aheadSeconds))
             }
-            guard mayPlan() else { return }
-            switch act(on: chain) {
+            guard mayPlan() else { return false }
+            switch act(on: chain, holdingFarAhead: holdingFarAhead) {
             case .sent(let id): await finishSending(id)
-            case .stopped: return
+            case .stopped: return false
+            case .heldForDownload: return true
             }
         }
+        return false
     }
 
     /// Whether anything may be planned now: playback wants audio from the cloud, a config
     /// can take it, the store can take it, the configs and the demand name the same
     /// revision (design-2 §8.3), and the seek debounce is over (for a Play or a retune: the
-    /// seek budget has room, F1).
+    /// seek budget has room, F1). None of this holds a download (design-3 §6.1), which has
+    /// its own pass.
     private func mayPlan() -> Bool {
         guard demand.voice != .onDevice, activeConfigID != nil || !probeCandidates().isEmpty else { return false }
         if storeBlockedUntil != nil { return false }
-        if awaitsPathReport { return false }
+        if awaitsPathReport || isSatelliteOnly { return false }
         if configsRevision != demand.configRevision { return false }
         guard debounceAllowsRequest() else { return false }
         if !bypassesDebounce { recordTrace(.debounceEnded) }
@@ -131,7 +153,7 @@ extension SynthesisScheduler {
 
     /// Asks the configs in turn (higher ones that wait for a probe, the one in use, those
     /// ranges are handed on to) and acts on the first answer that is not "nothing".
-    private func act(on chain: [LoadedChapter]) -> Acted {
+    private func act(on chain: [LoadedChapter], holdingFarAhead: Bool = false) -> Acted {
         let now = self.now
         for pass in passes(for: chain) {
             switch pass.decide(gate: gate, now: now, report: latestReport) {
@@ -142,6 +164,7 @@ extension SynthesisScheduler {
                 startCheck(permit)
                 return .stopped
             case .text(let plan):
+                if holdingFarAhead, plan.priority == .download { return .heldForDownload }
                 return startText(plan, pass: pass).map(Acted.sent) ?? .stopped
             }
         }
@@ -254,11 +277,12 @@ extension SynthesisScheduler {
             now: now, bypassingDebounce: bypassesDebounce,
             countsTowardBudget: plan.isLadderStep && (currentRamp?.isRetune ?? false))
         if let handoff = plan.handoff { handoffTarget = (plan.chapter.chapter, handoff) }
+        if plan.priority == .download, download?.isTaskAttached == true { downloadTurn = true }
         return lastFlightID
     }
 
     /// The reservation, then the request's pump: its events are handled from now on.
-    private func finishSending(_ id: UInt64) async {
+    func finishSending(_ id: UInt64) async {
         guard let flight = flights[id] else { return }
         let reservation = await flight.keys.ledger.reserve(billable: flight.token.counted)
         flights[id]?.reservation = reservation
@@ -392,7 +416,12 @@ extension SynthesisScheduler {
                 bookID: key.bookID, chapterIndex: key.chapterIndex, fingerprint: voice.fingerprint, sentences: sentences)
             for range in open { unsettled.insert(contentsOf: range) }
         }
-        return LoadedChapter(key: key, sentences: sentences, audio: audio, unsettled: unsettled)
+        var loaded = LoadedChapter(key: key, sentences: sentences, audio: audio, unsettled: unsettled)
+        if settings.playFirst.playsDownloadsFirst {
+            loaded.playsFromDownloads = Self.coveredByDownloads(
+                await fallbacks(for: key, sentences: sentences), sentences: sentences)
+        }
+        return loaded
     }
 
     /// The view the decision and `ChapterAudio` read: what was loaded, with the requests in
@@ -414,7 +443,7 @@ extension SynthesisScheduler {
             },
             unsettled: loaded.unsettled, inFlightByFingerprint: byFingerprint,
             nothingToSay: plans.nothingToSay[loaded.key] ?? RangeSet(),
-            isLocalOnly: demand.voice == .onDevice || activeConfigID == nil)
+            isLocalOnly: demand.voice == .onDevice || activeConfigID == nil, playsFromDownloads: loaded.playsFromDownloads)
     }
 
     private func outline(_ bookID: String) async -> BookOutline? {

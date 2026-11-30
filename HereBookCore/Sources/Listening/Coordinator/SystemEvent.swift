@@ -44,3 +44,19 @@ public enum SystemEvent: Sendable, Equatable {
     case protectedDataAvailable
     case remoteCommand(RemoteCommand)
 }
+
+/// Whether playback keeps the process running (design-3 §5.2), as the download runner needs
+/// it: a download goes on in the background while audio plays, and stops at the
+/// coordinator's pause-grace end when nothing else keeps HereBook running.
+/// `PlaybackCoordinator.keepAlive` and `keepAliveChanges()`.
+public enum PlaybackKeepAlive: Sendable, Hashable, CaseIterable {
+    /// The lifecycle plays: the `audio` background mode keeps the process alive.
+    case playing
+    /// Paused within the keep-ready grace ("暂停后保持就绪"): the coordinator holds a UIKit
+    /// background task until the grace ends.
+    case pauseGrace
+    /// Nothing of playback runs: no book, nothing played since the open or a stop, an
+    /// interruption, and from the pause-grace end on (the grace elapsed, or its background
+    /// task expired). A change from `.pauseGrace` to `.none` is the pause-grace end.
+    case none
+}

@@ -122,6 +122,26 @@ final class ListeningRig {
         /// Round trip of the keyless check: 85-110 ms measured; more on cellular, through
         /// a VPN or to a distant region.
         var checkRoundTrip: TimeInterval = 0.1
+        /// The listener plays the rig's book. False: nobody listens (a download alone).
+        var listens = true
+    }
+
+    /// A buffering job of another book (a download, design-3 §6.1): its own text, coverage
+    /// and planner, planned after playback with the buffering purpose and the `.download`
+    /// class, at its own request size, through the same gate, limiter and ledger.
+    struct Job {
+        let sentences: [TTSSentence]
+        let range: Range<Int>
+        let userSize: Int
+        let planner: AheadPlanner
+        let piecePlanner: PiecePlanner
+        var pieces: [StoredPiece] = []
+        var coverage: CoverageMap
+        var excluded: [Range<Int>] = []
+        let startedAt: TimeInterval
+        var coveredAt: TimeInterval?
+
+        var characters: Int { range.reduce(0) { $0 + sentences[$1].characterCount } }
     }
 
     enum Mode: Equatable { case cloud, waiting, local }
@@ -133,6 +153,8 @@ final class ListeningRig {
         var state: CloudState
         var priority: PlanningPriority
         var maxCharacters: Int
+        /// A request of the buffering job.
+        var isJob = false
     }
 
     private struct Flight {
@@ -148,6 +170,8 @@ final class ListeningRig {
         var deliveredBytes = 0
         var stalledForGood = false
         var cancelAt: TimeInterval?
+        /// A request of the buffering job: its piece is of the job's text.
+        var isJob = false
     }
 
     private struct PendingCheck {
@@ -235,6 +259,17 @@ final class ListeningRig {
     /// When cloud audio for a sentence first arrived.
     private(set) var arrivalTimes: [Int: TimeInterval] = [:]
 
+    // The buffering job.
+    private(set) var job: Job?
+    /// Seconds of the job's audio stored, with the time each piece arrived.
+    private(set) var jobDeliveries: [(time: TimeInterval, audioSeconds: TimeInterval)] = []
+    /// The longest stretch in which playback wanted an interactive or playback-class request
+    /// and none was sent.
+    private(set) var longestPlaybackWait: TimeInterval = 0
+    private var playbackWantedSince: TimeInterval?
+    /// What playback wanted at its last pass (nil: nothing), for the job's `AudioDemand`.
+    private var lastPlaybackWant: PlanningPriority?
+
     init(options: Options = Options(), link: LinkScript = LinkScript()) {
         self.options = options
         self.link = link
@@ -282,6 +317,26 @@ final class ListeningRig {
         gate.playbackCommand(now: now, startsPlayback: false)
     }
 
+    /// Starts a buffering job of another book: `characters` of generated text (a 15 h
+    /// download is about 270,000), bought at `userSize` per request.
+    func startJob(characters: Int, userSize: Int = 1000, seed: UInt64 = 7) {
+        let all = SimulatedBook.sentences(count: characters / 20 + 10, seed: seed)
+        var total = 0
+        let count = all.prefix { sentence in
+            defer { total += sentence.characterCount }
+            return total < characters
+        }.count
+        let policy = BufferPolicy(
+            settings: BufferSettings(aheadMinutes: options.aheadMinutes), speed: options.speed,
+            secondsPerCharacter: SynthesisSeeds.audioSecondsPerCharacter)
+        job = Job(
+            sentences: all, range: 0..<count, userSize: userSize,
+            planner: AheadPlanner(policy: policy, requestSize: userSize, audio: .seed),
+            piecePlanner: PiecePlanner(sentences: all, requestSize: userSize, secondsPerCharacter: policy.secondsPerCharacter),
+            coverage: CoverageMap(chapterIndex: 0, fingerprint: SimulatedBook.voice, sentences: all, pieces: []),
+            startedAt: now)
+    }
+
     func run(until end: TimeInterval) async {
         while now <= end + 1e-9 {
             clock.advance(by: now - clock.now())
@@ -292,9 +347,11 @@ final class ListeningRig {
             }
             finishCheckIfDue()
             await advanceFlights()
-            if tick > 0 { play() }
+            if tick > 0, options.listens { play() }
             var rounds = 0
             while rounds < 3, await scheduleOnce() { rounds += 1 }
+            var jobRounds = 0
+            while jobRounds < 2, await scheduleJob() { jobRounds += 1 }
             let usage = limiter.usage()
             leastLimiterRoom = min(leastLimiterRoom, usage.maxStartsPerWindow - usage.startsInWindow)
             if gate.selection(current: Self.config, now: now, bufferedSeconds: lastBuffered) != .use(Self.config) {
@@ -480,6 +537,10 @@ final class ListeningRig {
             await settle(entry.flight, report: entry.report, networkWentAway: entry.networkWentAway)
         }
         coverage = CoverageMap(chapterIndex: 0, fingerprint: SimulatedBook.voice, sentences: sentences, pieces: pieces)
+        if let job {
+            self.job?.coverage = CoverageMap(
+                chapterIndex: 0, fingerprint: SimulatedBook.voice, sentences: job.sentences, pieces: job.pieces)
+        }
     }
 
     private func allBytes(_ flight: Flight) -> Int {
@@ -487,6 +548,8 @@ final class ListeningRig {
     }
 
     private func settle(_ flight: Flight, report: AttemptReport, networkWentAway: Bool) async {
+        let sentences = flight.isJob ? (job?.sentences ?? self.sentences) : self.sentences
+        let piecePlanner = flight.isJob ? (job?.piecePlanner ?? self.piecePlanner) : self.piecePlanner
         let outcome = AttemptClassifier.classify(report)
         var result = TextResult(outcome: outcome, canceledBecauseNetworkWentAway: networkWentAway)
         var stored: StoredPiece?
@@ -543,16 +606,20 @@ final class ListeningRig {
         case .stored, .requestAgainThroughGate:
             break
         case .neverResendToThisVoice:
-            excluded.append(flight.piece.sentenceRange)
+            if flight.isJob { job?.excluded.append(flight.piece.sentenceRange) } else { excluded.append(flight.piece.sentenceRange) }
         case .resanitizeThenHandOn:
             // Re-sanitize and retry once; then hand the range on so the queue is not blocked.
             let first = flight.piece.sentenceRange.lowerBound
             rejections[first, default: 0] += 1
             if PieceErrorPolicy.decision(rejections: rejections[first] ?? 1) == .handToNextConfig {
-                excluded.append(flight.piece.sentenceRange)
+                if flight.isJob { job?.excluded.append(flight.piece.sentenceRange) } else { excluded.append(flight.piece.sentenceRange) }
             }
         }
-        if let stored {
+        if let stored, flight.isJob {
+            job?.pieces.append(stored)
+            jobDeliveries.append((now, stored.duration))
+            if outcome == .complete { connectedSession = flight.token.session }
+        } else if let stored {
             let first = sentences.firstIndex { $0.sentence.range.lowerBound == stored.utf16Range.lowerBound }
             if let first, arrivalTimes[first] == nil { arrivalTimes[first] = now }
             pieces.append(stored)
@@ -647,7 +714,8 @@ final class ListeningRig {
 
     // MARK: - The scheduler
 
-    private var flightRanges: [Range<Int>] { flights.map(\.piece.sentenceRange) }
+    /// Playback's requests in flight (the job's are of another book).
+    private var flightRanges: [Range<Int>] { flights.filter { !$0.isJob }.map(\.piece.sentenceRange) }
 
     /// Where the on-device voice is, for the hand-off.
     private var localPlayhead: HandoffPlanner.LocalPlayhead {
@@ -672,7 +740,7 @@ final class ListeningRig {
 
     /// One pass of the scheduler. True when a text request was started and another may follow.
     private func scheduleOnce() async -> Bool {
-        guard playhead < sentences.count, debouncer.mayRequest(now: now + 1e-9) else { return false }
+        guard options.listens, playhead < sentences.count, debouncer.mayRequest(now: now + 1e-9) else { return false }
 
         // 1. What audio is needed (the planners' view, no permit yet). On the on-device
         //    voice the hand-off planner decides: a hand-off piece, or on from cloud audio
@@ -690,6 +758,12 @@ final class ListeningRig {
         }
         let demand = planningDemand(from: anchor)
         let wanted: PlanningPriority? = needsHandoff ? .interactive : planner.wantedPriority(coverage: coverage, demand: demand)
+        lastPlaybackWant = wanted
+        if let wanted, wanted != .download {
+            if playbackWantedSince == nil { playbackWantedSince = now }
+        } else {
+            playbackWantedSince = nil
+        }
         guard let wanted else { return false }
         let levels = planner.levels(coverage: coverage, demand: demand)
         let buffered = mode == .cloud ? levels.storedAheadSeconds : 0
@@ -797,6 +871,78 @@ final class ListeningRig {
             flights.append(Flight(
                 token: token, reservation: reservation, piece: decision.piece, priority: decision.priority,
                 interface: lastPath?.identity?.primary, lastActivityAt: now))
+            if decision.priority != .download, let since = playbackWantedSince {
+                longestPlaybackWait = max(longestPlaybackWait, now - since)
+                playbackWantedSince = nil
+            }
+            return true
+        }
+    }
+
+    /// One pass of the buffering job (design-3 §6.1, the scheduler's download pass): after
+    /// playback's, with the buffering purpose; `AheadPlanner.nextBufferingPiece` at the job's
+    /// request size under the permit's caps; a `.download` limiter slot. True when a
+    /// request was started and another may follow.
+    private func scheduleJob() async -> Bool {
+        guard let job, job.coveredAt == nil else { return false }
+        let jobFlights = flights.filter(\.isJob)
+        let inFlight = jobFlights.map(\.piece.sentenceRange)
+        guard job.coverage.firstHole(in: job.range, inFlight: inFlight + job.excluded) != nil else {
+            if jobFlights.isEmpty { self.job?.coveredAt = now }
+            return false
+        }
+        let listening = options.listens && playhead < sentences.count
+        let audible = listening && mode != .waiting
+        let playbackNeeds = listening && lastPlaybackWant != nil && lastPlaybackWant != .download
+        let audioDemand = AudioDemand(
+            isPlaying: audible, isWaitingForNetwork: listening && mode == .waiting,
+            localVoiceActive: listening && mode == .local, bufferedSeconds: audible ? lastBuffered : .infinity,
+            bufferAtTarget: !playbackNeeds, hasUnfinishedBufferingJob: true)
+        let action = gate.nextAction(
+            for: Self.config, purpose: .buffering, now: now, demand: audioDemand, userSize: job.userSize)
+        switch action {
+        case .sendNothing(let reason, let wakeAt):
+            if !hasPath {
+                if reason != .offline { violations.append("with no path the gate answered the job \(reason) at \(now)") }
+                if wakeAt != nil { gateWakeTimesWhileNoPath += 1 }
+            }
+            return false
+        case .runReachabilityCheck(let permit):
+            if !hasPath, !permit.isForced { violations.append("a check was allowed for the job with no path at \(now)") }
+            startCheck(permit)
+            return false
+        case .sendText(let permit):
+            guard case .request(let piece, _) = job.planner.nextBufferingPiece(
+                coverage: job.coverage, range: job.range, inFlight: inFlight, excluded: job.excluded,
+                downloadRequestsInFlight: flights.count { $0.priority == .download },
+                otherRequestsInFlight: flights.count { $0.priority != .download }, isAudioPlaying: audible,
+                caps: permit.planningCaps) else { return false }
+            guard case .granted(let ticket) = limiter.tryAcquire(.download, isPlaying: audible) else { return false }
+            let counted = SimulatedBook.counted(piece.ttsText)
+            let state = gate.state(for: Self.config, now: now) ?? .configError
+            let spoken = piece.sentenceRange.count { !job.sentences[$0].isSkipped }
+            guard let token = gate.beginText(
+                permit, characters: piece.characterCount, isSingleSentence: spoken == 1, counted: counted,
+                ticket: ticket, now: now
+            ) else {
+                limiter.refund(ticket)
+                violations.append("a fresh job permit was refused at \(now)")
+                return false
+            }
+            let reservation = await ledger.reserve(billable: counted)
+            if !hasPath { violations.append("job text was sent with no path at \(now)") }
+            if state != .healthy, lastPassedCheckAt.map({ now - $0 > RetryDefaults.checkValiditySeconds }) ?? true {
+                violations.append("job text in \(state) at \(now) without a passed check in the previous 5 s")
+            }
+            if state != .healthy, !flights.isEmpty {
+                violations.append("a second request in flight (the job's) in \(state) at \(now)")
+            }
+            texts.append(TextStart(
+                time: now, characters: piece.characterCount, counted: counted, state: state, priority: .download,
+                maxCharacters: permit.maxCharacters, isJob: true))
+            flights.append(Flight(
+                token: token, reservation: reservation, piece: piece, priority: .download,
+                interface: lastPath?.identity?.primary, lastActivityAt: now, isJob: true))
             return true
         }
     }

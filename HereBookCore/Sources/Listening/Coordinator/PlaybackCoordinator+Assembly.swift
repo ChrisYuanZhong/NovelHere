@@ -71,21 +71,36 @@ extension PlaybackCoordinator {
                 continue
             }
             let audio = book?.audio[chapter.index]
-            switch audio.map({ source(forSentence: position.sentenceIndex, in: $0) }) ?? .missing {
+            switch audio.map({ playFirstSource(forSentence: position.sentenceIndex, in: $0) }) ?? .missing(afterGrace: nil) {
             case .skipped:
                 assembly.next.sentenceIndex += 1
                 continue
-            case .stored, .arriving:
+            case .current:
                 if let audio, await queueCloud(at: position, in: audio) { continue }
+                // Current audio that can't be entered here behind a lower source: a download
+                // covering the sentence goes on (no wait), else the on-device voice.
+                if let audio, assembly.followsLowerSource, let download = downloadPlacement(position.sentenceIndex, in: audio),
+                   await queueCloud(at: position, in: audio, download: download) { continue }
+                guard isHandedOff else {
+                    fillOutcome = .missing
+                    return
+                }
+            case .download(let placement):
+                if let audio, await queueCloud(at: position, in: audio, download: placement) { continue }
                 guard isHandedOff else {
                     fillOutcome = .missing
                     return
                 }
             case .localOnly:
                 break
-            case .missing:
+            case .missing(let afterGrace):
                 // Nothing will come from the cloud: the on-device voice speaks at once.
                 if case .unavailable = link.outlook { isHandedOff = true }
+                // After the grace a download covering the sentence plays before the
+                // on-device voice (C6).
+                if isHandedOff, let afterGrace, let audio, await queueCloud(at: position, in: audio, download: afterGrace) {
+                    continue
+                }
                 guard isHandedOff else {
                     fillOutcome = .missing
                     return
@@ -137,32 +152,43 @@ extension PlaybackCoordinator {
     // MARK: - Play First
 
     /// Where assembly takes sentence `index` from (FINAL v4, `ChapterAudio.source(forSentence:
-    /// playFirst:cloudCanPlay:previous:)`). Until the setting reaches the coordinator
-    /// (stage 3) Play First is Current, and with no downloads listed that is
-    /// `source(forSentence:)` exactly; a download it names is not played yet and counts as
-    /// missing.
-    func source(forSentence index: Int, in audio: ChapterAudio) -> SentenceAudioSource {
-        let choice = audio.source(
-            forSentence: index, playFirst: .current, cloudCanPlay: cloudPlayability.cloudCanPlay,
-            previous: assembly.playedSource)
-        switch choice {
-        case .current(let source): return source
-        case .skipped: return .skipped
-        case .localOnly: return .localOnly
-        case .missing, .download: return .missing
-        }
+    /// playFirst:cloudCanPlay:previous:)`): the Play First setting, whether the cloud can
+    /// play now, and what played the sentence before (`previous`, by default what assembly
+    /// follows).
+    func playFirstSource(
+        forSentence index: Int, in audio: ChapterAudio, previous: PlayedSource?? = nil
+    ) -> PlayFirstSource {
+        audio.source(
+            forSentence: index, playFirst: preferences.playFirst, cloudCanPlay: cloudCanPlay,
+            previous: previous ?? assembly.playedSource, onDeviceVoiceChosen: voicePreference == .onDevice)
     }
 
-    /// Whether the cloud can play now, from what the coordinator knows: the scheduler's link
-    /// and the buffer (the path and the gate's failed check come with stage 3).
-    var cloudPlayability: CloudPlayability {
-        let path: CloudPlayability.Path = link.networkUnavailableReason == nil ? .unproven : .offline
-        return CloudPlayability(
-            link: link, path: path, hasConsent: true, failedCheckInDegraded: false,
-            bufferedSeconds: buffer.storedAheadSeconds)
+    /// The download Play First would play sentence `index` from, ranked against the current
+    /// voice at the current speed; nil when none covers it.
+    func downloadPlacement(_ index: Int, in audio: ChapterAudio) -> DownloadPlacement? {
+        audio.downloadPlacement(forSentence: index, preferredVoice: audio.voices.first?.fingerprint)
+    }
+
+    /// Whether current audio can come from the cloud now (`CloudPlayability`, from the
+    /// scheduler's link: its path, a failed check in `degraded`, a rate-limit wait longer
+    /// than the audio stored ahead, every config out, no usable config).
+    var cloudCanPlay: Bool {
+        link.cloudCanPlay()
     }
 
     // MARK: - Cloud items
+
+    /// A download's piece for `sentence` (Play First), as a layout and a run; nil when the
+    /// placement no longer names a stored piece of `audio`.
+    func downloadCandidate(_ placement: DownloadPlacement, for sentence: Int, in audio: ChapterAudio) -> CloudCandidate? {
+        guard audio.fallbacks.indices.contains(placement.fallbackIndex) else { return nil }
+        let fallback = audio.fallbacks[placement.fallbackIndex]
+        guard let piece = fallback.coverage.pieces.first(where: { $0.id == placement.location.pieceID }) else { return nil }
+        return CloudCandidate(
+            layout: PieceLayout(stored: piece, download: fallback), entryIndex: placement.location.entryIndex,
+            runSentences: CloudItemPlanner.spokenRun(from: sentence, count: placement.location.runLength, in: audio.sentences),
+            arriving: nil)
+    }
 
     /// The piece `ChapterAudio.source` names for `sentence`, as a layout and a run; nil when
     /// the source is not cloud audio.
@@ -200,23 +226,37 @@ extension PlaybackCoordinator {
                 ofChapter: audio.chapter.chapterIndex, speaksTitles: preferences.speaksChapterTitles))
     }
 
-    /// Whether the cloud voice can take over at `sentence` from the on-device voice: cloud
-    /// audio there, at an entry point (PLAN 6.7 hand-off steps 3 and 4).
+    /// Whether the cloud voice can take over at `sentence` from a lower source (the
+    /// on-device voice or a download): cloud audio there, at an entry point (PLAN 6.7
+    /// hand-off steps 3 and 4).
     func cloudCanTakeOver(at sentence: Int, in audio: ChapterAudio) -> Bool {
         guard let candidate = cloudCandidate(for: sentence, in: audio) else { return false }
         return CloudItemPlanner.plan(planInput(for: candidate, in: audio, record: nil, mayBackUp: false)) != nil
     }
 
-    /// Queues the cloud item for `position`; false when its audio cannot be entered there or
-    /// its piece is gone.
-    private func queueCloud(at position: SentencePosition, in audio: ChapterAudio) async -> Bool {
-        guard let candidate = cloudCandidate(for: position.sentenceIndex, in: audio) else { return false }
+    /// Whether `placement`'s download can take over at `sentence` from what plays before it:
+    /// its audio there, at an entry point.
+    func downloadCanTakeOver(_ placement: DownloadPlacement, at sentence: Int, in audio: ChapterAudio) -> Bool {
+        guard let candidate = downloadCandidate(placement, for: sentence, in: audio) else { return false }
+        return CloudItemPlanner.plan(planInput(for: candidate, in: audio, record: nil, mayBackUp: false)) != nil
+    }
+
+    /// Queues the cloud item for `position`, from current audio or from `download`; false
+    /// when its audio cannot be entered there or its piece is gone.
+    func queueCloud(
+        at position: SentencePosition, in audio: ChapterAudio, download: DownloadPlacement? = nil
+    ) async -> Bool {
+        let found = download.map { downloadCandidate($0, for: position.sentenceIndex, in: audio) }
+            ?? cloudCandidate(for: position.sentenceIndex, in: audio)
+        guard let candidate = found else { return false }
         let record = await dependencies.pieces.record(of: candidate.layout.pieceID)
-        // While the on-device voice speaks, the cloud voice takes over at an entry point
-        // only; a fresh start may begin at the entry point of the sentence's unit.
+        // Behind a lower source (the on-device voice, a download) audio is entered at an
+        // entry point only; a fresh start may begin at the entry point of the sentence's
+        // unit.
+        let behindLowerSource = isHandedOff || assembly.followsLowerSource || candidate.layout.isDownload
         let input = planInput(
-            for: candidate, in: audio, record: record, mayBackUp: !(isHandedOff && assembly.joinsPrevious),
-            followsCloudPiece: assembly.previous == .cloud)
+            for: candidate, in: audio, record: record, mayBackUp: !(behindLowerSource && assembly.joinsPrevious),
+            followsCloudPiece: assembly.followsCloudPiece)
         guard let plan = CloudItemPlanner.plan(input), let last = plan.sentences.last else { return false }
         let bytes: any PieceByteSource
         if let arriving = candidate.arriving {
@@ -242,7 +282,7 @@ extension PlaybackCoordinator {
         traceStage(.itemQueued)
         assembly = AssemblyCursor(
             next: SentencePosition(chapterIndex: position.chapterIndex, sentenceIndex: last + 1),
-            titlePauseDue: plan.endsTitle, previous: .cloud)
+            titlePauseDue: plan.endsTitle, previous: candidate.layout.isDownload ? .download : .cloud)
         isHandedOff = false
         return true
     }

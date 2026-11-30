@@ -1,0 +1,109 @@
+import Listening
+import Storage
+import SwiftUI
+import TTSConfig
+
+/// The setup's page 1 (design-2 §7.2): the region and the key. Next asks for consent if it
+/// was never given (nothing is sent before it), then checks the key by fetching the
+/// region's voice list, and pushes page 2. A failure is shown under the field at fault;
+/// Next is the retry. While the check runs the fields are disabled and the sheet can't be
+/// swiped away; going back stops the check.
+struct AzureRegionKeyPage: View {
+    @Bindable var setup: AzureSetupModel
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Form {
+            Section {
+                Button {
+                    setup.showsRegionList = true
+                } label: {
+                    LabeledContent("Region") {
+                        HStack(spacing: 6) {
+                            if let region = setup.region {
+                                Text(verbatim: AzureSetupText.regionName(region))
+                            }
+                            Image(systemName: "chevron.forward")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .contentShape(.rect)
+                }
+                .tint(.primary)
+            } footer: {
+                if let failure = setup.failure(under: .region) {
+                    FailureLabel(text: failure)
+                }
+            }
+
+            Section {
+                SecureField("Key", text: $setup.key, prompt: Text("Key 1 or Key 2"))
+                    // Not a password type: Password AutoFill doesn't offer to save the key in
+                    // Passwords, which would sync it through iCloud Keychain (design-2 §7.2).
+                    .textContentType(.oneTimeCode)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.next)
+                    .onSubmit { setup.goOn(model) }
+            } footer: {
+                if case .checking(let regionName) = setup.check {
+                    Text("Checking the key with \(regionName)…")
+                } else if let failure = setup.failure(under: .key) {
+                    FailureLabel(text: failure)
+                } else {
+                    Text("In the Azure portal, your Speech resource's Keys and Endpoint page shows its key and region.")
+                }
+            }
+        }
+        .disabled(setup.isChecking)
+        .navigationTitle("Microsoft Azure")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                if setup.isChecking {
+                    ProgressView()
+                } else {
+                    Button("Next") { setup.goOn(model) }
+                        .buttonStyle(.glassProminent)
+                        .disabled(!setup.canGoOn)
+                }
+            }
+        }
+        .interactiveDismissDisabled(setup.isChecking)
+        .navigationDestination(isPresented: $setup.showsRegionList) {
+            AzureRegionList(setup: setup)
+        }
+        .navigationDestination(isPresented: $setup.showsConsent) {
+            ConsentPage(
+                agreeTitle: "Agree", context: "Checking the key sends it to Microsoft Azure.",
+                onAgree: { () async throws(StorageError) in
+                    try await model.giveCloudConsent()
+                    setup.consentGiven(model)
+                },
+                onDecline: setup.consentDeclined)
+        }
+        .navigationDestination(isPresented: $setup.showsVoicePage) {
+            AzureVoicePage(setup: setup)
+        }
+        .onDisappear {
+            // Going back to the provider list or the first-run screen stops a check.
+            if !setup.showsVoicePage, !setup.showsConsent, !setup.showsRegionList { setup.cancelCheck() }
+        }
+    }
+}
+
+/// A failure under a field: the warning sign and the message (design-2 §7.2).
+struct FailureLabel: View {
+    let text: String
+
+    var body: some View {
+        Label {
+            Text(verbatim: text)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        }
+    }
+}

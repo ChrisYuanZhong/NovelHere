@@ -17,10 +17,13 @@ extension SynthesisScheduler {
             .filter { $0.chapter == chapter }
             .compactMap(\.arriving)
             .sorted { $0.sentenceRange.lowerBound < $1.sentenceRange.lowerBound }
+        // Downloads' coverage (FINAL v4 Play First): the coordinator decides with it.
+        let fallbacks = await fallbacks(for: chapter, sentences: view.sentences)
         return ChapterAudio(
             chapter: chapter, sentences: view.sentences,
             voices: view.voices.map { VoiceCoverage(configID: $0.configID, fingerprint: $0.fingerprint, coverage: $0.coverage) },
-            arriving: arriving, localOnly: Array(view.localOnly.ranges), revision: chapterAudioRevision)
+            arriving: arriving, localOnly: Array(view.localOnly.ranges), revision: chapterAudioRevision,
+            fallbacks: fallbacks)
     }
 
     func publishAudio(_ chapter: ChapterKey) async {
@@ -74,6 +77,7 @@ extension SynthesisScheduler {
 
     /// PLAN 6.3 after pieces were stored, at most once a minute: the behind setting, the
     /// size cap, the resume reserve of every recent book (the playing one from its playhead).
+    /// What downloads hold is exempt (design-3 §7.2).
     func applyRetentionIfDue() async {
         let now = self.now
         if let last = lastRetentionAt, now - last < SchedulerTuning.retentionIntervalSeconds { return }
@@ -92,7 +96,7 @@ extension SynthesisScheduler {
         let policy = fingerprint.map { policy(for: $0) } ?? BufferPolicy(settings: settings.buffer)
         guard let evicted = try? await dependencies.audioStore.applyRetention(
             policy, resumePositions: positions, playingBookID: demand.bookID,
-            currentFingerprints: retentionFingerprints()), !evicted.pieceIDs.isEmpty else { return }
+            currentFingerprints: retentionFingerprints(), holds: allDownloadHolds), !evicted.pieceIDs.isEmpty else { return }
         plans.forgetAudio(ofBook: nil)
         audioRevision += 1
         announcedChapters = []

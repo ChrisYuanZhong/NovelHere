@@ -28,6 +28,10 @@ struct RequestFlight: Sendable {
     let secondsPerCharacter: Double
     let handoff: HandoffPlanner.Target?
     let receiver: FlightReceiver
+    /// Set for a request of the running download (design-3 §6.1): its config is the
+    /// download's frozen voice, it is never superseded by playback's speed or voice, and its
+    /// stored piece is told to the runner (`DownloadEvent.stored`).
+    var downloadID: DownloadID?
 
     /// Set once `UsageLedger.reserve` returned; the pump starts after that.
     var reservation: ReservationID?

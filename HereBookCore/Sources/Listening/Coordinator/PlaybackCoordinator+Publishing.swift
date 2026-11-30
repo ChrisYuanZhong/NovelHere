@@ -56,6 +56,7 @@ extension PlaybackCoordinator {
     /// seconds are listening seconds (design-2 §1.7), with the pace measured on its renders
     /// at the current speed.
     var localPlayhead: LocalVoicePlayhead? {
+        if let download = downloadPlayhead { return download }
         let secondsPerCharacter = speech.secondsPerCharacter(at: localRate)
         if let item = queue.first(where: \.hasStarted), case .local(let local) = item.content {
             return LocalVoicePlayhead(
@@ -74,6 +75,27 @@ extension PlaybackCoordinator {
         return LocalVoicePlayhead(
             sentence: next, remainingSeconds: Double(characters) * secondsPerCharacter,
             secondsPerCharacter: secondsPerCharacter)
+    }
+
+    /// A download playing as a lower source (Play First = Current: after the grace, or
+    /// while the cloud can't play), as the scheduler hears of it: like the on-device voice,
+    /// so `HandoffPlanner` aims the first cloud piece ahead of it and the return comes at a
+    /// covered boundary (design-3 §7.3 rule 6). Under Downloads a download is the first
+    /// choice, not a lower source: nil, and the demand says `.playing`.
+    var downloadPlayhead: LocalVoicePlayhead? {
+        guard preferences.playFirst == .current, let item = queue.first(where: \.hasStarted),
+              case .cloud(let run) = item.content, run.layout.isDownload else { return nil }
+        let pace = BufferPolicy.defaultSecondsPerCharacter / max(run.layout.speed, 0.01)
+        let runIndex = min(item.reached ?? 0, run.plan.sentences.count - 1)
+        let entry = run.plan.firstEntry + runIndex
+        let unitStart = run.layout.entryStarts.indices.contains(entry) ? run.layout.entryStarts[entry] : 0
+        let remaining: TimeInterval
+        if let next = CloudItemPlanner.nextUnitIndex(after: runIndex, plan: run.plan, layout: run.layout) {
+            remaining = run.layout.entryStarts[run.plan.firstEntry + next] - unitStart - playedSecondsInSentence
+        } else {
+            remaining = sentenceDuration(at: playhead) - playedSecondsInSentence
+        }
+        return LocalVoicePlayhead(sentence: playhead, remainingSeconds: max(remaining, 0), secondsPerCharacter: pace)
     }
 
     // MARK: - Demand
@@ -202,7 +224,120 @@ extension PlaybackCoordinator {
                 SleepTimerStatus(
                     setting: $0.setting, secondsLeft: $0.deadline.map { max($0 - now, 0) }, chapterEndsLeft: $0.chapterEndsLeft)
             },
-            lastError: lastError)
+            lastError: lastError, source: playingSource, notice: notice)
+    }
+
+    // MARK: - Play First: the status line and the notice (design-3 §8.9, C7)
+
+    /// The status line's source: the item playing is a download's audio whose voice and
+    /// speed are not a current voice's (a download of the current settings is current
+    /// audio and shows nothing).
+    var playingSource: PlayingSource? {
+        guard let item = queue.first(where: \.hasStarted), case .cloud(let run) = item.content,
+              let label = run.layout.download else { return nil }
+        let current = book?.audio[run.chapterIndex]?.voices.map(\.fingerprint) ?? []
+        if let fingerprint = run.layout.fingerprint, current.contains(fingerprint) { return nil }
+        return .download(label)
+    }
+
+    /// What a notice compares with: the settings before a change, read before it is made.
+    struct NoticeContext {
+        /// The current voices' fingerprints of the playhead's chapter (the old settings).
+        var fingerprints: Set<VoiceFingerprint>
+        /// The config of the cloud item playing, if any.
+        var playingConfigID: String?
+    }
+
+    func noticeContext() -> NoticeContext? {
+        guard let audio = book?.audio[playhead.chapterIndex] else { return nil }
+        return NoticeContext(
+            fingerprints: Set(audio.voices.map(\.fingerprint)),
+            playingConfigID: queue.first(where: \.hasStarted)?.cloudRun?.layout.configID)
+    }
+
+    /// Publishes the notice after a voice or speed change when the next sentences will not
+    /// use the new setting (`SourceNotice.after`). Not in the background: the app is not in
+    /// front (Siri), and the status line covers it. Lock-screen speed changes never get one
+    /// (they do not come through here).
+    func noticeAfterChange(_ change: SourceNotice.Change, before: NoticeContext?) {
+        guard !isInBackground, let before, book != nil, let audio = book?.audio[playhead.chapterIndex] else { return }
+        let playing = lifecycle.phase == .playing
+        var index = playing ? max(unitLastSentence, playhead.sentenceIndex) + 1 : playhead.sentenceIndex
+        var next: [SourceNotice.Sentence] = []
+        while next.count < SourceNotice.lookahead, audio.sentences.indices.contains(index) {
+            defer { index += 1 }
+            guard !audio.sentences[index].isSkipped else { continue }
+            next.append(noticeSentence(index, in: audio, change: change, before: before))
+        }
+        guard let found = SourceNotice.after(
+            change: change, playFirst: preferences.playFirst, cloudCanPlay: cloudCanPlay, nextSentences: next,
+            cannotPlayReason: cannotPlayReason, id: lastNoticeID &+ 1) else { return }
+        // Under Current with the on-device voice chosen no download plays, online or offline.
+        if case .downloadBypassed = found.kind, voicePreference == .onDevice { return }
+        lastNoticeID = found.id
+        notice = found
+        noticeDeadline = now + SourceNotice.displaySeconds
+        armTimer()
+    }
+
+    private func noticeSentence(
+        _ index: Int, in audio: ChapterAudio, change: SourceNotice.Change, before: NoticeContext
+    ) -> SourceNotice.Sentence {
+        let placement = downloadPlacement(index, in: audio)
+        let download = placement.map { audio.fallbacks[$0.fallbackIndex] }
+        var matchesNew = false
+        if change == .speed, let download, let voice = audio.voices.first?.fingerprint {
+            let speaks = SpeedSupport.cloudVoice(named: voice.voice).speaks(at: preferences.rate)
+            matchesNew = download.fingerprint.isSameVoice(as: voice) && abs(download.speed - speaks) < 0.001
+        }
+        let previous = audio.fallbacks.first { fallback in
+            before.fingerprints.contains(fallback.fingerprint) && fallback.coverage.location(covering: index) != nil
+        }
+        return SourceNotice.Sentence(
+            download: download.map(Self.label), downloadMatchesNewSettings: matchesNew,
+            previousSettingsDownload: previous.map(Self.label))
+    }
+
+    static func label(_ fallback: SourcedCoverage) -> DownloadAudioLabel {
+        DownloadAudioLabel(downloadID: fallback.downloadID, voiceName: fallback.voiceName, speed: fallback.speed)
+    }
+
+    /// Why the cloud can't play, as a notice says it: no path (or only a satellite one),
+    /// else every config out of free characters; nil for other reasons.
+    var cannotPlayReason: SourceNotice.CannotPlayReason? {
+        switch link.path {
+        case .offline, .satelliteOnly: return .offline
+        case .unproven, .usable: break
+        }
+        let states = link.configs.map(\.state)
+        if !states.isEmpty, states.allSatisfy({ $0 == .quotaSuspected || $0 == .quotaExhausted }) { return .outOfQuota }
+        return nil
+    }
+
+    /// The new settings are heard: an item of current audio (or the on-device voice) starts
+    /// with no retune pending, so the notice goes at once.
+    func clearNoticeIfNewSettingsHeard(_ item: QueuedItem) {
+        guard notice != nil, pendingRetune == nil, !retuneOnPlay else { return }
+        if case .cloud(let run) = item.content, run.layout.isDownload { return }
+        if case .titlePause = item.content { return }
+        clearNotice()
+    }
+
+    func clearNotice() {
+        notice = nil
+        noticeDeadline = nil
+        armTimer()
+    }
+
+    /// Play First changed (`apply`): what is queued is chosen again by the new order, and
+    /// assembly goes on.
+    func playFirstChanged() async {
+        guard book != nil else { return }
+        for chapter in Set(queue.map(\.chapterIndex) + [assembly.next.chapterIndex]).sorted() {
+            if let audio = book?.audio[chapter] { await revalidateQueue(in: audio) }
+        }
+        await fillQueue()
+        await afterFill()
     }
 
     var voiceInUse: VoiceInUse? {

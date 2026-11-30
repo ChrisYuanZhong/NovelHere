@@ -19,9 +19,24 @@ extension PlaybackCoordinator {
             default:
                 break
             }
+            publishKeepAlive()
             throw error
         }
         if lifecycle.phase.isQuiet, isInBackground { mayHaveBeenSuspended = true }
+        publishKeepAlive()
+    }
+
+    /// What keeps the process running for playback now (design-3 §5.2): published when it
+    /// changes, so the download runner hears the pause-grace end (`.pauseGrace` to `.none`).
+    func publishKeepAlive() {
+        let keepAlive: PlaybackKeepAlive = switch lifecycle.phase {
+        case .playing: .playing
+        case .pausedReady: .pauseGrace
+        case .idle, .stopped, .pausedCold, .interrupted: .none
+        }
+        guard keepAlive != publishedKeepAlive else { return }
+        publishedKeepAlive = keepAlive
+        keepAliveBroadcaster.yield(keepAlive)
     }
 
     /// The pause path (PLAN 7): a pause command, the route losing its output, the sleep

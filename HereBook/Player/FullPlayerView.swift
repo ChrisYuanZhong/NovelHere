@@ -3,9 +3,9 @@ import ListeningCoordinator
 import SwiftUI
 
 /// The full player, a sheet over the root (PLAN 10): cover, book and chapter, the time in
-/// the chapter, every move (sentence, 15 s, chapter), speed and sleep timer, the voice and
-/// the cloud's health with the retry tap, the buffer bar, the last failed command, and the
-/// way into the reader.
+/// the chapter, every move (sentence, 15 s, chapter), speed (a popover, design-2 §1.10) and
+/// sleep timer, the voice and the cloud's health with the retry tap, the buffer bar, the
+/// last failed command, and the way into the reader.
 struct FullPlayerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -41,6 +41,12 @@ struct FullPlayerView: View {
         }
         .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
+        // design-2 §2.6 F2: showing a book warms the connection its Play would use (a free,
+        // keyless check; nothing without consent and a usable cloud voice).
+        .task(id: model.nowPlaying.book?.bookID) {
+            guard let bookID = model.nowPlaying.book?.bookID else { return }
+            await model.prepareToPlay(bookID: bookID, from: "Full player")
+        }
         .onDisappear {
             guard let bookID = readerBookID else { return }
             readerBookID = nil
@@ -79,11 +85,11 @@ struct FullPlayerView: View {
                 // sizes.
                 ViewThatFits {
                     HStack(spacing: 12) {
-                        PlayerSpeedMenu()
+                        PlayerSpeedButton()
                         PlayerSleepTimerMenu()
                     }
                     VStack(spacing: 12) {
-                        PlayerSpeedMenu()
+                        PlayerSpeedButton()
                         PlayerSleepTimerMenu()
                     }
                 }

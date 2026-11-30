@@ -43,3 +43,34 @@ final class SchedulerEventHub: Sendable {
         }
     }
 }
+
+/// Hands `DownloadEvent`s to every reader of `SynthesisScheduler.downloadEvents()` (C14: a
+/// stream of its own, so `SchedulerEvent`'s exhaustive switches stay): every event after
+/// the stream was made, in the order of the calls, none dropped. Nothing is replayed.
+final class DownloadEventHub: Sendable {
+    private struct State {
+        var subscribers: [UInt64: AsyncStream<DownloadEvent>.Continuation] = [:]
+        var lastID: UInt64 = 0
+    }
+
+    private let state = Mutex(State())
+
+    func subscribe() -> AsyncStream<DownloadEvent> {
+        let (stream, continuation) = AsyncStream.makeStream(of: DownloadEvent.self, bufferingPolicy: .unbounded)
+        let id = state.withLock { state -> UInt64 in
+            state.lastID += 1
+            state.subscribers[state.lastID] = continuation
+            return state.lastID
+        }
+        continuation.onTermination = { [weak self] _ in
+            self?.state.withLock { _ = $0.subscribers.removeValue(forKey: id) }
+        }
+        return stream
+    }
+
+    func yield(_ event: DownloadEvent) {
+        state.withLock { state in
+            for continuation in state.subscribers.values { continuation.yield(event) }
+        }
+    }
+}

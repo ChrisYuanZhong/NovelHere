@@ -56,5 +56,11 @@ struct ListenView: View {
             }
             .navigationTitle("Listen")
         }
+        // design-2 §2.6 F2: showing a book warms the connection its Play would use (a free,
+        // keyless check; nothing without consent and a usable cloud voice).
+        .task(id: snapshot.book?.bookID) {
+            guard let bookID = snapshot.book?.bookID else { return }
+            await model.prepareToPlay(bookID: bookID, from: "Listen")
+        }
     }
 }

@@ -38,6 +38,18 @@ import OSLog
 /// | `-HBFakeActiveVoice fixed` | After play: every snapshot reports a Fixed Speed voice (`SpeedSupport.fixed`). |
 /// | `-HBMeasureLocalRates 1` | After play: renders one fixed Chinese sentence with the zh-CN on-device voice at utterance rates 0.30 … 1.00 and logs each duration and multiplier (`LocalSpeechRate.table`). No request. |
 /// | `-HBSetRateAfter seconds:rate` | After play: sets the speed that many seconds after playback started (a release, as the lock screen's rate change). |
+/// | `-HBSeedVoiceList 1` | When the voice editor needs a region's voice list and none was fetched or cached, it uses the saved public list (`DebugVoices.savedVoiceList()`) in memory; nothing is sent (live run D). |
+///
+/// The download engine's harnesses (`AppModel+DebugDownloads`, plan 7.3):
+///
+/// | Argument | Effect |
+/// |---|---|
+/// | `-HBDownloadCapCharacters n` | Before the launch: every download's range ends at the first sentence end at or after n TTS characters. |
+/// | `-HBInjectDownloadFault 429:n` | Before the launch: the next n download requests settle as a synthetic 429 in the scheduler; nothing is sent. |
+/// | `-HBFakeContinuedTask 1` | Before the launch: the background task is a fake that attaches after `-HBFakeContinuedTaskAttachDelay s` (default 1) and expires `-HBFakeContinuedTaskExpiry s` after attaching. |
+/// | `-HBFakePath offline\|satellite\|online@s[,…]` | Before the launch: the path monitor reports no path or a satellite-only one from s seconds after the launch, and the real path again from `online` (C20: the Mac's network is never touched). |
+/// | `-HBPlayFirst current\|downloads` | Before the automation's play: saves Play First; logs each change of the playing source and notice. |
+/// | `-HBDownloadHours h` | Last in the launch automation: downloads h hours of the newest book (Wi-Fi only, no notifications). |
 enum DebugLaunch {
     private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "DebugLaunch")
     /// The reset runs once per process, not again on a retried launch.
@@ -111,12 +123,14 @@ extension AppModel {
             var books = services.books().makeAsyncIterator()
             if let newest = await books.next()?.first { await openReader(bookID: newest.id) }
         }
+        await applyDebugPlayFirst(services)
         if defaults.bool(forKey: "HBPlay"), services.coordinator.snapshot.book != nil {
             _ = try? await services.coordinator.play()
         }
         #if targetEnvironment(simulator)
             await runDebugListening(services)
         #endif
+        await runDebugDownloads(services)
     }
 }
 #endif

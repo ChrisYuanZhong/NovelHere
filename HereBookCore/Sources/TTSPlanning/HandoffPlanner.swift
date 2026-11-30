@@ -1,8 +1,16 @@
 import CoreModel
 import Foundation
 
-/// Plans the cloud request that brings playback back from the on-device voice (PLAN 6.7,
-/// "Hand-off when the local voice is used", step 1 and step 3). Pure.
+/// Plans the cloud request that brings playback back from a lower source: the on-device
+/// voice (PLAN 6.7, "Hand-off when the local voice is used", step 1 and step 3), or a
+/// download playing because the cloud was slow or could not play (Play First, FINAL v4;
+/// design-3 §7.3 rule 6, "generalized from on-device to any lower source"). Pure.
+///
+/// The coordinator reports a download playing as a lower source exactly like the on-device
+/// voice (`LocalPlayhead`: the sentence playing, its time left and the download's pace), so
+/// the first cloud piece is aimed ahead of it and the return comes at the first covered
+/// boundary. Under Play First = Downloads a download is the first choice, not a lower
+/// source, and no hand-off piece is planned for it.
 ///
 /// The request is a rule-3 piece: at most 80 characters, whole sentences, no larger than what
 /// the last response delivered. It starts at a sentence **ahead** of the local playhead, far
@@ -37,14 +45,15 @@ public struct HandoffPlanner: Sendable, Hashable {
         self.maxCharacters = min(max(maxCharacters, 1), PiecePlanner.smallPieceCharacters)
     }
 
-    /// Where the on-device voice is.
+    /// Where the lower source (the on-device voice, or a download) is.
     public struct LocalPlayhead: Sendable, Hashable {
         /// The sentence being spoken.
         public var sentence: Int
-        /// Wall-clock seconds until the on-device voice finishes that sentence.
+        /// Wall-clock seconds until the lower source finishes that sentence.
         public var remainingSeconds: TimeInterval
-        /// Wall-clock seconds the on-device voice needs per character at the current speed,
-        /// for the sentences it has not rendered yet.
+        /// Wall-clock seconds the lower source needs per character: the on-device voice at
+        /// the current speed for the sentences it has not rendered yet, or a download's
+        /// audio at the speed it was made at.
         public var secondsPerCharacter: TimeInterval
 
         public init(sentence: Int, remainingSeconds: TimeInterval, secondsPerCharacter: TimeInterval) {

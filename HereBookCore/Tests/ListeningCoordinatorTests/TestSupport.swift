@@ -542,7 +542,7 @@ enum Fixture {
     static func audio(
         _ chapter: PreparedChapter, stored: [PieceRecord] = [], arriving: [ArrivingPiece] = [],
         localOnly: [Range<Int>] = [], revision: UInt64 = 1, speakingTitle: Bool = true, fingerprint: VoiceFingerprint = voice,
-        listsVoice: Bool = false
+        listsVoice: Bool = false, fallbacks: [SourcedCoverage] = []
     ) -> ChapterAudio {
         let sentences = chapter.sentences(speakingTitle: speakingTitle)
         let voices = stored.isEmpty && arriving.isEmpty && !listsVoice
@@ -553,8 +553,35 @@ enum Fixture {
                     chapterIndex: chapter.index, fingerprint: fingerprint, sentences: sentences, pieces: stored.map(\.piece)))]
         return ChapterAudio(
             chapter: ChapterKey(bookID: chapter.bookID, chapterIndex: chapter.index), sentences: sentences, voices: voices,
-            arriving: arriving, localOnly: localOnly, revision: revision)
+            arriving: arriving, localOnly: localOnly, revision: revision, fallbacks: fallbacks)
     }
+
+    // MARK: Downloads (Play First, FINAL v4)
+
+    static let downloadID = DownloadID(rawValue: "download-1")
+    /// Another voice at 1.2x: what a download made before the listener changed both.
+    static let downloadVoice = VoiceFingerprint(
+        serviceFamily: "azure", voice: "zh-CN-XiaoxiaoNeural", outputFormat: "mp3-24k", serverRate: "1.20")
+    static let downloadConfigID = "config-download"
+
+    /// A download's coverage of `chapter` (`ChapterAudio.fallbacks`) over the pieces given.
+    static func download(
+        _ chapter: PreparedChapter, pieces: [PieceRecord], id: DownloadID = downloadID,
+        fingerprint: VoiceFingerprint = downloadVoice, voiceName: String = "Xiaoxiao", speed: Double = 1.2,
+        madeAt: Date = created, speakingTitle: Bool = true
+    ) -> SourcedCoverage {
+        SourcedCoverage(
+            origin: .download(id), configID: downloadConfigID, fingerprint: fingerprint, voiceName: voiceName, speed: speed,
+            madeAt: madeAt,
+            coverage: CoverageMap(
+                chapterIndex: chapter.index, fingerprint: fingerprint, sentences: chapter.sentences(speakingTitle: speakingTitle),
+                pieces: pieces.map(\.piece)))
+    }
+
+    /// The link offline: no path.
+    static let offline = LinkStatus(
+        activeConfigID: configID, activeVoice: voice, state: .offline, outlook: .expected, path: .offline)
+
 
     static func arriving(
         _ chapter: PreparedChapter, sentences range: Range<Int>, offsets: [StoredPiece.SentenceOffset]? = nil, id: UUID = UUID(),
@@ -671,6 +698,18 @@ final class Harness {
 
     func chapter(_ index: Int) async -> PreparedChapter {
         try! await text.chapter(bookID: Fixture.bookID, index: index)
+    }
+
+    /// Stores a download's pieces over `ranges` of chapter `index` (in the fake store, so
+    /// they can be read) and returns them with the download's coverage.
+    func storeDownload(
+        chapter index: Int, _ ranges: [Range<Int>], fingerprint: VoiceFingerprint = Fixture.downloadVoice,
+        id: DownloadID = Fixture.downloadID, voiceName: String = "Xiaoxiao", speed: Double = 1.2
+    ) async -> (records: [PieceRecord], coverage: SourcedCoverage) {
+        let chapter = await self.chapter(index)
+        let records = ranges.map { Fixture.piece(chapter, sentences: $0, fingerprint: fingerprint) }
+        for record in records { pieces.add(record) }
+        return (records, Fixture.download(chapter, pieces: records, id: id, fingerprint: fingerprint, voiceName: voiceName, speed: speed))
     }
 
     /// Sets what `chapterAudio(for:)` answers and sends it as an event.

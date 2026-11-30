@@ -33,10 +33,18 @@ extension SynthesisScheduler {
     }
 
     func checkHeldStore(bookID: String) async {
-        guard let due = storeBlockedUntil, due <= now, !gate.isOffline, demand.voice != .onDevice,
-              let config = activeConfigID.flatMap(roster.usable) ?? probeCandidates().first else { return }
+        guard demand.voice != .onDevice, let config = activeConfigID.flatMap(roster.usable) ?? probeCandidates().first
+        else { return }
+        await checkHeldStore(bookID: bookID, chapterIndex: demand.playhead.chapterIndex, config: config)
+    }
+
+    /// The store check for whoever would buy next: playback's chapter and config, or the
+    /// download's chapter and frozen voice (design-3 §6.7: a sink that failed for space holds
+    /// the download with "Not enough storage" until a recheck finds room).
+    func checkHeldStore(bookID: String, chapterIndex: Int, config: ConfigRoster.Usable) async {
+        guard let due = storeBlockedUntil, due <= now, !gate.isOffline else { return }
         let probe = StoredPiece(
-            bookID: bookID, chapterIndex: demand.playhead.chapterIndex, utf16Range: 0..<0, sentences: [],
+            bookID: bookID, chapterIndex: chapterIndex, utf16Range: 0..<0, sentences: [],
             fingerprint: config.fingerprint, duration: 0, byteCount: 0, createdAt: dependencies.dates.now())
         do {
             let sink = try await dependencies.audioStore.openSink(for: probe)

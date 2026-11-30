@@ -8,6 +8,7 @@ import Playback
 import Storage
 import Testing
 import TTSControl
+import TTSPlanning
 @testable import Listening
 @testable import ListeningCoordinator
 @testable import ListeningScheduler
@@ -35,6 +36,13 @@ final class ServicesRig {
     let voices = ScriptedLocalVoices()
     let session = RecordingSession()
     let nowPlaying = RecordingNowPlaying()
+    /// The downloads' fakes (design-3 §5.3, §5.7), with one log for the ordered stop.
+    let effects = EffectLog()
+    let backgroundTasks: RecordingBackgroundTasks
+    let continued: FakeContinuedProcessing
+    let freeSpace = FakeFreeSpace()
+    let notifier = FakeNotifier()
+    let stopFlag = DownloadStopFlag()
     private(set) var services: HereBookServices!
 
     /// The playhead and the play state after each step.
@@ -54,6 +62,8 @@ final class ServicesRig {
         self.dates = dates ?? ManualDateSource(Date(timeIntervalSince1970: 1_800_000_000))
         cloud = ScriptedCloud(clock: clock)
         monitor = ScriptedPathMonitor(path)
+        backgroundTasks = RecordingBackgroundTasks(log: effects)
+        continued = FakeContinuedProcessing(log: effects)
     }
 
     var environment: HereBookServices.Environment {
@@ -62,8 +72,9 @@ final class ServicesRig {
         return HereBookServices.Environment(
             applicationSupport: directory, secrets: secrets, pathMonitor: monitor, makeRenderer: { renderer },
             localVoices: voices, session: session, nowPlaying: nowPlaying, remoteCommands: RecordingRemoteCommands(),
-            backgroundTasks: RecordingBackgroundTasks(), clock: clock, dates: dates, cloud: cloud,
-            makeOneOffClient: { secrets in oneOff.bound(to: secrets) })
+            backgroundTasks: backgroundTasks, clock: clock, dates: dates, cloud: cloud,
+            makeOneOffClient: { secrets in oneOff.bound(to: secrets) }, continuedProcessing: continued,
+            freeSpace: freeSpace, notifier: notifier, stopFlag: stopFlag)
     }
 
     /// Launches the facade. With `consenting` (what the tests written before the consent gate
@@ -104,6 +115,58 @@ final class ServicesRig {
         let book = try await services.importBook(from: file).book
         await settle()
         return book
+    }
+
+    // MARK: - Downloads
+
+    /// Writes a download of `book` the way `startDownload` does (rows first, the starting
+    /// voice frozen: the first config's voice at `speed`) and queues it: from `start` to
+    /// `end` (default: the whole book), its total the characters of that text.
+    @discardableResult
+    func startDownload(
+        _ book: BookRecord, speed: Double = 1, start: TextPosition = TextPosition(chapterIndex: 0, utf16Offset: 0),
+        end: TextPosition? = nil, requestedSeconds: TimeInterval? = nil, allowsCellular: Bool = true,
+        configIndex: Int = 0
+    ) async throws -> DownloadID {
+        let configs = try await database.cloudConfigs.all()
+        let config = configs[configIndex]
+        let azure = try #require(StoredConfigShape(config).azure).atSpeed(speed)
+        let chapters = try database.books.chapters(bookID: book.id)
+        let last = try #require(chapters.last)
+        let end = end ?? TextPosition(chapterIndex: last.index, utf16Offset: last.utf16Length)
+        let total = chapters.reduce(0) { sum, chapter in
+            let from = chapter.index == start.chapterIndex ? start.utf16Offset : 0
+            let to = chapter.index == end.chapterIndex ? end.utf16Offset : chapter.utf16Length
+            guard chapter.index >= start.chapterIndex, chapter.index <= end.chapterIndex else { return sum }
+            return sum + max(to - from, 0)
+        }
+        let row = StoredDownload(
+            bookID: book.id, requestedSeconds: requestedSeconds, speed: speed, allowsCellular: allowsCellular,
+            speaksChapterTitles: true, skipsFrontMatter: true, start: start, startTextHash: nil, end: end,
+            totalCharacters: total, countedRatio: 2)
+        let voice = StoredDownloadVoice(
+            configID: config.id, displayName: config.name, synthesis: azure, from: start, reason: .start)
+        let stored = try await database.downloads.create(download: row, startingVoice: voice)
+        await services.downloadRunner.added(stored.id, bookID: book.id)
+        await settle()
+        return stored.id
+    }
+
+    /// A download's row now.
+    func download(_ id: DownloadID) async throws -> StoredDownload? {
+        try await database.downloads.download(id: id)
+    }
+
+    /// The stored pieces a download holds now.
+    func heldPieces(_ id: DownloadID) async throws -> [PieceSummary] {
+        guard let row = try await download(id) else { return [] }
+        return try pieceRows(bookID: row.bookID).filter { $0.state == .complete && row.hold.holds($0.retentionPiece) }
+    }
+
+    /// Steps until the download is finished (or `limit` seconds pass).
+    @discardableResult
+    func runUntilFinished(_ id: DownloadID, limit: TimeInterval = 600) async -> Bool {
+        await run(until: { (try? await self.download(id))??.state == .finished }, limit: limit, step: 0.5)
     }
 
     // MARK: - Time
@@ -187,6 +250,7 @@ final class ServicesRig {
             for _ in 0..<40 { await Task.yield() }
             await services.scheduler.idle()
             await services.coordinator.settle()
+            await services.downloadRunner.idle()
         }
     }
 

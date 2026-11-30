@@ -27,8 +27,16 @@ public final class SystemBackgroundTasks: BackgroundTaskRunning {
         return BackgroundTaskID(rawValue: identifier.rawValue)
     }
 
+    /// Ends a task begun here, or the one a continued task's expiration handler took
+    /// (`SystemContinuedProcessing`, design-3 §5.4's ordered stop), which the download
+    /// runner ends through this adapter too.
     public func end(_ task: BackgroundTaskID) async {
-        endOpen(UIBackgroundTaskIdentifier(rawValue: task.rawValue))
+        let identifier = UIBackgroundTaskIdentifier(rawValue: task.rawValue)
+        if open.contains(identifier) {
+            endOpen(identifier)
+        } else {
+            _ = BGExpiryBackgroundTask.end(identifier)
+        }
     }
 
     private func endOpen(_ identifier: UIBackgroundTaskIdentifier) {

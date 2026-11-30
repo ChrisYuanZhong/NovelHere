@@ -95,6 +95,28 @@ public struct DownloadDemand: Sendable, Hashable {
     }
 }
 
+/// A download as playback may hear it (FINAL v4 Play First, design-3 §7.3): its hold, its
+/// voices with the names the status line shows, and when it was made. The facade sends one
+/// per download, finished or not, on every change (`SynthesisScheduling.setDownloadSources`);
+/// the scheduler builds `ChapterAudio.fallbacks` from them, and under Play First = Downloads
+/// leaves the text they cover unbought.
+public struct DownloadSource: Sendable, Hashable {
+    public var id: DownloadID
+    /// What it holds: its book, range and every voice's frozen fingerprint.
+    public var hold: DownloadHold
+    /// Every voice of the download in order, the starting voice first.
+    public var voices: [DownloadVoice]
+    /// `download.createdAt`: the last tie-break between downloads, newest first.
+    public var madeAt: Date
+
+    public init(id: DownloadID, hold: DownloadHold, voices: [DownloadVoice], madeAt: Date) {
+        self.id = id
+        self.hold = hold
+        self.voices = voices
+        self.madeAt = madeAt
+    }
+}
+
 /// Why a running download sends nothing now (design-3 §6.6). The raw value is what
 /// `download.pauseDetail` stores when a background stop came from it.
 public enum DownloadWait: String, Sendable, Hashable, Codable, CaseIterable {

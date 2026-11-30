@@ -19,21 +19,23 @@ extension ListeningSettingsValues {
             speaksChapterTitles: try await settings.value(for: ListeningSettings.speaksChapterTitles),
             skipsFrontMatter: try await settings.value(for: ListeningSettings.skipsFrontMatter),
             usageReminderPercent: try await settings.value(for: ListeningSettings.usageReminderPercent),
-            steps: try await settings.value(for: ListeningSettings.steps))
+            steps: try await settings.value(for: ListeningSettings.steps),
+            playFirst: try await settings.value(for: ListeningSettings.playFirst),
+            downloadNotifications: try await settings.value(for: ListeningSettings.downloadNotifications))
     }
 
     /// What the scheduler plans with (PLAN 6.3).
     var scheduler: SchedulerSettings {
-        SchedulerSettings(buffer: buffer, downloadsOnWiFiOnly: downloadsOnWiFiOnly)
+        SchedulerSettings(buffer: buffer, downloadsOnWiFiOnly: downloadsOnWiFiOnly, playFirst: playFirst)
     }
 
-    /// What the coordinator plays with. The keep-ready window has no stored setting yet
-    /// (PLAN 7): its default.
+    /// What the coordinator plays with, Play First included. The keep-ready window has no
+    /// stored setting yet (PLAN 7): its default.
     var preferences: ListeningPreferences {
         ListeningPreferences(
             localVoiceGrace: localVoiceGrace, rate: playbackRate, localVoiceID: localVoiceID,
             speaksChapterTitles: speaksChapterTitles, skipsFrontMatter: skipsFrontMatter, steps: steps,
-            behind: buffer.behind)
+            behind: buffer.behind, playFirst: playFirst)
     }
 
     /// One `CombinedStream` source per stored setting, each observed through `storage`; the
@@ -49,6 +51,8 @@ extension ListeningSettingsValues {
             follow(ListeningSettings.skipsFrontMatter, in: settings, storage) { $0.skipsFrontMatter = $1 },
             follow(ListeningSettings.usageReminderPercent, in: settings, storage) { $0.usageReminderPercent = $1 },
             follow(ListeningSettings.steps, in: settings, storage) { $0.steps = $1 },
+            follow(ListeningSettings.playFirst, in: settings, storage) { $0.playFirst = $1 },
+            follow(ListeningSettings.downloadNotifications, in: settings, storage) { $0.downloadNotifications = $1 },
         ]
     }
 

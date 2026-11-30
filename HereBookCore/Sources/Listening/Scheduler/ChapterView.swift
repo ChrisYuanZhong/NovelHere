@@ -31,11 +31,15 @@ struct ChapterView: Sendable {
     /// No cloud voice will be asked for anything: none is usable, or the on-device voice
     /// was chosen.
     let isLocalOnly: Bool
+    /// What a download covers here, while Play First is Downloads (FINAL v4): the download
+    /// plays there, online too, so no voice is asked for it. Empty under Current, where a
+    /// download is only what plays when the cloud can't.
+    let playsFromDownloads: RangeSet<Int>
 
     init(
         chapter: ChapterKey, sentences: [TTSSentence], voices: [Voice], unsettled: RangeSet<Int> = RangeSet(),
         inFlightByFingerprint: [VoiceFingerprint: RangeSet<Int>] = [:], nothingToSay: RangeSet<Int> = RangeSet(),
-        isLocalOnly: Bool = false
+        isLocalOnly: Bool = false, playsFromDownloads: RangeSet<Int> = RangeSet()
     ) {
         self.chapter = chapter
         self.sentences = sentences
@@ -44,6 +48,7 @@ struct ChapterView: Sendable {
         self.inFlightByFingerprint = inFlightByFingerprint
         self.nothingToSay = nothingToSay
         self.isLocalOnly = isLocalOnly
+        self.playsFromDownloads = playsFromDownloads
     }
 
     /// On its way for the current voices (`voices`): their unsettled sinks and their
@@ -68,10 +73,11 @@ struct ChapterView: Sendable {
     }
 
     /// What the config of voice `index` must not be asked for (`AheadPlanner.Demand.excluded`):
-    /// its own exclusions, the nothing-to-say ranges, and what any other voice has stored,
-    /// which playback plays instead, so it is never bought again.
+    /// its own exclusions, the nothing-to-say ranges, what any other voice has stored,
+    /// which playback plays instead, so it is never bought again, and under Play First =
+    /// Downloads what a download covers.
     func excluded(forVoiceAt index: Int) -> RangeSet<Int> {
-        var result = voices[index].excluded.union(nothingToSay)
+        var result = voices[index].excluded.union(nothingToSay).union(playsFromDownloads)
         for other in voices.indices where other != index {
             result.formUnion(covered(byVoiceAt: other))
         }

@@ -89,6 +89,8 @@ extension PlaybackCoordinator {
         speech.discardAhead()
         speech.nothingToSay = []
         clearRetune()
+        notice = nil
+        noticeDeadline = nil
         seekGeneration &+= 1
         previousSentenceRequested = false
         stayed.reset(now: now)
@@ -207,7 +209,7 @@ extension PlaybackCoordinator {
     }
 
     /// Nothing is queued and the first sentence to say from the playhead on has no audio
-    /// yet that cloud audio can still bring.
+    /// yet that cloud audio can still bring (a download Play First plays there needs none).
     private func needsCloudAudioAtPlayhead() async -> Bool {
         guard queue.isEmpty, speech.pending == nil, let source = await sourceAtPlayhead() else { return false }
         guard case .missing = source else { return false }
@@ -258,9 +260,9 @@ extension PlaybackCoordinator {
         switch source {
         case .localOnly:
             cloudCannotCome = true
-        case .missing:
-            if case .unavailable = link.outlook { cloudCannotCome = true } else { cloudCannotCome = false }
-        case .stored, .arriving, .skipped:
+        case .missing(let afterGrace):
+            if afterGrace == nil, case .unavailable = link.outlook { cloudCannotCome = true } else { cloudCannotCome = false }
+        case .current, .download, .skipped:
             cloudCannotCome = false
         }
         guard cloudCannotCome else { return }
@@ -271,15 +273,17 @@ extension PlaybackCoordinator {
         if candidates.isEmpty { throw .noVoiceAvailable }
     }
 
-    /// The source of the first sentence with something to say from the playhead on, in the
-    /// playhead's chapter; nil past its end.
-    func sourceAtPlayhead() async -> SentenceAudioSource? {
+    /// The Play First source of the first sentence with something to say from the playhead
+    /// on, in the playhead's chapter, as a fresh start sees it; nil past its end.
+    func sourceAtPlayhead() async -> PlayFirstSource? {
         guard let chapter = await preparedChapter(playhead.chapterIndex) else { return nil }
         let sentences = chapter.sentences(speakingTitle: preferences.speaksChapterTitles)
         var index = playhead.sentenceIndex
         while index < sentences.count, sentences[index].isSkipped { index += 1 }
-        guard index < sentences.count else { return nil }
-        return book?.audio[chapter.index]?.source(forSentence: index) ?? .missing
+        guard index < sentences.count, let audio = book?.audio[chapter.index] else {
+            return index < sentences.count ? .missing(afterGrace: nil) : nil
+        }
+        return playFirstSource(forSentence: index, in: audio, previous: .some(nil))
     }
 
     func performPause() async {
@@ -321,6 +325,8 @@ extension PlaybackCoordinator {
         speech.nothingToSay = []
         clearRetune()
         sleepTimer = nil
+        notice = nil
+        noticeDeadline = nil
         book = nil
         isHandedOff = false
         hasEnded = false
@@ -520,7 +526,10 @@ extension PlaybackCoordinator {
         // A voice switch while paused starts the paused sentence again at the next play,
         // as a speed change does (design-2 §2.2).
         if preference != voicePreference, isPaused { retuneOnPlay = true }
+        let changes = preference != voicePreference
+        let before = noticeContext()
         voicePreference = preference
+        if changes { noticeAfterChange(.voice, before: before) }
         stayed.reset(now: now)
         await sendDemand(force: true)
         await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
@@ -528,6 +537,7 @@ extension PlaybackCoordinator {
 
     func performApply(_ newPreferences: ListeningPreferences) async {
         let old = preferences
+        let before = noticeContext()
         preferences = newPreferences
         if old.localVoiceID != newPreferences.localVoiceID {
             speech.rendered = [:]
@@ -537,6 +547,11 @@ extension PlaybackCoordinator {
         if old.rate != newPreferences.rate {
             await rateChanged()
             await sendDemand(force: true)
+            noticeAfterChange(.speed, before: before)
+        }
+        // Play First changed: what is queued is chosen again by the new order.
+        if old.playFirst != newPreferences.playFirst {
+            await playFirstChanged()
         }
         if hasStarted, Self.remoteCommands(for: old.steps) != Self.remoteCommands(for: newPreferences.steps) {
             await dependencies.remoteCommands.configure(Self.remoteCommands(for: newPreferences.steps))

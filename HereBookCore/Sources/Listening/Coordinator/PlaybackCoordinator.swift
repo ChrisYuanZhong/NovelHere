@@ -222,11 +222,24 @@ public final class PlaybackCoordinator {
     var speedSupportOverride: SpeedSupport?
     #endif
 
+    // MARK: Play First (FINAL v4; design-3 §7.3, §7.4, §8.9)
+
+    /// The notice after a change, while it shows; `noticeDeadline` clears it.
+    var notice: SourceNotice?
+    var noticeDeadline: TimeInterval?
+    var lastNoticeID: UInt64 = 0
+    /// `cloudCanPlay` as last seen: a flip lets a wait switch to a download at once.
+    var lastCloudCanPlay = false
+    /// Whether playback keeps the process running, for the download runner.
+    let keepAliveBroadcaster = StreamBroadcaster<PlaybackKeepAlive>(replay: .latest, buffering: .newest)
+    var publishedKeepAlive = PlaybackKeepAlive.none
+
     public init(_ dependencies: Dependencies, preferences: ListeningPreferences = ListeningPreferences()) {
         self.dependencies = dependencies
         self.preferences = preferences
         positionWriter = PositionWriter(store: dependencies.positions, diagnostics: dependencies.diagnostics)
         snapshotBroadcaster.yield(currentSnapshot)
+        keepAliveBroadcaster.yield(publishedKeepAlive)
     }
 
     /// Subscribes to the renderer's and the scheduler's events, configures the remote
@@ -246,6 +259,18 @@ public final class PlaybackCoordinator {
     /// Every snapshot from now on, the current one first (`StreamBroadcaster`, newest only).
     public func snapshots() -> AsyncStream<NowPlayingSnapshot> {
         snapshotBroadcaster.subscribe()
+    }
+
+    /// Whether playback keeps the process running now (design-3 §5.2).
+    public var keepAlive: PlaybackKeepAlive {
+        publishedKeepAlive
+    }
+
+    /// `keepAlive` now and at every change (newest only): the download runner stops a
+    /// download in the background at the pause-grace end, a change from `.pauseGrace` to
+    /// `.none`.
+    public func keepAliveChanges() -> AsyncStream<PlaybackKeepAlive> {
+        keepAliveBroadcaster.subscribe()
     }
 
     // MARK: - Commands
@@ -315,7 +340,11 @@ public final class PlaybackCoordinator {
     /// over at the first boundary where it can be entered. While paused the next play starts
     /// the paused sentence again at the new speed.
     public func setRate(_ rate: Double) async {
-        await infallibleCommand { await self.performSetRate(rate) }
+        await infallibleCommand {
+            let before = self.noticeContext()
+            await self.performSetRate(rate)
+            self.noticeAfterChange(.speed, before: before)
+        }
     }
 
     /// An audio-affecting change other than the speed (design-2 §8.3): the facade calls it
@@ -324,7 +353,13 @@ public final class PlaybackCoordinator {
     /// play starts the paused sentence again; otherwise only the revision is noted. Either
     /// way the demand carries the revision.
     public func retune(_ reason: RetuneReason) async {
-        await infallibleCommand { await self.performRetune(reason) }
+        await infallibleCommand {
+            let before = self.noticeContext()
+            await self.performRetune(reason)
+            if case .voiceEdit(let configID, _) = reason, before?.playingConfigID == configID {
+                self.noticeAfterChange(.voice, before: before)
+            }
+        }
     }
 
     /// Starts, replaces or (nil) cancels the sleep timer. When the minutes run out: fade out
@@ -471,6 +506,9 @@ struct AssemblyCursor: Equatable {
         case none
         /// A cloud item: a join of two pieces (`CloudItemPlanner.Input.followsCloudPiece`).
         case cloud
+        /// A download's item (Play First): a join of two pieces too, and a lower source the
+        /// current audio takes over from only at an entry point.
+        case download
         /// An on-device sentence.
         case local
     }
@@ -485,11 +523,29 @@ struct AssemblyCursor: Equatable {
     /// What played before the next sentence, for Play First's no-re-wait rule; nil at a
     /// fresh start.
     var playedSource: PlayedSource? {
+        Self.playedSource(after: previous)
+    }
+
+    /// What played before an item that follows `previous`.
+    static func playedSource(after previous: Previous) -> PlayedSource? {
         switch previous {
         case .none: nil
         case .cloud: .current
+        case .download: .download
         case .local: .onDevice
         }
+    }
+
+    /// The next item follows audio of a piece (current or a download's): a join whose
+    /// padding `JoinPolicy` trims.
+    var followsCloudPiece: Bool {
+        previous == .cloud || previous == .download
+    }
+
+    /// The next item follows a lower source (a download or the on-device voice): audio is
+    /// entered only at an entry point, never backing up into what was heard.
+    var followsLowerSource: Bool {
+        previous == .download || previous == .local
     }
 
     static func fresh(at position: SentencePosition) -> AssemblyCursor {
@@ -499,7 +555,7 @@ struct AssemblyCursor: Equatable {
     /// What an item queued behind `item` follows.
     static func previous(_ item: QueuedItem?) -> Previous {
         switch item?.content {
-        case .cloud?: .cloud
+        case .cloud(let run)?: run.layout.isDownload ? .download : .cloud
         case .local?: .local
         case .titlePause?, nil: .none
         }

@@ -1,8 +1,10 @@
 import Listening
 import SwiftUI
+import TTSConfig
 
-/// One cloud config in 语音配置 (PLAN 5.4): name, voice and host, its state in plain words
-/// or what keeps it from being used, and its switch.
+/// One cloud voice in 语音配置 (PLAN 5.4): name, voice and region (a shape this build can't
+/// use: voice and host), its state in plain words or what keeps it from being used, and its
+/// switch.
 struct ConfigRow: View {
     let config: ConfigSummary
     let hasCloudConsent: Bool
@@ -14,7 +16,7 @@ struct ConfigRow: View {
                 Text(config.name)
                 // Voice names and hosts are long single words: one line each, shortened in
                 // the middle, rather than broken with a hyphen.
-                ForEach([config.voice, config.host].compactMap(\.self), id: \.self) { detail in
+                ForEach(details, id: \.self) { detail in
                     Text(detail)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -36,5 +38,14 @@ struct ConfigRow: View {
             Toggle("Use \(config.name)", isOn: $isEnabled)
                 .labelsHidden()
         }
+    }
+
+    /// The voice's name (as the setup saved it beside the voice) and the region; for a
+    /// shape this build can't use, the voice and host as stored.
+    private var details: [String] {
+        guard let azure = config.azure else { return [config.voice, config.host].compactMap(\.self) }
+        return [
+            AzureSetupText.voiceName(of: azure, catalog: nil), AzureSetupText.regionNameAndID(id: azure.region),
+        ]
     }
 }

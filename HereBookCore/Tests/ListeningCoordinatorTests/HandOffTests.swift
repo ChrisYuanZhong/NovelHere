@@ -353,4 +353,47 @@ import TTSPlanning
         #expect(harness.queue.map(\.isLocal) == [false, true])
         #expect(harness.queue[1].sentences == [harness.sentence(0, 2)])
     }
+
+    // MARK: - A download plays (Play First, FINAL v4: hand-offs generalized)
+
+    @Test func theOnDeviceVoiceGivesWayToADownloadAtTheNextSentenceBoundary() async throws {
+        let harness = try await Self.runOut()
+        await harness.advance(to: 104)
+        #expect(harness.queue.first?.isLocal == true)
+        await harness.play(item: 0)
+        await harness.settle()
+        // A download of sentences 3-5 appears while the on-device voice speaks sentence 2:
+        // the on-device sentence queued behind it gives way, with no wait.
+        let chapter = await harness.chapter(0)
+        let download = await harness.storeDownload(chapter: 0, [3..<6])
+        await harness.publish(Fixture.audio(
+            chapter, stored: [Fixture.piece(chapter, sentences: 0..<2)], revision: 2, fallbacks: [download.coverage]))
+        #expect(harness.queue.count == 2)
+        #expect(harness.queue[0].isLocal)
+        #expect(harness.queue[1].cloudRun?.pieceID == download.records[0].id)
+        #expect(harness.queue[1].cloudRun?.plan.sentences == [3, 4, 5])
+        await harness.finishAndStartNext()
+        #expect(harness.coordinator.snapshot.state == .playing)
+        #expect(harness.coordinator.graceDeadline == nil)
+        #expect(harness.highlighted == harness.sentence(0, 3))
+    }
+
+    @Test func aDownloadTakesOverOnlyAtAnEntryPointBehindALowerSource() async throws {
+        let harness = try await Self.runOut()
+        await harness.advance(to: 104)
+        await harness.play(item: 0)
+        // The download's piece starts at sentence 2, which plays already; sentence 3 has no
+        // detected silence in it, so the on-device voice goes on until sentence 4.
+        let chapter = await harness.chapter(0)
+        let piece = Fixture.piece(chapter, sentences: 2..<6, confidences: [1, 0.2, 1, 1], fingerprint: Fixture.downloadVoice)
+        harness.pieces.add(piece)
+        await harness.publish(Fixture.audio(
+            chapter, stored: [Fixture.piece(chapter, sentences: 0..<2)], revision: 2,
+            fallbacks: [Fixture.download(chapter, pieces: [piece])]))
+        #expect(harness.queue[1].isLocal)
+        #expect(harness.queue[1].sentences == [harness.sentence(0, 3)])
+        await harness.finishAndStartNext()
+        #expect(harness.queue.last?.cloudRun?.pieceID == piece.id)
+        #expect(harness.queue.last?.cloudRun?.plan.sentences.first == 4)
+    }
 }

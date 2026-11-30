@@ -99,9 +99,13 @@ public protocol SynthesisScheduling: Sendable {
     /// The running download, or nil when none runs. Planned after playback's passes; a
     /// download never evicts playback's chapters.
     func setDownload(_ demand: DownloadDemand?) async
-    /// The holds of every download, on every change: retention exempts what they hold,
-    /// and `ChapterAudio.fallbacks` is built from them.
+    /// The holds of every download, on every change: retention exempts what they hold.
     func setDownloadHolds(_ holds: [DownloadHold]) async
+    /// Every download, on every change, with what `ChapterAudio.fallbacks` names (ids,
+    /// voice names, when made): its holds replace those of `setDownloadHolds`, and under
+    /// Play First = Downloads the text they cover is not bought. The default sends the
+    /// holds only.
+    func setDownloadSources(_ sources: [DownloadSource]) async
     /// Responses of the download still arriving, for the background task's progress.
     func downloadInFlightProgress() async -> [DownloadInFlight]
     /// A new stream on every call, like `events()`: every `DownloadEvent` after the call
@@ -113,6 +117,10 @@ extension SynthesisScheduling {
     public func setDownload(_ demand: DownloadDemand?) async {}
 
     public func setDownloadHolds(_ holds: [DownloadHold]) async {}
+
+    public func setDownloadSources(_ sources: [DownloadSource]) async {
+        await setDownloadHolds(sources.map(\.hold))
+    }
 
     public func downloadInFlightProgress() async -> [DownloadInFlight] { [] }
 

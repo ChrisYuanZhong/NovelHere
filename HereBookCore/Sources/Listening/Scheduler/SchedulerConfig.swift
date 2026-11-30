@@ -65,6 +65,10 @@ public struct SchedulerSettings: Sendable, Equatable {
     /// "Downloads default to Wi-Fi only" (PLAN 6.3): buffering-purpose requests carry a
     /// `NetworkAllowance` without cellular and expensive networks.
     public var downloadsOnWiFiOnly: Bool
+    /// Play First (owner, FINAL v4; `listening.playFirst`). Under `.downloads` the text a
+    /// download covers is left unbought by playback's planner: the download plays there,
+    /// online too (`ChapterView.excluded(forVoiceAt:)`).
+    public var playFirst: PlayFirst
     #if DEBUG
     /// `-HBRequestSizeOverride n` (design-2 §2.5): every config's later requests are at
     /// most n characters (the first size is never above the later one). From
@@ -73,15 +77,34 @@ public struct SchedulerSettings: Sendable, Equatable {
     /// `-HBAheadTargetOverride s`: the ahead buffer is s seconds of listening instead of
     /// the "向前缓冲" minutes. From `SchedulerConfig.aheadTargetOverride` unless given.
     public var aheadTargetOverrideSeconds: TimeInterval?
+    /// `-HBInjectDownloadFault 429:<n>`: the scheduler's next n download requests settle as
+    /// a synthetic 429 without reaching the provider. Taken once per scheduler, the first
+    /// time settings carry a new count. From `SchedulerConfig.injectedDownloadFaults`
+    /// unless given.
+    public var injectedDownloadFaults: Int
     #endif
 
-    public init(buffer: BufferSettings = BufferSettings(), downloadsOnWiFiOnly: Bool = true) {
+    public init(buffer: BufferSettings = BufferSettings(), downloadsOnWiFiOnly: Bool = true, playFirst: PlayFirst = .default) {
         self.buffer = buffer
         self.downloadsOnWiFiOnly = downloadsOnWiFiOnly
+        self.playFirst = playFirst
         #if DEBUG
         requestSizeOverride = SchedulerConfig.requestSizeOverride
         aheadTargetOverrideSeconds = SchedulerConfig.aheadTargetOverride
+        injectedDownloadFaults = SchedulerConfig.injectedDownloadFaults
         #endif
+    }
+}
+
+extension SchedulerSettings {
+    /// What a scheduler holds before the facade's first `setSettings`: the defaults, with no
+    /// injected download fault taken yet (the first push carries them).
+    static var beforeFirstPush: SchedulerSettings {
+        var settings = SchedulerSettings()
+        #if DEBUG
+        settings.injectedDownloadFaults = 0
+        #endif
+        return settings
     }
 }
 
@@ -94,6 +117,7 @@ extension SchedulerConfig {
     private struct DebugOverrides {
         var requestSize: Int?
         var aheadTarget: TimeInterval?
+        var downloadFaults = 0
     }
 
     private static let debugOverrides = Mutex(DebugOverrides())
@@ -109,6 +133,16 @@ extension SchedulerConfig {
     public static var aheadTargetOverride: TimeInterval? {
         get { debugOverrides.withLock { $0.aheadTarget } }
         set { debugOverrides.withLock { $0.aheadTarget = newValue.map { $0.isFinite ? max($0, 0) : 0 } } }
+    }
+
+    /// `-HBInjectDownloadFault 429:<n>` (design-3 §9, device check D10): the next n
+    /// download requests settle as a synthetic 429 (no `Retry-After`) without reaching the
+    /// provider, so nothing is sent. Each one counts as a real 429 for the gate and the
+    /// limiter (`rateLimited`, the cooldown, the busy failover). Carried by every
+    /// `SchedulerSettings` made afterwards (`injectedDownloadFaults`).
+    public static var injectedDownloadFaults: Int {
+        get { debugOverrides.withLock { $0.downloadFaults } }
+        set { debugOverrides.withLock { $0.downloadFaults = max(newValue, 0) } }
     }
 }
 #endif

@@ -7,7 +7,9 @@ import Playback
 
 /// Everything the app hands `HereBookServices.launch`, on the system's real parts (PLAN 6.12):
 /// Application Support, the Keychain, the path monitor, the audio engine, the on-device
-/// voices, the audio session, Now Playing, remote commands, background tasks and Azure.
+/// voices, the audio session, Now Playing, remote commands, background tasks and Azure, and
+/// for downloads the continued-processing task, the free space, the background
+/// availability and the local notifications (design-3 §5.3).
 ///
 /// Made once, at app start and not in a view (PLAN 7: the command handlers and the audio
 /// session controller exist on a background launch with no window). `make()` can be called
@@ -27,6 +29,11 @@ public final class SystemEnvironment {
     private let remoteCommands: SystemRemoteCommands
     private let backgroundTasks = SystemBackgroundTasks()
     private let notifications: NotificationEvents
+    // Downloads (design-3 §5.3): one of each per process, like the adapters above, so a
+    // retried launch registers no background-task identifier twice.
+    private let continuedProcessing = SystemContinuedProcessing()
+    private let backgroundAvailability = SystemBackgroundAvailability()
+    private let notifier = SystemDownloadNotifications()
 
     /// - Parameter onDeviceVoiceLabel: what Now Playing shows while the on-device voice
     ///   speaks, in the app's language (the package holds no user-visible text).
@@ -55,7 +62,9 @@ public final class SystemEnvironment {
             applicationSupport: applicationSupport, secrets: secrets, pathMonitor: SystemNetworkPathMonitor(),
             makeRenderer: { EngineAudioRenderer() }, localVoices: SystemVoiceProvider(), session: session,
             nowPlaying: nowPlaying, remoteCommands: remoteCommands, backgroundTasks: backgroundTasks,
-            treatsNoPathAsDegraded: Self.isSimulator)
+            treatsNoPathAsDegraded: Self.isSimulator, continuedProcessing: continuedProcessing,
+            freeSpace: SystemFreeSpace(directory: applicationSupport), backgroundAvailability: backgroundAvailability,
+            notifier: notifier)
     }
 
     /// PLAN 6.7 rule 1: the simulator's path monitor can stick on "no path".

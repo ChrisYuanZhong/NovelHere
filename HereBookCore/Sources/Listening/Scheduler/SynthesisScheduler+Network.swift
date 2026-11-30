@@ -73,6 +73,13 @@ extension SynthesisScheduler {
         }
     }
 
+    /// The latest report is a satellite-only path (`NWPath.isUltraConstrained`, design-3
+    /// §6.3): HereBook never opts in to one, so nothing is sent, not even a check, whatever
+    /// the gate's policy for "no path".
+    var isSatelliteOnly: Bool {
+        latestReport?.isUltraConstrained == true
+    }
+
     /// The current path monitor has not reported yet, and its time to do so has not run
     /// out: no check and no text now (rule 1).
     var awaitsPathReport: Bool {
@@ -90,14 +97,17 @@ extension SynthesisScheduler {
             if startsPlayback {
                 heldForSecrets = []
                 checkHeldStoreSoon()
+                freeSpaceReading = nil
                 recreatePathMonitor()
             }
         case .retryTap:
             gate.userRetry(now: now)
             heldForSecrets = []
             checkHeldStoreSoon()
+            freeSpaceReading = nil
         case .enteredForeground:
             gate.foreground(now: now)
+            freeSpaceReading = nil
             recreatePathMonitor()
         case .resumedFromSuspension:
             gate.resumedFromSuspension(now: now)
@@ -115,7 +125,7 @@ extension SynthesisScheduler {
     /// on-device voice was chosen, no config is usable, the voice already has the playhead's
     /// sentence stored, or the gate owes no check or allows none (`CloudGate.prepareToPlay`).
     func prepareToPlay() async {
-        guard demand.voice != .onDevice, !awaitsPathReport else { return }
+        guard demand.voice != .onDevice, !awaitsPathReport, !isSatelliteOnly else { return }
         selectActiveConfig()
         guard let config = activeConfigID.flatMap(roster.usable) else { return }
         if let bookID = demand.bookID, !forgottenBooks.contains(bookID) {
@@ -188,7 +198,7 @@ extension SynthesisScheduler {
     /// Rule 2's free check, run in a task of its own so the actor never waits on the
     /// network.
     func startCheck(_ permit: CheckPermit) {
-        guard let token = gate.beginCheck(permit, now: now) else { return }
+        guard !isSatelliteOnly, let token = gate.beginCheck(permit, now: now) else { return }
         let request = ProbeRequest(permit)
         let probe = dependencies.probe
         let traced = trace.wants(.checkStarted, now: now)
@@ -204,8 +214,16 @@ extension SynthesisScheduler {
     private func checkFinished(
         _ token: CheckToken, request: ProbeRequest, isForced: Bool, result: ProbeResult, traced: Bool
     ) async {
-        if case .passed(let roundTrip) = gate.finishCheck(token, result: result.check, now: now) {
+        switch gate.finishCheck(token, result: result.check, now: now) {
+        case .passed(let roundTrip)?:
             lastCheckRoundTrip = roundTrip
+            failedCheckHosts.remove(token.host)
+        case .failed?:
+            failedCheckHosts.insert(token.host)
+        case .serverTrouble?:
+            failedCheckHosts.remove(token.host)
+        case nil:
+            break
         }
         dependencies.diagnostics.record(.check(CheckDiagnostic(request: request, isForced: isForced, result: result)))
         if traced { recordTrace(.checkFinished) }
@@ -232,6 +250,8 @@ extension SynthesisScheduler {
         plans.forgetBook(bookID)
         announcedChapters = announcedChapters.filter { bookID != nil && $0.bookID != bookID }
         audioRevision += 1
+        fallbackCache = [:]
+        downloadTextChanged(bookID: bookID)
         await runPass()
     }
 
@@ -255,7 +275,8 @@ extension SynthesisScheduler {
             }
             if let until = storeBlockedUntil { deadlines.append(until) }
             if let retry = limiterRetryAt { deadlines.append(retry) }
-            if demand.activity.wantsAudio, let due = pathReportDue { deadlines.append(due) }
+            if demand.activity.wantsAudio || download != nil, let due = pathReportDue { deadlines.append(due) }
+            if let wake = downloadWakeAt { deadlines.append(wake) }
         }
         deadlines += flights.values.compactMap(\.recheckAt)
         let next = deadlines.filter { $0 > now }.min()

@@ -125,12 +125,17 @@ public struct DownloadPlan: Sendable, Equatable {
     public var downloadsAhead: Int
     /// The listener chose the on-device voice: the footer says when the download plays.
     public var isOnDeviceVoiceChosen: Bool
+    /// Play First (FINAL v4): the FROM footer says when the download plays.
+    public var playFirst: PlayFirst
+    /// The book's language tag, for the failover candidates' language filter.
+    public var bookLanguage: String?
 
     public init(
         bookID: String, bookTitle: String, starts: [Start], defaultStart: Start.Kind, voice: Voice,
         failoverCandidates: [DownloadFailover.Candidate], speed: Double, book: DownloadBook, pace: DownloadPace,
         countedRatio: Double, markupPerRequest: Int, requestSize: Int, monthlyAllowance: Int?, usedThisMonth: Int,
-        bytesPerSecond: Int, background: BackgroundAvailability, downloadsAhead: Int, isOnDeviceVoiceChosen: Bool
+        bytesPerSecond: Int, background: BackgroundAvailability, downloadsAhead: Int, isOnDeviceVoiceChosen: Bool,
+        playFirst: PlayFirst = .default, bookLanguage: String? = nil
     ) {
         self.bookID = bookID
         self.bookTitle = bookTitle
@@ -150,10 +155,83 @@ public struct DownloadPlan: Sendable, Equatable {
         self.background = background
         self.downloadsAhead = downloadsAhead
         self.isOnDeviceVoiceChosen = isOnDeviceVoiceChosen
+        self.playFirst = playFirst
+        self.bookLanguage = bookLanguage
     }
 
     public func start(_ kind: Start.Kind) -> Start? {
         starts.first { $0.kind == kind }
+    }
+
+    /// A voice a quota failover may move to has no monthly allowance (tier S0): "If the
+    /// free characters run out, the download may continue with %@, which is billed."
+    public var billedFailoverVoice: DownloadFailover.Candidate? {
+        DownloadFailover.firstBilled(in: failoverCandidates)
+    }
+
+    /// The "While You're Away" footer's lines (design-3 §3.5), in this order.
+    public var backgroundLines: [BackgroundLine] {
+        background.downloadLines
+    }
+
+    /// One line of the "While You're Away" footer (design-3 §3.5), read when the sheet opens
+    /// and when Low Power Mode or Background App Refresh changes.
+    public enum BackgroundLine: String, Sendable, Hashable, CaseIterable {
+        /// "Background App Refresh is off for HereBook, so the download keeps going only while
+        /// HereBook is open.", with an Open Settings button.
+        case refreshOff
+        /// A submission returned `unavailable` for another reason (the simulator): "Keeps
+        /// going while HereBook is open."
+        case keepsGoingWhileOpen
+        /// "Low Power Mode is on, so the download may pause when you leave HereBook."
+        case lowPowerMode
+        /// "Low Data Mode is on, so the download may pause when you leave HereBook."
+        case lowDataMode
+    }
+}
+
+extension BackgroundAvailability {
+    /// The Download sheet's background lines (design-3 §3.5): Background App Refresh off,
+    /// else a task found unavailable in this process; then Low Power Mode and Low Data Mode.
+    public var downloadLines: [DownloadPlan.BackgroundLine] {
+        var lines: [DownloadPlan.BackgroundLine] = []
+        if isRefreshOff {
+            lines.append(.refreshOff)
+        } else if isTaskUnavailable {
+            lines.append(.keepsGoingWhileOpen)
+        }
+        if isLowPowerModeEnabled { lines.append(.lowPowerMode) }
+        if isLowDataMode { lines.append(.lowDataMode) }
+        return lines
+    }
+}
+
+/// The estimate of one listening time from one start (design-3 §3.5): the range with the
+/// chapter it ends in ("Ends Near"), and the figures and warnings. The fast path walks the
+/// outline on every slider move; the exact path (300 ms after the value rests) prepares
+/// only the end chapter, ends at a sentence end, and counts what is already stored.
+public struct DownloadPlanEstimate: Sendable, Equatable {
+    public var start: DownloadPlan.Start.Kind
+    /// The listening time asked for; nil is "Rest of Book".
+    public var hours: Double?
+    public var range: DownloadRange
+    /// "Ends Near": the title of the chapter the range ends in.
+    public var endChapterTitle: String
+    public var figures: DownloadEstimate
+    /// Made by the exact path: the end is at a sentence end and "Already Downloaded" counts
+    /// the stored pieces.
+    public var isExact: Bool
+
+    public init(
+        start: DownloadPlan.Start.Kind, hours: Double?, range: DownloadRange, endChapterTitle: String,
+        figures: DownloadEstimate, isExact: Bool
+    ) {
+        self.start = start
+        self.hours = hours
+        self.range = range
+        self.endChapterTitle = endChapterTitle
+        self.figures = figures
+        self.isExact = isExact
     }
 }
 
@@ -240,6 +318,9 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
     public var usesOnDeviceVoiceForSome: Bool
     /// The starting voice and the speed are the current ones: the record's note is left out.
     public var matchesCurrentSettings: Bool
+    /// The record's one-line note by Play First; nil when it is left out
+    /// (`matchesCurrentSettings`). `DownloadRecords` sets it.
+    public var playbackNote: PlaybackNote?
     public var createdAt: Date
     public var finishedAt: Date?
     /// The queue's background task.
@@ -257,7 +338,7 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
         countedCharacters: Int, listeningSeconds: TimeInterval, byteCount: Int64, holes: Holes? = nil,
         usesOnDeviceVoiceForSome: Bool = false, matchesCurrentSettings: Bool, createdAt: Date, finishedAt: Date? = nil,
         taskState: DownloadMachine.TaskState = .none, offersKeepDownloadingInBackground: Bool = false,
-        continueCandidate: DownloadFailover.Candidate? = nil
+        continueCandidate: DownloadFailover.Candidate? = nil, playbackNote: PlaybackNote? = nil
     ) {
         self.id = id
         self.bookID = bookID
@@ -283,6 +364,7 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
         self.holes = holes
         self.usesOnDeviceVoiceForSome = usesOnDeviceVoiceForSome
         self.matchesCurrentSettings = matchesCurrentSettings
+        self.playbackNote = playbackNote
         self.createdAt = createdAt
         self.finishedAt = finishedAt
         self.taskState = taskState
@@ -297,6 +379,18 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
     }
 
     public var isUnfinished: Bool { state != .finished }
+
+    /// When a download plays, as its record says under the voices (design-3 §7.3's note,
+    /// worded for FINAL v4's Play First). The voices and the speed come before it: "Made
+    /// with Xiaoxiao at 1.2× (Yunxi after the quota ran out)."
+    public enum PlaybackNote: String, Sendable, Hashable, CaseIterable {
+        /// Play First is Current: "Plays when your voice and speed match, and whenever the
+        /// cloud can't play." / "声音和语速一致时播放；无法在线播放时也会播放。"
+        case whenSettingsMatchOrCloudCannotPlay
+        /// Play First is Downloads: "Plays first, whatever voice and speed you use." /
+        /// "无论当前声音和语速如何，都会优先播放。"
+        case playsFirst
+    }
 }
 
 /// Settings → Storage (design-3 §7.6): all of HereBook's audio, so what iPhone Storage

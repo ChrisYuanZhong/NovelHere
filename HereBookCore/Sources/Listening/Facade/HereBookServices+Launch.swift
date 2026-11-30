@@ -19,7 +19,11 @@ extension HereBookServices {
     static let resumeReserveBooks = 10
 
     /// Builds and starts everything (see the type's description for the order).
-    public static func launch(_ environment: Environment) async throws(LaunchError) -> HereBookServices {
+    public static func launch(_ given: Environment) async throws(LaunchError) -> HereBookServices {
+        var environment = given
+        #if DEBUG
+            debugEnvironmentAdjustment?(&environment)
+        #endif
         let layout = ApplicationSupportLayout(environment.applicationSupport)
         let database: StorageDatabase
         do {
@@ -57,9 +61,18 @@ extension HereBookServices {
         removeOrphanedSecrets(keeping: configs, secrets: environment.secrets)
         configs = await matchingStoredKeys(configs, secrets: environment.secrets, repository: database.cloudConfigs)
         let resumePositions = Self.resumePositions(recent)
-        _ = try? await audioStore.applyRetention(
-            launchRetentionPolicy(settings), resumePositions: resumePositions, playingBookID: recent.first?.bookID,
-            currentFingerprints: currentFingerprints(configs, rate: settings.playbackRate))
+        // Downloads (design-3 §5.5): "active" means running in this process, so every active
+        // download is now paused(appClosed), before the scheduler hears of any; it continues
+        // when the scene first becomes active. Their holds are read before retention, which
+        // is skipped when they can't be read, so held audio is never evicted by mistake.
+        _ = try? await database.downloads.pauseActive(reason: .appClosed)
+        let downloads = try? await database.downloads.all()
+        if let downloads {
+            _ = try? await audioStore.applyRetention(
+                launchRetentionPolicy(settings), resumePositions: resumePositions, playingBookID: recent.first?.bookID,
+                currentFingerprints: currentFingerprints(configs, rate: settings.playbackRate),
+                holds: downloads.map(\.hold))
+        }
 
         let library = BookLibrary(
             root: layout.books, catalog: database.books, rules: StoredRuleSource(rules: database.replacementRules),
@@ -67,6 +80,7 @@ extension HereBookServices {
         await library.removeOrphanedDirectories()
 
         let scheduler = makeScheduler(environment, database: database, audioStore: audioStore, library: library)
+        await scheduler.setDownloadSources((downloads ?? []).map(DownloadRunner.source))
         await scheduler.setConfigs(schedulerConfigs(configs, hasCloudConsent: consent != nil))
         await scheduler.setSettings(settings.scheduler)
         await scheduler.setResumePositions(resumePositions)
@@ -96,10 +110,18 @@ extension HereBookServices {
             environment: environment, database: database, audioStore: audioStore, library: library,
             scheduler: scheduler, coordinator: coordinator, salvage: salvage, fonts: fonts,
             fontRegistration: fontRegistration, themeImages: ThemeImageStore(root: layout.themes), storedConfigs: configs,
-            settings: settings, rules: rules, hasCloudConsent: consent != nil)
+            settings: settings, rules: rules, hasCloudConsent: consent != nil, downloads: downloads ?? [])
         services.observeStores()
+        await services.downloadRunner.start(keepAlive: coordinator.keepAliveChanges())
         return services
     }
+
+    #if DEBUG
+        /// Debug builds: a change the app makes to the environment every launch is given, set
+        /// before the launch (the DEBUG fakes of `-HBFakeContinuedTask` and `-HBFakePath`,
+        /// plan 7.3).
+        public static var debugEnvironmentAdjustment: ((inout Environment) -> Void)?
+    #endif
 
     private static func makeScheduler(
         _ environment: Environment, database: StorageDatabase, audioStore: AudioStore, library: BookLibrary
@@ -111,7 +133,9 @@ extension HereBookServices {
             provider: cloud, probe: cloud, pathMonitor: environment.pathMonitor, audioStore: audioStore,
             bookText: library, usageStore: database.usage, linkMemory: database.linkMemory,
             configSuccess: StoredConfigSuccess(configs: database.cloudConfigs), diagnostics: database.diagnostics,
-            clock: environment.clock, dates: environment.dates, gatePolicy: gatePolicy))
+            clock: environment.clock, dates: environment.dates, gatePolicy: gatePolicy,
+            downloadStopFlag: environment.stopFlag,
+            freeSpace: { [freeSpace = environment.freeSpace] in freeSpace.availableForImportantUsage() }))
     }
 
     static func resumePositions(_ recent: [SavedPosition]) -> [String: TextPosition] {

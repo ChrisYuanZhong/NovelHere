@@ -14,8 +14,9 @@ extension HereBookServices {
     }
 
     /// Saves a setting of `ListeningSettings` and hands it to whoever it steers before
-    /// returning: the buffer and Wi-Fi settings to the scheduler, the rest to the
-    /// coordinator (the speed at once, the others from the next sentence).
+    /// returning: the buffer, Wi-Fi and Play First settings to the scheduler, the rest (Play
+    /// First too) to the coordinator (the speed at once, the others from the next sentence),
+    /// and the download notifications to the download runner.
     public func update<Value>(_ key: SettingKey<Value>, to value: Value) async throws(StorageError) {
         try await database.settings.set(value, for: key)
         await push(try await ListeningSettingsValues.load(from: database.settings))
@@ -53,6 +54,9 @@ extension HereBookServices {
             }
             if previous?.preferences != values.preferences {
                 await self.applyPreferences(values.preferences)
+            }
+            if previous?.downloadNotifications != values.downloadNotifications {
+                await self.downloadRunner.setNotifications(values.downloadNotifications)
             }
         }
     }

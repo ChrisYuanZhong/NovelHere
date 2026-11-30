@@ -1,9 +1,11 @@
 import AVFAudio
 import ListeningContracts
 import Observation
+import Playback
 
 /// The preview button of 本地语音 (PLAN 6.8): speaks `VoiceSample` with the system voice
-/// chosen by identifier (never by language), one preview at a time.
+/// chosen by identifier (never by language), one preview at a time, at the listening speed
+/// (design-2 §1.9), so the preview sounds as the book will.
 @Observable
 final class VoicePreviewer {
     /// The voice speaking now; nil when none is.
@@ -20,8 +22,10 @@ final class VoicePreviewer {
         synthesizer.delegate = delegate
     }
 
-    /// Starts the voice's preview, or stops it when it is the one speaking.
-    func toggle(_ voice: LocalVoice) {
+    /// Starts the voice's preview at the listening speed `speed` (`PlaybackRate`), or stops
+    /// it when it is the one speaking. The utterance rate comes from the measured table
+    /// the book's on-device speech uses (`LocalSpeechRate`).
+    func toggle(_ voice: LocalVoice, speed: Double) {
         if speakingVoiceID == voice.id {
             stop()
             return
@@ -33,6 +37,7 @@ final class VoicePreviewer {
         }
         let utterance = AVSpeechUtterance(string: VoiceSample.text(for: voice.language))
         utterance.voice = systemVoice
+        utterance.rate = LocalSpeechRate.utteranceRate(for: PlaybackRate.normalized(speed))
         current = ObjectIdentifier(utterance)
         speakingVoiceID = voice.id
         synthesizer.speak(utterance)

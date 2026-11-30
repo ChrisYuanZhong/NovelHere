@@ -67,13 +67,14 @@ struct OnDeviceVoicesView: View {
         }
     }
 
-    /// A book that is being heard pauses first, so two voices never speak at once.
+    /// A book that is being heard pauses first, so two voices never speak at once. The
+    /// preview speaks at the listening speed (design-2 §1.9).
     private func preview(_ voice: LocalVoice) {
         Task {
             if AppModel.isAudible(model.nowPlaying.state) {
                 await model.services.coordinator.pause()
             }
-            previewer.toggle(voice)
+            previewer.toggle(voice, speed: model.settings.playbackRate)
         }
     }
 

@@ -17,9 +17,17 @@ enum PlayerFormat {
         value.formatted(.number.precision(.fractionLength(1)))
     }
 
-    /// A playback speed as the menus show it: "1×", "1.25×".
+    /// A playback speed as the speed control shows it: "1×", "1.25×".
     static func rate(_ rate: Double) -> String {
         rate.formatted(.number.precision(.fractionLength(0...2))) + "×"
+    }
+
+    /// A playback speed as VoiceOver says it (design-2 §1.10): "Normal Speed" at exactly 1×,
+    /// else "1.35 times" ("1.35 倍速").
+    static func spokenRate(_ rate: Double) -> String {
+        if rate == 1 { return String(localized: "Normal Speed") }
+        let number = rate.formatted(.number.precision(.fractionLength(0...2)))
+        return String(localized: "\(number) times", comment: "VoiceOver: a playback speed other than normal, such as “1.35 times”.")
     }
 
     /// Whole minutes in words ("15 minutes", "15分钟"), from the system's own unit names.

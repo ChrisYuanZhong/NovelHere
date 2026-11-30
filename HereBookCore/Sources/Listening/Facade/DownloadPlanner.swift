@@ -1,0 +1,475 @@
+import AudioStore
+import CoreModel
+import Foundation
+import ListeningContracts
+import ListeningCoordinator
+import ListeningScheduler
+import ListeningShared
+import Storage
+import TTSConfig
+import TTSControl
+import TTSPlanning
+
+// The Download sheet's plan and estimate (design-3 §3.3-3.5, §9): where a download starts,
+// the voice it is made with (frozen), its speed, its failover voices, and the range and
+// figures for a listening time. The rules are pure (`DownloadPlanner`); the reads are in the
+// `HereBookServices` extension below, which the downloads API (`HereBookServices+Downloads`)
+// and the runner call.
+
+/// The pure rules of the Download sheet's plan (design-3 §3.3-3.5).
+enum DownloadPlanner {
+    /// A saved position mapped to the start of the sentence that holds it.
+    struct Placed: Sendable, Equatable {
+        var kind: DownloadPlan.Start.Kind
+        var position: TextPosition
+        var updatedAt: Date?
+    }
+
+    // MARK: Where it starts (design-3 §3.3)
+
+    /// The start choices and the default: both positions when they map to different
+    /// sentences (a menu), with the later `updatedAt` as the default (the listening position
+    /// on a tie); one position when there is one, or when both are on the same sentence (the
+    /// later one names it); the beginning when there is none.
+    static func starts(listening: Placed?, reading: Placed?, beginning: Placed) -> (starts: [Placed], defaultKind: DownloadPlan.Start.Kind) {
+        switch (listening, reading) {
+        case (nil, nil):
+            return ([beginning], .beginning)
+        case (let one?, nil), (nil, let one?):
+            return ([one], one.kind)
+        case (let listening?, let reading?):
+            let later = isLater(reading, than: listening) ? reading : listening
+            if listening.position == reading.position { return ([later], later.kind) }
+            return ([listening, reading], later.kind)
+        }
+    }
+
+    private static func isLater(_ one: Placed, than other: Placed) -> Bool {
+        guard let date = one.updatedAt else { return false }
+        guard let otherDate = other.updatedAt else { return true }
+        return date > otherDate
+    }
+
+    // MARK: The voice (design-3 §3.4)
+
+    /// One config as the sheet and a failover choose from.
+    struct VoiceCandidate: Sendable, Equatable {
+        var configID: String
+        var displayName: String
+        var azure: AzureVoiceConfig
+        /// The key's non-secret fingerprint.
+        var keyFingerprint: String
+        var tier: ConfigTier
+        /// Counted characters per month; used only when the tier may have one.
+        var monthlyAllowance: Int
+        /// The later request size (a download uses no ramp).
+        var requestSize: Int
+        /// The config's state as the scheduler last told it; nil before.
+        var state: LinkState?
+        /// Enabled, with a key and an Azure shape (consent is checked once, for all).
+        var isUsable: Bool
+
+        /// A key with no monthly allowance (Standard S0) is billed.
+        var hasMonthlyAllowance: Bool { tier != .s0 }
+    }
+
+    /// The states a download does not start on when another voice can (design-3 §3.4): it
+    /// would sit in 429s for minutes before the failover.
+    static let outStates: Set<LinkState> = [.quotaSuspected, .quotaExhausted, .authFailed, .configError]
+
+    /// The voice by the gate's rule (design-3 §3.4): the config playback uses now when it is
+    /// usable and not out; else the first usable config in the user's order that is not out;
+    /// else the first usable one, flagged "may be out of free characters". Nil with no
+    /// usable config.
+    static func chooseVoice(
+        _ configs: [VoiceCandidate], activeConfigID: String?
+    ) -> (candidate: VoiceCandidate, mayBeOut: Bool)? {
+        let usable = configs.filter(\.isUsable)
+        func isIn(_ candidate: VoiceCandidate) -> Bool { candidate.state.map { !outStates.contains($0) } ?? true }
+        if let active = usable.first(where: { $0.configID == activeConfigID }), isIn(active) { return (active, false) }
+        if let first = usable.first(where: isIn) { return (first, false) }
+        return usable.first.map { ($0, true) }
+    }
+
+    /// The voice frozen for a download at `speedSetting` (design-3 §3.4): the config's audio
+    /// settings with `serverRate` for the job speed, which is 1 for a Fixed Speed voice and
+    /// otherwise the setting on the 0.05 grid; the fingerprint every piece of it gets.
+    static func frozenVoice(
+        configID: String, displayName: String, azure: AzureVoiceConfig, speedSetting: Double, mayBeOut: Bool = false
+    ) -> DownloadPlan.Voice {
+        let isFixedSpeed = !azure.supportsProsody
+        let speed = DownloadPace.speed(setting: speedSetting, isFixedSpeed: isFixedSpeed)
+        let synthesis = azure.atSpeed(speed)
+        return DownloadPlan.Voice(
+            configID: configID, displayName: displayName, synthesis: synthesis, fingerprint: synthesis.fingerprint,
+            isFixedSpeed: isFixedSpeed, mayBeOutOfFreeCharacters: mayBeOut)
+    }
+
+    /// The voices a quota failover would move to, in the user's order (design-3 §6.5 by
+    /// `DownloadFailover.candidates`): not on a failed key, able to make the speed, not
+    /// tried, speaking the book's language.
+    static func failoverCandidates(
+        _ configs: [VoiceCandidate], jobSpeed: Double, failedConfigIDs: Set<String>, tried: Set<String>,
+        bookLanguage: String?
+    ) -> [DownloadFailover.Candidate] {
+        let failedKeys = Set(configs.filter { failedConfigIDs.contains($0.configID) }.map(\.keyFingerprint))
+        return DownloadFailover.candidates(
+            configs.map(failoverCandidate), jobSpeed: jobSpeed, failedKeys: failedKeys,
+            tried: tried.union(failedConfigIDs), bookLanguage: bookLanguage)
+    }
+
+    static func failoverCandidate(_ config: VoiceCandidate) -> DownloadFailover.Candidate {
+        DownloadFailover.Candidate(
+            configID: config.configID, keyFingerprint: config.keyFingerprint, voiceName: config.azure.voice,
+            displayName: config.displayName, isFixedSpeed: !config.azure.supportsProsody,
+            hasMonthlyAllowance: config.hasMonthlyAllowance,
+            isUsable: config.isUsable && config.state.map { !outStates.contains($0) } ?? config.isUsable)
+    }
+
+    // MARK: The ratios (design-3 §3.5), sampled from the start chapter
+
+    /// TTS characters per display UTF-16 unit of a chapter (rules skip URLs and similar,
+    /// so a little under 1); 1 for an empty chapter.
+    static func ttsPerDisplayUnit(_ chapter: PreparedChapter) -> Double {
+        let display = chapter.text.utf16.count
+        let tts = chapter.sentences.reduce(0) { $0 + $1.characterCount }
+        guard display > 0, tts > 0 else { return 1 }
+        return Double(tts) / Double(display)
+    }
+
+    /// Counted characters per TTS character (about 1.97 for a Chinese book): what Azure
+    /// counts for the escaped text, Han characters twice, with no markup.
+    static func countedRatio(_ chapter: PreparedChapter) -> Double {
+        var tts = 0
+        var counted = 0
+        for sentence in chapter.sentences where !sentence.isSkipped {
+            tts += sentence.characterCount
+            counted += BillableCounter.count(voiceContent: SSMLBuilder.escape(sentence.ttsText))
+        }
+        guard tts > 0, counted > 0 else { return 1 }
+        return Double(counted) / Double(tts)
+    }
+
+    /// The counted markup of one request of `synthesis`: its wrappers on an empty text
+    /// (`<prosody rate>` is 31 at a speed other than 1x, express-as with a style, `<lang>`).
+    static func markupPerRequest(_ synthesis: AzureVoiceConfig) -> Int {
+        BillableCounter.count(text: "", config: synthesis)
+    }
+
+    /// The output format's bytes per second: 6,000 at 48 kbit/s, 12,000 at 96.
+    static func bytesPerSecond(_ synthesis: AzureVoiceConfig) -> Int {
+        (MP3StreamFormat(azureOutputFormat: synthesis.outputFormat) ?? .azureDefault).bitRate / 8
+    }
+
+    // MARK: The exact end (design-3 §3.5)
+
+    /// The sentences of `chapter` for the exact path, as listening reads them.
+    static func exactSentences(_ chapter: PreparedChapter, speaksTitles: Bool) -> [DownloadRange.Sentence] {
+        chapter.sentences(speakingTitle: speaksTitles).map {
+            DownloadRange.Sentence(utf16Range: $0.sentence.range, ttsCharacters: $0.characterCount)
+        }
+    }
+
+    /// The fast range moved to a sentence end of its end chapter (`DownloadRange.exactEnd`):
+    /// the characters the walk put in that chapter, counted again on its prepared
+    /// sentences. A range that reaches the end of the book is left as it is.
+    static func exactRange(_ fast: DownloadRange, endChapter: PreparedChapter, book: DownloadBook) -> DownloadRange {
+        guard !fast.reachesEndOfBook, endChapter.index == fast.end.chapterIndex else { return fast }
+        let entry = fast.start.chapterIndex == endChapter.index
+            ? fast.start.utf16Offset
+            : (book.speaksChapterTitles ? 0 : titleUTF16Length(endChapter))
+        let estimatedInChapter = Int((Double(max(fast.end.utf16Offset - entry, 0)) * book.ttsPerDisplayUnit).rounded(.up))
+        let (endOffset, counted) = DownloadRange.exactEnd(
+            sentences: exactSentences(endChapter, speaksTitles: book.speaksChapterTitles), entryOffset: entry,
+            wantedInChapter: estimatedInChapter)
+        var range = fast
+        range.end = TextPosition(chapterIndex: endChapter.index, utf16Offset: max(endOffset, entry))
+        range.ttsCharacters = max(fast.ttsCharacters - estimatedInChapter + counted, counted)
+        return range
+    }
+
+    /// UTF-16 length of the chapter's spoken title sentences (0 without a title).
+    static func titleUTF16Length(_ chapter: PreparedChapter) -> Int {
+        guard !chapter.titleSentences.isEmpty, chapter.sentences.indices.contains(chapter.titleSentences.upperBound - 1)
+        else { return 0 }
+        return chapter.sentences[chapter.titleSentences.upperBound - 1].sentence.range.upperBound
+    }
+
+    /// TTS characters of the pieces in `pieces` that `hold` holds, and their listening
+    /// seconds: "Already Downloaded" and what is not a hole.
+    static func stored(_ pieces: [PieceSummary], in hold: DownloadHold) -> (seconds: TimeInterval, bytes: Int64, displayUnits: Int) {
+        var seconds: TimeInterval = 0
+        var bytes: Int64 = 0
+        var units = 0
+        for piece in pieces where hold.holds(
+            bookID: piece.bookID, chapterIndex: piece.chapterIndex, utf16Range: piece.utf16Range,
+            fingerprint: piece.fingerprint) {
+            seconds += piece.duration
+            bytes += Int64(piece.byteCount)
+            units += piece.utf16Range.count
+        }
+        return (seconds, bytes, units)
+    }
+}
+
+/// The range `startDownload` writes (the exact path), with what the row needs besides.
+typealias DownloadStartRange = (range: DownloadRange, startTextHash: String?, endChapterTitle: String)
+
+extension HereBookServices {
+    // MARK: - The plan
+
+    /// Everything the Download sheet shows for `bookID` (design-3 §3, §9), read once when it
+    /// opens; `downloadsAhead` (unfinished downloads before it) and `background` come from
+    /// the runner.
+    func makeDownloadPlan(bookID: String, downloadsAhead: Int, background: BackgroundAvailability) async -> DownloadPlanResult {
+        let candidates = downloadVoiceCandidates()
+        guard candidates.contains(where: \.isUsable) else { return .unavailable(.noCloudVoice) }
+        guard hasCloudConsent else { return .unavailable(.noConsent) }
+        guard let outline = try? await library.outline(bookID: bookID), !outline.chapters.isEmpty else {
+            return .unavailable(.bookUnavailable)
+        }
+        let settings = pushedSettings ?? ListeningSettingsValues()
+        let link = coordinator.snapshot.link
+        guard let (chosen, mayBeOut) = DownloadPlanner.chooseVoice(candidates, activeConfigID: link.activeConfigID) else {
+            return .unavailable(.noCloudVoice)
+        }
+        let voice = DownloadPlanner.frozenVoice(
+            configID: chosen.configID, displayName: chosen.displayName, azure: chosen.azure,
+            speedSetting: settings.playbackRate, mayBeOut: mayBeOut)
+        let speed = DownloadPace.speed(setting: settings.playbackRate, isFixedSpeed: voice.isFixedSpeed)
+
+        // The starts, each mapped to its sentence's first character.
+        let first = outline.firstChapterToListen(skippingFrontMatter: settings.skipsFrontMatter) ?? outline.chapters[0].index
+        var placed: [DownloadPlanner.Placed] = []
+        var prepared: [Int: PreparedChapter] = [:]
+        func chapter(_ index: Int) async -> PreparedChapter? {
+            if let known = prepared[index] { return known }
+            let loaded = try? await library.chapter(bookID: bookID, index: index)
+            prepared[index] = loaded
+            return loaded
+        }
+        for kind in [PositionKind.listening, .reading] {
+            guard let saved = try? await database.positions.position(bookID: bookID, kind: kind),
+                  let resolved = try? await Self.resolve(saved, books: database.books),
+                  let loaded = await chapter(resolved.chapterIndex) else { continue }
+            placed.append(DownloadPlanner.Placed(
+                kind: kind == .listening ? .listening : .reading,
+                position: Self.sentenceStart(of: resolved, in: loaded), updatedAt: saved.updatedAt))
+        }
+        let beginning = DownloadPlanner.Placed(kind: .beginning, position: TextPosition(chapterIndex: first), updatedAt: nil)
+        let choice = DownloadPlanner.starts(
+            listening: placed.first { $0.kind == .listening }, reading: placed.first { $0.kind == .reading },
+            beginning: beginning)
+
+        // The ratios from the default start's chapter, and the pace.
+        let defaultPlaced = choice.starts.first { $0.kind == choice.defaultKind } ?? beginning
+        guard let sample = await chapter(defaultPlaced.position.chapterIndex) else { return .unavailable(.bookUnavailable) }
+        let book = DownloadBook(
+            chapters: outline.chapters.map { outlineChapter in
+                DownloadBook.Chapter(
+                    index: outlineChapter.index, utf16Length: outlineChapter.utf16Length,
+                    titleUTF16Length: prepared[outlineChapter.index].map(DownloadPlanner.titleUTF16Length) ?? 0,
+                    isFrontMatter: outlineChapter.isFrontMatter)
+            },
+            speaksChapterTitles: settings.speaksChapterTitles, skipsFrontMatter: settings.skipsFrontMatter,
+            ttsPerDisplayUnit: DownloadPlanner.ttsPerDisplayUnit(sample))
+        let script = DownloadPace.Script(bookLanguage: outline.metadata.language)
+            ?? .detect(in: String(sample.text.prefix(2_000)))
+        let measured = await scheduler.measuredSecondsPerCharacter(of: chosen.azure.atSpeed(1).fingerprint)
+        let pace = DownloadPace.choose(
+            measuredSecondsPerCharacter: measured,
+            measuredCharacters: measured == nil ? 0 : DownloadPace.minimumMeasuredCharacters, script: script, speed: speed)
+
+        let starts = choice.starts.compactMap { placed -> DownloadPlan.Start? in
+            let characters = book.charactersToEnd(from: placed.position)
+            guard characters > 0 else { return nil }
+            let title = outline.chapters.first { $0.index == placed.position.chapterIndex }?.title ?? ""
+            return DownloadPlan.Start(
+                kind: placed.kind, position: placed.position, chapterTitle: title, updatedAt: placed.updatedAt,
+                restOfBookCharacters: characters, restOfBookSeconds: pace.listeningSeconds(forCharacters: characters))
+        }
+        guard let fallbackStart = starts.first else { return .unavailable(.nothingLeft) }
+        let defaultStart = starts.contains { $0.kind == choice.defaultKind } ? choice.defaultKind : fallbackStart.kind
+
+        let failover = DownloadPlanner.failoverCandidates(
+            candidates, jobSpeed: speed, failedConfigIDs: [chosen.configID], tried: [chosen.configID],
+            bookLanguage: outline.metadata.language)
+        return .ready(DownloadPlan(
+            bookID: bookID, bookTitle: outline.metadata.title, starts: starts, defaultStart: defaultStart, voice: voice,
+            failoverCandidates: failover, speed: speed, book: book, pace: pace,
+            countedRatio: DownloadPlanner.countedRatio(sample), markupPerRequest: DownloadPlanner.markupPerRequest(voice.synthesis),
+            requestSize: chosen.requestSize, monthlyAllowance: chosen.hasMonthlyAllowance ? chosen.monthlyAllowance : nil,
+            usedThisMonth: usedThisMonth(keyFingerprint: chosen.keyFingerprint), bytesPerSecond: DownloadPlanner.bytesPerSecond(voice.synthesis),
+            background: background, downloadsAhead: max(downloadsAhead, 0),
+            isOnDeviceVoiceChosen: link.outlook == .unavailable(.onDeviceVoiceChosen), playFirst: settings.playFirst,
+            bookLanguage: outline.metadata.language))
+    }
+
+    // MARK: - The estimate and the range
+
+    /// The estimate of `hours` (nil: the rest of the book) from `start` (design-3 §3.5): the
+    /// fast path walks the outline; `exact` also prepares the end chapter (the end at a
+    /// sentence end) and counts what the starting voice has stored in the range. Nil when
+    /// nothing is left from that start or the hours are not valid.
+    func makeDownloadEstimate(
+        _ plan: DownloadPlan, start: DownloadPlan.Start.Kind, hours: Double?, exact: Bool, freeBytes: Int64?
+    ) async -> DownloadPlanEstimate? {
+        guard let chosen = plan.start(start) ?? plan.starts.first,
+              var range = DownloadRange.walk(from: chosen.position, hours: hours, book: plan.book, pace: plan.pace)
+        else { return nil }
+        var holes = range.ttsCharacters
+        var already: TimeInterval = 0
+        if exact {
+            if let endChapter = try? await library.chapter(bookID: plan.bookID, index: range.end.chapterIndex) {
+                range = DownloadPlanner.exactRange(range, endChapter: endChapter, book: plan.book)
+            }
+            let hold = DownloadHold(bookID: plan.bookID, fingerprints: [plan.voice.fingerprint], start: range.start, end: range.end)
+            let pieces = (try? await audioStore.storedPieces(bookID: plan.bookID, fingerprints: [plan.voice.fingerprint])) ?? []
+            let stored = DownloadPlanner.stored(pieces, in: hold)
+            already = stored.seconds
+            let storedCharacters = Int((Double(stored.displayUnits) * plan.book.ttsPerDisplayUnit).rounded())
+            holes = max(range.ttsCharacters - storedCharacters, 0)
+        }
+        let figures = DownloadEstimate(DownloadEstimate.Inputs(
+            requestedSeconds: hours.map { $0 * 3600 }, restOfBookCharacters: chosen.restOfBookCharacters,
+            holeCharacters: holes, alreadyDownloadedSeconds: already, pace: plan.pace, countedRatio: plan.countedRatio,
+            markupPerRequest: plan.markupPerRequest, requestSize: plan.requestSize, monthlyAllowance: plan.monthlyAllowance,
+            usedThisMonth: plan.usedThisMonth, bytesPerSecond: plan.bytesPerSecond, freeBytes: freeBytes,
+            isAudioPlaying: coordinator.snapshot.state == .playing || coordinator.snapshot.state == .onDeviceVoice,
+            hasUnfinishedDownload: plan.downloadsAhead > 0, billedFailoverVoice: plan.billedFailoverVoice?.displayName,
+            startingVoiceMayBeOut: plan.voice.mayBeOutOfFreeCharacters ? plan.voice.displayName : nil,
+            canFailOver: !plan.failoverCandidates.isEmpty))
+        return DownloadPlanEstimate(
+            start: chosen.kind, hours: hours, range: range,
+            endChapterTitle: await chapterTitle(range.end.chapterIndex, of: plan), figures: figures, isExact: exact)
+    }
+
+    /// The range `startDownload` writes: the exact path, ending at a sentence end. With
+    /// `capCharacters` (DEBUG `-HBDownloadCapCharacters n`) it ends instead at the first
+    /// sentence end at or after n TTS characters, when that comes first.
+    func makeDownloadRange(
+        _ plan: DownloadPlan, start: DownloadPlan.Start.Kind, hours: Double?, capCharacters: Int?
+    ) async -> DownloadStartRange? {
+        guard let chosen = plan.start(start) ?? plan.starts.first,
+              var range = DownloadRange.walk(from: chosen.position, hours: hours, book: plan.book, pace: plan.pace)
+        else { return nil }
+        if let endChapter = try? await library.chapter(bookID: plan.bookID, index: range.end.chapterIndex) {
+            range = DownloadPlanner.exactRange(range, endChapter: endChapter, book: plan.book)
+        }
+        if let cap = capCharacters, cap < range.ttsCharacters,
+           let capped = await walkExactly(bookID: plan.bookID, from: range.start, characters: cap, book: plan.book),
+           capped.end < range.end {
+            range = DownloadRange(start: range.start, end: capped.end, ttsCharacters: capped.characters, reachesEndOfBook: false)
+        }
+        guard range.start < range.end, range.ttsCharacters > 0 else { return nil }
+        let hash = (try? await library.chapter(bookID: plan.bookID, index: range.start.chapterIndex))?.textHash
+        return (range, hash, await chapterTitle(range.end.chapterIndex, of: plan))
+    }
+
+    /// Top-up (design-3 §4.2): the end of `download` moved on by about `characters` TTS
+    /// characters, walking from its end in listening order and ending at a sentence end.
+    /// Nil when nothing is left after its end.
+    func extendedDownloadEnd(
+        _ download: StoredDownload, byCharacters characters: Int
+    ) async -> (end: TextPosition, totalCharacters: Int, reachesEndOfBook: Bool)? {
+        guard characters > 0, let outline = try? await library.outline(bookID: download.bookID) else { return nil }
+        let book = DownloadBook(
+            chapters: outline.chapters.map {
+                DownloadBook.Chapter(index: $0.index, utf16Length: $0.utf16Length, isFrontMatter: $0.isFrontMatter)
+            },
+            speaksChapterTitles: download.speaksChapterTitles, skipsFrontMatter: download.skipsFrontMatter)
+        guard let walked = await walkExactly(bookID: download.bookID, from: download.end, characters: characters, book: book),
+              walked.end > download.end else { return nil }
+        let reachesEnd = book.charactersToEnd(from: walked.end) <= 0
+        return (walked.end, download.totalCharacters + walked.characters, reachesEnd)
+    }
+
+    /// From `start`, through prepared chapters in listening order, to the first sentence
+    /// end at or after `characters` TTS characters (or the end of the book): the end and the
+    /// characters counted. Prepares only the chapters it passes through.
+    private func walkExactly(
+        bookID: String, from start: TextPosition, characters wanted: Int, book: DownloadBook
+    ) async -> (end: TextPosition, characters: Int)? {
+        var index: Int? = start.chapterIndex
+        var entry = start.utf16Offset
+        var counted = 0
+        var last: TextPosition?
+        while let chapterIndex = index {
+            guard let chapter = try? await library.chapter(bookID: bookID, index: chapterIndex) else { return nil }
+            let sentences = DownloadPlanner.exactSentences(chapter, speaksTitles: book.speaksChapterTitles)
+            let (endOffset, inChapter) = DownloadRange.exactEnd(
+                sentences: sentences, entryOffset: entry, wantedInChapter: wanted - counted)
+            counted += inChapter
+            if inChapter > 0 { last = TextPosition(chapterIndex: chapterIndex, utf16Offset: endOffset) }
+            if counted >= wanted, let last { return (last, counted) }
+            index = book.chapterToListen(after: chapterIndex)
+            entry = 0
+        }
+        return last.map { ($0, counted) }
+    }
+
+    // MARK: - Failover (design-3 §6.5, §6.6)
+
+    /// The voices a download of `bookID` may move to after `failedConfigIDs`, in the user's
+    /// order, with their tiers (for the billing warning).
+    func downloadFailoverCandidates(
+        bookID: String, jobSpeed: Double, failedConfigIDs: Set<String>, tried: Set<String>
+    ) async -> [DownloadFailover.Candidate] {
+        guard hasCloudConsent else { return [] }
+        let language = (try? await library.outline(bookID: bookID))?.metadata.language
+        return DownloadPlanner.failoverCandidates(
+            downloadVoiceCandidates(), jobSpeed: jobSpeed, failedConfigIDs: failedConfigIDs, tried: tried,
+            bookLanguage: language)
+    }
+
+    /// `configID`'s voice frozen at a download's `speed`; nil when the config is gone, off,
+    /// has no key, is not Azure, or is a Fixed Speed voice and the speed is not 1x.
+    func frozenDownloadVoice(configID: String, speed: Double) async -> DownloadPlan.Voice? {
+        guard let config = downloadVoiceCandidates().first(where: { $0.configID == configID }), config.isUsable else {
+            return nil
+        }
+        if !config.azure.supportsProsody, speed != 1 { return nil }
+        return DownloadPlanner.frozenVoice(
+            configID: config.configID, displayName: config.displayName, azure: config.azure, speedSetting: speed)
+    }
+
+    // MARK: - Reads
+
+    /// Every stored config as a download candidate, in the user's order, with the
+    /// scheduler's last state of each.
+    func downloadVoiceCandidates() -> [DownloadPlanner.VoiceCandidate] {
+        let link = coordinator.snapshot.link
+        return storedConfigs.compactMap { stored -> DownloadPlanner.VoiceCandidate? in
+            guard let azure = StoredConfigShape(stored).azure else { return nil }
+            let state = link.configs.first { $0.configID == stored.id }?.state
+            return DownloadPlanner.VoiceCandidate(
+                configID: stored.id, displayName: stored.name, azure: azure, keyFingerprint: stored.keyFingerprint ?? "",
+                tier: stored.tier, monthlyAllowance: stored.monthlyAllowance ?? ProviderLimitDefaults.monthlyAllowance,
+                requestSize: SchedulerConfig(stored).requestSize, state: state,
+                isUsable: stored.isEnabled && stored.keyFingerprint != nil && state != .unusable && state != .missingKey)
+        }
+    }
+
+    /// Counted characters used this period on a key: committed + lost + pending.
+    func usedThisMonth(keyFingerprint: String) -> Int {
+        guard !keyFingerprint.isEmpty else { return 0 }
+        let resetDay = storedConfigs.first { $0.keyFingerprint == keyFingerprint }?.usageResetDay ?? 1
+        let period = UsagePeriod.containing(environment.dates.now(), resetDay: resetDay)
+        let totals = (try? database.usage.loadTotals(for: UsageRecordKey(keyFingerprint: keyFingerprint, period: period))) ?? nil
+        guard let totals else { return 0 }
+        return totals.committed + totals.lost + totals.pending
+    }
+
+    private func chapterTitle(_ index: Int, of plan: DownloadPlan) async -> String {
+        if let title = plan.starts.first(where: { $0.position.chapterIndex == index })?.chapterTitle { return title }
+        return (try? await library.outline(bookID: plan.bookID))?.chapters.first { $0.index == index }?.title ?? ""
+    }
+
+    /// The first character of the sentence that holds `position` (the chapter's start when
+    /// it holds none).
+    nonisolated static func sentenceStart(of position: TextPosition, in chapter: PreparedChapter) -> TextPosition {
+        guard let index = chapter.sentenceIndex(containing: position.utf16Offset), chapter.sentences.indices.contains(index)
+        else { return TextPosition(chapterIndex: chapter.index) }
+        return TextPosition(chapterIndex: chapter.index, utf16Offset: chapter.sentences[index].sentence.range.lowerBound)
+    }
+}

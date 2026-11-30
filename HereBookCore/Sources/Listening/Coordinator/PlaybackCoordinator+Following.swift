@@ -65,6 +65,7 @@ extension PlaybackCoordinator {
         graceDeadline = nil
         stayed.setAudible(true, now: now)
         traceAudioStarted(isLocal: queue[0].isLocal)
+        clearNoticeIfNewSettingsHeard(queue[0])
         switch queue[0].content {
         case .cloud(let run):
             if lastAudibleWasLocal { record(.cloudVoiceResumed) }
@@ -258,7 +259,7 @@ extension PlaybackCoordinator {
     func armTimer() {
         let next = [
             boundaryDeadline, stayRefreshDeadline, graceDeadline, keepReadyDeadline, fade?.deadline, sleepTimer?.deadline,
-            retuneRecheckDeadline, traceDeadline,
+            retuneRecheckDeadline, traceDeadline, noticeDeadline,
         ].compactMap { $0 }.min()
         guard next != armedDeadline else { return }
         timerTask?.cancel()
@@ -287,7 +288,7 @@ extension PlaybackCoordinator {
 
     /// What `runDueWork` does inside the gate, in this order: a finished fade, the sleep
     /// timer, the grace, the keep-ready window, the next boundary (and a pending retune's
-    /// cut there), the stay refresh, the startup trace's give-up.
+    /// cut there), the stay refresh, the startup trace's give-up, the notice's end.
     func performDueWork() async {
         let now = self.now
         if let fade, fade.deadline <= now { await finishFade() }
@@ -312,6 +313,7 @@ extension PlaybackCoordinator {
         if looksForCut { await evaluateRetuneCut() }
         if let deadline = stayRefreshDeadline, deadline <= now { await refreshStay() }
         if let deadline = traceDeadline, deadline <= now { traceGaveUp() }
+        if let deadline = noticeDeadline, deadline <= now { clearNotice() }
         armTimer()
     }
 }

@@ -1,16 +1,15 @@
 import Listening
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The first-run screen (PLAN 10, 6.11): the app is fully usable with on-device voices, and
-/// a cloud config can be imported right here. The root presents it; either way in ends
-/// with `AppModel.dismissFirstRun()`, so it is a choice and not swiped away.
+/// an Azure voice can be added right here (design-2 §7.1): its pages are pushed into this
+/// screen's own stack, with the system Back, and Add ends the first run. The root presents
+/// it; either way in ends with `AppModel.dismissFirstRun()`, so it is a choice and not swiped
+/// away.
 struct FirstRunView: View {
     @Environment(AppModel.self) private var model
-    @State private var isPickingFile = false
-    @State private var isPasting = false
-    @State private var picked: ParsedConfigImport?
-    @State private var failure: String?
+    @State private var setup: AzureSetupModel?
+    @State private var isAddingVoice = false
 
     var body: some View {
         NavigationStack {
@@ -24,33 +23,36 @@ struct FirstRunView: View {
                         .font(.largeTitle.bold())
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
-                    Text("HereBook reads your books aloud. With a voice configuration for Microsoft Azure and your own key, natural cloud voices read; without one, the voices on this device do.")
+                    Text("HereBook reads your books aloud. With your own Microsoft Azure key, natural cloud voices read; without one, the voices on this device do.")
                         .multilineTextAlignment(.center)
-                    if let failure {
-                        Label(failure, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                    }
                 }
                 .padding()
                 .padding(.top, 40)
             }
             .safeAreaInset(edge: .bottom) { choices }
-            .navigationDestination(isPresented: $isPasting) {
-                ConfigPasteView(isSheetRoot: false, onDone: model.dismissFirstRun, onCancel: backToStart)
+            .navigationDestination(isPresented: $isAddingVoice) {
+                if let setup {
+                    AzureVoiceSetupView(setup: setup)
+                }
             }
-            .navigationDestination(item: $picked) { picked in
-                ConfigImportConfirmationView(
-                    preview: picked.preview, isSheetRoot: false, onDone: model.dismissFirstRun, onCancel: backToStart)
+            .onChange(of: isAddingVoice) { _, isAdding in
+                // Back to this screen: the setup ends, and its key goes.
+                if !isAdding {
+                    setup?.close()
+                    setup = nil
+                }
             }
-            .fileImporter(isPresented: $isPickingFile, allowedContentTypes: [.json], onCompletion: read)
         }
         .interactiveDismissDisabled()
     }
 
     private var choices: some View {
         VStack(spacing: 12) {
-            ConfigImportMenu(pickFile: { isPickingFile = true }, paste: { isPasting = true }) {
-                Text("Import a Voice Configuration")
+            Button {
+                setup = AzureSetupModel(presentation: .pushed, finish: model.dismissFirstRun)
+                isAddingVoice = true
+            } label: {
+                Text("Add an Azure Voice")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent)
@@ -62,20 +64,5 @@ struct FirstRunView: View {
         }
         .controlSize(.large)
         .padding()
-    }
-
-    private func backToStart() {
-        isPasting = false
-        picked = nil
-    }
-
-    private func read(_ result: Result<URL, any Error>) {
-        failure = nil
-        do throws(ConfigImportFailure) {
-            guard case .success(let url) = result else { throw .unreadableFile }
-            picked = try model.services.previewConfigImport(pickedFile: url)
-        } catch {
-            failure = error.message
-        }
     }
 }

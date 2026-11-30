@@ -1,0 +1,113 @@
+import Listening
+import SwiftUI
+import TTSConfig
+
+/// The setup's region list (design-2 §7.2): a list rather than a `Picker`, so it can be
+/// searched by name and id. Sections by geography in the table's order, regions
+/// alphabetical with their id as secondary text, the region used last under Recent, and
+/// "Other Region…" for an id the table doesn't have (global cloud only). Nothing is
+/// preselected: a key works only in its own region.
+struct AzureRegionList: View {
+    @Bindable var setup: AzureSetupModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var otherID = ""
+    @FocusState private var isTypingOther: Bool
+
+    var body: some View {
+        List {
+            if query.isEmpty, let recent = setup.recent {
+                Section("Recent") {
+                    row(recent)
+                }
+            }
+            ForEach(AzureRegionSections.sections(matching: query), id: \.geography) { section in
+                Section(AzureSetupText.geographyName(section.geography)) {
+                    ForEach(section.regions) { region in
+                        row(.listed(region))
+                    }
+                }
+            }
+            Section {
+                TextField("Region ID", text: $otherID)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.asciiCapable)
+                    .focused($isTypingOther)
+                    .submitLabel(.done)
+                    .onSubmit(useOther)
+            } header: {
+                Text("Other Region…")
+            } footer: {
+                Text("Lowercase letters and digits, as the Azure portal shows it, for example eastasia.")
+            }
+        }
+        .searchable(text: $query)
+        .navigationTitle("Region")
+        .onAppear {
+            if case .other(let id) = setup.region { otherID = id }
+        }
+    }
+
+    private func row(_ choice: AzureRegionChoice) -> some View {
+        Button {
+            setup.region = choice
+            dismiss()
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: AzureSetupText.regionName(choice))
+                    Text(verbatim: choice.id)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                if setup.region == choice {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .tint(.primary)
+        .accessibilityAddTraits(setup.region == choice ? .isSelected : [])
+    }
+
+    /// The typed id, when it is one the field accepts (a listed id picks that region).
+    private func useOther() {
+        let id = otherID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let choice = AzureSetupModel.choice(fromID: id) else { return }
+        setup.region = choice
+        dismiss()
+    }
+}
+
+/// The region table in sections for the list, filtered by a search (pure).
+enum AzureRegionSections {
+    struct Section: Equatable {
+        var geography: AzureRegion.Geography
+        var regions: [AzureRegion]
+    }
+
+    /// The table's geographies in order, each with its regions alphabetical by name in the
+    /// app's language; only regions whose name (in either language) or id contains `query`.
+    static func sections(matching query: String) -> [Section] {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return AzureRegion.Geography.allCases.compactMap { geography in
+            let regions = AzureRegion.all
+                .filter { $0.geography == geography && matches($0, query) }
+                .sorted {
+                    AzureSetupText.regionName($0).localizedStandardCompare(AzureSetupText.regionName($1)) == .orderedAscending
+                }
+            return regions.isEmpty ? nil : Section(geography: geography, regions: regions)
+        }
+    }
+
+    private static func matches(_ region: AzureRegion, _ query: String) -> Bool {
+        guard !query.isEmpty else { return true }
+        return [region.id, region.name, AzureSetupText.regionName(region)].contains {
+            $0.localizedStandardContains(query)
+        }
+    }
+}

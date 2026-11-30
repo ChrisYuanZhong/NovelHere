@@ -1,0 +1,416 @@
+import CoreModel
+import Foundation
+import ListeningContracts
+import ListeningCoordinator
+import ListeningShared
+import Storage
+import Synchronization
+import Testing
+import TTSPlanning
+@testable import Listening
+
+/// The download runner across kills, the background and the background task (design-3 §12,
+/// `DownloadRelaunchTests`): continue on open, the ordered stop, the limits, late attach,
+/// expiry with the process alive, failed checkpoints and the notifications.
+@MainActor
+@Suite(.serialized)
+struct DownloadRelaunchTests {
+    private func ready(_ rig: ServicesRig = ServicesRig()) async throws -> (ServicesRig, BookRecord) {
+        try await rig.launch()
+        try await rig.importConfig()
+        let book = try await rig.importBook()
+        await rig.services.sceneBecameActive()
+        await rig.settle()
+        return (rig, book)
+    }
+
+    private func state(_ rig: ServicesRig, _ id: DownloadID) async throws -> (DownloadState?, DownloadPauseReason?) {
+        let row = try await rig.download(id)
+        return (row?.state, row?.pauseReason)
+    }
+
+    // MARK: - Kill and relaunch
+
+    @Test func aKilledDownloadContinuesWhenTheSceneIsActiveAndBuysNothingTwice() async throws {
+        let (rig, book) = try await ready()
+        let id = try await rig.startDownload(book, end: TextPosition(chapterIndex: 2, utf16Offset: 0))
+        await rig.run(until: { (try? await rig.heldPieces(id).count) ?? 0 >= 2 }, limit: 120)
+        let before = Set(try await rig.heldPieces(id).map(\.id))
+        // Killed here.
+
+        let next = rig.relaunched()
+        defer { next.removeFiles() }
+        try await next.launch(consenting: false)
+        #expect(try await state(next, id) == (.paused, .appClosed))
+        // A launch in the background sends nothing.
+        await next.run(for: 20, step: 1)
+        #expect(next.cloud.requests.isEmpty)
+
+        await next.services.sceneBecameActive()
+        await next.settle()
+        #expect(try await state(next, id).0 == .active)
+        // Continuing on open asks for no background time: only a tap does.
+        #expect(next.continued.requests == 0)
+        #expect(await next.services.downloadRunner.current.offersKeepDownloadingInBackground)
+        #expect(await next.runUntilFinished(id, limit: 300))
+        let after = Set(try await next.heldPieces(id).map(\.id))
+        #expect(before.isSubset(of: after))
+        #expect(try next.storeProblems().isEmpty)
+    }
+
+    @Test func aDownloadThePersonPausedStaysPausedAfterARelaunch() async throws {
+        let (rig, book) = try await ready()
+        let id = try await rig.startDownload(book)
+        await rig.run(until: { (try? await rig.heldPieces(id).count) ?? 0 >= 1 }, limit: 120)
+        await rig.services.pauseDownload(id)
+        await rig.settle()
+
+        let next = rig.relaunched()
+        defer { next.removeFiles() }
+        try await next.launch(consenting: false)
+        await next.services.sceneBecameActive()
+        await next.run(for: 10, step: 1)
+        #expect(try await state(next, id) == (.paused, .user))
+        #expect(next.cloud.requests.isEmpty)
+    }
+
+    @Test func launchRetentionRunsAfterTheHoldsAreRead() async throws {
+        let (rig, book) = try await ready()
+        let id = try await rig.startDownload(book, end: TextPosition(chapterIndex: 1, utf16Offset: 0))
+        #expect(await rig.runUntilFinished(id, limit: 300))
+        let held = Set(try await rig.heldPieces(id).map(\.id))
+        var buffer = rig.services.pushedSettings?.buffer ?? ListeningSettings.buffer.defaultValue
+        buffer.sizeCapBytes = 1
+        buffer.behind = .audioMinutes(0)
+        try await rig.services.update(ListeningSettings.buffer, to: buffer)
+
+        let next = rig.relaunched()
+        defer { next.removeFiles() }
+        try await next.launch(consenting: false)
+        #expect(Set(try await next.heldPieces(id).map(\.id)) == held)
+    }
+
+    // MARK: - The background
+
+    @Test func leavingWithNoBackgroundTaskPausesAndContinuesOnReturn() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        rig.continued.answer(.unavailable)
+        let (_, book) = try await ready(rig)
+        let id = try await rig.startDownload(book)
+        #expect(await rig.services.downloadRunner.current.backgroundUnavailable)
+        #expect(await rig.services.downloadRunner.current.offersKeepDownloadingInBackground == false)
+
+        await rig.services.handle(.enteredBackground)
+        await rig.settle()
+        #expect(try await state(rig, id) == (.paused, .stoppedInBackground))
+        #expect(rig.stopFlag.isRaised)
+        let requests = rig.cloud.requests.count
+        await rig.run(for: 30, step: 1)
+        #expect(rig.cloud.requests.count == requests)
+        #expect(rig.backgroundTasks.openCount == 0)
+
+        await rig.services.handle(.enteredForeground)
+        await rig.settle()
+        #expect(try await state(rig, id).0 == .active)
+        #expect(rig.notifier.removed.contains(DownloadNotification.pausedIdentifier))
+    }
+
+    @Test func anExpiryInTheBackgroundPausesWithTheOrderedStop() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book)
+        let task = try #require(rig.continued.attach())
+        await rig.settle()
+        #expect(await rig.services.downloadRunner.current.task == .attached)
+        #expect(task.titles.isEmpty == false)
+
+        await rig.services.handle(.enteredBackground)
+        await rig.settle()
+        rig.effects.clear()
+        let bridge = await rig.backgroundTasks.begin(onExpiration: {})
+        rig.continued.expire(bridge: bridge)
+        await rig.settle()
+        await rig.run(until: { await rig.services.downloadRunner.pendingTails == 0 }, limit: 40)
+        #expect(try await state(rig, id) == (.paused, .stoppedInBackground))
+        #expect(task.finished == false)
+        let log = rig.effects.all
+        let begun = try #require(log.firstIndex(of: "beginUIKitTask"))
+        let completed = try #require(log.firstIndex(of: "setTaskCompleted(false)"))
+        let ended = try #require(log.lastIndex(of: "endUIKitTask"))
+        #expect(begun < completed && completed < ended, "\(log)")
+        #expect(rig.backgroundTasks.openCount == 0)
+        // The person had asked for background time: one paused notification.
+        #expect(rig.notifier.posted.map(\.identifier) == [DownloadNotification.pausedIdentifier])
+    }
+
+    @Test func anExpiryInTheForegroundOnlyDetachesTheTask() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book)
+        let task = try #require(rig.continued.attach())
+        await rig.settle()
+
+        let bridge = await rig.backgroundTasks.begin(onExpiration: {})
+        rig.continued.expire(bridge: bridge)
+        await rig.settle()
+        #expect(try await state(rig, id).0 == .active)
+        #expect(task.finished == false)
+        let machine = await rig.services.downloadRunner.current
+        #expect(machine.task == .none)
+        #expect(machine.offersKeepDownloadingInBackground)
+        #expect(rig.stopFlag.isRaised == false)
+        #expect(rig.backgroundTasks.openCount == 0)
+        // It keeps buying.
+        let stored = try await rig.heldPieces(id).count
+        await rig.run(until: { (try? await rig.heldPieces(id).count) ?? 0 > stored }, limit: 60)
+        #expect(try await rig.heldPieces(id).count > stored)
+        #expect(rig.notifier.posted.isEmpty)
+    }
+
+    @Test func theSoftLimitStopsAQuietDownloadInTheBackground() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book)
+        let task = try #require(rig.continued.attach())
+        await rig.settle()
+        await rig.report(.noPath)
+        await rig.services.handle(.enteredBackground)
+        await rig.settle()
+        rig.effects.clear()
+
+        await rig.run(for: 18, step: 1)
+        #expect(try await state(rig, id).0 == .active)
+        await rig.run(until: { (try? await state(rig, id).0) == .paused }, limit: 10, step: 0.5)
+        let row = try #require(try await rig.download(id))
+        #expect(row.pauseReason == .stoppedInBackground)
+        #expect(row.pauseDetail == DownloadWait.offline.rawValue)
+        #expect(task.finished == false)
+        #expect(task.titles.last == PlainDownloadWording().pausedTitle())
+        let log = rig.effects.all
+        #expect((log.firstIndex(of: "beginUIKitTask") ?? .max) < (log.firstIndex(of: "setTaskCompleted(false)") ?? -1), "\(log)")
+    }
+
+    @Test func aRequestInFlightHoldsTheStopUntilTheHardLimit() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book)
+        let task = try #require(rig.continued.attach())
+        await rig.settle()
+        rig.cloud.holdAnswers(true)
+        await rig.run(until: { await !rig.services.scheduler.downloadInFlightProgress().isEmpty }, limit: 30)
+        await rig.services.handle(.enteredBackground)
+        await rig.settle()
+
+        await rig.run(for: 23, step: 1)
+        #expect(try await state(rig, id).0 == .active)
+        await rig.run(until: { (try? await state(rig, id).0) == .paused }, limit: 8, step: 0.5)
+        #expect(try await state(rig, id) == (.paused, .stoppedInBackground))
+        #expect(task.finished == false)
+    }
+
+    @Test func withAudioPlayingTheTaskEndsAsDownloadingWhileYouListen() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        try await rig.services.coordinator.open(bookID: book.id, at: .bookStart)
+        _ = try await rig.services.coordinator.play()
+        await rig.run(for: 2)
+        let id = try await rig.startDownload(book, start: TextPosition(chapterIndex: 3, utf16Offset: 0))
+        let task = try #require(rig.continued.attach())
+        await rig.settle()
+        await rig.services.handle(.enteredBackground)
+        await rig.settle()
+        // Nothing arrives for the download for a while (held answers), audio keeps playing.
+        rig.cloud.holdAnswers(true)
+        await rig.run(for: 25, step: 1)
+        #expect(task.finished == true)
+        #expect(task.titles.last == PlainDownloadWording().downloadingWhileListeningTitle())
+        #expect(try await state(rig, id).0 == .active)
+    }
+
+    // MARK: - The pending task
+
+    @Test func aTaskThatAttachesAfterTheGracePauseContinuesTheDownload() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book)
+        #expect(await rig.services.downloadRunner.current.task != .none)
+        await rig.services.handle(.enteredBackground)
+        await rig.settle()
+        // The pending task's grace: the download goes on for 15 s, then pauses.
+        #expect(try await state(rig, id).0 == .active)
+        await rig.run(for: 16, step: 1)
+        #expect(try await state(rig, id) == (.paused, .stoppedInBackground))
+        await rig.run(until: { await rig.services.downloadRunner.pendingTails == 0 }, limit: 30)
+        #expect(rig.backgroundTasks.openCount == 0)
+
+        _ = rig.continued.attach()
+        await rig.settle()
+        #expect(try await state(rig, id).0 == .active)
+        #expect(await rig.services.downloadRunner.current.task == .attached)
+    }
+
+    @Test func aTaskThatAttachesAfterPauseFindsNothingAndFinishes() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book)
+        await rig.services.pauseDownload(id)
+        await rig.settle()
+        #expect(rig.continued.canceled.count == 1)
+
+        let task = try #require(rig.continued.attach())
+        await rig.settle()
+        #expect(task.finished == true)
+        #expect(try await state(rig, id) == (.paused, .user))
+    }
+
+    @Test func pauseWithATaskIsAnOrderedStopThatEndsItWithSuccess() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book)
+        let task = try #require(rig.continued.attach())
+        await rig.settle()
+        rig.effects.clear()
+        await rig.services.pauseDownload(id)
+        await rig.run(until: { await rig.services.downloadRunner.pendingTails == 0 }, limit: 30)
+        #expect(task.finished == true)
+        let log = rig.effects.all
+        #expect(log.first == "beginUIKitTask", "\(log)")
+        #expect((log.firstIndex(of: "setTaskCompleted(true)") ?? -1) > 0)
+        #expect(log.last == "endUIKitTask")
+    }
+
+    // MARK: - Failed checkpoints (design-3 §4.4 rule 6)
+
+    @Test(arguments: [(StorageError.database(code: 13), DownloadPauseReason.storage), (.database(code: 1), .failed)])
+    func aCheckpointThatFailsTwicePauses(error: StorageError, reason: DownloadPauseReason) async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let store = RefusingDownloadStore(rig.database.downloads, error: error)
+        await rig.services.downloadRunner.useStore(store)
+        let id = try await rig.startDownload(book)
+        await rig.run(until: { (try? await state(rig, id).0) == .paused }, limit: 120)
+        #expect(try await state(rig, id) == (.paused, reason))
+        #expect(store.refused >= 2)
+        // The audio is intact, and nothing continues by itself.
+        #expect(try rig.storeProblems().isEmpty)
+        await rig.services.handle(.enteredBackground)
+        await rig.services.handle(.enteredForeground)
+        await rig.settle()
+        #expect(try await state(rig, id) == (.paused, reason))
+    }
+
+    // MARK: - Notifications (design-3 §5.7)
+
+    @Test func downloadedIsPostedOnlyWhenHereBookIsNotActive() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let first = try await rig.startDownload(book, end: TextPosition(chapterIndex: 1, utf16Offset: 0))
+        #expect(await rig.runUntilFinished(first, limit: 300))
+        #expect(rig.notifier.posted.isEmpty)
+
+        let second = try await rig.startDownload(
+            book, start: TextPosition(chapterIndex: 3, utf16Offset: 0), end: TextPosition(chapterIndex: 4, utf16Offset: 0))
+        _ = rig.continued.attach()
+        await rig.settle()
+        await rig.services.handle(.enteredBackground)
+        #expect(await rig.runUntilFinished(second, limit: 300))
+        #expect(rig.notifier.posted.map(\.identifier) == [DownloadNotification.downloadedIdentifier(second.rawValue)])
+
+        await rig.services.deleteDownload(second)
+        await rig.run(until: { await rig.services.downloadRunner.pendingTails == 0 }, limit: 30)
+        #expect(rig.notifier.removed.contains(DownloadNotification.downloadedIdentifier(second.rawValue)))
+    }
+
+    @Test func onePausedNotificationNamesTheRunningDownloadOfAQueueOfThree() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let first = try await rig.startDownload(book, end: TextPosition(chapterIndex: 1, utf16Offset: 0))
+        let second = try await rig.startDownload(
+            book, start: TextPosition(chapterIndex: 2, utf16Offset: 0), end: TextPosition(chapterIndex: 3, utf16Offset: 0))
+        let third = try await rig.startDownload(book, start: TextPosition(chapterIndex: 4, utf16Offset: 0))
+        _ = rig.continued.attach()
+        await rig.settle()
+        await rig.services.handle(.enteredBackground)
+        await rig.settle()
+        let bridge = await rig.backgroundTasks.begin(onExpiration: {})
+        rig.continued.expire(bridge: bridge)
+        await rig.settle()
+        for id in [first, second, third] {
+            #expect(try await state(rig, id) == (.paused, .stoppedInBackground))
+        }
+        let posted = rig.notifier.posted
+        #expect(posted.count == 1)
+        #expect(posted.first?.identifier == DownloadNotification.pausedIdentifier)
+        #expect(posted.first?.body.contains("2 more waiting") == true)
+
+        // Continuing on open removes it, and all three continue in queue order.
+        await rig.services.handle(.enteredForeground)
+        await rig.settle()
+        #expect(rig.notifier.removed.contains(DownloadNotification.pausedIdentifier))
+        #expect(await rig.services.downloadRunner.current.running == first)
+    }
+
+    @Test func notificationsOffPostsNothing() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        try await rig.services.update(ListeningSettings.downloadNotifications, to: false)
+        let id = try await rig.startDownload(book)
+        _ = rig.continued.attach()
+        await rig.settle()
+        await rig.services.handle(.enteredBackground)
+        await rig.settle()
+        let bridge = await rig.backgroundTasks.begin(onExpiration: {})
+        rig.continued.expire(bridge: bridge)
+        await rig.settle()
+        #expect(try await state(rig, id) == (.paused, .stoppedInBackground))
+        #expect(rig.notifier.posted.isEmpty)
+    }
+}
+
+/// The downloads table with checkpoints that fail with `error` (design-3 §4.4 rule 6).
+final class RefusingDownloadStore: DownloadStoring {
+    private let inner: DownloadRepository
+    private let error: StorageError
+    private let count = Mutex(0)
+
+    init(_ inner: DownloadRepository, error: StorageError) {
+        self.inner = inner
+        self.error = error
+    }
+
+    var refused: Int { count.withLock { $0 } }
+
+    func all() async throws(StorageError) -> [StoredDownload] { try await inner.all() }
+
+    func observe() -> AsyncStream<[StoredDownload]> { inner.observe() }
+
+    func create(download: StoredDownload, startingVoice: StoredDownloadVoice) async throws(StorageError) -> StoredDownload {
+        try await inner.create(download: download, startingVoice: startingVoice)
+    }
+
+    func checkpoint(id: DownloadID, cursor: TextPosition, doneCharacters: Int, countedDelta: Int) async throws(StorageError) {
+        count.withLock { $0 += 1 }
+        throw error
+    }
+
+    func addVoice(_ voice: StoredDownloadVoice, to id: DownloadID) async throws(StorageError) -> StoredDownloadVoice {
+        try await inner.addVoice(voice, to: id)
+    }
+
+    func setState(id: DownloadID, state: DownloadState, reason: DownloadPauseReason?, detail: String?) async throws(StorageError) {
+        try await inner.setState(id: id, state: state, reason: reason, detail: detail)
+    }
+
+    func setEnd(id: DownloadID, end: TextPosition, totalCharacters: Int, isTopUp: Bool) async throws(StorageError) {
+        try await inner.setEnd(id: id, end: end, totalCharacters: totalCharacters, isTopUp: isTopUp)
+    }
+
+    func moveToBack(id: DownloadID) async throws(StorageError) { try await inner.moveToBack(id: id) }
+
+    func moveNext(id: DownloadID, after running: DownloadID?) async throws(StorageError) {
+        try await inner.moveNext(id: id, after: running)
+    }
+
+    func remove(id: DownloadID) async throws(StorageError) { try await inner.remove(id: id) }
+}

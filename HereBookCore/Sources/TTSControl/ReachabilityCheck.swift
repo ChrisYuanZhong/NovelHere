@@ -88,6 +88,10 @@ public enum CheckCadence: Sendable, Equatable, CaseIterable {
     /// More than three minutes buffered, or a buffering job with nothing waiting for it:
     /// 30 s, then 60 s.
     case relaxed
+    /// A buffering job running under a background task with nothing playing (design-3
+    /// §6.3): every 5 s, without decay, so an outage shorter than about 15 s recovers before
+    /// the background limits end the run. Checks carry no key and no text.
+    case background
 }
 
 public enum CheckSchedule {
@@ -101,6 +105,7 @@ public enum CheckSchedule {
         case .urgent: return decayed
         case .shortBuffer: return max(decayed, RetryDefaults.checkIntervalFloorShortBufferSeconds)
         case .relaxed: return max(decayed, RetryDefaults.checkIntervalFloorRelaxedSeconds)
+        case .background: return RetryDefaults.backgroundJobCheckIntervalSeconds
         }
     }
 
@@ -112,7 +117,8 @@ public enum CheckSchedule {
                 || demand.bufferedSeconds < BufferThresholds.lowWaterSeconds { return .urgent }
             return demand.bufferedSeconds < RetryDefaults.relaxedCheckBufferSeconds ? .shortBuffer : .relaxed
         }
-        return demand.hasUnfinishedBufferingJob ? .relaxed : nil
+        guard demand.hasUnfinishedBufferingJob else { return nil }
+        return demand.runsUnderBackgroundTask ? .background : .relaxed
     }
 }
 
@@ -132,6 +138,10 @@ public struct AudioDemand: Sendable, Equatable {
     public var bufferAtTarget: Bool
     /// A buffering job exists that is neither finished nor canceled by the user.
     public var hasUnfinishedBufferingJob: Bool
+    /// The buffering job runs in the background under a background task (a download with
+    /// a `BGContinuedProcessingTask` attached), and nothing plays: failed checks repeat
+    /// every 5 s (`CheckCadence.background`, design-3 §6.3).
+    public var runsUnderBackgroundTask: Bool
 
     public init(
         isPlaying: Bool,
@@ -139,7 +149,8 @@ public struct AudioDemand: Sendable, Equatable {
         localVoiceActive: Bool = false,
         bufferedSeconds: TimeInterval,
         bufferAtTarget: Bool = false,
-        hasUnfinishedBufferingJob: Bool = false
+        hasUnfinishedBufferingJob: Bool = false,
+        runsUnderBackgroundTask: Bool = false
     ) {
         self.isPlaying = isPlaying
         self.isWaitingForNetwork = isWaitingForNetwork
@@ -147,6 +158,7 @@ public struct AudioDemand: Sendable, Equatable {
         self.bufferedSeconds = bufferedSeconds
         self.bufferAtTarget = bufferAtTarget
         self.hasUnfinishedBufferingJob = hasUnfinishedBufferingJob
+        self.runsUnderBackgroundTask = runsUnderBackgroundTask
     }
 
     /// Paused by the user, no job: nothing is needed, so nothing is sent or checked.

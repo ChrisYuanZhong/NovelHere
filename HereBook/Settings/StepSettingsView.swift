@@ -42,36 +42,21 @@ struct StepSettingsView: View {
         .saveFailureAlert($pending.failure)
     }
 
+    /// The amount and its unit. Each unit keeps its own amount (design-2 §3): switching
+    /// from 30 seconds to Sentences shows the sentences' own amount (1, or 10 for Big Step),
+    /// and switching back shows 30 seconds again. The stepper moves 5 seconds, 10
+    /// characters, or 1 of anything else.
     @ViewBuilder
     private func stepRows(_ step: Binding<SkipStep>) -> some View {
         StepperRow(
-            title: Text("Amount"), value: step.amount, in: SkipStep.amountRange, step: 1,
-            shown: step.wrappedValue.amount.formatted())
-        Picker("Unit", selection: unitBinding(step)) {
+            title: Text("Amount"), value: step.amount, in: SkipStep.amountRange,
+            step: step.wrappedValue.unit.stepperStep, shown: step.wrappedValue.amount.formatted())
+        Picker("Unit", selection: step.unit) {
             Text("Seconds").tag(SkipUnit.second)
             Text("Minutes").tag(SkipUnit.minute)
             Text("Sentences").tag(SkipUnit.sentence)
             Text("Paragraphs").tag(SkipUnit.paragraph)
             Text("Characters").tag(SkipUnit.character)
-        }
-    }
-
-    /// The unit, which on a change also sets the amount to that unit's own default, so
-    /// 30 seconds don't become 30 sentences.
-    private func unitBinding(_ step: Binding<SkipStep>) -> Binding<SkipUnit> {
-        Binding {
-            step.wrappedValue.unit
-        } set: { unit in
-            guard unit != step.wrappedValue.unit else { return }
-            step.wrappedValue = SkipStep(amount: Self.defaultAmount(for: unit), unit: unit)
-        }
-    }
-
-    /// The amount a unit starts at when it is picked: 30 seconds, one of anything else.
-    static func defaultAmount(for unit: SkipUnit) -> Int {
-        switch unit {
-        case .second: 30
-        default: 1
         }
     }
 }

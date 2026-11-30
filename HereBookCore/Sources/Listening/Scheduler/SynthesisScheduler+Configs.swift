@@ -55,7 +55,9 @@ extension SynthesisScheduler {
         let current = roster.fingerprints
         guard previous != current else { return }
         if !previous.subtracting(current).isEmpty { retuneFingerprints = previous.subtracting(current) }
-        for (id, flight) in flights where !flight.classSlotYielded && !current.contains(flight.config.fingerprint) {
+        // A download's request is of its frozen voice: playback's settings never supersede it.
+        for (id, flight) in flights
+        where flight.downloadID == nil && !flight.classSlotYielded && !current.contains(flight.config.fingerprint) {
             flight.slot.yieldClassSlot()
             flights[id]?.classSlotYielded = true
         }
@@ -172,24 +174,49 @@ extension SynthesisScheduler {
         } else {
             .expected
         }
+        let shownStatus = shown.flatMap { id in configs.first { $0.configID == id } }
+        let shownHost = shown.flatMap(roster.usable)?.host
+        let rateLimitOutlastsBuffer = shownStatus?.state == .rateLimited
+            && (shownStatus?.retryInSeconds.map { !$0.isFinite || $0 > lastBuffer.storedAheadSeconds } ?? true)
         return LinkStatus(
             activeConfigID: active?.id, activeVoice: active?.fingerprint,
-            state: shown.flatMap { id in configs.first { $0.configID == id }?.state }, configs: configs,
+            state: shownStatus?.state, configs: configs,
             outlook: outlook, networkUnavailableReason: latestReport?.unavailableReason,
-            lostInLastHour: gate.lostInWindow(now: now))
+            lostInLastHour: gate.lostInWindow(now: now), path: playabilityPath,
+            failedCheckInDegraded: shownStatus?.state == .degraded && shownHost.map(failedCheckHosts.contains) == true,
+            rateLimitOutlastsBuffer: rateLimitOutlastsBuffer)
+    }
+
+    /// The path as Play First reads it (`LinkStatus.path`): what the gate does with the
+    /// latest report. Unproven before a report and while a re-created monitor has not
+    /// reported; a satellite-only path is never used; "no path" is offline, except where
+    /// the gate's policy treats it as unproven (the simulator).
+    var playabilityPath: CloudPlayability.Path {
+        guard let report = latestReport, !awaitsPathReport else { return .unproven }
+        if report.isUltraConstrained { return .satelliteOnly }
+        switch report.path {
+        case .unknown: return .unproven
+        case .none: return dependencies.gatePolicy.treatNoPathAsDegraded ? .unproven : .offline
+        case .available: return .usable
+        }
     }
 
     /// Sends `.link` when it changed, and a `CloudStateDiagnostic` for every config whose
     /// state of PLAN 6.7 changed.
     func publishLink() {
         let now = self.now
+        var stateChanged = false
         for config in roster.usable {
             guard let state = gate.state(for: config.id, now: now) else { continue }
             if let before = lastStates[config.id], !Self.sameState(before, state) {
                 dependencies.diagnostics.record(.cloudState(CloudStateDiagnostic(configID: config.id, from: before, to: state)))
+                stateChanged = true
             }
             lastStates[config.id] = state
         }
+        // Every change of a config's state is saved, so a relaunch keeps a suspected quota
+        // and the 429 run (design-3 §6.4).
+        if stateChanged { saveLinkMemory() }
         let link = linkStatus()
         guard link != lastLink else { return }
         lastLink = link

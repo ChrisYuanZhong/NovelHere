@@ -29,6 +29,28 @@ struct ConfigRoster: Sendable {
         var id: String { config.id }
         var fingerprint: VoiceFingerprint { azure.fingerprint }
         var host: HostKey { HostKey(azure.host) }
+
+        /// A download's voice on this config (design-3 §6.1): the config's key, host,
+        /// health, limiter, ledger and live request size, with every audio-affecting field
+        /// replaced by the frozen copy (`DownloadVoice.synthesis`), whose `serverRate` was set
+        /// for the job speed. The roster's speed is not applied: it follows playback. Nil
+        /// when the frozen settings can't be read.
+        func withFrozenVoice(_ synthesis: String) -> Usable? {
+            guard let frozen = try? JSONDecoder().decode(AzureVoiceConfig.self, from: Data(synthesis.utf8)) else {
+                return nil
+            }
+            return withFrozenVoice(frozen)
+        }
+
+        /// `withFrozenVoice(_:)` with the settings already read. Region and host stay the
+        /// config's: they can't be edited, so the frozen voice is valid for its key.
+        func withFrozenVoice(_ frozen: AzureVoiceConfig) -> Usable {
+            var voice = frozen
+            voice.host = azure.host
+            voice.region = azure.region
+            voice.userAgent = azure.userAgent
+            return Usable(config: config, azure: voice, keyFingerprint: keyFingerprint)
+        }
     }
 
     private(set) var all: [SchedulerConfig] = []
