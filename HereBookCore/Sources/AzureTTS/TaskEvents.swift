@@ -8,7 +8,7 @@ import ListeningContracts
 protocol TaskEvents: Sendable {
     func responseArrived(_ response: HTTPURLResponse)
     /// The answer demanded credentials and was refused (`SessionEventRouter`): the task
-    /// ends here, and URLSession will report it as cancelled. `answer` is the response
+    /// ends here, and URLSession will report it as canceled. `answer` is the response
     /// that carried the demand, which URLSession reports in no other way.
     func challengeRefused(answer: HTTPURLResponse?)
     func dataArrived(_ data: Data)

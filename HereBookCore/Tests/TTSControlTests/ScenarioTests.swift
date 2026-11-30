@@ -152,8 +152,8 @@ private struct Simulation {
         lastPath = reported
         staleReportCleared = false
         let running = gate.pathChanged(to: reported, now: now)
-        // Rule 5: a request whose interface is gone gets no more bytes; it is cancelled
-        // after 3 s of silence and reported as cancelled because its network went away.
+        // Rule 5: a request whose interface is gone gets no more bytes; it is canceled
+        // after 3 s of silence and reported as canceled because its network went away.
         for token in running {
             guard let index = pendingTexts.firstIndex(where: { $0.token == token }) else { continue }
             let at: TimeInterval
@@ -163,7 +163,7 @@ private struct Simulation {
             case .mayCancel: at = now
             }
             pendingTexts[index].finishAt = at
-            pendingTexts[index].result = .possiblySent(cancelledBecauseNetworkWentAway: true)
+            pendingTexts[index].result = .possiblySent(canceledBecauseNetworkWentAway: true)
             pendingTexts[index].keptCharacters = 0
         }
         for index in pendingChecks.indices {
@@ -395,7 +395,7 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
         #expect(sim.texts(from: 10, to: 190).isEmpty && sim.checks(from: 10, to: 190).isEmpty)
         #expect(sim.losses.count <= 2)
         #expect(sim.lostCounted <= 2 * counted(700))
-        // They were cancelled because their network went away: rule 6 counts them, rule 4
+        // They were canceled because their network went away: rule 6 counts them, rule 4
         // opens no gap, so the piece follows the path's return at once.
         #expect(sim.checks(from: 190, to: 191) == [190])
         #expect(sim.texts(from: 190, to: 400).first?.time == 190.25)
@@ -519,7 +519,7 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
         let waits = zip(sim.texts.dropFirst(2), sim.losses.dropFirst()).map { ($0.time - $1.time).rounded(.down) }
         #expect(waits.prefix(7) == [15, 60, 300, 900, 1800, 1800, 1800])
         #expect(sim.texts.dropFirst().allSatisfy { $0.characters == 60 && $0.state == .degraded })
-        // ~1,200 counted characters in the first hour at most, ~400 an hour afterwards.
+        // ~1,200 counted characters in the first hour at most, ~400 an hour afterward.
         #expect(sim.lost(from: 0, to: 3600) <= 1200 + 1300)   // plus the cold-start piece, sent before anything was known
         #expect(sim.lost(from: 60, to: 3660) <= 1200)
         #expect(sim.lost(from: 3600, to: 7200) <= 400)

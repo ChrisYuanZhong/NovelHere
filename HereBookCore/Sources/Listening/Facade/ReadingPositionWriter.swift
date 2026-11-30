@@ -24,8 +24,8 @@ struct StorageReadingPositions: ReadingPositionStore {
 }
 
 /// Writes reading positions so that the reader can hand one in at every scroll or page turn
-/// without waiting for the database, from a task that is never cancelled (a GRDB call from a
-/// cancelled task does not run at all).
+/// without waiting for the database, from a task that is never canceled (a GRDB call from a
+/// canceled task does not run at all).
 ///
 /// Only the latest position of each book waits to be written: positions handed in while a
 /// write runs replace each other, and the last one is written after it. A failed write is

@@ -7,7 +7,7 @@ import ListeningShared
 import TTSPlanning
 
 /// Settles what a killed process left (`AudioStore.reconcile().leftovers`) for
-/// `SynthesisScheduler.salvageLeftovers`: each leftover's bytes are analysed against the
+/// `SynthesisScheduler.salvageLeftovers`: each leftover's bytes are analyzed against the
 /// sentences it was planned for, found again in today's chapter, as a cut response, and
 /// the sink is ended with `fail(keeping:)`. A leftover is never completed from its row; the
 /// ledger has booked its request as lost already, and the scheduler credits back what was

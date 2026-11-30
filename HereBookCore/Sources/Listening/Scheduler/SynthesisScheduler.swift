@@ -50,9 +50,9 @@ import TTSPlanning
 ///   excluded for the voice is never bought (`CoverageMap.holes(in:inFlight:)`).
 /// - A response that is delivering is never aborted; `provider.cancel` is called only on
 ///   `CloudGate.cancellationAdvice == .mayCancel` after a path change, and that request is
-///   settled with `cancelledBecauseNetworkWentAway`.
+///   settled with `canceledBecauseNetworkWentAway`.
 /// - Every byte of a 2xx audio response reaches its sink, whatever happened to the demand
-///   since (seek, pause, book closed): the per-request code is not cancelled with them.
+///   since (seek, pause, book closed): the per-request code is not canceled with them.
 /// - Every token is settled exactly once with the gate, the limiter and the ledger.
 /// - With no path nothing is sent, checked or timed (rule 1): no timer is armed for the
 ///   gate while `CloudGate.isOffline`.
@@ -225,7 +225,7 @@ public actor SynthesisScheduler: SynthesisScheduling {
     }
 
     /// Settles what a killed process left (`AudioStore.reconcile().leftovers`): each
-    /// leftover's bytes are analysed against its planned sentences (TTS text found by hash
+    /// leftover's bytes are analyzed against its planned sentences (TTS text found by hash
     /// in today's chapter) as a cut response, and the sink ended with `fail(keeping:)` —
     /// with `PiecePlanner`-style salvage when a sentence end is confirmed, nil otherwise or
     /// when the chapter text no longer holds the sentences. What was kept is credited to

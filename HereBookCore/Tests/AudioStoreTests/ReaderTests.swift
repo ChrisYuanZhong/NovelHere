@@ -82,29 +82,29 @@ struct ReaderTests {
         #expect(try await sink.bytes.read(at: 500, maxLength: 0).count == 1)
     }
 
-    @Test func aCancelledReaderReturnsAtOnceAndDisturbsNobody() async throws {
+    @Test func aCanceledReaderReturnsAtOnceAndDisturbsNobody() async throws {
         let store = fixture.store()
         let planned = plannedPiece(sentences, 0..<3)
         let sink = try await store.openSink(for: planned)
         try await sink.append(audio(100))
         let source = sink.bytes
-        let cancelled = Task { try await source.read(at: 100, maxLength: 50) }
+        let canceled = Task { try await source.read(at: 100, maxLength: 50) }
         let patient = Task { try await source.read(at: 100, maxLength: 50) }
         await settle()
 
-        cancelled.cancel()
+        canceled.cancel()
 
-        await #expect(throws: CancellationError.self) { _ = try await cancelled.value }
+        await #expect(throws: CancellationError.self) { _ = try await canceled.value }
         // The other reader is still waiting, and the writer goes on.
         try await sink.append(audio(50, seed: 4))
         #expect(try await patient.value == audio(50, seed: 4))
         #expect(try await sink.finish(timing(10, sentences: 3)).byteCount == 150)
 
-        let alreadyCancelled = Task {
+        let alreadyCanceled = Task {
             withUnsafeCurrentTask { $0?.cancel() }
             return try await source.read(at: 0, maxLength: 50)
         }
-        await #expect(throws: CancellationError.self) { _ = try await alreadyCancelled.value }
+        await #expect(throws: CancellationError.self) { _ = try await alreadyCanceled.value }
     }
 
     @Test func readersLearnThatThePieceIsGone() async throws {

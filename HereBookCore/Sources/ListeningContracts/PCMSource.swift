@@ -17,7 +17,7 @@ import Synchronization
 ///   until it is. It does not return an empty chunk and it does not invent silence: the
 ///   renderer is what notices an underrun.
 /// - It throws when the bytes cannot be read or decoded, and `CancellationError` when the
-///   pulling task is cancelled. A source that threw is finished.
+///   pulling task is canceled. A source that threw is finished.
 /// - No more than about one chunk is decoded ahead of what was asked for: memory stays
 ///   bounded by the consumer's window, not by the length of the piece (PLAN 6.9).
 public protocol PCMSource: Sendable {

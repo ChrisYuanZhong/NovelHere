@@ -17,7 +17,7 @@ import CoreModel
             """
     ).replacingOccurrences(of: "<title></title>", with: "<title/>")
 
-    @Test func blocksBecomeNormalisedParagraphs() throws {
+    @Test func blocksBecomeNormalizedParagraphs() throws {
         let document = try convert(Self.sample)
         #expect(document.text == "Chapter One\nFirst very bold idea. Second line.\nBreak\nhere\n\u{FFFC}\n漢字です[1]。")
         #expect(TextNormalizer.isNormalized(document.text))
@@ -32,7 +32,7 @@ import CoreModel
         #expect(!document.text.contains("color"))
     }
 
-    @Test func styleRunOffsetsAreCorrectAfterNormalisation() throws {
+    @Test func styleRunOffsetsAreCorrectAfterNormalization() throws {
         let document = try convert(Self.sample)
         let text = document.text
         #expect(document.styleRuns == [
@@ -118,7 +118,7 @@ import CoreModel
         #expect(variants.noteReferences.map { variants.text.utf16Substring($0) } == ["1", "②", "3"])
     }
 
-    @Test func anchorsMapToTheNextCharacterOfNormalisedText() throws {
+    @Test func anchorsMapToTheNextCharacterOfNormalizedText() throws {
         let document = try convert(Self.sample)
         #expect(document.anchors == ["x": try #require(document.text.utf16Range(of: "Second")).lowerBound])
 
@@ -183,7 +183,7 @@ import CoreModel
         #expect(HTMLEntities.codePoints["lt"] == nil)
     }
 
-    @Test func referenceSanitisingLeavesOtherBytesAlone() {
+    @Test func referenceSanitizingLeavesOtherBytesAlone() {
         func rewrite(_ text: String) -> String {
             String(decoding: HTMLEntities.sanitizingReferences(in: Data(text.utf8)), as: UTF8.self)
         }

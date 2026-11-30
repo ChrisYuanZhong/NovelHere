@@ -69,7 +69,7 @@ struct KeySecrecyTests {
         }
         var produced: [String] = []
 
-        // A check, a complete answer, a rejection that repeats the key, a cancelled answer.
+        // A check, a complete answer, a rejection that repeats the key, a canceled answer.
         let checkRequest = ProbeRequest(session: session)
         let check = await client.probe(checkRequest)
         produced += Self.texts(of: check)

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The mini player in the tab view's bottom accessory (PLAN 10), shown while a book is open.
 /// Expanded above the tab bar it shows the cover, the book and, under it, the chapter (with
-/// "On-device voice" or another state worth saying); inline beside the minimised tab bar,
+/// "On-device voice" or another state worth saying); inline beside the minimized tab bar,
 /// only the book. Tapping it opens the full player; the button plays and pauses.
 struct MiniPlayerView: View {
     @Environment(AppModel.self) private var model

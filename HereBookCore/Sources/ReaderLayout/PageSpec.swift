@@ -16,7 +16,7 @@ public struct PageInsets: Hashable, Sendable {
 }
 
 /// The page a chapter is laid out on: its size in points and the space around the text.
-/// Coordinates on a page are UIKit's: origin at the top left, y downwards.
+/// Coordinates on a page are UIKit's: origin at the top left, y downward.
 public struct PageSpec: Hashable, Sendable {
     /// The smallest text column a page is laid out with, either way, so a view that has no
     /// size yet cannot ask for a character per page.

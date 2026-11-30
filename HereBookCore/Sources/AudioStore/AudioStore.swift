@@ -18,7 +18,7 @@ import TTSPlanning
 ///   plays.
 /// - A row is removed before its file. A file without a row is deleted by `reconcile`.
 /// - The index is called from this actor only, one call at a time. No method of the actor
-///   suspends, so each one is atomic towards the others.
+///   suspends, so each one is atomic toward the others.
 ///
 /// Reads and appends do not pass through the actor (see `PieceFile`): playback never waits
 /// behind a reconciliation or the removal of a book.

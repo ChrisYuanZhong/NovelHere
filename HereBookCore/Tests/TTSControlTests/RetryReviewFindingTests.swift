@@ -138,7 +138,7 @@ extension GateHarness {
     }
 
     /// Rule 2c: a check is owed after a resume from suspension. A check begun before the
-    /// suspension does not pay it, even when its answer is processed afterwards.
+    /// suspension does not pay it, even when its answer is processed afterward.
     @Test func aCheckBegunBeforeSuspensionDoesNotSatisfyTheCheckOwedAfterResume() throws {
         let h = GateHarness()
         h.warmUp()
@@ -615,7 +615,7 @@ extension GateHarness {
         h.gate.restoreLosses([LossAge(secondsAgo: 30, counted: 200)], now: h.now)
         #expect(h.state() == .healthy)
         #expect(h.action().textPermit?.maxCharacters == 700)
-        // A host registered afterwards has not been heard from.
+        // A host registered afterward has not been heard from.
         h.gate.register("b", host: HostKey("eastasia.tts.speech.microsoft.com"))
         #expect(h.state("b") == .degraded)
         #expect(h.check("b"))
@@ -733,7 +733,7 @@ extension GateHarness {
     }
 
     /// "Over 500 ms" is the test while the link has no median of its own (fewer than three
-    /// round trips); afterwards "three times the running median" is.
+    /// round trips); afterward "three times the running median" is.
     @Test func theAbsoluteThresholdAppliesUntilThereIsAMedian() {
         #expect(ReachabilityCheck.isSlow(roundTrip: 0.6, median: nil))
         #expect(!ReachabilityCheck.isSlow(roundTrip: 0.6, median: 0.55))

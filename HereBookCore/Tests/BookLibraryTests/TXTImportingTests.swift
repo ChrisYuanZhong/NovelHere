@@ -71,7 +71,7 @@ import TXTImport
     @Test func theOptionsReachTheConversion() async throws {
         let fixture = try LibraryFixture()
         let url = try fixture.write(try SampleText.data(SampleText.traditional, SampleText.plainBig5), named: "b.txt")
-        // A manual encoding is honoured even when wrong; a rule list without a match gives
+        // A manual encoding is honored even when wrong; a rule list without a match gives
         // one chapter; the title replaces the file name.
         let noHeadings = [ChapterRule(id: "none", name: "none", pattern: "^NO HEADING HERE$")]
         let book = try await fixture.importNew(url, options: BookImportOptions(

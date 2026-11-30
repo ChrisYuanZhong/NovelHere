@@ -120,7 +120,7 @@ import Testing
         let sentence = try #require(text.sentenceRange(containing: frame.lines[2].range.lowerBound))
         let drawn = DrawnPage(frame, highlights: [PageHighlight(range: sentence, color: highlight)])
 
-        // The paper colour #F7F3EA outside the text.
+        // The paper color #F7F3EA outside the text.
         let corner = drawn.pixel(x: 3, y: 3)
         #expect(corner.red == 0xF7 && corner.green == 0xF3 && corner.blue == 0xEA)
         // Text ink (#1F1F1F) inside the first body line, none beyond the column.

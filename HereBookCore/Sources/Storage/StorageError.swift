@@ -23,8 +23,8 @@ public enum StorageError: Error, Equatable, Sendable {
     /// The file was written by a later version of the app: it has schema steps this
     /// version does not know. It is not opened.
     case newerSchema
-    /// The calling task was cancelled before the transaction ran.
-    case cancelled
+    /// The calling task was canceled before the transaction ran.
+    case canceled
     /// SQLite's extended result code.
     case database(code: Int32)
     /// The database's directory could not be created (Cocoa error code).

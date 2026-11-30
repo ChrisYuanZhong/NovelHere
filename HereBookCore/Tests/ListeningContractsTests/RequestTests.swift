@@ -155,10 +155,10 @@ import TTSControl
             (AttemptReport(urlErrorCode: -1001, requestStarted: false, bodyFullySent: false), .neverSent(.connection)),
             (AttemptReport(urlErrorCode: -1202, requestStarted: false, bodyFullySent: false), .neverSent(.tls)),
             (AttemptReport(urlErrorCode: -1022, requestStarted: false, bodyFullySent: false), .neverSent(.policy)),
-            (AttemptReport(urlErrorCode: -999, requestStarted: false, bodyFullySent: false, cancelledByUs: true), .neverSent(.cancelled)),
+            (AttemptReport(urlErrorCode: -999, requestStarted: false, bodyFullySent: false, canceledByUs: true), .neverSent(.canceled)),
             (AttemptReport(urlErrorCode: -1005, requestStarted: true, bodyFullySent: false), .notFullySent),
             (AttemptReport(urlErrorCode: -1001, requestStarted: true, bodyFullySent: true), .possiblySent),
-            (AttemptReport(urlErrorCode: -999, requestStarted: true, bodyFullySent: true, cancelledByUs: true), .possiblySent),
+            (AttemptReport(urlErrorCode: -999, requestStarted: true, bodyFullySent: true, canceledByUs: true), .possiblySent),
             (AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 429), .httpStatus(429)),
             (AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 401), .httpStatus(401)),
             (AttemptReport(urlErrorCode: -1005, requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 7_200), .startedThenDropped),
@@ -220,9 +220,9 @@ import TTSControl
     @Test func localFailuresAreNeverSent() {
         let nothingStarted = AttemptReport(requestStarted: false, bodyFullySent: false)
         #expect(Self.completion(nothingStarted, localFailure: .configUnusable).outcome() == .neverSent(.policy))
-        #expect(Self.completion(nothingStarted, localFailure: .secretStoreUnavailable).outcome() == .neverSent(.cancelled))
-        #expect(Self.completion(nothingStarted, localFailure: .nothingToSay).outcome() == .neverSent(.cancelled))
-        #expect(Self.completion(nothingStarted, localFailure: .sessionRetired).outcome() == .neverSent(.cancelled))
+        #expect(Self.completion(nothingStarted, localFailure: .secretStoreUnavailable).outcome() == .neverSent(.canceled))
+        #expect(Self.completion(nothingStarted, localFailure: .nothingToSay).outcome() == .neverSent(.canceled))
+        #expect(Self.completion(nothingStarted, localFailure: .sessionRetired).outcome() == .neverSent(.canceled))
         for failure in LocalRequestFailure.allCases {
             let outcome = Self.completion(nothingStarted, localFailure: failure).outcome(audio: .silentOrTooShort)
             // Never sent: free, and the limiter slot comes back.
@@ -256,7 +256,7 @@ import TTSControl
         let refusedLocally = AttemptReport(urlErrorCode: -1009, requestStarted: false, bodyFullySent: false)
         for reason in NetworkUnavailableReason.allCases {
             let completion = SynthesisCompletion(report: refusedLocally, unavailableReason: reason, timing: Self.timing)
-            #expect(completion.outcome() == (reason.isRequestRestriction ? .neverSent(.cancelled) : .neverSent(.noPath)))
+            #expect(completion.outcome() == (reason.isRequestRestriction ? .neverSent(.canceled) : .neverSent(.noPath)))
         }
         #expect(NetworkUnavailableReason.allCases.filter(\.isRequestRestriction)
             == [.requestForbidsCellular, .requestForbidsExpensive, .requestForbidsConstrained])
@@ -349,16 +349,16 @@ import TTSControl
     /// with every date set although nothing left the device.
     static let cacheLookup = Facts(isNetworkLoad: false, requestStarted: true, requestEnded: true, roundTripSeconds: 0.005)
 
-    static func outcome(_ transactions: [Facts], error: Int? = nil, status: Int? = nil, cancelled: Bool = false) -> AttemptOutcome {
+    static func outcome(_ transactions: [Facts], error: Int? = nil, status: Int? = nil, canceled: Bool = false) -> AttemptOutcome {
         AttemptClassifier.classify(TransportEvidence.report(
-            transactions: transactions, urlErrorCode: error, httpStatus: status, bytesReceived: 0, cancelledByUs: cancelled))
+            transactions: transactions, urlErrorCode: error, httpStatus: status, bytesReceived: 0, canceledByUs: canceled))
     }
 
     @Test func measuredEndingsFallInTheRightRowOfTheCostTable() {
         // Connection refused: one network transaction that never started a request.
         #expect(Self.outcome([Self.network(started: false)], error: -1004) == .neverSent(.connection))
-        // The body left and no answer came; we cancelled.
-        #expect(Self.outcome([Self.network(started: true, ended: true)], error: -999, cancelled: true) == .possiblySent)
+        // The body left and no answer came; we canceled.
+        #expect(Self.outcome([Self.network(started: true, ended: true)], error: -999, canceled: true) == .possiblySent)
         // The body left and the idle timeout ran out.
         #expect(Self.outcome([Self.network(started: true, ended: true)], error: -1001) == .possiblySent)
         // The connection went while the body was being written.
@@ -377,7 +377,7 @@ import TTSControl
     @Test func aCacheLookupIsNotEvidenceOfSending() {
         let refused = [Self.cacheLookup, Self.network(started: false)]
         let report = TransportEvidence.report(
-            transactions: refused, urlErrorCode: -1004, httpStatus: nil, bytesReceived: 0, cancelledByUs: false)
+            transactions: refused, urlErrorCode: -1004, httpStatus: nil, bytesReceived: 0, canceledByUs: false)
         #expect(report == AttemptReport(urlErrorCode: -1004, requestStarted: false, bodyFullySent: false))
         #expect(AttemptClassifier.classify(report) == .neverSent(.connection))
         #expect(!TransportEvidence.wasResent(refused))
@@ -439,10 +439,10 @@ import TTSControl
     @Test func reportCarriesStatusBytesAndCancel() {
         let report = TransportEvidence.report(
             transactions: [Self.network(started: true, ended: true, roundTrip: 0.3)], urlErrorCode: -999, httpStatus: 200,
-            bytesReceived: 7_200, cancelledByUs: true)
+            bytesReceived: 7_200, canceledByUs: true)
         #expect(report == AttemptReport(
             urlErrorCode: -999, requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 7_200,
-            cancelledByUs: true))
+            canceledByUs: true))
         #expect(!report.audioIsSilentOrTooShort)
         #expect(!report.audioIsCut)
     }

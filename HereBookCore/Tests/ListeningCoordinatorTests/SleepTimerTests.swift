@@ -132,7 +132,7 @@ import TTSPlanning
         #expect(harness.queue.first?.cloudRun?.plan.firstEntry == 1)
     }
 
-    @Test func aTimerCanBeCancelled() async throws {
+    @Test func aTimerCanBeCanceled() async throws {
         let harness = await Self.harness()
         _ = try await harness.openAndPlay()
         await harness.play(item: 0)

@@ -6,7 +6,7 @@ import Foundation
 /// Sets a chapter's display text in a `TextStyle`: body paragraphs with the appearance's
 /// spacing, first-line indent and alignment; headings from the style runs, larger and bold,
 /// neither indented nor justified, with a paragraph's space before them; emphasis and
-/// strong on top of whatever size they are in; an image alone in its paragraph centred.
+/// strong on top of whatever size they are in; an image alone in its paragraph centered.
 ///
 /// Paragraph styles always cover whole paragraphs, as CoreText requires.
 struct ChapterStringBuilder {

@@ -20,7 +20,7 @@ public struct AlignmentSentence: Sendable, Hashable {
     public var endsWithSentenceFinalPunctuation: Bool
 
     /// Sentence-final punctuation inside the sentence, with more text after it: the
-    /// splitter keeps a short sentence with its neighbour (`阿！这不是……？`, `“……。”母亲说。`),
+    /// splitter keeps a short sentence with its neighbor (`阿！这不是……？`, `“……。”母亲说。`),
     /// and the voice makes its long pause there all the same.
     public var innerPauseCount: Int
 

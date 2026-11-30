@@ -74,41 +74,41 @@ struct ChallengeTests {
         #expect(completion.report == AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 401))
     }
 
-    /// What a refused challenge ends as, which URLSession reports as "cancelled".
+    /// What a refused challenge ends as, which URLSession reports as "canceled".
     @Test func aRefusedChallengeIsNeverReadAsACancelOfOurs() async throws {
-        let cancelled = URLError(.cancelled)
-        #expect(TransportFailure.urlErrorCode(of: cancelled, challengeRefused: true, answered: true) == nil)
-        #expect(TransportFailure.urlErrorCode(of: cancelled, challengeRefused: true, answered: false)
+        let canceled = URLError(.cancelled)
+        #expect(TransportFailure.urlErrorCode(of: canceled, challengeRefused: true, answered: true) == nil)
+        #expect(TransportFailure.urlErrorCode(of: canceled, challengeRefused: true, answered: false)
             == URLError.Code.userAuthenticationRequired.rawValue)
         // Every other ending keeps its code.
-        #expect(TransportFailure.urlErrorCode(of: cancelled, challengeRefused: false, answered: true) == -999)
+        #expect(TransportFailure.urlErrorCode(of: canceled, challengeRefused: false, answered: true) == -999)
         #expect(TransportFailure.urlErrorCode(of: URLError(.timedOut), challengeRefused: true, answered: true) == -1001)
         #expect(TransportFailure.urlErrorCode(of: nil, challengeRefused: true, answered: false) == nil)
 
         let harness = try Harness(port: 9)
         let url = try #require(URL(string: "https://westus.tts.speech.microsoft.com/cognitiveservices/v1"))
         let answer = try #require(HTTPURLResponse(url: url, statusCode: 407, httpVersion: "HTTP/1.1", headerFields: [:]))
-        func completion(answer: HTTPURLResponse?, cancelAfterwards: Bool) async throws -> SynthesisCompletion {
+        func completion(answer: HTTPURLResponse?, cancelAfterward: Bool) async throws -> SynthesisCompletion {
             let queue = SynthesisEventQueue()
             let transfer = SynthesisTransfer(
                 request: harness.request(), receiver: queue, startedAt: 0, clock: SystemTimeSource(), onEnd: {})
             transfer.challengeRefused(answer: answer)
-            if cancelAfterwards { transfer.cancel() }
-            transfer.completed(error: cancelled)
+            if cancelAfterward { transfer.cancel() }
+            transfer.completed(error: canceled)
             return try await Transcript(draining: queue).completion()
         }
 
         // A sign-in demanded before any answer: nothing was sent, and the link is not
         // trusted, which a cancel of ours would have left as it was.
-        let unanswered = try await completion(answer: nil, cancelAfterwards: false)
+        let unanswered = try await completion(answer: nil, cancelAfterward: false)
         #expect(unanswered.report.urlErrorCode == URLError.Code.userAuthenticationRequired.rawValue)
-        #expect(!unanswered.report.cancelledByUs)
+        #expect(!unanswered.report.canceledByUs)
         #expect(unanswered.outcome() == .neverSent(.connection))
 
         // A cancel that crosses the refusal changes nothing.
-        let crossed = try await completion(answer: answer, cancelAfterwards: true)
+        let crossed = try await completion(answer: answer, cancelAfterward: true)
         #expect(crossed.report.urlErrorCode == nil)
-        #expect(!crossed.report.cancelledByUs)
+        #expect(!crossed.report.canceledByUs)
         #expect(crossed.outcome() == .httpStatus(407))
     }
 }

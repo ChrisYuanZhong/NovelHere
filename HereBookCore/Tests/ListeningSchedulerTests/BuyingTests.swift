@@ -168,7 +168,7 @@ private func disjoint(_ sent: [ListeningSimulation.SentRecord]) -> Bool {
         await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 60, generation: 2, rate: 1.5)
         await harness.listen(.paused, at: 60, generation: 2, rate: 1.5)
         await harness.answer(0, with: Array(events.dropFirst(3)))
-        #expect(harness.provider.cancelled.isEmpty)
+        #expect(harness.provider.canceled.isEmpty)
         let audio = await harness.scheduler.chapterAudio(for: ChapterKey(bookID: TestBook.id, chapterIndex: 0))
         guard case .stored = audio?.source(forSentence: 0), case .stored = audio?.source(forSentence: 1) else {
             Issue.record("the response that arrived after the seek is not stored")

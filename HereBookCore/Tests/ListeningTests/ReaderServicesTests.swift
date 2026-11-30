@@ -208,7 +208,7 @@ import Testing
 
     // MARK: - Helpers
 
-    /// A PNG of one colour, written to a temporary file.
+    /// A PNG of one color, written to a temporary file.
     static func picture(red: UInt8, green: UInt8, blue: UInt8, side: Int) throws -> URL {
         var pixels = [UInt8](repeating: 255, count: side * side * 4)
         for index in stride(from: 0, to: pixels.count, by: 4) {

@@ -7,7 +7,7 @@ import TTSPlanning
 
 /// What an app-level adapter of the store, its fakes and its previews need: the store's
 /// result types can be made outside the module. This file imports `AudioStore` without
-/// `@testable`, so it does not compile when one of the initialisers is not public.
+/// `@testable`, so it does not compile when one of the initializers is not public.
 @Suite struct PublicSurfaceTests {
     private final class NoSink: PieceSink {
         let pieceID = UUID()

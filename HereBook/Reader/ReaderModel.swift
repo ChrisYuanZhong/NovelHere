@@ -155,7 +155,7 @@ final class ReaderModel {
     }
 
     /// The theme in effect (the appearance's, or the system's while none is picked) on the
-    /// page: its colour at once, its picture once read off the main actor.
+    /// page: its color at once, its picture once read off the main actor.
     func setTheme(_ theme: ReaderTheme) {
         guard theme != shownTheme else { return }
         shownTheme = theme

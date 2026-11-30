@@ -14,7 +14,7 @@ import TTSControl
 /// - A request is never retried, redirected, resumed, answered from a cache or tied to a
 ///   Swift task. Only `cancel` and the request's idle timeout end one: there is no total
 ///   timeout, and `TextRequestTimeouts.totalSeconds` is not read.
-/// - Whether a running request may be cancelled after a change of network (PLAN 6.7 rule
+/// - Whether a running request may be canceled after a change of network (PLAN 6.7 rule
 ///   5) is not decided here and needs nothing from here but the events: the gate knows the
 ///   interface each request started on and, from the caller's `noteBytesReceived`, when it
 ///   last delivered (`CloudGate.cancellationAdvice`).
@@ -80,7 +80,7 @@ public final class AzureSpeechClient: CloudSpeechProvider, ReachabilityProbing {
         let clock = clock
         sessions.callbackQueue.addOperation {
             let report = TransportEvidence.report(
-                transactions: [], urlErrorCode: nil, httpStatus: nil, bytesReceived: 0, cancelledByUs: false)
+                transactions: [], urlErrorCode: nil, httpStatus: nil, bytesReceived: 0, canceledByUs: false)
             receiver.receive(.finished(SynthesisCompletion(
                 report: report, localFailure: failure,
                 timing: SynthesisTiming(startedAt: startedAt, finishedAt: clock.now()))))

@@ -39,7 +39,7 @@ public struct ImportedFont: Sendable, Hashable, Identifiable {
     }
 }
 
-/// Why a font could not be imported or removed. Typed; the app localises.
+/// Why a font could not be imported or removed. Typed; the app localizes.
 public enum FontImportFailure: Error, Equatable, Sendable {
     /// The picked file could not be read or copied.
     case unreadableFile

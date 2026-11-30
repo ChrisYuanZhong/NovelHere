@@ -116,7 +116,7 @@ import Testing
                 #expect(piece.sentences == spokenIndices(sentences, in: piece.sentenceRange).map {
                     StoredPiece.SentenceEntry(utf16Range: sentences[$0].sentence.range, hash: sentences[$0].hash!)
                 })
-                // The last delivered size is honoured the same way.
+                // The last delivered size is honored the same way.
                 let smaller = planner.firstPieceAfterTrouble(in: hole, lastDeliveredCharacters: 30)!
                 #expect(smaller.characterCount <= 30 || smaller.sentences.count == 1)
                 #expect(smaller.sentenceRange.lowerBound == hole.lowerBound)

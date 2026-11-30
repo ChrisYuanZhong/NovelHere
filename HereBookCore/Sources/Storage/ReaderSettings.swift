@@ -16,7 +16,7 @@ public enum ReaderSettings {
 /// the stored text), every member optional and read by itself.
 struct StoredReaderAppearance: Codable, Equatable {
     /// "paper", "parchment", "eyeCareGreen", "dark", "black", "color" (with `themeColor`),
-    /// "image" (with `themeImage` and `themeColor`, its average colour); absent while the
+    /// "image" (with `themeImage` and `themeColor`, its average color); absent while the
     /// reader follows the system.
     var theme: String?
     var themeColor: StoredColor?

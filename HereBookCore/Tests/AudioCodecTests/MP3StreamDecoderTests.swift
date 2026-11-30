@@ -225,7 +225,7 @@ import Testing
     }
 }
 
-/// The fixture relabelled as a 16 kHz, 32 kbit/s stream: the frames keep their length of
+/// The fixture relabeled as a 16 kHz, 32 kbit/s stream: the frames keep their length of
 /// 144 bytes, so only the two header bits pairs change. It decodes to slow, low speech,
 /// which is all that is needed to test a rate that is not canonical.
 enum SixteenKilohertz {

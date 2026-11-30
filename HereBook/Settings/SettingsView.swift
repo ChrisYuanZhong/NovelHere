@@ -39,9 +39,9 @@ struct SettingsView: View {
                         Label("Diagnostics Log", systemImage: "doc.text")
                     }
                     NavigationLink {
-                        AcknowledgementsView()
+                        AcknowledgmentsView()
                     } label: {
-                        Label("Acknowledgements", systemImage: "heart")
+                        Label("Acknowledgments", systemImage: "heart")
                     }
                 }
                 Section {

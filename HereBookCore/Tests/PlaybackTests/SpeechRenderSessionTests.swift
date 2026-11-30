@@ -131,7 +131,7 @@ final class ScriptedSpeechWriter: SpeechWriter {
         #expect(abs(speech.samples.count - 24_000) <= 64, "\(speech.samples.count) samples")
     }
 
-    @Test func cancellingInTheMiddleOfAnUtteranceEndsTheRenderAndStopsTheVoice() async throws {
+    @Test func cancelingInTheMiddleOfAnUtteranceEndsTheRenderAndStopsTheVoice() async throws {
         let writer = ScriptedSpeechWriter([
             .audio(sampleRate: 22_050, int16: false, seconds: 0.1),
             .wait(.milliseconds(500)),
@@ -145,15 +145,15 @@ final class ScriptedSpeechWriter: SpeechWriter {
         // It ended on the cancellation, not because the voice went on: that comes later.
         #expect(writer.deliveredCount == 1)
         #expect(writer.stopCount == 1)
-        // What the voice still delivers afterwards goes nowhere and harms nothing.
+        // What the voice still delivers afterward goes nowhere and harms nothing.
         #expect(await eventually { writer.deliveredCount == 3 })
         #expect(writer.stopCount == 1)
     }
 
-    @Test func aCallerCancelledBeforeTheRenderNeverStartsTheVoice() async throws {
+    @Test func aCallerCanceledBeforeTheRenderNeverStartsTheVoice() async throws {
         let writer = ScriptedSpeechWriter([.audio(sampleRate: 22_050, int16: false, seconds: 0.1), .endMarker])
         let render = Task {
-            // Cancelled before it gets here.
+            // Canceled before it gets here.
             try? await Task.sleep(for: .seconds(30))
             return try await SpeechRenderSession(writer: writer).run(watchdog: .seconds(30))
         }

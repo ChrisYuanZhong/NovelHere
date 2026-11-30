@@ -11,7 +11,7 @@ import Storage
 import SystemAdapters
 
 /// The app's one model: it launches `HereBookServices` at app start, mirrors what the facade
-/// publishes into plain properties for the views, forwards the system's events to the
+/// publishes into plain properties for the views, forward the system's events to the
 /// facade, and holds where the UI is (tab, reader, player, first run, consent).
 ///
 /// **What each UI area may use** (read-only unless marked; actions go to the facade
@@ -176,7 +176,7 @@ final class AppModel {
         }
     }
 
-    /// Mirrors every stream of the facade into the model, and forwards the system's events
+    /// Mirrors every stream of the facade into the model, and forward the system's events
     /// (audio session, remote commands) in the order they came, for the life of the app.
     private func follow(_ services: HereBookServices) {
         let events = system.events

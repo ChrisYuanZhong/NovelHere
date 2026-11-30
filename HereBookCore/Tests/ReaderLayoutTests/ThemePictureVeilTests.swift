@@ -4,10 +4,10 @@ import Testing
 @testable import ReaderLayout
 
 /// A picture theme's text stays readable (WCAG AA) over the whole picture: the veil of the
-/// theme's colour is as light as that allows, and absent on an even picture.
+/// theme's color is as light as that allows, and absent on an even picture.
 @Suite struct ThemePictureVeilTests {
-    /// Every pixel of `image`, as sRGB colours.
-    static func colours(of image: CGImage) -> [ReaderColor] {
+    /// Every pixel of `image`, as sRGB colors.
+    static func colors(of image: CGImage) -> [ReaderColor] {
         let context = Fixture.bitmap(width: image.width, height: image.height)
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         let bytes = context.data!.assumingMemoryBound(to: UInt8.self)
@@ -22,12 +22,12 @@ import Testing
         let picture = Fixture.image(width: 20, height: 20, top: (1, 1, 1), bottom: (0.05, 0.05, 0.05))
         let average = ReaderColor(red: 0.52, green: 0.52, blue: 0.52)
         let palette = ReaderTheme.image(ThemeImage(fileName: "p.jpg", averageColor: average)).palette
-        let before = Self.colours(of: picture)
+        let before = Self.colors(of: picture)
         #expect(before.contains { ReaderPalette.contrast(palette.text, $0) < 4.5 })
 
         let veiled = ThemePictureVeil.veiled(picture, palette: palette)
         #expect(veiled.width == 20 && veiled.height == 20)
-        let after = Self.colours(of: veiled)
+        let after = Self.colors(of: veiled)
         // 8-bit rounding of the drawn veil costs a little contrast.
         #expect(after.allSatisfy { ReaderPalette.contrast(palette.text, $0) >= 4.4 })
         #expect(after != before)

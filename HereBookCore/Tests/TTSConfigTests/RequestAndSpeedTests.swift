@@ -116,7 +116,7 @@ import Testing
         #expect(base.fingerprint(voice: "en-US-AvaNeural").voice == "en-US-AvaNeural")
     }
 
-    @Test func initialiserNormalises() {
+    @Test func initializerNormalizes() {
         let config = AzureVoiceConfig(
             region: " WestUS ", voice: " zh-CN-XiaoxiaoNeural ", style: " ", pitch: "", outputFormat: " ",
             maxRequestCharacters: 5000)

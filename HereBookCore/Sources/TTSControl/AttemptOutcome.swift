@@ -22,8 +22,8 @@ public struct AttemptReport: Sendable, Equatable {
     /// decide); carried for the diagnostics log and for sizing what a dropped response
     /// delivered.
     public var bytesReceived: Int
-    /// HereBook cancelled the task (a path change under rule 5, or a superseded request).
-    public var cancelledByUs: Bool
+    /// HereBook canceled the task (a path change under rule 5, or a superseded request).
+    public var canceledByUs: Bool
     /// A complete 200 whose audio is under ~0.5 s or has no sample above -50 dBFS.
     public var audioIsSilentOrTooShort: Bool
     /// A 200 that ended without an error, whose audio does not end the way a whole answer
@@ -37,7 +37,7 @@ public struct AttemptReport: Sendable, Equatable {
         bodyFullySent: Bool,
         httpStatus: Int? = nil,
         bytesReceived: Int = 0,
-        cancelledByUs: Bool = false,
+        canceledByUs: Bool = false,
         audioIsSilentOrTooShort: Bool = false,
         audioIsCut: Bool = false
     ) {
@@ -46,7 +46,7 @@ public struct AttemptReport: Sendable, Equatable {
         self.bodyFullySent = bodyFullySent
         self.httpStatus = httpStatus
         self.bytesReceived = bytesReceived
-        self.cancelledByUs = cancelledByUs
+        self.canceledByUs = canceledByUs
         self.audioIsSilentOrTooShort = audioIsSilentOrTooShort
         self.audioIsCut = audioIsCut
     }
@@ -66,8 +66,8 @@ public enum NeverSentCause: Sendable, Hashable, CaseIterable {
     case tls
     /// -1000, -1002, -1022: malformed or unsupported URL, App Transport Security refusal.
     case policy
-    /// Cancelled before it started.
-    case cancelled
+    /// Canceled before it started.
+    case canceled
 }
 
 /// One row of the table "What an attempt costs" (PLAN 6.7).
@@ -145,7 +145,7 @@ public enum AttemptClassifier {
     ///    (no path, DNS, connection, TLS, policy): `neverSent`.
     /// 4. Otherwise the request started and the body was cut: `notFullySent`.
     public static func classify(_ report: AttemptReport) -> AttemptOutcome {
-        let failed = report.urlErrorCode != nil || report.cancelledByUs
+        let failed = report.urlErrorCode != nil || report.canceledByUs
         if let status = report.httpStatus {
             guard (200..<300).contains(status) else { return .httpStatus(status) }
             if failed || report.audioIsCut { return .startedThenDropped }
@@ -156,7 +156,7 @@ public enum AttemptClassifier {
             return .neverSent(cause)
         }
         if !report.requestStarted {
-            return .neverSent(report.cancelledByUs || report.urlErrorCode == -999 ? .cancelled : .connection)
+            return .neverSent(report.canceledByUs || report.urlErrorCode == -999 ? .canceled : .connection)
         }
         return .notFullySent
     }
@@ -212,9 +212,9 @@ public struct TextResult: Sendable, Equatable {
     /// `complete`: the response arrived faster than playback consumes it. Only then is a
     /// success "clean" (rule 4).
     public var deliveredFasterThanPlayback: Bool
-    /// The request was cancelled under rule 5 because its network went away. It counts for
+    /// The request was canceled under rule 5 because its network went away. It counts for
     /// rule 6 but not as a consecutive loss for rule 4.
-    public var cancelledBecauseNetworkWentAway: Bool
+    public var canceledBecauseNetworkWentAway: Bool
 
     public init(
         outcome: AttemptOutcome,
@@ -222,14 +222,14 @@ public struct TextResult: Sendable, Equatable {
         keptCounted: Int = 0,
         deliveredCharacters: Int = 0,
         deliveredFasterThanPlayback: Bool = true,
-        cancelledBecauseNetworkWentAway: Bool = false
+        canceledBecauseNetworkWentAway: Bool = false
     ) {
         self.outcome = outcome
         self.hints = hints
         self.keptCounted = keptCounted
         self.deliveredCharacters = deliveredCharacters
         self.deliveredFasterThanPlayback = deliveredFasterThanPlayback
-        self.cancelledBecauseNetworkWentAway = cancelledBecauseNetworkWentAway
+        self.canceledBecauseNetworkWentAway = canceledBecauseNetworkWentAway
     }
 
     /// 200, complete, audible.
@@ -243,14 +243,14 @@ public struct TextResult: Sendable, Equatable {
 
     public static let notFullySent = TextResult(outcome: .notFullySent)
 
-    public static func possiblySent(cancelledBecauseNetworkWentAway: Bool = false) -> TextResult {
-        TextResult(outcome: .possiblySent, cancelledBecauseNetworkWentAway: cancelledBecauseNetworkWentAway)
+    public static func possiblySent(canceledBecauseNetworkWentAway: Bool = false) -> TextResult {
+        TextResult(outcome: .possiblySent, canceledBecauseNetworkWentAway: canceledBecauseNetworkWentAway)
     }
 
-    public static func dropped(keptCounted: Int, deliveredCharacters: Int, cancelledBecauseNetworkWentAway: Bool = false) -> TextResult {
+    public static func dropped(keptCounted: Int, deliveredCharacters: Int, canceledBecauseNetworkWentAway: Bool = false) -> TextResult {
         TextResult(
             outcome: .startedThenDropped, keptCounted: keptCounted, deliveredCharacters: deliveredCharacters,
-            cancelledBecauseNetworkWentAway: cancelledBecauseNetworkWentAway)
+            canceledBecauseNetworkWentAway: canceledBecauseNetworkWentAway)
     }
 
     public static let silentAudio = TextResult(outcome: .silentAudio)

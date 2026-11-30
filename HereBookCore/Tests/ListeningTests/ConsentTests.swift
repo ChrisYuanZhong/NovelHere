@@ -64,7 +64,7 @@ import TTSPlanning
 
     /// Withdrawing takes the configs away before it returns: no new request and no check
     /// follow (a buffer of one minute ahead would need more within the minute played after),
-    /// while the response that was arriving is not cancelled and its audio is kept.
+    /// while the response that was arriving is not canceled and its audio is kept.
     @Test func withdrawingStopsNewRequestsAtOnce() async throws {
         let rig = ServicesRig()
         defer { rig.removeFiles() }
@@ -91,7 +91,7 @@ import TTSPlanning
 
         #expect(rig.cloud.requests.count == sent)
         #expect(rig.cloud.checks.count == checked)
-        #expect(Set(rig.cloud.cancelled).isDisjoint(with: inFlight))
+        #expect(Set(rig.cloud.canceled).isDisjoint(with: inFlight))
         #expect(try rig.pieceRows(bookID: book.id).filter { $0.state == .complete }.count == stored + inFlight.count)
         var consent = rig.services.cloudConsent().makeAsyncIterator()
         #expect(await consent.next(isolation: #isolation) == .some(nil))

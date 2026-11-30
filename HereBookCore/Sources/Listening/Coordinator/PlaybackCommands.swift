@@ -38,7 +38,7 @@ public enum PlayStart: Sendable, Equatable {
     case onDeviceVoice
 }
 
-/// Why a command could not be carried out. Typed; the app localises.
+/// Why a command could not be carried out. Typed; the app localizes.
 public enum PlaybackError: Error, Equatable, Sendable {
     /// The command needs an open book.
     case noBookOpen

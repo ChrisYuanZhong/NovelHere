@@ -65,7 +65,7 @@ public struct ProbeResult: Sendable, Equatable {
     /// A check that failed in transport, sorted the way `CheckResult` wants it:
     /// -1009 is "no path", the TLS codes a certificate failure, the URL and App Transport
     /// Security codes a refusal by policy, everything else (timeouts, DNS, connection
-    /// failures, a cancelled check) no answer.
+    /// failures, a canceled check) no answer.
     public static func failed(urlErrorCode: Int, unavailableReason: NetworkUnavailableReason? = nil) -> ProbeResult {
         let check: CheckResult = switch urlErrorCode {
         case -1009: .noPath
@@ -97,7 +97,7 @@ public struct ProbeResult: Sendable, Equatable {
 ///   `NetworkAllowance.unrestricted`: a restricted request opens a connection of its own
 ///   (see `SessionKey`).
 /// - The check takes no limiter slot and nothing is counted for it.
-/// - Cancelling the calling task cancels the check, which then returns `failed` with -999.
+/// - Canceling the calling task cancels the check, which then returns `failed` with -999.
 public protocol ReachabilityProbing: Sendable {
     func probe(_ request: ProbeRequest) async -> ProbeResult
 }

@@ -277,7 +277,7 @@ private func burst(_ count: Int, _ requestClass: RequestClass, on limiter: Slidi
         #expect(limiter.tryAcquire(.download, isPlaying: true).ticket != nil)
     }
 
-    @Test func cancelledOrAbandonedWaitersStopBlockingDownloads() {
+    @Test func canceledOrAbandonedWaitersStopBlockingDownloads() {
         func fillAndWait() -> (SlidingWindowRateLimiter, ManualTimeSource) {
             let (limiter, clock) = makeLimiter()
             burst(12, .download, on: limiter, clock: clock)
@@ -288,10 +288,10 @@ private func burst(_ count: Int, _ requestClass: RequestClass, on limiter: Slidi
             return (limiter, clock)
         }
 
-        // Cancelled explicitly (a superseded seek).
-        let (cancelled, _) = fillAndWait()
-        cancelled.cancelWaiting(.playback)
-        #expect(cancelled.tryAcquire(.download, isPlaying: true).ticket != nil)
+        // Canceled explicitly (a superseded seek).
+        let (canceled, _) = fillAndWait()
+        canceled.cancelWaiting(.playback)
+        #expect(canceled.tryAcquire(.download, isPlaying: true).ticket != nil)
 
         // Never retried: forgotten 5 s after the time it was told to come back.
         let (abandoned, clock) = fillAndWait()
@@ -473,7 +473,7 @@ private func burst(_ count: Int, _ requestClass: RequestClass, on limiter: Slidi
         #expect(playbackQueue <= 12)
     }
 
-    // MARK: - Randomised invariants
+    // MARK: - Randomized invariants
 
     @Test(arguments: Array(1...12) as [UInt64])
     func randomSchedulesNeverBreakAnInvariant(seed: UInt64) {

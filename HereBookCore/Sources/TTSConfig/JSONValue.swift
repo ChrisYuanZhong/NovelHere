@@ -72,7 +72,7 @@ extension JSONValue: Codable {
     }
 }
 
-// MARK: - Parsing and serialising
+// MARK: - Parsing and serializing
 
 extension JSONValue {
     /// Containers nested deeper than this are refused (real configs stay under 10).

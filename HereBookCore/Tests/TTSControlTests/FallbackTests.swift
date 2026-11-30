@@ -347,7 +347,7 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
         #expect(governor.mode(now: 10_000) == .strict)
         #expect(governor.nextTextTime(now: 10_000) == 10_240)   // five minutes after the loss of a minute ago
         #expect(governor.mode(now: 10_601) == .careful)
-        // A wall clock that moved backwards cannot make a loss disappear.
+        // A wall clock that moved backward cannot make a loss disappear.
         var skewed = WasteGovernor()
         skewed.restore(losses: [(secondsAgo: -500, counted: 3001)], now: 50)
         #expect(skewed.mode(now: 50) == .careful)

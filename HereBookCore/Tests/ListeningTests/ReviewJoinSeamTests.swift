@@ -155,7 +155,7 @@ import TTSPlanning
         return runs
     }
 
-    /// Peak and largest neighbour step inside a silence run, 5 ms in from each end.
+    /// Peak and largest neighbor step inside a silence run, 5 ms in from each end.
     static func interior(_ output: [Float], _ gap: ClosedRange<TimeInterval>) -> (peak: Float, step: Float) {
         let rate = Double(CanonicalAudio.sampleRate)
         let lower = max(Int((gap.lowerBound + 0.005) * rate), 1)

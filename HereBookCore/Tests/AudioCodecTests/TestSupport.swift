@@ -185,7 +185,7 @@ actor GrowingBytes: PieceByteSource {
         waiters.removeValue(forKey: id)?.resume()
     }
 
-    /// Returns when something changed or the waiting task was cancelled.
+    /// Returns when something changed or the waiting task was canceled.
     private func waitForChange() async {
         lastWaiter += 1
         let id = lastWaiter

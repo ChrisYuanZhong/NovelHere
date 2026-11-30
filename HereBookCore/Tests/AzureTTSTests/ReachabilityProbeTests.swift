@@ -118,7 +118,7 @@ struct ReachabilityProbeTests {
         #expect(elapsed < .seconds(3))
     }
 
-    @Test func cancellingTheCallingTaskEndsTheCheckAsCancelled() async throws {
+    @Test func cancelingTheCallingTaskEndsTheCheckAsCanceled() async throws {
         let received = Signal()
         let server = try await LoopbackServer.start { connection, _ in
             _ = await connection.readRequest()
@@ -135,7 +135,7 @@ struct ReachabilityProbeTests {
         #expect(result.check == .noAnswer)
     }
 
-    @Test func aCheckOfACancelledTaskIsNotRun() async throws {
+    @Test func aCheckOfACanceledTaskIsNotRun() async throws {
         let server = try await Self.server(answering: 401)
         let harness = try Harness(port: server.port)
         let request = harness.checkRequest

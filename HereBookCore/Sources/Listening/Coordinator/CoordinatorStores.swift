@@ -39,7 +39,7 @@ public struct StoredListeningPosition: Sendable, Equatable {
 ///
 /// Invariant: `save` is one transaction that survives the death of the process once it
 /// returns. The coordinator calls it only from its position writer, a task that is never
-/// cancelled (a GRDB call from a cancelled task does not run at all).
+/// canceled (a GRDB call from a canceled task does not run at all).
 public protocol ListeningPositionStore: Sendable {
     func save(_ position: StoredListeningPosition, bookID: String) async throws
     func position(bookID: String) async throws -> StoredListeningPosition?

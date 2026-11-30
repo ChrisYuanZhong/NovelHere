@@ -45,7 +45,7 @@ public struct StoredChapter: Sendable, Hashable {
 
 /// A piece the process did not settle before it ended, handed back for salvage.
 public struct Leftover: Sendable {
-    /// The row as it was planned: its sentences are what the bytes are analysed against.
+    /// The row as it was planned: its sentences are what the bytes are analyzed against.
     public let record: PieceRecord
     /// Sealed: `bytes` has ended. End it with `fail(keeping:)`, see `PieceSink`.
     public let sink: any PieceSink

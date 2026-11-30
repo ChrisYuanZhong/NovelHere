@@ -52,7 +52,7 @@ extension SynthesisScheduler {
     }
 
     /// Runs planning until nothing more is asked for, then tells readers what changed and
-    /// arms the timer. Serialised: a call while a pass runs asks it for one more round.
+    /// arms the timer. Serialized: a call while a pass runs asks it for one more round.
     func runPass() async {
         work.begin()
         defer { work.end() }

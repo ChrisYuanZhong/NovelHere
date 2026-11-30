@@ -3,7 +3,7 @@ import CoreText
 import Foundation
 
 // Where text is on a page and what is under a finger, in page coordinates (origin at the
-// top left, y downwards): the sentence being read aloud, a selection, a search hit.
+// top left, y downward): the sentence being read aloud, a selection, a search hit.
 extension PageFrame {
     /// One rect per line the range touches on this page, from the caret before its first
     /// character on that line to the caret after its last (justified spacing included), as

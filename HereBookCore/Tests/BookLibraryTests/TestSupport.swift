@@ -298,7 +298,7 @@ struct LibraryFixture {
 }
 
 /// Runs an import in a task of its own, so that a test can cancel that task from the
-/// progress handler without cancelling itself.
+/// progress handler without canceling itself.
 func importInOwnTask(
     _ library: BookLibrary, from url: URL, options: BookImportOptions = BookImportOptions(),
     progress: @escaping @Sendable (ImportProgress) -> Void

@@ -40,7 +40,7 @@ extension SynthesisScheduler {
         await runPass()
     }
 
-    /// Rule 5: a request is cancelled only when its interface is gone and it has been
+    /// Rule 5: a request is canceled only when its interface is gone and it has been
     /// silent for 3 s; the gate says which, and when to ask again.
     private func adviseCancellation(_ tokens: [TextToken<String>]) {
         for token in tokens {
@@ -65,8 +65,8 @@ extension SynthesisScheduler {
             flights[id]?.recheckAt = at
         case .mayCancel:
             flights[id]?.recheckAt = nil
-            guard !flight.cancelledBecauseNetworkWentAway else { return }
-            flights[id]?.cancelledBecauseNetworkWentAway = true
+            guard !flight.canceledBecauseNetworkWentAway else { return }
+            flights[id]?.canceledBecauseNetworkWentAway = true
             dependencies.provider.cancel(flight.requestID)
         }
     }

@@ -65,7 +65,7 @@ public struct ConfigImportPreview: Sendable {
     }
 }
 
-/// Why a config import or edit failed. Typed; the app localises.
+/// Why a config import or edit failed. Typed; the app localizes.
 public enum ConfigImportFailure: Error, Equatable, Sendable {
     /// `TTSConfigImportError`.
     case invalidJSON
@@ -209,7 +209,7 @@ public enum RuleChange: Sendable, Equatable {
     }
 }
 
-/// Why a rule change could not be previewed or saved. Typed; the app localises.
+/// Why a rule change could not be previewed or saved. Typed; the app localizes.
 public enum RuleChangeFailure: Error, Equatable, Sendable {
     /// `ReplacementRule.validate()`: the pipeline would ignore the rule.
     case invalidRule(ReplacementRule.ValidationError)

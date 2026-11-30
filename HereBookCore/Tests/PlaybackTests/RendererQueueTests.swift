@@ -292,7 +292,7 @@ import Testing
 
     // MARK: The player node
 
-    /// Cancelling an item that is queued and not on the player node leaves the player
+    /// Canceling an item that is queued and not on the player node leaves the player
     /// node alone: a restart is 30 to 45 ms of silence on audio hardware, here in the
     /// middle of the item that is playing. A review's finding; the item's cursor, which
     /// stands at its first sample, was taken for something scheduled.
@@ -365,13 +365,13 @@ import Testing
     @Test func aRendererThatIsLetGoEndsItsPulls() async throws {
         final class Probe: PCMSource {
             let wasAsked = Collected<Bool>()
-            let wasCancelled = Collected<Bool>()
+            let wasCanceled = Collected<Bool>()
             func next(maxSamples: Int) async throws -> PCMChunk? {
                 wasAsked.append(true)
                 do {
                     try await Task.sleep(for: .seconds(30))
                 } catch {
-                    wasCancelled.append(true)
+                    wasCanceled.append(true)
                     throw error
                 }
                 return nil
@@ -383,19 +383,19 @@ import Testing
             await renderer.enqueue(RenderItem(source: probe))
             #expect(await eventually { probe.wasAsked.values == [true] })
         }
-        #expect(await eventually { probe.wasCancelled.values == [true] })
+        #expect(await eventually { probe.wasCanceled.values == [true] })
     }
 
     @Test func stopCancelsThePullsOfWhatItRemoves() async throws {
         final class Probe: PCMSource {
             let wasAsked = Collected<Bool>()
-            let wasCancelled = Collected<Bool>()
+            let wasCanceled = Collected<Bool>()
             func next(maxSamples: Int) async throws -> PCMChunk? {
                 wasAsked.append(true)
                 do {
                     try await Task.sleep(for: .seconds(30))
                 } catch {
-                    wasCancelled.append(true)
+                    wasCanceled.append(true)
                     throw error
                 }
                 return nil
@@ -407,7 +407,7 @@ import Testing
         try await rig.renderer.play()
         #expect(await eventually { probe.wasAsked.values == [true] })
         await rig.renderer.stop()
-        #expect(await eventually { probe.wasCancelled.values == [true] })
+        #expect(await eventually { probe.wasCanceled.values == [true] })
         _ = await rig.render(12_000, settling: false)
         #expect(rig.events.values.isEmpty)
     }

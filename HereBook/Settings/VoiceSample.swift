@@ -2,7 +2,7 @@ import Foundation
 
 /// What a voice says when it is previewed in 本地语音 (PLAN 6.8): a short sentence in the
 /// voice's own language. These are spoken samples, not interface text, so they are written
-/// in their language and not localised. A language without a sentence here says its own
+/// in their language and not localized. A language without a sentence here says its own
 /// name in its own language, which the system knows for every language it has voices for.
 enum VoiceSample {
     static func text(for language: String) -> String {

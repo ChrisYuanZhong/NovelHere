@@ -47,7 +47,7 @@ import Testing
         #expect(ProviderHealth.withoutJitter().rateLimited(at: 100, retryAfter: 45, context: busy).state == .rateLimited(until: 145, consecutive: 1))
     }
 
-    @Test func retryAfterIsSanitised() {
+    @Test func retryAfterIsSanitized() {
         #expect(ProviderHealth.withoutJitter().rateLimited(at: 0, retryAfter: 86_400).state == .rateLimited(until: 3600, consecutive: 1))
         #expect(ProviderHealth.withoutJitter().rateLimited(at: 0, retryAfter: -5).state == .rateLimited(until: 30, consecutive: 1))
         #expect(ProviderHealth.withoutJitter().rateLimited(at: 0, retryAfter: .nan).state == .rateLimited(until: 30, consecutive: 1))

@@ -31,7 +31,7 @@ final class SpeechRenderSession: Sendable {
     /// Throws `LocalVoiceError.producedNoAudio` when the utterance ends without audio, and
     /// when the voice delivers nothing for a whole `watchdog` period (also in the middle:
     /// what it had delivered is then not a sentence and is dropped). Throws
-    /// `CancellationError` when the calling task is cancelled; the writer is stopped.
+    /// `CancellationError` when the calling task is canceled; the writer is stopped.
     func run(watchdog: Duration) async throws -> PCMChunk {
         let timer = Task { [self] in
             // Ends the render when a whole watchdog period passed without a buffer.
@@ -60,7 +60,7 @@ final class SpeechRenderSession: Sendable {
     private var bufferCount: Int { state.withLock { $0.bufferCount } }
 
     /// Starts the utterance; `continuation` is resumed when the session ends. A session
-    /// that was ended before (cancelled early) resumes it with `CancellationError` at once.
+    /// that was ended before (canceled early) resumes it with `CancellationError` at once.
     private func start(_ continuation: CheckedContinuation<PCMChunk, any Error>) {
         let isLive = state.withLock { state in
             guard !state.hasEnded else { return false }

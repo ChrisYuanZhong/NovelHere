@@ -9,7 +9,7 @@ public struct BookImportOptions: Sendable {
     /// the file (`EPUBBook`), so its size does not decide the memory an import takes.
     public static let defaultMaxSourceBytes: Int64 = 256 << 20
     /// The largest TXT file accepted. `TXTBook` holds the whole decoded text and its
-    /// normalised copy in memory, so the import's peak memory grows with the file: by about
+    /// normalized copy in memory, so the import's peak memory grows with the file: by about
     /// 6.5 times its size for GB18030 (3 for UTF-8), 11 times with chapters of about 100
     /// characters (docs/spikes/txt-import-memory.md, on a Mac). At 64 MB that is at most
     /// about 710 MB; at the 256 MB allowed for any file it would be 1.7 to 2.8 GB
@@ -107,7 +107,7 @@ public struct TXTDecoding: Sendable, Equatable {
     }
 }
 
-/// Why an import failed. Typed reasons only: the app localises them (no user-visible
+/// Why an import failed. Typed reasons only: the app localizes them (no user-visible
 /// strings in the package). After every failure the library is as it was before the call:
 /// no row, no directory.
 public enum BookImportFailure: Error, Equatable, Sendable {
@@ -118,7 +118,7 @@ public enum BookImportFailure: Error, Equatable, Sendable {
     case unsupportedFormat
     /// PLAN 4.3: "此书受 DRM 保护，无法打开".
     case drmProtected
-    /// The container was recognised but is broken; also a file named `.epub` whose content
+    /// The container was recognized but is broken; also a file named `.epub` whose content
     /// is no EPUB (not a ZIP archive, or one without an EPUB container).
     case corrupt
     /// Larger than the limit for its format (`BookImportOptions.maxSourceBytes`,
@@ -128,8 +128,8 @@ public enum BookImportFailure: Error, Equatable, Sendable {
     case encodingUndetermined
     /// The book has no text at all.
     case noText
-    /// The importing task was cancelled.
-    case cancelled
+    /// The importing task was canceled.
+    case canceled
     /// The catalog refused the rows or could not be written.
     case storage
     /// A re-import of a book that has no row (it was deleted).

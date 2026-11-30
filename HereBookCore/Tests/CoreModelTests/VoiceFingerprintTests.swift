@@ -55,7 +55,7 @@ import CoreModel
                 == "family=system;voice=%E8%AF%AD%E8%88%92%20100%25;format=pcm")
     }
 
-    @Test func codableRoundTripsAndNormalisesOnDecode() throws {
+    @Test func codableRoundTripsAndNormalizesOnDecode() throws {
         let data = try JSONEncoder().encode(xiaoxiao)
         #expect(try JSONDecoder().decode(VoiceFingerprint.self, from: data) == xiaoxiao)
 

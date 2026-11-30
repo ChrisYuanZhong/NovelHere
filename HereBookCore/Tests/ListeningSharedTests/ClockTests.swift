@@ -49,7 +49,7 @@ import Testing
         #expect(clock.now() == 7.5)
     }
 
-    @Test func cancellingASleeperThrowsWithoutTheClockMoving() async {
+    @Test func cancelingASleeperThrowsWithoutTheClockMoving() async {
         let clock = ManualListeningClock()
         let sleeper = Task { try await clock.sleep(until: 60) }
         await clock.waitForSleepers(1)
@@ -59,7 +59,7 @@ import Testing
         #expect(clock.now() == 0)
     }
 
-    @Test func aTaskCancelledBeforeItSleepsDoesNotWait() async {
+    @Test func aTaskCanceledBeforeItSleepsDoesNotWait() async {
         let clock = ManualListeningClock()
         let sleeper = Task {
             while !Task.isCancelled { await Task.yield() }
@@ -89,7 +89,7 @@ import Testing
         #expect(clock.now() >= deadline)
     }
 
-    @Test func aCancelledSleepEndsBeforeItsDeadline() async {
+    @Test func aCanceledSleepEndsBeforeItsDeadline() async {
         let clock = SystemListeningClock()
         let start = clock.now()
         let sleeper = Task { try await clock.sleep(until: start + 30) }

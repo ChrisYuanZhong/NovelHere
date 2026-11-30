@@ -61,7 +61,7 @@ import Testing
         let sentences = syntheticSentences(Array(repeating: 20, count: 300))
         let planner = AheadPlanner(policy: BufferPolicy(secondsPerCharacter: 0.2), requestSize: 300)
         let coverage = map(sentences)
-        // A buffering job is already fetching 15..<30; playback needs 0 onwards.
+        // A buffering job is already fetching 15..<30; playback needs 0 onward.
         let first = planner.next(coverage: coverage, demand: .init(playheadSentence: 0, inFlight: [15..<30]), caps: .none).piece
         #expect(first?.sentenceRange == 0..<3)
         // The settled planner fills up to the job's range and not into it.

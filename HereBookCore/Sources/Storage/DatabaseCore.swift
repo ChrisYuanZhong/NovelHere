@@ -70,7 +70,7 @@ final class DatabaseCore: Sendable {
                         continuation.yield(value)
                     }
                 } catch {
-                    // A read failed or the task was cancelled: the stream just ends.
+                    // A read failed or the task was canceled: the stream just ends.
                 }
                 continuation.finish()
             }
@@ -92,7 +92,7 @@ final class DatabaseCore: Sendable {
             default: return .database(code: error.extendedResultCode.rawValue)
             }
         case is CancellationError:
-            return .cancelled
+            return .canceled
         case is EncodingError:
             return .invalidValue
         case is DecodingError:

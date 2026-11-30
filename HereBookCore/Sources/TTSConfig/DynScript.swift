@@ -1,8 +1,8 @@
 import Foundation
 
-/// Recognises the one "@dyn:" script shape HereBook understands; it is not an interpreter.
+/// Recognizes the one "@dyn:" script shape HereBook understands; it is not an interpreter.
 ///
-/// The shape is a text sanitiser: define a regex-replacement rule that matches XML-special
+/// The shape is a text sanitizer: define a regex-replacement rule that matches XML-special
 /// characters only, apply it to the text to be spoken, and optionally wrap the result with a
 /// one-slot format string:
 ///
@@ -14,7 +14,7 @@ import Foundation
 /// HereBook does not run the rule. It XML-escapes the text instead, which is what such a rule
 /// is there to approximate.
 enum DynScript {
-    struct Sanitiser: Equatable {
+    struct Sanitizer: Equatable {
         /// The format string of the optional wrapping call, with exactly one `%@`.
         var wrapperFormat: String?
     }
@@ -50,7 +50,7 @@ enum DynScript {
         }
     }
 
-    static func recognise(_ script: String) -> Sanitiser? {
+    static func recognize(_ script: String) -> Sanitizer? {
         let identifier = #"[A-Za-z_][A-Za-z0-9_]*"#
         let pattern = #"^\s*@dyn:\s*"#
             + "(\(identifier))" + #"\s*=\s*def:(.*?);\s*"#
@@ -69,8 +69,8 @@ enum DynScript {
         guard let rule = group(2), !rule.contains("jxd_executeRegexRules"), touchesOnlyXMLSpecials(rule) else {
             return nil
         }
-        guard let format = group(4) ?? group(5) else { return Sanitiser(wrapperFormat: nil) }
+        guard let format = group(4) ?? group(5) else { return Sanitizer(wrapperFormat: nil) }
         guard format.components(separatedBy: "%@").count == 2 else { return nil }
-        return Sanitiser(wrapperFormat: format)
+        return Sanitizer(wrapperFormat: format)
     }
 }

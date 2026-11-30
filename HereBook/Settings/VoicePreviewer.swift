@@ -51,7 +51,7 @@ final class VoicePreviewer {
     }
 }
 
-/// Hears the end of an utterance (finished or cancelled), from whatever thread the system
+/// Hears the end of an utterance (finished or canceled), from whatever thread the system
 /// calls on, and hands it to the previewer on the main actor (where `owner` lives).
 @MainActor
 private final class PreviewDelegate: NSObject, AVSpeechSynthesizerDelegate {

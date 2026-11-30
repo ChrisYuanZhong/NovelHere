@@ -33,7 +33,7 @@ import Testing
             if position.item == expected.item {
                 worst = max(worst, abs(position.sample - expected.sample))
             } else {
-                // Within the tolerance of the join the neighbouring item is acceptable.
+                // Within the tolerance of the join the neighboring item is acceptable.
                 #expect(abs(rendered - 30_000) <= Self.tolerance)
             }
             if let last, last.item == position.item { #expect(position.sample >= last.sample) }

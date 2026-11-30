@@ -55,7 +55,7 @@ struct SentenceAlignment: Equatable {
 ///   has probably not ended yet.
 ///
 /// A sentence end may stay unassigned (the voice made no pause there); its time is then
-/// shared out by character count between its neighbours and nobody enters the audio there.
+/// shared out by character count between its neighbors and nobody enters the audio there.
 /// The certainty of an assignment is how much more the best alignment without it costs. In
 /// a cut response, where what is sure is kept for good (PLAN 6.7 rule 5), an end must also
 /// lie in a silence no comma makes and take a time that fits its text (`canEndBeSure`).

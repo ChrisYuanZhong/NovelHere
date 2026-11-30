@@ -43,7 +43,7 @@ struct RequestFlight: Sendable {
     var bytesSinceOffsets = 0
     var provisionalOffsets: [StoredPiece.SentenceOffset]?
     /// `provider.cancel` was called on `CancellationAdvice.mayCancel` (rule 5).
-    var cancelledBecauseNetworkWentAway = false
+    var canceledBecauseNetworkWentAway = false
     /// When to ask `CloudGate.cancellationAdvice` again (`.recheck(at:)`).
     var recheckAt: TimeInterval?
 

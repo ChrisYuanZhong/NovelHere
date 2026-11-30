@@ -15,7 +15,7 @@ import UIKit
 /// place (`anchor`) is the first character of the page the reader turned to (or the
 /// character jumped to); a change of size, rotation, font or spacing lays every chapter out
 /// anew around it, so the same character begins the page shown and the place never drifts.
-/// A change of colour alone keeps the pages. Turning and
+/// A change of color alone keeps the pages. Turning and
 /// gestures are in `PagedReaderController+Turning`, what the reader's model asks of it in
 /// `PagedReaderController+Surface`.
 final class PagedReaderController: UIViewController {
@@ -29,7 +29,7 @@ final class PagedReaderController: UIViewController {
     /// laid out around, so a size used earlier (19, 24, back to 19) would come back with
     /// pages cut around an older place, and the reader's sentence would no longer be at the
     /// top. Within one layout every chapter is laid out once and kept here anyway; a change
-    /// of colour alone keeps the engine, whose paginations are those of the new colours.
+    /// of color alone keeps the engine, whose paginations are those of the new colors.
     private(set) var engine = PageLayoutEngine()
     private(set) var style: ReaderTextStyle?
     private(set) var geometry: PageGeometry?
@@ -99,14 +99,14 @@ final class PagedReaderController: UIViewController {
     /// The model drives this surface while it is the one on screen.
     var isAttached: Bool { reader.surface === self }
 
-    /// The footers' colour: the text's, faded only as far as WCAG AA allows, and not at all
+    /// The footers' color: the text's, faded only as far as WCAG AA allows, and not at all
     /// under Increase Contrast (`ReaderPalette.footerText`).
     var footerColor: UIColor {
         guard let palette = style?.palette else { return .secondaryLabel }
         return palette.footerText(increasedContrast: traitCollection.accessibilityContrast == .high).uiColor
     }
 
-    /// The colours of the sentence read aloud, a search hit and a selection on this theme.
+    /// The colors of the sentence read aloud, a search hit and a selection on this theme.
     var markColors: ReaderMarkColors? { style.map { ReaderMarkColors($0.palette) } }
 
     override func viewDidLoad() {
@@ -221,7 +221,7 @@ final class PagedReaderController: UIViewController {
     /// reader's place on a page of the new layout, which begins with its line; the page
     /// before stays on screen until that page can be drawn. The first layout, as the book
     /// opens, is laid out from the chapter's start like any other. With `keepingPages` (only
-    /// the colours changed) the engine stays, and every chapter comes back with its pages as
+    /// the colors changed) the engine stays, and every chapter comes back with its pages as
     /// they were. Waits while a finger is turning a page.
     func layOutAgain(keepingPages: Bool = false) {
         guard !isUserTurning else {

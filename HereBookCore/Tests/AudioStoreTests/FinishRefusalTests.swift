@@ -66,7 +66,7 @@ struct FinishRefusalTests {
     }
 
     /// `PieceSink`: "A leftover is never taken for a whole response and never completed
-    /// from its row: the caller analyses its bytes as a cut response and ends it with
+    /// from its row: the caller analyzes its bytes as a cut response and ends it with
     /// `fail(keeping:)`". The store is the only place that knows a sink is a leftover.
     @Test func aLeftoverIsNotStoredAsTheWholeResponse() async throws {
         let planned = plannedPiece(sentences, 0..<3)

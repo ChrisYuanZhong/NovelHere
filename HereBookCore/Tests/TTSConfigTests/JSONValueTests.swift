@@ -37,7 +37,7 @@ import Testing
         #expect(String(decoding: json.serialized(), as: UTF8.self).contains("0.6600000262260437"))
     }
 
-    @Test func serialisationIsDeterministicAndEscaped() throws {
+    @Test func serializationIsDeterministicAndEscaped() throws {
         let json: JSONValue = ["b": "line\nbreak \"q\" \\ \u{1}\t/ 晓晓 ☁️", "a": [nil, true, 1.5, []], "c": [:]]
         let text = String(decoding: json.serialized(), as: UTF8.self)
         #expect(text == #"{"a":[null,true,1.5,[]],"b":"line\nbreak \"q\" \\ \u0001\t/ 晓晓 ☁️","c":{}}"#)

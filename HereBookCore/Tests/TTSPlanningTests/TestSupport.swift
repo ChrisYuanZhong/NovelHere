@@ -2,7 +2,7 @@ import CoreModel
 import Foundation
 @testable import TTSPlanning
 
-/// Seeded generator so randomised tests are reproducible.
+/// Seeded generator so randomized tests are reproducible.
 struct SplitMix64: RandomNumberGenerator {
     var state: UInt64
 

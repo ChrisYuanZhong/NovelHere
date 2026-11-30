@@ -1,16 +1,16 @@
 import Foundation
 
-/// Produces the normalised display text every importer must emit:
+/// Produces the normalized display text every importer must emit:
 /// paragraphs separated by a single "\n", no leading/trailing whitespace per paragraph
 /// (full-width indentation included), no empty paragraphs, every run of horizontal
 /// whitespace collapsed to one U+0020, control characters / BOM / zero-width space removed, NFC.
 public enum TextNormalizer {
-    /// Normalises raw text; any line break in `raw` ends a paragraph.
+    /// Normalizes raw text; any line break in `raw` ends a paragraph.
     public static func normalize(_ raw: String) -> String {
         normalize(paragraphs: CollectionOfOne(raw))
     }
 
-    /// Normalises raw paragraphs and joins them. An element that itself contains
+    /// Normalizes raw paragraphs and joins them. An element that itself contains
     /// line breaks contributes several paragraphs.
     public static func normalize<S: Sequence>(paragraphs: S) -> String where S.Element: StringProtocol {
         var machine = Machine(tracksOffsets: false)
@@ -21,7 +21,7 @@ public enum TextNormalizer {
         return String(machine.output).precomposedStringWithCanonicalMapping
     }
 
-    /// Normalises a single-line string such as a title: line breaks count as spaces.
+    /// Normalizes a single-line string such as a title: line breaks count as spaces.
     public static func normalizeLine(_ raw: String) -> String {
         var machine = Machine(tracksOffsets: false, lineBreaksAreSpaces: true)
         machine.feed(raw.unicodeScalars)
@@ -46,7 +46,7 @@ public enum TextNormalizer {
         return NormalizedText(text: text, startOffsets: starts, endOffsets: ends)
     }
 
-    /// True if `text` is already in normalised form (compared by code unit, not canonical equivalence).
+    /// True if `text` is already in normalized form (compared by code unit, not canonical equivalence).
     public static func isNormalized(_ text: String) -> Bool {
         normalize(text).utf16.elementsEqual(text.utf16)
     }

@@ -5,7 +5,7 @@ import SwiftUI
 /// The search segment: the system's search field (focused when the segment opens empty; on
 /// iOS 27 it sits at the bottom while active, above the keyboard), the number of hits so
 /// far, and the hits under their chapters' titles as they come, each with its match
-/// emphasised in its snippet. When the library stopped at its limit, the list says so.
+/// emphasized in its snippet. When the library stopped at its limit, the list says so.
 /// Choosing a hit goes to it with the match marked.
 struct BookSearchList: View {
     @Bindable var search: BookSearch

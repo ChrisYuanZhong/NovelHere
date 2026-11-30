@@ -10,7 +10,7 @@ extension PageViewController: UIEditMenuInteractionDelegate {
     /// The texts a page shows never change; a closed selection is always over this one.
     private static let pageText = 0
 
-    /// Selects as the press is recognised; the menu comes up once the finger lifts, after
+    /// Selects as the press is recognized; the menu comes up once the finger lifts, after
     /// the system has closed a menu that was up (to it the press is a touch outside it).
     @objc func longPressed(_ recognizer: UILongPressGestureRecognizer) {
         switch recognizer.state {

@@ -3,7 +3,7 @@ import CoreModel
 import Foundation
 import ImageIO
 
-/// Why a theme picture could not be taken. Typed; the app localises.
+/// Why a theme picture could not be taken. Typed; the app localizes.
 public enum ThemeImageFailure: Error, Equatable, Sendable {
     /// The picked file could not be read, or the copy not written.
     case unreadableFile
@@ -13,13 +13,13 @@ public enum ThemeImageFailure: Error, Equatable, Sendable {
 
 /// The reader's theme pictures under Application Support/Themes (PLAN 4.5 "custom ...
 /// image"). A picture is stored as a JPEG no larger than a screen needs (`maxPixels` on its
-/// longer side), under a name of its own, with its average colour (`ThemeImage`). Only the
+/// longer side), under a name of its own, with its average color (`ThemeImage`). Only the
 /// picture the appearance names is kept: the others go when the appearance changes.
 struct ThemeImageStore: Sendable {
     /// The longer side of the largest iPad screen, in pixels: no picture is kept larger
     /// than a page can show.
     static let maxPixels = 2_732
-    /// Pixels per side the average colour is measured on.
+    /// Pixels per side the average color is measured on.
     static let sampleSide = 16
 
     let root: URL
@@ -32,7 +32,7 @@ struct ThemeImageStore: Sendable {
     }
 
     /// Decodes the file (under its security scope: it may come from Files), scales it down
-    /// to `maxPixels`, writes it as a JPEG and measures its average colour. Off the main
+    /// to `maxPixels`, writes it as a JPEG and measures its average color. Off the main
     /// actor: a photo takes a moment to decode.
     @concurrent
     func importImage(from source: URL) async throws(ThemeImageFailure) -> ThemeImage {

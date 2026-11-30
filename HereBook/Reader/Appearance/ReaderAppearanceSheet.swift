@@ -20,7 +20,7 @@ struct ReaderAppearanceSheet: View {
             Form {
                 Section("Theme") {
                     ThemeSwatchRow(reader: reader)
-                    CustomColourPicker(reader: reader)
+                    CustomColorPicker(reader: reader)
                     ThemePicturePicker(reader: reader)
                 }
                 Section {

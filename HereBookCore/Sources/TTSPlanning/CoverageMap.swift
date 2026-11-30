@@ -9,8 +9,8 @@ import Foundation
 /// its other sentences were or which app version made it.
 ///
 /// - Each stored entry serves at most one sentence: the one with the same TTS-text hash. If
-///   the same text occurs more than once, the occurrence whose neighbours also match the
-///   entry's neighbours in its piece wins, then the one at the entry's recorded range, then
+///   the same text occurs more than once, the occurrence whose neighbors also match the
+///   entry's neighbors in its piece wins, then the one at the entry's recorded range, then
 ///   the nearest.
 /// - A piece made under another sentence split of the same text is re-described in today's
 ///   sentences first (`StoredPiece.resplit`).
@@ -286,7 +286,7 @@ public struct CoverageMap: Sendable {
     }
 
     /// Seconds of stored audio (1x) that stop being usable under `newSentences`: per piece,
-    /// what it serves now less what it would serve afterwards.
+    /// what it serves now less what it would serve afterward.
     public func invalidatedDuration(by newSentences: [TTSSentence]) -> TimeInterval {
         let after = CoverageMap(chapterIndex: chapterIndex, fingerprint: fingerprint, sentences: newSentences, pieces: pieces)
         var remaining: [StoredPiece.ID: TimeInterval] = [:]

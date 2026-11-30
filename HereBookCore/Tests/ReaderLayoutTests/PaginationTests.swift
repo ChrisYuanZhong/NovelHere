@@ -52,8 +52,8 @@ import Testing
     }
 
     /// Pages are full: from each page's start, the column holds no more than up to the next
-    /// page's start (laid out forwards) or the page plus one more line would not fit (laid
-    /// out backwards). Only the chapter's first page may be short.
+    /// page's start (laid out forward) or the page plus one more line would not fit (laid
+    /// out backward). Only the chapter's first page may be short.
     @Test func pagesBeforeTheAnchorAreFullToo() async {
         let engine = PageLayoutEngine()
         let text = Fixture.text(Self.longChapter)
@@ -86,7 +86,7 @@ import Testing
         #expect(page.range.contains(anchor))
         let frame = PageFrame(text: text, page: page, spec: Fixture.phone)
         #expect(frame.lines.first?.range.contains(anchor) == true)
-        // Then its neighbours on both sides.
+        // Then its neighbors on both sides.
         let second = try #require(snapshots.dropFirst().first)
         #expect(second.pages.count == 3)
         #expect(second.pages[1] == page)
@@ -175,8 +175,8 @@ import Testing
         #expect(await engine.paginationsStarted == 4)
     }
 
-    /// A cancelled pagination stops and has no result, so the engine keeps nothing of it.
-    @Test func aCancelledPaginationStops() async {
+    /// A canceled pagination stops and has no result, so the engine keeps nothing of it.
+    @Test func aCanceledPaginationStops() async {
         let text = Fixture.text(Self.longChapter)
         let reports = await Task { () -> (result: Pagination?, reports: Int) in
             let job = PaginationJob(text: text, spec: Fixture.phone)
@@ -209,7 +209,7 @@ import Testing
         #expect(pagination.pages[index - 1].range.upperBound == imageStart)
         #expect(pagination.pages.filter(\.isImagePage).count == 1)
 
-        // Scaled to fit the column, centred on its page, drawn upright.
+        // Scaled to fit the column, centered on its page, drawn upright.
         let frame = PageFrame(text: text, page: page, spec: Fixture.phone)
         #expect(frame.visibleRange == page.range)
         let rect = try #require(frame.pictures.first?.rect)
@@ -237,7 +237,7 @@ import Testing
         let frame = PageFrame(text: text, page: pagination.pages[0], spec: Fixture.phone)
         let rect = try #require(frame.pictures.first?.rect)
         #expect(rect.size == CGSize(width: 120, height: 80))
-        // Centred on its line, in page coordinates.
+        // Centered on its line, in page coordinates.
         #expect(abs(rect.midX - Fixture.phone.textRect.midX) <= 1)
     }
 

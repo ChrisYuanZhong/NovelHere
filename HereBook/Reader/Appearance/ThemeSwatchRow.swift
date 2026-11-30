@@ -2,7 +2,7 @@ import CoreModel
 import SwiftUI
 
 /// The five named themes (PLAN 4.5: 纸张, 羊皮纸, 护眼绿, 深色, 纯黑) as swatches: the page's
-/// colour with a sample of its text colour on it, the name under it, and a ring round the
+/// color with a sample of its text color on it, the name under it, and a ring round the
 /// theme in effect. While no theme is picked, the one that follows the system (纸张 in light
 /// mode, 深色 in dark mode) shows as chosen. The swatches wrap onto a second line at large
 /// text sizes rather than scroll out of sight.
@@ -39,18 +39,18 @@ struct ThemeSwatchRow: View {
         case .eyeCareGreen: "Eye-Care Green"
         case .dark: "Dark"
         case .black: "Black"
-        case .color: "Custom Colour"
+        case .color: "Custom Color"
         case .image: "Custom Picture"
         }
     }
 }
 
-/// One theme's swatch. The hairline border keeps a light page colour visible on a light
+/// One theme's swatch. The hairline border keeps a light page color visible on a light
 /// sheet (and darkens with Increase Contrast); the ring and the bolder name mark the theme
-/// in effect without relying on colour alone.
+/// in effect without relying on color alone.
 ///
-/// The sheets' marks of what is chosen (this ring, the checkmarks) are in the primary colour,
-/// not the accent: at a medium detent the sheet's glass takes on the page's colour, and on
+/// The sheets' marks of what is chosen (this ring, the checkmarks) are in the primary color,
+/// not the accent: at a medium detent the sheet's glass takes on the page's color, and on
 /// a custom blue page an accent-blue mark vanished (seen in the simulator).
 private struct ThemeSwatch: View {
     let palette: ReaderPalette
@@ -63,7 +63,7 @@ private struct ThemeSwatch: View {
             Circle()
                 .fill(palette.background.sheetColor)
                 .overlay {
-                    Text("Aa", comment: "Sample of the text colour on a reader theme's swatch; one Han character in Chinese (文).")
+                    Text("Aa", comment: "Sample of the text color on a reader theme's swatch; one Han character in Chinese (文).")
                         .font(.system(size: diameter * 0.38, weight: .medium))
                         .foregroundStyle(palette.text.sheetColor)
                 }

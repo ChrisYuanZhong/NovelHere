@@ -1,8 +1,8 @@
 import CoreGraphics
 import CoreModel
 
-/// A picture theme's veil (PLAN 4.5 "custom ... image"): the theme's text colour is chosen
-/// for the picture's average colour, so over the picture's brightest (or darkest) parts it
+/// A picture theme's veil (PLAN 4.5 "custom ... image"): the theme's text color is chosen
+/// for the picture's average color, so over the picture's brightest (or darkest) parts it
 /// can be unreadable. The picture is drawn under a layer of the palette's background, just
 /// opaque enough that the text reaches WCAG AA (4.5:1) on all but the most extreme 2% of the
 /// picture; a picture that is even enough already is left as it is.
@@ -51,7 +51,7 @@ public enum ThemePictureVeil {
         return ReaderColor(red: mix(top.red, bottom.red), green: mix(top.green, bottom.green), blue: mix(top.blue, bottom.blue))
     }
 
-    /// The picture's colours on a small grid, over the theme's colour as the page draws it;
+    /// The picture's colors on a small grid, over the theme's color as the page draws it;
     /// nil when it cannot be drawn.
     static func samples(of image: CGImage, on background: ReaderColor) -> [ReaderColor]? {
         let side = sampleSide
@@ -74,7 +74,7 @@ public enum ThemePictureVeil {
     }
 
     /// An opaque sRGB bitmap: a theme picture fills the page, and any transparency in it
-    /// shows the theme's colour, which is drawn first.
+    /// shows the theme's color, which is drawn first.
     static func bitmap(width: Int, height: Int) -> CGContext? {
         guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         return CGContext(

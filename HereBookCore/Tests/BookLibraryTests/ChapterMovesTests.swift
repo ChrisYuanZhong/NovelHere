@@ -33,13 +33,13 @@ import TTSPlanning
 
     @Test func aChapterEditedInPlaceKeepsItsIndex() {
         #expect(Self.moves("abc", "aBc") == [0: 0, 1: 1, 2: 2])
-        // Edited and moved: still paired, in the gap between its unchanged neighbours.
+        // Edited and moved: still paired, in the gap between its unchanged neighbors.
         #expect(Self.moves("abc", "paBc") == [0: 1, 1: 2, 2: 3])
     }
 
     /// Every unchanged chapter is an anchor: an edit in one place and an insertion in
-    /// another are each judged between their own neighbours.
-    @Test func editsInSeveralPlacesAreJudgedBetweenTheirOwnNeighbours() {
+    /// another are each judged between their own neighbors.
+    @Test func editsInSeveralPlacesAreJudgedBetweenTheirOwnNeighbors() {
         // `B` edited in place (paired), `x` inserted before `D`, edited too (not paired).
         #expect(Self.moves("aBcDe", "abcxde") == [0: 0, 1: 1, 2: 2, 4: 5])
     }

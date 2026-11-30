@@ -94,7 +94,7 @@ import Testing
                 let results: [TextResult] = [
                     .complete(), .complete(), .complete(), .complete(fasterThanPlayback: false),
                     .possiblySent(), .possiblySent(), .dropped(keptCounted: 50, deliveredCharacters: 30),
-                    .possiblySent(cancelledBecauseNetworkWentAway: true),
+                    .possiblySent(canceledBecauseNetworkWentAway: true),
                     .http(503), .http(400), .neverSent(.connection), .notFullySent, .silentAudio,
                 ]
                 let result = results[Int(rng.next() % UInt64(results.count))]

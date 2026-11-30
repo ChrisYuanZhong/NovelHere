@@ -18,11 +18,11 @@ extension BookImportFailure {
         case .tooLarge(let limitBytes):
             String(localized: "The file is larger than \(limitBytes.formatted(.byteCount(style: .file))), the most HereBook can import.")
         case .encodingUndetermined:
-            String(localized: "The text encoding couldn't be recognised. Choose an encoding and import the book again.")
+            String(localized: "The text encoding couldn't be recognized. Choose an encoding and import the book again.")
         case .noText:
             String(localized: "The book has no text.")
-        case .cancelled:
-            String(localized: "The import was cancelled.")
+        case .canceled:
+            String(localized: "The import was canceled.")
         case .storage:
             String(localized: "The book couldn't be saved to the library.")
         case .unknownBook:

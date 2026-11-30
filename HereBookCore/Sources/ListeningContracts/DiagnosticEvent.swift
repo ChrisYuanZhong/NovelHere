@@ -9,7 +9,7 @@ import TTSControl
 /// Every payload is made of numbers, flags, closed enums and `DiagnosticLabel`s. There is
 /// no `String` anywhere in it, so book text and keys have no field to travel in; keep it
 /// that way when adding a case (a test walks every payload and fails on a `String`).
-/// The label fields can be read by everyone and set only by the payload's own initialiser,
+/// The label fields can be read by everyone and set only by the payload's own initializer,
 /// which hashes ids and takes a host from a `HostKey`: no other module can put a label of
 /// its own making into an event.
 public enum DiagnosticEvent: Sendable, Equatable, Codable {
@@ -78,7 +78,7 @@ public final class InMemoryDiagnostics: DiagnosticsSink {
 public struct RequestDiagnostic: Sendable, Equatable, Codable {
     /// `AttemptOutcome`, flattened.
     public enum Outcome: String, Sendable, Hashable, Codable, CaseIterable {
-        case neverSentNoPath, neverSentDNS, neverSentConnection, neverSentTLS, neverSentPolicy, neverSentCancelled
+        case neverSentNoPath, neverSentDNS, neverSentConnection, neverSentTLS, neverSentPolicy, neverSentCanceled
         case notFullySent, httpStatus, possiblySent, startedThenDropped, silentAudio, complete
 
         public init(_ outcome: AttemptOutcome) {
@@ -88,7 +88,7 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
             case .neverSent(.connection): .neverSentConnection
             case .neverSent(.tls): .neverSentTLS
             case .neverSent(.policy): .neverSentPolicy
-            case .neverSent(.cancelled): .neverSentCancelled
+            case .neverSent(.canceled): .neverSentCanceled
             case .notFullySent: .notFullySent
             case .httpStatus: .httpStatus
             case .possiblySent: .possiblySent
@@ -125,7 +125,7 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
     public var outcome: Outcome
     public var status: Int?
     public var urlErrorCode: Int?
-    public var cancelledByUs: Bool
+    public var canceledByUs: Bool
     /// Why nothing was handed to URLSession, when that is how the request ended: "no key
     /// stored" and "Keychain locked" are otherwise the same never-sent line.
     public var localFailure: LocalRequestFailure?
@@ -170,7 +170,7 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
         outcome = Outcome(settlement.outcome)
         status = completion.report.httpStatus
         urlErrorCode = completion.report.urlErrorCode
-        cancelledByUs = completion.report.cancelledByUs
+        canceledByUs = completion.report.canceledByUs
         localFailure = completion.localFailure
         unavailableReason = completion.unavailableReason
         responseIsNotAudio = completion.responseIsNotAudio

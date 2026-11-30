@@ -13,7 +13,7 @@ struct PageMarks: Equatable {
 }
 
 /// A page's surface: the theme's page, opaque, and the page's text drawn with ReaderLayout
-/// (`PageFrame.draw`) over its marks, with its pictures once decoded; the theme's colour
+/// (`PageFrame.draw`) over its marks, with its pictures once decoded; the theme's color
 /// alone while the page is not laid out yet. No glass and nothing translucent on it, which
 /// keeps page turns smooth.
 ///
@@ -36,7 +36,7 @@ final class PageCanvasView: UIView {
         didSet { if marks != oldValue { setNeedsDisplay() } }
     }
 
-    /// The theme's colours for the marks (`ReaderMarkColors`).
+    /// The theme's colors for the marks (`ReaderMarkColors`).
     var markColors: ReaderMarkColors? {
         didSet { setNeedsDisplay() }
     }
@@ -57,7 +57,7 @@ final class PageCanvasView: UIView {
         didSet { if picture !== oldValue { setNeedsDisplay() } }
     }
 
-    /// The theme's colour, shown alone while the page is not laid out.
+    /// The theme's color, shown alone while the page is not laid out.
     var pageColor: UIColor = .systemBackground {
         didSet {
             backgroundColor = pageColor
@@ -107,8 +107,8 @@ final class PageCanvasView: UIView {
         Self.logger.debug("Page drawn: \(milliseconds, format: .fixed(precision: 2)) ms on the main thread")
     }
 
-    /// The marks in the theme's colours: the listening sentence under a search hit, both
-    /// under a selection; the listening sentence underlined too where colour alone is not
+    /// The marks in the theme's colors: the listening sentence under a search hit, both
+    /// under a selection; the listening sentence underlined too where color alone is not
     /// enough.
     private func highlights() -> [PageHighlight] {
         guard let colors = markColors else { return [] }

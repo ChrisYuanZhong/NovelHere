@@ -37,7 +37,7 @@ enum IntentDeadline {
             let first = FirstOutcome(continuation)
             let timer = Task {
                 await expiry()
-                // A sleep ends early when the work finished first and cancelled it.
+                // A sleep ends early when the work finished first and canceled it.
                 guard !Task.isCancelled else { return }
                 first.resume(with: .overdue)
             }

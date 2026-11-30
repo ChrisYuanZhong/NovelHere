@@ -50,13 +50,13 @@ final class TemporaryDirectory {
 }
 
 /// What a database is opened on. The app opens a file (a pool of connections in WAL
-/// mode); most tests use one connection in memory. Behaviour that differs between the two
+/// mode); most tests use one connection in memory. Behavior that differs between the two
 /// (reading during a write, observation) is tested on both.
 enum Backing: CaseIterable, Sendable {
     case memory, file
 }
 
-/// Runs `body` on a fresh database of the given kind; a file is removed afterwards.
+/// Runs `body` on a fresh database of the given kind; a file is removed afterward.
 func withDatabase<Result>(
     _ backing: Backing, now: Date = Sample.now,
     _ body: (StorageDatabase, ManualDateSource) async throws -> Result

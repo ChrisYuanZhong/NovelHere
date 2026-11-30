@@ -3,7 +3,7 @@ import Testing
 import CoreModel
 @testable import TXTImport
 
-/// Seeded generator so randomised tests are reproducible.
+/// Seeded generator so randomized tests are reproducible.
 struct SplitMix64: RandomNumberGenerator {
     var state: UInt64
 
@@ -46,7 +46,7 @@ extension TXTBook {
         try (0..<chapterCount).map { try chapter(at: $0) }
     }
 
-    /// The whole book as one normalised text.
+    /// The whole book as one normalized text.
     func fullText() throws -> String {
         try allChapters().map(\.text).joined(separator: "\n")
     }

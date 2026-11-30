@@ -83,7 +83,7 @@ public enum TransportEvidence {
     /// - `audioIsSilentOrTooShort` and `audioIsCut` are left false: the provider does not
     ///   decode.
     public static func report(
-        transactions: [TransactionFacts], urlErrorCode: Int?, httpStatus: Int?, bytesReceived: Int, cancelledByUs: Bool
+        transactions: [TransactionFacts], urlErrorCode: Int?, httpStatus: Int?, bytesReceived: Int, canceledByUs: Bool
     ) -> AttemptReport {
         let started = transactions.filter { $0.isNetworkLoad && $0.requestStarted }
         return AttemptReport(
@@ -92,7 +92,7 @@ public enum TransportEvidence {
             bodyFullySent: started.contains(where: \.requestEnded) || started.count > 1,
             httpStatus: httpStatus,
             bytesReceived: bytesReceived,
-            cancelledByUs: cancelledByUs)
+            canceledByUs: canceledByUs)
     }
 
     /// More than one network transaction started the request: CFNetwork sent the POST

@@ -8,7 +8,7 @@ import UIKit
 /// A picture of the user's behind the text (PLAN 4.5 "custom ... image"), picked from the
 /// photo library with the system picker (out of process: no photo-library permission is
 /// asked). The picture is handed to the facade, which keeps a copy scaled to the screen
-/// with its average colour (`importThemeImage`), and set as the theme at once: the facade
+/// with its average color (`importThemeImage`), and set as the theme at once: the facade
 /// removes a picture no saved appearance names. While it is the theme, the row shows a
 /// thumbnail of it.
 struct ThemePicturePicker: View {

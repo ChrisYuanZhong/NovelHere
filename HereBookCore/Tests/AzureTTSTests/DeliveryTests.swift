@@ -65,7 +65,7 @@ struct DeliveryTests {
         let queue = SynthesisEventQueue()
         harness.client.synthesize(harness.request(), to: queue)
 
-        // A listener that takes the first bytes and is then cancelled while it waits.
+        // A listener that takes the first bytes and is then canceled while it waits.
         let sawBytes = Signal()
         let listener = Task {
             var received = Data()
@@ -88,13 +88,13 @@ struct DeliveryTests {
         let completion = try rest.completion()
         #expect(rest.bytes == Self.secondPart)
         #expect(completion.report.urlErrorCode == nil)
-        #expect(!completion.report.cancelledByUs)
+        #expect(!completion.report.canceledByUs)
         #expect(completion.report.bytesReceived == Self.audio.count)
         #expect(completion.outcome() == .complete)
         #expect(server.connectionCount == 1)
     }
 
-    @Test func cancellingTheCallingTaskChangesNothing() async throws {
+    @Test func cancelingTheCallingTaskChangesNothing() async throws {
         let release = Signal()
         let server = try await Self.twoPartServer(release: release)
         let harness = try Harness(port: server.port)
@@ -115,7 +115,7 @@ struct DeliveryTests {
             Issue.record("no terminal event")
             return
         }
-        #expect(!completion.report.cancelledByUs)
+        #expect(!completion.report.canceledByUs)
         #expect(completion.report.bytesReceived == Self.audio.count)
         #expect(completion.outcome() == .complete)
     }
@@ -258,9 +258,9 @@ struct DeliveryTests {
         #expect(completion.timing == SynthesisTiming(startedAt: 100, responseStartedAt: 105, firstByteAt: 105, finishedAt: 108))
     }
 
-    /// A cancel can cross the end of its request. Whether the request was cancelled is
+    /// A cancel can cross the end of its request. Whether the request was canceled is
     /// what URLSession says about the task, not that `cancel` was called.
-    @Test func aCancelThatComesTooLateDoesNotMarkTheRequestCancelled() async throws {
+    @Test func aCancelThatComesTooLateDoesNotMarkTheRequestCanceled() async throws {
         let harness = try Harness(port: 9)
         let url = try #require(URL(string: "https://westus.tts.speech.microsoft.com/cognitiveservices/v1"))
         let head = try #require(HTTPURLResponse(
@@ -276,16 +276,16 @@ struct DeliveryTests {
         }
 
         let finishedFirst = try await completion(endingWith: nil)
-        #expect(!finishedFirst.report.cancelledByUs)
+        #expect(!finishedFirst.report.canceledByUs)
         #expect(finishedFirst.outcome() == .complete)
         let failedFirst = try await completion(endingWith: URLError(.timedOut))
-        #expect(!failedFirst.report.cancelledByUs)
-        let cancelled = try await completion(endingWith: URLError(.cancelled))
-        #expect(cancelled.report.cancelledByUs)
-        #expect(cancelled.outcome() == .startedThenDropped)
+        #expect(!failedFirst.report.canceledByUs)
+        let canceled = try await completion(endingWith: URLError(.cancelled))
+        #expect(canceled.report.canceledByUs)
+        #expect(canceled.outcome() == .startedThenDropped)
     }
 
-    @Test func cancellingAnUnknownOrFinishedRequestDoesNothing() async throws {
+    @Test func cancelingAnUnknownOrFinishedRequestDoesNothing() async throws {
         let release = Signal()
         release.open()
         let server = try await Self.twoPartServer(release: release)

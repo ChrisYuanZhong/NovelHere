@@ -1,9 +1,9 @@
 import CoreGraphics
 import CoreText
 
-/// A coloured mark behind part of a page's text: the sentence being read aloud, a selection,
-/// a search hit. With an underline colour it is also underlined, line by line: a mark that
-/// does not rely on colour alone (Differentiate Without Colour, Increase Contrast), as a
+/// A colored mark behind part of a page's text: the sentence being read aloud, a selection,
+/// a search hit. With an underline color it is also underlined, line by line: a mark that
+/// does not rely on color alone (Differentiate Without Color, Increase Contrast), as a
 /// light theme's yellow is hardly lighter or darker than its page.
 public struct PageHighlight: Sendable {
     public var range: Range<Int>
@@ -24,7 +24,7 @@ public struct PageHighlight: Sendable {
 // context.
 extension PageFrame {
     /// Draws the whole page into `context`, whose coordinates are the page's (origin at the
-    /// top left, y downwards, as in `UIView.draw(_:)`): the theme's colour, the theme's
+    /// top left, y downward, as in `UIView.draw(_:)`): the theme's color, the theme's
     /// picture over it when there is one (filling the page, cropped to its shape), the
     /// highlights, then the text and its pictures: those of `pictures` (decoded, by
     /// `PagePicture.name`) that are given; a picture not given yet leaves its space empty.
@@ -51,7 +51,7 @@ extension PageFrame {
             }
         }
 
-        // The column's own coordinates: origin at its bottom left, y upwards.
+        // The column's own coordinates: origin at its bottom left, y upward.
         context.translateBy(x: textRect.minX, y: textRect.maxY)
         context.scaleBy(x: 1, y: -1)
         context.textMatrix = .identity
@@ -65,7 +65,7 @@ extension PageFrame {
         }
     }
 
-    /// The picture scaled to cover `rect`, centred, upright in a y-down context.
+    /// The picture scaled to cover `rect`, centered, upright in a y-down context.
     private func drawFilling(_ image: CGImage, in rect: CGRect, context: CGContext) {
         guard image.width > 0, image.height > 0 else { return }
         let scale = max(rect.width / CGFloat(image.width), rect.height / CGFloat(image.height))

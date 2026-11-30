@@ -1,9 +1,9 @@
 import Foundation
 
-// The colours drawn under and beside a theme's text (PLAN 4.5 sentence highlight, PLAN 10
+// The colors drawn under and beside a theme's text (PLAN 4.5 sentence highlight, PLAN 10
 // accessibility): the sentence read aloud, a search hit, a selection, and the page's quiet
 // footer. Each is worked out from the palette rather than laid over it at a fixed opacity,
-// so the text keeps WCAG AA's 4.5:1 on every theme, the dark ones and a user's own colour
+// so the text keeps WCAG AA's 4.5:1 on every theme, the dark ones and a user's own color
 // or picture included; and each is opaque, so the system's Increase Contrast, which used to
 // change the yellow under the text, cannot lower it either.
 extension ReaderPalette {
@@ -17,7 +17,7 @@ extension ReaderPalette {
     }
 
     /// The contrast the marks keep the text at: AA's 4.5:1 and a little over, as the screen
-    /// rounds colours to 8 bits.
+    /// rounds colors to 8 bits.
     public static let markedTextContrast = minimumContrast + 0.1
 
     /// Behind the sentence being read aloud: the system's yellow as before (35 % over the
@@ -46,8 +46,8 @@ extension ReaderPalette {
         ])
     }
 
-    /// The footer's small text (chapter title, page number): the text colour faded toward
-    /// the page, but never below 4.5:1; the text colour itself under Increase Contrast.
+    /// The footer's small text (chapter title, page number): the text color faded toward
+    /// the page, but never below 4.5:1; the text color itself under Increase Contrast.
     public func footerText(increasedContrast: Bool) -> ReaderColor {
         guard !increasedContrast else { return text }
         let fadedShare = 0.5
@@ -87,7 +87,7 @@ extension ReaderPalette {
 }
 
 extension ReaderColor {
-    /// This colour with `share` (0...1) of `other` laid over it, as an opaque fill at that
+    /// This color with `share` (0...1) of `other` laid over it, as an opaque fill at that
     /// opacity would show it, component by component in sRGB.
     public func mixed(with other: ReaderColor, share: Double) -> ReaderColor {
         let share = min(max(share, 0), 1)

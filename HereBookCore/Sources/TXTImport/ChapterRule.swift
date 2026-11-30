@@ -3,7 +3,7 @@ import Foundation
 /// One heading pattern for TXT chapter detection. Rules are data, so the user can edit the list.
 ///
 /// `pattern` is an ICU regular expression (NSRegularExpression syntax) searched in ONE
-/// normalised line: trimmed, with every whitespace run collapsed to a single U+0020.
+/// normalized line: trimmed, with every whitespace run collapsed to a single U+0020.
 /// Anchor it with `^` / `$` yourself. Only lines of at most `TXTBook.Options.maxTitleLength`
 /// UTF-16 units are tried, and the first enabled rule that matches wins.
 public struct ChapterRule: Codable, Sendable, Hashable, Identifiable {
@@ -14,7 +14,7 @@ public struct ChapterRule: Codable, Sendable, Hashable, Identifiable {
     }
 
     public var id: String
-    /// Label for the rule editor. Built-in rules carry an English label; localise by `id`.
+    /// Label for the rule editor. Built-in rules carry an English label; localize by `id`.
     public var name: String
     public var pattern: String
     public var isEnabled: Bool

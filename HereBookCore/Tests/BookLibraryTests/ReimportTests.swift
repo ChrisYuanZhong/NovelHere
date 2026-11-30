@@ -137,7 +137,7 @@ import TXTImport
         try fixture.expectEmpty()
     }
 
-    @Test func aCancelledReimportKeepsTheOldBook() async throws {
+    @Test func aCanceledReimportKeepsTheOldBook() async throws {
         let fixture = try LibraryFixture()
         let book = try await fixture.importNew(try SampleEPUB.builder().write(to: fixture.directory.input.appendingPathComponent("a.epub")))
         let library = fixture.library
@@ -146,7 +146,7 @@ import TXTImport
                 if report.stage == .writing { cancelCurrentTask() }
             }
         }.result
-        #expect((result.failure as? BookImportFailure) == .cancelled)
+        #expect((result.failure as? BookImportFailure) == .canceled)
         #expect(try fixture.database.books.books() == [book])
         #expect(fixture.stagedEntries.isEmpty)
         _ = try await fixture.library.chapter(bookID: book.id, index: SampleEPUB.firstChapterIndex)

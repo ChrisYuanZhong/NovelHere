@@ -79,7 +79,7 @@ public enum NetworkPath: Sendable, Equatable {
     }
 
     /// True when `interface` is still part of this path. Unknown paths say "yes": a request
-    /// is never cancelled on a guess.
+    /// is never canceled on a guess.
     public func contains(_ interface: NetworkInterface) -> Bool {
         switch self {
         case .unknown: true
@@ -101,19 +101,19 @@ public struct HostKey: Hashable, Sendable, CustomStringConvertible {
     public var description: String { host }
 }
 
-/// PLAN 6.7 rule 5: whether a running request may be cancelled after the path changed.
+/// PLAN 6.7 rule 5: whether a running request may be canceled after the path changed.
 public enum CancellationAdvice: Sendable, Equatable {
     /// Leave it to the idle timeout.
     case leaveRunning
     /// Its interface is gone but bytes arrived recently: ask again at this time.
     case recheck(at: TimeInterval)
-    /// Its interface is gone and nothing arrived for 3 s: it may be cancelled. Report the
-    /// result with `cancelledBecauseNetworkWentAway` set.
+    /// Its interface is gone and nothing arrived for 3 s: it may be canceled. Report the
+    /// result with `canceledBecauseNetworkWentAway` set.
     case mayCancel
 }
 
 public enum PathChangeCancellation {
-    /// A request is cancelled only if the interface it started on is gone from the path
+    /// A request is canceled only if the interface it started on is gone from the path
     /// AND it has received nothing for 3 s. A response that is delivering bytes is never
     /// aborted; a path update that leaves the request's interface in place cancels nothing.
     ///

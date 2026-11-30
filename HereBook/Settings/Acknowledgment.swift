@@ -1,17 +1,17 @@
 import Foundation
 
-/// The open-source libraries in the app and their licences (PLAN 14: MIT notices for GRDB
+/// The open-source libraries in the app and their licenses (PLAN 14: MIT notices for GRDB
 /// and ZIPFoundation). The texts are the LICENSE files of the checked-out packages, word
 /// for word, and are not translated.
-struct Acknowledgement: Identifiable {
+struct Acknowledgment: Identifiable {
     let name: String
-    let licence: String
+    let license: String
     var id: String { name }
 
     static let all = [
-        Acknowledgement(
+        Acknowledgment(
             name: "GRDB.swift",
-            licence: #"""
+            license: #"""
 Copyright (C) 2015-2025 Gwendal Roué
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
@@ -20,9 +20,9 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 """#),
-        Acknowledgement(
+        Acknowledgment(
             name: "ZIPFoundation",
-            licence: #"""
+            license: #"""
 MIT License
 
 Copyright (c) 2017-2026 Thomas Zoechling (https://www.peakstep.com)

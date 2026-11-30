@@ -15,11 +15,11 @@ typealias PlatformParagraphStyle = NSParagraphStyle
 // (`kCTParagraphStyleAttributeName` is `.paragraphStyle`), where CoreText reads an
 // `NSParagraphStyle` as it reads its own `CTParagraphStyle`; the string carries the
 // former, whose values can be set and read by name. That class is the only reason the
-// module imports UIKit (AppKit on the Mac, where it is tested). The text colour is a
+// module imports UIKit (AppKit on the Mac, where it is tested). The text color is a
 // `CGColor` under CoreText's own key.
 
 extension NSAttributedString.Key {
-    /// `kCTForegroundColorAttributeName`: the text colour CoreText draws with (a `CGColor`).
+    /// `kCTForegroundColorAttributeName`: the text color CoreText draws with (a `CGColor`).
     static let coreTextForegroundColor = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
     /// `kCTLanguageAttributeName`: the text's language, for line breaking and glyph forms.
     static let coreTextLanguage = NSAttributedString.Key(kCTLanguageAttributeName as String)

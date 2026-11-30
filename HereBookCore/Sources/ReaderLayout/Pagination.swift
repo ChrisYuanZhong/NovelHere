@@ -1,7 +1,7 @@
 /// One page of a chapter: the UTF-16 range of the chapter's display text it shows.
 public struct Page: Hashable, Sendable {
     public let range: Range<Int>
-    /// The page shows one tall picture, alone and centred (`LayoutString`).
+    /// The page shows one tall picture, alone and centered (`LayoutString`).
     public let isImagePage: Bool
 
     public init(range: Range<Int>, isImagePage: Bool = false) {

@@ -30,7 +30,7 @@ extension HereBookServices {
     }
 
     /// Copies a picture into Application Support/Themes for a custom image theme (scaled
-    /// to what a screen shows, with its average colour). Nothing is saved: the caller sets
+    /// to what a screen shows, with its average color). Nothing is saved: the caller sets
     /// an appearance with `.image` of it; until then the next `setReaderAppearance` removes it.
     public func importThemeImage(from url: URL) async throws(ThemeImageFailure) -> ThemeImage {
         try await themeImages.importImage(from: url)

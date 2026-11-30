@@ -172,7 +172,7 @@ final class Signal: Sendable {
     }
 
     /// For server scripts, which hold a connection until the test is done with it: returns
-    /// true when the signal is open, false after ten seconds or when the task is cancelled.
+    /// true when the signal is open, false after ten seconds or when the task is canceled.
     @discardableResult
     func hold() async -> Bool {
         for _ in 0..<5_000 {

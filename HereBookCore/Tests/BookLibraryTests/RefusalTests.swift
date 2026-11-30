@@ -168,7 +168,7 @@ import Testing
         try await expectRefusal(.encodingUndetermined, importing: controls, named: "binary.txt")
     }
 
-    @Test func aCancelledImportLeavesNothing() async throws {
+    @Test func aCanceledImportLeavesNothing() async throws {
         let fixture = try LibraryFixture()
         let url = try SampleEPUB.builder(chapterCount: 4).write(to: fixture.directory.input.appendingPathComponent("a.epub"))
         let log = ProgressLog()
@@ -176,13 +176,13 @@ import Testing
             log.handler(report)
             if report.stage == .converting, report.convertedChapters == 2 { cancelCurrentTask() }
         }
-        #expect(result.failure == .cancelled)
+        #expect(result.failure == .canceled)
         // It stopped between chapters 2 and 3.
         #expect(log.all.last == ImportProgress(stage: .converting, convertedChapters: 2, chapterCount: 7))
         try fixture.expectEmpty()
     }
 
-    @Test func anImportCancelledWhileReadingStopsBeforeConverting() async throws {
+    @Test func anImportCanceledWhileReadingStopsBeforeConverting() async throws {
         let fixture = try LibraryFixture()
         let url = try fixture.write(try SampleText.data(SampleText.simplified, .utf8), named: "b.txt")
         let log = ProgressLog()
@@ -190,19 +190,19 @@ import Testing
             log.handler(report)
             if report.stage == .reading { cancelCurrentTask() }
         }
-        #expect(result.failure == .cancelled)
+        #expect(result.failure == .canceled)
         #expect(log.all == [ImportProgress(stage: .reading)])
         try fixture.expectEmpty()
     }
 
-    @Test func hashingStopsWhenTheTaskIsCancelled() async throws {
+    @Test func hashingStopsWhenTheTaskIsCanceled() async throws {
         let directory = try TemporaryDirectory()
         let url = try directory.write(Data(repeating: 7, count: 3 * SourceInspection.hashChunkBytes), named: "big")
         let result = await Task { () -> Result<String, BookImportFailure> in
             cancelCurrentTask()
             return Result { () throws(BookImportFailure) in try SourceInspection.sha256Hex(of: url) }
         }.value
-        #expect(result.failure == .cancelled)
+        #expect(result.failure == .canceled)
         let whole = try Data(contentsOf: url)
         #expect(try SourceInspection.sha256Hex(of: url) == StableHash.sha256Hex(whole))
     }

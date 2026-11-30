@@ -95,9 +95,9 @@ import Testing
     }
 
     @Test(.enabled(if: voice != nil, "no system voice installed"))
-    func cancellingTheCallerStopsARealRender() async throws {
+    func cancelingTheCallerStopsARealRender() async throws {
         let voice = try #require(Self.voice)
-        // Long enough to be cancelled while the voice is at work or before its first
+        // Long enough to be canceled while the voice is at work or before its first
         // buffer; either way the render must end at once and leave the voice usable.
         let text = Array(repeating: Self.sentence, count: 12).joined(separator: " ")
         let render = Task { try await SystemVoiceProvider().render(text, voiceID: voice.id) }

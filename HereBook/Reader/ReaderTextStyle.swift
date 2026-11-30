@@ -3,7 +3,7 @@ import ReaderFonts
 import UIKit
 
 /// What the reader sets a chapter's text from besides the chapter itself
-/// (`ReaderLayout.ChapterText`'s inputs, PLAN 4.5 "Appearance"): the appearance, the colours
+/// (`ReaderLayout.ChapterText`'s inputs, PLAN 4.5 "Appearance"): the appearance, the colors
 /// of the theme in effect, the book's language (the system font's Chinese glyph forms and
 /// line breaking), the system's Bold Text, and the screen, since images are decoded no
 /// larger than it can show them. The imported fonts are part of it: a face that registers
@@ -37,8 +37,8 @@ nonisolated struct ReaderTextStyle: Sendable, Hashable {
     }
 
     /// The other style sets every character where this one does: it differs only in what
-    /// `ChapterText.LayoutKey` leaves out (the theme's colours, keeping the screen on, the
-    /// page turn), so the pages laid out for one are the other's (a colour dragged across
+    /// `ChapterText.LayoutKey` leaves out (the theme's colors, keeping the screen on, the
+    /// page turn), so the pages laid out for one are the other's (a color dragged across
     /// the picker).
     func laysOutLike(_ other: ReaderTextStyle) -> Bool {
         var same = other

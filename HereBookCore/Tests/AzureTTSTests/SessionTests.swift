@@ -135,7 +135,7 @@ struct SessionTests {
         #expect(late.events.count == 1)
         #expect(refused.localFailure == .sessionRetired)
         #expect(refused.report == AttemptReport(requestStarted: false, bodyFullySent: false))
-        #expect(refused.outcome() == .neverSent(.cancelled))
+        #expect(refused.outcome() == .neverSent(.canceled))
         let lateCheck = await harness.client.probe(ProbeRequest(session: oldSession))
         #expect(lateCheck == .failed(urlErrorCode: URLError.Code.cancelled.rawValue))
         #expect(lateCheck.check == .noAnswer)

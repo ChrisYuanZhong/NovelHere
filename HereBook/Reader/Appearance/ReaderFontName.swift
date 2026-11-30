@@ -2,7 +2,7 @@ import CoreModel
 import Foundation
 import ReaderFonts
 
-/// How the sheets name a reader font: "System Font", a family by its localised name, an
+/// How the sheets name a reader font: "System Font", a family by its localized name, an
 /// imported face by its full name. A family or face that is gone is named as stored (the
 /// reader sets the system font for it meanwhile).
 enum ReaderFontName {

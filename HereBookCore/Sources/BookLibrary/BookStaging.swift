@@ -7,7 +7,7 @@ import ListeningContracts
 /// and `.reimport`, off the actor; the caller moves the directory into place and writes the
 /// rows.
 ///
-/// On any failure, and when the task is cancelled between two chapters, the directory is
+/// On any failure, and when the task is canceled between two chapters, the directory is
 /// removed before the error is thrown.
 struct BookStaging {
     struct Staged {
@@ -53,7 +53,7 @@ struct BookStaging {
         progress(ImportProgress(stage: .converting, convertedChapters: 0, chapterCount: count))
         do throws(BookImportFailure) {
             for index in 0..<count {
-                if Task.isCancelled { throw .cancelled }
+                if Task.isCancelled { throw .canceled }
                 let content: ChapterContent
                 do {
                     content = try source.book.chapter(at: index)

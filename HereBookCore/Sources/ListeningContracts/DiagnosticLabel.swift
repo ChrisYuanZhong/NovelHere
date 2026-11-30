@@ -18,7 +18,7 @@ import TTSConfig
 ///
 /// The test is a shape test and no more: a secret broken by separators (a UUID-shaped key)
 /// or a single word of a book passes it. What keeps those out of the log is that the
-/// label fields of every payload are set only by the payload's initialiser, from a hashed
+/// label fields of every payload are set only by the payload's initializer, from a hashed
 /// id or a `HostKey` (see `DiagnosticEvent`); a label made elsewhere has no event to go in.
 public struct DiagnosticLabel: Sendable, Hashable, CustomStringConvertible {
     public static let maxLength = 64

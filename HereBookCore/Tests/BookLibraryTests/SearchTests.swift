@@ -113,7 +113,7 @@ import Testing
     }
 
     /// The reader stops reading after the first hit: the chapter being read is the last one.
-    @Test func cancellingStopsTheSearchBeforeTheNextChapter() async throws {
+    @Test func cancelingStopsTheSearchBeforeTheNextChapter() async throws {
         let chapters = (0..<10).map { "第\($0)章：母亲在门口。" }
         let reads = Mutex<[Int]>([])
         let gate = AsyncGate()

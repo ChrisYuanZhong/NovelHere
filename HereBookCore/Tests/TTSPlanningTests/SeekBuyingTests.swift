@@ -108,7 +108,7 @@ import Testing
         #expect(sent.first?.target == TextPosition(chapterIndex: 15))
         #expect(planned.filter(debouncer.isCurrent).count == 1)
         // The fifth press was the third within 10 s: 1.5 s after it. (Read before the
-        // request is sent: afterwards `readyTime` is about follow-up pieces.)
+        // request is sent: afterward `readyTime` is about follow-up pieces.)
         #expect(debouncer.debounceSeconds == 1.5)
         #expect(firstReady == 2.3)
     }
@@ -533,7 +533,7 @@ import Testing
         #expect(planner.wantedPriority(coverage: coverage(storedSentences: 80), demand: demand(stayed: 30)) == nil)   // not settled yet
         #expect(planner.wantedPriority(coverage: coverage(storedSentences: 160), demand: demand(stayed: nil)) == nil)
         #expect(planner.wantedPriority(coverage: coverage(storedSentences: 400), demand: demand(stayed: nil)) == nil)
-        // A cap on seconds ahead (a lower config standing in) is honoured: nothing beyond 2 minutes.
+        // A cap on seconds ahead (a lower config standing in) is honored: nothing beyond 2 minutes.
         let lower = PlanningCaps.lowerConfigWhileHigherIsRateLimited
         #expect(planner.wantedPriority(coverage: coverage(storedSentences: 20), demand: demand(stayed: nil), caps: lower) == .playback)
         #expect(planner.wantedPriority(coverage: coverage(storedSentences: 40), demand: demand(stayed: nil), caps: lower) == nil)
@@ -602,7 +602,7 @@ import Testing
     /// PLAN 6.7: a lower config playing while a higher one is only rate-limited buys at most
     /// about 2 minutes ahead in pieces of at most 300 characters.
     @Test(arguments: [1.0, 1.5, 3.0])
-    func theCapOnSecondsAheadIsHonoured(speed: Double) {
+    func theCapOnSecondsAheadIsHonored(speed: Double) {
         let caps = PlanningCaps.lowerConfigWhileHigherIsRateLimited
         #expect(caps.maxAheadSeconds == 120)
         #expect(caps.maxPieceCharacters == 300)

@@ -19,7 +19,7 @@ nonisolated struct ReaderChapter: Sendable {
 /// the page turn, does not set it again; a change of style reuses the chapter read and only
 /// sets the text anew. Requests for the same chapter in the same
 /// style share one build, and a build for a style the chapter has since been asked for in
-/// another (a colour dragged across the picker) is dropped before it sets the text.
+/// another (a color dragged across the picker) is dropped before it sets the text.
 ///
 /// Pictures: a chapter is set with their sizes only, read from the files' headers; a page
 /// asks for the bitmaps it draws (`picture`), decoded at most the screen's size and kept

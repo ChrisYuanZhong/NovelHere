@@ -145,7 +145,7 @@ extension AudioStore {
     }
 
     /// Deletes everything under `directory` (relative to the root) that is not in `kept`,
-    /// and the directories that are empty afterwards.
+    /// and the directories that are empty afterward.
     private func removeOrphans(in directory: String, keeping kept: Set<String>, sweep: inout Sweep) {
         for entry in files.entries(of: path(directory)) {
             let name = directory.isEmpty ? entry : directory + "/" + entry

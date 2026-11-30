@@ -5,7 +5,7 @@ import TTSControl
 
 /// PLAN 6.7's state of a config, without payloads, plus the reasons a config can be out
 /// that are not a state of `CloudGate`. What the UI shows next to a config and in 听书
-/// ("current voice and health"); the app localises it.
+/// ("current voice and health"); the app localizes it.
 public enum LinkState: String, Sendable, Hashable, Codable, CaseIterable {
     case healthy, offline, degraded, recovering, serverTrouble, rateLimited
     case quotaSuspected, quotaExhausted, authFailed, configError

@@ -19,7 +19,7 @@ import Synchronization
 /// Invariants:
 /// - `now()` never decreases.
 /// - `sleep(until:)` returns once `now() >= deadline`, at once when that is already so. It
-///   throws `CancellationError` as soon as the waiting task is cancelled, without waiting
+///   throws `CancellationError` as soon as the waiting task is canceled, without waiting
 ///   for the deadline.
 public protocol ListeningClock: TimeSource {
     func sleep(until deadline: TimeInterval) async throws
@@ -44,7 +44,7 @@ public struct SystemListeningClock: ListeningClock {
 }
 
 /// A clock that only moves when a test moves it. Every `sleep(until:)` waits until
-/// `advance` passes its deadline (or its task is cancelled), so timers fire exactly when the
+/// `advance` passes its deadline (or its task is canceled), so timers fire exactly when the
 /// test says and never by themselves.
 ///
 /// Determinism: `advance` resumes the sleepers it passes in deadline order, but the woken
@@ -98,7 +98,7 @@ public final class ManualListeningClock: ListeningClock {
                 let (answer, watchers) = state.withLock { state -> (Result<Void, any Error>?, [CheckedContinuation<Void, Never>]) in
                     if deadline <= state.now { return (.success(()), []) }
                     // Checked under the lock: the handler below either ran before this point
-                    // (then the task is marked cancelled) or will find the sleeper.
+                    // (then the task is marked canceled) or will find the sleeper.
                     if Task.isCancelled { return (.failure(CancellationError()), []) }
                     state.sleepers.append(Sleeper(id: id, deadline: deadline, continuation: continuation))
                     return (nil, state.satisfiedWatchers())

@@ -225,7 +225,7 @@ final class FakePieces: PieceAudioSource {
     var played: [[UUID]] { state.withLock { $0.played } }
 }
 
-/// Positions in memory. Like the GRDB store, a read refuses to run in a cancelled task; a
+/// Positions in memory. Like the GRDB store, a read refuses to run in a canceled task; a
 /// read may also be scripted to fail.
 final class MemoryPositions: ListeningPositionStore {
     struct ReadFailed: Error {}

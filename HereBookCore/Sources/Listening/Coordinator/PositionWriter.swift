@@ -3,8 +3,8 @@ import ListeningContracts
 import Synchronization
 
 /// Writes listening positions (PLAN 6.11: at every sentence boundary) so that the
-/// coordinator never waits for the database, and from a task that is never cancelled: a
-/// GRDB call from a cancelled task does not run at all (`ListeningPositionStore`).
+/// coordinator never waits for the database, and from a task that is never canceled: a
+/// GRDB call from a canceled task does not run at all (`ListeningPositionStore`).
 ///
 /// Only the latest position of each book waits to be written; a position handed in while a
 /// write runs is written after it. A failed write is recorded as a storage diagnostic and

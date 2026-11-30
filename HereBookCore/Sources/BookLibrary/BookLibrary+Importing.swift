@@ -5,9 +5,9 @@ import ListeningContracts
 // duplicate check, the record, and moving a staged directory into place with its rows.
 
 extension BookLibrary {
-    /// Between the steps of an import: a cancelled task stops with `.cancelled`.
+    /// Between the steps of an import: a canceled task stops with `.canceled`.
     static func checkCancellation() throws(BookImportFailure) {
-        if Task.isCancelled { throw .cancelled }
+        if Task.isCancelled { throw .canceled }
     }
 
     /// The book whose `source.sha256` holds this hash, if any.
@@ -86,7 +86,7 @@ extension BookLibrary {
         let previous = layout.setAsideDirectory(ofBook: book.id)
         guard !Task.isCancelled else {
             LibraryFiles.remove(staged)
-            throw .cancelled
+            throw .canceled
         }
         let moves: [Int: Int]
         do {

@@ -50,7 +50,7 @@ private actor GrowingBytes: PieceByteSource {
         waiters.removeValue(forKey: id)?.resume()
     }
 
-    /// Returns when something changed or the waiting task was cancelled.
+    /// Returns when something changed or the waiting task was canceled.
     private func waitForChange() async {
         lastWaiter += 1
         let id = lastWaiter
@@ -277,7 +277,7 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
     /// that wanted them first has gone away, the sink is sealed when the provider is done,
     /// the analysis then reads the bytes to their end, and only its result settles the
     /// piece.
-    @Test func aResponseIsAnalysedToItsEndBeforeThePieceIsSettled() async throws {
+    @Test func aResponseIsAnalyzedToItsEndBeforeThePieceIsSettled() async throws {
         let fixture = GateFixture()
         let frame = Data(repeating: 0x55, count: 144)
         let complete = SynthesisCompletion(
@@ -322,9 +322,9 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
         await #expect(throws: PieceWriteError.closed) { try await sink.append(frame) }
         // The piece is not settled, and the bytes can be read to their end all the same:
         // this is what gives `finish` its timing.
-        let analysed = try await Self.readToEnd(sink.bytes, blockSize: 4_096)
-        #expect(try await #require(patient).value == analysed)
-        let timing = PieceTiming(duration: MP3StreamFormat.azureDefault.duration(ofBytes: analysed.count), speechLevelDBFS: -21)
+        let analyzed = try await Self.readToEnd(sink.bytes, blockSize: 4_096)
+        #expect(try await #require(patient).value == analyzed)
+        let timing = PieceTiming(duration: MP3StreamFormat.azureDefault.duration(ofBytes: analyzed.count), speechLevelDBFS: -21)
 
         let stored = try await sink.finish(timing)
         #expect(stored.byteCount == 432)
@@ -339,7 +339,7 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
         let sink = MemorySink(planned: Self.planned())
         try await sink.append(Data(repeating: 0x55, count: 1_000))
         await sink.seal()
-        // The received part can be analysed: it ends where the response was cut.
+        // The received part can be analyzed: it ends where the response was cut.
         #expect(try await Self.readToEnd(sink.bytes).count == 1_000)
         let tooMuch = SalvagedAudio(
             utf16Range: 0..<10, sentences: Array(Self.planned().sentences.prefix(1)), byteCount: 1_152,
@@ -391,9 +391,9 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
         await #expect(throws: PieceWriteError.closed) { try await sink.fail(keeping: nil) }
     }
 
-    /// A decoder whose task is cancelled while it waits for bytes of a stalled response
+    /// A decoder whose task is canceled while it waits for bytes of a stalled response
     /// (the renderer's `stop`) returns; it does not hang until the next byte.
-    @Test func aCancelledReaderReturnsWhileItIsSuspended() async throws {
+    @Test func aCanceledReaderReturnsWhileItIsSuspended() async throws {
         let sink = MemorySink(planned: Self.planned())
         try await sink.append(Data(repeating: 0x55, count: 100))
         let outcome = Flag()
@@ -411,7 +411,7 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
         // Another reader of the same piece is not disturbed, and neither is the writer.
         try await sink.append(Data(repeating: 0x66, count: 50))
         #expect(try await sink.bytes.read(at: 100, maxLength: 10).count == 10)
-        // A task that is already cancelled does not start to wait.
+        // A task that is already canceled does not start to wait.
         let late = Task {
             withUnsafeCurrentTask { $0?.cancel() }
             return try await sink.bytes.read(at: 150, maxLength: 10)
@@ -419,10 +419,10 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
         await #expect(throws: CancellationError.self) { try await late.value }
     }
 
-    /// The reason events are pushed: the task that consumes them can be cancelled (a seek,
+    /// The reason events are pushed: the task that consumes them can be canceled (a seek,
     /// a view that went away) while the request runs on and is billed. Nothing that
-    /// arrives afterwards is lost, and the terminal event still comes.
-    @Test func eventsThatArriveAfterTheirReaderWasCancelledAreNotLost() async throws {
+    /// arrives afterward is lost, and the terminal event still comes.
+    @Test func eventsThatArriveAfterTheirReaderWasCanceledAreNotLost() async throws {
         let events = SynthesisEventQueue()
         let head = ResponseHead(status: 200, contentType: "audio/mpeg")
         let completion = SynthesisCompletion(

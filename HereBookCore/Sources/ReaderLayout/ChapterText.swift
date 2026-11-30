@@ -21,11 +21,11 @@ import ImageIO
 /// Built off the main actor (a chapter can be over 100,000 characters) and then only read:
 /// every stored value is immutable, and so are the string's attribute values (`CTFont`,
 /// which CoreText documents as safe to use from several threads at once, `CGColor`,
-/// immutable paragraph styles and colours). That is why it may be shared between the
+/// immutable paragraph styles and colors). That is why it may be shared between the
 /// paginator's task and the main actor.
 public final class ChapterText: @unchecked Sendable {
     /// What a layout of this text depends on besides the page: the text itself, by hash,
-    /// and everything of the appearance that moves a character. The theme (colours only),
+    /// and everything of the appearance that moves a character. The theme (colors only),
     /// keep-screen-on and the page turn are left out, so changing them reuses the pages.
     struct LayoutKey: Hashable, Sendable {
         let textHash: String
@@ -50,7 +50,7 @@ public final class ChapterText: @unchecked Sendable {
     /// declares none, Chinese when the chapter is.
     public let language: String?
     let layoutKey: LayoutKey
-    /// The theme's page colour, drawn behind the text.
+    /// The theme's page color, drawn behind the text.
     public let backgroundColor: CGColor
 
     let style: TextStyle
@@ -67,7 +67,7 @@ public final class ChapterText: @unchecked Sendable {
     /// - Parameters:
     ///   - appearance: the reader's appearance; its font, size, spacings, indent and
     ///     justification set the text.
-    ///   - palette: the theme's colours (`ReaderTheme.palette` of the resolved theme).
+    ///   - palette: the theme's colors (`ReaderTheme.palette` of the resolved theme).
     ///   - fontScale: multiplies the appearance's size (and with it the spacings, which are
     ///     in em).
     ///   - language: the book's language (`BookMetadata.language`); nil, or a tag of no known
@@ -156,7 +156,7 @@ struct PlacedAttachment {
     /// Nil when the book has no readable image for it: it takes no room.
     let image: LayoutImage?
     /// The paragraph holds nothing else (whitespace aside): the image is set on a line of
-    /// its own, centred, and a tall one gets a page of its own.
+    /// its own, centered, and a tall one gets a page of its own.
     let isAlone: Bool
 }
 

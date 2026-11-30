@@ -109,14 +109,14 @@ import Testing
         #expect(try reason(Fixture.sample((Path.step + ["parser"], [:]))) == nil)
     }
 
-    @Test func unrecognisedDynScript() throws {
-        #expect(try reason(Fixture.sample((Path.script, "@dyn:\nsign=keyword.md5;"))) == .unrecognisedDynScript)
-        #expect(try reason(Fixture.sample((Path.script, "prefix text"))) == .unrecognisedDynScript)
+    @Test func unrecognizedDynScript() throws {
+        #expect(try reason(Fixture.sample((Path.script, "@dyn:\nsign=keyword.md5;"))) == .unrecognizedDynScript)
+        #expect(try reason(Fixture.sample((Path.script, "prefix text"))) == .unrecognizedDynScript)
         let template = try #require(try Fixture.sample()[path: Path.template])
         let script = try #require(try Fixture.sample()[path: Path.script])
-        #expect(try reason(Fixture.sample((Path.step + ["params", "text"], script))) == .unrecognisedDynScript)
-        #expect(try reason(Fixture.sample((Path.step + ["params", "text"], [script, script, template]))) == .unrecognisedDynScript)
-        #expect(try reason(Fixture.sample((Path.step + ["params", "text"], [script, script]))) == .unrecognisedDynScript)
+        #expect(try reason(Fixture.sample((Path.step + ["params", "text"], script))) == .unrecognizedDynScript)
+        #expect(try reason(Fixture.sample((Path.step + ["params", "text"], [script, script, template]))) == .unrecognizedDynScript)
+        #expect(try reason(Fixture.sample((Path.step + ["params", "text"], [script, script]))) == .unrecognizedDynScript)
     }
 
     @Test func notSSML() throws {

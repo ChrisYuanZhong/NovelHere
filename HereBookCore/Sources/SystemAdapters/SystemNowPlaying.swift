@@ -16,7 +16,7 @@ public final class SystemNowPlaying: NowPlayingPublishing {
     /// came does not overwrite it.
     private var generation: UInt64 = 0
 
-    /// - Parameter onDeviceVoiceLabel: the app's localised words for the on-device voice.
+    /// - Parameter onDeviceVoiceLabel: the app's localized words for the on-device voice.
     public init(onDeviceVoiceLabel: String? = nil) {
         center = .default()
         self.onDeviceVoiceLabel = onDeviceVoiceLabel

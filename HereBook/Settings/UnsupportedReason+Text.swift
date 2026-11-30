@@ -20,7 +20,7 @@ extension UnsupportedReason {
             String(localized: "Only secure (https) addresses are supported.")
         case .notAzureHost, .notAzureEndpoint:
             String(localized: "Only Microsoft Azure speech services are supported for now.")
-        case .notPOST, .parserNotDirectAudio, .unrecognisedDynScript, .notSSML, .unsupportedSSML,
+        case .notPOST, .parserNotDirectAudio, .unrecognizedDynScript, .notSSML, .unsupportedSSML,
              .unknownPlaceholder, .noTextPlaceholder:
             String(localized: "This kind of request isn't supported yet.")
         }

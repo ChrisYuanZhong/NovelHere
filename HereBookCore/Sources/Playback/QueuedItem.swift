@@ -6,7 +6,7 @@ import ListeningContracts
 ///
 /// Used by `EngineAudioRenderer` only.
 struct QueuedItem {
-    /// Unique per `enqueue`, so a late answer of a removed item's pull task is recognised
+    /// Unique per `enqueue`, so a late answer of a removed item's pull task is recognized
     /// even when the caller enqueues the same `RenderItemID` again.
     let serial: UInt64
     let id: RenderItemID

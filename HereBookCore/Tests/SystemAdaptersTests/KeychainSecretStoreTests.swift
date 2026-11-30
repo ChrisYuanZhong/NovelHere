@@ -6,7 +6,7 @@ import TTSConfig
 @testable import SystemAdapters
 
 /// The Keychain store (PLAN 5.1) against the real Keychain, under a service of the test's own
-/// that is removed afterwards. Skipped where this process may not use the Keychain (a Mac
+/// that is removed afterward. Skipped where this process may not use the Keychain (a Mac
 /// test run without a usable login keychain, a simulator test bundle without a host).
 @Suite(.serialized, .enabled(if: KeychainAccess.isUsable, "the Keychain cannot be written from this test process"))
 struct KeychainSecretStoreTests {
@@ -59,7 +59,7 @@ struct KeychainSecretStoreTests {
         #expect(try store.references() == [second])
     }
 
-    /// The item is readable after the first unlock, on this device only, never synchronised.
+    /// The item is readable after the first unlock, on this device only, never synchronized.
     @Test func theItemIsKeptOnThisDeviceAfterFirstUnlock() throws {
         let store = KeychainAccess.makeStore()
         defer { try? store.removeAll() }

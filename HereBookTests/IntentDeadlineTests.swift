@@ -29,7 +29,7 @@ struct IntentDeadlineTests {
     }
 
     /// The deadline wins over work that hangs, and the work is not cut short: it still
-    /// finishes afterwards (a slow play still starts).
+    /// finishes afterward (a slow play still starts).
     @Test func theDeadlineReportsOverdueAndLetsTheWorkFinish() async {
         let work = Gate()
         var finished = false

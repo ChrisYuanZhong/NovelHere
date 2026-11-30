@@ -11,7 +11,7 @@ import TTSControl
 /// the connection it opened.
 ///
 /// It mirrors `TTSControl.SessionGeneration`, which only the gate can create; the public
-/// initialiser here is what lets a provider be tested without a gate.
+/// initializer here is what lets a provider be tested without a gate.
 ///
 /// The text request reuses the check's connection only when its `NetworkAllowance` is
 /// `unrestricted`, the allowance a check is sent with: URLSession pools connections by the
@@ -209,7 +209,7 @@ public enum LocalRequestFailure: String, Sendable, Hashable, CaseIterable, Codab
     public var neverSentCause: NeverSentCause {
         switch self {
         case .configUnusable: .policy
-        case .secretStoreUnavailable, .nothingToSay, .sessionRetired: .cancelled
+        case .secretStoreUnavailable, .nothingToSay, .sessionRetired: .canceled
         }
     }
 }
@@ -254,7 +254,7 @@ public struct SynthesisTiming: Sendable, Equatable {
 public struct SynthesisCompletion: Sendable, Equatable {
     /// Filled from the task's error and its `URLSessionTaskMetrics` through
     /// `TransportEvidence.report`: whether the request started, whether the body was
-    /// written completely, the status, the bytes received, whether HereBook cancelled it.
+    /// written completely, the status, the bytes received, whether HereBook canceled it.
     /// The provider leaves `audioIsSilentOrTooShort` and `audioIsCut` false: it does not
     /// decode; `outcome(audio:)` adds the decoder's verdict.
     public var report: AttemptReport
@@ -318,7 +318,7 @@ public struct SynthesisCompletion: Sendable, Equatable {
     ///   hand the text to another voice for good;
     /// - a request that iOS refused because of its own `NetworkAllowance` (-1009 with a
     ///   `requestForbids...` reason) says nothing about the path, which playback may be
-    ///   using at that moment: `.neverSent(.cancelled)`, which changes nothing in the gate,
+    ///   using at that moment: `.neverSent(.canceled)`, which changes nothing in the gate,
     ///   instead of `.noPath`, which would degrade the host for everything.
     ///
     /// - Parameter audio: the decoder's verdict on the audio of a 2xx answer
@@ -337,7 +337,7 @@ public struct SynthesisCompletion: Sendable, Equatable {
         report.audioIsCut = audio == .cut
         let outcome = AttemptClassifier.classify(report)
         if outcome == .neverSent(.noPath), unavailableReason?.isRequestRestriction == true {
-            return .neverSent(.cancelled)
+            return .neverSent(.canceled)
         }
         return outcome
     }
@@ -357,7 +357,7 @@ public enum SynthesisEvent: Sendable, Equatable {
 /// Where the events of one request go: `responseStarted`? `bytes`* `finished`.
 ///
 /// Events are pushed, not pulled. A stream the caller iterates would end for good the
-/// moment the iterating task is cancelled, while the request it belongs to runs on and is
+/// moment the iterating task is canceled, while the request it belongs to runs on and is
 /// billed: every later byte and the `finished` event, without which the gate token is
 /// never settled, would have nowhere to go.
 ///
@@ -387,7 +387,7 @@ public protocol SynthesisReceiver: Sendable {
 ///   event.
 /// - Every event reaches the receiver; none is dropped, and the transfer is not slowed
 ///   down by what the receiver does with them.
-/// - **The transfer does not belong to any task.** Cancelling the task that called
+/// - **The transfer does not belong to any task.** Canceling the task that called
 ///   `synthesize`, or any task that consumes what the receiver hands on, does not cancel
 ///   the HTTP request (PLAN 6.7 rule 5: a response that is delivering is never aborted by
 ///   us). The caller writes the bytes to the audio store whether or not anything is still
@@ -395,7 +395,7 @@ public protocol SynthesisReceiver: Sendable {
 /// - Only `cancel` stops a request, and the caller uses it only when
 ///   `CloudGate.cancellationAdvice` says `.mayCancel` (the interface the request started on
 ///   is gone and nothing arrived for 3 s). The request then ends with a `finished` event
-///   whose report has `cancelledByUs` set.
+///   whose report has `canceledByUs` set.
 /// - No total timeout; the idle timeout is `request.timeouts.idleSeconds`. The request is
 ///   never retried, redirected to another host or resumed by the provider or by URLSession,
 ///   and never answered from a cache: the session has no URL cache and requests ignore
@@ -417,8 +417,8 @@ public protocol CloudSpeechProvider: Sendable {
 /// A `SynthesisReceiver` that keeps the events of one request until they are asked for.
 /// For a consumer that wants to `await` them: `Listening`'s per-request code, and tests.
 ///
-/// Cancelling a task that waits in `next` loses nothing: the events stay queued, and the
-/// next call, from any task, continues where the cancelled one stopped.
+/// Canceling a task that waits in `next` loses nothing: the events stay queued, and the
+/// next call, from any task, continues where the canceled one stopped.
 public final class SynthesisEventQueue: SynthesisReceiver {
     private typealias Waiter = CheckedContinuation<SynthesisEvent?, any Error>
 
@@ -456,7 +456,7 @@ public final class SynthesisEventQueue: SynthesisReceiver {
     }
 
     /// The next event in order, waiting for it if need be; nil once `finished` has been
-    /// returned. Throws `CancellationError` when the task is cancelled while it waits.
+    /// returned. Throws `CancellationError` when the task is canceled while it waits.
     public func next() async throws -> SynthesisEvent? {
         let id = state.withLock { state in
             state.lastWaiterID += 1

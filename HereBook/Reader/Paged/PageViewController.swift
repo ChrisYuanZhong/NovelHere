@@ -82,7 +82,7 @@ final class PageViewController: UIViewController {
         canvas.turn = { [weak self] forward in self?.host?.accessibilityTurn(forward: forward) ?? false }
         canvas.perform = { [weak self] action, offset in self?.performForVoiceOver(action, at: offset) ?? false }
         canvas.markColors = host?.markColors
-        // Increase Contrast shows the footer in the text's own colour.
+        // Increase Contrast shows the footer in the text's own color.
         registerForTraitChanges([UITraitAccessibilityContrast.self]) { (page: PageViewController, _) in
             page.updateFooter()
         }
@@ -166,7 +166,7 @@ final class PageViewController: UIViewController {
         return String(localized: "Page \(index + 1) of \(pagination.pages.count)")
     }
 
-    /// The theme's page, and the footer in its text's colour.
+    /// The theme's page, and the footer in its text's color.
     func setBackground(_ color: UIColor, picture: CGImage?) {
         canvas.pageColor = color
         canvas.picture = picture

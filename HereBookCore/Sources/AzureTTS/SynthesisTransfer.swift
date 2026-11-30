@@ -54,7 +54,7 @@ final class SynthesisTransfer: TaskEvents {
         state.withLock { $0.task = task }
     }
 
-    /// `CloudSpeechProvider.cancel`: the request ends with `cancelledByUs` set, unless it
+    /// `CloudSpeechProvider.cancel`: the request ends with `canceledByUs` set, unless it
     /// was over already.
     func cancel() {
         let task = state.withLock { state in
@@ -121,7 +121,7 @@ final class SynthesisTransfer: TaskEvents {
                     transactions: state.transactions, urlErrorCode: urlErrorCode, httpStatus: status,
                     bytesReceived: state.bytesReceived,
                     // A cancel that came after the task was over changed nothing.
-                    cancelledByUs: state.cancelRequested && urlErrorCode == URLError.Code.cancelled.rawValue),
+                    canceledByUs: state.cancelRequested && urlErrorCode == URLError.Code.cancelled.rawValue),
                 hints: status == nil || isSuccess
                     ? .none
                     : ServerHintParser.hints(retryAfterSeconds: state.head?.retryAfterSeconds, body: state.errorBody),

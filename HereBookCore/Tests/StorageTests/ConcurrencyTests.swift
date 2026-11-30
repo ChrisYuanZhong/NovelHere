@@ -154,7 +154,7 @@ import Testing
         ])
     }
 
-    @Test func aCallFromACancelledTaskEndsAsCancelled() async throws {
+    @Test func aCallFromACanceledTaskEndsAsCanceled() async throws {
         let (database, _) = try makeDatabase()
         let go = Flag()
         let task = Task { () -> StorageError? in
@@ -168,7 +168,7 @@ import Testing
         }
         task.cancel()
         go.set()
-        #expect(await task.value == .cancelled)
+        #expect(await task.value == .canceled)
         #expect(try await database.settings.value(for: ListeningSettings.playbackRate) == 1.0)
     }
 

@@ -10,7 +10,7 @@ import Foundation
 /// seen the headers: where a cut must be frame-accurate (salvage), `AudioCodec` finds the
 /// frame boundary in the bytes themselves.
 ///
-/// Invariant: every frame has the same whole number of bytes (the initialisers refuse
+/// Invariant: every frame has the same whole number of bytes (the initializers refuse
 /// combinations that would need padding frames), and the stream starts with a frame at
 /// byte 0.
 public struct MP3StreamFormat: Sendable, Hashable {

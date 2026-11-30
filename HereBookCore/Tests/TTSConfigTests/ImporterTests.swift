@@ -351,20 +351,20 @@ import Testing
 
     // MARK: Dyn script
 
-    @Test func recognisesTheSanitiserIdiom() throws {
+    @Test func recognizesTheSanitizerIdiom() throws {
         let sampleScript = try #require(try Fixture.sample()[path: Path.script]?.stringValue)
-        #expect(DynScript.recognise(sampleScript) == .init(wrapperFormat: nil))
-        #expect(DynScript.recognise("@dyn:\nrule=def:[&<>] @=>;\nclean=keyword.jxd_executeRegexRules:rule;") != nil)
-        #expect(DynScript.recognise("  @dyn: a = def:&amp; @=>and; b = keyword.jxd_executeRegexRules: a") != nil)
+        #expect(DynScript.recognize(sampleScript) == .init(wrapperFormat: nil))
+        #expect(DynScript.recognize("@dyn:\nrule=def:[&<>] @=>;\nclean=keyword.jxd_executeRegexRules:rule;") != nil)
+        #expect(DynScript.recognize("  @dyn: a = def:&amp; @=>and; b = keyword.jxd_executeRegexRules: a") != nil)
         // A rule that itself contains ";".
-        #expect(DynScript.recognise("@dyn:\np=def:& @=>&amp;;\ntxt=keyword.jxd_executeRegexRules:p;") != nil)
+        #expect(DynScript.recognize("@dyn:\np=def:& @=>&amp;;\ntxt=keyword.jxd_executeRegexRules:p;") != nil)
     }
 
-    @Test func recognisesTheOptionalFormatCall() {
+    @Test func recognizesTheOptionalFormatCall() {
         let script = "@dyn:\np=def:&|\\< @=>;\ntxt=keyword.jxd_executeRegexRules:p;\nout=format('<prosody rate=\"+10%\">%@</prosody>', txt);"
-        #expect(DynScript.recognise(script) == .init(wrapperFormat: "<prosody rate=\"+10%\">%@</prosody>"))
+        #expect(DynScript.recognize(script) == .init(wrapperFormat: "<prosody rate=\"+10%\">%@</prosody>"))
         let bare = "@dyn:\np=def:&|\\< @=>;\ntxt=keyword.jxd_executeRegexRules:p;\nformat(\"[%@]\", txt)"
-        #expect(DynScript.recognise(bare) == .init(wrapperFormat: "[%@]"))
+        #expect(DynScript.recognize(bare) == .init(wrapperFormat: "[%@]"))
     }
 
     @Test(arguments: [
@@ -378,8 +378,8 @@ import Testing
         "@dyn:",
         "",
     ])
-    func otherScriptsAreNotRecognised(script: String) {
-        #expect(DynScript.recognise(script) == nil)
+    func otherScriptsAreNotRecognized(script: String) {
+        #expect(DynScript.recognize(script) == nil)
     }
 
     @Test func formatCallMarkupBecomesPartOfTheTemplate() throws {

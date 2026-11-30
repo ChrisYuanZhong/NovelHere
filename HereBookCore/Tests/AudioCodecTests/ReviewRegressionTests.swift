@@ -4,7 +4,7 @@ import Testing
 import TTSPlanning
 @testable import AudioCodec
 
-/// Defects found in review, kept as regression tests. Each test states the behaviour the
+/// Defects found in review, kept as regression tests. Each test states the behavior the
 /// module promises and failed while the defect was there.
 
 /// A cut response must not take a comma's pause for a sentence end (PLAN 6.7 rule 5: the
@@ -192,7 +192,7 @@ struct CommaPauseInARealCutTests {
         audio.sentence(8, innerPauses: 1, declaredInnerPauses: 0, firstPartShare: 0.7)
         let analyzed = audio.analyzed()
         #expect(analyzed.wholeTiming().sentenceOffsets?[1].isEntryPoint == true)
-        // Analysed as a leftover, nothing at all is kept: both sentences are bought again.
+        // Analyzed as a leftover, nothing at all is kept: both sentences are bought again.
         #expect(analyzed.lastConfirmedSentence == 1)
     }
 }

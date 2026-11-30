@@ -48,7 +48,7 @@ import TTSPlanning
 /// (PLAN 6.4 rule 3): the playhead is the unit's first sentence and seeks land on unit
 /// starts (forward ones on the next unit's). At every boundary: publish the highlight, tell
 /// the scheduler (`update`), and hand the position to the position writer, a task that is
-/// never cancelled and writes the latest position of each book through
+/// never canceled and writes the latest position of each book through
 /// `ListeningPositionStore`. When an item starts, its pieces are marked played
 /// (`PieceAudioSource.markPlayed`).
 ///
@@ -62,12 +62,12 @@ import TTSPlanning
 /// switches back at the first sentence boundary whose sentence is stored or arriving cloud
 /// audio at an entry point (hand-off steps 3 and 4).
 ///
-/// **Serialised work.** Commands, renderer and scheduler events, due timers and finished
+/// **Serialized work.** Commands, renderer and scheduler events, due timers and finished
 /// on-device renders enter one at a time through a gate (`CommandGate`) and keep it across
 /// their awaits, so nothing resumes into state another one changed halfway. Commands run
 /// under a cancellation shield (`shielded`): a caller's cancellation never cuts one short,
 /// so a storage read inside it does not fail for it. The two kinds of work that resume
-/// outside the gate check that they still count: an on-device render is cancelled with the
+/// outside the gate check that they still count: an on-device render is canceled with the
 /// queue it was made for (a seek, a reset, a hand-off) and its result is then dropped; a
 /// timer that woke for a deadline since re-armed does nothing.
 ///
@@ -256,7 +256,7 @@ public final class PlaybackCoordinator {
         await infallibleCommand { await self.performStop() }
     }
 
-    /// Stops and closes the book; the coordinator is idle afterwards.
+    /// Stops and closes the book; the coordinator is idle afterward.
     public func closeBook() async {
         await infallibleCommand { await self.performClose() }
     }
@@ -329,7 +329,7 @@ public final class PlaybackCoordinator {
     // MARK: - Command plumbing
 
     /// Runs `work` inside the gate, out of reach of the caller's cancellation: a command is
-    /// carried out whole once it is given. In a cancelled task (a SwiftUI `.task` that ended,
+    /// carried out whole once it is given. In a canceled task (a SwiftUI `.task` that ended,
     /// a second tap) every storage read would fail halfway through it, and the open of a
     /// book would start where it could not read the position from.
     func shielded<Value, Failure: Error>(_ work: () async throws(Failure) -> Value) async throws(Failure) -> Value {

@@ -206,7 +206,7 @@ private func syntheticNovel(megabytes: Int) -> (text: String, chapterCount: Int)
         #expect(average < .milliseconds(5))
         #expect(slowest < .milliseconds(100))
 
-        // Spot-check content against an independent normalisation of the source.
+        // Spot-check content against an independent normalization of the source.
         let target = "第\(chapterCount)章 章节\(chapterCount)"
         let expectedTail = TextNormalizer.normalize(String(text[text.range(of: target, options: .backwards)!.lowerBound...]))
         #expect(try book.chapter(at: book.chapterCount - 1).text.isIdentical(to: expectedTail))

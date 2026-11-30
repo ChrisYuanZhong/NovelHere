@@ -58,7 +58,7 @@ final class EPUBArchive: Sendable {
         names.contains(name)
     }
 
-    /// The exact entry name for a path, tolerating case, normalisation form and slash differences.
+    /// The exact entry name for a path, tolerating case, normalization form and slash differences.
     func canonicalName(for path: String) -> String? {
         names.contains(path) ? path : foldedNames[Self.fold(path)]
     }

@@ -5,12 +5,12 @@ import Foundation
 //
 // A book is converted ONCE, at import, into the internal model, and the result is frozen:
 // positions, bookmarks and the hashes that keep stored audio valid all point into that
-// text, so it must not change when a later app version normalises or converts differently.
+// text, so it must not change when a later app version normalizes or converts differently.
 //
 //   Application Support/Books/<bookID>/
 //     source.<ext>   the imported file as it was (re-import, another encoding or chapter
 //                    rule, EPUB images and cover)
-//     text.utf8      the normalised display text of every chapter, UTF-8, chapters back to
+//     text.utf8      the normalized display text of every chapter, UTF-8, chapters back to
 //                    back in order with nothing between them; written once (temp file,
 //                    sync, rename) and then only read, memory-mapped
 //

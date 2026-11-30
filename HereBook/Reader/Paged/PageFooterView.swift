@@ -2,7 +2,7 @@ import UIKit
 
 /// A page's quiet footer (PLAN 4.5 pages): the chapter's title on the leading side and the
 /// page's number in its chapter, "n / N", on the trailing side, small and in the text's
-/// colour faded as far as WCAG AA allows (`ReaderPalette.footerText`). A number not known
+/// color faded as far as WCAG AA allows (`ReaderPalette.footerText`). A number not known
 /// yet, while the chapter is still being laid out, reads "…". Part of the page, like its
 /// text: it keeps its size whatever Dynamic Type says, and VoiceOver hears the page number
 /// when a page turns instead.

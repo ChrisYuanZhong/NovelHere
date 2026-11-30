@@ -75,14 +75,14 @@ public struct ReaderAppearance: Sendable, Hashable, Codable {
     }
 }
 
-/// A reading theme (PLAN 4.5: 纸张, 羊皮纸, 护眼绿, 深色, 纯黑, custom colour or image).
+/// A reading theme (PLAN 4.5: 纸张, 羊皮纸, 护眼绿, 深色, 纯黑, custom color or image).
 public enum ReaderTheme: Sendable, Hashable, Codable {
     case paper
     case parchment
     case eyeCareGreen
     case dark
     case black
-    /// A background colour of the user's; the text is dark or light to suit it.
+    /// A background color of the user's; the text is dark or light to suit it.
     case color(ReaderColor)
     /// A picture of the user's behind the text (copied into Application Support/Themes).
     case image(ThemeImage)
@@ -90,7 +90,7 @@ public enum ReaderTheme: Sendable, Hashable, Codable {
     /// The five themes with names, in the order the sheet offers them.
     public static let named: [ReaderTheme] = [.paper, .parchment, .eyeCareGreen, .dark, .black]
 
-    /// The colours the reader sets this theme in.
+    /// The colors the reader sets this theme in.
     public var palette: ReaderPalette {
         switch self {
         case .paper: ReaderPalette(background: ReaderColor(hex: 0xF7F3EA), text: ReaderColor(hex: 0x1F1F1F))
@@ -104,7 +104,7 @@ public enum ReaderTheme: Sendable, Hashable, Codable {
     }
 }
 
-/// An sRGB colour, each component 0...1.
+/// An sRGB color, each component 0...1.
 public struct ReaderColor: Sendable, Hashable, Codable {
     public var red: Double
     public var green: Double
@@ -131,8 +131,8 @@ public struct ReaderColor: Sendable, Hashable, Codable {
     }
 }
 
-/// A theme picture: its file under Application Support/Themes and its average colour,
-/// measured when it was imported (the text colour is chosen from it, and it fills the page
+/// A theme picture: its file under Application Support/Themes and its average color,
+/// measured when it was imported (the text color is chosen from it, and it fills the page
 /// while the picture loads).
 public struct ThemeImage: Sendable, Hashable, Codable {
     public var fileName: String
@@ -144,7 +144,7 @@ public struct ThemeImage: Sendable, Hashable, Codable {
     }
 }
 
-/// The colours of a theme.
+/// The colors of a theme.
 public struct ReaderPalette: Sendable, Hashable {
     public var background: ReaderColor
     public var text: ReaderColor
@@ -154,8 +154,8 @@ public struct ReaderPalette: Sendable, Hashable {
         self.text = text
     }
 
-    /// Text for a background of the user's (custom colour, a picture's average colour): of
-    /// the text colours of 纸张 and 深色, the one with more contrast; pure black or white
+    /// Text for a background of the user's (custom color, a picture's average color): of
+    /// the text colors of 纸张 and 深色, the one with more contrast; pure black or white
     /// when even that is under WCAG AA's 4.5:1, which happens on mid-tone backgrounds
     /// (relative luminance about 0.10 to 0.24). Black or white reaches at least 4.58:1 on
     /// any background.
@@ -172,7 +172,7 @@ public struct ReaderPalette: Sendable, Hashable {
     /// WCAG AA's minimum contrast for body text.
     public static let minimumContrast = 4.5
 
-    /// The WCAG contrast ratio of two colours, 1 ... 21.
+    /// The WCAG contrast ratio of two colors, 1 ... 21.
     public static func contrast(_ first: ReaderColor, _ second: ReaderColor) -> Double {
         let (lighter, darker) = (max(first.luminance, second.luminance), min(first.luminance, second.luminance))
         return (lighter + 0.05) / (darker + 0.05)

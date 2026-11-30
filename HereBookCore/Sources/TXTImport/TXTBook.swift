@@ -3,7 +3,7 @@ import CoreModel
 
 /// A plain-text book.
 ///
-/// Storage design: the file is decoded once, normalised with `TextNormalizer`, and kept as ONE
+/// Storage design: the file is decoded once, normalized with `TextNormalizer`, and kept as ONE
 /// UTF-8 buffer (paragraphs joined by "\n"). Chapters are byte ranges of that buffer, so
 /// `chapter(at:)` only decodes its own slice and no per-chapter strings are held.
 /// - With `Options.cacheDirectory`, the buffer is written to that directory and memory-mapped,
@@ -16,11 +16,11 @@ import CoreModel
 /// 40 MB GB18030 file); a cache hit takes milliseconds and only maps the file.
 public struct TXTBook: BookSource {
     /// Title of chapters that have no heading (text before the first heading, and every part of
-    /// a file without headings). Not UI text: the app shows its own localised label for it,
+    /// a file without headings). Not UI text: the app shows its own localized label for it,
     /// using `chapterInfo(at:)` for part numbers.
     public static let frontChapterTitle = ""
 
-    /// Bumped whenever decoding, normalisation or chapter detection changes; cached books
+    /// Bumped whenever decoding, normalization or chapter detection changes; cached books
     /// written by another version are rebuilt.
     public static let formatVersion = 2
 
@@ -40,7 +40,7 @@ public struct TXTBook: BookSource {
         /// into parts at paragraph boundaries. A single paragraph longer than this (a file
         /// without line breaks) is itself broken up, after a sentence end where possible.
         public var maxChapterLength: Int
-        /// A directory dedicated to this book, for the normalised text and its index.
+        /// A directory dedicated to this book, for the normalized text and its index.
         public var cacheDirectory: URL?
 
         public init(
@@ -85,7 +85,7 @@ public struct TXTBook: BookSource {
     public let encodingDetection: TXTEncodingDetection
     /// Some bytes were invalid in `encoding` and became U+FFFD.
     public let hadInvalidBytes: Bool
-    /// The normalised text came from `Options.cacheDirectory` instead of the source file.
+    /// The normalized text came from `Options.cacheDirectory` instead of the source file.
     public let wasLoadedFromCache: Bool
 
     private let storage: Data
@@ -118,7 +118,7 @@ public struct TXTBook: BookSource {
         guard let decoded = TXTEncoding.decode(data, as: detection.encoding) else {
             throw BookImportError.encodingUndetermined
         }
-        // A manual choice is honoured even when the result looks wrong; the user can pick again.
+        // A manual choice is honored even when the result looks wrong; the user can pick again.
         guard detection.source == .manual || TXTEncoding.looksLikeText(decoded.text) else {
             throw BookImportError.encodingUndetermined
         }

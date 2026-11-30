@@ -78,7 +78,7 @@ private func isHeading(_ line: String) -> Bool {
         "第 一 卷 风起", "免费番外1：少年游", "黄雀番外：螳螂", "番外一 上元", "完结感言", "完结感言 写在最后",
         "第一章风起", "第一集团圆", "Chapter 1 The Beginning", "Part I: Dawn", "Book One — Winter",
     ])
-    func recognises(_ line: String) {
+    func recognizes(_ line: String) {
         #expect(isHeading(line))
     }
 
@@ -103,8 +103,8 @@ private func isHeading(_ line: String) -> Bool {
     @Test(arguments: [String.Encoding.utf16LittleEndian, .utf16BigEndian])
     func utf16WithoutBOMForIndentedShortParagraphs(encoding: String.Encoding) throws {
         // Two U+3000 at the start of every short paragraph, CRLF line ends.
-        let dialogue = (0..<400).map { "　　“你来了？”第\($0)个人问。" }.joined(separator: "\r\n")
-        try roundTrip(dialogue, encoding)
+        let dialog = (0..<400).map { "　　“你来了？”第\($0)个人问。" }.joined(separator: "\r\n")
+        try roundTrip(dialog, encoding)
         let short = (0..<200).map { _ in "　　他点了点头。\r\n　　“好。”" }.joined(separator: "\r\n")
         try roundTrip(short, encoding)
         // U+4E00 is as ordinary as any other character.

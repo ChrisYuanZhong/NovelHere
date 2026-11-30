@@ -99,7 +99,7 @@ import TTSPlanning
     @Test func aRuleChangeThatDiscardsRemovesWhatThePreviewNamed() async throws {
         let (rig, book) = try await Self.rigWithStoredAudio()
         defer { rig.removeFiles() }
-        // Every sentence's TTS text changes: no piece serves anything afterwards.
+        // Every sentence's TTS text changes: no piece serves anything afterward.
         let everything = ReplacementRule(pattern: ".+", replacement: "嗯", isRegex: true)
         let preview = try await rig.services.previewRuleChange(.save(everything))
         let complete = try rig.pieceRows(bookID: book.id).filter { $0.state == .complete }

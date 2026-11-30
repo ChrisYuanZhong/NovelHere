@@ -168,9 +168,9 @@ import Testing
         #expect(text.attachments[0].isAlone && !text.attachments[1].isAlone)
         let missingFont = text.string.attribute(.font, at: 7, effectiveRange: nil) as! CTFont
         #expect(CTFontGetSize(missingFont) == 1)
-        let centred = try #require(text.string.attribute(.paragraphStyle, at: 3, effectiveRange: nil) as? PlatformParagraphStyle)
-        #expect(centred.alignment == .center)
-        #expect(centred.firstLineHeadIndent == 0)
+        let centered = try #require(text.string.attribute(.paragraphStyle, at: 3, effectiveRange: nil) as? PlatformParagraphStyle)
+        #expect(centered.alignment == .center)
+        #expect(centered.firstLineHeadIndent == 0)
         // Laid out, the missing one has no width.
         let frame = PageFrame(text: text, page: Page(range: 0..<text.length), spec: Fixture.phone)
         #expect(frame.highlightRects(for: 7..<8).isEmpty)

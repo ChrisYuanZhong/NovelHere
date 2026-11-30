@@ -13,7 +13,7 @@ protocol ReaderSurface: AnyObject {
     /// The type to set chapters in; a change lays the text out again at the same place.
     func setStyle(_ style: ReaderTextStyle)
 
-    /// The theme's page: its colour, and its picture once read.
+    /// The theme's page: its color, and its picture once read.
     func setBackground(_ color: UIColor, picture: UIImage?)
 
     /// Shows `position` on the page shown, reading its chapter first when that is another

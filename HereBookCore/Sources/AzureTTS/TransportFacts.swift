@@ -32,7 +32,7 @@ enum TransportFailure {
     }
 
     /// The code of a task that may have ended because its authentication challenge was
-    /// refused. URLSession reports that ending as cancelled (-999), which the cost table
+    /// refused. URLSession reports that ending as canceled (-999), which the cost table
     /// reads as HereBook's own cancel. It is none: when the answer that carried the
     /// challenge is the response (`answered`), the request ended with that status and
     /// without an error; when there is none, a sign-in was demanded before any answer

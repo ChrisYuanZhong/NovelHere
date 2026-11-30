@@ -1,20 +1,20 @@
 import BookLibrary
 import SwiftUI
 
-/// One search hit: its snippet with the match in bold and the tint colour (bold carries it
-/// where colour does not, as with Increase Contrast or colour blindness).
+/// One search hit: its snippet with the match in bold and the tint color (bold carries it
+/// where color does not, as with Increase Contrast or color blindness).
 struct SearchHitRow: View {
     let hit: SearchHit
 
     var body: some View {
-        Text(Self.emphasised(hit.snippet, match: hit.snippetMatch))
+        Text(Self.emphasized(hit.snippet, match: hit.snippetMatch))
             .font(.subheadline)
             .lineLimit(3)
     }
 
-    /// The snippet with `match` (UTF-16 offsets into it) emphasised; a range that does not
+    /// The snippet with `match` (UTF-16 offsets into it) emphasized; a range that does not
     /// fall inside the snippet leaves it plain.
-    static func emphasised(_ snippet: String, match: Range<Int>) -> AttributedString {
+    static func emphasized(_ snippet: String, match: Range<Int>) -> AttributedString {
         let utf16 = snippet.utf16
         guard match.lowerBound >= 0, match.upperBound <= utf16.count,
               let lower = utf16.index(utf16.startIndex, offsetBy: match.lowerBound, limitedBy: utf16.endIndex)

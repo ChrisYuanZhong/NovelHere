@@ -19,7 +19,7 @@ final class ScriptedProvider: CloudSpeechProvider {
 
     private let clock: any TimeSource
     private let sent = Mutex<[Sent]>([])
-    private let cancelledIDs = Mutex<[SynthesisRequestID]>([])
+    private let canceledIDs = Mutex<[SynthesisRequestID]>([])
 
     init(clock: any TimeSource) {
         self.clock = clock
@@ -31,11 +31,11 @@ final class ScriptedProvider: CloudSpeechProvider {
     }
 
     func cancel(_ id: SynthesisRequestID) {
-        cancelledIDs.withLock { $0.append(id) }
+        canceledIDs.withLock { $0.append(id) }
     }
 
     var requests: [Sent] { sent.withLock { $0 } }
-    var cancelled: [SynthesisRequestID] { cancelledIDs.withLock { $0 } }
+    var canceled: [SynthesisRequestID] { canceledIDs.withLock { $0 } }
 
     /// Delivers events to request `index`, in order.
     func deliver(_ events: [SynthesisEvent], to index: Int) {

@@ -18,7 +18,7 @@ import UIKit
 
     /// Every mapped notification reaches the sink in the order posted; one that stands for
     /// nothing, and any after `cancel`, do not.
-    @Test func notificationsBecomeEventsInOrderUntilCancelled() {
+    @Test func notificationsBecomeEventsInOrderUntilCanceled() {
         let center = NotificationCenter()
         let events = EventRecorder()
         let observation = NotificationEvents(

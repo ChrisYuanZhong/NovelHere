@@ -555,7 +555,7 @@ enum EPUB3Fixture {
         // A literal '%' that is not an escape.
         #expect(resolve("100%.xhtml") == .init(entryName: "OEBPS/Text/100%.xhtml", fragment: nil))
         #expect(resolve("a%20b.xhtml?v=2") == .init(entryName: base, fragment: nil))
-        // Case and normalisation-form differences are tolerated.
+        // Case and normalization-form differences are tolerated.
         #expect(resolve("../images/pic.png")?.entryName == "OEBPS/Images/Pic.PNG")
         #expect(resolve("cafe\u{301}.xhtml")?.entryName == "OEBPS/Text/caf\u{E9}.xhtml")
         #expect(resolve("http://example.com/a.xhtml") == nil)
@@ -615,7 +615,7 @@ enum EPUB3Fixture {
         }
     }
 
-    @Test func veryShortNoticesAreRecognisedByTheirText() {
+    @Test func veryShortNoticesAreRecognizedByTheirText() {
         #expect(FrontMatterHeuristic.isFrontMatter(input(index: 2, text: "Copyright © 2020 Someone. All rights reserved.")))
         #expect(FrontMatterHeuristic.isFrontMatter(input(index: 2, text: "版权所有 翻印必究")))
         #expect(!FrontMatterHeuristic.isFrontMatter(input(index: 2, text: "他把那本书的版权卖了。" + String(repeating: "故事继续。", count: 100))))

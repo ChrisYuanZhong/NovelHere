@@ -16,7 +16,7 @@ struct ReaderSelection: Equatable {
     var extent: Extent
 
     /// How long after the menu went a long-press still counts as one on the selection: the
-    /// system closes the menu as the finger comes down, before the press is recognised.
+    /// system closes the menu as the finger comes down, before the press is recognized.
     static let widenWindow: Duration = .seconds(1)
 
     /// The selection a long-press at `offset` makes, given the one up (or just closed)

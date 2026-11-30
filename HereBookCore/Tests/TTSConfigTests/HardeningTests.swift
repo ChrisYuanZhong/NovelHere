@@ -351,9 +351,9 @@ func onSmallStack<T: Sendable>(_ body: @escaping @Sendable () -> T) async -> T {
         "@dyn:\np=def:\\d @=>;\ntxt=keyword.jxd_executeRegexRules:p;",
         "@dyn:\np=def:&;\ntxt=keyword.jxd_executeRegexRules:p;",
     ])
-    func scriptsThatRewriteRealTextAreNotTheSanitiser(script: String) throws {
-        #expect(DynScript.recognise(script) == nil)
+    func scriptsThatRewriteRealTextAreNotTheSanitizer(script: String) throws {
+        #expect(DynScript.recognize(script) == nil)
         let imported = try importOne(Fixture.sample((Path.script, .string(script))))
-        #expect(imported.unsupportedReason == .unrecognisedDynScript)
+        #expect(imported.unsupportedReason == .unrecognizedDynScript)
     }
 }

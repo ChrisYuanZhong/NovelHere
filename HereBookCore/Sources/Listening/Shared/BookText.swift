@@ -113,7 +113,7 @@ public struct PreparedChapter: Sendable {
     public let bookID: String
     public let index: Int
     public let title: String
-    /// The normalised display text: what positions, highlight ranges and sentence ranges
+    /// The normalized display text: what positions, highlight ranges and sentence ranges
     /// point into.
     public let text: String
     /// `ChapterRecord.textHash`.

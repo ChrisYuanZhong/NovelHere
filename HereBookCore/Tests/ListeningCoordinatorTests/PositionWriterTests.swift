@@ -6,11 +6,11 @@ import Testing
 @testable import ListeningCoordinator
 
 /// The position writer: the latest position per book, written from a task nobody cancels
-/// (a GRDB call from a cancelled task does not run at all).
+/// (a GRDB call from a canceled task does not run at all).
 @Suite struct PositionWriterTests {
-    /// A store that notes whether the task it was called from was cancelled.
+    /// A store that notes whether the task it was called from was canceled.
     final class WatchingStore: ListeningPositionStore {
-        private let state = Mutex<[(bookID: String, offset: Int, cancelled: Bool)]>([])
+        private let state = Mutex<[(bookID: String, offset: Int, canceled: Bool)]>([])
         let failing: Bool
 
         init(failing: Bool = false) {
@@ -24,7 +24,7 @@ import Testing
 
         func position(bookID: String) async throws -> StoredListeningPosition? { nil }
 
-        var saves: [(bookID: String, offset: Int, cancelled: Bool)] { state.withLock { $0 } }
+        var saves: [(bookID: String, offset: Int, canceled: Bool)] { state.withLock { $0 } }
     }
 
     static func position(_ offset: Int) -> StoredListeningPosition {
@@ -43,7 +43,7 @@ import Testing
         #expect(store.saves.count <= 51)
     }
 
-    @Test func aWriteHandedInFromACancelledTaskRunsUncancelled() async {
+    @Test func aWriteHandedInFromACanceledTaskRunsUncanceled() async {
         let store = WatchingStore()
         let writer = PositionWriter(store: store, diagnostics: InMemoryDiagnostics())
         let task = Task {
@@ -53,7 +53,7 @@ import Testing
         await task.value
         await writer.flushed()
         #expect(store.saves.map(\.offset) == [3])
-        #expect(store.saves.allSatisfy { !$0.cancelled })
+        #expect(store.saves.allSatisfy { !$0.canceled })
     }
 
     @Test func aFailedWriteIsRecordedAndTheNextOneStillGoes() async {

@@ -113,7 +113,7 @@ public struct RemoteCommandConfiguration: Sendable, Equatable {
     }
 }
 
-/// `MPRemoteCommandCenter`. The app registers its handlers once at launch and forwards
+/// `MPRemoteCommandCenter`. The app registers its handlers once at launch and forward
 /// every command to `PlaybackCoordinator.handle(.remoteCommand(...))`; the coordinator only
 /// says which are enabled.
 ///

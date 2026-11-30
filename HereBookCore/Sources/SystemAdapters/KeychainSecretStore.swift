@@ -10,7 +10,7 @@ import TTSConfig
 ///   a resume from the lock screen or by Siri reads the key while the phone is locked
 ///   (PLAN 7). "This device only" keeps the item out of iCloud Keychain and out of backups
 ///   restored to another device.
-/// - Never synchronised (`kSecAttrSynchronizable` false).
+/// - Never synchronized (`kSecAttrSynchronizable` false).
 /// - Errors carry the `OSStatus` only; nothing of the secret reaches an error or a log.
 ///
 /// Every call goes straight to the Keychain (no cache): a key replaced by an import is used
@@ -22,7 +22,7 @@ public struct KeychainSecretStore: SecretStore {
     let service: String
 
     /// - Parameter service: `appService` in the app; tests use a service of their own and
-    ///   remove it afterwards.
+    ///   remove it afterward.
     public init(service: String = KeychainSecretStore.appService) {
         self.service = service
     }
@@ -94,7 +94,7 @@ public struct KeychainSecretStore: SecretStore {
         guard status == errSecSuccess || status == errSecItemNotFound else { throw .unavailable(code: status) }
     }
 
-    /// Every item of the service, never synchronised.
+    /// Every item of the service, never synchronized.
     private var serviceQuery: [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
@@ -103,7 +103,7 @@ public struct KeychainSecretStore: SecretStore {
         ]
     }
 
-    /// The item of one config: the service, the config id as the account, never synchronised.
+    /// The item of one config: the service, the config id as the account, never synchronized.
     private func itemQuery(_ reference: SecretReference) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,

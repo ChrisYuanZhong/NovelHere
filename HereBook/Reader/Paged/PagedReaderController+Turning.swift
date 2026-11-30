@@ -71,7 +71,7 @@ extension PagedReaderController {
         return turned
     }
 
-    // MARK: - Neighbours
+    // MARK: - Neighbors
 
     /// The page before `page`: the previous page of its chapter, or the previous chapter's
     /// last. Nil for the book's first page and for a page not drawn yet.
@@ -102,8 +102,8 @@ extension PagedReaderController {
     /// The target is the page after or before the one shown: a turn to it is animated.
     func isNextOrPrevious(_ target: PageTarget) -> Bool {
         guard let current, let page = pageRange(of: target) else { return false }
-        return [self.target(after: current), self.target(before: current)].contains { neighbour in
-            neighbour.flatMap(pageRange(of:)).map { $0.chapter == page.chapter && $0.range == page.range } ?? false
+        return [self.target(after: current), self.target(before: current)].contains { neighbor in
+            neighbor.flatMap(pageRange(of:)).map { $0.chapter == page.chapter && $0.range == page.range } ?? false
         }
     }
 
@@ -153,7 +153,7 @@ extension PagedReaderController {
         controller.setViewControllers([page], direction: direction, animated: animates) { [weak self, weak controller] _ in
             guard animates, let self else { return }
             isAnimatingTurn = false
-            // A sliding page view keeps the neighbours of the page before an animated
+            // A sliding page view keeps the neighbors of the page before an animated
             // change; setting the page again without animation makes it ask anew.
             if turn == .slide, let controller {
                 DispatchQueue.main.async { controller.setViewControllers([page], direction: direction, animated: false) }
@@ -199,7 +199,7 @@ extension PagedReaderController {
     }
 
     /// The page on screen was shown before it could be drawn (a turn into a chapter not
-    /// laid out yet) and is drawn now: the page view asks for its neighbours again.
+    /// laid out yet) and is drawn now: the page view asks for its neighbors again.
     func currentPageResolved() {
         guard let page = current else { return }
         if !isUserTurning, !isAnimatingTurn {
@@ -244,7 +244,7 @@ extension PagedReaderController: UIPageViewControllerDelegate {
         isUserTurning = false
         // A page the finger turned to moves the reader's place, even when it is the very
         // page a jump or a new layout put up before (the page view keeps that one as the
-        // neighbour of the next): its kept anchor would now name another page.
+        // neighbor of the next): its kept anchor would now name another page.
         if completed { current?.keepsAnchor = false }
         if let current { settle(current) }
         if needsLayout { layOutAgain() }

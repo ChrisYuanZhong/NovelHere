@@ -17,7 +17,7 @@ import TTSControl
             """
             {"config":"#0a1b2c3d","host":"westus.tts.speech.microsoft.com","sessionGeneration":3,
              "purpose":"playback","characters":80,"reservedCounted":200,"receivedCounted":150,"lostCounted":50,
-             "outcome":"startedThenDropped","status":200,"urlErrorCode":-1005,"cancelledByUs":false,
+             "outcome":"startedThenDropped","status":200,"urlErrorCode":-1005,"canceledByUs":false,
              "unavailableReason":"cellularDenied","responseIsNotAudio":false,"endOfBodyUnverified":false,
              "wasResent":false,"reusedConnection":true,"networkProtocol":"h2","bytesReceived":4096,
              "retryAfterSeconds":30,"firstByteSeconds":0.25,"totalSeconds":1.5}

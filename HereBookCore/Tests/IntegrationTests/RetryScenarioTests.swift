@@ -224,7 +224,7 @@ private let warmUp: TimeInterval = 300
         #expect(firstHour.count <= 7)
         #expect(secondHour.count <= 2 && thirdHour.count <= 2)
         // PLAN rule 6: about 1,200 counted in the first hour (plus the piece that found
-        // out), about 400 an hour afterwards.
+        // out), about 400 an hour afterward.
         let firstLoss = rig.losses.first?.counted ?? 0
         #expect(rig.lost(from: warmUp, to: warmUp + 3600) - firstLoss <= 1200)
         #expect(rig.lost(from: warmUp + 3600, to: warmUp + 7200) <= 450)

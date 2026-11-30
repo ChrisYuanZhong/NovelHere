@@ -1,7 +1,7 @@
 import ListeningCoordinator
 import SwiftUI
 
-/// The root once launched (PLAN 10): 书架 / 听书 / 设置, the tab bar minimising on scroll,
+/// The root once launched (PLAN 10): 书架 / 听书 / 设置, the tab bar minimizing on scroll,
 /// the mini player above it while a book is open, and everything the root presents: the
 /// reader as a full-screen cover, the full player as a sheet, and the first-run and consent
 /// screens. (A failed book import is the library's alert: every import goes through

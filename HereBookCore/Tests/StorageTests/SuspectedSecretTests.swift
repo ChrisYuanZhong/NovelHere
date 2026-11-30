@@ -103,7 +103,7 @@ import TTSConfig
     }
 
     /// An export of the shape real files have: an id that is a ULID (26 letters and digits,
-    /// the shape of a key), `useCookies`, a sanitiser script, a made-up key in the header.
+    /// the shape of a key), `useCookies`, a sanitizer script, a made-up key in the header.
     static let exportedFile = """
         {"loginUrl":"","retryCount":"","maxWordCount":"700","ttsConfigGroup":"Azure","_ClassName":"JxdAdvCustomTTS",
         "ratePercent":0.66,"_TTSConfigID":"01K7ZZ4S2NJ15D0BCJK1X6EH7N","httpConfigs":{"useCookies":1,"headers":{}},

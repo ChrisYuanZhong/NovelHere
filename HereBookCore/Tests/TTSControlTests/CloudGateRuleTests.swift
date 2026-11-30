@@ -897,7 +897,7 @@ private let needy: [(AudioDemand, TextPurpose)] = [
         #expect(RetryDefaults.fastChecksForEarlyAttempt == 3 && RetryDefaults.fastCheckMedianFactor == 2)
     }
 
-    @Test func aRequestCancelledBecauseItsNetworkWentAwayCountsForRule6ButNotAsAConsecutiveLoss() throws {
+    @Test func aRequestCanceledBecauseItsNetworkWentAwayCountsForRule6ButNotAsAConsecutiveLoss() throws {
         func afterLoss(networkWentAway: Bool) throws -> GateHarness {
             let h = GateHarness()
             h.userSize = 80
@@ -905,12 +905,12 @@ private let needy: [(AudioDemand, TextPurpose)] = [
             let started = try #require(h.begin())
             h.gate.pathChanged(to: .cellular, now: h.now)
             h.advance(3)
-            h.finish(started.token, .possiblySent(cancelledBecauseNetworkWentAway: networkWentAway))
+            h.finish(started.token, .possiblySent(canceledBecauseNetworkWentAway: networkWentAway))
             return h
         }
-        let cancelled = try afterLoss(networkWentAway: true)
-        #expect(cancelled.gate.lostInWindow(now: cancelled.now) == 200)
-        #expect(cancelled.action().checkPermit != nil)   // no gap
+        let canceled = try afterLoss(networkWentAway: true)
+        #expect(canceled.gate.lostInWindow(now: canceled.now) == 200)
+        #expect(canceled.action().checkPermit != nil)   // no gap
         let plain = try afterLoss(networkWentAway: false)
         #expect(plain.gate.lostInWindow(now: plain.now) == 200)
         #expect(plain.action() == .sendNothing(.lossBackoff, wakeAt: plain.now + 15))
@@ -920,7 +920,7 @@ private let needy: [(AudioDemand, TextPurpose)] = [
 // MARK: - Rule 5
 
 @Suite struct Rule5RunningRequests {
-    @Test func afterAPathChangeOnlyASilentRequestWhoseInterfaceIsGoneMayBeCancelled() throws {
+    @Test func afterAPathChangeOnlyASilentRequestWhoseInterfaceIsGoneMayBeCanceled() throws {
         let h = GateHarness()
         h.warmUp()
         h.advance(to: 1)

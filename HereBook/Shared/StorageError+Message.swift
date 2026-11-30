@@ -21,8 +21,8 @@ extension StorageError {
             String(localized: "Some saved data couldn't be read.")
         case .newerSchema:
             String(localized: "This library was saved by a newer version of HereBook. Update the app to open it.")
-        case .cancelled:
-            String(localized: "The change was cancelled.")
+        case .canceled:
+            String(localized: "The change was canceled.")
         case .database(let code):
             String(localized: "The library database couldn't be read or written (error \(Int(code))).")
         case .file(let code):

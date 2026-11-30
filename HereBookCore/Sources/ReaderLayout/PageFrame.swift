@@ -9,7 +9,7 @@ public struct PagePicture: Hashable, Sendable {
     public let name: String
 }
 
-/// One line of a page, in page coordinates (origin at the top left, y downwards).
+/// One line of a page, in page coordinates (origin at the top left, y downward).
 public struct PageLine: Hashable, Sendable {
     /// UTF-16 range in the chapter's display text.
     public let range: Range<Int>
@@ -45,7 +45,7 @@ public final class PageFrame {
     let text: ChapterText
     let ctLines: [CTLine]
     /// Line origins in the text column's own coordinates (origin at its bottom left, y
-    /// upwards, as CoreText has them).
+    /// upward, as CoreText has them).
     let origins: [CGPoint]
     /// The chapter offset of the laid-out string's first character.
     let stringStart: Int
@@ -100,7 +100,7 @@ public final class PageFrame {
         var origins = [CGPoint](repeating: .zero, count: ctLines.count)
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
         origins = origins.map { CGPoint(x: $0.x, y: $0.y - lift) }
-        if page.isImagePage { origins = Self.centred(origins, of: ctLines, in: column) }
+        if page.isImagePage { origins = Self.centered(origins, of: ctLines, in: column) }
         self.ctLines = ctLines
         self.origins = origins
 
@@ -159,7 +159,7 @@ public final class PageFrame {
     }
 
     /// A picture page's lines moved down so they sit in the middle of the column.
-    private static func centred(_ origins: [CGPoint], of lines: [CTLine], in column: CGSize) -> [CGPoint] {
+    private static func centered(_ origins: [CGPoint], of lines: [CTLine], in column: CGSize) -> [CGPoint] {
         guard let firstLine = lines.first, let lastLine = lines.last, let first = origins.first,
             let last = origins.last
         else { return origins }

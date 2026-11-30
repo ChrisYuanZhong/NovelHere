@@ -6,7 +6,7 @@ extension AppModel {
     /// encoding question of a TXT file, a duplicate opening the book, failures in an alert)
     /// and shows the library, where those appear: the reader and the full player close. A
     /// copy the system put in the app's Inbox (Info.plist: not opened in place) is removed
-    /// afterwards, as the library keeps a copy of its own. Before the launch has finished the
+    /// afterward, as the library keeps a copy of its own. Before the launch has finished the
     /// file waits for it. Returns once the file is done (or held for its encoding).
     func importBook(at url: URL) async {
         guard url.isFileURL else { return }
@@ -17,7 +17,7 @@ extension AppModel {
         reader = nil
         isFullPlayerPresented = false
         selectedTab = .library
-        await bookImporter.importFiles([url], into: self, removingAfterwards: Self.isInboxCopy(url))
+        await bookImporter.importFiles([url], into: self, removingAfterward: Self.isInboxCopy(url))
     }
 
     /// The file is one the system copied into Documents/Inbox for the app.

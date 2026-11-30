@@ -109,7 +109,7 @@ import TTSControl
 }
 
 @Suite struct CancellationTests {
-    /// Rule 5: a request whose interface is gone is cancelled only after 3 s of silence,
+    /// Rule 5: a request whose interface is gone is canceled only after 3 s of silence,
     /// one that still delivers or whose interface remains never.
     @Test func onlyAMayCancelAdviceCancels() async throws {
         let harness = try SchedulerHarness()
@@ -119,35 +119,35 @@ import TTSControl
         await harness.advance(by: 0.6)
         #expect(harness.requests.count == 1)
 
-        // Another Wi-Fi network on the same interface: nothing is cancelled.
+        // Another Wi-Fi network on the same interface: nothing is canceled.
         await harness.report(NetworkPathReport(path: .available(NetworkIdentity(
             primary: NetworkInterface(kind: .wifi, name: "en0"), networkToken: "cafe"))))
         await harness.advance(by: 5)
-        #expect(harness.provider.cancelled.isEmpty)
+        #expect(harness.provider.canceled.isEmpty)
 
         // The head arrived; then Wi-Fi goes and cellular takes over.
         await harness.answer(0, with: [.responseStarted(ResponseHead(status: 200, contentType: "audio/mpeg"))])
         await harness.report(.cellular)
         await harness.advance(by: 2)
-        #expect(harness.provider.cancelled.isEmpty)          // silent for 2 s only
+        #expect(harness.provider.canceled.isEmpty)          // silent for 2 s only
         await harness.advance(by: 1.5)
-        #expect(harness.provider.cancelled == [harness.requests[0].request.id])
+        #expect(harness.provider.canceled == [harness.requests[0].request.id])
 
-        // The cancelled request ends; it is settled once, as cancelled because its
+        // The canceled request ends; it is settled once, as canceled because its
         // network went away.
         await harness.answer(0, with: [.finished(SynthesisCompletion(
             report: AttemptReport(
-                urlErrorCode: -999, requestStarted: true, bodyFullySent: true, httpStatus: 200, cancelledByUs: true),
+                urlErrorCode: -999, requestStarted: true, bodyFullySent: true, httpStatus: 200, canceledByUs: true),
             timing: Responses.timing(0, 4)))])
         let settled = harness.requestDiagnostics()
         #expect(settled.count == 1)
         #expect(settled.first?.outcome == .startedThenDropped)
-        #expect(settled.first?.cancelledByUs == true)
-        #expect(harness.provider.cancelled.count == 1)
+        #expect(settled.first?.canceledByUs == true)
+        #expect(harness.provider.canceled.count == 1)
     }
 
     /// Rule 5: a response that keeps delivering is never aborted, even with its interface gone.
-    @Test func aDeliveringResponseIsNotCancelledWhenItsInterfaceGoes() async throws {
+    @Test func aDeliveringResponseIsNotCanceledWhenItsInterfaceGoes() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
         await harness.start()
@@ -159,7 +159,7 @@ import TTSControl
             await harness.advance(by: 2)
             await harness.answer(0, with: [.bytes(Fixture.audio.subdata(in: start..<min(start + 12_000, Fixture.audio.count)))])
         }
-        #expect(harness.provider.cancelled.isEmpty)
+        #expect(harness.provider.canceled.isEmpty)
     }
 }
 

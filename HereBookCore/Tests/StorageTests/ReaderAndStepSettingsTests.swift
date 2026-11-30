@@ -70,7 +70,7 @@ import TTSPlanning
             testDescription: "a theme this version does not know",
             text: #"{"fontSize":24,"theme":"sepia"}"#, expected: ReaderAppearance(fontSize: 24)),
         ForeignRow(
-            testDescription: "a colour theme without its colour",
+            testDescription: "a color theme without its color",
             text: #"{"theme":"color","justifies":false}"#, expected: ReaderAppearance(justifies: false)),
         ForeignRow(
             testDescription: "an imported font without its name",
@@ -102,7 +102,7 @@ import TTSPlanning
         #expect(family.withoutFonts(["Gone-Regular"]) == family)
     }
 
-    /// Text on a custom background is dark on light colours and light on dark ones.
+    /// Text on a custom background is dark on light colors and light on dark ones.
     @Test func aCustomThemeSetsTextToSuitItsBackground() {
         #expect(ReaderTheme.color(ReaderColor(hex: 0xFFF5CC)).palette.text == ReaderTheme.paper.palette.text)
         #expect(ReaderTheme.color(ReaderColor(hex: 0x203040)).palette.text == ReaderTheme.dark.palette.text)
@@ -115,23 +115,23 @@ import TTSPlanning
         #expect(ReaderTheme.image(photo).palette.isDark)
     }
 
-    /// Mid-tone backgrounds, where neither theme text colour reaches WCAG AA, get pure black
+    /// Mid-tone backgrounds, where neither theme text color reaches WCAG AA, get pure black
     /// or white; every background gets at least 4.5:1.
     @Test func aCustomThemesTextAlwaysReachesAAContrast() {
-        let midGrey = ReaderColor(red: 0.47, green: 0.47, blue: 0.47)  // luminance about 0.19
-        #expect((0.1...0.24).contains(midGrey.luminance))
-        let palette = ReaderTheme.color(midGrey).palette
+        let midGray = ReaderColor(red: 0.47, green: 0.47, blue: 0.47)  // luminance about 0.19
+        #expect((0.1...0.24).contains(midGray.luminance))
+        let palette = ReaderTheme.color(midGray).palette
         #expect([ReaderColor(hex: 0x000000), ReaderColor(hex: 0xFFFFFF)].contains(palette.text))
-        #expect(ReaderPalette.contrast(palette.text, midGrey) >= 4.5)
-        #expect(palette.isDark == (palette.text.luminance > midGrey.luminance))
+        #expect(ReaderPalette.contrast(palette.text, midGray) >= 4.5)
+        #expect(palette.isDark == (palette.text.luminance > midGray.luminance))
         for step in 0...64 {
             let value = Double(step) / 64
-            for colour in [
+            for color in [
                 ReaderColor(red: value, green: value, blue: value), ReaderColor(red: value, green: 0.2, blue: 1 - value),
                 ReaderColor(red: 1 - value, green: value, blue: 0.1),
             ] {
-                let text = ReaderTheme.color(colour).palette.text
-                #expect(ReaderPalette.contrast(text, colour) >= 4.5, "background \(colour)")
+                let text = ReaderTheme.color(color).palette.text
+                #expect(ReaderPalette.contrast(text, color) >= 4.5, "background \(color)")
             }
         }
         #expect(ReaderTheme.named.allSatisfy { ReaderPalette.contrast($0.palette.text, $0.palette.background) >= 4.5 })

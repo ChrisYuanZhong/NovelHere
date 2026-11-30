@@ -315,7 +315,7 @@ extension PlaybackCoordinator {
         await gate.run {
             self.speech.excludedVoices.formUnion(result.failedVoices)
             // A seek, a reset or a hand-off that replaced the queue, or a render for another
-            // sentence, cancelled this one: what it brings back is dropped, also when the
+            // sentence, canceled this one: what it brings back is dropped, also when the
             // voice finished before it noticed.
             guard !Task.isCancelled else { return }
             self.speech.pending = nil
@@ -328,7 +328,7 @@ extension PlaybackCoordinator {
                 self.speech.nothingToSay.insert(position)
             case .noVoice:
                 self.speech.isUnavailable = true
-            case .cancelled:
+            case .canceled:
                 return
             }
             await self.fillQueue()

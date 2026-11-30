@@ -26,7 +26,7 @@ enum LocalSpeech {
         case nothingToSay
         /// No installed voice could render it.
         case noVoice
-        case cancelled
+        case canceled
     }
 
     struct Result: Sendable {
@@ -62,7 +62,7 @@ enum LocalSpeech {
                 failed.insert(voice.id)
             }
         }
-        return Result(outcome: .cancelled, failedVoices: failed)
+        return Result(outcome: .canceled, failedVoices: failed)
     }
 
     /// `chunk` ending in at least `JoinPolicy.localSentencePauseSeconds` of silence when

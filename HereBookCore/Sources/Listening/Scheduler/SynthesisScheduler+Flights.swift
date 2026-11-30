@@ -180,7 +180,7 @@ extension SynthesisScheduler {
         // only when the store followed it to its end: what the store did not take says
         // nothing about the network.
         let transportComplete = flight.sink != nil && (200..<300).contains(status)
-            && completion.report.urlErrorCode == nil && !completion.report.cancelledByUs
+            && completion.report.urlErrorCode == nil && !completion.report.canceledByUs
         let judgesAudio = transportComplete && flight.storeLoss == nil
         let verdict: ReceivedAudioVerdict = judgesAudio ? (analysis?.verdict ?? .cut) : .whole
         let outcome = completion.outcome(audio: verdict)
@@ -215,7 +215,7 @@ extension SynthesisScheduler {
             if let sink = flight.sink { _ = try? await sink.fail(keeping: nil) }
             return Ending(result: TextResult(
                 outcome: outcome, hints: completion.hints,
-                cancelledBecauseNetworkWentAway: flight.cancelledBecauseNetworkWentAway))
+                canceledBecauseNetworkWentAway: flight.canceledBecauseNetworkWentAway))
         }
     }
 
@@ -250,7 +250,7 @@ extension SynthesisScheduler {
         return Ending(
             result: .dropped(
                 keptCounted: kept.counted, deliveredCharacters: kept.stored == nil ? estimate : kept.characters,
-                cancelledBecauseNetworkWentAway: flight.cancelledBecauseNetworkWentAway),
+                canceledBecauseNetworkWentAway: flight.canceledBecauseNetworkWentAway),
             stored: kept.stored)
     }
 

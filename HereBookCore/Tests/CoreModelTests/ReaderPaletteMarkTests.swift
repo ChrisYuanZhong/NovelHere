@@ -1,10 +1,10 @@
 import Testing
 @testable import CoreModel
 
-/// The colours under and beside a theme's text (`ReaderPalette+Marks`): the text keeps
+/// The colors under and beside a theme's text (`ReaderPalette+Marks`): the text keeps
 /// WCAG AA's 4.5:1 on every mark of every theme, and the marks can still be seen.
 struct ReaderPaletteMarkTests {
-    /// The named themes and a sweep of a user's own colours, light, mid-tone and dark.
+    /// The named themes and a sweep of a user's own colors, light, mid-tone and dark.
     static let palettes: [ReaderPalette] = ReaderTheme.named.map(\.palette)
         + stride(from: 0, through: 0xFF, by: 0x11).flatMap { level in
             [
@@ -42,16 +42,16 @@ struct ReaderPaletteMarkTests {
         #expect(paper.searchHighlight == paper.background.mixed(with: ReaderColor(hex: 0xFF9500), share: 0.45))
     }
 
-    /// A mid-tone colour of the user's with white text has no room for a light tint: the
+    /// A mid-tone color of the user's with white text has no room for a light tint: the
     /// sentence is marked darker instead, which raises the text's contrast.
-    @Test func aMidToneColourIsMarkedDarker() {
+    @Test func aMidToneColorIsMarkedDarker() {
         let palette = ReaderTheme.color(ReaderColor(hex: 0x6E6E6E)).palette
         #expect(palette.text == ReaderColor(hex: 0xFFFFFF))
         #expect(palette.listeningHighlight.luminance < palette.background.luminance)
         #expect(ReaderPalette.contrast(palette.listeningHighlight, palette.background) > 1.3)
     }
 
-    /// The footer was the text colour at half opacity, under 4.5:1 on every theme (2.68:1 on
+    /// The footer was the text color at half opacity, under 4.5:1 on every theme (2.68:1 on
     /// 羊皮纸, measured); it is faded only as far as AA allows, and not at all under Increase
     /// Contrast.
     @Test func theFooterKeepsAAContrast() {
@@ -64,7 +64,7 @@ struct ReaderPaletteMarkTests {
         #expect(parchment.footerText(increasedContrast: false) != parchment.text)
     }
 
-    @Test func mixingLaysOneColourOverAnother() {
+    @Test func mixingLaysOneColorOverAnother() {
         let black = ReaderColor(hex: 0x000000)
         let white = ReaderColor(hex: 0xFFFFFF)
         #expect(black.mixed(with: white, share: 0.5) == ReaderColor(red: 0.5, green: 0.5, blue: 0.5))

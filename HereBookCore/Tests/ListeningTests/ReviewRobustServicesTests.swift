@@ -174,12 +174,12 @@ import TTSPlanning
         #expect(keptChapters <= 2 * SchedulerTuning.chaptersAhead)
     }
 
-    /// Opening a book from a task that is cancelled meanwhile (a SwiftUI `.task` whose view
-    /// went away, a second tap): the stored-position read throws `StorageError.cancelled`,
+    /// Opening a book from a task that is canceled meanwhile (a SwiftUI `.task` whose view
+    /// went away, a second tap): the stored-position read throws `StorageError.canceled`,
     /// `storedPosition` turns that into "no position", and the book opens at its first
     /// chapter as if it had never been listened to. The next play writes over the stored
     /// position.
-    @Test func anOpenFromACancelledTaskDoesNotLoseThePosition() async throws {
+    @Test func anOpenFromACanceledTaskDoesNotLoseThePosition() async throws {
         let rig = ServicesRig()
         defer { rig.removeFiles() }
         try await rig.launch()
@@ -215,7 +215,7 @@ import TTSPlanning
         }
         let result = await open.result
         await next.settle()
-        print("review-robust: cancelled open \(result), now at \(String(describing: next.snapshot.sentence.map { ($0.chapterIndex, $0.sentenceIndex) }))")
+        print("review-robust: canceled open \(result), now at \(String(describing: next.snapshot.sentence.map { ($0.chapterIndex, $0.sentenceIndex) }))")
         guard case .success = result else { return }
         #expect(next.snapshot.sentence?.chapterIndex == stored.position.chapterIndex, "opened at the first chapter")
         // Play: the position of chapter 2 is written over.

@@ -105,7 +105,7 @@ public struct OfflineJobRepository: Sendable {
         }
     }
 
-    /// Cancelling a job is removing it. A job that does not exist is not an error.
+    /// Canceling a job is removing it. A job that does not exist is not an error.
     public func remove(id: UUID) async throws(StorageError) {
         try await core.asyncWrite { db in
             try db.execute(sql: "DELETE FROM offlineJob WHERE id = ?", arguments: [id.uuidString])

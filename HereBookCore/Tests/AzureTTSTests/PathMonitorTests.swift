@@ -52,11 +52,11 @@ struct PathMonitorTests {
         let mobileIdentity = try #require(mobile.report.path.identity)
         #expect(!mobileIdentity.isSameNetwork(as: homeIdentity))
 
-        var tunnelled = home
-        tunnelled.interfaces = [Self.tunnel, Self.wifi]
-        let tunnelledIdentity = try #require(tunnelled.report.path.identity)
-        #expect(tunnelledIdentity.vpnActive)
-        #expect(!tunnelledIdentity.isSameNetwork(as: homeIdentity))
+        var tunneled = home
+        tunneled.interfaces = [Self.tunnel, Self.wifi]
+        let tunneledIdentity = try #require(tunneled.report.path.identity)
+        #expect(tunneledIdentity.vpnActive)
+        #expect(!tunneledIdentity.isSameNetwork(as: homeIdentity))
         #expect(!homeIdentity.vpnActive)
 
         // Several IPv4 routers name the network together, in any order. IPv6 routers never
@@ -118,7 +118,7 @@ struct PathMonitorTests {
         #expect(await iterator.next() == NetworkPathReport(path: .none))
         #expect(await iterator.next() == NetworkPathReport(path: .available(NetworkIdentity(primary: Self.wifi))))
 
-        // Dropping a stream cancelled its monitor and no other.
+        // Dropping a stream canceled its monitor and no other.
         #expect(sources.values[0].isCancelled)
         #expect(!sources.values[1].isCancelled)
     }

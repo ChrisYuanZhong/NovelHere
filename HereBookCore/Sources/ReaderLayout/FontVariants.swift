@@ -6,7 +6,7 @@ import Foundation
 /// font registry over XPC; many chapters set at the same time (the package's tests, run in
 /// parallel) asked together and the registry stopped answering, every thread waiting for its
 /// reply (seen on the Mac). Here one question is asked at a time, and a chapter's hundred
-/// emphasised runs ask it once.
+/// emphasized runs ask it once.
 ///
 /// A variant is known by the font's PostScript name, size and file, so an imported font
 /// imported again (a new file) is asked anew.

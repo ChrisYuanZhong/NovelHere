@@ -4,7 +4,7 @@ A native iOS e-book reader whose main feature is listening. It reads TXT and EPU
 
 The product and technical plan is [PLAN.md](PLAN.md). It is the specification: read the relevant section before changing a module.
 
-Status: early implementation. The app runs in the simulator: library with Files and "Open in" import, a scrolling reader with sentence highlight and 从这里朗读, the mini and full player, 听书 with the usage meter, settings (voice configs, on-device voices, buffer, privacy and consent, diagnostics, acknowledgments) and first run, in English and Simplified Chinese. Below the screens, book import, storage, the Azure client, MP3 decoding with sentence timing, the audio store, the playback engine, the synthesis scheduler and the playback coordinator are tested on the Mac. A short live session in the simulator played Azure audio with the highlight following. Not built yet: the paged reader and appearance settings, bookmarks and search, Siri and Shortcuts, proactive buffering, MOBI/AZW3. Nothing has run on a device.
+Status: early implementation. The app runs in the simulator: library with Files and "Open in" import; the paged reader (CoreText pages turned by slide, curl or no animation) with sentence highlight and 从这里朗读, contents, bookmarks and in-book search; reader appearance (themes, custom colors and pictures, system and imported fonts, size, spacing, margins); the mini and full player; 听书 with the usage meter; settings (voice configs, on-device voices, buffer, skip steps, privacy and consent, diagnostics, acknowledgments) and first run; Siri and Shortcuts (the v1 App Shortcuts and Shortcuts-app actions), all in English and Simplified Chinese. Below the screens, book import, storage, the Azure client, MP3 decoding with sentence timing, the audio store, the playback engine, the synthesis scheduler, the playback coordinator, page layout and font import are tested on the Mac. A short live session in the simulator played Azure audio with the highlight following. Being built: the Scroll page turn (one chapter, or the whole book as one scroll), the floating reader top bar, the Recently Read sort, the 听书 voice row opening the voice configs, and American spelling throughout. Not built yet: proactive buffering, MOBI/AZW3. Siri could not be run by voice in the simulator, and nothing has run on a device yet.
 
 ## Layout
 
@@ -12,7 +12,8 @@ Status: early implementation. The app runs in the simulator: library with Files 
 |---|---|
 | `PLAN.md` | Product and technical plan |
 | `HereBookCore/` | Local Swift package with the UI-free logic, tested on macOS with `swift test` |
-| `HereBook/`, `HereBook.xcodeproj` | The iOS app (SwiftUI), linking the `HereBookCore` product. `AppModel` mirrors the facade for the screens; one folder per area: `Library/`, `Reader/`, `Player/`, `Settings/`, `Onboarding/`, with shared wording in `Shared/` |
+| `HereBook/`, `HereBook.xcodeproj` | The iOS app (SwiftUI), linking the `HereBookCore` product. `AppModel` mirrors the facade for the screens; one folder per area: `Library/`, `Reader/`, `Player/`, `Settings/`, `Onboarding/`, with shared wording in `Shared/`; App Intents, entities and the App Shortcuts in `Intents/` |
+| `HereBookTests/` | App test target: the intent helpers (chapter naming and targets, play plan, deadline, option mapping, replies, status summary), run by the `HereBook` scheme's test action |
 | `Spikes/` | Throwaway measurement tools |
 | `docs/spikes/` | Written results of the spikes |
 | `TestFixtures/` | Local-only files (`*.local.json`, gitignored) and their `*.example.json` templates; see "Secrets" below |
@@ -34,6 +35,8 @@ Modules in `HereBookCore` (one target each under `Sources/`, tests under `Tests/
 | `AudioStore` | Piece files under Application Support, crash-safe writes, reconciliation, coverage, pinning, retention and eviction |
 | `Playback` | AVAudioEngine renderer with time-pitch speed, and on-device voices through AVSpeechSynthesizer |
 | `BookLibrary` | Book import (TXT, EPUB) into Application Support and storage, re-import that keeps positions and audio, chapter text for the reader and the listening pipeline |
+| `ReaderLayout` | CoreText pagination off the main thread, page frames and their drawing, sentence highlight rects, hit testing, Chinese detection for books with no language, the picture-theme veil |
+| `ReaderFonts` | Font import into `Application Support/Fonts` and registration with the app |
 | `ListeningShared` (`Sources/Listening/Shared`) | What the scheduler and the coordinator tell each other: the listening demand, chapter audio and coverage, link status, the book-text interface, a test clock |
 | `ListeningScheduler` (`Sources/Listening/Scheduler`) | `SynthesisScheduler`: what to buy next and when, through the gate, limiter and ledger, into the audio store; salvage after a kill |
 | `ListeningCoordinator` (`Sources/Listening/Coordinator`) | `PlaybackCoordinator` (`@MainActor`): play, pause, seeks, sleep timer, highlight, hand-off between cloud and on-device voices, the pause/resume lifecycle (PLAN §7), Now Playing and remote commands through adapters |

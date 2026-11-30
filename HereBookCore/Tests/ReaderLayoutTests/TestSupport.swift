@@ -48,7 +48,7 @@ enum Fixture {
     static func image(width: Int, height: Int, top: (CGFloat, CGFloat, CGFloat) = (1, 0, 0),
                       bottom: (CGFloat, CGFloat, CGFloat) = (0, 1, 0)) -> CGImage {
         let context = bitmap(width: width, height: height)
-        // Bitmap contexts have y upwards: the top half is the upper y range.
+        // Bitmap contexts have y upward: the top half is the upper y range.
         context.setFillColor(CGColor(srgbRed: bottom.0, green: bottom.1, blue: bottom.2, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height / 2))
         context.setFillColor(CGColor(srgbRed: top.0, green: top.1, blue: top.2, alpha: 1))
@@ -64,7 +64,7 @@ enum Fixture {
     }
 }
 
-/// A page drawn the way a `UIView` draws it (origin at the top left, y downwards), read
+/// A page drawn the way a `UIView` draws it (origin at the top left, y downward), read
 /// back pixel by pixel.
 struct DrawnPage {
     let context: CGContext

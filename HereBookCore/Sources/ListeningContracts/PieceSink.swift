@@ -26,7 +26,7 @@ public struct PieceByteProgress: Sendable, Equatable {
 /// it is still arriving (PLAN 6.7 rule 5: a response is played through from its start).
 ///
 /// Implemented by `AudioStore` (for a piece being written and for a stored one). Read by
-/// `AudioCodec`, which decodes and analyses from it. Any number of readers may read the
+/// `AudioCodec`, which decodes and analyzes from it. Any number of readers may read the
 /// same piece at their own offsets.
 ///
 /// Invariants:
@@ -41,8 +41,8 @@ public struct PieceByteProgress: Sendable, Equatable {
 /// - Bytes that were returned once never change. A piece that is cut for salvage only
 ///   loses bytes past the cut; a reader past the cut sees the end.
 /// - It throws `PieceReadError.removed` once the piece is gone, also to readers that were
-///   suspended, and `CancellationError` when the reading task is cancelled, also while it
-///   is suspended: a cancelled reader returns at once, it does not wait for the next byte.
+///   suspended, and `CancellationError` when the reading task is canceled, also while it
+///   is suspended: a canceled reader returns at once, it does not wait for the next byte.
 public protocol PieceByteSource: Sendable {
     func read(at offset: Int, maxLength: Int) async throws -> Data
     func progress() async -> PieceByteProgress
@@ -104,12 +104,12 @@ public enum PieceWriteError: Error, Equatable, Sendable {
 /// and `synthesize` follow `CloudGate.nextAction` without a suspension point, a rejected
 /// request (429, 401, 5xx) costs no row and no file, and nothing is lost by waiting
 /// because events are handed over in order. If the sink cannot be opened or a write
-/// throws, the request is not cancelled: its events are received to the end, it is settled
+/// throws, the request is not canceled: its events are received to the end, it is settled
 /// with nothing kept, and no further text is sent until a sink can be opened again.
 ///
 /// The sink does not know who is listening: bytes land in the file whether or not anything
 /// plays them, and a reader that goes away changes nothing (PLAN 6.7 rule 5). No call of
-/// the sink observes task cancellation: a caller that was cancelled still has its bytes
+/// the sink observes task cancellation: a caller that was canceled still has its bytes
 /// written and its piece ended.
 ///
 /// Invariants:
@@ -147,8 +147,8 @@ public enum PieceWriteError: Error, Equatable, Sendable {
 ///   under its partial name or, when the process died between the rename and the index
 ///   update, under its final name. Either way `AudioStore` hands it back as a sealed sink,
 ///   together with its row as planned (`AudioStore`'s `Leftover { record, sink }`): the
-///   planned sentences are what its bytes are analysed against. A leftover is never taken
-///   for a whole response and never completed from its row: the caller analyses its bytes
+///   planned sentences are what its bytes are analyzed against. A leftover is never taken
+///   for a whole response and never completed from its row: the caller analyzes its bytes
 ///   as a cut response and ends it with `fail(keeping:)` (a file that is in fact whole
 ///   keeps every sentence, because its last sentence ends in the trailing silence).
 /// - The usage ledger books the request of a leftover as lost in full at that launch

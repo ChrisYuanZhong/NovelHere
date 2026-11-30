@@ -10,7 +10,7 @@ struct EventBroadcaster {
     private var nextID: UInt64 = 0
 
     /// A new stream. `onEnd` is called, on an arbitrary thread, with the stream's id when
-    /// its consumer drops it or is cancelled; the owner then calls `remove`.
+    /// its consumer drops it or is canceled; the owner then calls `remove`.
     mutating func subscribe(onEnd: @escaping @Sendable (UInt64) -> Void) -> AsyncStream<RendererEvent> {
         let (stream, continuation) = AsyncStream.makeStream(of: RendererEvent.self, bufferingPolicy: .unbounded)
         let id = nextID

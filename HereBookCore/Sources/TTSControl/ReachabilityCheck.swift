@@ -59,7 +59,7 @@ public enum ReachabilityCheck {
     /// (cellular, VPN, a distant region) is "slow" on every check and never leaves the
     /// small-piece ladder although it loses nothing, which costs about a quarter more
     /// counted characters in per-request markup. So the absolute figure is the test for a
-    /// link that has no median of its own yet, and the median is the test afterwards.
+    /// link that has no median of its own yet, and the median is the test afterward.
     public static func isSlow(
         roundTrip: TimeInterval, median: TimeInterval?,
         absoluteSeconds: TimeInterval = RetryDefaults.slowCheckSeconds,
@@ -130,7 +130,7 @@ public struct AudioDemand: Sendable, Equatable {
     public var bufferedSeconds: TimeInterval
     /// The ahead buffer has reached its target: playback wants nothing more.
     public var bufferAtTarget: Bool
-    /// A buffering job exists that is neither finished nor cancelled by the user.
+    /// A buffering job exists that is neither finished nor canceled by the user.
     public var hasUnfinishedBufferingJob: Bool
 
     public init(

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Why a config cannot be used by the native Azure provider. The app localises these;
+/// Why a config cannot be used by the native Azure provider. The app localizes these;
 /// associated strings are diagnostics, not UI text.
 public enum UnsupportedReason: Error, Equatable, Sendable, Codable {
     /// `_ClassName` is not "JxdAdvCustomTTS": probably not a TTS-source file at all.
@@ -19,7 +19,7 @@ public enum UnsupportedReason: Error, Equatable, Sendable, Codable {
     case notPOST
     /// `parser.playData` is not "ResponseData": the response is not the audio itself.
     case parserNotDirectAudio
-    case unrecognisedDynScript
+    case unrecognizedDynScript
     /// The request body is not an SSML document.
     case notSSML
     /// SSML, but not one `<voice>` around one text slot with only express-as / prosody

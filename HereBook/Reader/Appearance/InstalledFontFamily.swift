@@ -3,7 +3,7 @@ import UIKit
 
 /// A font family the system has (PLAN 4.5 "font family (system list, font picker ...)"), as
 /// the font list offers it: by the name the reader asks for (`ReaderFont.family`), shown
-/// under the family's own localised name (苹方-简 for PingFang SC in Chinese) in its own
+/// under the family's own localized name (苹方-简 for PingFang SC in Chinese) in its own
 /// regular face.
 nonisolated struct InstalledFontFamily: Sendable, Hashable, Identifiable {
     /// `UIFont.familyName`: what `ReaderFont.family` holds.

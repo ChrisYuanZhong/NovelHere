@@ -8,7 +8,7 @@ import TTSPlanning
 @testable import Storage
 
 /// Regression tests from the adversarial review of Storage. Each one failed when it was
-/// written and names the behaviour it expects; none of them is a statement about how the
+/// written and names the behavior it expects; none of them is a statement about how the
 /// fix has to look. What the fixes do in detail is tested in the suite of each repository.
 @Suite struct ReviewRegressionTests {
     // MARK: - Secrets in configs that are saved but not understood (PLAN 5.2, 11)

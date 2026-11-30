@@ -14,7 +14,7 @@ import Synchronization
 /// - `Buffering.unbounded` keeps every value until the subscriber reads it (events that must
 ///   not be lost); `Buffering.newest` keeps only the newest unread one (snapshots of state,
 ///   where a slow reader should skip to the present).
-/// - A subscriber that stops iterating, or whose task is cancelled, is dropped; the others
+/// - A subscriber that stops iterating, or whose task is canceled, is dropped; the others
 ///   are not affected. `finish()` ends every stream, also those subscribed later.
 /// - `yield` never blocks and never calls into a subscriber.
 public final class StreamBroadcaster<Element: Sendable>: Sendable {

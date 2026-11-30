@@ -31,7 +31,7 @@ final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
     private struct State {
         var sent: [Sent] = []
         var checks: [Check] = []
-        var cancelled: [SynthesisRequestID] = []
+        var canceled: [SynthesisRequestID] = []
         var checksPass = true
         var holdsAnswers = false
     }
@@ -53,7 +53,7 @@ final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
     }
 
     func cancel(_ id: SynthesisRequestID) {
-        state.withLock { $0.cancelled.append(id) }
+        state.withLock { $0.canceled.append(id) }
     }
 
     func probe(_ request: ProbeRequest) async -> ProbeResult {
@@ -69,7 +69,7 @@ final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
 
     var requests: [Sent] { state.withLock { $0.sent } }
     var checks: [Check] { state.withLock { $0.checks } }
-    var cancelled: [SynthesisRequestID] { state.withLock { $0.cancelled } }
+    var canceled: [SynthesisRequestID] { state.withLock { $0.canceled } }
 
     /// Checks time out (the link is gone although the path says otherwise) or pass again.
     func setChecksPass(_ passes: Bool) {

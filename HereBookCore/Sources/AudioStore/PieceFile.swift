@@ -122,7 +122,7 @@ final class PieceFile: PieceByteSource {
     }
 
     /// Returns when something has changed since `seen` was read, or when the waiting task
-    /// is cancelled.
+    /// is canceled.
     private func waitForChange(after seen: UInt64) async {
         let id = state.withLock { state in
             state.lastWaiter += 1
@@ -131,7 +131,7 @@ final class PieceFile: PieceByteSource {
         await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 let mustWait = state.withLock { state in
-                    // The cancellation handler runs after the task is marked cancelled, so
+                    // The cancellation handler runs after the task is marked canceled, so
                     // it either finds the continuation stored here or this sees the mark.
                     if state.changes != seen || Task.isCancelled { return false }
                     state.waiters[id] = continuation

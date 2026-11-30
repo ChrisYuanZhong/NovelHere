@@ -236,7 +236,7 @@
       }
     },
     "Aa" : {
-      "comment" : "Sample of the text colour on a reader theme's swatch; one Han character in Chinese (文).",
+      "comment" : "Sample of the text color on a reader theme's swatch; one Han character in Chinese (文).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -263,12 +263,12 @@
         }
       }
     },
-    "Acknowledgements" : {
+    "Acknowledgments" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acknowledgements"
+            "value" : "Acknowledgments"
           }
         },
         "zh-Hans" : {
@@ -895,7 +895,7 @@
       }
     },
     "Choose an Encoding for “%@”" : {
-      "comment" : "A TXT file's text encoding could not be recognised; the user picks one and the file is imported again.",
+      "comment" : "A TXT file's text encoding could not be recognized; the user picks one and the file is imported again.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -1400,13 +1400,13 @@
         }
       }
     },
-    "Custom Colour" : {
-      "comment" : "A reader theme: a page colour the user picks (PLAN 4.5 'custom colour').",
+    "Custom Color" : {
+      "comment" : "A reader theme: a page color the user picks (PLAN 4.5 'custom color').",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Custom Colour"
+            "value" : "Custom Color"
           }
         },
         "zh-Hans" : {
@@ -4819,7 +4819,7 @@
       }
     },
     "Simplified Chinese (GB 18030)" : {
-      "comment" : "Text encoding offered when a TXT file's encoding could not be recognised.",
+      "comment" : "Text encoding offered when a TXT file's encoding could not be recognized.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5613,12 +5613,12 @@
         }
       }
     },
-    "The change was cancelled." : {
+    "The change was canceled." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The change was cancelled."
+            "value" : "The change was canceled."
           }
         },
         "zh-Hans" : {
@@ -5752,12 +5752,12 @@
         }
       }
     },
-    "The import was cancelled." : {
+    "The import was canceled." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The import was cancelled."
+            "value" : "The import was canceled."
           }
         },
         "zh-Hans" : {
@@ -5946,12 +5946,12 @@
         }
       }
     },
-    "The text encoding couldn't be recognised. Choose an encoding and import the book again." : {
+    "The text encoding couldn't be recognized. Choose an encoding and import the book again." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The text encoding couldn't be recognised. Choose an encoding and import the book again."
+            "value" : "The text encoding couldn't be recognized. Choose an encoding and import the book again."
           }
         },
         "zh-Hans" : {
@@ -6270,7 +6270,7 @@
       }
     },
     "Traditional Chinese (Big5)" : {
-      "comment" : "Text encoding offered when a TXT file's encoding could not be recognised (Big5 with the HKSCS extensions).",
+      "comment" : "Text encoding offered when a TXT file's encoding could not be recognized (Big5 with the HKSCS extensions).",
       "localizations" : {
         "en" : {
           "stringUnit" : {

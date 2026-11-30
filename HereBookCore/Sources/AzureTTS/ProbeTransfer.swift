@@ -13,7 +13,7 @@ final class ProbeTransfer: TaskEvents {
         var task: URLSessionTask?
         var continuation: CheckedContinuation<ProbeResult, Never>?
         var isOver = false
-        var cancelledByCaller = false
+        var canceledByCaller = false
         var deadlinePassed = false
         var challengeRefused = false
         var status: Int?
@@ -26,23 +26,23 @@ final class ProbeTransfer: TaskEvents {
     /// `deadlineSeconds` after the task was resumed.
     func result(of task: URLSessionTask, deadlineSeconds: TimeInterval) async -> ProbeResult {
         await withCheckedContinuation { continuation in
-            let cancelledEarly = state.withLock { state in
+            let canceledEarly = state.withLock { state in
                 state.task = task
                 state.continuation = continuation
-                return state.cancelledByCaller
+                return state.canceledByCaller
             }
             // Resumed in every case: a task that is never resumed stays with its session
             // for good and would keep a retired session from ever being invalidated.
             task.resume()
-            if cancelledEarly { task.cancel() }
+            if canceledEarly { task.cancel() }
             DispatchQueue.global().asyncAfter(deadline: .now() + deadlineSeconds) { [self] in deadlineReached() }
         }
     }
 
-    /// The calling task was cancelled: the check ends as `failed` with -999.
+    /// The calling task was canceled: the check ends as `failed` with -999.
     func cancelByCaller() {
         let task = state.withLock { state in
-            state.cancelledByCaller = true
+            state.canceledByCaller = true
             return state.task
         }
         task?.cancel()
@@ -89,10 +89,10 @@ final class ProbeTransfer: TaskEvents {
     }
 
     private static func result(of state: State, error: (any Error)?) -> ProbeResult {
-        if state.cancelledByCaller { return .failed(urlErrorCode: URLError.Code.cancelled.rawValue) }
+        if state.canceledByCaller { return .failed(urlErrorCode: URLError.Code.cancelled.rawValue) }
         if state.deadlinePassed { return .failed(urlErrorCode: URLError.Code.timedOut.rawValue) }
         if let status = state.status {
-            // Any HTTP answer is an answer, also one whose body was cut afterwards.
+            // Any HTTP answer is an answer, also one whose body was cut afterward.
             return .answered(status: status, roundTripSeconds: TransportEvidence.roundTripSeconds(state.transactions) ?? 0)
         }
         let code = TransportFailure.urlErrorCode(of: error, challengeRefused: state.challengeRefused, answered: false)

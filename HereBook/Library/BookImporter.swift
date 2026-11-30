@@ -86,12 +86,12 @@ final class BookImporter {
     var isRunning: Bool { status != nil }
 
     /// Imports the files, after any being imported; returns once the queue is done.
-    /// - Parameter removingAfterwards: the files are copies in the app's Inbox.
-    func importFiles(_ urls: [URL], into model: AppModel, removingAfterwards: Bool = false) async {
+    /// - Parameter removingAfterward: the files are copies in the app's Inbox.
+    func importFiles(_ urls: [URL], into model: AppModel, removingAfterward: Bool = false) async {
         let opensDuplicate = urls.count == 1
         await enqueue(
             urls.map {
-                .file(FileJob(url: $0, encoding: nil, opensDuplicate: opensDuplicate, removesFile: removingAfterwards))
+                .file(FileJob(url: $0, encoding: nil, opensDuplicate: opensDuplicate, removesFile: removingAfterward))
             },
             into: model)
     }

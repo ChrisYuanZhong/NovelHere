@@ -73,12 +73,12 @@ struct LocalFailureTests {
     @Test func aSecretStoreThatCannotBeReadIsReportedAsSuch() async throws {
         let completion = try await Self.failure(secrets: LockedStore())
         #expect(completion.localFailure == .secretStoreUnavailable)
-        #expect(completion.outcome() == .neverSent(.cancelled))
+        #expect(completion.outcome() == .neverSent(.canceled))
     }
 
     @Test func textWithNothingToSayIsNotSent() async throws {
         let completion = try await Self.failure(text: "……！？")
         #expect(completion.localFailure == .nothingToSay)
-        #expect(completion.outcome() == .neverSent(.cancelled))
+        #expect(completion.outcome() == .neverSent(.canceled))
     }
 }

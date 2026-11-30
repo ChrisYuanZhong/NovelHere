@@ -13,7 +13,7 @@ public enum SeekBuyingDefaults {
     /// this many characters. PLAN 6.2 sizes the first piece by listening time, which is 120
     /// characters at 2x and 180 at 3x; PLAN 12 lets 20 seeks buy at most 4,000 counted
     /// characters, which 180-character first pieces exceed (5,355 measured at 3x). Of 20
-    /// seeks 3 s apart about 14 are served, the first two before the run is recognised:
+    /// seeks 3 s apart about 14 are served, the first two before the run is recognized:
     /// 100 characters for the others keeps the run near 3,500 at any speed. A seek the
     /// listener stays at gets its second piece after 3 s as always.
     public static let rapidFirstPieceCharacters = 100

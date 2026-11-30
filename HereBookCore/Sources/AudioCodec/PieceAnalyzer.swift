@@ -2,7 +2,7 @@ import Foundation
 import ListeningContracts
 import TTSPlanning
 
-/// Decodes the bytes of one response from their start and analyses the audio as it comes:
+/// Decodes the bytes of one response from their start and analyzes the audio as it comes:
 /// silences, speech level, sentence timing, the usable/unusable verdict, and what to keep
 /// if the response is cut (PLAN 6.4, 6.7 rule 5).
 ///
@@ -10,7 +10,7 @@ import TTSPlanning
 /// `analyze()` in a task of its own. The analysis follows the response as it arrives and
 /// returns once the bytes have ended, which is when the sink is sealed: before the piece
 /// is settled, and with nothing but the byte source to tell it where the end is. A
-/// leftover of a killed process and a stored piece are analysed the same way; their bytes
+/// leftover of a killed process and a stored piece are analyzed the same way; their bytes
 /// have always ended.
 ///
 /// It is a second decoder next to the one that plays the response (`MP3PCMSource`): that

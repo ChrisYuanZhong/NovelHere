@@ -162,7 +162,7 @@ import TTSControl
         #expect(event.outcome == .startedThenDropped)
         #expect(event.status == 200)
         #expect(event.urlErrorCode == -1005)
-        #expect(!event.cancelledByUs)
+        #expect(!event.canceledByUs)
         #expect(event.bytesReceived == 7_200)
         #expect(event.retryAfterSeconds == 30)
         #expect(abs(try #require(event.firstByteSeconds) - 0.25) < 1e-9)
@@ -220,13 +220,13 @@ import TTSControl
         }
         let nothingStarted = AttemptReport(requestStarted: false, bodyFullySent: false)
         let locked = try event(SynthesisCompletion(report: nothingStarted, localFailure: .secretStoreUnavailable, timing: Self.timing))
-        #expect(locked.outcome == .neverSentCancelled)
+        #expect(locked.outcome == .neverSentCanceled)
         #expect(locked.localFailure == .secretStoreUnavailable)
         #expect(locked.unavailableReason == nil)
         let wifiOnly = try event(SynthesisCompletion(
             report: AttemptReport(urlErrorCode: -1009, requestStarted: false, bodyFullySent: false),
             unavailableReason: .requestForbidsCellular, timing: Self.timing))
-        #expect(wifiOnly.outcome == .neverSentCancelled)
+        #expect(wifiOnly.outcome == .neverSentCanceled)
         #expect(wifiOnly.localFailure == nil)
         #expect(wifiOnly.unavailableReason == .requestForbidsCellular)
         #expect(wifiOnly.urlErrorCode == -1009)

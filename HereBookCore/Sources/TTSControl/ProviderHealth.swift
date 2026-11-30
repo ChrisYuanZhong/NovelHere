@@ -115,7 +115,7 @@ public struct ProviderHealth: Sendable, Equatable {
     public private(set) var tier: ConfigTier
     public private(set) var state: State = .healthy
     /// A text request of this config has been answered with audio at least once. A TLS
-    /// failure is a `configError` only while this is false; afterwards it is network
+    /// failure is a `configError` only while this is false; afterward it is network
     /// trouble (captive portal, interception, wrong clock).
     public private(set) var hasEverSucceeded: Bool
 

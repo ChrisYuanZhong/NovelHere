@@ -269,8 +269,8 @@ enum CloudItemPlanner {
     /// paragraph: a join there is "inside a paragraph" (PLAN 6.4, `JoinPolicy`).
     private static func sharesParagraph(_ index: Int, withSpokenBefore before: Bool, in sentences: [TTSSentence]) -> Bool {
         guard sentences.indices.contains(index),
-              let neighbour = before ? spoken(before: index - 1, in: sentences) : spoken(after: index, in: sentences)
+              let neighbor = before ? spoken(before: index - 1, in: sentences) : spoken(after: index, in: sentences)
         else { return false }
-        return sentences[neighbour].sentence.paragraphIndex == sentences[index].sentence.paragraphIndex
+        return sentences[neighbor].sentence.paragraphIndex == sentences[index].sentence.paragraphIndex
     }
 }

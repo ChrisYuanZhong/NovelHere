@@ -117,7 +117,7 @@ extension AzureVoiceConfig {
     ) -> JSONValue {
         // The other app inserts the text into the template as is, so it needs a rule that
         // removes the characters that would break the XML. HereBook itself escapes instead.
-        let sanitiser = "@dyn:\nrule=def:[&<>] @=>;\nclean=keyword.jxd_executeRegexRules:rule;"
+        let sanitizer = "@dyn:\nrule=def:[&<>] @=>;\nclean=keyword.jxd_executeRegexRules:rule;"
         let (open, close) = SSMLBuilder.wrappers(for: self)
         let template = SSMLBuilder.document(
             config: self, voice: voice, content: open + SSMLTemplate.contentPlaceholder + close)
@@ -138,7 +138,7 @@ extension AzureVoiceConfig {
                     "processType": 1,
                     "maxPageCount": 1,
                     "parser": ["playData": "ResponseData"],
-                    "params": ["text": [.string(sanitiser), .string(template)]],
+                    "params": ["text": [.string(sanitizer), .string(template)]],
                     "httpConfigs": [
                         "useCookies": 1,
                         "customFormatParams": "params[text]",

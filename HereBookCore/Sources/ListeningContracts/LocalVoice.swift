@@ -72,7 +72,7 @@ public enum LocalVoiceError: Error, Equatable, Sendable {
 ///   (`CanonicalAudio`), converted from whatever format the voice delivers, with
 ///   `startSample` 0. Nothing is played and nothing is stored.
 /// - It throws `LocalVoiceError` as documented there (`nothingToSay` at once, for text
-///   with nothing speakable), and `CancellationError` when the calling task is cancelled,
+///   with nothing speakable), and `CancellationError` when the calling task is canceled,
 ///   in which case the synthesis is stopped.
 /// - Calls may overlap; each is rendered independently, on a synthesizer of its own.
 /// - The system delivers the audio on the main thread, whatever thread asked for it:

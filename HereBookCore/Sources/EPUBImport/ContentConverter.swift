@@ -18,11 +18,11 @@ struct ConvertedDocument: Sendable {
     var leadingTypes: Set<String> = []
 }
 
-/// Converts an XHTML content document into normalised text, style runs and attachments.
+/// Converts an XHTML content document into normalized text, style runs and attachments.
 ///
 /// The document is flattened into a raw string in which every block boundary and `<br>` is a
 /// "\n" and source line breaks are spaces. All offsets are recorded against that raw string and
-/// carried over to the normalised text with `TextNormalizer.normalizeWithOffsets`.
+/// carried over to the normalized text with `TextNormalizer.normalizeWithOffsets`.
 struct ContentConverter {
     /// Resolves an href in the document to an archive entry name; nil if there is no such entry.
     let resolveResource: (String) -> String?
@@ -369,7 +369,7 @@ struct ContentConverter {
         }
     }
 
-    // MARK: Normalisation
+    // MARK: Normalization
 
     private func finish() -> ConvertedDocument {
         let normalized = TextNormalizer.normalizeWithOffsets(String(raw))

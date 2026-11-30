@@ -351,7 +351,7 @@ final class ListeningRig {
         guard reported != lastPath else { return }
         lastPath = reported
         let running = gate.pathChanged(to: reported, now: now)
-        // Rule 5: a running request is cancelled only if its interface is gone from the
+        // Rule 5: a running request is canceled only if its interface is gone from the
         // path and it has been silent for 3 s. The gate says which and when.
         for token in running {
             guard let index = flights.firstIndex(where: { $0.token == token }) else { continue }
@@ -460,7 +460,7 @@ final class ListeningRig {
                     finished.append((flight, AttemptReport(
                         urlErrorCode: -999, requestStarted: true, bodyFullySent: true,
                         httpStatus: flight.statusReceived ? 200 : nil, bytesReceived: flight.deliveredBytes,
-                        cancelledByUs: true), true))
+                        canceledByUs: true), true))
                     flights[index] = flight
                     continue
                 }
@@ -488,7 +488,7 @@ final class ListeningRig {
 
     private func settle(_ flight: Flight, report: AttemptReport, networkWentAway: Bool) async {
         let outcome = AttemptClassifier.classify(report)
-        var result = TextResult(outcome: outcome, cancelledBecauseNetworkWentAway: networkWentAway)
+        var result = TextResult(outcome: outcome, canceledBecauseNetworkWentAway: networkWentAway)
         var stored: StoredPiece?
         switch outcome {
         case .complete:

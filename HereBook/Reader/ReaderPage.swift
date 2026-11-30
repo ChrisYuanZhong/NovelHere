@@ -63,7 +63,7 @@ struct ReaderPage: View {
             }
             .toolbarVisibility(showsControls ? .visible : .hidden, for: .navigationBar, .bottomBar)
         }
-        // The bars and the status over the page read in its colours.
+        // The bars and the status over the page read in its colors.
         .environment(\.colorScheme, palette.isDark ? .dark : .light)
         .statusBarHidden(!showsControls)
         .persistentSystemOverlays(showsControls ? .automatic : .hidden)
@@ -150,7 +150,7 @@ struct ReaderPage: View {
         }
     }
 
-    /// Opaque, not glass: it sits on the page while reading. Centred on the page's footer
+    /// Opaque, not glass: it sits on the page while reading. Centered on the page's footer
     /// band (`PageGeometry.footer`, whose title and number give way to it), between the
     /// text and the home indicator, so it covers no line; while the bars show, on the
     /// bottom bar's top edge, where the footer band is when the bars stay (VoiceOver). Its
@@ -221,7 +221,7 @@ struct ReaderPage: View {
     private var isReading: Bool { reader.phase == .reading }
 
     /// 回到朗读位置 is for the page: not while a sheet covers it, where it could not be
-    /// used and its colour shows through the sheet's glass like a selected row.
+    /// used and its color shows through the sheet's glass like a selected row.
     private var showsReturnButton: Bool {
         reader.showsReturnToListening && !isShowingSheet
     }

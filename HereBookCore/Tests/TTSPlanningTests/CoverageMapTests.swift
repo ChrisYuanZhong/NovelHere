@@ -373,7 +373,7 @@ import Testing
         #expect(coverage.holes(in: 0..<5) == [0..<2, 4..<5])
         #expect(coverage.location(covering: 2) == CoverageMap.Location(pieceID: piece.id, entryIndex: 0, runLength: 2))
 
-        // Shifted by 3 units: the neighbour decides which 好。 it is, not the distance.
+        // Shifted by 3 units: the neighbor decides which 好。 it is, not the distance.
         let moved = texts.enumerated().map { sentence($0, $1, shift: 13) }
         #expect(map(moved, [piece]).holes(in: 0..<5) == [0..<2, 4..<5])
 

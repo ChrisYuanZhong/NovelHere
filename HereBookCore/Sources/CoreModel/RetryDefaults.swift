@@ -81,7 +81,7 @@ public enum RetryDefaults {
 
     /// A text request with no bytes for this long fails. There is no total timeout.
     public static let idleTimeoutSeconds: TimeInterval = 10
-    /// After a path change a request may be cancelled only if its interface is gone and it
+    /// After a path change a request may be canceled only if its interface is gone and it
     /// received nothing for this long.
     public static let pathChangeSilenceBeforeCancelSeconds: TimeInterval = 3
 

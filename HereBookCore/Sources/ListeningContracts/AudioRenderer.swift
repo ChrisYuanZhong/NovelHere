@@ -181,8 +181,8 @@ public enum RendererEvent: Sendable, Equatable {
 ///   its turn came), `started`, then `stalled` / `recovered` pairs, then `finished` or
 ///   `failed`; an item may end while stalled. `events()` returns a new stream on every
 ///   call, which gets every event sent after the call returned; streams are independent,
-///   buffer without limit, and end only when their consumer drops them or is cancelled. A
-///   consumer whose task was cancelled calls `events()` again and reads `position()`.
+///   buffer without limit, and end only when their consumer drops them or is canceled. A
+///   consumer whose task was canceled calls `events()` again and reads `position()`.
 /// - `play` throws when the graph cannot be built or the engine cannot be started and
 ///   leaves the renderer paused; it never traps. A `play` that returns means the engine is
 ///   rendering.

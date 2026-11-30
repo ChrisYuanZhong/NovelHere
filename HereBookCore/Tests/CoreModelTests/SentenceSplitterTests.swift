@@ -251,7 +251,7 @@ import CoreModel
 
     @Test func mergesEveryShortFragmentThatFits() {
         // After splitting, a short sentence may remain only if it is alone in its paragraph
-        // or joining either neighbour would exceed the maximum.
+        // or joining either neighbor would exceed the maximum.
         var rng = SplitMix64(seed: 0xF4A6)
         let alphabet = ["天", "地", "人", "和", "。", "！", "？", "，", "”", "\n", "a", " ", ". "]
         for _ in 0..<500 {
@@ -261,8 +261,8 @@ import CoreModel
             for (index, sentence) in sentences.enumerated() where sentence.range.count < 8 {
                 let before = index > 0 && sentences[index - 1].paragraphIndex == sentence.paragraphIndex ? sentences[index - 1] : nil
                 let after = index + 1 < sentences.count && sentences[index + 1].paragraphIndex == sentence.paragraphIndex ? sentences[index + 1] : nil
-                for neighbour in [before, after].compactMap({ $0 }) {
-                    #expect(neighbour.range.count + sentence.range.count > 40, "\(text.scalarValues) @\(sentence.range)")
+                for neighbor in [before, after].compactMap({ $0 }) {
+                    #expect(neighbor.range.count + sentence.range.count > 40, "\(text.scalarValues) @\(sentence.range)")
                 }
             }
         }

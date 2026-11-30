@@ -29,7 +29,7 @@ import Testing
         #expect(try await InMemoryPCMSource(PCMChunk(samples: [])).next(maxSamples: 10) == nil)
     }
 
-    @Test func aCancelledPullThrows() async {
+    @Test func aCanceledPullThrows() async {
         let source = InMemoryPCMSource(PCMChunk(samples: Self.ramp(10)))
         let pull = Task {
             await Task.yield()

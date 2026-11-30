@@ -269,7 +269,7 @@ extension PlaybackCoordinator {
                 return
             }
             // Past this point the task is nobody's to cancel: work that writes through GRDB
-            // does not run in a cancelled task.
+            // does not run in a canceled task.
             guard let self, !Task.isCancelled, self.timerGeneration == generation else { return }
             self.timerTask = nil
             self.armedDeadline = nil

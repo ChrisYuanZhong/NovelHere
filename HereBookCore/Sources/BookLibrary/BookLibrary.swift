@@ -19,7 +19,7 @@ import TXTImport
 /// Invariants:
 /// - **A book exists once its rows do.** Its files are written first (into a staging
 ///   directory, synced, moved to `<bookID>/`), then its `BookRecord` and every
-///   `ChapterRecord` in one `BookCatalog.insert`. A failed or cancelled import leaves no
+///   `ChapterRecord` in one `BookCatalog.insert`. A failed or canceled import leaves no
 ///   row and no book directory (an emptied `importing/` stays until the next launch). The
 ///   stored text is frozen (see `BookCatalog`): nothing here
 ///   rewrites `text.utf8` of a book that exists, a re-import writes a new directory.
@@ -136,7 +136,7 @@ public actor BookLibrary: BookTextSource {
     /// - A book whose every chapter is empty is `.noText`; a chapter that cannot be
     ///   converted fails the import (`.corrupt`).
     /// - `progress` is called from the importing task, in order, ending with `.finished`.
-    /// - Cancelling the calling task stops the import between chapters with `.cancelled`
+    /// - Canceling the calling task stops the import between chapters with `.canceled`
     ///   and removes what it wrote.
     @concurrent
     public nonisolated func importBook(

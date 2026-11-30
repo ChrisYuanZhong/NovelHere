@@ -8,7 +8,7 @@ import ListeningContracts
 /// It reads a few thousand bytes, decodes them, and reads again only when those samples
 /// have been handed out, so it holds well under a second of audio whatever the piece's
 /// length. While the response has not delivered the next bytes, `next` is suspended in the
-/// byte source's `read`; cancelling the pulling task ends that wait.
+/// byte source's `read`; canceling the pulling task ends that wait.
 ///
 /// A start in the middle is exact: decoding begins some frames early (`MP3SeekPlan`). For
 /// the constant-frame streams Azure sends the bytes before that point are not read at all.

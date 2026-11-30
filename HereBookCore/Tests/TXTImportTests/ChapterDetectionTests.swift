@@ -133,7 +133,7 @@ private func isHeading(_ line: String, rules: [ChapterRule] = ChapterRule.defaul
         #expect(book.metadata.author == "青衫客")
     }
 
-    @Test func everyChapterIsNormalisedAndNothingIsLost() throws {
+    @Test func everyChapterIsNormalizedAndNothingIsLost() throws {
         for chapter in try book.allChapters() {
             #expect(TextNormalizer.isNormalized(chapter.text))
             #expect(!chapter.text.isEmpty)
@@ -165,7 +165,7 @@ private func isHeading(_ line: String, rules: [ChapterRule] = ChapterRule.defaul
         "Chapter 1", "CHAPTER 12", "chapter 3: The Road", "Chapter IV", "Chapter Twenty-One", "Chapter 1.",
         "Chapter 7 - Home", "Prologue", "EPILOGUE", "Epilogue: Ten Years Later", "Part 2", "Book One", "Volume 3: Dawn",
     ])
-    func recognises(_ line: String) {
+    func recognizes(_ line: String) {
         #expect(isHeading(line))
         // Leading and trailing spaces, ASCII or full-width, do not matter.
         #expect(isHeading("　　\(line)　"))

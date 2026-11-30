@@ -14,7 +14,7 @@ enum SourceInspection {
 
     /// Size first, against the limit for any file (from the file's metadata, so such a file
     /// is never read), then the format and its own limit (from the first bytes), then the
-    /// hash. Throws `.cancelled` when the task is cancelled while the file is hashed.
+    /// hash. Throws `.canceled` when the task is canceled while the file is hashed.
     static func inspect(_ url: URL, limits: BookImportOptions) throws(BookImportFailure) -> Facts {
         let size = try LibraryFiles.size(of: url)
         guard size <= limits.maxSourceBytes else { throw .tooLarge(limitBytes: limits.maxSourceBytes) }
@@ -73,7 +73,7 @@ enum SourceInspection {
             defer { try? handle.close() }
             while let chunk = try handle.read(upToCount: hashChunkBytes), !chunk.isEmpty {
                 hasher.update(data: chunk)
-                if Task.isCancelled { throw BookImportFailure.cancelled }
+                if Task.isCancelled { throw BookImportFailure.canceled }
             }
         } catch let failure as BookImportFailure {
             throw failure

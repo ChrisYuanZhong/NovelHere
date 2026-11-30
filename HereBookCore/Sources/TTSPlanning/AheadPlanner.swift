@@ -336,7 +336,7 @@ public struct AheadPlanner: Sendable, Hashable {
     ///   `Demand.excluded`); the job leaves them out.
     /// - `downloadRequestsInFlight`: download-class requests in flight for this config,
     ///   those of the far-ahead buffer included.
-    /// - `otherRequestsInFlight`: playback-class requests in flight; they count towards
+    /// - `otherRequestsInFlight`: playback-class requests in flight; they count toward
     ///   `caps.maxRequestsInFlight` only.
     public func nextBufferingPiece(
         coverage: CoverageMap,

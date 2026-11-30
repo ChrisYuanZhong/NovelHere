@@ -7,7 +7,7 @@ import CoreModel
         #expect(TextNormalizer.normalize(raw).scalarValues == "第一段 内容 很多 空格\n第二段 内容".scalarValues)
     }
 
-    @Test func recognisesEveryLineBreakForm() {
+    @Test func recognizesEveryLineBreakForm() {
         let raw = "a\rb\r\nc\u{2028}d\u{2029}e\u{0B}f\u{0C}g\u{85}h"
         #expect(TextNormalizer.normalize(raw) == "a\nb\nc\nd\ne\nf\ng\nh")
     }

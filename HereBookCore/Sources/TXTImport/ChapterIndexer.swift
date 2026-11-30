@@ -1,7 +1,7 @@
 import Foundation
 import CoreModel
 
-/// One chapter as a byte range of the book's normalised UTF-8 text.
+/// One chapter as a byte range of the book's normalized UTF-8 text.
 struct ChapterRecord: Codable, Sendable, Equatable {
     var start: Int
     /// Exclusive; the "\n" that separates chapters is in neither.
@@ -35,7 +35,7 @@ func utf16Length(ofUTF8 bytes: UnsafeBufferPointer<UInt8>) -> Int {
     return length
 }
 
-/// Receives normalised paragraphs in order, with their byte offsets in the joined text, and
+/// Receives normalized paragraphs in order, with their byte offsets in the joined text, and
 /// produces the chapter index: a chapter starts at every heading line, and a stretch longer
 /// than `maxChapterLength` is cut at paragraph boundaries into parts of about `splitLength`.
 struct ChapterIndexBuilder {
@@ -51,7 +51,7 @@ struct ChapterIndexBuilder {
     }
 
     private let matchers: [(expression: NSRegularExpression, kind: ChapterRule.Kind)]
-    /// All patterns as one alternation: most short lines are dialogue, and one search rules them out.
+    /// All patterns as one alternation: most short lines are dialog, and one search rules them out.
     private let prefilter: NSRegularExpression?
     private let maxTitleLength: Int
     private let splitLength: Int
@@ -192,7 +192,7 @@ struct ChapterIndexBuilder {
     }
 }
 
-/// Where the normalised UTF-8 text goes while a book is scanned.
+/// Where the normalized UTF-8 text goes while a book is scanned.
 protocol ByteSink {
     mutating func write(_ bytes: UnsafeBufferPointer<UInt8>)
 }
@@ -256,12 +256,12 @@ struct ChapterScanner<Sink: ByteSink> {
         maxParagraphLength = max(pieceLength, settings.maxChapterLength)
     }
 
-    /// Feeds raw (not yet normalised) text.
+    /// Feeds raw (not yet normalized) text.
     mutating func scan(rawText: String) {
         var text = rawText
         text.makeContiguousUTF8()
         text.utf8.withContiguousStorageIfAvailable { bytes in
-            // Normalise in blocks that end on a line break, so no paragraph is cut.
+            // Normalize in blocks that end on a line break, so no paragraph is cut.
             var start = 0
             while start < bytes.count {
                 var end = min(start + (1 << 16), bytes.count)

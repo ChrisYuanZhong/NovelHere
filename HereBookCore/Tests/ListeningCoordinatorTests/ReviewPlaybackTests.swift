@@ -7,7 +7,7 @@ import TTSPlanning
 @testable import ListeningCoordinator
 
 /// Review probes (playback, position, lifecycle), kept as regression tests. Each test states
-/// the behaviour PLAN asks for; a failure is a defect. Where a fix changed what the probe
+/// the behavior PLAN asks for; a failure is a defect. Where a fix changed what the probe
 /// had assumed (a highlight unit, no fade over silence), the probe says so.
 @MainActor @Suite struct ReviewPlaybackTests {
     // MARK: - Seeks inside a skip unit (PLAN 6.4 rule 3, 6.9, 6.11)
@@ -123,12 +123,12 @@ import TTSPlanning
         #expect(harness.highlighted == harness.sentence(2, 0))
     }
 
-    // MARK: - Opening from a cancelled task (PLAN 6.11 position, PLAN 7)
+    // MARK: - Opening from a canceled task (PLAN 6.11 position, PLAN 7)
 
-    /// A book opened from a task that was cancelled (a SwiftUI `.task` that ended, a second
+    /// A book opened from a task that was canceled (a SwiftUI `.task` that ended, a second
     /// tap) resumes at its stored position, and listening on keeps it: the command runs
-    /// whole, its storage reads are not cancelled with the caller.
-    @Test func anOpenFromACancelledTaskResumesAtTheStoredPosition() async throws {
+    /// whole, its storage reads are not canceled with the caller.
+    @Test func anOpenFromACanceledTaskResumesAtTheStoredPosition() async throws {
         let positions = MemoryPositions()
         let harness = Harness(chapters: (0..<3).map { Fixture.chapter($0, paragraphs: [2]) }, positions: positions)
         for chapter in 0..<3 { await harness.store(chapter: chapter, [0..<2]) }
@@ -196,7 +196,7 @@ import TTSPlanning
     /// the position saved is the next chapter's start. Nothing is audible once the last item
     /// has played out, so the pause comes at once (the probe looked at a fade over silence,
     /// during which the next chapter was queued into a playing renderer); audio the
-    /// scheduler sends afterwards goes into the paused renderer, ready for a resume.
+    /// scheduler sends afterward goes into the paused renderer, ready for a resume.
     @Test func nothingOfTheNextChapterPlaysAfterTheChapterEnd() async throws {
         let (harness, records) = await Self.sleepHarness()
         _ = try await harness.openAndPlay()
@@ -280,7 +280,7 @@ import TTSPlanning
 
     // MARK: - Highlight against piece timing (PLAN 6.4, 6.7 rule 5)
 
-    /// "Highlight and skip inside an unfinished response use estimates and are finalised by
+    /// "Highlight and skip inside an unfinished response use estimates and are finalized by
     /// §6.4 when it ends": once the response ends, the highlight follows the final offsets,
     /// also after the stay ramp (when no 1 s refresh reads the position).
     @Test func theHighlightFollowsTheFinalOffsetsOnceTheResponseEnds() async throws {

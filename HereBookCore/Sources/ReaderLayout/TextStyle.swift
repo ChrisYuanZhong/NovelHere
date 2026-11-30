@@ -5,7 +5,7 @@ import Foundation
 
 /// The type a chapter is set in, resolved from the reader's appearance (PLAN 4.5
 /// "Appearance": font, size, line and paragraph spacing, first-line indent, justification,
-/// the theme's text colour), the font scale, the chapter's language (`TextLanguage`) and the
+/// the theme's text color), the font scale, the chapter's language (`TextLanguage`) and the
 /// system's Bold Text setting, which sets the body one weight heavier as it does the
 /// system's own text.
 ///
@@ -137,7 +137,7 @@ struct TextStyle {
 }
 
 extension ReaderColor {
-    /// The colour in sRGB.
+    /// The color in sRGB.
     var cgColor: CGColor {
         CGColor(srgbRed: red, green: green, blue: blue, alpha: 1)
     }

@@ -18,7 +18,7 @@ import Foundation
 /// Made and run inside one task: its CoreText objects never leave it.
 final class PaginationJob {
     /// Pages laid out between two reports of the pages known so far, once the anchor's
-    /// neighbours are known.
+    /// neighbors are known.
     static let reportInterval = 32
     /// How far past an offset a paragraph is laid out to find the line that holds it: more
     /// than any line is long.
@@ -33,7 +33,7 @@ final class PaginationJob {
     private let column: CGSize
     private let pagePath: CGPath
     private let tallPath: CGPath
-    /// The anchor page's length, to size the stretches laid out backwards.
+    /// The anchor page's length, to size the stretches laid out backward.
     private var charactersPerPage = 256
 
     init(text: ChapterText, spec: PageSpec) {
@@ -46,8 +46,8 @@ final class PaginationJob {
     }
 
     /// Lays out every page, the anchor's first. `report` gets the pages known so far: the
-    /// anchor's alone, then with its neighbours, then every `reportInterval` pages, and the
-    /// complete pagination last. Nil when the task is cancelled first.
+    /// anchor's alone, then with its neighbors, then every `reportInterval` pages, and the
+    /// complete pagination last. Nil when the task is canceled first.
     func run(anchor: Int, report: (Pagination) -> Void) -> Pagination? {
         let length = text.length
         guard length > 0 else {
@@ -214,7 +214,7 @@ final class PaginationJob {
     }
 }
 
-/// A line's string range and vertical extent, y downwards.
+/// A line's string range and vertical extent, y downward.
 struct LineExtent {
     let start: Int
     let end: Int

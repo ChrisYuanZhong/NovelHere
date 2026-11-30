@@ -96,7 +96,7 @@ public final class DiagnosticsLog: DiagnosticsSink {
         return try await core.asyncRead(Self.fetchCount)
     }
 
-    /// Empties the log. Ids keep growing afterwards.
+    /// Empties the log. Ids keep growing afterward.
     public func removeAll() async throws(StorageError) {
         await written()
         try await core.asyncWrite { try $0.execute(sql: "DELETE FROM diagnostic") }

@@ -39,7 +39,7 @@ struct TransportEvidenceTests {
         #expect(completion.report.urlErrorCode == URLError.Code.networkConnectionLost.rawValue)
         #expect(completion.report.requestStarted)
         #expect(completion.report.httpStatus == nil)
-        #expect(!completion.report.cancelledByUs)
+        #expect(!completion.report.canceledByUs)
         #expect(completion.outcome() == (completion.report.bodyFullySent ? .possiblySent : .notFullySent))
         #expect(!AttemptClassifier.cost(of: completion.outcome()).refundsLimiterSlot)
         #expect(server.connectionCount == 1)
@@ -116,7 +116,7 @@ struct TransportEvidenceTests {
         #expect(completion.report.requestStarted)
         #expect(completion.report.bodyFullySent)
         #expect(completion.report.httpStatus == nil)
-        #expect(!completion.report.cancelledByUs)
+        #expect(!completion.report.canceledByUs)
         #expect(completion.outcome() == .possiblySent)
         let cost = AttemptClassifier.cost(of: completion.outcome())
         #expect(cost.characters == .wholeRequestLost)
@@ -126,7 +126,7 @@ struct TransportEvidenceTests {
         #expect(server.connectionCount == 1)
     }
 
-    @Test func aBodySentAndThenCancelledIsPossiblySentAndCancelledByUs() async throws {
+    @Test func aBodySentAndThenCanceledIsPossiblySentAndCanceledByUs() async throws {
         let received = Signal()
         let hold = Signal()
         let server = try await LoopbackServer.start { connection, _ in
@@ -145,7 +145,7 @@ struct TransportEvidenceTests {
         let completion = try await Transcript(draining: queue).completion()
 
         #expect(completion.report.urlErrorCode == URLError.Code.cancelled.rawValue)
-        #expect(completion.report.cancelledByUs)
+        #expect(completion.report.canceledByUs)
         #expect(completion.report.bodyFullySent)
         #expect(completion.outcome() == .possiblySent)
     }
@@ -304,7 +304,7 @@ struct TransportEvidenceTests {
         #expect(completion.report.urlErrorCode == URLError.Code.networkConnectionLost.rawValue)
         #expect(completion.report.httpStatus == 200)
         #expect(completion.report.bytesReceived == 4_000)
-        #expect(!completion.report.cancelledByUs)
+        #expect(!completion.report.canceledByUs)
         #expect(completion.outcome() == .startedThenDropped)
         let cost = AttemptClassifier.cost(of: completion.outcome())
         #expect(cost.characters == .unreceivedPartLost)
@@ -413,7 +413,7 @@ struct TransportEvidenceTests {
         #expect(AttemptClassifier.cost(of: completion.outcome(audio: .cut)).characters == .unreceivedPartLost)
     }
 
-    @Test func cancellingAnArrivingAnswerIsStartedThenDroppedAndCancelledByUs() async throws {
+    @Test func cancelingAnArrivingAnswerIsStartedThenDroppedAndCanceledByUs() async throws {
         let audio = Fake.audio(2_880)
         let hold = Signal()
         let server = try await LoopbackServer.start { connection, _ in
@@ -437,7 +437,7 @@ struct TransportEvidenceTests {
             Issue.record("no terminal event")
             return
         }
-        #expect(completion.report.cancelledByUs)
+        #expect(completion.report.canceledByUs)
         #expect(completion.report.urlErrorCode == URLError.Code.cancelled.rawValue)
         #expect(completion.report.bytesReceived == audio.count)
         #expect(completion.outcome() == .startedThenDropped)

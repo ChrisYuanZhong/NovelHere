@@ -114,8 +114,8 @@ public enum TTSConfigImporter {
         let body = try bodyTemplate(step: step, root: root)
         var wrapperFormat: String?
         if let script = body.script {
-            guard let sanitiser = DynScript.recognise(script) else { throw .unrecognisedDynScript }
-            wrapperFormat = sanitiser.wrapperFormat
+            guard let sanitizer = DynScript.recognize(script) else { throw .unrecognizedDynScript }
+            wrapperFormat = sanitizer.wrapperFormat
         }
         let template = try SSMLTemplate.parse(body.template, wrapperFormat: wrapperFormat)
 
@@ -187,7 +187,7 @@ public enum TTSConfigImporter {
 
         switch value {
         case let .string(template):
-            if DynScript.isScript(template) { throw .unrecognisedDynScript }
+            if DynScript.isScript(template) { throw .unrecognizedDynScript }
             return BodyTemplate(paramName: name, arrayIndex: nil, script: nil, template: template)
         case let .array(items):
             let texts = items.compactMap(\.stringValue)
@@ -195,11 +195,11 @@ public enum TTSConfigImporter {
                 throw .malformed("body param is not a string or an array of strings")
             }
             if texts.count == 1 {
-                if DynScript.isScript(texts[0]) { throw .unrecognisedDynScript }
+                if DynScript.isScript(texts[0]) { throw .unrecognizedDynScript }
                 return BodyTemplate(paramName: name, arrayIndex: 0, script: nil, template: texts[0])
             }
             guard texts.count == 2, DynScript.isScript(texts[0]), !DynScript.isScript(texts[1]) else {
-                throw .unrecognisedDynScript
+                throw .unrecognizedDynScript
             }
             return BodyTemplate(paramName: name, arrayIndex: 1, script: texts[0], template: texts[1])
         default:

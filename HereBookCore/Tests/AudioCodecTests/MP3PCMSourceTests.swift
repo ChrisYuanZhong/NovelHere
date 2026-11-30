@@ -61,7 +61,7 @@ import Testing
         #expect(try await source.next(maxSamples: 24_000) == nil)
     }
 
-    @Test func cancellingThePullEndsTheWaitForBytes() async throws {
+    @Test func cancelingThePullEndsTheWaitForBytes() async throws {
         let bytes = GrowingBytes()
         let source = MP3PCMSource(bytes: bytes)
         let pulling = Task { try await source.next(maxSamples: 24_000) }

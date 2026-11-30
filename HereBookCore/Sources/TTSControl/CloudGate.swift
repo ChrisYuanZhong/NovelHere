@@ -43,7 +43,7 @@ import Foundation
 ///
 /// **What the app tells the gate besides requests.**
 /// - Path reports: `pathChanged`. A re-created monitor that has not reported yet is
-///   `.unknown`; the gate then asks for a check first and still recognises a different
+///   `.unknown`; the gate then asks for a check first and still recognizes a different
 ///   network when the first report comes.
 /// - After the user saved an edit of a config: `register` again (host, tier) with
 ///   `credentialsChanged: true` when the key, region or URL changed, so that a config in
@@ -103,7 +103,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// monitor reports something else.
     private var pathOverridden = false
     /// The network of the latest report that named one. Kept across `.unknown` (a
-    /// re-created monitor), so that a different network is still recognised as different.
+    /// re-created monitor), so that a different network is still recognized as different.
     private var lastKnownIdentity: NetworkIdentity?
     /// Set by `restoreLosses`: until this time a host starts unproven, at the small size.
     private var restoredTroubleUntil: TimeInterval?
@@ -640,7 +640,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// (rule 3: "no larger than what the last response actually delivered").
     ///
     /// A request that was sent before the link last got into trouble and completes
-    /// afterwards is stored and counted as received, and that is all: it is not "the first
+    /// afterward is stored and counted as received, and that is all: it is not "the first
     /// successful text request after degraded", it does not step the gap ladder back, and
     /// it is not a clean success for rule 6.
     ///
@@ -782,7 +782,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
                 health?.recordConfigError(now: now)
             case .tls where health?.hasEverSucceeded == false:
                 health?.recordConfigError(now: now)
-            case .cancelled:
+            case .canceled:
                 break
             case .noPath, .dns, .connection, .tls:
                 // A link that is already unproven has a new session already.
@@ -802,26 +802,26 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             if result.outcome == .startedThenDropped { link.noteByte(now: now, session: token.session) }
             // Rule 3: the next piece is no larger than what this response delivered. One
             // that delivered nothing (no response at all, or a 200 cut at once) leaves one
-            // sentence, which the planner makes of 0. A request that was cancelled because
+            // sentence, which the planner makes of 0. A request that was canceled because
             // its network went away (rule 5) delivered nothing for a reason that says
             // nothing about the network that took over: what it did deliver counts, and
             // "nothing" leaves the size unknown, so the small piece.
             let delivered = result.outcome == .startedThenDropped ? max(0, result.deliveredCharacters) : 0
-            link.lastDeliveredCharacters = result.cancelledBecauseNetworkWentAway && delivered == 0 ? nil : delivered
+            link.lastDeliveredCharacters = result.canceledBecauseNetworkWentAway && delivered == 0 ? nil : delivered
             governor.recordLoss(counted: lost, now: now)
             // (Before `degrade`: whether the request was sent after the link last got
             // into trouble is read from the count that `degrade` advances.)
             link.lowerCeiling(
                 afterLosing: flight.characters, now: now, seconds: policy.sizeCeilingSeconds,
                 smallPiece: policy.smallPieceCharacters,
-                sentAfterTheLastLoss: flight.troubleEpoch == link.troubleEpoch && !result.cancelledBecauseNetworkWentAway)
+                sentAfterTheLastLoss: flight.troubleEpoch == link.troubleEpoch && !result.canceledBecauseNetworkWentAway)
             link.degrade(freshSession: true)
             link.restartCheckSequence()
             // A loss at the smallest size is what lengthens the gap - judged by the piece
             // that was sent, not by the permit: a 60-character first piece under a
-            // full-size permit is such a loss. A request cancelled because its network
+            // full-size permit is such a loss. A request canceled because its network
             // went away counts for rule 6 but not here.
-            if !result.cancelledBecauseNetworkWentAway,
+            if !result.canceledBecauseNetworkWentAway,
                min(flight.cap, flight.characters) <= policy.smallPieceCharacters {
                 if flight.isEarlyAttempt {
                     link.restartLossGap(now: now, ladder: policy.lossGapLadder)
@@ -862,7 +862,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     ///
     /// - Returns: the text requests in flight. Ask `cancellationAdvice` for each; under
     ///   rule 5 only a request whose interface is gone and that is silent for 3 s may be
-    ///   cancelled.
+    ///   canceled.
     @discardableResult
     public mutating func pathChanged(to newPath: NetworkPath, now: TimeInterval) -> [TextToken<ConfigID>] {
         guard newPath != path else { return [] }
@@ -912,7 +912,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
         return texts.values.map(\.token).sorted { $0.id < $1.id }
     }
 
-    /// Rule 5: may this running request be cancelled now that the path changed?
+    /// Rule 5: may this running request be canceled now that the path changed?
     public func cancellationAdvice(for token: TextToken<ConfigID>, now: TimeInterval) -> CancellationAdvice {
         guard let flight = texts[token.id] else { return .leaveRunning }
         return PathChangeCancellation.advice(
@@ -1289,7 +1289,7 @@ struct HostLink: Sendable, Equatable {
     /// and loses 4,000 to 6,000 counted characters an hour, which rule 6 does not cap.
     ///
     /// - Parameter sentAfterTheLastLoss: false for a request that was already in flight
-    ///   when the previous loss happened, or that was cancelled because its network went
+    ///   when the previous loss happened, or that was canceled because its network went
     ///   away (rule 5); neither was a new try of that size, so neither holds anything.
     mutating func lowerCeiling(
         afterLosing characters: Int, now: TimeInterval, seconds: TimeInterval, smallPiece: Int, sentAfterTheLastLoss: Bool

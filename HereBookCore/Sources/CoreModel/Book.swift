@@ -1,6 +1,6 @@
 import Foundation
 
-/// A place in a book: a UTF-16 offset into one chapter's normalised display text.
+/// A place in a book: a UTF-16 offset into one chapter's normalized display text.
 public struct TextPosition: Hashable, Codable, Sendable, Comparable {
     public var chapterIndex: Int
     public var utf16Offset: Int
@@ -98,7 +98,7 @@ public struct ChapterContent: Sendable, Equatable, Codable {
     }
 
     public var title: String
-    /// Normalised display text, as produced by `TextNormalizer`: paragraphs separated by a
+    /// Normalized display text, as produced by `TextNormalizer`: paragraphs separated by a
     /// single "\n", trimmed, never empty, whitespace runs collapsed, NFC.
     public var text: String
     public var styleRuns: [StyleRun]
@@ -135,7 +135,7 @@ public enum BookImportError: Error, Equatable, Sendable {
     case unreadable
     case unsupportedFormat
     case drmProtected
-    /// The container was recognised but is broken; the payload is a diagnostic, not UI text.
+    /// The container was recognized but is broken; the payload is a diagnostic, not UI text.
     case malformed(String)
     /// No text encoding could be determined (TXT).
     case encodingUndetermined

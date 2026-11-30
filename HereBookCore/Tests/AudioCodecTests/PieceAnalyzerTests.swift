@@ -181,7 +181,7 @@ import TTSPlanning
     }
 
     @Test func aLeftoverThatIsInFactWholeIsKeptWhole() async throws {
-        // A process killed after the last byte: the file is analysed as a cut response.
+        // A process killed after the last byte: the file is analyzed as a cut response.
         let audio = try await analyze(Fixture.mp3)
         let cut = try #require(audio.salvage())
         #expect(cut.lastConfirmedEntry == 1)
@@ -301,7 +301,7 @@ import TTSPlanning
         await #expect(throws: PieceReadError.removed) { try await analysis.value }
     }
 
-    @Test func cancellingTheAnalysisEndsItsWaitForBytes() async throws {
+    @Test func cancelingTheAnalysisEndsItsWaitForBytes() async throws {
         let bytes = GrowingBytes(Fixture.mp3.prefix(10_000))
         let analysis = Task { try await PieceAnalyzer.analyze(bytes: bytes, sentences: Self.sentences) }
         #expect(await eventually { await bytes.waitingReaders == 1 })

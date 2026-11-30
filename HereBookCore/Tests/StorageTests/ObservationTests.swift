@@ -140,7 +140,7 @@ import TTSPlanning
     }
 
     @Test(arguments: Backing.allCases)
-    func aStreamEndsWhenItsReaderIsCancelled(_ backing: Backing) async throws {
+    func aStreamEndsWhenItsReaderIsCanceled(_ backing: Backing) async throws {
         try await withDatabase(backing) { database, _ in
             let ended = Flag()
             let reader = Task {

@@ -122,7 +122,7 @@ public struct RateLimiterUsage: Sendable, Equatable {
 /// without a suspension point. All decisions use the injected clock.
 ///
 /// Priority: a playback or interactive request that was told to retry is remembered as
-/// waiting until it is granted, cancelled or goes stale; while it waits for a slot, no
+/// waiting until it is granted, canceled or goes stale; while it waits for a slot, no
 /// download is granted, so downloads can never take the slot it was promised.
 public final class SlidingWindowRateLimiter: Sendable {
     public let configuration: RateLimiterConfiguration

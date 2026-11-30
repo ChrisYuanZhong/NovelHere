@@ -6,11 +6,11 @@ import Testing
 /// PLAN 6.7 "What an attempt costs": one test per row of the table.
 @Suite struct AttemptClassification {
     private func outcome(
-        _ code: Int?, started: Bool, bodySent: Bool, status: Int? = nil, bytes: Int = 0, cancelled: Bool = false, silent: Bool = false
+        _ code: Int?, started: Bool, bodySent: Bool, status: Int? = nil, bytes: Int = 0, canceled: Bool = false, silent: Bool = false
     ) -> AttemptOutcome {
         AttemptClassifier.classify(AttemptReport(
             urlErrorCode: code, requestStarted: started, bodyFullySent: bodySent, httpStatus: status,
-            bytesReceived: bytes, cancelledByUs: cancelled, audioIsSilentOrTooShort: silent))
+            bytesReceived: bytes, canceledByUs: canceled, audioIsSilentOrTooShort: silent))
     }
 
     @Test func neverSentByErrorCode() {
@@ -31,18 +31,18 @@ import Testing
     @Test func aTimeoutOrDropBeforeTheRequestStartedIsNeverSent() {
         #expect(outcome(-1001, started: false, bodySent: false) == .neverSent(.connection))
         #expect(outcome(-1005, started: false, bodySent: false) == .neverSent(.connection))
-        #expect(outcome(-999, started: false, bodySent: false, cancelled: true) == .neverSent(.cancelled))
+        #expect(outcome(-999, started: false, bodySent: false, canceled: true) == .neverSent(.canceled))
     }
 
     @Test func startedButBodyNotCompletelyWrittenIsNotFullySent() {
         #expect(outcome(-1005, started: true, bodySent: false) == .notFullySent)
         #expect(outcome(-1001, started: true, bodySent: false) == .notFullySent)
-        #expect(outcome(-999, started: true, bodySent: false, cancelled: true) == .notFullySent)
+        #expect(outcome(-999, started: true, bodySent: false, canceled: true) == .notFullySent)
     }
 
     @Test(arguments: [-1001, -1005, -1011, -1017, -999])
     func bodyWrittenThenNoResponseIsPossiblySent(code: Int) {
-        #expect(outcome(code, started: true, bodySent: true, cancelled: code == -999) == .possiblySent)
+        #expect(outcome(code, started: true, bodySent: true, canceled: code == -999) == .possiblySent)
     }
 
     /// The client cannot tell whether the server received a body it wrote, whatever the code.
@@ -61,7 +61,7 @@ import Testing
     @Test func a200ThatThenFailsIsStartedThenDropped() {
         #expect(outcome(-1005, started: true, bodySent: true, status: 200, bytes: 50_000) == .startedThenDropped)
         #expect(outcome(-1001, started: true, bodySent: true, status: 200, bytes: 0) == .startedThenDropped)
-        #expect(outcome(-999, started: true, bodySent: true, status: 200, bytes: 9_000, cancelled: true) == .startedThenDropped)
+        #expect(outcome(-999, started: true, bodySent: true, status: 200, bytes: 9_000, canceled: true) == .startedThenDropped)
     }
 
     @Test func aComplete200IsSilentOrComplete() {
@@ -109,8 +109,8 @@ import Testing
         #expect(HostKey("westus.tts.speech.microsoft.com") != HostKey("eastasia.tts.speech.azure.cn"))
     }
 
-    /// Rule 5: cancelled only if the interface it started on is gone AND no bytes for 3 s.
-    @Test func aRequestIsCancelledOnlyIfItsInterfaceIsGoneAndItIsSilentForThreeSeconds() {
+    /// Rule 5: canceled only if the interface it started on is gone AND no bytes for 3 s.
+    @Test func aRequestIsCanceledOnlyIfItsInterfaceIsGoneAndItIsSilentForThreeSeconds() {
         let onCellular = NetworkPath.available(NetworkIdentity(primary: cell))
         let both = NetworkPath.available(NetworkIdentity(primary: cell), interfaces: [cell, en0])
 
@@ -123,7 +123,7 @@ import Testing
         #expect(PathChangeCancellation.advice(startedOn: en0, path: both, lastActivityAt: 0, now: 100) == .leaveRunning)
         // A path update that leaves the primary interface unchanged cancels nothing.
         #expect(PathChangeCancellation.advice(startedOn: cell, path: onCellular, lastActivityAt: 0, now: 100) == .leaveRunning)
-        // Nothing is cancelled on a guess.
+        // Nothing is canceled on a guess.
         #expect(PathChangeCancellation.advice(startedOn: nil, path: onCellular, lastActivityAt: 0, now: 100) == .leaveRunning)
         #expect(PathChangeCancellation.advice(startedOn: en0, path: .unknown, lastActivityAt: 0, now: 100) == .leaveRunning)
     }
