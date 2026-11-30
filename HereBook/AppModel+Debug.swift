@@ -1,4 +1,5 @@
 #if DEBUG
+import CoreModel
 import Foundation
 import Listening
 import ListeningContracts
@@ -14,12 +15,14 @@ import OSLog
 /// | `-HBGrantConsent 1` | Gives the cloud consent after the launch. |
 /// | `-HBImportConfig <absolute path>` | Imports every supported config with a key from that JSON file. Only the path is handled here; the facade's importer reads the file, and nothing of it is logged. |
 /// | `-HBImportBook <absolute path>` | Imports that book file. |
+/// | `-HBPageTurn slide\|curl\|none\|scroll\|infiniteScroll` | Sets the stored appearance's page turn (the rest of it as stored) before the reader opens. |
 /// | `-HBOpenFirstBook 1` | Opens the newest book in the reader. |
+/// | `-HBScrollBench 1` | Runs the scrolling reader's bench once, two seconds after its text first comes to rest (`ScrollBench`; log category ScrollBench). |
 /// | `-HBPlay 1` | Starts playback once a book is open. |
 /// | `-HBInitialTab library\|listen\|settings` | The tab shown first. |
 /// | `-HBShowFirstRun 1` | Shows the first-run screen whatever the library holds. |
 ///
-/// They run in this order after the launch: consent, config, book, reader, play.
+/// They run in this order after the launch: consent, config, book, page turn, reader, play.
 enum DebugLaunch {
     private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "DebugLaunch")
     /// The reset runs once per process, not again on a retried launch.
@@ -31,6 +34,10 @@ enum DebugLaunch {
 
     static func forcesFirstRun(_ defaults: UserDefaults) -> Bool {
         defaults.bool(forKey: "HBShowFirstRun")
+    }
+
+    static func runsScrollBench(_ defaults: UserDefaults) -> Bool {
+        defaults.bool(forKey: "HBScrollBench")
     }
 
     static func resetDataIfAsked(_ defaults: UserDefaults) {
@@ -68,6 +75,20 @@ extension AppModel {
         }
         if let path = defaults.string(forKey: "HBImportBook") {
             await importBook(at: URL(fileURLWithPath: path))
+        }
+        if let raw = defaults.string(forKey: "HBPageTurn"), let turn = PageTurn(rawValue: raw) {
+            // The stored appearance, not the defaults, keeps everything but the page turn.
+            var stored = services.readerAppearance().makeAsyncIterator()
+            var appearance = await stored.next() ?? readerAppearance
+            // The model's mirror takes the stored value first (`follow`); set before that, the
+            // change would be shown over by it while the save goes through (seen).
+            var waits = 0
+            while readerAppearance != appearance, waits < 100 {
+                waits += 1
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            appearance.pageTurn = turn
+            setReaderAppearance(appearance)
         }
         if defaults.bool(forKey: "HBOpenFirstBook") {
             var books = services.books().makeAsyncIterator()

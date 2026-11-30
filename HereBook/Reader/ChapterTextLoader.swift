@@ -22,10 +22,10 @@ nonisolated struct ReaderChapter: Sendable {
 /// another (a color dragged across the picker) is dropped before it sets the text.
 ///
 /// Pictures: a chapter is set with their sizes only, read from the files' headers; a page
-/// asks for the bitmaps it draws (`picture`), decoded at most the screen's size and kept
-/// up to `keptPictureBytes`, least recently used first out. So the memory pictures take is
-/// bounded however many a chapter has (an illustrated chapter of 40 pictures would take
-/// 345 MB decoded at once). One per reader.
+/// asks for the bitmaps it draws (`picture`), decoded at the size it draws them
+/// (`decodedPixels`) and kept up to `keptPictureBytes`, least recently used first out. So
+/// the memory pictures take is bounded however many a chapter has (an illustrated chapter
+/// of 40 pictures would take 345 MB decoded at once). One per reader.
 final class ChapterTextLoader {
     private struct TextKey: Hashable {
         let chapter: Int
@@ -45,8 +45,8 @@ final class ChapterTextLoader {
     static let keptTexts = 6
     /// The chapter on screen and one on either side.
     static let keptContents = 3
-    /// Decoded pictures kept: about five of the screen's size (a full-screen picture is
-    /// 12.6 MB on an iPhone at 3x).
+    /// Decoded pictures kept: at least five filling the column (a full-page picture is up to
+    /// 9.6 MB on an iPhone 17 at 3x).
     static let keptPictureBytes = 64 << 20
 
     private let bookID: String
@@ -151,6 +151,15 @@ final class ChapterTextLoader {
     }
 
     // MARK: - Pictures
+
+    /// The longer side, in pixels, to decode a picture at that is drawn `size` points large
+    /// at `scale` (`ChapterText.displaySize`, `PagePicture.rect`): no larger than it is
+    /// drawn, so a picture costs what it shows (a chapter's illustration drawn across the
+    /// column, 362 points on an iPhone 17, is 1,086 pixels wide, not the screen's 2,622),
+    /// and never over `limit` (the style's `imageMaxPixels`).
+    nonisolated static func decodedPixels(drawing size: CGSize, scale: CGFloat, limit: CGFloat) -> CGFloat {
+        min(max((max(size.width, size.height) * scale).rounded(.up), 1), limit)
+    }
 
     /// A picture of the book as a page draws it, decoded at most `maxPixels` on its longer
     /// side; nil for one the book does not have, or that is not a picture.

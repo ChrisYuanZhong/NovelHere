@@ -3,15 +3,15 @@ import Listening
 import SwiftUI
 import UIKit
 
-// What the surface (the pages) reports to the reader: taps, moves, selections
-// and the sentence menu's actions (PLAN 4.5 selection).
+// What the surface (the pages, or the scrolling text) reports to the reader: taps, moves,
+// selections and the sentence menu's actions (PLAN 4.5 selection).
 extension ReaderModel {
     /// A tap that turned no page and closed no menu shows or hides the controls.
     func surfaceTapped() {
         withAnimation(.easeInOut(duration: 0.2)) { isChromeVisible.toggle() }
     }
 
-    /// The user started moving the text (dragging it, turning a page): it no longer
+    /// The user started moving the text (dragging or scrolling it, turning a page): it no longer
     /// follows the voice until the sentence read aloud is back in view.
     func surfaceBeganMoving() {
         stopFollowing()

@@ -3,13 +3,15 @@ import ListeningContracts
 import ListeningCoordinator
 import SwiftUI
 
-/// The playback speed (PLAN 6.9: 0.5x–3x, changed at once, no re-synthesis). The speed is
-/// set on the coordinator; the facade saves it as the setting.
+/// The listening speed (0.5x–2x). It is a synthesis setting: cloud audio is requested at it
+/// (Azure's prosody rate) and on-device speech speaks at it. The speed is set on the
+/// coordinator; the facade saves it, hands the scheduler configs at it and restarts the
+/// sentence playing.
 struct PlayerSpeedMenu: View {
     @Environment(AppModel.self) private var model
 
     /// The steps the lock screen offers too (`RemoteCommandConfiguration.supportedRates`,
-    /// 0.5x to 3x), within what the coordinator plays.
+    /// 0.5x to 2x), within what the coordinator plays.
     static let rates = RemoteCommandConfiguration().supportedRates.filter { PlaybackRate.range.contains($0) }
 
     var body: some View {

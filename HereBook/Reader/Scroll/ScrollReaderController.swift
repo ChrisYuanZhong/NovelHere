@@ -1,0 +1,468 @@
+import CoreModel
+import OSLog
+import ReaderLayout
+import UIKit
+
+/// The scrolling reader (PLAN 4.5, the Scroll and Scroll (Infinite) page turns): the text
+/// scrolls vertically, one chapter at a time or every chapter joined, and runs under the
+/// Dynamic Island as in Photos, with room at a chapter's start and end
+/// (`ScrollGeometry`). Each chapter is laid out off the main actor as one tall column at
+/// the pages' own width (`ColumnLayoutEngine`), from the place outward, and drawn in slices
+/// of a few hundred points by the pages' own code (`ColumnSlice`), so it looks exactly as
+/// the pages do and switching never rewraps a line.
+///
+/// The chapters shown are blocks of one strip (`ScrollStrip`); which ones is the window's
+/// policy (`ScrollWindow`): the place's chapter alone in Scroll, the chapters within a few
+/// screens in Scroll (Infinite), never the whole book. A chapter joined above the screen
+/// moves the offset by its height in the same pass, so the text holds still. The theme's
+/// color and picture are a backdrop behind the moving text.
+///
+/// The place (`anchor`) is the character jumped to or laid out around until the user moves
+/// the text, then the first line below the reading top. Scrolling and following are in
+/// `+Scrolling`, the strip and its chapters in `+Window`, what the reader's model asks in
+/// `+Surface`, the long-press menu in `+Selection`, VoiceOver in `+Accessibility`.
+final class ScrollReaderController: UIViewController {
+    /// What a chapter not shown yet is awaited for, and where its text goes once it comes.
+    enum TargetKind: Equatable {
+        /// A jump: the chapter's top, or the line at the band's top (`jumpOffset`).
+        case jump
+        /// A new layout: the line at the band's top (`anchorOffset`).
+        case layout
+        /// Following the voice into the chapter (`followOffset`).
+        case follow(ListeningMark)
+        /// The chapter's end (VoiceOver scrolling back past a chapter's start).
+        case chapterEnd
+    }
+
+    struct Target: Equatable {
+        var position: TextPosition
+        var kind: TargetKind
+    }
+
+    /// A chapter's text being read for a layout.
+    struct Reading {
+        let id: Int
+        let anchor: Int
+        let task: Task<Void, Never>
+    }
+
+    /// Held strongly: the model holds its surface weakly, and a chapter read late must still
+    /// find it.
+    let reader: ReaderModel
+    /// The theme's color and picture, still behind the moving text.
+    let backdrop = UIImageView()
+    let scrollView = ReadingScrollView()
+    /// One for the controller's life: a column is kept by text and page, so a change of
+    /// colors finds it and anything else is another key.
+    let engine = ColumnLayoutEngine()
+    /// Scroll (Infinite): every chapter joined.
+    private(set) var isContinuous: Bool
+    private(set) var style: ReaderTextStyle?
+    private(set) var geometry: ScrollGeometry?
+    /// The chapters shown (`+Window` changes it).
+    var strip = ScrollStrip()
+    /// The layout `strip` was made in: until a new layout's first chapter comes, the old
+    /// strip stays on screen and does not grow.
+    var stripLayout = 0
+    /// The current layout's chapters: set, and laid out as far as reported.
+    var chapters: [Int: ScrollChapter] = [:]
+    /// What each block of the strip draws (an older layout's while a new one comes).
+    var blocks: [Int: ScrollChapter] = [:]
+    /// The column each block was last placed with; its chapter's may be newer while the
+    /// change waits for rest (`needsStripSync`).
+    var blockColumns: [Int: ChapterColumn] = [:]
+    /// Chapters' texts being read for the current layout.
+    var reading: [Int: Reading] = [:]
+    var readCount = 0
+    /// Chapters that could not be read in this layout: not asked for again.
+    var failed: Set<Int> = []
+    /// Counts the layouts: a chapter read for an older one is dropped.
+    var layoutCount = 0
+    /// The reader's place (`ReaderSurface.place`).
+    var anchor: TextPosition?
+    /// The place stays the anchor (after a jump or a new layout) until the user moves the
+    /// text.
+    var keepsAnchor = false
+    /// A chapter on its way to the screen, and where its text goes.
+    var target: Target?
+    /// A search hit to mark once it is on screen, and the one marked now.
+    var pendingMark: (chapter: Int, range: Range<Int>)?
+    var flashing: (chapter: Int, range: Range<Int>)?
+    var unmarking: Task<Void, Never>?
+    private(set) var listening: ListeningMark?
+    private(set) var chrome = ReaderChrome()
+    private(set) var pageColor = UIColor.systemBackground
+    /// Our own animated scroll (following the voice) is under way: changes above the screen
+    /// wait for its end.
+    var isAnimatingFollow = false
+    /// A change above the screen waits for rest.
+    var needsStripSync = false
+    /// The offset is being moved by a strip change, not by scrolling.
+    var isShifting = false
+    var isApplyingWindow = false
+    /// The slices last tiled, by key, and those not final yet (made again as their column
+    /// grows).
+    var tiledSlices: [ReadingScrollView.SliceKey: ColumnSliceRange] = [:]
+    var unfinished: Set<ReadingScrollView.SliceKey> = []
+    /// A VoiceOver scroll from this chapter: the next rest announces where it came to.
+    var announcesFrom: Int?
+    /// What the last VoiceOver scroll said (`ScrollStatus`).
+    var lastScrollStatus: String?
+    /// Which chapters run on from the one before (TXT parts), for the book's chapters as
+    /// last listed (`refreshJoins`).
+    private(set) var joins = ChapterJoins(nil)
+
+    // The selection and its menu (+Selection).
+    var selection: ReaderSelection?
+    var selectionLayout = 0
+    var closedSelection: ClosedSelection?
+    lazy var sentenceMenu = UIEditMenuInteraction(delegate: self)
+    /// Counts the menus presented: only the latest one's going clears the selection.
+    var menuCount = 0
+    /// The menu is up and was not closed by the reader itself (a scroll, a jump).
+    var isMenuUp = false
+    /// Where a long-press that made a selection is (root view), until its menu comes up.
+    var pressPoint: CGPoint?
+
+    #if DEBUG
+        /// The scripted scroll of `-HBScrollBench 1` (`+Bench`).
+        var bench: ScrollBench?
+        /// Strip changes that moved the offset, and their sum, for the bench.
+        var shiftCount = 0
+        var shiftTotal: CGFloat = 0
+    #endif
+
+    static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Reader")
+
+    init(reader: ReaderModel, continuous: Bool) {
+        self.reader = reader
+        isContinuous = continuous
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("ScrollReaderController is not decoded from archives")
+    }
+
+    isolated deinit {
+        for read in reading.values { read.task.cancel() }
+        unmarking?.cancel()
+    }
+
+    /// The model drives this surface while it is the one on screen.
+    var isAttached: Bool { reader.surface === self }
+
+    /// The colors of the sentence read aloud, a search hit and a selection on this theme.
+    var markColors: ReaderMarkColors? { style.map { ReaderMarkColors($0.palette) } }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = pageColor
+        backdrop.contentMode = .scaleAspectFill
+        backdrop.clipsToBounds = true
+        backdrop.backgroundColor = pageColor
+        view.addSubview(backdrop)
+        scrollView.delegate = self
+        scrollView.tiles = self
+        scrollView.readingElement.source = self
+        scrollView.backgroundColor = .clear
+        // The text runs under the island and the home indicator; nothing blurs it there.
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.topEdgeEffect.isHidden = true
+        scrollView.scrollsToTop = false
+        scrollView.alwaysBounceVertical = true
+        scrollView.showsHorizontalScrollIndicator = false
+        // In Scroll (Infinite) the content is the window, not the book: no indicator (nor in
+        // Scroll for a chapter cut into parts, `applyWindow`).
+        scrollView.showsVerticalScrollIndicator = !isContinuous
+        view.addSubview(scrollView)
+        installGestures()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        backdrop.frame = view.bounds
+        scrollView.frame = view.bounds
+        scrollView.contentSize = CGSize(width: view.bounds.width, height: strip.height)
+        updateGeometry()
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        updateGeometry()
+    }
+
+    // MARK: - Layout
+
+    func setStyle(_ style: ReaderTextStyle) {
+        guard style != self.style else { return }
+        let keepsColumns = self.style?.laysOutLike(style) == true
+        self.style = style
+        if !updateGeometry() { layOutAgain(keepingColumns: keepsColumns) }
+    }
+
+    /// The text's geometry from the view's size, the window's safe area and the margins; a
+    /// change lays the chapters out again. True when it changed.
+    @discardableResult
+    func updateGeometry() -> Bool {
+        guard let style, isViewLoaded, let window = view.window, view.bounds.width > 0, view.bounds.height > 0 else {
+            return false
+        }
+        let insets = textInsets(in: window)
+        let page = PageGeometry(size: view.bounds.size, safeArea: insets, margin: style.horizontalMargin)
+        let geometry = ScrollGeometry(page: page, readingTop: insets.top)
+        guard geometry != self.geometry else { return false }
+        // The place on screen, found with the geometry it is shown in (a rotation's new
+        // reading top would read the old strip wrongly).
+        if !keepsAnchor, let live = livePlace {
+            anchor = live
+            keepsAnchor = true
+        }
+        self.geometry = geometry
+        scrollView.overscan = (ScrollGeometry.overscanScreens * geometry.screen).rounded()
+        layOutAgain(keepingColumns: false)
+        return true
+    }
+
+    /// The window's safe area, as the pages have it (showing the bars never moves the
+    /// text); while the bars stay shown (VoiceOver), the view's own, which leaves them out.
+    private func textInsets(in window: UIWindow) -> UIEdgeInsets {
+        guard chrome.barsPinned else { return window.safeAreaInsets }
+        let own = view.safeAreaInsets
+        let windows = window.safeAreaInsets
+        return UIEdgeInsets(
+            top: max(own.top, windows.top), left: max(own.left, windows.left), bottom: max(own.bottom, windows.bottom),
+            right: max(own.right, windows.right))
+    }
+
+    /// Lays the text out anew (another style or geometry) around the place: the old strip
+    /// stays on screen until the place's chapter comes, which then shows the place's line
+    /// at the band's top. With `keepingColumns` (only the colors changed) every chapter is
+    /// set in the new colors and keeps its column, and nothing moves.
+    func layOutAgain(keepingColumns: Bool) {
+        if keepingColumns, !strip.blocks.isEmpty {
+            recolor()
+            return
+        }
+        if !keepsAnchor, let live = livePlace { anchor = live }
+        if anchor != nil { keepsAnchor = true }
+        layoutCount += 1
+        for chapter in chapters.values { chapter.cancel() }
+        chapters = [:]
+        for read in reading.values { read.task.cancel() }
+        reading = [:]
+        failed = []
+        closeMenu()
+        guard geometry != nil, style != nil else { return }
+        if target == nil, let anchor { target = Target(position: anchor, kind: strip.blocks.isEmpty ? .jump : .layout) }
+        guard let target else { return }
+        prepare(target.position.chapterIndex, around: anchorOffset(of: target))
+    }
+
+    /// The chapters shown and being prepared, set in the new colors; their columns stay.
+    private func recolor() {
+        guard let style else { return }
+        let texts = reader.texts
+        var seen: Set<ObjectIdentifier> = []
+        for chapter in Array(chapters.values) + Array(blocks.values) where seen.insert(ObjectIdentifier(chapter)).inserted {
+            let index = chapter.index
+            Task { [weak self, weak chapter] in
+                guard let recolored = try? await texts.chapter(index, style: style), let self, let chapter,
+                    self.style == style
+                else { return }
+                chapter.recolor(recolored)
+                scrollView.reconfigure { $0.chapter == index && $0.layout == chapter.layout }
+            }
+        }
+        // Texts on their way in the old colors are read again in the new.
+        let pending = reading
+        reading = [:]
+        for (index, read) in pending {
+            read.task.cancel()
+            prepare(index, around: read.anchor)
+        }
+    }
+
+    /// Scroll (Infinite) or Scroll, from the appearance. Joining lets the window grow;
+    /// leaving it keeps the place's chapter alone, the place unmoved.
+    func setContinuous(_ continuous: Bool) {
+        guard continuous != isContinuous else { return }
+        isContinuous = continuous
+        guard !continuous, let geometry else {
+            applyWindow()
+            return
+        }
+        if !keepsAnchor, let live = livePlace { anchor = live }
+        if anchor != nil { keepsAnchor = true }
+        applyWindow()
+        setOffset(geometry.clamped(scrollView.contentOffset.y, in: strip))
+        settle()
+    }
+
+    // MARK: - The page
+
+    func setBackground(_ color: UIColor, picture: UIImage?) {
+        pageColor = color
+        guard isViewLoaded else { return }
+        view.backgroundColor = color
+        backdrop.backgroundColor = color
+        backdrop.image = picture
+    }
+
+    /// Pinned bars change where the text goes; the footer and 回到朗读位置 change nothing
+    /// (there is no footer, and the button floats below the band).
+    func setChrome(_ chrome: ReaderChrome) {
+        let old = self.chrome
+        self.chrome = chrome
+        if chrome.barsPinned != old.barsPinned { updateGeometry() }
+    }
+
+    func setListening(_ sentence: ListeningMark?) {
+        let old = listening
+        listening = sentence
+        guard old != sentence else { return }
+        redraw([old, sentence].compactMap { $0.map { ($0.chapterIndex, $0.utf16Range) } })
+    }
+
+    /// The book's joined chapters, read again when its chapter count changes (the books'
+    /// list came, or the book was imported again).
+    func refreshJoins() {
+        guard joins.chapterCount != reader.chapterCount else { return }
+        joins = ChapterJoins(reader.book)
+    }
+
+    // MARK: - What is on screen
+
+    /// The place found on screen now, ignoring the anchor.
+    var livePlace: TextPosition? {
+        geometry?.place(in: strip, columns: blockColumns, offset: scrollView.contentOffset.y)
+    }
+
+    /// The strip range on screen.
+    var visibleRange: Range<CGFloat> {
+        let top = scrollView.contentOffset.y
+        return top..<(top + scrollView.bounds.height)
+    }
+
+    /// Not scrolling, by the finger, by momentum or by ourselves.
+    var isAtRest: Bool {
+        #if DEBUG
+            if bench?.isMoving == true { return false }
+        #endif
+        return !scrollView.isTracking && !scrollView.isDragging && !scrollView.isDecelerating && !isAnimatingFollow
+    }
+
+    /// What is marked in a chapter: the sentence read aloud, a search hit, the selection.
+    func marks(for chapter: Int) -> PageMarks {
+        PageMarks(
+            listening: listening?.chapterIndex == chapter ? listening?.utf16Range : nil,
+            mark: flashing?.chapter == chapter ? flashing?.range : nil,
+            selection: selection?.chapterIndex == chapter ? selection?.range : nil)
+    }
+
+    /// Redraws the slices whose lines (and the neighbor lines they draw) meet the ranges.
+    func redraw(_ ranges: [(chapter: Int, range: Range<Int>)]) {
+        guard !ranges.isEmpty else { return }
+        scrollView.reconfigure { key in
+            guard let span = drawnSpan(of: key) else { return false }
+            return ranges.contains { $0.chapter == key.chapter && $0.range.overlaps(span) }
+        }
+    }
+
+    /// The text a tiled slice draws, its neighbor lines included.
+    private func drawnSpan(of key: ReadingScrollView.SliceKey) -> Range<Int>? {
+        guard let slice = tiledSlices[key], let column = blockColumns[key.chapter], !slice.lines.isEmpty,
+            slice.lines.upperBound <= column.lines.count
+        else { return nil }
+        let first = column.lines[max(slice.lines.lowerBound - 1, 0)]
+        let last = column.lines[min(slice.lines.upperBound, column.lines.count - 1)]
+        return first.range.lowerBound..<max(last.range.upperBound, first.range.lowerBound + 1)
+    }
+
+    /// Marks a search hit for a moment.
+    func flash(_ mark: (chapter: Int, range: Range<Int>)) {
+        unmarking?.cancel()
+        let old = flashing
+        flashing = mark
+        redraw([old, mark].compactMap { $0 })
+        unmarking = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let self, !Task.isCancelled, let shown = flashing else { return }
+            flashing = nil
+            redraw([shown])
+        }
+    }
+}
+
+// The slices of the strip, for the scroll view to tile.
+extension ScrollReaderController: ScrollTileSource {
+    func slices(meeting band: Range<CGFloat>) -> [(key: ReadingScrollView.SliceKey, frame: CGRect)] {
+        var result: [(key: ReadingScrollView.SliceKey, frame: CGRect)] = []
+        var tiled: [ReadingScrollView.SliceKey: ColumnSliceRange] = [:]
+        for block in strip.blocks where block.bottom > band.lowerBound && block.top < band.upperBound {
+            guard let chapter = blocks[block.chapter], let column = blockColumns[block.chapter],
+                let width = chapter.spec?.size.width
+            else { continue }
+            let columnBand = (band.lowerBound - block.origin)..<(band.upperBound - block.origin)
+            for slice in column.slices(overlapping: columnBand, height: ScrollGeometry.sliceHeight) {
+                let key = ReadingScrollView.SliceKey(chapter: block.chapter, layout: chapter.layout, index: slice.index)
+                tiled[key] = slice
+                let frame = CGRect(
+                    x: 0, y: block.stripY(slice.band.lowerBound), width: width,
+                    height: slice.band.upperBound - slice.band.lowerBound)
+                result.append((key, frame))
+            }
+        }
+        tiledSlices = tiled
+        return result
+    }
+
+    func configure(_ view: ScrollSliceView, for key: ReadingScrollView.SliceKey, drawingNow: Bool) {
+        guard let range = tiledSlices[key], let chapter = blocks[key.chapter], chapter.layout == key.layout,
+            let column = blockColumns[key.chapter], let spec = chapter.spec, range.lines.upperBound <= column.lines.count
+        else {
+            view.clear()
+            return
+        }
+        let text = chapter.chapter.text
+        let marks = marks(for: key.chapter)
+        // The same lines in the same text keep their slice: only the marks may be new.
+        if let shown = view.content, shown.text === text, shown.range.index == range.index,
+            shown.range.band == range.band, shown.range.isFinal == range.isFinal
+        {
+            view.setMarks(marks, colors: markColors)
+            return
+        }
+        view.show(
+            ScrollSliceView.Content(text: text, column: column, range: range, spec: spec), marks: marks, colors: markColors,
+            drawingNow: drawingNow)
+        if range.isFinal { unfinished.remove(key) } else { unfinished.insert(key) }
+        loadPictures(of: range, in: column, text: text, spec: spec, into: view)
+    }
+
+    /// The slice's pictures (those of its lines and of the neighbor lines it draws), decoded
+    /// off the main actor at the size they are drawn (`ChapterTextLoader.decodedPixels`), as
+    /// the pages decode them, and shown as each comes.
+    private func loadPictures(
+        of range: ColumnSliceRange, in column: ChapterColumn, text: ChapterText, spec: PageSpec, into view: ScrollSliceView
+    ) {
+        let start = column.lines[max(range.lines.lowerBound - 1, 0)].range.lowerBound
+        let end = column.lines[min(range.lines.upperBound, column.lines.count - 1)].range.upperBound
+        let pictures = text.pictures.filter { (start..<end).contains($0.key) }.map(\.value)
+        guard !pictures.isEmpty, let limit = style?.imageMaxPixels else { return }
+        let scale = view.traitCollection.displayScale
+        let sizes = Dictionary(
+            pictures.map {
+                ($0.name, ChapterTextLoader.decodedPixels(drawing: text.displaySize(of: $0, in: spec), scale: scale, limit: limit))
+            }, uniquingKeysWith: max)
+        let texts = reader.texts
+        view.picturesLoad = Task { [weak view] in
+            for (name, maxPixels) in sizes.sorted(by: { $0.key < $1.key }) {
+                guard let image = await texts.picture(named: name, maxPixels: maxPixels) else { continue }
+                guard let view, !Task.isCancelled else { return }
+                view.addPicture(image, named: name)
+            }
+        }
+    }
+}

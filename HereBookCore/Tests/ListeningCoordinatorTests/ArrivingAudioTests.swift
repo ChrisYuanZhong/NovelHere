@@ -29,10 +29,12 @@ import TTSPlanning
         await harness.publish(Fixture.audio(chapter, arriving: [Fixture.arriving(chapter, sentences: 0..<3, offsets: offsets, id: arriving.pieceID)], revision: 2))
         #expect(harness.queue.first?.cloudRun?.layout.entryStarts == [0.13, 1.9, 3.7])
         harness.renderer.setPosition(RenderPosition(item: harness.queue[0].id, sample: CanonicalAudio.sampleCount(forSeconds: 2)))
-        await harness.coordinator.setRate(1.5)
-        await harness.settle()
+        // The boundary timer the estimates set reads the position (a speed change used to,
+        // but the speed is synthesized now and leaves the renderer at 1x).
+        let boundary = try #require(harness.coordinator.boundaryDeadline)
+        await harness.advance(to: boundary)
         #expect(harness.highlighted == harness.sentence(0, 1))
-        #expect(harness.coordinator.boundaryDeadline.map { abs($0 - (100 + 1.7 / 1.5)) < 1e-9 } == true)
+        #expect(harness.coordinator.boundaryDeadline.map { abs($0 - (boundary + 1.7)) < 1e-9 } == true)
     }
 
     @Test func anArrivingResponseIsEnteredInTheMiddleOnlyAtAnEntryPoint() async throws {

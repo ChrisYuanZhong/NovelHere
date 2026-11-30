@@ -182,7 +182,8 @@ import Testing
         (output.lastIndex { abs($0) > 0.05 } ?? -1) + 1
     }
 
-    @Test(arguments: [(0.5, 96_000), (1.0, 48_000), (2.0, 24_000), (3.0, 16_000)])
+    // Up to 2x, the end of `PlaybackRate.range` (it was 3x).
+    @Test(arguments: [(0.5, 96_000), (1.0, 48_000), (2.0, 24_000)])
     func speedScalesTheRenderedDuration(rate: Double, expectedFrames: Int) async throws {
         let rig = await OfflineRig()
         await rig.renderer.setRate(rate)

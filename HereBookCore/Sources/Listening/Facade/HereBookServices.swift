@@ -147,6 +147,8 @@ public final class HereBookServices {
     var pushedRules: [ReplacementRule]
     /// `PrivacySettings.cloudConsent` is set: the scheduler gets the configs (`push(_:)`).
     var hasCloudConsent: Bool
+    /// The listening speed the configs were last pushed with (their server rate).
+    var synthesisSpeed: Double
     /// The reader's positions on their way to the database (`saveReadingPosition`).
     let readingPositions: ReadingPositionWriter
     /// The observations of launch step 6; they end with the object.
@@ -172,7 +174,9 @@ public final class HereBookServices {
         self.salvage = salvage
         self.storedConfigs = storedConfigs
         self.hasCloudConsent = hasCloudConsent
-        pushedConfigs = Self.schedulerConfigs(storedConfigs, hasCloudConsent: hasCloudConsent)
+        synthesisSpeed = settings.preferences.rate
+        LocalSpeechSpeed.current.withLock { $0 = settings.preferences.rate }
+        pushedConfigs = Self.schedulerConfigs(storedConfigs, hasCloudConsent: hasCloudConsent, speed: settings.preferences.rate)
         pushedSettings = settings
         appliedRates = AppliedRates(settled: settings.preferences.rate)
         pushedRules = rules

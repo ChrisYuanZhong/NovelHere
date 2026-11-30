@@ -193,9 +193,15 @@ public enum ReaderFont: Sendable, Hashable, Codable {
     case imported(postScriptName: String)
 }
 
-/// How pages turn (PLAN 4.5: slide by default; curl and none optional). Vertical scrolling
-/// is a v1.x reading mode (PLAN 2), so it is no page turn here; the "scroll" an earlier
-/// build stored reads as the default (`Storage.ReaderSettings`).
+/// How the reader moves through the text (PLAN 4.5): pages that slide (the default), curl or
+/// turn without animation, or text that scrolls vertically: `scroll` one chapter at a time,
+/// `infiniteScroll` through every chapter as one continuous scroll. There is no other switch
+/// for scrolling (the owner's decision of 2026-11-29), so these five are the whole choice, in
+/// the order the appearance sheet offers them. The raw values are stored
+/// (`Storage.ReaderSettings`): the "scroll" an earlier build wrote reads as `scroll`.
 public enum PageTurn: String, Sendable, Hashable, Codable, CaseIterable {
-    case slide, curl, none
+    case slide, curl, none, scroll, infiniteScroll
+
+    /// The text scrolls vertically (Scroll, Scroll (Infinite)) instead of turning in pages.
+    public var scrolls: Bool { self == .scroll || self == .infiniteScroll }
 }

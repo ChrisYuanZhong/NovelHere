@@ -21,7 +21,7 @@ public struct PageHighlight: Sendable {
 }
 
 // Drawing a page for the app's page view: what `UIView.draw(_:)` calls with the view's
-// context.
+// context. The scrolling reader's slices draw its text alone (`drawText`).
 extension PageFrame {
     /// Draws the whole page into `context`, whose coordinates are the page's (origin at the
     /// top left, y downward, as in `UIView.draw(_:)`): the theme's color, the theme's
@@ -40,6 +40,16 @@ extension PageFrame {
         context.setFillColor(text.backgroundColor)
         context.fill(bounds)
         if let backgroundImage { drawFilling(backgroundImage, in: bounds, context: context) }
+        drawText(in: context, highlights: highlights, pictures: bitmaps)
+    }
+
+    /// Draws the highlights, the text and its pictures into `context`, in the page's
+    /// coordinates, over whatever is there: `draw` without the theme's color and picture.
+    /// The scrolling reader's slices (`ColumnSlice`) draw this way over a backdrop that
+    /// stays put while the text moves.
+    func drawText(in context: CGContext, highlights: [PageHighlight], pictures bitmaps: [String: CGImage]) {
+        context.saveGState()
+        defer { context.restoreGState() }
         for highlight in highlights {
             let rects = highlightRects(for: highlight.range)
             context.setFillColor(highlight.color)

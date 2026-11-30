@@ -6,8 +6,9 @@ import ImageIO
 
 /// One chapter of the internal model (PLAN 4.1: display text, style runs, image
 /// attachments) as attributed text in the reader's type (PLAN 4.5): what the paged reader
-/// paginates (`PageLayoutEngine`) and draws (`PageFrame`), with CoreText's attributes (see
-/// PlatformText.swift).
+/// paginates (`PageLayoutEngine`) and draws (`PageFrame`), and the scrolling reader lays out
+/// as one column (`ColumnLayoutEngine`) and draws in slices (`ColumnSlice`), with CoreText's
+/// attributes (see PlatformText.swift).
 ///
 /// The characters are the display text's, unchanged, so every UTF-16 offset of a position,
 /// a highlight or a sentence points at the same character on a page. Pictures are not in the
@@ -26,7 +27,9 @@ import ImageIO
 public final class ChapterText: @unchecked Sendable {
     /// What a layout of this text depends on besides the page: the text itself, by hash,
     /// and everything of the appearance that moves a character. The theme (colors only),
-    /// keep-screen-on and the page turn are left out, so changing them reuses the pages.
+    /// keep-screen-on and the page turn are left out, so changing them reuses the pages and
+    /// the scrolling column (`ColumnLayoutEngine`): all five page turns, Scroll and Scroll
+    /// (Infinite) included, set the text alike at the page's text width.
     struct LayoutKey: Hashable, Sendable {
         let textHash: String
         let appearance: ReaderAppearance
@@ -102,6 +105,13 @@ public final class ChapterText: @unchecked Sendable {
         layoutKey = LayoutKey(
             textHash: StableHash.sha256Hex(content.text), appearance: layoutAppearance, fontScale: fontScale,
             fontName: style.fontName, language: language, imageSizes: pictures.mapValues(\.pixelSize))
+    }
+
+    /// The size `picture` is shown at on a page, or in a column, of `spec` (`ImageRun`): a
+    /// reader that decodes it no larger than this, at the screen's scale, keeps it sharp
+    /// and holds no more of it than it shows.
+    public func displaySize(of picture: ChapterPicture, in spec: PageSpec) -> CGSize {
+        ImageRun.size(of: LayoutImage(picture), column: spec.textRect.size, style: style)
     }
 
     /// An image of the book decoded for the reader: at most `maxPixelSize` on its longer

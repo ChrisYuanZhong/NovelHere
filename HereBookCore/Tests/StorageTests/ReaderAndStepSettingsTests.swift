@@ -44,6 +44,18 @@ import TTSPlanning
         #expect(try await database.settings.value(for: ReaderSettings.appearance) == mine)
     }
 
+    /// Scroll (Infinite), the whole book as one scroll, is one more page turn in the same
+    /// member, not a member of its own.
+    @Test func theInfiniteScrollPageTurnIsStoredAsAPageTurn() async throws {
+        let (database, _) = try makeDatabase()
+        let infinite = ReaderAppearance(pageTurn: .infiniteScroll)
+        try await database.settings.set(infinite, for: ReaderSettings.appearance)
+        #expect(try database.strings(Self.appearanceRow) == [
+            #"{"font":"system","fontSize":19,"horizontalMargin":20,"indentsFirstLine":true,"justifies":true,"keepsScreenOn":false,"lineSpacing":0.45,"pageTurn":"infiniteScroll","paragraphSpacing":0.75}"#,
+        ])
+        #expect(try await database.settings.value(for: ReaderSettings.appearance) == infinite)
+    }
+
     @Test(arguments: [
         ReaderTheme.paper, .parchment, .eyeCareGreen, .dark, .black, .color(ReaderColor(hex: 0x336699)),
         .image(ThemeImage(fileName: "b.jpg", averageColor: ReaderColor(hex: 0x102030))),
@@ -76,8 +88,11 @@ import TTSPlanning
             testDescription: "an imported font without its name",
             text: #"{"font":"imported","fontSize":30}"#, expected: ReaderAppearance(fontSize: 30)),
         ForeignRow(
-            testDescription: "the scroll page turn of an earlier build, which v1 does not offer",
-            text: #"{"fontSize":21,"pageTurn":"scroll"}"#, expected: ReaderAppearance(fontSize: 21, pageTurn: .slide)),
+            testDescription: "the scroll page turn an earlier build wrote, read as Scroll (one chapter at a time)",
+            text: #"{"fontSize":21,"pageTurn":"scroll"}"#, expected: ReaderAppearance(fontSize: 21, pageTurn: .scroll)),
+        ForeignRow(
+            testDescription: "a page turn this version does not know",
+            text: #"{"fontSize":21,"pageTurn":"continuous"}"#, expected: ReaderAppearance(fontSize: 21, pageTurn: .slide)),
         ForeignRow(
             testDescription: "members of another type",
             text: #"{"fontSize":"big","pageTurn":3,"keepsScreenOn":true}"#, expected: ReaderAppearance(keepsScreenOn: true)),

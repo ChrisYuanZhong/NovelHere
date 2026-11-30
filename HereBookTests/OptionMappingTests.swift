@@ -13,15 +13,16 @@ struct OptionMappingTests {
         #expect(Set(NavigateOption.allCases.map(\.action)) == Set(NavigateAction.allCases))
     }
 
+    // The steps end at 2x, the end of `PlaybackRate.range` (they went to 3x).
     @Test(arguments: [
-        (1.0, 1.25), (1.25, 1.5), (2.0, 2.5), (2.5, 3.0), (3.0, 3.0), (1.1, 1.25), (0.5, 0.75),
+        (1.0, 1.25), (1.25, 1.5), (1.75, 2.0), (2.0, 2.0), (1.1, 1.25), (0.5, 0.75),
     ])
     func fasterGoesToTheNextStep(current: Double, expected: Double) {
         #expect(SpeedOption.faster.rate(from: current) == expected)
     }
 
     @Test(arguments: [
-        (1.0, 0.75), (0.75, 0.5), (0.5, 0.5), (3.0, 2.5), (1.1, 1.0), (2.2, 2.0),
+        (1.0, 0.75), (0.75, 0.5), (0.5, 0.5), (2.0, 1.75), (1.1, 1.0), (2.2, 2.0),
     ])
     func slowerGoesToTheStepBelow(current: Double, expected: Double) {
         #expect(SpeedOption.slower.rate(from: current) == expected)
@@ -32,10 +33,11 @@ struct OptionMappingTests {
         let presets: [SpeedOption: Double] = [
             .x0_75: 0.75, .x1_25: 1.25, .x1_5: 1.5, .x1_75: 1.75, .x2: 2, .x2_5: 2.5, .x3: 3,
         ]
+        // 2.5x and 3x are still offered; the coordinator clamps them to 2x.
         for (option, rate) in presets {
             #expect(option.rate(from: 1) == rate)
         }
-        #expect(SpeedOption.steps == [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3])
+        #expect(SpeedOption.steps == [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2])
     }
 
     @Test func sleepTimerOptions() {

@@ -48,8 +48,9 @@ import Testing
     }
 
     /// At other speeds the time-pitch unit spreads the end of an item over the frames
-    /// that follow: `finished` waits until nothing of it comes out any more.
-    @Test(arguments: [0.5, 0.75, 1.25, 2.0, 3.0], [64, 300, 512])
+    /// that follow: `finished` waits until nothing of it comes out any more. Up to 2x, the
+    /// end of `PlaybackRate.range` (it was 3x).
+    @Test(arguments: [0.5, 0.75, 1.25, 2.0], [64, 300, 512])
     func finishedWaitsForTheTailOfTheTimePitchUnit(rate: Double, quantum: Int) async throws {
         let rig = await OfflineRig()
         await rig.renderer.setRate(rate)
@@ -152,21 +153,23 @@ import Testing
     /// While the head waits for its `finished`, the position is already in the item that
     /// is being rendered.
     @Test func thePositionMovesToTheNextItemWithoutWaitingForFinished() async throws {
+        // At the fastest speed, 2x (`PlaybackRate.range`; it was 3x, which is now clamped to 2x).
+        let rate = 2
         let rig = await OfflineRig()
-        await rig.renderer.setRate(3)
+        await rig.renderer.setRate(Double(rate))
         let first = await rig.enqueue(Signal.sine(count: 36_000))
         let second = await rig.enqueue(Signal.sine(count: 72_000, phaseSample: 36_000), startSample: 36_000)
         await rig.settle()
         try await rig.renderer.play()
         var sawSecondBeforeFinished = false
         var rendered = 0
-        while rendered < 14_000 {
+        while rendered < 21_000 {
             rendered += await rig.renderer.renderOffline(frameCount: 128).count
             let position = try #require(await rig.renderer.position())
             let headIsFirst = await rig.renderer.snapshot().items.first?.id == first
             // The item under the render position, within the tolerance of the join.
-            let expected = rendered * 3
-            #expect(abs(position.sample - expected) <= RendererControlTests.tolerance * 3, "\(position.sample) at frame \(rendered)")
+            let expected = rendered * rate
+            #expect(abs(position.sample - expected) <= RendererControlTests.tolerance * rate, "\(position.sample) at frame \(rendered)")
             if position.item == second {
                 #expect(expected >= 36_000 - RendererControlTests.tolerance)
                 if headIsFirst { sawSecondBeforeFinished = true }

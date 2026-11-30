@@ -1,0 +1,92 @@
+import CoreModel
+import ReaderLayout
+import UIKit
+
+// VoiceOver over the scrolling text (PLAN 10 accessibility): the band's lines for the
+// reading element, a band's worth of scrolling on a three-finger swipe or when read-all
+// reaches the band's end (`ScrollGeometry+Reading`), and the sentence menu's actions. A
+// scroll says where it came to (`ScrollStatus`): the chapter's title when it entered another
+// chapter, else how far into the chapter it is. In Scroll, at a chapter's end the next
+// chapter's top follows (at its start, the previous chapter's end), so read-all goes on
+// through the book as it does through pages.
+extension ScrollReaderController: ScrollReadingSource {
+    func readingLines() -> [ScrollReadingElement.Line] {
+        guard let geometry else { return [] }
+        var texts: [Int: NSString] = [:]
+        return geometry.readingLines(in: strip, columns: blockColumns, offset: scrollView.contentOffset.y).compactMap { chapter, index in
+            guard let block = strip.block(chapter: chapter), let line = blockColumns[chapter]?.lines[index],
+                let text = blocks[chapter]?.chapter.text
+            else { return nil }
+            let units = texts[chapter] ?? (text.string.string as NSString)
+            texts[chapter] = units
+            let range = NSRange(line.range).intersection(NSRange(location: 0, length: units.length)) ?? NSRange()
+            return ScrollReadingElement.Line(
+                position: TextPosition(chapterIndex: chapter, utf16Offset: line.range.lowerBound),
+                text: units.substring(with: range).replacingOccurrences(of: "\u{FFFC}", with: ""),
+                frame: CGRect(
+                    x: geometry.band.minX, y: block.stripY(line.top), width: geometry.band.width, height: line.bottom - line.top))
+        }
+    }
+
+    var readingFrame: CGRect {
+        guard let geometry else { return .zero }
+        let band = CGRect(
+            x: geometry.band.minX, y: geometry.readingTop, width: geometry.band.width,
+            height: geometry.band.maxY - geometry.readingTop)
+        return UIAccessibility.convertToScreenCoordinates(band, in: view)
+    }
+
+    /// On: the first line not wholly shown starts the band. Back: the last line not wholly
+    /// shown above ends it. At the strip's end, the next or previous chapter; false at the
+    /// book's ends.
+    func readingScroll(forward: Bool) -> Bool {
+        guard let geometry, let from = place else { return false }
+        closeMenu()
+        keepsAnchor = false
+        scrollView.readingElement.textMoved()
+        let offset = scrollView.contentOffset.y
+        let next = forward
+            ? geometry.bandForward(from: offset, in: strip, columns: blockColumns)
+            : geometry.bandBackward(from: offset, in: strip, columns: blockColumns)
+        if let next {
+            announcesFrom = from.chapterIndex
+            setOffset(next)
+            settle()
+            return true
+        }
+        let chapter = from.chapterIndex + (forward ? 1 : -1)
+        guard chapter >= 0, chapter < reader.chapterCount else { return false }
+        announcesFrom = from.chapterIndex
+        if forward {
+            anchor = TextPosition(chapterIndex: chapter)
+            keepsAnchor = true
+            go(to: Target(position: TextPosition(chapterIndex: chapter), kind: .jump))
+        } else {
+            go(to: Target(position: TextPosition(chapterIndex: chapter), kind: .chapterEnd))
+        }
+        return true
+    }
+
+    /// After a VoiceOver scroll: the chapter's title when it entered another, else how far
+    /// into the chapter the place is, never the status said last (`ScrollStatus`).
+    func announceScroll(at place: TextPosition, visible: ClosedRange<Int>?) {
+        guard let from = announcesFrom else { return }
+        announcesFrom = nil
+        let chapter = blocks[place.chapterIndex]?.chapter
+        let status = ScrollStatus.text(
+            title: from != place.chapterIndex ? chapter?.title : nil, offset: place.utf16Offset,
+            length: chapter?.text.length ?? 1, step: visible?.count ?? 1, last: lastScrollStatus)
+        lastScrollStatus = status
+        UIAccessibility.post(notification: .pageScrolled, argument: status)
+    }
+
+    /// An action of the sentence menu on the sentence at `position`: VoiceOver cannot
+    /// long-press a sentence of its choosing.
+    func readingPerform(_ action: SentenceAction, at position: TextPosition) -> Bool {
+        guard let chapter = blocks[position.chapterIndex]?.chapter,
+            let selection = ReaderSelection.pressed(at: position.utf16Offset, in: chapter, previous: nil)
+        else { return false }
+        reader.perform(action, on: selection, in: chapter)
+        return true
+    }
+}

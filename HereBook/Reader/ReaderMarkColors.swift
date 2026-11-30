@@ -9,7 +9,7 @@ import UIKit
 /// On the light themes the sentence's yellow is hardly lighter or darker than the page, so
 /// under Differentiate Without Color or Increase Contrast it is also underlined in the
 /// text's color.
-struct ReaderMarkColors {
+struct ReaderMarkColors: Equatable {
     let listening: UIColor
     let search: UIColor
     let selection: UIColor

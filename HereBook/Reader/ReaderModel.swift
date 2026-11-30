@@ -11,12 +11,12 @@ import ReaderLayout
 import Storage
 import UIKit
 
-/// The reader's state (PLAN 4.5, 6.11), apart from the pages that show the text
-/// (`ReaderSurface`): where the reader is (restored on open, saved as the text comes to rest
-/// and on close), the chapter on screen, the controls' chapter moves, the type it sets text
-/// in and the theme's page, the book's bookmarks, and the chapters read for the pages
-/// (`texts`). Listening from the reader is in `ReaderModel+Listening`, what the pages
-/// report in `ReaderModel+Surface`, and what the sheets may use is `ReaderNavigating`.
+/// The reader's state (PLAN 4.5, 6.11), apart from what shows the text (`ReaderSurface`: the
+/// pages, or the scrolling text): where the reader is (restored on open, saved as the text
+/// comes to rest and on close), the chapter on screen, the controls' chapter moves, the type
+/// it sets text in and the theme's page, the book's bookmarks, and the chapters read for the
+/// surface (`texts`). Listening from the reader is in `ReaderModel+Listening`, what the surface
+/// reports in `ReaderModel+Surface`, and what the sheets may use is `ReaderNavigating`.
 @Observable
 final class ReaderModel {
     enum Phase: Equatable {
@@ -46,12 +46,12 @@ final class ReaderModel {
     private(set) var visibleOffsets: ClosedRange<Int>?
 
     @ObservationIgnored let app: AppModel
-    /// The chapters set for the pages.
+    /// The chapters set for the surface.
     @ObservationIgnored let texts: ChapterTextLoader
     @ObservationIgnored private(set) weak var surface: (any ReaderSurface)?
     @ObservationIgnored private(set) var style: ReaderTextStyle?
-    /// Where the reader is: where the book opened, then wherever the pages last came to
-    /// rest. Nil until the book opens; the pages start here.
+    /// Where the reader is: where the book opened, then wherever the text last came to
+    /// rest. Nil until the book opens; the surface starts here.
     @ObservationIgnored private(set) var place: TextPosition?
     @ObservationIgnored private var following: Task<Void, Never>?
     /// The theme on the page, its picture once read, and the read.
@@ -60,7 +60,7 @@ final class ReaderModel {
     @ObservationIgnored private var pictureLoad: Task<Void, Never>?
     /// The theme's picture was let go in the background (`releaseMemory`).
     @ObservationIgnored private var isPictureReleased = false
-    /// What lies over the text (`ReaderPage`), for the pages.
+    /// What lies over the text (`ReaderPage`), for the surface.
     @ObservationIgnored private(set) var chrome = ReaderChrome()
     /// When the reader was made, which is when the book was tapped (the route that makes it
     /// is set by the tap): the first text's time on screen is counted from here.
@@ -135,8 +135,12 @@ final class ReaderModel {
         }
     }
 
-    /// The pages came on screen: they get the type, the page and the place.
+    /// The pages or the scrolling text came on screen: they get the type, the page and the
+    /// place. A surface replacing another (the page turn changed between paging and
+    /// scrolling) starts at the old one's place now, even before that text came to rest, so
+    /// every switch among the page turns keeps the place.
     func attach(_ surface: any ReaderSurface) {
+        if let old = self.surface, old !== surface, let live = old.place { place = live }
         self.surface = surface
         surface.setChrome(chrome)
         if let style { surface.setStyle(style) }
@@ -218,7 +222,7 @@ final class ReaderModel {
         app.closeReader()
     }
 
-    /// The pages came to rest at `place` with `visible` on screen.
+    /// The text came to rest at `place` with `visible` on screen.
     func settled(at place: TextPosition, title: String, visible: ClosedRange<Int>) {
         if phase == .opening {
             let milliseconds = (ContinuousClock.now - createdAt) / .milliseconds(1)

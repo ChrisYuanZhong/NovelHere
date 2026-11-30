@@ -21,11 +21,12 @@ import SystemAdapters
 ///   `nowPlaying`, `settings`, `togglePlayPause()`, and from Shared the
 ///   `message` / `statusText` / `offersRetry` helpers for errors and the cloud's state and
 ///   `BookCoverView`.
-/// - Library (`LibraryView`, `ReaderView`): `books`, `shelf` (each book's latest position,
-///   observed per book), `isImportingBook`, `bookImporter` (every import, the picker's and
-///   "Open in"'s), `openReader(bookID:)`, `closeReader()`; `services.deleteBook` and
-///   `services.library` (outline, covers, the source file, chapters, resources); the reader
-///   saves and reads its position with `services.saveReadingPosition` /
+/// - Library (`LibraryView`, `ReaderView`): `books`, `latestActivity` (each book's latest
+///   read, listen or import, for the Recently Read order), `shelf` (each book's latest
+///   position, observed per book), `isImportingBook`, `bookImporter` (every import, the
+///   picker's and "Open in"'s), `openReader(bookID:)`, `closeReader()`; `services.deleteBook`
+///   and `services.library` (outline, covers, the source file, chapters, resources); the
+///   reader saves and reads its position with `services.saveReadingPosition` /
 ///   `services.readingPosition`, and presents `FullPlayerView` in a sheet of its own (the
 ///   root's sheet cannot come up over the cover).
 /// - Reader (`Reader/`, and its sheets through `ReaderNavigating`): `readerAppearance` and
@@ -34,7 +35,8 @@ import SystemAdapters
 /// - Player (`MiniPlayerView`, `FullPlayerView`, `ListenView`): `usage`, `configs`,
 ///   `sleepTimerDeadline`, `needsCloudConsent`, `requestCloudConsent()`, `showFullPlayer()`;
 ///   writes `isFullPlayerPresented`, `selectedTab`. `FullPlayerView` closes itself with
-///   `dismiss`, as it may be the reader's sheet.
+///   `dismiss`, as it may be the reader's sheet. `ListenView`'s voice row pushes Settings'
+///   `ConfigListView` (语音配置) in its own stack.
 /// - Settings (`SettingsView`, `FirstRunView`, `ConsentView`): `configs`, `usage`,
 ///   `cloudConsent`, `needsCloudConsent`, `giveCloudConsent()`, `declineCloudConsent()`,
 ///   `withdrawCloudConsent()`, `dismissFirstRun()`, `requestCloudConsent()`.
@@ -60,6 +62,10 @@ final class AppModel {
     // MARK: What the facade publishes, as last received
 
     private(set) var books: [BookRecord] = []
+    /// Each book's latest activity by id, the latest of its import and its reading and
+    /// listening saves (PLAN 10 "Library sort"). The facade publishes it only when the
+    /// books' order by it changes, not at every sentence heard, so the shelf re-sorts then.
+    private(set) var latestActivity: [String: Date] = [:]
     /// Each book's latest position (reading or listening, whichever moved last), one
     /// observable value per book: a row of the shelf follows its own book only, so the
     /// listening position, which moves at every sentence, re-renders one row.
@@ -201,6 +207,9 @@ final class AppModel {
             },
             Task { [weak self] in
                 for await positions in services.positions() { self?.shelf.update(positions) }
+            },
+            Task { [weak self] in
+                for await activity in services.latestActivity() { self?.latestActivity = activity }
             },
             Task { [weak self] in
                 for await appearance in services.readerAppearance() { self?.storedAppearanceChanged(to: appearance) }

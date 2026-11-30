@@ -121,7 +121,10 @@ import TTSPlanning
         #expect(harness.queue.first?.cloudRun?.plan.firstEntry == 3)
     }
 
-    @Test func aSpeedChangeKeepsTheSentenceAndMovesTheNextBoundary() async throws {
+    /// The speed is synthesized (the audio is made at it), so the renderer stays at 1x: a
+    /// change leaves the sentence and the boundary timer as they were and goes to the
+    /// scheduler with the demand.
+    @Test func aSpeedChangeKeepsTheSentenceAndTheBoundary() async throws {
         let harness = Harness()
         await harness.store(chapter: 0, [0..<6])
         await harness.start()
@@ -129,11 +132,12 @@ import TTSPlanning
         await harness.play(item: 0, atSeconds: 1.13)
         await harness.coordinator.setRate(2)
         await harness.settle()
-        #expect(harness.renderer.calls.contains(.setRate(2)))
+        #expect(!harness.renderer.calls.contains(.setRate(2)))
         #expect(harness.highlighted == harness.sentence(0, 0))
-        // 1 s of audio to the boundary is 0.5 s at 2x.
-        #expect(harness.coordinator.boundaryDeadline == 100.5)
-        #expect(harness.nowPlaying.infos.last?.rate == 2)
+        // 1 s of audio to the boundary is 1 s at every speed.
+        #expect(harness.coordinator.boundaryDeadline == 101)
+        #expect(harness.nowPlaying.infos.last?.rate == 1)
+        #expect(harness.coordinator.snapshot.rate == 2)
         #expect(harness.scheduler.lastDemand?.rate == 2)
         #expect(harness.playbackEvents.contains(.rateChanged))
     }

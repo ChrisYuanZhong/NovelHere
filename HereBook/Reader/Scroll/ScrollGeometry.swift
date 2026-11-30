@@ -1,0 +1,175 @@
+import CoreGraphics
+import CoreModel
+import ReaderLayout
+
+/// Where the scrolling reader's text goes and what is on screen (PLAN 4.5 Scroll, Scroll
+/// (Infinite)): built on the pages' own `PageGeometry`, so lines have the pages' width and
+/// a chapter's first line sits where a page's first line does. The text scrolls under the
+/// Dynamic Island, the status bar's place and the home indicator, as in Photos; the room
+/// above a chapter's first line (`lead`) and below its last (`tail`) keeps a chapter's ends
+/// clear of them.
+///
+/// Pure: offsets are the scroll view's content offset, strip y (`ScrollStrip`), and
+/// columns are the strip's chapters' `ChapterColumn`s. Offsets it gives are whole points.
+struct ScrollGeometry: Equatable {
+    let page: PageGeometry
+    /// The screen y below which lines count as read: the top of the safe area, or the
+    /// bottom of bars that stay (VoiceOver). Lines under the island are read past.
+    let readingTop: CGFloat
+
+    /// Slices are about this tall (`ChapterColumn.slices`).
+    static let sliceHeight: CGFloat = 400
+    /// Slices are made this many screens beyond the screen's edges.
+    static let overscanScreens: CGFloat = 0.5
+    /// Following puts the sentence read aloud this far down the band.
+    static let followShare: CGFloat = 0.2
+    /// A line whose top is this close above the reading top still counts as below it.
+    static let placeSlack: CGFloat = 0.5
+
+    init(page: PageGeometry, readingTop: CGFloat) {
+        self.page = page
+        self.readingTop = readingTop
+    }
+
+    /// Where a page's text goes: a chapter's first line sits at its top, its last can sit
+    /// at its bottom.
+    var band: CGRect { page.spec.textRect }
+    /// The room above a chapter's first line.
+    var lead: CGFloat { band.minY }
+    /// The room below a chapter's last line.
+    var tail: CGFloat { page.spec.size.height - band.maxY }
+    var screen: CGFloat { page.spec.size.height }
+
+    /// A block's size from its chapter's column (`ScrollStrip.Extent`): the lead once the
+    /// column reaches its chapter's start, the tail once it reaches the end. A chapter that
+    /// runs on from the block above it (`ChapterJoins`) has no lead but a paragraph's
+    /// spacing (`joinedAbove`), and the block above it no tail (`joinedBelow`), so the two
+    /// read as one text.
+    func extent(of column: ChapterColumn, joinedAbove: Bool = false, joinedBelow: Bool = false) -> ScrollStrip.Extent {
+        ScrollStrip.Extent(
+            columnTop: column.top, columnBottom: column.bottom,
+            lead: column.reachesStart ? (joinedAbove ? column.paragraphGap : lead) : nil,
+            tail: column.reachesEnd ? (joinedBelow ? 0 : tail) : nil)
+    }
+
+    // MARK: - What is on screen
+
+    /// The reader's place at `offset`: the first line whose top is at or below the reading
+    /// top. A reading top in a chapter's lead gives its offset 0, and one in a chapter's last
+    /// line or tail the next chapter's offset 0 when that chapter is in the strip, else the
+    /// last line. A chapter without text (an empty page of an EPUB) is its offset 0.
+    func place(in strip: ScrollStrip, columns: [Int: ChapterColumn], offset: CGFloat) -> TextPosition? {
+        let y = offset + readingTop - Self.placeSlack
+        guard let block = strip.block(at: y) ?? (y < 0 ? strip.blocks.first : strip.blocks.last),
+            let column = columns[block.chapter]
+        else { return nil }
+        guard let last = column.lines.last else {
+            return column.isComplete ? TextPosition(chapterIndex: block.chapter) : nil
+        }
+        let columnY = y - block.origin
+        if columnY <= column.top {
+            let start = block.extent.lead != nil ? 0 : (column.lines.first?.range.lowerBound ?? 0)
+            return TextPosition(chapterIndex: block.chapter, utf16Offset: start)
+        }
+        if let line = column.firstLine(atOrBelow: columnY) {
+            return TextPosition(chapterIndex: block.chapter, utf16Offset: column.lines[line].range.lowerBound)
+        }
+        if block.extent.tail != nil, let next = strip.blocks.first(where: { $0.chapter == block.chapter + 1 }) {
+            return TextPosition(chapterIndex: next.chapter, utf16Offset: 0)
+        }
+        return TextPosition(chapterIndex: block.chapter, utf16Offset: last.range.lowerBound)
+    }
+
+    /// The first to the last character of the lines wholly between the reading top and the
+    /// band's bottom, in the place's chapter; nil when no line is.
+    func visibleOffsets(in strip: ScrollStrip, columns: [Int: ChapterColumn], offset: CGFloat) -> ClosedRange<Int>? {
+        guard let place = place(in: strip, columns: columns, offset: offset),
+            let block = strip.block(chapter: place.chapterIndex), let column = columns[place.chapterIndex]
+        else { return nil }
+        let top = offset + readingTop - Self.placeSlack - block.origin
+        let bottom = offset + band.maxY + Self.placeSlack - block.origin
+        guard let first = column.firstLine(atOrBelow: top) else { return nil }
+        var end = first
+        while end < column.lines.count, column.lines[end].bottom <= bottom { end += 1 }
+        guard end > first else { return nil }
+        let lower = column.lines[first].range.lowerBound
+        return lower...max(column.lines[end - 1].range.upperBound - 1, lower)
+    }
+
+    // MARK: - Where to scroll
+
+    /// A jump's offset (contents, a bookmark, a search hit): the chapter's top, lead
+    /// included, when the line is in the chapter's first band and the chapter begins with
+    /// its own lead (not a part running on from the block above); else the line's top at
+    /// the band's top. Nil while the chapter is not in the strip or that line not laid out;
+    /// a chapter without text is shown from its top.
+    func jumpOffset(to position: TextPosition, in strip: ScrollStrip, columns: [Int: ChapterColumn]) -> CGFloat? {
+        guard let (block, column, line) = locate(position, in: strip, columns: columns) else {
+            return emptyTop(of: position.chapterIndex, in: strip, columns: columns)
+        }
+        if block.extent.lead == lead, line.bottom - column.top <= band.height {
+            return clamped(block.top.rounded(), in: strip)
+        }
+        return clamped((block.stripY(line.top) - band.minY).rounded(), in: strip)
+    }
+
+    /// A new layout's offset: the line's top at the band's top, as a page begins with it,
+    /// whatever the chapter's top; the place found there is the line again.
+    func anchorOffset(for position: TextPosition, in strip: ScrollStrip, columns: [Int: ChapterColumn]) -> CGFloat? {
+        guard let (block, _, line) = locate(position, in: strip, columns: columns) else {
+            return emptyTop(of: position.chapterIndex, in: strip, columns: columns)
+        }
+        return clamped((block.stripY(line.top) - band.minY).rounded(), in: strip)
+    }
+
+    /// Following's offset: the sentence's first line `followShare` of the way down the band.
+    func followOffset(for sentence: ListeningMark, in strip: ScrollStrip, columns: [Int: ChapterColumn]) -> CGFloat? {
+        let start = TextPosition(chapterIndex: sentence.chapterIndex, utf16Offset: sentence.utf16Range.lowerBound)
+        guard let (block, _, line) = locate(start, in: strip, columns: columns) else {
+            return emptyTop(of: sentence.chapterIndex, in: strip, columns: columns)
+        }
+        let target = block.stripY(line.top) - band.minY - Self.followShare * band.height
+        return clamped(target.rounded(), in: strip)
+    }
+
+    /// With `entirely`, the sentence's lines are all between the reading top and the band's
+    /// bottom (for a sentence taller than following leaves room for below its first line,
+    /// that much of it, so following and this agree); else at least one of its lines is on
+    /// screen.
+    func isShowing(
+        _ sentence: ListeningMark, entirely: Bool, in strip: ScrollStrip, columns: [Int: ChapterColumn], offset: CGFloat
+    ) -> Bool {
+        guard let block = strip.block(chapter: sentence.chapterIndex), let column = columns[sentence.chapterIndex],
+            let first = column.lineIndex(containing: sentence.utf16Range.lowerBound),
+            let last = column.lineIndex(containing: max(sentence.utf16Range.upperBound - 1, sentence.utf16Range.lowerBound))
+        else { return false }
+        let top = block.stripY(column.lines[first].top)
+        let bottom = block.stripY(column.lines[last].bottom)
+        guard entirely else { return bottom > offset && top < offset + screen }
+        let room = band.height * (1 - Self.followShare)
+        return top >= offset + readingTop - Self.placeSlack
+            && min(bottom, top + room) <= offset + band.maxY + Self.placeSlack
+    }
+
+    /// The offset kept between the strip's top and its bottom less a screen.
+    func clamped(_ offset: CGFloat, in strip: ScrollStrip) -> CGFloat {
+        min(max(offset, 0), max((strip.height - screen).rounded(.down), 0))
+    }
+
+    private func locate(
+        _ position: TextPosition, in strip: ScrollStrip, columns: [Int: ChapterColumn]
+    ) -> (ScrollStrip.Block, ChapterColumn, ColumnLine)? {
+        guard let block = strip.block(chapter: position.chapterIndex), let column = columns[position.chapterIndex],
+            let index = column.lineIndex(containing: position.utf16Offset)
+        else { return nil }
+        return (block, column, column.lines[index])
+    }
+
+    /// The top of a chapter in the strip that has no text at all; nil for any other.
+    private func emptyTop(of chapter: Int, in strip: ScrollStrip, columns: [Int: ChapterColumn]) -> CGFloat? {
+        guard let block = strip.block(chapter: chapter), let column = columns[chapter], column.lines.isEmpty,
+            column.isComplete
+        else { return nil }
+        return clamped(block.top.rounded(), in: strip)
+    }
+}

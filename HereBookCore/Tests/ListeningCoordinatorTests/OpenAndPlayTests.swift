@@ -119,6 +119,47 @@ import TTSPlanning
         }
     }
 
+    /// Opening another book writes the open one's position only when it moved: a book opened
+    /// to resume (at launch, or by the reader) and never played or moved keeps its row, so
+    /// the library's Recently Read does not date it from the switch.
+    @Test func aBookOpenedToResumeAndLeftAloneWritesNothingWhenReplaced() async throws {
+        let harness = Harness()
+        harness.text.add(
+            bookID: "other", metadata: BookMetadata(title: "另一本"), chapters: [Fixture.chapter(0, paragraphs: [2])])
+        await harness.start()
+        try await harness.coordinator.open(bookID: Fixture.bookID, at: .resume)
+        try await harness.coordinator.open(bookID: "other", at: .resume)
+        try await harness.coordinator.open(bookID: Fixture.bookID, at: .resume)
+        await harness.coordinator.positionWriter.flushed()
+        #expect(harness.positions.saves.isEmpty)
+
+        // Moved there, it is written once, by the move; replacing it adds nothing.
+        let chapter = await harness.chapter(0)
+        try await harness.coordinator.seek(to: TextPosition(chapterIndex: 0, utf16Offset: chapter.sentences[3].sentence.range.lowerBound))
+        try await harness.coordinator.open(bookID: "other", at: .resume)
+        await harness.coordinator.positionWriter.flushed()
+        let moved = StoredListeningPosition(
+            position: TextPosition(chapterIndex: 0, utf16Offset: chapter.sentences[3].sentence.range.lowerBound),
+            chapterTextHash: chapter.textHash)
+        #expect(harness.positions.saves == [moved])
+    }
+
+    /// A book opened at a chapter or a place (Siri, 从这里朗读) has that place written when
+    /// another replaces it, played or not.
+    @Test func aBookOpenedElsewhereHasItsPlaceWrittenWhenReplaced() async throws {
+        let harness = Harness(chapters: [Fixture.chapter(0, paragraphs: [2]), Fixture.chapter(1, paragraphs: [3])])
+        harness.text.add(
+            bookID: "other", metadata: BookMetadata(title: "另一本"), chapters: [Fixture.chapter(0, paragraphs: [2])])
+        await harness.start()
+        try await harness.coordinator.open(bookID: Fixture.bookID, at: .chapter(1))
+        try await harness.coordinator.open(bookID: "other", at: .resume)
+        await harness.coordinator.positionWriter.flushed()
+        let chapter = await harness.chapter(1)
+        #expect(harness.positions.saves == [
+            StoredListeningPosition(position: TextPosition(chapterIndex: 1, utf16Offset: 0), chapterTextHash: chapter.textHash),
+        ])
+    }
+
     @Test func anUnknownBookAndNoBookAreErrors() async {
         let harness = Harness()
         await harness.start()

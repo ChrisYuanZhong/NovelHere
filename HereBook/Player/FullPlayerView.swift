@@ -98,6 +98,9 @@ struct FullPlayerView: View {
 
                 VStack(alignment: .leading, spacing: 16) {
                     Divider()
+                    if let voice = snapshot.voice {
+                        PlayerVoiceRow(voice: voice)
+                    }
                     PlayerCloudStatus()
                     if PlayerBufferBar.isShown(in: model) {
                         PlayerBufferBar(level: snapshot.buffer)

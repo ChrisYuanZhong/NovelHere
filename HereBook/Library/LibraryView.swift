@@ -5,12 +5,14 @@ import ListeningContracts
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 书架 (PLAN 2, 10): the books, newest first or by title, with search, import from Files
-/// (an updated file of a book on the shelf may replace it), and a long-press menu with the
-/// details and delete. Tapping a book opens the reader.
+/// 书架 (PLAN 2, 10): the books, the one read or listened to last first (Recently Read, the
+/// default), newest import first or by title, with search, import from Files (an updated
+/// file of a book on the shelf may replace it), and a long-press menu with the details and
+/// delete. Tapping a book opens the reader.
 struct LibraryView: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("librarySort") private var sort = LibrarySort.recentlyAdded
+    /// The order picked last; Recently Read for anyone who has not picked one.
+    @AppStorage(LibrarySort.storageKey) private var sort = LibrarySort.initial
     @State private var query = ""
     @State private var progress = ShelfProgress()
     @State private var isPickingFiles = false
@@ -70,7 +72,7 @@ struct LibraryView: View {
 
     @ViewBuilder
     private var content: some View {
-        let books = sort.arranged(model.books, matching: query)
+        let books = sort.arranged(model.books, matching: query, activity: model.latestActivity)
         if model.books.isEmpty && !model.isImportingBook {
             ContentUnavailableView {
                 Label("No Books", systemImage: "books.vertical")
@@ -119,12 +121,15 @@ struct LibraryView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            Menu("Sort", systemImage: "arrow.up.arrow.down") {
+            // The HIG's standard More symbol holds the sort order inline, as Files and Notes
+            // do; the HIG has no standard Sort symbol.
+            Menu("More", systemImage: "ellipsis") {
                 Picker("Sort By", selection: $sort) {
                     ForEach(LibrarySort.allCases) { order in
                         Text(order.label).tag(order)
                     }
                 }
+                .pickerStyle(.inline)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {

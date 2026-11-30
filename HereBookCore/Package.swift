@@ -83,9 +83,10 @@ let listeningModules = [
 let readerModules = [
     // Font files under Application Support/Fonts, registered for the process.
     Module(name: "ReaderFonts"),
-    // CoreText pagination and page ranges (PLAN 4.5 paged reader). It names UIKit's (on the
-    // Mac AppKit's) paragraph style and color only, so the scrolling reader's TextKit can
-    // show the same string. The timing test reads the owner's test EPUB (skipped when absent);
+    // CoreText pagination and page ranges (PLAN 4.5 paged reader), and the scrolling
+    // reader's chapter columns and their slices. It names UIKit's (on the Mac AppKit's)
+    // paragraph style only, so the string's paragraph styles can be set and read by name.
+    // The timing tests read the owner's test EPUB (skipped when absent);
     // the language test imports a TXT book, which declares no language.
     Module(name: "ReaderLayout", uses: ["CoreModel"], testUses: ["EPUBImport", "TXTImport"]),
 ]

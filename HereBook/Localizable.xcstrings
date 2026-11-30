@@ -371,22 +371,6 @@
         }
       }
     },
-    "Audio at normal speed kept after you have heard it. Keep Everything keeps all of it, building the audiobook as you listen." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio at normal speed kept after you have heard it. Keep Everything keeps all of it, building the audiobook as you listen."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听过之后保留的音频时长（按正常语速计）。选择“全部保留”会保留所有听过的音频，边听边攒成有声书。"
-          }
-        }
-      }
-    },
     "Audio couldn't start on this output." : {
       "localizations" : {
         "en" : {
@@ -415,6 +399,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法开始播放。可能有其他应用正在使用音频。"
+          }
+        }
+      }
+    },
+    "Audio kept after you have heard it." : {
+      "comment" : "Footer of the Keep Behind setting in Buffer settings.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio kept after you have heard it."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "听过之后保留的音频时长。"
           }
         }
       }
@@ -2904,6 +2905,23 @@
         }
       }
     },
+    "More" : {
+      "comment" : "Library toolbar menu (ellipsis) that holds the sort order.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更多"
+          }
+        }
+      }
+    },
     "Move" : {
       "comment" : "Navigate's parameter and option type (后退, 上一章, ...).",
       "localizations" : {
@@ -4367,6 +4385,23 @@
         }
       }
     },
+    "Recently Read" : {
+      "comment" : "Library sort order: the book read or listened to last first (最近阅读).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recently Read"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近阅读"
+          }
+        }
+      }
+    },
     "Reconnecting" : {
       "comment" : "Short status: the connection is coming back after trouble (recovering).",
       "localizations" : {
@@ -4534,6 +4569,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在存入书架…"
+          }
+        }
+      }
+    },
+    "Scroll" : {
+      "comment" : "Page turn: the text scrolls vertically, one chapter at a time (滚动).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "滚动"
+          }
+        }
+      }
+    },
+    "Scroll (Infinite)" : {
+      "comment" : "Page turn: every chapter joined into one continuous scroll (无限滚动).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll (Infinite)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无限滚动"
           }
         }
       }
@@ -4801,6 +4870,23 @@
         }
       }
     },
+    "Shows the contents" : {
+      "comment" : "Accessibility hint of the reader's top-bar chapter title, which opens the contents sheet.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the contents"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示目录"
+          }
+        }
+      }
+    },
     "Shows the player" : {
       "comment" : "VoiceOver hint of the mini player and the now-playing card.",
       "localizations" : {
@@ -5044,22 +5130,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "部分已保存的数据无法读取。"
-          }
-        }
-      }
-    },
-    "Sort" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sort"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "排序"
           }
         }
       }

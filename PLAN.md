@@ -29,13 +29,13 @@ Legend: **[V]** verified against a primary source or the local SDK; **[U]** unve
 | Offline audiobooks | Not an export feature: a **proactive long buffer** started from the book list, kept running in the background like a download. |
 | Other apps | Nothing is reserved for other apps sharing the key. |
 | Spelling (2026-11-29) | All English text is **American English**: code, comments, UI strings and docs (color, behavior, license, canceled, -ize). |
-| Scrolling (2026-11-29) | Vertical scrolling moves from v1.x into **v1** as a fourth page turn, **Scroll (滚动)**: one chapter at a time by default, or the whole book as one continuous scroll; the text runs under the Dynamic Island as in Photos (§4.5). |
+| Scrolling (2026-11-29) | Vertical scrolling moves from v1.x into **v1** as two more page turns, so there is no extra switch: **Scroll (滚动)**, one chapter at a time, and **Scroll (Infinite) (无限滚动)**, the whole book as one continuous scroll; the text runs under the Dynamic Island as in Photos (§4.5). |
 | Reader top bar (2026-11-29) | No background, blur or edge effect: the glass buttons (close, bookmark, …) float over the page, as in Photos (§10). |
 | Library sort (2026-11-29) | New sort **Recently Read (最近阅读)**, the default (§10). |
 | 听书 voice row (2026-11-29) | Tapping the current-voice row opens the voice configurations page (§10). |
 | Test build (2026-11-29) | A device-installable test build (IPA) once a good build is made, signed with the owner's personal team, never a company team (§3). |
 
-Rows dated 2026-11-29 are decided and being built; they are not built yet.
+Rows dated 2026-11-29 are built (test builds 1 and 2) unless the row says otherwise.
 
 ---
 
@@ -62,8 +62,8 @@ Rows dated 2026-11-29 are decided and being built; they are not built yet.
 | Area | Included |
 |---|---|
 | Formats | TXT, EPUB 2/3 (reflowable), MOBI/AZW3 DRM-free (last milestone; own Swift parser) |
-| Library | Import via Files, share sheet ("Open in"), AirDrop; covers, sort (Recently Read by default, being built), search, delete; re-import of an updated file keeps position and audio (chapters are matched by their text hash, §4.1): when an imported book has the same format, title and author as one on the shelf, the app asks "Replace “X” with the new file?" (Replace / Keep Both) |
-| Reader | Paged native rendering or vertical scrolling (Scroll page turn, by chapter or through the whole book; being built, §4.5), themes/backgrounds, fonts (system + imported), size / spacing / margins, TOC, bookmarks, in-book search, resume |
+| Library | Import via Files, share sheet ("Open in"), AirDrop; covers, sort (Recently Read by default), search, delete; re-import of an updated file keeps position and audio (chapters are matched by their text hash, §4.1): when an imported book has the same format, title and author as one on the shelf, the app asks "Replace “X” with the new file?" (Replace / Keep Both) |
+| Reader | Paged native rendering or vertical scrolling (Scroll and Scroll (Infinite) page turns, by chapter or through the whole book, §4.5), themes/backgrounds, fonts (system + imported), size / spacing / margins, TOC, bookmarks, in-book search, resume |
 | Listening | Azure via imported iReadNote JSON; several configs in a manual fallback order; sentence highlight, auto page-follow, tap a sentence → "从这里朗读"; speed; sleep timer; mini and full player; lock screen / AirPods / CarPlay Now Playing controls |
 | Buffer | User-set ahead and behind sizes, user-set request size, rate limiter, usage meter, health-aware retry, final fallback to on-device voices with a user-chosen wait |
 | Proactive buffering | Long-press a book → buffer ahead (next chapters / whole book) with the cloud voice without listening; keeps running in the background like a download; resumable |
@@ -90,7 +90,7 @@ Online book sources (书源); audio export; DRM removal; unofficial Edge "read a
 | Decision | Choice | Why |
 |---|---|---|
 | Deployment target | **iOS 27.0** | Owner's decision. One code path: `LongRunningIntent`, `allowedExecutionTargets`, the new audio-session lifecycle notifications, throwing `playAudio()`, AppIntentsTesting, UIScene lifecycle. |
-| Signing | Personal Apple developer team; bundle ID and App Store name reserved under it at project creation. Once a good build is made, a device-installable test build (IPA) is exported, signed with the personal team, never a company team (2026-11-29, being built) | Owner's instruction. |
+| Signing | Personal Apple developer team; bundle ID and App Store name reserved under it at project creation. Once a good build is made, a device-installable test build (IPA) is exported, signed with the personal team, never a company team (2026-11-29; test builds 1 and 2 made) | Owner's instruction. |
 | Devices | iPhone first; adaptive layout also runs on iPad, in one window (`UIApplicationSupportsMultipleScenes` = NO: the reader, full player and onboarding are app-wide routes) | Simplicity. |
 | UI | SwiftUI; UIKit only for the paged text renderer | Standard components supply the glass. |
 | Language mode | Swift 6 (changed from the template's 5); MainActor default isolation in the app target; core package nonisolated | Pipeline code lives in actors. |
@@ -98,7 +98,7 @@ Online book sources (书源); audio export; DRM removal; unofficial Edge "read a
 | Storage | GRDB (SQLite, WAL), MIT | Concurrent UI reads while the audio pipeline writes. |
 | Dependencies | GRDB, ZIPFoundation (both MIT). XML/HTML via system libxml2. No GPL/LGPL code, no UI libraries, no Azure Speech SDK in the app. | Minimal and license-clean. |
 | Networking | `https://` only | App Transport Security. |
-| Localization | American English (development language) and Simplified Chinese, both complete, via String Catalogs. The app follows iOS's per-app language setting (设置 → HereBook → 语言), which appears once two localizations ship. Code, comments and docs use American spelling too (2026-11-29, being built). | Owner's decision. |
+| Localization | American English (development language) and Simplified Chinese, both complete, via String Catalogs. The app follows iOS's per-app language setting (设置 → HereBook → 语言), which appears once two localizations ship. Code, comments and docs use American spelling too (2026-11-29). | Owner's decision. |
 
 ---
 
@@ -132,11 +132,10 @@ Every format is converted at import into chapters of **normalized plain text + s
 ### 4.5 Reader rendering
 - **First listening build**: a plain per-chapter scrolling text view (`UITextView`) with sentence highlight and tap-to-read. Enough to listen, and it kept the paginator off the critical path. The paged reader replaced it in M4.
 - **Paged reader** (M4, built): CoreText — paginate with `CTFramesetter` + `CTFrameGetVisibleStringRange` off the main thread; cache page ranges per (chapter, font, size, spacing, insets, view size); highlight rects from `CTLine` offsets. `UIPageViewController` with ~3 live pages.
-- **Page turns**: Slide (default), Curl, No Animation (无; in English "None" already names 向后保留's 不保留) and Scroll (滚动, being built, below).
+- **Page turns**: Slide (default), Curl, No Animation (无; in English "None" already names 向后保留's 不保留) Scroll (滚动) and Scroll (Infinite) (无限滚动), below.
 - **Re-layout**: only a re-layout after a size, font, margin or rotation change re-anchors, starting the page at the line the reader was on. Opening the book, a contents entry, a bookmark, a search hit and following the voice all lay the chapter out from its start, so page breaks do not depend on how the reader arrived; the place may then sit mid-page rather than on the first line.
-- **Scroll (滚动)** (decided 2026-11-29, being built): one chapter scrolls at a time by default; an option joins all chapters into one continuous scroll through the whole book. That scroll lays out only the chapters near the reading place, never the whole book, so it costs about as much as one chapter.
+- **Scroll (滚动) and Scroll (Infinite) (无限滚动)** (decided 2026-11-29): two page-turn options beside Slide, Curl and No Animation, with no extra switch. Scroll moves through one chapter at a time; Scroll (Infinite) joins all chapters into one continuous scroll through the whole book. That scroll lays out only the chapters near the reading place, never the whole book, so it costs about as much as one chapter.
   - The text runs under the Dynamic Island and status-bar area, as in Photos. The start of a chapter, and of the book, leaves room so its first line is not under the island.
-  - The M4 build left Scroll out (it was v1.x then); until it lands, a stored Scroll setting reads as Slide.
 - **Language**: a book with no language (TXT import stores none) is judged per chapter from a 2,000-scalar sample: Chinese when Han characters are at least half of the letters and kana and hangul are rare. Simplified or traditional is decided by a fixed list of 40 common character pairs, not `NLLanguageRecognizer`. The codes `chi`, `zho` and `cn` are read as Chinese.
 - **System font**: for a Chinese book the "system" font choice is PingFang SC or TC, not the UI system font, so “ ” and …… take their CJK forms. PingFang's taller lines give about 10% fewer lines per page at the same size.
 - **Justification is capped**: a line that CoreText would spread by more than 0.15 em between characters (a digit run or 白…… that cannot fit) is left ragged at its natural spacing. Digit runs are not broken and punctuation is not compressed.
@@ -402,7 +401,7 @@ Sizes below are in characters of text. A piece of n Chinese characters counts ab
 
 ### 6.9 Playback engine
 - One long-lived `AVAudioEngine`: `AVAudioPlayerNode` → `AVAudioUnitTimePitch` → mixer, behind a small protocol so the renderer can be swapped. Cloud MP3 and on-device speech are converted to one canonical PCM format and scheduled back-to-back; decoding is streamed in ~30 s windows. The graph is built by the first play, not at launch (§8).
-- **Speed** 0.5x–3x via time-pitch (instant, no re-synthesis, stored audio stays valid). **M0 gate**: blind A/B at 1.25–3x against the same clip through `AVPlayer`'s voice algorithm, judged by you at your usual speed. If time-pitch loses there, the engine is built on `AVSampleBufferAudioRenderer` instead, or client speed is capped at the passing value with Azure's server-side rate above it.
+- **Speed** 0.5x–2x, a synthesis setting (owner, 2026-11-29): Azure gets it as the SSML prosody rate (its documented range), on-device voices as their utterance rate, and the renderer plays at 1x. It is part of the voice fingerprint, so audio made at another speed is kept but not played at this one. A change restarts the sentence playing at the new speed. (Until 2026-11-29 the speed was the renderer's time-pitch, 0.5x–3x, with no re-synthesis; the M0 time-pitch gate no longer applies.) The slider, applying on release, and the 20 → 100 → request-size ramp after a change are being built.
 - **Audio session**: `.playback`, mode `.spokenAudio`, background mode `audio`.
 - **Now Playing** behind one interface, first on `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` (works in the simulator); the iOS 27 NowPlaying framework (book content, explicit paused / buffering states) is evaluated in device validation. Commands: play/pause; skip back and forward in true seconds, landing on the nearest sentence start; next/previous track (AirPods, steering wheel) = user-configurable sentence / paragraph / chapter; rate. Artwork is a thumbnail of the cover, 900 px on the long side.
   - The lock screen's skip interval is the 后退/前进 step (§8) when that step is in seconds or minutes (30 s by default), and 15 s when it is in sentences, paragraphs or characters. The full player's own skip buttons stay at ±15 s, so by default the two surfaces disagree. Open: §15 Q4.
@@ -501,7 +500,7 @@ Open: the footer under 大步后退 / 大步前进 gives "Audiobook go back" as 
 | 1 | Continue `PlayBook` | optional book (default: current) | "Audiobook continue", "Continue Audiobook" | "继续听书" |
 | 2 | Pause `PausePlayback` | — | "Audiobook pause" | "听书暂停" |
 | 3 | Navigate `Navigate` | Go Back · Go Forward · Big Step Back · Big Step Forward · Last Sentence · Next Sentence · Repeat Sentence · Last Paragraph · Next Paragraph · Last Chapter · Next Chapter | "Audiobook go back", "Audiobook last chapter" | "听书后退", "听书上一章" |
-| 4 | Speed `SetRate` | Faster · Slower · Normal Speed · presets 0.75–3x | "Audiobook faster" | "听书加快" |
+| 4 | Speed `SetRate` | Faster · Slower · Normal Speed · presets 0.75–2x (the 2.5x and 3x options clamp to 2x) | "Audiobook faster" | "听书加快" |
 | 5 | Sleep Timer `SetSleepTimer` | 15 / 30 / 60 Minutes · End of Chapter · Off | "Audiobook stop at end of chapter" | "听书本章结束后停止" |
 | 6 | Switch Voice `SwitchVoice` | Primary Cloud Voice · Next Cloud Voice · On-device Voice · Automatic | "Audiobook use on-device voice" | "听书用本地语音" |
 | 7 | Status `GetReadingStatus` | — (book, chapter, progress, time left, buffer, usage) | "Audiobook where am I" | "听书读到哪了" |
@@ -552,7 +551,7 @@ Free with these: Action button, Back Tap, and automations such as "CarPlay 连�
 - Glass comes only from standard components: `TabView`, toolbars, sheets with detents, menus. No custom bar or sheet backgrounds; `Glass.regular` only; the reading page is opaque content.
 - **Root**: `TabView` with 书架 / 听书 / 设置, tab bar minimizing on scroll, mini-player in `.tabViewBottomAccessory`.
 - **Reader**: full-screen cover; chrome toggled by a center tap (no glass on screen while reading, which keeps page turns smooth). The cover-zoom transition is used only if its built-in swipe-to-dismiss can be suppressed so page-turn gestures never close the book; otherwise a plain transition.
-  - The top bar (close, bookmark, …) has no background, blur or edge effect: its glass buttons float over the page, as in Photos (decided 2026-11-29, being built).
+  - The top bar (close, bookmark, …) has no background, blur or edge effect: its glass buttons float over the page, as in Photos (decided 2026-11-29). The status bar shows while the bars are shown and hides with them, in every page turn (2026-11-30).
   - While the bars show, the page footer fades out under them. With VoiceOver on, the bars stay and the pages are laid out between them, with the footer above the bottom bar.
   - A jump from the contents sheet (TOC, bookmark, search hit) hides the bars, so the place and the marked hit are not under the top bar.
   - Open: the font list pushed inside the appearance sheet shows the standard opaque list background, while the sheet's root page is glass.
@@ -560,7 +559,7 @@ Free with these: Action button, Back Tap, and automations such as "CarPlay 连�
 | Where | Screens |
 |---|---|
 | 书架 / Library | Book grid/list with search, sort and import; long-press a book → 提前缓冲 / Buffer Ahead, details, delete |
-| 听书 | Now playing, buffer bar (played / buffered / target), current voice and health (tapping the voice row opens 语音配置; being built), usage meter, buffering jobs |
+| 听书 | Now playing, buffer bar (played / buffered / target), current voice and health (tapping the voice row opens 语音配置), usage meter, buffering jobs |
 | 设置 | 语音配置 (ordered list → config detail: import confirmation, Azure form, voice pickers, 试听, export); 本地语音; 缓冲与离线; 跳转步长; 朗读规则; TXT 目录规则; 存储管理; 隐私; 诊断日志; 致谢 |
 | Sheets | Full player, reader appearance, TOC / bookmarks / search, buffer-ahead range + estimate |
 | First run | Consent screen; "import a config or start with on-device voices" |
@@ -608,7 +607,7 @@ Accessibility: Dynamic Type in chrome (the reading text follows the appearance's
 | M1 | **Books + text core**: chapter model, GRDB schema, TXT + EPUB import, splitter, minimal list library, plain scrolling chapter view | M | Test EPUB imports with correct nested TOC and front matter flagged; TXT encodings pass. |
 | M2 | **First usable build "能听"**: config import (paste/file) → Azure provider; built-in text rules; piece planner + coverage map; limiter; usage ledger; audio store; engine with speed; sentence highlight + tap-to-read; mini player; Now Playing; playhead persistence; pause/resume lifecycle; sleep timer; consent screen; diagnostics log | L | In the simulator a chapter plays from Azure with highlight; ≤ 1 audible seam per 50 joins; relaunch resumes at the same sentence; freeze/thaw + remote play resumes. |
 | M3 | **Resilience**: health states, retry triggers and waste governor, several configs with fallback order, request-size and ahead/behind settings, usage meter, on-device voice picker and hand-off, simulation suite | L | Simulation suite green; with the Mac's network throttled or cut (Network Link Conditioner), playback behaves as §6.7 describes. |
-| M4 | **Paged reader + appearance**: CoreText pagination, paging, themes, fonts, TOC, bookmarks, search, full player; the Scroll page turn (added 2026-11-29) | L | Re-anchoring after a font change lands on the same sentence; smooth paging in the simulator. |
+| M4 | **Paged reader + appearance**: CoreText pagination, paging, themes, fonts, TOC, bookmarks, search, full player; the Scroll and Scroll (Infinite) page turns (added 2026-11-29) | L | Re-anchoring after a font change lands on the same sentence; smooth paging in the simulator. |
 | M5 | **Siri / Shortcuts**: v1 set, step settings, English and Chinese phrases, spoken-name check | M | All shortcuts run from the Shortcuts app and by English phrase in the simulator, including from a terminated app; Chinese phrases verified too. |
 | M6 | **Proactive buffering**: long-press entry, range + estimate sheet, job queue, progress UI, storage management (foreground and playback drivers) | M | A range buffers without listening, survives relaunch, and resumes after a simulated outage. |
 | M7 | **MOBI/AZW3** (own parser), rule dictionary editor, TXT chapter-rule editor, config export, Azure setup form, voice list / 试听 | L | DRM-free samples open; DRM files refused cleanly; config round-trip passes. |

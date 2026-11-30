@@ -68,10 +68,10 @@ public struct PCMChunk: Sendable, Equatable {
     }
 }
 
-/// Limits of the playback speed (PLAN 6.9): changed in the renderer's time-pitch unit, so
-/// stored audio stays valid at every speed.
+/// Limits of the listening speed. The speed is a synthesis setting: cloud audio is made at
+/// it (SSML prosody rate, which Azure documents from 0.5x to 2x) and the renderer plays at 1x.
 public enum PlaybackRate {
-    public static let range = 0.5...3.0
+    public static let range = 0.5...2.0
     public static let normal = 1.0
 
     /// `rate` inside `range`; anything that is not a number gives `normal`.

@@ -127,6 +127,22 @@ import TTSPlanning
         #expect(services.coordinator.preferences.rate == 2.0)
     }
 
+    /// The speed is synthesized: one saved as the setting reaches the configs' server rate
+    /// at once, as one from a command does, not only at the next launch (where the first
+    /// process's audio would no longer match).
+    @Test func aSpeedSavedAsTheSettingIsTheConfigsServerRate() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        try await rig.importConfig()
+        #expect(rig.services.pushedConfigs?.first?.azure?.serverRate == nil)
+        try await rig.services.update(ListeningSettings.playbackRate, to: 1.5)
+        #expect(rig.services.synthesisSpeed == 1.5)
+        #expect(rig.services.pushedConfigs?.first?.azure?.serverRate == "1.50")
+        try await rig.services.update(ListeningSettings.playbackRate, to: 1)
+        #expect(rig.services.pushedConfigs?.first?.azure?.serverRate == nil)
+    }
+
     /// The coordinator shows the speed a push brings before the push's `apply` has returned
     /// (it publishes inside the apply): that speed is the facade's, not a command's, and is
     /// not saved again (it could be older than the stored one by then).

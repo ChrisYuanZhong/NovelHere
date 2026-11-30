@@ -45,7 +45,7 @@ struct PlayerChapterProgress: View {
 
     private func elapsed(at date: Date, isAdvancing: Bool) -> TimeInterval {
         var elapsed = snapshot.chapterElapsedSeconds
-        if isAdvancing { elapsed += max(date.timeIntervalSince(received), 0) * snapshot.rate }
+        if isAdvancing { elapsed += max(date.timeIntervalSince(received), 0) }
         if let duration = snapshot.chapterDurationSeconds { elapsed = min(elapsed, duration) }
         return elapsed
     }

@@ -100,12 +100,12 @@ public struct RemoteCommandConfiguration: Sendable, Equatable {
     /// or characters, which the system's skip buttons cannot show.
     public var skipIntervalSeconds: Double
     /// The speeds offered on the lock screen; by default the app's own steps, from the
-    /// slowest to the fastest of `PlaybackRate.range` (PLAN 6.9: 0.5x–3x).
+    /// slowest to the fastest of `PlaybackRate.range` (0.5x–2x).
     public var supportedRates: [Double]
 
     public init(
         enabled: Set<RemoteCommandKind> = Set(RemoteCommandKind.allCases), skipIntervalSeconds: Double = 15,
-        supportedRates: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+        supportedRates: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
     ) {
         self.enabled = enabled
         self.skipIntervalSeconds = skipIntervalSeconds

@@ -5,10 +5,11 @@ import ListeningShared
 import SwiftUI
 import UIKit
 
-/// "Current voice and health" (PLAN 10) as rows, for a list section in 听书 and a stack in
-/// the full player: the voice heard, the cloud's state in plain words with the retry tap
-/// where one can help (PLAN 6.7), the consent still owed, and a network iOS refuses with
-/// its reason (PLAN 6.7 rule 1: say so and link to Settings).
+/// The health half of "current voice and health" (PLAN 10) as rows, for a list section in
+/// 听书 and a stack in the full player, under the voice heard (`PlayerVoiceRow`): the
+/// cloud's state in plain words with the retry tap where one can help (PLAN 6.7), the
+/// consent still owed, and a network iOS refuses with its reason (PLAN 6.7 rule 1: say so
+/// and link to Settings).
 struct PlayerCloudStatus: View {
     @Environment(AppModel.self) private var model
 
@@ -16,10 +17,6 @@ struct PlayerCloudStatus: View {
         let snapshot = model.nowPlaying
         let link = snapshot.link
         let awaitingConsent = model.needsCloudConsent
-
-        if let voice = snapshot.voice {
-            voiceRow(voice)
-        }
 
         HStack {
             Label(link.statusText(awaitingConsent: awaitingConsent, hasConfigs: !model.configs.isEmpty), systemImage: Self.symbol(for: link, awaitingConsent: awaitingConsent))
@@ -44,26 +41,6 @@ struct PlayerCloudStatus: View {
                 Text(text)
                 Link("Open Settings", destination: settings)
             }
-        }
-    }
-
-    private func voiceRow(_ voice: VoiceInUse) -> some View {
-        LabeledContent {
-            VStack(alignment: .trailing, spacing: 2) {
-                switch voice {
-                case .cloud(let configID, let name):
-                    Text(verbatim: name)
-                    if let config = model.configs.first(where: { $0.id == configID }) {
-                        Text(verbatim: config.name).font(.caption)
-                    }
-                case .onDevice(_, let name):
-                    Text(verbatim: name)
-                    Text("On-device voice").font(.caption)
-                }
-            }
-            .multilineTextAlignment(.trailing)
-        } label: {
-            Text("Voice")
         }
     }
 

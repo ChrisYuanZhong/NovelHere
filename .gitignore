@@ -16,3 +16,7 @@ Spikes/**/out/
 
 # Local-only test assets (large audio from spikes)
 TestFixtures/local/
+
+# Test builds for the owner's phone (IPA files)
+Builds/
+*.ipa

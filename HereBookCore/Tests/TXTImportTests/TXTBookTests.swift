@@ -106,6 +106,26 @@ import CoreModel
         #expect(try book.fullText().isIdentical(to: TextNormalizer.normalize(text)))
     }
 
+    /// The table of contents tells which chapters are later parts, in a headed chapter cut
+    /// into parts, in a long untitled opening, and in a file without headings.
+    @Test func laterPartsAreToldFromTheTableOfContents() throws {
+        let normal = Sample.rawBody(totalLength: 15_000, seed: 21)
+        let long = Sample.rawBody(totalLength: 30_000, seed: 22)
+        let opening = Sample.rawBody(totalLength: 25_000, seed: 31)
+        let directory = try TemporaryDirectory()
+        let texts = [
+            "第一章 寻常\n\(normal)\n第二章 漫长\n\(long)\n第三章 结尾\n\(normal)",
+            "\(opening)\n第一章 迟来的标题\n\(long)\n第二章 又一章\n\(normal)",
+            Sample.rawBody(totalLength: 50_000, seed: 11),
+        ]
+        for (number, text) in texts.enumerated() {
+            let book = try TXTBook(url: directory.write(text, named: "book\(number).txt"))
+            #expect(book.chapterCount > 3)
+            let parts = try (0..<book.chapterCount).map { try #require(book.chapterInfo(at: $0)).part }
+            #expect(TXTBook.continuations(chapterCount: book.chapterCount, toc: book.toc) == parts.map { $0 > 1 }, "book \(number)")
+        }
+    }
+
     @Test func longFrontTextIsSplitAndNotFlaggedAsFrontMatter() throws {
         let text = Sample.rawBody(totalLength: 25_000, seed: 31) + "\n第一章 迟来的标题\n正文。\n"
         let directory = try TemporaryDirectory()

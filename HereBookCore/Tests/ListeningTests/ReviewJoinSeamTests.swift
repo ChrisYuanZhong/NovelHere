@@ -28,8 +28,9 @@ import TTSPlanning
     }
 
     /// Copies of the answer in one chapter; `paragraphBreaks` says after which copies a new
-    /// paragraph begins.
-    static func render(copies: Int, paragraphBreaks: Set<Int>, rate: Double) async throws -> Run {
+    /// paragraph begins. `speed` is the listening speed, which is synthesized: the renderer
+    /// plays the stored audio at `PlaybackCoordinator.renderRate` (1x) at every speed.
+    static func render(copies: Int, paragraphBreaks: Set<Int>, speed: Double) async throws -> Run {
         let text = AzureAudio.text
         var chapterText = ""
         var copyStarts: [Int] = []
@@ -87,7 +88,7 @@ import TTSPlanning
                 localVoices: ScriptedLocalVoices(), positions: SeamPositions(), session: RecordingSession(),
                 nowPlaying: RecordingNowPlaying(), remoteCommands: RecordingRemoteCommands(),
                 backgroundTasks: RecordingBackgroundTasks(), diagnostics: InMemoryDiagnostics(), clock: clock),
-            preferences: ListeningPreferences(rate: rate))
+            preferences: ListeningPreferences(rate: speed))
         await coordinator.start()
         await coordinator.handleSchedulerEvent(.link(LinkStatus(
             activeConfigID: "c", activeVoice: voice, state: .healthy, outlook: .expected)))
@@ -98,7 +99,7 @@ import TTSPlanning
         var run = Run(output: [], joins: [], highlightChanges: [])
         var lastItem: RenderItemID?
         var lastSentence = coordinator.snapshot.sentence?.sentenceIndex
-        let expectedSeconds = Double(copies) * timing.duration / rate + 5
+        let expectedSeconds = Double(copies) * timing.duration / PlaybackCoordinator.renderRate + 5
         while Double(run.output.count) / Double(CanonicalAudio.sampleRate) < expectedSeconds {
             await waitForPulls(renderer)
             let frames = await renderer.renderOffline(frameCount: 512)
@@ -178,10 +179,13 @@ import TTSPlanning
     /// Six copies, a paragraph break after copies 1 and 3: joins 0, 2, 4 inside a paragraph,
     /// 1 and 3 between paragraphs. Each copy has one inner sentence end (。), which is the
     /// voice's own pause to compare a join with.
-    @Test(arguments: [1.0, 2.5])
-    func joinsOfAChapterAreSeamless(rate: Double) async throws {
+    /// At 2x as at 1x: the speed is synthesized, so the output is the stored audio at 1x
+    /// (it was time-stretched, up to 2.5x here).
+    @Test(arguments: [1.0, 2.0])
+    func joinsOfAChapterAreSeamless(speed: Double) async throws {
+        let rate = PlaybackCoordinator.renderRate
         let breaks: Set<Int> = [1, 3]
-        let run = try await Self.render(copies: 6, paragraphBreaks: breaks, rate: rate)
+        let run = try await Self.render(copies: 6, paragraphBreaks: breaks, speed: speed)
         try #require(run.joins.count == 5)
         let runs = Self.silences(run.output).filter { $0.upperBound - $0.lowerBound >= 0.12 }
         func atJoin(_ gap: ClosedRange<TimeInterval>) -> Bool {
@@ -192,7 +196,7 @@ import TTSPlanning
             && $0.upperBound - $0.lowerBound < 1.5 }
         let natural = Self.median(sentencePauses.map { $0.upperBound - $0.lowerBound })
         let naturalStep = sentencePauses.map { Self.interior(run.output, $0).step }.max() ?? 0
-        var lines = [String(format: "rate %.1f: sentence pause inside a piece %.3f s (%d of them)", rate, natural, sentencePauses.count)]
+        var lines = [String(format: "speed %.1f: sentence pause inside a piece %.3f s (%d of them)", speed, natural, sentencePauses.count)]
         for (index, join) in run.joins.enumerated() {
             let gap = try #require(runs.first { $0.lowerBound - 0.3 <= join && join <= $0.upperBound + 0.3 })
             let length = gap.upperBound - gap.lowerBound
@@ -314,7 +318,8 @@ final class SeamPositions: ListeningPositionStore {
     }
 
     @Test func consecutiveOnDeviceSentencesKeepTheVoicesSentencePause() async throws {
-        let provider = SystemVoiceProvider()
+        // At 1x throughout: the facades that other tests launch set the process's on-device speed.
+        let provider = SystemVoiceProvider(speed: { 1 })
         guard let voice = LocalVoiceSelection.candidates(
             installed: await provider.installedVoices(), preferredID: nil, language: "zh-CN", excluding: []).first
         else { return }

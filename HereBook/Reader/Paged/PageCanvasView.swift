@@ -2,16 +2,6 @@ import OSLog
 import ReaderLayout
 import UIKit
 
-/// What is marked on a page, by UTF-16 range in its chapter.
-struct PageMarks: Equatable {
-    /// The sentence read aloud.
-    var listening: Range<Int>?
-    /// A search hit, for a moment after a jump to it.
-    var mark: Range<Int>?
-    /// A long-pressed sentence or paragraph while its menu is up.
-    var selection: Range<Int>?
-}
-
 /// A page's surface: the theme's page, opaque, and the page's text drawn with ReaderLayout
 /// (`PageFrame.draw`) over its marks, with its pictures once decoded; the theme's color
 /// alone while the page is not laid out yet. No glass and nothing translucent on it, which
@@ -107,19 +97,10 @@ final class PageCanvasView: UIView {
         Self.logger.debug("Page drawn: \(milliseconds, format: .fixed(precision: 2)) ms on the main thread")
     }
 
-    /// The marks in the theme's colors: the listening sentence under a search hit, both
-    /// under a selection; the listening sentence underlined too where color alone is not
-    /// enough.
+    /// The marks in the theme's colors (`PageMarks.highlights`).
     private func highlights() -> [PageHighlight] {
         guard let colors = markColors else { return [] }
-        var highlights: [PageHighlight] = []
-        if let range = marks.listening {
-            let underline = ReaderMarkColors.underlinesListening(in: traitCollection) ? colors.underline.cgColor : nil
-            highlights.append(PageHighlight(range: range, color: colors.listening.cgColor, underline: underline))
-        }
-        if let range = marks.mark { highlights.append(PageHighlight(range: range, color: colors.search.cgColor)) }
-        if let range = marks.selection { highlights.append(PageHighlight(range: range, color: colors.selection.cgColor)) }
-        return highlights
+        return marks.highlights(colors, underlinesListening: ReaderMarkColors.underlinesListening(in: traitCollection))
     }
 
     /// The characters of a range, as read aloud by VoiceOver: a picture's placeholder left

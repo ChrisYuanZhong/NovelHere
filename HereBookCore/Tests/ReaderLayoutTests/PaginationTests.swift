@@ -220,6 +220,9 @@ import Testing
         let line = try #require(frame.lines.first?.rect)
         #expect(abs((line.minY - column.minY) - (column.maxY - line.maxY)) <= 1)
         #expect(rect.minY >= line.minY - 1 && rect.maxY <= line.maxY + 1)
+        // What a reader decodes it for: the size it is drawn at.
+        let shown = try #require(text.pictures.values.first)
+        #expect(text.displaySize(of: shown, in: Fixture.phone) == rect.size)
         let drawn = DrawnPage(frame, pictures: ["tall.png": picture])
         let top = drawn.pixel(x: Int(line.midX), y: Int(line.minY) + 20)
         let bottom = drawn.pixel(x: Int(line.midX), y: Int(line.minY + rect.height) - 20)
@@ -237,6 +240,7 @@ import Testing
         let frame = PageFrame(text: text, page: pagination.pages[0], spec: Fixture.phone)
         let rect = try #require(frame.pictures.first?.rect)
         #expect(rect.size == CGSize(width: 120, height: 80))
+        #expect(text.pictures.values.map { text.displaySize(of: $0, in: Fixture.phone) } == [rect.size])
         // Centered on its line, in page coordinates.
         #expect(abs(rect.midX - Fixture.phone.textRect.midX) <= 1)
     }

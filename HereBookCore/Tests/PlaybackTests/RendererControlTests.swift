@@ -47,7 +47,8 @@ import Testing
         #expect(await rig.renderer.position() == nil)
     }
 
-    @Test(arguments: [0.5, 2.0, 3.0])
+    // Up to 2x, the end of `PlaybackRate.range` (it was 3x).
+    @Test(arguments: [0.5, 2.0])
     func positionIsOnTheItemsOwnTimelineAtEverySpeed(rate: Double) async throws {
         let rig = await OfflineRig()
         await rig.renderer.setRate(rate)

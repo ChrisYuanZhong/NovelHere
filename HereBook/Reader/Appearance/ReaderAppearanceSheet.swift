@@ -3,7 +3,10 @@ import SwiftUI
 
 /// The reader's appearance sheet (PLAN 10 sheets: reader appearance; PLAN 4.5 "Appearance"):
 /// theme, font, text size, line and paragraph spacing, margins, first-line indent,
-/// justification, page turn and keeping the screen on.
+/// justification, page turn and keeping the screen on. The page turns are the three paged
+/// ones and the two scrolling ones, Scroll (one chapter at a time) and Scroll (Infinite)
+/// (every chapter joined): one picker, no separate switch (the owner's decision of
+/// 2026-11-29).
 ///
 /// It comes up at a medium detent with the page above it undimmed and still turning, so
 /// every change shows on the page as it is made: each control hands the whole appearance to
@@ -48,11 +51,15 @@ struct ReaderAppearanceSheet: View {
                 }
                 Section {
                     Picker("Page Turn", selection: reader.appearanceSetting(\.pageTurn)) {
-                        Text("Curl").tag(PageTurn.curl)
                         Text("Slide").tag(PageTurn.slide)
+                        Text("Curl").tag(PageTurn.curl)
                         // Not "None": that key is 向后保留's 不保留.
                         Text("No Animation", comment: "Page turn style: the next page replaces this one without animation (无).")
                             .tag(PageTurn.none)
+                        Text("Scroll", comment: "Page turn: the text scrolls vertically, one chapter at a time (滚动).")
+                            .tag(PageTurn.scroll)
+                        Text("Scroll (Infinite)", comment: "Page turn: every chapter joined into one continuous scroll (无限滚动).")
+                            .tag(PageTurn.infiniteScroll)
                     }
                     Toggle("Keep Screen On", isOn: reader.appearanceSetting(\.keepsScreenOn))
                 }

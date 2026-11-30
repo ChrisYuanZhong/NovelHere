@@ -31,7 +31,7 @@ extension PlaybackCoordinator {
             for await change in textChanges { await self?.handleTextChange(change) }
         }
         await dependencies.remoteCommands.configure(Self.remoteCommands(for: preferences.steps))
-        await dependencies.renderer.setRate(preferences.rate)
+        await dependencies.renderer.setRate(Self.renderRate)
         let renderer = dependencies.renderer
         track { [weak self] in
             do {
@@ -71,7 +71,7 @@ extension PlaybackCoordinator {
         case .idle, .stopped, .pausedReady, .pausedCold: break
         }
         if book != nil {
-            submitPosition()
+            submitPositionIfMoved()
             await dropQueue()
         }
         var session = BookSession(outline: outline)
@@ -79,6 +79,10 @@ extension PlaybackCoordinator {
         book = session
         let sentence = place.offset.flatMap { chapter.sentenceIndex(containing: $0) } ?? 0
         resetPlayback(at: SentencePosition(chapterIndex: chapter.index, sentenceIndex: sentence))
+        if start == .resume {
+            let resumedAt = book?.storedPosition(of: playhead)
+            book?.resumedAt = resumedAt
+        }
         isHandedOff = false
         hasEnded = false
         clearWaiting()
@@ -293,7 +297,7 @@ extension PlaybackCoordinator {
     func performSeek(_ request: SeekRequest) async throws(PlaybackError) {
         guard book != nil else { throw .noBookOpen }
         if lifecycle.phase == .playing { await follow() }
-        let units = SeekUnits(speed: preferences.rate, secondsPerCharacter: audioSecondsPerCharacter())
+        let units = SeekUnits(speed: Self.renderRate, secondsPerCharacter: audioSecondsPerCharacter())
         let forward = Self.isForward(request)
         let isSentenceStep = request.unit == .sentence && request.amount != 0
         let steps = isSentenceStep ? Int(clamping: request.amount.magnitude) : 1
@@ -458,10 +462,11 @@ extension PlaybackCoordinator {
     func performSetRate(_ rate: Double) async {
         let clamped = PlaybackRate.clamped(rate)
         if clamped != preferences.rate {
+            // The audio carries the speed (it is synthesized at it), so the renderer stays
+            // at 1x; the facade hands the scheduler configs at the new speed and restarts the
+            // sentence playing.
             preferences.rate = clamped
-            await dependencies.renderer.setRate(clamped)
             record(.rateChanged, value: clamped)
-            if lifecycle.phase == .playing { await follow() }
             await publishNowPlaying(force: true)
         }
         await sendDemand(force: true)
@@ -478,10 +483,6 @@ extension PlaybackCoordinator {
     func performApply(_ newPreferences: ListeningPreferences) async {
         let old = preferences
         preferences = newPreferences
-        if old.rate != newPreferences.rate {
-            await dependencies.renderer.setRate(newPreferences.rate)
-            if lifecycle.phase == .playing { await follow() }
-        }
         if old.localVoiceID != newPreferences.localVoiceID {
             speech.rendered = [:]
             refreshExpectedVoice()
@@ -552,6 +553,19 @@ extension PlaybackCoordinator {
     /// Hands the playhead to the position writer.
     func submitPosition() {
         guard let book, let stored = book.storedPosition(of: playhead) else { return }
+        positionWriter.submit(stored, bookID: book.bookID)
+    }
+
+    /// Hands the playhead to the position writer when it differs from the last one handed
+    /// in, or, with none handed in yet, from where the book was opened to resume: the book
+    /// another one replaces. A book opened only to resume (at launch, or by the reader while
+    /// no book was open) and never played or moved keeps its row as it was, so its date
+    /// does not move it up the library's Recently Read (PLAN 10). A book opened elsewhere
+    /// (a chapter, a place in the text) has its place written, as before.
+    func submitPositionIfMoved() {
+        guard let book, let stored = book.storedPosition(of: playhead),
+            stored != (positionWriter.latest(bookID: book.bookID) ?? book.resumedAt)
+        else { return }
         positionWriter.submit(stored, bookID: book.bookID)
     }
 }

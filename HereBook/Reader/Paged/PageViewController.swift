@@ -112,13 +112,17 @@ final class PageViewController: UIViewController {
         return shown != nil
     }
 
-    /// The page's pictures, decoded off the main actor and drawn as each comes.
+    /// The page's pictures, decoded off the main actor at the size the page draws them
+    /// (`ChapterTextLoader.decodedPixels`) and drawn as each comes.
     private func loadPictures(of frame: PageFrame) {
-        let names = Set(frame.pictures.map(\.name))
-        guard !names.isEmpty, let host, let maxPixels = host.style?.imageMaxPixels else { return }
+        guard !frame.pictures.isEmpty, let host, let limit = host.style?.imageMaxPixels else { return }
+        let scale = view.traitCollection.displayScale
+        let sizes = Dictionary(
+            frame.pictures.map { ($0.name, ChapterTextLoader.decodedPixels(drawing: $0.rect.size, scale: scale, limit: limit)) },
+            uniquingKeysWith: max)
         let texts = host.reader.texts
         picturesLoad = Task { [weak self] in
-            for name in names.sorted() {
+            for (name, maxPixels) in sizes.sorted(by: { $0.key < $1.key }) {
                 guard let image = await texts.picture(named: name, maxPixels: maxPixels) else { continue }
                 guard let self, !Task.isCancelled else { return }
                 canvas.pictures[name] = image

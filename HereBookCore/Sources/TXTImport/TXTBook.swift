@@ -208,6 +208,19 @@ public struct TXTBook: BookSource {
         return tableOfContents(for: scanner.finish())
     }
 
+    /// For each of a TXT book's chapters, whether it runs on from the chapter before it: a
+    /// later part of a stretch cut into parts (`Options.maxChapterLength`), which a reader
+    /// may join to it as one text. Told from the book's table of contents alone (`toc`, as
+    /// stored), so a book imported before needs nothing more: a later part of a headed
+    /// chapter has no entry, and a part of untitled text (before the first heading, or a
+    /// whole file without headings) has an untitled one, while the first part of every
+    /// headed chapter has its title. A contents list found after an opening long enough to
+    /// be cut is untitled too, and is taken as running on from it.
+    public static func continuations(chapterCount: Int, toc: [TOCEntry]) -> [Bool] {
+        let titled = Set(toc.filter { !$0.title.isEmpty }.map(\.chapterIndex))
+        return (0..<max(chapterCount, 0)).map { $0 > 0 && !titled.contains($0) }
+    }
+
     /// One entry per heading, plus one per untitled part so heading-less text stays navigable.
     /// Later parts of a long headed chapter get no entry.
     private static func tableOfContents(for records: [ChapterRecord]) -> [TOCEntry] {

@@ -5,14 +5,18 @@ import SwiftUI
 import UIKit
 
 /// The reading screen (PLAN 4.5, 10): the book on the theme's page, opaque and full screen,
-/// as pages that turn as the appearance says (slide, curl, none), and the controls a tap in the middle shows and hides in the standard bars (so their glass is on
-/// screen only while they are): close, the chapter's title, a bookmark here, the
-/// appearance, the contents, previous and next chapter, play/pause and the full player.
-/// With VoiceOver on they stay shown, and the pages are laid out between them. While the book
-/// is read aloud and the user has turned away from it, 回到朗读位置 brings the
-/// text back; it sits in the page's footer band, below the text, and goes while a sheet is
-/// up. The screen stays on while the appearance says so. In the background, and when memory
-/// runs short, the reader lets go of what it can make again.
+/// as pages that turn as the appearance says (slide, curl, none) or as text that scrolls
+/// (Scroll, one chapter at a time; Scroll (Infinite), every chapter joined), running under
+/// the Dynamic Island as in Photos, with the status bar hidden. A tap in the middle shows
+/// and hides the controls in the standard bars (so their glass is on screen only while they
+/// are): close, the chapter's title in a glass capsule, a bookmark here, the appearance,
+/// the contents, previous and next chapter, play/pause and the full player. The top bar has
+/// no background, blur or edge effect in any page turn: its glass buttons float over the
+/// text, as in Photos. With VoiceOver on the bars stay shown, and the text is laid out
+/// between them. While the book is read aloud and the user has turned away from it,
+/// 回到朗读位置 brings the text back; it sits in the page's footer band, below the text,
+/// and goes while a sheet is up. The screen stays on while the appearance says so. In the
+/// background, and when memory runs short, the reader lets go of what it can make again.
 struct ReaderPage: View {
     @State private var reader: ReaderModel
     @Environment(\.colorScheme) private var colorScheme
@@ -56,15 +60,18 @@ struct ReaderPage: View {
                 status
             }
             .overlay(alignment: .bottom) { returnToListening }
-            .navigationTitle(reader.chapterTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if hasShownControls { controls }
             }
             .toolbarVisibility(showsControls ? .visible : .hidden, for: .navigationBar, .bottomBar)
+            // The top bar floats: no background or blur behind its buttons and title.
+            .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         }
         // The bars and the status over the page read in its colors.
         .environment(\.colorScheme, palette.isDark ? .dark : .light)
+        // The status bar comes and goes with the bars, in every page turn (the owner's call);
+        // with the bars hidden, scrolling text runs under its place.
         .statusBarHidden(!showsControls)
         .persistentSystemOverlays(showsControls ? .automatic : .hidden)
         .onChange(of: textStyle, initial: true) { _, style in
@@ -131,10 +138,15 @@ struct ReaderPage: View {
 
     // MARK: - Content
 
-    /// The pages; under Reduce Motion pages that curl slide instead.
+    /// The scrolling text, or the pages; under Reduce Motion pages that curl slide instead.
+    @ViewBuilder
     private var surface: some View {
         let turn = reader.appearance.pageTurn
-        return PagedReaderView(reader: reader, turn: turn == .curl && reduceMotion ? .slide : turn)
+        if turn.scrolls {
+            ScrollReaderView(reader: reader, continuous: turn == .infiniteScroll)
+        } else {
+            PagedReaderView(reader: reader, turn: turn == .curl && reduceMotion ? .slide : turn)
+        }
     }
 
     @ViewBuilder
@@ -173,11 +185,38 @@ struct ReaderPage: View {
         ToolbarItem(placement: .topBarLeading) {
             Button("Close", systemImage: "xmark") { reader.close() }
         }
+        // The chapter's title in a glass capsule (as Photos shows its date): with no bar
+        // background, a bare title would sit on the text. The bar's own shared background
+        // does not draw behind a principal item (seen on iOS 27), so the capsule is the
+        // title's own, as tall as the bar's buttons. Its type is Photos' (subheadline,
+        // semibold) and tightens before it truncates. The bar sizes it (no fixed width), so
+        // it takes the room the trailing buttons leave. Tapping it opens the contents at the
+        // current chapter (there is no separate Contents button). An untitled chapter (front
+        // matter) shows the book's title instead, so the contents stay one tap away; with
+        // no title at all there is no capsule (an empty one would float over the text).
+        if !capsuleTitle.isEmpty {
+            ToolbarItem(placement: .principal) {
+                Button { contentsPosition = reader.currentPosition } label: {
+                    Text(capsuleTitle)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .allowsTightening(true)
+                        .minimumScaleFactor(0.85)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .disabled(!isReading)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityHint(Text("Shows the contents"))
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
         ToolbarItemGroup(placement: .topBarTrailing) {
             bookmarkButton
             Button("Appearance", systemImage: "textformat.size") { isShowingAppearance = true }
-            Button("Contents", systemImage: "list.bullet") { contentsPosition = reader.currentPosition }
-                .disabled(!isReading)
         }
         ToolbarItem(placement: .bottomBar) {
             Button("Previous Chapter", systemImage: "chevron.backward") { reader.goToChapter(reader.chapterIndex - 1) }
@@ -194,6 +233,11 @@ struct ReaderPage: View {
             Button("Next Chapter", systemImage: "chevron.forward") { reader.goToChapter(reader.chapterIndex + 1) }
                 .disabled(!isReading || reader.chapterIndex + 1 >= reader.chapterCount)
         }
+    }
+
+    /// The top bar's title: the chapter's, else the book's (front matter has no chapter title).
+    private var capsuleTitle: String {
+        reader.chapterTitle.isEmpty ? (reader.book?.metadata.title ?? "") : reader.chapterTitle
     }
 
     @ViewBuilder

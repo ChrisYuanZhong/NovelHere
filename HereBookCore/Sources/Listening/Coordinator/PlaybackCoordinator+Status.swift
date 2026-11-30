@@ -70,7 +70,7 @@ extension PlaybackCoordinator {
             next = book.outline.chapterToListen(after: index, skippingFrontMatter: preferences.skipsFrontMatter)
         }
         let laterSeconds = Double(laterCharacters) * audioSecondsPerCharacter()
-        let rate = preferences.rate
+        let rate = Self.renderRate
         return ListeningProgress(
             bookID: book.bookID, chapterIndex: playhead.chapterIndex, bookFraction: fraction,
             chapterSecondsLeft: chapterLeft / rate, bookSecondsLeft: (chapterLeft + laterSeconds) / rate)

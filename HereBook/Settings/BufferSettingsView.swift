@@ -36,7 +36,7 @@ struct BufferSettingsView: View {
                     }
                 }
             } footer: {
-                Text("Audio at normal speed kept after you have heard it. Keep Everything keeps all of it, building the audiobook as you listen.")
+                Text("Audio kept after you have heard it.")
             }
             Section {
                 Toggle(

@@ -42,11 +42,12 @@ import TTSConfig
         #expect(chunk.clipped(to: 12..<12) == nil)
     }
 
+    /// 0.5x to 2x: the speed is synthesized, and Azure's SSML prosody rate goes to 2x.
     @Test func rateIsHeldToThePlansRange() {
-        #expect(PlaybackRate.range == 0.5...3.0)
+        #expect(PlaybackRate.range == 0.5...2.0)
         #expect(PlaybackRate.clamped(1.25) == 1.25)
         #expect(PlaybackRate.clamped(0.1) == 0.5)
-        #expect(PlaybackRate.clamped(9) == 3)
+        #expect(PlaybackRate.clamped(9) == 2)
         #expect(PlaybackRate.clamped(.nan) == 1)
         #expect(PlaybackRate.clamped(.infinity) == 1)
     }

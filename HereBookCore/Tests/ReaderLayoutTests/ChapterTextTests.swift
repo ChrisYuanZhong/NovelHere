@@ -192,6 +192,15 @@ import Testing
         #expect(Fixture.text(Fixture.chapter(title: "别的")).layoutKey != base.layoutKey)
     }
 
+    /// Scroll and Scroll (Infinite) set the text as the pages do (the column is the page's
+    /// text width, `ColumnLayoutJob`), so switching among the five page turns never lays a
+    /// chapter out again.
+    @Test(arguments: [PageTurn.curl, .none, .scroll, .infiniteScroll])
+    func everyPageTurnSharesTheLayout(_ turn: PageTurn) {
+        let slide = Fixture.text(appearance: ReaderAppearance(pageTurn: .slide))
+        #expect(Fixture.text(appearance: ReaderAppearance(pageTurn: turn)).layoutKey == slide.layoutKey)
+    }
+
     @Test func anUnavailableFontFallsBackToTheSystemsAndSaysSo() {
         let missing = Fixture.text(appearance: ReaderAppearance(font: .imported(postScriptName: "NoSuchFont-Regular")))
         let system = Fixture.text()

@@ -5,7 +5,9 @@ import UniformTypeIdentifiers
 
 /// 语音配置 (PLAN 5.4): the cloud configs in the user's order, the top one first. Drag to
 /// reorder, swipe to remove (after a confirmation), a switch per config, and the import
-/// (PLAN 5.1) from a file or pasted text.
+/// (PLAN 5.1) from a file or pasted text. Pushed from 设置 and from 听书's voice row, each in
+/// its own tab's stack: its sheets are its own and the consent screen is the root's, so it
+/// works the same in either.
 struct ConfigListView: View {
     @Environment(AppModel.self) private var model
     /// The list as shown: a drag moves a row here at once, before the facade's list does.

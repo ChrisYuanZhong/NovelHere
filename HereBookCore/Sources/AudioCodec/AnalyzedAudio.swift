@@ -115,9 +115,15 @@ public struct AnalyzedAudio: Sendable {
     ///   whatever else is true; there is nothing to keep, and asking again gets the same;
     /// - audible, but not `endsLikeAWholeAnswer`: `.cut`;
     /// - audible and ending whole: `.silentOrTooShort` under `minimumUsableSeconds`, else `.whole`.
-    public var verdict: ReceivedAudioVerdict {
+    public var verdict: ReceivedAudioVerdict { verdict(speed: 1) }
+
+    /// `verdict` for audio synthesized at `speed` (the SSML prosody rate): the server's
+    /// closing silence shrinks with the speed (about 0.43 s at 1.5x), so the silence a whole
+    /// answer ends in is `minimumTrailingSilenceSeconds` divided by speeds above 1x.
+    public func verdict(speed: Double) -> ReceivedAudioVerdict {
         guard isAudible else { return .silentOrTooShort }
-        guard endsLikeAWholeAnswer else { return .cut }
+        let minimum = Self.minimumTrailingSilenceSeconds / max(speed.isFinite ? speed : 1, 1)
+        guard decodeError == nil, trailingSilence >= minimum else { return .cut }
         return isSilentOrTooShort ? .silentOrTooShort : .whole
     }
 

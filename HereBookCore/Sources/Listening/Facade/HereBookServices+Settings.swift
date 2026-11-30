@@ -1,4 +1,6 @@
+import CoreModel
 import Foundation
+import ListeningContracts
 import ListeningCoordinator
 import ListeningScheduler
 import Storage
@@ -33,9 +35,24 @@ extension HereBookServices {
         let rate = coordinator.snapshot.rate
         guard !appliedRates.contains(rate) else { return }
         try? await update(ListeningSettings.playbackRate, to: rate)
+        await synthesize(at: rate)
     }
 
-    /// Hands the settings over, unless they are what was handed over last.
+    /// A new listening speed: the configs go to the scheduler with it, and the sentence
+    /// playing starts again so the audio after it is made at that speed.
+    func synthesize(at speed: Double) async {
+        guard abs(speed - synthesisSpeed) > 0.001 else { return }
+        synthesisSpeed = speed
+        LocalSpeechSpeed.current.withLock { $0 = speed }
+        await push(storedConfigs)
+        let snapshot = coordinator.snapshot
+        guard snapshot.state == .playing || snapshot.state == .loading || snapshot.state == .waitingForNetwork,
+              let sentence = snapshot.sentence else { return }
+        try? await coordinator.seek(to: TextPosition(chapterIndex: sentence.chapterIndex, utf16Offset: sentence.utf16Range.lowerBound))
+    }
+
+    /// Hands the settings over, unless they are what was handed over last. A speed saved as
+    /// the setting is synthesized at, as one taken from a command is (`keepRate`).
     func push(_ values: ListeningSettingsValues) async {
         let scheduler = scheduler
         await pushes.run { [weak self] in
@@ -47,6 +64,7 @@ extension HereBookServices {
                 await self.applyPreferences(values.preferences)
             }
         }
+        if let rate = pushedSettings?.preferences.rate { await synthesize(at: rate) }
     }
 
     /// The settings pushed before `values`, which are now the pushed ones; nil when

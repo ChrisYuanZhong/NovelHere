@@ -10,6 +10,9 @@ struct BookSession {
     let outline: BookOutline
     var chapters: [Int: PreparedChapter] = [:]
     var audio: [Int: ChapterAudio] = [:]
+    /// Where the book was opened to resume (`OpenPosition.resume`), as it would be stored:
+    /// until the playhead moves from there, the book has nothing new to write.
+    var resumedAt: StoredListeningPosition?
 
     var bookID: String { outline.bookID }
 

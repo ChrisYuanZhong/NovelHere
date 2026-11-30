@@ -54,7 +54,7 @@ extension PlaybackCoordinator {
     /// Where the on-device voice is while it speaks, in wall-clock seconds at the current
     /// speed (`LocalVoicePlayhead`), with the pace measured on its renders.
     var localPlayhead: LocalVoicePlayhead? {
-        let rate = preferences.rate
+        let rate = Self.renderRate
         let secondsPerCharacter = speech.secondsPerCharacter / rate
         if let item = queue.first(where: \.hasStarted), case .local(let local) = item.content {
             return LocalVoicePlayhead(
@@ -81,6 +81,7 @@ extension PlaybackCoordinator {
         guard let book else {
             return ListeningDemand(
                 bookID: nil, playhead: SentencePosition(chapterIndex: 0, sentenceIndex: 0), activity: .idle,
+                // The scheduler plans and checks audio at the synthesis speed.
                 rate: preferences.rate, voice: voicePreference, speaksChapterTitles: preferences.speaksChapterTitles,
                 skipsFrontMatter: preferences.skipsFrontMatter)
         }
@@ -144,7 +145,7 @@ extension PlaybackCoordinator {
             bookID: book.bookID, bookTitle: book.outline.metadata.title, author: book.outline.metadata.author,
             chapterTitle: chapter?.title ?? "", chapterIndex: playhead.chapterIndex,
             chapterCount: book.outline.chapters.count, elapsedSeconds: timing.elapsed, durationSeconds: timing.duration,
-            rate: state == .playing ? preferences.rate : 0, state: state, isOnDeviceVoice: playState == .onDeviceVoice)
+            rate: state == .playing ? Self.renderRate : 0, state: state, isOnDeviceVoice: playState == .onDeviceVoice)
     }
 
     /// Publishes Now Playing when what it shows changed (state, chapter, rate, the voice) or

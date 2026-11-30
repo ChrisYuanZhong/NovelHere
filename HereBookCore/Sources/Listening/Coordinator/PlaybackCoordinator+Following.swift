@@ -180,7 +180,7 @@ extension PlaybackCoordinator {
         defer { armTimer() }
         guard let (position, reading) = await readPosition() else { return false }
         if let next = reading.nextBoundary, lifecycle.phase == .playing, stallSince == nil {
-            let wait = max((next - position.seconds) / preferences.rate, Self.minimumBoundaryWait)
+            let wait = max((next - position.seconds) / Self.renderRate, Self.minimumBoundaryWait)
             boundaryDeadline = now + wait
         }
         return true

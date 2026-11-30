@@ -41,10 +41,12 @@ struct ReaderContentsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
+                    // Symbols, not words (the owner's call; HIG allows either, never a mix).
+                    // VoiceOver reads each segment's name.
                     Picker("Show", selection: $segment) {
-                        Text("Contents").tag(Segment.contents)
-                        Text("Bookmarks").tag(Segment.bookmarks)
-                        Text("Search").tag(Segment.search)
+                        Label("Contents", systemImage: "list.bullet").labelStyle(.iconOnly).tag(Segment.contents)
+                        Label("Bookmarks", systemImage: "bookmark").labelStyle(.iconOnly).tag(Segment.bookmarks)
+                        Label("Search", systemImage: "magnifyingglass").labelStyle(.iconOnly).tag(Segment.search)
                     }
                     .pickerStyle(.segmented)
                     .fixedSize()

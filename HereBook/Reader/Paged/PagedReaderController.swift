@@ -68,9 +68,10 @@ final class PagedReaderController: UIViewController {
     /// Swipes that turn the page when pages turn without animation, which has no dragging.
     let swipes = [UISwipeGestureRecognizer(), UISwipeGestureRecognizer()]
 
-    /// Holds the page view. A scroll view that never scrolls: the bars find it under them
-    /// and give themselves the standard edge effect, as over any scrolling content, so the
-    /// title does not sit on the page's text while the controls show.
+    /// Holds the page view. A scroll view that never scrolls: the bottom bar finds it under
+    /// it and gives itself the standard edge effect, as over any scrolling content. Its top
+    /// edge effect is hidden: the top bar has no background, blur or edge effect, its glass
+    /// buttons floating over the page as in Photos (PLAN 10, 2026-11-29).
     private let barEdge = UIScrollView()
 
     static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Reader")
@@ -115,6 +116,7 @@ final class PagedReaderController: UIViewController {
         barEdge.isScrollEnabled = false
         barEdge.contentInsetAdjustmentBehavior = .never
         barEdge.showsVerticalScrollIndicator = false
+        barEdge.topEdgeEffect.isHidden = true
         view.addSubview(barEdge)
         installGestures()
         install(pageController)

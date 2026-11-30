@@ -13,7 +13,7 @@ import Testing
 /// Not part of the default run: these tests open the audio hardware and wait on wall-clock
 /// time. Run them with `HEREBOOK_AUDIO_HARDWARE_TESTS=1 swift test --filter RendererDeviceTests`
 /// after a change to the renderer's clock, scheduling or graph. Skipped on a machine
-/// without an audio output.
+/// without an audio output. The speeds stop at 2x, the end of `PlaybackRate.range` (it was 3x).
 @Suite(.serialized) struct RendererDeviceTests {
     static let isEnabled: Bool = {
         guard ProcessInfo.processInfo.environment["HEREBOOK_AUDIO_HARDWARE_TESTS"] == "1" else { return false }
@@ -47,7 +47,7 @@ import Testing
 
     /// A seek after seconds of playing at speed: the new item starts at once, its position
     /// moves at that speed, and it finishes when its audio is over.
-    @Test(.enabled(if: isEnabled, "set HEREBOOK_AUDIO_HARDWARE_TESTS=1 on a machine with an audio output"), arguments: [0.5, 2.0, 3.0])
+    @Test(.enabled(if: isEnabled, "set HEREBOOK_AUDIO_HARDWARE_TESTS=1 on a machine with an audio output"), arguments: [0.5, 2.0])
     func aSeekAtSpeedStartsAtOnceMovesAtThatSpeedAndFinishesOnTime(rate: Double) async throws {
         let (renderer, events, consumer) = await Self.rig(rate: rate)
         defer { consumer.cancel() }
@@ -83,7 +83,7 @@ import Testing
 
     /// Pause and resume after seconds of playing at speed: play continues where it was,
     /// at once and at that speed.
-    @Test(.enabled(if: isEnabled, "set HEREBOOK_AUDIO_HARDWARE_TESTS=1 on a machine with an audio output"), arguments: [0.5, 2.0, 3.0])
+    @Test(.enabled(if: isEnabled, "set HEREBOOK_AUDIO_HARDWARE_TESTS=1 on a machine with an audio output"), arguments: [0.5, 2.0])
     func pauseAndResumeAtSpeedContinueAtThatSpeed(rate: Double) async throws {
         let (renderer, events, consumer) = await Self.rig(rate: rate)
         defer { consumer.cancel() }

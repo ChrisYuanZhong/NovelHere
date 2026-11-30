@@ -327,11 +327,12 @@ import TTSControl
         #expect(abs(try #require(timing.firstByteSeconds) - 0.3) < 1e-9)
         #expect(SynthesisTiming(startedAt: 5, finishedAt: 6).firstByteSeconds == nil)
         #expect(SynthesisTiming(startedAt: 5, finishedAt: 4).totalSeconds == 0)
-        // 3 s for 14 s of audio: clean at every speed up to 3x; 3 s for 6 s is not at 3x.
+        // 3 s for 14 s of audio: clean at every speed up to 2x (the end of the range, which
+        // was 3x); 3 s for 6 s is not at 2x.
         #expect(timing.deliveredFasterThanPlayback(audioSeconds: 14, rate: 1))
-        #expect(timing.deliveredFasterThanPlayback(audioSeconds: 14, rate: 3))
+        #expect(timing.deliveredFasterThanPlayback(audioSeconds: 14, rate: 2))
         #expect(timing.deliveredFasterThanPlayback(audioSeconds: 6, rate: 1))
-        #expect(!timing.deliveredFasterThanPlayback(audioSeconds: 6, rate: 3))
+        #expect(!timing.deliveredFasterThanPlayback(audioSeconds: 6, rate: 2))
         #expect(!timing.deliveredFasterThanPlayback(audioSeconds: 0, rate: 1))
     }
 }

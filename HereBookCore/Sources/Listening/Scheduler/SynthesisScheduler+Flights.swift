@@ -182,7 +182,9 @@ extension SynthesisScheduler {
         let transportComplete = flight.sink != nil && (200..<300).contains(status)
             && completion.report.urlErrorCode == nil && !completion.report.canceledByUs
         let judgesAudio = transportComplete && flight.storeLoss == nil
-        let verdict: ReceivedAudioVerdict = judgesAudio ? (analysis?.verdict ?? .cut) : .whole
+        // Audio at a server rate above 1x ends in a shorter silence (`verdict(speed:)`).
+        let speed = flight.config.azure.serverRate.flatMap(Double.init) ?? 1
+        let verdict: ReceivedAudioVerdict = judgesAudio ? (analysis?.verdict(speed: speed) ?? .cut) : .whole
         let outcome = completion.outcome(audio: verdict)
         switch outcome {
         case .complete:

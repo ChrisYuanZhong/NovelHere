@@ -17,8 +17,10 @@ nonisolated struct ReaderTextStyle: Sendable, Hashable {
     var palette: ReaderPalette
     /// BCP 47 (`BookMetadata.language`); nil leaves it to the system.
     var language: String?
-    /// The reader's longer side in pixels: no image is held larger than it can be shown,
-    /// and turning the device does not decode the images again.
+    /// The reader's longer side in pixels: the pictures' sizes the text is laid out with
+    /// are read no larger (so turning the device does not set the text again), and no
+    /// picture is decoded larger; each is decoded at the size it is drawn
+    /// (`ChapterTextLoader.decodedPixels`).
     var imageMaxPixels: CGFloat
     var importedFonts: [ImportedFont]
     /// Bold Text is on (Settings, Accessibility): the body is set one weight heavier.

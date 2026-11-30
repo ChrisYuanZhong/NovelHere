@@ -324,7 +324,8 @@ import Testing
         #expect(await rig.renderer.snapshot().playerStartCount > starts)
     }
 
-    @Test(arguments: [1.0, 3.0])
+    // 2x is the end of `PlaybackRate.range` (it was 3x).
+    @Test(arguments: [1.0, 2.0])
     func thePlayerNodeHoldsNoMoreThanTheHorizon(rate: Double) async throws {
         let rig = await OfflineRig()
         await rig.renderer.setRate(rate)

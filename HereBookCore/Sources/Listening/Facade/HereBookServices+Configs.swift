@@ -205,7 +205,7 @@ extension HereBookServices {
     /// what the scheduler has already.
     func push(_ list: [StoredCloudConfig]) async {
         storedConfigs = list
-        let configs = Self.schedulerConfigs(list, hasCloudConsent: hasCloudConsent)
+        let configs = Self.schedulerConfigs(list, hasCloudConsent: hasCloudConsent, speed: synthesisSpeed)
         let scheduler = scheduler
         await pushes.run { [weak self] in
             guard let self, await self.takeConfigs(configs) else { return }

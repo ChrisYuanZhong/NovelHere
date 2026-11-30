@@ -61,12 +61,12 @@ import TTSPlanning
         #expect(harness.playbackEvents.filter { $0 == .seeked }.count == 9)
     }
 
-    @Test func secondsAreListeningTimeAtTheCurrentSpeed() async throws {
+    @Test func secondsAreSecondsOfAudioAtEverySpeed() async throws {
         let harness = await Self.harness(preferences: ListeningPreferences(rate: 2))
         try await harness.coordinator.open(bookID: Fixture.bookID)
-        // 3 listening seconds at 2x are 6 s of audio: three sentences on.
-        try await seek(harness, 3, .second)
-        #expect(harness.highlighted == harness.sentence(0, 3))
+        // The audio is made at the speed, so 4 s at 2x are 4 s of it: two sentences on.
+        try await seek(harness, 4, .second)
+        #expect(harness.highlighted == harness.sentence(0, 2))
     }
 
     @Test func previousSentenceAsksForBackFill() async throws {

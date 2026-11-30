@@ -12,6 +12,8 @@ import Testing
 /// two drift apart by (rate - 1) x every frame rendered: the renderer's clock stood still
 /// after a restart above 1x, and below 1x the player itself stayed silent until its clock
 /// had caught up. At 1x the two clocks are the same, so every test at 1x passed.
+///
+/// The speeds stop at 2x, the end of `PlaybackRate.range` that `setRate` clamps to (it was 3x).
 @Suite struct RendererRestartAtSpeedTests {
     static let sampleRate = CanonicalAudio.sampleRate
     static let tolerance = CanonicalAudio.sampleCount(forSeconds: RendererLimits.positionToleranceSeconds)
@@ -37,7 +39,7 @@ import Testing
 
     /// A seek (stop, enqueue) after four seconds of playing at speed: the new item starts
     /// at once, plays through without a hole, and finishes.
-    @Test(arguments: [0.5, 0.75, 1.5, 2.0, 3.0])
+    @Test(arguments: [0.5, 0.75, 1.5, 2.0])
     func aSeekAtSpeedPlaysTheNewItemThrough(rate: Double) async throws {
         let rig = await OfflineRig()
         await rig.renderer.setRate(rate)
@@ -61,7 +63,7 @@ import Testing
 
     /// Pauses after a seek: the flushed time-pitch unit has rendered again by then, and
     /// the player is started as after any other pause.
-    @Test(arguments: [0.5, 2.0, 3.0])
+    @Test(arguments: [0.5, 2.0])
     func pausesAfterASeekAtSpeedPlayOn(rate: Double) async throws {
         let rig = await OfflineRig()
         await rig.renderer.setRate(rate)
@@ -89,7 +91,7 @@ import Testing
     }
 
     /// `position()` and `started` after a seek at speed.
-    @Test(arguments: [0.5, 1.5, 2.0, 3.0])
+    @Test(arguments: [0.5, 1.5, 2.0])
     func positionIsRightAfterASeekAtSpeed(rate: Double) async throws {
         let rig = await OfflineRig()
         await rig.renderer.setRate(rate)
@@ -140,7 +142,7 @@ import Testing
 
     /// Pause and resume after four seconds of playing at speed: playing continues where it
     /// was, at the right pace, and the item finishes when its audio is over.
-    @Test(arguments: [0.5, 0.75, 1.0, 1.5, 2.0, 3.0])
+    @Test(arguments: [0.5, 0.75, 1.0, 1.5, 2.0])
     func pauseAndResumeAtSpeedPlaysOn(rate: Double) async throws {
         let rig = await OfflineRig()
         await rig.renderer.setRate(rate)
@@ -175,7 +177,7 @@ import Testing
     }
 
     /// A truncation inside the scheduled second restarts the player node too.
-    @Test(arguments: [0.5, 1.5, 3.0])
+    @Test(arguments: [0.5, 1.5, 2.0])
     func aTruncationInsideTheHorizonAtSpeedHandsOverToTheNextItem(rate: Double) async throws {
         let rig = await OfflineRig()
         await rig.renderer.setRate(rate)
@@ -206,7 +208,7 @@ import Testing
     }
 
     /// Audio after an underrun restarts the player node.
-    @Test(arguments: [0.5, 1.5, 3.0])
+    @Test(arguments: [0.5, 1.5, 2.0])
     func anUnderrunAtSpeedRecoversAndPlaysTheRest(rate: Double) async throws {
         let rig = await OfflineRig()
         await rig.renderer.setRate(rate)
@@ -241,26 +243,26 @@ import Testing
         let item = await rig.enqueue(Signal.sine(count: total))
         try await rig.renderer.play()
         _ = await rig.render(2 * Self.sampleRate)
-        await rig.renderer.setRate(2.5)
+        await rig.renderer.setRate(2)
         _ = await rig.render(2 * Self.sampleRate)
         await rig.renderer.setRate(0.5)
         _ = await rig.render(2 * Self.sampleRate)
-        // 2 s at 1x, 2 s at 2.5x, 2 s at 0.5x: eight seconds of the item.
+        // 2 s at 1x, 2 s at 2x, 2 s at 0.5x: seven seconds of the item.
         var position = try #require(await rig.renderer.position())
-        #expect(abs(position.sample - 8 * Self.sampleRate) <= Self.tolerance, "position \(position.sample)")
+        #expect(abs(position.sample - 7 * Self.sampleRate) <= Self.tolerance, "position \(position.sample)")
 
         await rig.renderer.pause()
         try await rig.renderer.play()
         _ = await rig.render(Self.sampleRate)
         position = try #require(await rig.renderer.position())
-        #expect(abs(position.sample - 8 * Self.sampleRate - Self.sampleRate / 2) <= Self.tolerance, "position \(position.sample)")
+        #expect(abs(position.sample - 7 * Self.sampleRate - Self.sampleRate / 2) <= Self.tolerance, "position \(position.sample)")
 
-        await rig.renderer.setRate(3)
+        await rig.renderer.setRate(2)
         await rig.renderer.pause()
         try await rig.renderer.play()
         let output = await rig.render(Self.sampleRate)
         position = try #require(await rig.renderer.position())
-        #expect(abs(position.sample - 8 * Self.sampleRate - Self.sampleRate / 2 - 3 * Self.sampleRate) <= Self.tolerance, "position \(position.sample)")
+        #expect(abs(position.sample - 7 * Self.sampleRate - Self.sampleRate / 2 - 2 * Self.sampleRate) <= Self.tolerance, "position \(position.sample)")
         #expect(Self.longestSilence(in: output, from: 0, to: Self.sampleRate) < 240)
         #expect(await rig.sawEvents([.started(item)]))
     }

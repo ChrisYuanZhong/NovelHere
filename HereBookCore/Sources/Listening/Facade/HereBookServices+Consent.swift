@@ -1,4 +1,5 @@
 import Foundation
+import ListeningContracts
 import ListeningScheduler
 import Storage
 
@@ -38,7 +39,26 @@ extension HereBookServices {
 
     /// What the scheduler is given of the stored configs: all of them with the consent,
     /// none without.
-    static func schedulerConfigs(_ stored: [StoredCloudConfig], hasCloudConsent: Bool) -> [SchedulerConfig] {
-        hasCloudConsent ? stored.map(SchedulerConfig.init) : []
+    /// Each config carries the listening speed as its server rate (SSML prosody rate, in the
+    /// fingerprint too), so audio at another speed is not played at this one.
+    static func schedulerConfigs(_ stored: [StoredCloudConfig], hasCloudConsent: Bool, speed: Double) -> [SchedulerConfig] {
+        guard hasCloudConsent else { return [] }
+        let rate = serverRate(speed: speed)
+        return stored.map { row in
+            var config = SchedulerConfig(row)
+            if let rate, var azure = config.azure {
+                azure.serverRate = rate
+                config.azure = azure
+            }
+            return config
+        }
+    }
+
+    /// The prosody rate for `speed`: a multiplier with two decimals ("1.25"), nil at 1x
+    /// (no markup, which Azure bills).
+    static func serverRate(speed: Double) -> String? {
+        let clamped = PlaybackRate.clamped(speed)
+        guard abs(clamped - PlaybackRate.normal) > 0.001 else { return nil }
+        return String(format: "%.2f", clamped)
     }
 }

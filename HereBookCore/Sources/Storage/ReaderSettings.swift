@@ -31,7 +31,9 @@ struct StoredReaderAppearance: Codable, Equatable {
     var indentsFirstLine: Bool?
     var justifies: Bool?
     var keepsScreenOn: Bool?
-    /// `PageTurn.rawValue`.
+    /// `PageTurn.rawValue`: "slide", "curl", "none", "scroll" or "infiniteScroll". The
+    /// "scroll" an earlier build wrote (its one-chapter scrolling reader) reads as Scroll
+    /// again; an absent or unknown value reads as the default, Slide.
     var pageTurn: String?
 
     struct StoredColor: Codable, Equatable {

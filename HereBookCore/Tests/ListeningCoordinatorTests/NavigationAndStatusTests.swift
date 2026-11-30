@@ -125,13 +125,14 @@ import TTSPlanning
         #expect(start.chapterSecondsLeft == chapterLeft)
         #expect(start.bookSecondsLeft > start.chapterSecondsLeft)
 
-        // At 2x the time left halves.
+        // The time left is in seconds of audio, which is made at the speed: the setting
+        // alone does not divide it.
         var preferences = ListeningPreferences()
         preferences.rate = 2
         await harness.coordinator.apply(preferences)
         let faster = try #require(await harness.coordinator.listeningProgress())
-        #expect(abs(faster.chapterSecondsLeft - start.chapterSecondsLeft / 2) < 1e-9)
-        #expect(abs(faster.bookSecondsLeft - start.bookSecondsLeft / 2) < 1e-9)
+        #expect(abs(faster.chapterSecondsLeft - start.chapterSecondsLeft) < 1e-9)
+        #expect(abs(faster.bookSecondsLeft - start.bookSecondsLeft) < 1e-9)
 
         // In the last chapter the book's time left is the chapter's; the fraction counts
         // the chapters before.
