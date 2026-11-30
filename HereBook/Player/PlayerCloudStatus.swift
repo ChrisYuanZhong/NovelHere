@@ -12,6 +12,8 @@ import UIKit
 /// and link to Settings).
 struct PlayerCloudStatus: View {
     @Environment(AppModel.self) private var model
+    /// The consent is presented from here: inside the full player the root can't present it.
+    @State private var isShowingConsent = false
 
     var body: some View {
         let snapshot = model.nowPlaying
@@ -31,8 +33,9 @@ struct PlayerCloudStatus: View {
 
         if awaitingConsent {
             Button("Review and Agree…") {
-                model.requestCloudConsent()
+                isShowingConsent = true
             }
+            .cloudConsentSheet(isPresented: $isShowingConsent)
         }
 
         if let text = link.networkUnavailableReason?.settingsText,

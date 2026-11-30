@@ -15,6 +15,8 @@ struct ConfigListView: View {
     @State private var shown: [ConfigSummary] = []
     @State private var pending = PendingChanges()
     @State private var removal: ConfigSummary?
+    /// The consent is presented from here: this list can be pushed inside the full player.
+    @State private var isShowingConsent = false
     @State private var isAddingVoice = false
 
     var body: some View {
@@ -86,7 +88,8 @@ struct ConfigListView: View {
     private var consentSection: some View {
         Section {
             Text("Cloud voices are off until you agree to send the text being read to Microsoft Azure.")
-            Button("Review and Agree…", action: model.requestCloudConsent)
+            Button("Review and Agree…") { isShowingConsent = true }
+                .cloudConsentSheet(isPresented: $isShowingConsent)
         }
     }
 

@@ -68,3 +68,28 @@ Measured with a scratch executable calling `write(_:toBufferCallback:)` on the m
 - Enhanced and premium voices, voices installed by other apps, and personal voices.
 - On the iOS simulator (iPhone 18 Pro, iOS 27.2) the three tests that render with an installed voice passed, one run: one sentence came back as canonical PCM between 1 and 30 s long at a speech level between -40 and 0 dBFS, two overlapping renders both completed and a repeated sentence had the same length, and a 12-sentence render canceled after 20 ms ended with `CancellationError` within 2 s. Which voice the simulator offered, its format and its times were not recorded.
 - A device's voices, and whether `write` behaves the same in the background.
+
+## The rate table (milestone 1, 2026-11-30)
+
+Speed is a synthesis setting (PLAN §6.9): an on-device voice speaks at the listening speed through its utterance rate, so the app needs the speed each rate gives. Measured with `-HBMeasureLocalRates 1` on the iOS 27 simulator (iPhone 17), voice `com.apple.voice.super-compact.zh-CN.Tingting`, the 34-character `LocalSpeechRate.measurementSentence`, speech span only (silence at both ends left out). Multiplier = speech seconds at rate 0.50 (7.684 s) ÷ speech seconds at the rate.
+
+| rate | speech s | multiplier | | rate | speech s | multiplier |
+|---|---|---|---|---|---|---|
+| 0.00 | 13.811 | 0.556 | | 0.55 | 5.944 | 1.293 |
+| 0.05 | 13.044 | 0.589 | | 0.60 | 4.831 | 1.590 |
+| 0.10 | 11.513 | 0.667 | | 0.65 | 4.205 | 1.827 |
+| 0.15 | 10.747 | 0.715 | | 0.70 | 3.647 | 2.107 |
+| 0.20 | 10.747 | 0.715 | | 0.75 | 3.092 | 2.486 |
+| 0.25 | 9.980 | 0.770 | | 0.80 | 2.742 | 2.802 |
+| 0.30 | 9.217 | 0.834 | | 0.85 | 2.466 | 3.117 |
+| 0.35 | 9.217 | 0.834 | | 0.90 | 2.187 | 3.514 |
+| 0.40 | 8.451 | 0.909 | | 0.95 | 2.187 | 3.514 |
+| 0.45 | 8.451 | 0.909 | | 1.00 | 1.908 | 4.027 |
+| 0.50 | 7.684 | 1.000 | | | | |
+
+Fine steps 0.50–0.60: 0.51 1.037, 0.52 1.078, 0.53 1.182, 0.54 1.235, 0.55 1.293, 0.56 1.356, 0.57 1.426, 0.58 1.426, 0.59 1.504, 0.60 1.590.
+
+- The voice has steps of its own (equal rows); each run of equal rows is one table point, at its first rate, and rates between points are interpolated linearly (`LocalSpeechRate`).
+- The slowest this voice gets is 0.556x (rate 0), so a 0.5x setting speaks at about 0.56x. 2x is rate 0.68 and 1.5x about 0.59. The fastest is 4.03x, so the on-device range is the app's full 0.5–2.
+- On-device start with this table (three Plays): audio 873–902 ms after the tap, the first sentence's render about 600 ms.
+- Device check (PLAN M8): the iPhone's enhanced and premium voices may follow another curve.

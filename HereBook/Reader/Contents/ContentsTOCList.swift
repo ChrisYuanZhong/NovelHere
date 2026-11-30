@@ -38,11 +38,12 @@ struct ContentsTOCList: View {
         let entries = entries
         let currentIndex = Self.currentIndex(in: entries, at: current)
         let marked = outline.shownCurrent(currentIndex, expanded: expanded)
+        let partNumbers = Self.partNumbers(of: entries)
         ScrollViewReader { proxy in
             List(outline.visibleRows(expanded: expanded), id: \.entry) { row in
                 if entries.indices.contains(row.entry) {
-                    rowView(row, entry: entries[row.entry], entries: entries, isMarked: row.entry == marked,
-                            isCurrent: row.entry == currentIndex)
+                    rowView(row, entry: entries[row.entry], entries: entries, partNumber: partNumbers[row.entry],
+                            isMarked: row.entry == marked, isCurrent: row.entry == currentIndex)
                 }
             }
             .listStyle(.plain)
@@ -67,9 +68,9 @@ struct ContentsTOCList: View {
     /// The title button (go there, or for a parent that is only a label, show or hide its
     /// entries) and, for a parent with a page of its own, the chevron button beside it.
     @ViewBuilder
-    private func rowView(_ row: TOCOutline.Row, entry: TOCEntry, entries: [TOCEntry], isMarked: Bool, isCurrent: Bool)
-        -> some View
-    {
+    private func rowView(
+        _ row: TOCOutline.Row, entry: TOCEntry, entries: [TOCEntry], partNumber: Int?, isMarked: Bool, isCurrent: Bool
+    ) -> some View {
         let hasTarget = outline.hasOwnTarget(row.entry, entries: entries)
         let togglesOnTap = row.isParent && !hasTarget
         HStack(spacing: 0) {
@@ -77,7 +78,7 @@ struct ContentsTOCList: View {
                 if togglesOnTap { toggle(row.entry) } else { onChoose(entry.position, nil) }
             } label: {
                 HStack(spacing: 8) {
-                    Text(entry.title)
+                    title(entry, partNumber: partNumber)
                         .fontWeight(isMarked ? .semibold : .regular)
                         .padding(.leading, CGFloat(min(row.depth, 4)) * indentStep)
                     Spacer(minLength: 0)
@@ -113,6 +114,16 @@ struct ContentsTOCList: View {
         }
     }
 
+    /// The entry's title, or for an untitled one (a TXT book's text before its first heading,
+    /// or a file without headings, cut into parts) "Part 3" by its place among them.
+    private func title(_ entry: TOCEntry, partNumber: Int?) -> Text {
+        if let partNumber {
+            Text("Part \(partNumber)", comment: "Contents: an untitled part of a TXT book (text without a heading, cut into parts), numbered from 1 among the untitled parts.")
+        } else {
+            Text(verbatim: entry.title)
+        }
+    }
+
     private func chevron(isExpanded: Bool) -> some View {
         Image(systemName: "chevron.forward")
             .font(.footnote.weight(.semibold))
@@ -131,6 +142,16 @@ struct ContentsTOCList: View {
 
     private var entries: [TOCEntry] {
         book.toc.isEmpty ? chapterList : book.toc
+    }
+
+    /// For each entry, its number among the untitled ones (1, 2, …), or nil when it has a title.
+    static func partNumbers(of entries: [TOCEntry]) -> [Int?] {
+        var count = 0
+        return entries.map { entry in
+            guard entry.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            count += 1
+            return count
+        }
     }
 
     /// The last entry at or before the reader's place.

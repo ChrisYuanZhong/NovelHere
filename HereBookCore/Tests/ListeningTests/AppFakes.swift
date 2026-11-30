@@ -120,7 +120,7 @@ final class FakeContinuedProcessing: ContinuedProcessingRunning {
         }
     }
 
-    /// Recorded; the request's handler can still run afterwards (the race design-3 §5.3
+    /// Recorded; the request's handler can still run afterward (the race design-3 §5.3
     /// names), as `attach` shows.
     func cancelPending(_ identifier: String) {
         log.append("cancelPending")

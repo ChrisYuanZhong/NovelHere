@@ -7081,6 +7081,17 @@
         }
       }
     },
+    "Part %lld" : {
+      "comment" : "Contents: an untitled part of a TXT book (text without a heading, cut into parts), numbered from 1 among the untitled parts.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第%lld部分"
+          }
+        }
+      }
+    },
     "Part of the book is missing." : {
       "localizations" : {
         "en" : {
@@ -8074,6 +8085,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "悲伤"
+          }
+        }
+      }
+    },
+    "Save" : {
+      "comment" : "The Save Theme alert's button: saves the draft theme under the name typed (design-2 §4.4).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存"
           }
         }
       }

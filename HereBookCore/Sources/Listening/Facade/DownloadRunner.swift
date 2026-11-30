@@ -101,7 +101,7 @@ public struct PlainDownloadWording: DownloadWording {
     }
 
     static func bytes(_ count: Int64) -> String {
-        count.formatted(.byteCount(style: .file))
+        ByteCountText.string(count)
     }
 
     public func downloadingTitle(book: String) -> String { "Downloading “\(book)”" }

@@ -25,8 +25,10 @@ enum DownloadText {
             .units(allowed: [.hours, .minutes], width: width, zeroValueUnits: .hide).locale(locale))
     }
 
+    /// The size as every screen shows it (`ByteCountText`: "0 KB", never "Zero KB"). Sizes
+    /// read alike in both languages, so the locale changes nothing.
     static func bytes(_ count: Int64, locale: Locale = .current) -> String {
-        max(count, 0).formatted(.byteCount(style: .file).locale(locale))
+        ByteCountText.string(count)
     }
 
     /// "1.2×", as the speed control writes it.

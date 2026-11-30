@@ -1,10 +1,10 @@
 # HereBook — Product & Technical Plan
 
-Status: draft 7 (2026-11-28); M4 and M5 built and checked in the simulator (2026-11-29). Still to do on a device: Siri voice and page-turn smoothness (M8). Being built, not built yet: the owner decisions of 2026-11-29 (§0, with the changes in §2, §3, §4.5, §10 and §12): American English throughout, the Scroll page turn in v1, the floating reader top bar, the Recently Read sort, the voice row in 听书 and a device test build.
+Status: draft 8 (2026-11-30). **Milestone 1 is built and checked in the simulator**: Microsoft Azure working with every feature of the owner decisions of 2026-11-29 and 2026-11-30 (§0): speed as a synthesis setting with the speed popover, the request ladders, Add Voice and the voice editor, user themes, Apple's Chinese fonts, collapsible contents, the hold-to-scrub slider, haptics H1–H4, the status bar and the Dynamic Island tap, Downloads for offline listening with Play First, the Siri renames and the Siri Shortcuts page (§4–§12, and the measured numbers in §12). Test build 3 is on the owner's iPhone. Still to do on a device: the M8 checks (§12), Siri by voice, and the background driver of Downloads. After milestone 1: the OpenAI-Compatible provider (§5.7).
 Revised after three independent reviews and two rounds of owner decisions; §6.2 and §6.7 made exact after the retry rules were implemented and simulated (`HereBookCore`, 865 tests). 2026-11-29: readings taken while building the listening layer added to §4.1 (re-import), §6.2 (保留旧音频), §6.6 (store losses, salvage after a kill), §6.7 rule 5 (is the answer whole) and §6.9 (joins); readings taken while building the first screens added to §2 (re-import question), §3 (one window), §4.1 (misnamed files), §6.6 (reminder not built yet), §6.7 step 5 (本地语音), §6.11 (opening a book to read), §10 (consent, 听书) and §11 (Keychain cleanup); readings taken while building M4 and M5 added to §4.1 (bookmarks), §4.5–4.7 (reader, appearance, search), §6.9 (lock-screen skip, artwork), §6.11 (回到朗读位置), §7 (memory release), §8 (launch, chapters, status), §10 (reader controls, consent), §11 (theme picture), §12 (open gaps) and §15 (Q4).
 Toolchain on this Mac: Xcode 27.1, iOS 27.1 SDK, Swift 6.4, simulators iOS 26.2–27.2.
 
-HereBook is a native iOS e-book reader for Chinese books whose main feature is listening: it reads any book aloud with a cloud neural voice (Microsoft Azure TTS, configured by importing the JSON an iReadNote user already has), falls back through a user-ordered list of cloud configs, and finally to on-device voices. Chinese UI, Liquid Glass, as few screens and dependencies as possible.
+HereBook is a native iOS e-book reader for Chinese books whose main feature is listening: it reads any book aloud with a cloud neural voice (Microsoft Azure TTS, added in the app with a region and the user's own key, §5), falls back through a user-ordered list of cloud configs, and finally to on-device voices. Chinese UI, Liquid Glass, as few screens and dependencies as possible.
 
 Legend: **[V]** verified against a primary source or the local SDK; **[U]** unverified. Each [U] is measured in M0 (simulator), deferred to the device-validation milestone, or tolerated either way (§12).
 
@@ -34,8 +34,33 @@ Legend: **[V]** verified against a primary source or the local SDK; **[U]** unve
 | Library sort (2026-11-29) | New sort **Recently Read (最近阅读)**, the default (§10). |
 | 听书 voice row (2026-11-29) | Tapping the current-voice row opens the voice configurations page (§10). |
 | Test build (2026-11-29) | A device-installable test build (IPA) once a good build is made, signed with the owner's personal team, never a company team (§3). |
+| Speed (2026-11-29, 11-30) | A free speed, 0.5x–2x on a 0.05 grid, set with a slider that follows the HIG (tortoise and hare, the value shown, a way back to 1x, a 1x detent). The speed is a **synthesis setting**: the server makes the audio at the new speed, so the change is applied when the slider is **released**, never while it moves (§6.9, §10). |
+| First request (2026-11-29) | With an online voice and no audio stored at the play position, the first request is small: **"First Request" 100 characters**, a per-voice setting, then the voice's request size. After a speed change: **20, then 100**, then the request size (§6.2). |
+| Skip steps (2026-11-29) | Every unit keeps its own amount, with a sensible default per unit (30 seconds, 1 sentence, 1 paragraph, …) (§8). |
+| Themes (2026-11-29) | Users make their own themes: changing a built-in theme makes a draft, and a name prompt saves it. The five built-in themes are read-only (§4.6). |
+| Fonts (2026-11-29) | Chinese fonts are listed: the installed ones and Apple's downloadable Chinese families (§4.6). |
+| Contents (2026-11-29) | A nested contents (the test book's 卷 and chapters) shows its upper levels collapsible, **collapsed by default**; the one holding the current chapter opens so it can be shown (§10). |
+| Adding a voice (2026-11-29, 11-30) | **Add Voice** is a provider list (Microsoft Azure only in milestone 1), then three pages: region (a picker) and key, checked by fetching the voice list; the voice (Xiaoxiao Multilingual by default) with Advanced (pitch, quality, request sizes, style and more); the name ("Microsoft Azure <voice>"). **JSON import is removed from the UI** (the package importer stays for tests and a DEBUG launch argument) (§5). |
+| Voice editing (2026-11-29) | Everything about a voice can be edited except its region and key (§5.6). |
+| Reader chrome (2026-11-29, 11-30) | The status bar shows with the reader's bars in every page turn. No Contents button: the chapter-title capsule opens the contents and grows into the freed room. The contents segments are icons (list, bookmark, magnifying glass). The library's sort is in a More (`ellipsis`) menu (§10). |
+| Scrubber (2026-11-29, 11-30) | Holding the bottom bar's center capsule turns it into a line-and-dot slider through the current chapter; the chapter buttons are pushed out; the text moves by page or scrolls; at an end, movement toward the end is ignored and reversing moves at once (§4.5). After test build 3 (decisions 28 and 31, built in 2ae2257): a tap acts as before, a 100 ms hold or a sideways swipe opens the slider at once, and the text follows the slider exactly. |
+| Haptics (2026-11-29) | A haptic when the capsule turns into the slider, one per page step, and the app audited against the HIG: four haptics in all, H1–H4 (§10). |
+| Dynamic Island tap (2026-11-29) | In Scroll and Scroll (Infinite), a tap on the status bar goes to the start of the chapter, never the book's start; only while the bars (and so the status bar) show (§4.5). |
+| TXT parts (2026-11-29) | Scroll (Infinite) joins the parts of a long TXT chapter seamlessly, with no performance loss (low priority; built) (§4.5). |
+| Downloads (2026-11-29, 11-30) | The proactive buffer is **Downloads / 离线下载**: from the library's long-press menu and 听书, a sheet asks how many hours (a slider to 20 h, and a typed number with no upper limit); it downloads without playing, in the background, pauses and resumes, and survives a lost link or a killed app. Each download is a record (a gray bar with the downloaded parts in blue, the voice, speed, length and size) in a list with swipe-to-delete. **Downloads never delete themselves**; a voice or speed change never deletes one. If the free characters run out, it **continues with the next voice** in the list (§9). |
+| Play First (2026-11-30, FINAL v4) | One setting, **Play First / 优先播放: Current (default) or Downloads**. A voice or speed change clears the short-term ahead buffer as before. No reorderable list, no short-term-buffer source; a short notice and a status line say when a change or a download is not heard at once (§6.11). |
+| Keep Behind text (2026-11-29) | The "Keep Everything … audiobook" sentence is removed (§6.3). |
+| Siri (2026-11-30) | Every action is named "Audiobook …" / "听书…"; **Audiobook Continue** plays the last book with no parameter; the Siri sleep-timer length is a stored setting (5–60 min, step 5, default 15); Settings → **Siri Shortcuts** lists the actions with what to say, **with no create buttons** (owner: "Yes, no create buttons") (§8). |
+| Providers (2026-11-30) | **Milestone 1 is Microsoft Azure working fully with every feature.** The OpenAI-Compatible provider (a form, not JSON: server, optional key, model, voice, and an "Extra fields" box under Advanced, owner: "agreed") is designed (design-4) and comes after milestone 1 (§5.7). |
+| Full player voice row (2026-11-30, decision 29) | Tapping the voice in the full player opens the voice configurations, as on 听书, inside the player's sheet (built, 2ae2257). |
+| Speed popover (2026-11-30, decision 30) | No − and + buttons: the slider (with its live value, the 1x detent haptic, commit on release, VoiceOver steps of 0.05x), Normal Speed and the footnotes (owner: "remove the -/+ buttons, keep it simple"; built, 2ae2257). |
+| Scrub follows exactly (2026-11-30, decision 31) | The text follows the slider every frame in every page turn, with no per-frame cap or catch-up (paged turns show the target page directly); a brief blank slice is preferable to lag (built, 2ae2257). |
+| Font downloads (2026-11-30, decision 32) | On the iPhone, Apple's Chinese font downloads stalled at a small percentage, and Kaiti showed as two families: find the cause, fix it, and show one catalog entry as one family (being worked on separately after test build 3). |
+| Default page turn (2026-11-30, decision 33) | Scroll (Infinite) is the default page turn (built, 8f88174). |
+| Cellular data (2026-11-30, decisions 34–35) | Fonts download on any network: HereBook puts no cellular, expensive or constrained-path rule on font downloads (being checked separately). Buffer on Wi-Fi Only defaults to off and a download's Use Cellular Data starts on (built, ae71f6b); a choice already made is kept. |
+| Kaiti (2026-11-30, decision 36) | Kaiti stays two families in the font list ("Huawen Kaiti" and "Kaiti"), as iOS reports them. |
 
-Rows dated 2026-11-29 are built (test builds 1 and 2) unless the row says otherwise.
+Rows dated 2026-11-29 and 2026-11-30 are built (test builds 1 to 3) unless the row says otherwise.
 
 ---
 
@@ -64,18 +89,18 @@ Rows dated 2026-11-29 are built (test builds 1 and 2) unless the row says otherw
 | Formats | TXT, EPUB 2/3 (reflowable), MOBI/AZW3 DRM-free (last milestone; own Swift parser) |
 | Library | Import via Files, share sheet ("Open in"), AirDrop; covers, sort (Recently Read by default), search, delete; re-import of an updated file keeps position and audio (chapters are matched by their text hash, §4.1): when an imported book has the same format, title and author as one on the shelf, the app asks "Replace “X” with the new file?" (Replace / Keep Both) |
 | Reader | Paged native rendering or vertical scrolling (Scroll and Scroll (Infinite) page turns, by chapter or through the whole book, §4.5), themes/backgrounds, fonts (system + imported), size / spacing / margins, TOC, bookmarks, in-book search, resume |
-| Listening | Azure via imported iReadNote JSON; several configs in a manual fallback order; sentence highlight, auto page-follow, tap a sentence → "从这里朗读"; speed; sleep timer; mini and full player; lock screen / AirPods / CarPlay Now Playing controls |
+| Listening | Azure voices added in the app (Add Voice, §5.6); several configs in a manual fallback order; sentence highlight, auto page-follow, tap a sentence → "从这里朗读"; speed 0.5x–2x made by the voice (§6.9); sleep timer; mini and full player; lock screen / AirPods / CarPlay Now Playing controls |
 | Buffer | User-set ahead and behind sizes, user-set request size, rate limiter, usage meter, health-aware retry, final fallback to on-device voices with a user-chosen wait |
-| Proactive buffering | Long-press a book → buffer ahead (next chapters / whole book) with the cloud voice without listening; keeps running in the background like a download; resumable |
+| Downloads (proactive buffering) | Long-press a book or 听书 → Download for Offline… → hours of listening (slider to 20 h, or typed with no limit); downloads with the cloud voice without playing; runs in the background like a download; pause, resume, survives a lost link or a kill; a Downloads list with records and swipe-to-delete; Play First (§9, §6.11) |
 | On-device voices | Every installed voice iOS lists, grouped by language, with preview; guidance to install more in Settings; pointer to the Piper app |
 | Siri / Shortcuts | §8 |
 | Text rules | Built-in junk skipping and XML escaping from the first listening build; user replacement dictionary (多音字) |
-| Config | Import (paste / file), export as iReadNote-compatible JSON, built-in Azure setup form, voice list and 试听 |
+| Config | Add Voice (provider list → Azure region and key → voice and Advanced → name), the voice editor, voice list and Play Sample. JSON import is not in the UI (decision 25); the package importer stays for tests and the DEBUG `-HBImportConfig` (§5.1) |
 | Languages | English and Simplified Chinese UI, following the per-app language setting |
 | Privacy & support | Key in Keychain; consent screen before the first cloud request; no analytics; on-device diagnostics log (no book text, no key) |
 
 ### v1.x
-Generic HTTP TTS configs (non-Azure), QR / deep-link config import, Wi-Fi transfer, 繁简转换, Control Center controls widget, per-book voice and speed, listening statistics, iCloud sync of progress and settings, settings/config backup export, narration/dialog voices, per-punctuation pause control, notes and highlights, more Shortcuts actions.
+The OpenAI-Compatible provider after milestone 1 (§5.7; then an OpenAI preset and Gemini as more rows of the provider list), QR / deep-link config import, Wi-Fi transfer, 繁简转换, Control Center controls widget, per-book voice and speed, listening statistics, iCloud sync of progress and settings, settings/config backup export, narration/dialog voices, per-punctuation pause control, notes and highlights, more Shortcuts actions.
 
 ### Later
 Mainland China storefront (§14), HereBook's own downloadable offline voice pack (§6.8), vertical text (竖排), PDF/FB2/CBZ, WebDAV/OPDS, word-level highlight (Azure WebSocket), other providers, CarPlay app, Watch.
@@ -132,7 +157,7 @@ Every format is converted at import into chapters of **normalized plain text + s
 ### 4.5 Reader rendering
 - **First listening build**: a plain per-chapter scrolling text view (`UITextView`) with sentence highlight and tap-to-read. Enough to listen, and it kept the paginator off the critical path. The paged reader replaced it in M4.
 - **Paged reader** (M4, built): CoreText — paginate with `CTFramesetter` + `CTFrameGetVisibleStringRange` off the main thread; cache page ranges per (chapter, font, size, spacing, insets, view size); highlight rects from `CTLine` offsets. `UIPageViewController` with ~3 live pages.
-- **Page turns**: Slide (default), Curl, No Animation (无; in English "None" already names 向后保留's 不保留) Scroll (滚动) and Scroll (Infinite) (无限滚动), below.
+- **Page turns**: Slide, Curl, No Animation (无; in English "None" already names 向后保留's 不保留), Scroll (滚动) and Scroll (Infinite) (无限滚动), below. **Scroll (Infinite) is the default** (owner, decision 33, 2026-11-30): for anyone who has not chosen a page turn, and for an unknown stored value; a stored choice is kept. (Slide was the default until then.)
 - **Re-layout**: only a re-layout after a size, font, margin or rotation change re-anchors, starting the page at the line the reader was on. Opening the book, a contents entry, a bookmark, a search hit and following the voice all lay the chapter out from its start, so page breaks do not depend on how the reader arrived; the place may then sit mid-page rather than on the first line.
 - **Scroll (滚动) and Scroll (Infinite) (无限滚动)** (decided 2026-11-29): two page-turn options beside Slide, Curl and No Animation, with no extra switch. Scroll moves through one chapter at a time; Scroll (Infinite) joins all chapters into one continuous scroll through the whole book. That scroll lays out only the chapters near the reading place, never the whole book, so it costs about as much as one chapter.
   - The text runs under the Dynamic Island and status-bar area, as in Photos. The start of a chapter, and of the book, leaves room so its first line is not under the island.
@@ -140,9 +165,18 @@ Every format is converted at import into chapters of **normalized plain text + s
 - **System font**: for a Chinese book the "system" font choice is PingFang SC or TC, not the UI system font, so “ ” and …… take their CJK forms. PingFang's taller lines give about 10% fewer lines per page at the same size.
 - **Justification is capped**: a line that CoreText would spread by more than 0.15 em between characters (a digit run or 白…… that cannot fit) is left ragged at its natural spacing. Digit runs are not broken and punctuation is not compressed.
 - Selection in v1: long-press selects the sentence or paragraph → 从这里朗读 / 拷贝 / 书签 / 查询.
+- **TXT parts join** (owner, 2026-11-29; built): the TXT importer cuts a long chapter into parts of about 6,000 characters. Scroll (Infinite) joins the parts of one chapter with no gap and no heading, and Scroll treats them as one text, with no performance loss (only the parts near the place are laid out). The contents list shows a part only where it has no heading of its own: the text before the first heading, or a whole file without headings, whose untitled parts read "Part 1", "Part 2", … (第1部分) (integration, 2026-11-30).
+- **The hold-to-scrub slider** (owner's third request, 2026-11-29; built in every page turn):
+  - Holding the bottom bar's center capsule (play/pause and Now Playing) stretches its glass into a full-width line with a dot, as Music's progress bar, and pushes the chapter buttons off the screen (same `glassEffectID`, spring 0.4 s, bounce 0.15; under Reduce Motion they dissolve in place). **How it opens** (decision 28, 2026-11-30): a tap on play/pause or Now Playing acts as before; a press held **100 ms** opens the slider (H1); a sideways drag past 10 points opens it at once and keeps scrubbing with the same finger (its travel since the touch went down counts); a vertical swipe never scrubs. (Test build 3 used a 0.5 s hold.)
+  - The unit is the current chapter (for a long TXT chapter, the part). The dot follows the finger's travel, not its place; travel past an end is lost, so reversing moves at once. A short tap is a normal button tap.
+  - **The text follows the slider exactly** (decision 31), every frame, in every page turn: paged turns show the target page directly (no turn animation, no intermediate pages), with the label "12 / 40"; scroll turns jump straight to the target offset with no per-frame cap or catch-up, drawing what is needed (a brief blank slice is preferable to lag), with the label the chapter's percent, rounded down. (Test build 3 capped scroll moves at a quarter screen per frame, so the text lagged a fast slider by about 0.57 s.)
+  - Only the text moves: the voice plays on, and 回到朗读位置 appears. Nothing is saved until the lift (one report, one save). Rotation, a font or theme change, Siri or a jump ends the scrub first, saved.
+  - VoiceOver: no hold; the capsule holds an adjustable "Position in Chapter" (章节内位置) item. The capsule's two buttons have no Large Content Viewer (its own long press took the hold at AX5); the chapter buttons keep theirs.
+- **The status bar** shows while the reader's bars show and hides with them, animated together, in every page turn (owner, 2026-11-29). The bars are made a second after the text first shows, so the status bar comes with them on the first show.
+- **The Dynamic Island tap** (owner, 2026-11-29; built): in Scroll and Scroll (Infinite), a tap on the status bar scrolls, animated like the system's scroll to top, to the start of the place's chapter, its first line just below the island: never the book's start, never the previous chapter, never down. A long TXT chapter goes to its heading; text without headings goes to the start of the current part. Already there: nothing happens. Only while the bars (and so the status bar) show, as the owner agreed ("no tapping the status bar when UI was hidden"); not under a sheet or during a scrub. It is the user's own scroll: while playing, 回到朗读位置 appears. Built with `scrollsToTop = true` and `scrollViewShouldScrollToTop` returning false after the reader's own scroll. The paged turns are unchanged.
 
 ### 4.6 Appearance
-- Options: themes (纸张, 羊皮纸, 护眼绿, 深色, 纯黑, custom color or picture), font family (system list, font picker, imported TTF/OTF), size, line/paragraph spacing, margins, indent, justification, keep-screen-on while reading, page turn. Only system or OFL-licensed fonts are bundled.
+- Options: themes (纸张, 羊皮纸, 护眼绿, 深色, 纯黑, and the user's own themes, below), font family (system font, Chinese families, the system font picker, imported TTF/OTF; below), size, line/paragraph spacing, margins, indent, justification, keep-screen-on while reading, page turn. Only system or OFL-licensed fonts are bundled.
 - Defaults, chosen for Chinese text:
 
 | Setting | Default | Range |
@@ -154,7 +188,7 @@ Every format is converted at import into chapters of **normalized plain text + s
 | First-line indent | on, 2 em | on / off |
 | Justified | on | on / off |
 | Keep screen on | off | on / off |
-| Page turn | Slide | §4.5 |
+| Page turn | Scroll (Infinite) (decision 33) | §4.5 |
 
 - Reading text is set at the appearance's size and does not scale with Dynamic Type, which applies to the controls only (§10). Bold Text (iOS accessibility setting) sets the body one weight heavier: PingFang Medium, SF Medium, or the family's next weight or bold.
 - Theme palettes:
@@ -171,6 +205,8 @@ Every format is converted at import into chapters of **normalized plain text + s
 - **Page footer** (chapter title and page number): the least fade of the text color that reaches 4.5:1 (about 0.59–0.72 by theme); the full text color under Increase Contrast.
 - **Custom color and picture themes** get dark or light text from the background's luminance (threshold 0.179). Custom-color text falls back to pure black or white where it would be below 4.5:1 (WCAG AA). While the color picker is dragged, the page takes the latest color at most every 100 ms.
 - **Picture themes**: the picture is stored as a JPEG of at most 2732 px on the long side, with its average color (§11). Pages are drawn under a veil of the theme color, the least that reaches 4.5:1 on 98% of the picture, so a busy, bright picture looks washed out.
+- **User themes** (owner, 2026-11-29; design-2 §4): the five built-ins are read-only. Changing Page Color, Page Picture or Text Color while a built-in is in effect makes a draft based on it, shown on the page at once; the sheet can't be swiped away while a draft exists. Done, or tapping another theme, asks "Save Theme" with the default name ("My Theme", then "My Theme 2", …) selected, so typing replaces it: Save (trimmed; the default if empty) saves and selects it, Discard drops it, Cancel keeps editing. The alert is a `UIAlertController` (a SwiftUI alert ignored the text selection on iOS 27). A user theme is edited in place (the page follows every 100 ms; written at most twice a second and when the sheet closes) and has Rename… and Delete (long press, and VoiceOver actions); deleting the theme in use goes back to its base. Text Color has Automatic, and a chosen color under 4.5:1 adds "Text may be hard to read on this page." A theme holds colors only (owner question 9). Build 1's custom color or picture becomes an unnamed user theme.
+- **Chinese fonts** (owner, 2026-11-29; design-2 §5): the font list has System Font; Chinese (Simplified) and Chinese (Traditional): the installed families that set Chinese, plus Apple's downloadable Chinese families (16 Simplified, 17 Traditional; `docs/spikes/fonts.md`), footer "Apple fonts are downloaded the first time you choose one, then work offline."; the family picked in the system font picker; Other Fonts…; Imported Fonts. An Apple font not on the device shows a download icon; a tap downloads it with a ring that cancels, and chooses it when it arrives. A family that went away reads "Not Downloaded" or "Unavailable", and the page uses the system font meanwhile. Fonts from font apps need the paid Fonts entitlement, which the free team can't have (owner question 12).
 - **Imported fonts**: only `.ttf`, `.otf`, `.ttc` and `.otc` files are accepted; anything else is refused as not a font. Duplicates are judged by PostScript name. Removing one face of a collection removes the file and all its faces.
 
 ### 4.7 In-book search
@@ -183,7 +219,8 @@ Every format is converted at import into chapters of **normalized plain text + s
 ## 5. TTS configuration (iReadNote-compatible)
 
 ### 5.1 Import and export
-- Sources in v1: paste JSON, or pick a `.json` file. All parsing is local; the key goes only to the TTS host.
+- **Not in the UI since milestone 1** (owner decision 25, 2026-11-30): voices are added with Add Voice (§5.6). The importer below stays in the package for tests and the DEBUG-only `-HBImportConfig`; configs imported earlier keep working and are edited in the voice editor (region and key fixed). There is no JSON export in the UI.
+- Sources (package): paste JSON, or a `.json` file. All parsing is local; the key goes only to the TTS host.
 - Accept a single object or an array; require `_ClassName == "JxdAdvCustomTTS"`; tolerate string-or-number values and both key generations (`method` | `forGetMethod`).
 - The import screen shows the destination host and voice and asks for confirmation.
 - **Export** as iReadNote-compatible JSON: the original object is kept verbatim (unknown keys included) and re-emitted with only edited fields changed; secrets are re-inserted only on explicit export. A round-trip test guards this.
@@ -206,7 +243,7 @@ The **Azure shape**: one `ttsHandles` entry, URL `https://{region}.tts.speech.mi
 - Fetches the voice list for a picker, validation and 试听.
 - Per-config limits are two editable numbers: requests per minute (default 20, of which HereBook uses 18) and monthly allowance (default 500,000; used only for the usage display). A **tier** field (free F0 / paid S0 / unknown, default unknown) tells the retry logic whether a monthly quota exists (§6.7); the API cannot report it.
 - Streaming playback supports MP3 output formats only in v1; other formats are marked 暂不支持.
-- A built-in "Azure 快速配置" form (region + key + voice) creates the same provider without JSON.
+- Add Voice (§5.6) creates the same provider without JSON.
 
 ### 5.4 Several configs and the fallback order
 - 设置 → 语音配置 holds any number of cloud configs in a **user-ordered list**; the top one is primary. Each can be tested, reordered, disabled.
@@ -218,6 +255,18 @@ The **Azure shape**: one `ttsHandles` entry, URL `https://{region}.tts.speech.mi
 ### 5.5 Voice fingerprint
 Stored audio is tagged with **service family + voice + style + pitch + output format** — never the key, region or host. Rotating a key or moving regions keeps all audio. (Your key was shared in this chat and sits in a local gitignored fixture; rotate it after development.)
 
+
+### 5.6 Add Voice and the voice editor (owner, 2026-11-29 and 2026-11-30; built)
+- **The provider list.** 语音配置's + and its empty state's Add Voice open a sheet whose first page lists the cloud providers, built from descriptors (`CloudProviderDescriptor`: name, symbol, one line, the flow it pushes). Milestone 1 has one row, **Microsoft Azure** ("Natural voices with your own Azure key."); another provider is one descriptor and one flow. The first-run screen's "Add an Azure Voice" pushes the Azure pages directly.
+- **Page 1, Microsoft Azure:** Region (a searchable list in sections by geography: 33 global regions from Microsoft's text-to-speech region table and the three 21Vianet China regions, a Recent section, and Other Region… for a typed id) and Key (a `SecureField`, never prefilled). Next asks for consent first when it was never given, then checks the key by fetching the region's voice list (one keyed request, no characters billed). A failure shows under the field at fault: no connection; can't reach Azure; no such region (told apart by a keyless check of `eastus`); a blocking network; key not accepted in that region; resource refused (403); busy (429); server problem; bad request. No automatic retry. Back stops a check.
+- **Page 2, Voice:** Xiaoxiao Multilingual (`zh-CN-XiaoxiaoMultilingualNeural`) by default. The picker searches names, languages and locales, has the scopes All / Chinese / Multilingual, puts Chinese first, lists Fixed Speed voices last with a badge. **Play Sample** sends one request only when tapped, at the listening speed, with "Uses about N characters of your monthly allowance."; a sample is replayed for free. **Advanced:** pitch (−50…+50 %), speaking style and strength, role, speaking language (multilingual voices; `<lang xml:lang>`, which Azure accepts, checked live), audio quality (Data Saver 32 kbit/s, Standard 48, High 96, with MB per hour), **First Request** (50–500, default 100) and **Later Requests** (50–1,000, default 1,000), each with a one-line why, and Pricing Tier.
+- **Page 3, Name:** "Microsoft Azure <voice>" by default (the local name in zh-Hans), a summary, Add. The key lives only in the setup's memory (and, for one call, a transient secret store) until Add puts it in the Keychain; it is cleared when the setup closes.
+- **The voice editor** (tap a voice): name, voice (options the new voice lacks are reset, with a note), Play Sample with the saved key, Advanced (sliders commit once per intent), and Account: the region and "Saved · ID 3F9A" (the key's 4-hex ID), which can't change; Use This Voice and the status. An audio-affecting edit of the playing voice retunes like a speed change (§6.9). After a change that leaves the earlier settings' audio unused by every voice, a row offers Keep or Delete… with its size. A configuration this build can't use opens a read-only page with Remove.
+- The voice list for a region is cached in `Application Support/VoiceLists/<host>.json` (public data, no key).
+
+### 5.7 After milestone 1: the OpenAI-Compatible provider (owner decisions 26–27; designed, not built)
+- Milestone 1 is Microsoft Azure working with every feature (owner, 2026-11-30: "Our first milestone would be to get Microsoft Azure working 100% with all of our features").
+- Next: an **OpenAI-Compatible** row in the provider list (design-4.md). The OpenAI speech request is fixed (POST `<base>/v1/audio/speech`, bearer key, JSON body with model, input, voice, speed, response format), so it is a form, not JSON: server address, API key (optional, for local servers), model, voice (fetched when the server lists them, else typed), and under Advanced the audio format, whether the server honors speed, the request sizes, and an optional "Extra fields" JSON box merged into the request body for server-specific parameters (owner: "agreed"). A LAN server needs the Local Network permission and ATS `NSAllowsLocalNetworking`. Later rows: OpenAI (a preset of the compatible provider) and Gemini.
 ---
 
 ## 6. Listening pipeline: buffer, limits, retry
@@ -242,12 +291,19 @@ Units: at 1.0x a zh-CN neural voice speaks about 280 汉字/min (0.214 s per cha
 Playback needs about 0.3–3 requests per minute, so the 20/60 s limit leaves a wide margin for retries and downloads. The limiter keeps those safe.
 
 ### 6.2 Request size, pieces and the coverage map
-- **每次请求字数**: user setting, 50–1,000 characters, default from the config's `maxWordCount` (300 if absent). This is the steady-state size. A **piece** is one request: consecutive whole sentences, paragraph-aligned where possible, never above the setting.
+- **Two sizes per voice** (owner, 2026-11-29): **First Request / 首次请求** (50–500, step 10, default 100) and **Later Requests / 后续请求** (the old 每次请求字数, 50–1,000, default 1,000; a config imported with `maxWordCount` keeps it). The first size is never above the later size. The later size is the steady-state size. A **piece** is one request: consecutive whole sentences, paragraph-aligned where possible, never above the setting.
 - The size is reduced automatically only where a big request would hurt: the first pieces after a cold start or seek (so audio starts quickly), and while the link is doubtful (§6.7). It ramps back to the setting.
 - **Coverage map**: for each (chapter, voice fingerprint) the index records which character ranges are covered by which stored pieces, with a hash of each sentence's TTS text. Lookup is "is this sentence covered by a valid piece". Playback and proactive buffering accept any covering set; the planner only ever synthesizes **holes**.
   - Consequences: a cold-start piece, a recovery piece and a bulk download never buy the same text twice; changing the request size, the splitter or the app version invalidates nothing.
   - A piece becomes invalid only if the TTS text of its sentences changes (a replacement-rule edit) or the voice changes. Before such a change takes effect, HereBook shows how much stored audio it invalidates and offers "保留旧音频": the old pieces stay on disk and serve again if the change is undone, while changed sentences are bought again as they are listened to. (Playing the old audio for the changed sentences is not done; it would need per-chapter rule snapshots.)
-- **Cold start / seek into a hole — buy in proportion to how long you stay**: pieces start exactly at the target sentence.
+- **Ladders (milestone 1; they replace build 1's "first piece worth about 12 s"):**
+  - Play into text with no audio of the current voice: the first request size, then the later size after 3 s of playback.
+  - A seek while listening, and the return from the on-device voice: the first size, then the grow-with-time ramp below.
+  - **A speed commit or an audio-affecting voice edit: 20, then the first size, then the later size** only after the cut (§6.9) and 3 s at the new setting (owner: "do 20 characters then 100 characters in that situation"). The 20 is skipped when the anchor sentence is already stored or in flight.
+  - While a ladder runs its steps play from their first byte (never shrunk to the finish latency). A sentence longer than a step is sent whole. Play and a speed release are **not debounced** (F1); only a seek keeps the 0.6 s / 1.5 s debounce, and a ladder's steps count in the 15-starts-a-minute seek budget.
+  - **Warming the connection** (F2): when the reader opens a book, or 听书 or the full player shows one, and the next audio would come from the cloud, the keyless check a Play would owe runs now (valid 5 s). With consent off nothing is sent.
+  - **F3**: when Play needs cloud audio, the demand goes to the scheduler before the audio session and engine start, so the request leaves while they do.
+- **Cold start / seek into a hole — buy in proportion to how long you stay** (the seek ramp; build 1's text, sizes now from the first request size): pieces start exactly at the target sentence.
   - At once (after the debounce): one piece worth ~12 s of listening at the current speed (~60 characters at 1x, ~120 at 2x). If whole sentences leave it under half that size it takes the next sentence too. Whenever less is queued than 2 s plus a first piece's latency, another first piece is requested.
   - After 3 s of playback at the new place: a second piece of ≤ 150 characters at 1x, growing with speed to 300 at 2x and above, sized so its expected latency fits inside the audio already queued minus a 2 s margin.
   - After that the ahead target grows as 4 × the time you have stayed, reaching the 5-minute figure of §6.3 at about 75 s. While the target grows, one piece is at most half the target. Synthesis runs 24–57× faster than playback (measured), so nothing audible is lost.
@@ -259,10 +315,12 @@ Playback needs about 0.3–3 requests per minute, so the 20/60 s limit leaves a 
 ### 6.3 Buffer model (user-configurable)
 - **向前缓冲 (ahead)**: 2 / 5 / **10** / 20 / 30 / 60 minutes of listening at the current speed. Each option shows what it uses ("每次定位约使用 x% 月额度").
   - To avoid buying audio you never hear, after a seek or cold start the target grows with the time you stay (§6.2) and is held to the first **5 minutes** until playback has run for ~75 s; the rest follows at download priority.
-- **向后保留 (behind)**: 0 / 5 / **15** / 30 minutes (audio minutes at 1x) / 本章 / 全部保留. "全部保留" pins what you have heard, building the audiobook as you listen.
+- **向后保留 (behind)**: 0 / 5 / **15** / 30 minutes / 本章 / 全部保留 (Keep Everything pins what you have heard). Its footer is "Audio kept after you have heard it." / "听过之后保留的音频时长。": the sentence about building an audiobook as you listen is removed (owner, 2026-11-29).
+- **Buffer & Offline / 缓冲与离线** has, in order: Buffer Ahead; Keep Behind; **Buffer on Wi-Fi Only** (仅在 Wi-Fi 下缓冲, the stored key `listening.downloadsOnWiFiOnly`; it governs only the short-term ahead buffer; Downloads have their own Use Cellular Data switch); Storage Limit ("Downloads, and audio kept with Keep Everything, don't count."); and **Play First** (§6.11).
+- **Retention with speed as synthesis** (design-2 §1.8): groups whose fingerprint is not one of the usable configs' at today's speed (an old speed, old voice settings, a removed voice) get no resume reserve and no ahead spare and are evicted first under the size cap, least recently used first. While a retune waits for its cut, the fingerprints current before it count as current. Downloads (holds) and pins are exempt.
 - **Resume reserve**: the next few minutes from each recent book's resume position are never evicted, so pressing play (or a Siri cold start) almost always begins from stored cloud audio.
-- **Size cap** for unpinned audio (default 500 MB ≈ 23 h, least-recently-played first). Pinned audio is exempt and listed in storage management.
-- Low Data Mode limits ahead to 5 minutes. Downloads default to Wi-Fi only.
+- **Size cap** for unpinned audio (default 500 MB ≈ 23 h, least-recently-played first). Pinned audio and downloads are exempt and shown in Settings → Storage (§11).
+- Low Data Mode limits ahead to 5 minutes. **Buffer on Wi-Fi Only is off by default, and a download's Use Cellular Data starts on** (owner, decision 35, 2026-11-30, "default to allow cellular downloading"); a choice already made is kept. (Until then both defaulted to Wi-Fi only.)
 - Named thresholds: `lowWater` = 60 s buffered, `urgent` = 30 s, `grace` = the "wait before local voice" setting.
 - In flight while `healthy`: 1 playback request at steady state, 2 when below `lowWater` or refilling a deficit over 2 minutes, +1 for an interactive (seek / cold start) request. In every other health state: 1 (§6.7).
 
@@ -393,7 +451,7 @@ Sizes below are in characters of text. A piece of n Chinese characters counts ab
 - **Every installed voice is listed**: 设置 → 本地语音 is built at run time from `AVSpeechSynthesisVoice.speechVoices()`, grouped by language (中文（中国大陆）, 中文（台湾）, 粤语（香港）, English, …), each row showing the system's voice name exactly as iOS reports it, a preview button and a checkmark on the selection. No quality badge; variants of one voice are told apart by the name iOS gives them. Identifiers are stored, never a hard-coded list. On-device voices use no JSON config. Voices installed by other apps appear here too.
 - Automatic choice within the book's language: the user's pick → Premium → Enhanced → compact (Li-mu, Yu-shu, Tingting) → super-compact. Novelty and Eloquence voices are never chosen automatically.
 - A voice is always set by identifier (never `AVSpeechSynthesisVoice(language:)`, which has ignored user choices and has read Mandarin as Cantonese on recent systems).
-- Preview button per voice. A watchdog switches to the next voice if a chosen one produces no audio (voices can stay listed but broken after an OS upgrade).
+- Preview button per voice; the preview speaks at the listening speed through the measured rate table (`LocalSpeechRate`, `docs/spikes/on-device-voice.md`: the zh-CN compact voice is 0.556x at its slowest rate and 2x at rate 0.68). A watchdog switches to the next voice if a chosen one produces no audio (voices can stay listed but broken after an OS upgrade).
 - **Getting more voices**: a "获取更多语音" row at the top of the list explains the path 设置 → 辅助功能 → 阅读与朗读 → 声音, recommends specific high-quality Chinese voices, and refreshes the list when you return. It also links to the **"Piper – Neural TTS"** app on the App Store (`https://apps.apple.com/app/id6759636010`, by Ihor Shevchuk, free, iOS 18+; looked up 2026-11-28), which installs additional neural voices system-wide; once installed they show up in this list. No private URL schemes and no private download calls.
 - Rendering: `AVSpeechSynthesizer.write(_:toBufferCallback:)` per sentence into the same player as cloud audio, converting from each voice's own format.
 - App Store text says "system voices", not "Siri voices".
@@ -401,7 +459,11 @@ Sizes below are in characters of text. A piece of n Chinese characters counts ab
 
 ### 6.9 Playback engine
 - One long-lived `AVAudioEngine`: `AVAudioPlayerNode` → `AVAudioUnitTimePitch` → mixer, behind a small protocol so the renderer can be swapped. Cloud MP3 and on-device speech are converted to one canonical PCM format and scheduled back-to-back; decoding is streamed in ~30 s windows. The graph is built by the first play, not at launch (§8).
-- **Speed** 0.5x–2x, a synthesis setting (owner, 2026-11-29): Azure gets it as the SSML prosody rate (its documented range), on-device voices as their utterance rate, and the renderer plays at 1x. It is part of the voice fingerprint, so audio made at another speed is kept but not played at this one. A change restarts the sentence playing at the new speed. (Until 2026-11-29 the speed was the renderer's time-pitch, 0.5x–3x, with no re-synthesis; the M0 time-pitch gate no longer applies.) The slider, applying on release, and the 20 → 100 → request-size ramp after a change are being built.
+- **Speed** 0.5x–2x on a 0.05 grid, **a synthesis setting** (owner, 2026-11-29; built): Azure gets it as the SSML prosody rate (`<prosody rate="1.35">`, +31 counted characters a request; nothing at 1x), on-device voices as their utterance rate through the measured table, and **the renderer plays at 1x**, so audio seconds are listening seconds. The speed is part of the voice fingerprint: audio made at another speed is kept but not played at this one (except a download, §6.11). One speed for the user, not per voice. A **Fixed Speed** voice (a `:` in its name: MAI and Dragon HD voices) gets no prosody and always speaks at 1x ("This voice always speaks at 1×.").
+  - **Applied on release** (owner: "change the speed (request) when the user releases the slider"): one commit per release through `CommitPump`; Siri, the lock screen's rates (0.5–2) and a speed saved as the setting act as a release. While paused, the next play uses the new speed.
+  - **The lazy cut** (design-2 §1.4, C4): nothing stops at the commit. The playing sentence finishes on its old audio; playback anchors at the first sentence start at least 1.0 s ahead, buys 20, then the first size there, and **cuts** at the first sentence boundary at least 0.3 s ahead whose new audio can be entered (stored, or its first decode window arrived), dropping the old audio queued after it; with no new audio yet the old audio plays on, so a release never makes a gap. Only what was queued at the change bridges; nothing else of the old speed is looked up. Measured live (run B, 1.5x): the cut 401 ms after the release, at the anchor, no gap. An on-device sentence finishes at the old speed and the rest is rendered again at once.
+  - **Book time**: Now Playing and the player's chapter clock are book time at 1x with the real rate (owner question 11).
+  - (Until 2026-11-29 the speed was the renderer's time-pitch, 0.5x–3x, with no re-synthesis; the M0 time-pitch gate no longer applies.)
 - **Audio session**: `.playback`, mode `.spokenAudio`, background mode `audio`.
 - **Now Playing** behind one interface, first on `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` (works in the simulator); the iOS 27 NowPlaying framework (book content, explicit paused / buffering states) is evaluated in device validation. Commands: play/pause; skip back and forward in true seconds, landing on the nearest sentence start; next/previous track (AirPods, steering wheel) = user-configurable sentence / paragraph / chapter; rate. Artwork is a thumbnail of the cover, 900 px on the long side.
   - The lock screen's skip interval is the 后退/前进 step (§8) when that step is in seconds or minutes (30 s by default), and 15 s when it is in sentences, paragraphs or characters. The full player's own skip buttons stay at ±15 s, so by default the two surfaces disagree. Open: §15 Q4.
@@ -420,8 +482,15 @@ Display text → TTS text per sentence → XML escaping.
 - **Front matter** is skipped when listening from the start (setting).
 - **End of book**: fade out, stop, position kept at the end.
 - **Seek units**: 秒/分钟 are listening time at the current speed; landings snap to a sentence start; "词" is treated as 字 for Chinese and as a word for Latin text.
-- **First run without a cloud config**: the app is fully usable with on-device voices and prompts to import a config.
+- **First run without a cloud config**: the app is fully usable with on-device voices and offers Add an Azure Voice.
 - **Opening a book to read** does not change what plays: the reader opens its book for listening only when no book is open in the player. Its Play button opens its own book at that book's listening position, plays from there when that sentence is on screen, and otherwise from the top visible line (offset 0 while the chapter is scrolled to its top, so the title is spoken).
+- **Play First / 优先播放** (owner, FINAL v4, 2026-11-30; built): which audio plays, decided sentence by sentence; a two-option picker stored as `listening.playFirst`, the last section of Buffer & Offline, with one footer line per option.
+  - **Current / 当前设置** (default): your current voice and speed, from stored audio of any origin or live from the cloud. While the cloud can play, playback waits up to the "wait before local voice" grace; after it, or at once when the cloud can't play, a **download** covering the sentence plays, whatever voice or speed made it (same voice first, then same speed, then the newest), then the on-device voice.
+  - **Downloads / 离线下载**: a download covering the sentence plays first, online too, whatever voice or speed made it (it saves free characters and keeps the trip audio); otherwise Current with its grace; then the on-device voice.
+  - "The cloud can't play" means no consent or usable config, no path or a satellite-only path, every config out of free characters or rejected, the active config offline, `degraded` after a failed check, `serverTrouble`, or rate-limited longer than the audio buffered. **No second wait**: once a download or the on-device voice has played, current audio takes over only where it covers the next sentence at an entry point; the end of a download's range waits once more.
+  - **A voice or speed change clears the short-term ahead buffer as before**: its audio stops counting, the planner buys for the new settings, and the old files go by retention. Downloads are never changed or deleted by it. There is no reorderable Playback Order and no Short-term Buffer or Earlier Audio source (FINAL v4 replaces FINAL v3).
+  - **The notice** (6 s, or until the new settings are heard; never from the lock screen or Siri): after a speed or voice change that is not heard at once: "Your new speed starts after the downloaded part." / "新语速将在已下载部分之后生效。" (Downloads first; also "Your new voice …"); "Your download (Xiaoxiao 1.2×) plays only offline now. Online uses your new speed." (Current, online, a download of the earlier settings covers what's next); "Offline: playing your download (Xiaoxiao 1.2×)." and "Out of free characters: playing your download (…)". A small opaque capsule with a **Play First** button that opens the setting (`PlayFirstSheet`), shown in the full player, 听书 and the reader's footer band; under VoiceOver or Switch Control it stays until Dismiss.
+  - **The status line**: "From download · Xiaoxiao 1.2×" / "来自离线下载 · Xiaoxiao 1.2×" under the voice in the voice row (听书 and the full player) while a download made with another voice or speed plays; it goes when the current settings are heard again (no permanent badge).
 
 ### 6.12 Components
 
@@ -436,7 +505,9 @@ Display text → TTS text per sentence → XML escaping.
 | `SentenceAligner` | §6.4. |
 | `PlaybackEngine` | The audio graph. |
 | `PlaybackCoordinator` (`@MainActor`) | The single entry point for UI, remote commands and App Intents; owns the pause/resume lifecycle (§7). |
-| `AudioSessionController`, `NowPlayingController`, `SleepTimer`, `OfflineJobManager`, `DiagnosticsLog` | As named. |
+| `AudioSessionController`, `NowPlayingController`, `SleepTimer`, `DiagnosticsLog` | As named. |
+| `DownloadRunner` (actor), `DownloadMachine` (pure), `DownloadPlanner` | Downloads (§9): the runner carries out the machine's effects (writes, the scheduler's download demand, the background task, notifications); the planner makes the plan, estimate, range and records. |
+| `AzureSpendGuard` (DEBUG, simulator only) | The live-test budget at `RequestFactory` (§12); not in Release. |
 
 ---
 
@@ -487,37 +558,49 @@ Decoded audio and images are released when the scene goes to the background and 
 
 | Action | Default | Configurable as |
 |---|---|---|
-| 后退 / 前进 | 30 秒 | N × 秒 / 分钟 / 句 / 段 / 字 |
-| 大步后退 / 大步前进 | 5 分钟 | same |
+| 后退 / 前进 | 30 秒 | N × 秒 / 分钟 / 句 / 段 / 字; **each unit keeps its own amount** (owner, 2026-11-29): defaults 30 seconds, 1 minute, 1 sentence, 1 paragraph, 100 characters |
+| 大步后退 / 大步前进 | 5 分钟 | same; defaults 120 seconds, 5 minutes, 10 sentences, 3 paragraphs, 1,000 characters |
 | Headphone / steering-wheel next & previous | 段 | 句 / 段 / 章 / the 后退·前进 step |
 
 Open: the footer under 大步后退 / 大步前进 gives "Audiobook go back" as its example phrase, which belongs to 后退 / 前进.
 
-**v1 App Shortcuts (voice, no setup; 7 of 10 slots)**
+**Names (owner decision 22, 2026-11-30).** Every action and App Shortcut is named with the "Audiobook" prefix in English and 听书 in Chinese, the Shortcuts-app-only actions too. Intent type names and enum raw values are unchanged, so a personal shortcut saved earlier keeps working (except one that used the removed 2.5x or 3x preset).
 
-| # | Intent | Options | English phrases (examples) | Chinese phrases (examples) |
-|---|---|---|---|---|
-| 1 | Continue `PlayBook` | optional book (default: current) | "Audiobook continue", "Continue Audiobook" | "继续听书" |
-| 2 | Pause `PausePlayback` | — | "Audiobook pause" | "听书暂停" |
-| 3 | Navigate `Navigate` | Go Back · Go Forward · Big Step Back · Big Step Forward · Last Sentence · Next Sentence · Repeat Sentence · Last Paragraph · Next Paragraph · Last Chapter · Next Chapter | "Audiobook go back", "Audiobook last chapter" | "听书后退", "听书上一章" |
-| 4 | Speed `SetRate` | Faster · Slower · Normal Speed · presets 0.75–2x (the 2.5x and 3x options clamp to 2x) | "Audiobook faster" | "听书加快" |
-| 5 | Sleep Timer `SetSleepTimer` | 15 / 30 / 60 Minutes · End of Chapter · Off | "Audiobook stop at end of chapter" | "听书本章结束后停止" |
-| 6 | Switch Voice `SwitchVoice` | Primary Cloud Voice · Next Cloud Voice · On-device Voice · Automatic | "Audiobook use on-device voice" | "听书用本地语音" |
-| 7 | Status `GetReadingStatus` | — (book, chapter, progress, time left, buffer, usage) | "Audiobook where am I" | "听书读到哪了" |
+**App Shortcuts (voice, no setup; 7 of 10 slots), in the order people use them most:**
 
-Open: the sleep timer's Off option, combined with the phrase templates, generates odd phrases ("Audiobook stop at off", "听书关闭停止"). Harmless; a separate Off phrase would be cleaner.
+| # | Intent | Title (en / zh) | Options | English phrases (examples) | Chinese phrases (examples) |
+|---|---|---|---|---|---|
+| 1 | `ContinueListeningIntent` (new) | Audiobook Continue / 听书继续 | — | "Audiobook continue", "Continue Audiobook", "Audiobook resume" | "听书继续", "继续听书", "听书接着听" |
+| 2 | `PausePlaybackIntent` | Audiobook Pause / 听书暂停 | — | "Audiobook pause" | "听书暂停" |
+| 3 | `NavigateIntent` | Audiobook Move / 听书跳转 | Go Back · Go Forward · Big Step Back · Big Step Forward · Last/Next Sentence · Repeat Sentence · Last/Next Paragraph · Last/Next Chapter | "Audiobook go back", "Audiobook last paragraph" | "听书后退", "听书上一段" |
+| 4 | `SetSleepTimerIntent` | Audiobook Sleep Timer / 听书定时关闭 | none (the stored length) · 15/30/60 Minutes · End of Chapter · Off | "Audiobook sleep timer", "Audiobook sleep timer 30 minutes" | "听书定时关闭", "听书本章结束后停止" |
+| 5 | `SetRateIntent` | Audiobook Speed / 听书语速 | Faster · Slower · Normal Speed · 0.5× · 0.75× · 1.25× · 1.5× · 1.75× · 2× | "Audiobook faster" | "听书加快" |
+| 6 | `GetReadingStatusIntent` | Audiobook Where Am I / 听书读到哪了 | — | "Audiobook where am I" | "听书读到哪了" |
+| 7 | `SwitchVoiceIntent` | Audiobook Switch Voice / 听书切换语音 | Primary Cloud Voice · Next Cloud Voice · On-device Voice · Automatic | "Audiobook use on-device voice" | "听书用本地语音" |
 
-**v1 Shortcuts-app actions (for automations; these do take numbers)**
+- The Shortcuts app and Spotlight show an option as its own tile titled by the option alone, so each option's title carries the prefix ("Audiobook Last Paragraph" / 听书上一段) and its plain name is a synonym, which Siri hears inside the phrases. The system indexes 33 tiles (measured, iOS 27.1).
+- Faster and Slower step through 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2 (a free speed goes to the nearer step in that direction). The 2.5x and 3x presets are gone (speed is 0.5–2).
+- Open: the sleep timer's Off option still makes the odd phrase "Audiobook stop at off"; harmless.
 
-| Intent | Parameters |
-|---|---|
-| `Seek` | amount, unit 句 / 段 / 字 / 词 / 秒 / 分钟 / 章, direction |
-| `PlayBook` (full form) | book, from 继续 / 本章开头 / 全书开头 |
-| `GoToChapter` | chapter or number |
-| `TogglePlayPause`, `StopPlayback` | — |
-| `SetRateValue` | number |
-| `OpenBook` | book |
-| `GetStatus`, `GetCurrentSentence` | return values |
+**Audiobook Continue (owner decision 21).** Parameterless, so "Hey Siri, Audiobook continue" works with no setup. It plays the book read or listened to last, from the later of its two places (`ContinuePlan`): the book whose latest position save (reading or listening) is newest; it starts at the listening position, or at the reading position when that was saved later and is in another chapter, ahead, or more than 3,000 UTF-16 units before it. While audio plays it keeps playing what plays; with no book it says "Open a book first." "Hey Siri, continue listening" without the app name is impossible for an App Shortcut (Apple's rule) and needs a personal shortcut. Measured: from a killed app, playback committed 52 ms after the launch.
+
+**The Siri sleep-timer length (owner decision 23).** Stored in the app's UserDefaults (`siri.sleepTimerMinutes`): 5 to 60 minutes in steps of 5, 15 by default. "Audiobook sleep timer" with no length uses it; the phrases with a length keep working.
+
+**Settings → Siri Shortcuts / Siri 快捷指令 (owner decision 24; "Yes, no create buttons").** A row in its own section of Settings. The page lists Audiobook Continue, Pause, Move (with its options), Sleep Timer with the length slider (a system `Slider` 5–60 step 5 with its ticks, "15 min"), Speed, Where Am I and Switch Voice: each with its name, one line on what it does, and what to say ("“Hey Siri, Audiobook Continue”" / "“嘿 Siri，听书继续”"). At the end: the system `ShortcutsLink` and the explanation that these work as soon as HereBook is installed by saying "Hey Siri" and the phrase, that each phrase must include Audiobook, HereBook or 听书 (Apple's rule), and that other words need a personal shortcut. There are **no create buttons**: iOS has no API for an app to add a shortcut or a folder to the user's library.
+
+**Shortcuts-app actions (for automations; these do take numbers):**
+
+| Intent | Title | Parameters |
+|---|---|---|
+| `PlayBookIntent` | Audiobook Play Book / 听书播放图书 | book (empty: the current one), start 继续 / 本章开头 / 全书开头 |
+| `SeekIntent` | Audiobook Skip / 听书按数量跳转 | direction, amount, unit 句 / 段 / 字 / 词 / 秒 / 分钟 / 章 |
+| `GoToChapterIntent` | Audiobook Go to Chapter / 听书前往章节 | chapter or number |
+| `TogglePlayPauseIntent` | Audiobook Play or Pause / 听书播放或暂停 | — |
+| `StopPlaybackIntent` | Audiobook Stop / 听书停止 | — |
+| `SetRateValueIntent` | Audiobook Set Speed / 听书设置语速 | number 0.5–2, rounded to the 0.05 grid |
+| `OpenBookIntent` | Audiobook Open Book / 听书打开图书 | book |
+| `GetStatusIntent` | Audiobook Get Listening Status / 听书获取收听状态 | returns the status |
+| `GetCurrentSentenceIntent` | Audiobook Get Current Sentence / 听书获取当前句子 | returns the text |
 
 **Chapters and status**
 - Siri and Shortcuts name a chapter by its title. An untitled chapter is "Chapter N" by its place, as the shelf already shows.
@@ -534,39 +617,50 @@ Free with these: Action button, Back Tap, and automations such as "CarPlay 连�
 
 ---
 
-## 9. Proactive buffering (the "offline audiobook")
+## 9. Downloads for offline listening (proactive buffering; built in milestone 1)
 
-- **What it is**: the same buffer as §6.3, filled ahead of time without listening. Long-press a book in the library (or use the button in 听书) → **提前缓冲 / Buffer Ahead** → 接下来 N 章 / 本卷 / 全书. The audio is pinned, so the rolling size cap never evicts it. There is no export; the audio plays inside HereBook.
-- Only holes are synthesized, nearest the playhead first, at the user's request size.
-- **Before starting**, a sheet shows what the range needs: characters, hours, MB, and the share of the monthly allowance. It informs; it does not block.
-- **Job queue**: persistent, piece-granular, checkpointed after every piece. Pauses on rate limiting, any non-healthy state, or loss of Wi-Fi (if Wi-Fi-only), and sends nothing without a network path. It restarts by the single rule in §6.7: a passed reachability check, one small piece, then growing sizes. If the server reports the quota exhausted, the job moves down the online list or waits.
-- **Staying alive like a download**: the job runs under a `BGContinuedProcessingTask`, the iOS API for user-started long work such as downloads and exports. It starts from your tap, keeps running after you leave the app, and shows system progress with a cancel button. It also runs while the app is open and while you are listening. If iOS stops it, the job continues the next time HereBook is open.
-  - This background driver cannot run in the simulator, so the job is built on the foreground and playback drivers first and the background driver is validated on a device (M8).
-- Never plays silence to keep a job alive. Background `URLSession` is not used (iOS rate-limits chains of small background tasks).
+The owner's words (2026-11-29): a separate download "for preparing a trip without internet for a long time", started from the library's long-press menu and 听书, asking how long; "when it begins, it doesn't start playing"; it keeps going in the background, pauses and resumes, and loses nothing if the internet drops or the app is killed. The UI calls it **Downloads / 离线下载** ("Download for Offline…" / "离线下载…" in menus), apart from the short-term ahead buffer (向前缓冲); "proactive buffering" stays the internal term.
+
+- **Entry points.** The library's long-press menu: Download for Offline…; Pause Download or Resume Download while the book has an unfinished one; Show Downloads while it has any; Details; Delete ("and its downloads"). The book's Details sheet has a Downloads row ("2 · 640 MB"). 听书 has Download for Offline… for the open book and a Downloads section (up to three unfinished downloads with progress and Pause/Resume, then All Downloads with the total). Settings → Storage → Downloads opens the list. A 16 pt ring in the library row shows the first unfinished download (paused glyph, lighter while waiting; `arrow.down.circle.fill` when done).
+- **The sheet.** Listening Time: the value in large type ("15 hr", or "Rest of Book"), a slider from 30 min to **20 h** (snapping to 0.5 h, no ticks), and a typed **Hours** field with **no upper limit** (the region's number format, rounded to 0.1 h; more than the rest of the book downloads the rest); Rest of Book. What's Downloaded: Starts At (the listening or reading position, the later first), Ends Near, Voice ("Xiaoxiao · 1.2×"). The estimate: Already Downloaded, Characters to Download, Monthly Allowance (≈ share of F0's 500,000 and what was used this month), Download Size, Free on iPhone, Download Time, with plain warnings (**15 hours of Chinese is about 101–108% of a month's free characters**, not half). Use Cellular Data (on the first time since decision 35, then the last choice), Notify Me, and the background lines (Background App Refresh off, Low Power Mode, Low Data Mode). Download starts it **without playing** and closes the sheet; it informs, it never blocks.
+- **The engine.** One download runs at a time in queue order (Download Next moves one up). Its voice and speed are frozen when it starts (`downloadVoice` rows; a later voice edit or speed change never changes a running download). Pieces at the voice's later request size, at most 2 in flight (1 while audio plays), at most 12 of the key's 18 starts a minute; playback always goes first. It shares holes with playback (a sentence is bought once). It checkpoints after every stored piece; a launch writes active downloads as paused (app closed), and the first foreground continues them by themselves. It runs in the foreground, while audio plays, and in the background under a `BGContinuedProcessingTask` (system progress card "Downloading “…”", "3 h 10 min of 15 h downloaded"), which needs a tap each time (Download, Resume, Keep Downloading in Background). In the background without progress for 20 s (27 s with a request in flight) it pauses with "Download paused: open HereBook". It waits without sending on no path, a satellite-only path, Wi-Fi only, under 200 MB free, or a locked Keychain, and says why. Local notifications "Downloaded" and "Download paused" (on by default; permission asked at the first Download).
+- **Quota failover** (owner: "if the quota was reached while downloading, try the next voice in the list"): when its voice's free characters run out (also a rejected key, or a long busy wait in the background), the download continues with the next usable cloud voice in the user's order, at the same speed and language; none left: it waits. The record shows each voice ("Xiaoxiao + Yunxi"; "Moved on to Yunxi: Xiaoxiao's free characters ran out.").
+- **The record and the list** (owner: "show which part of the book was buffered … in a gray line representing the entire book and blue shows the part"): each download shows the gray bar with the downloaded parts in blue, the voices, speed, listening length and size ("Xiaoxiao + Yunxi · 1.2× · 15 hr · 324 MB"), its state line, and, when the current voice or speed differs, a note by Play First ("Plays when your voice and speed match, and whenever the cloud can't play." / "Plays first, whatever voice and speed you use."). The list: unfinished in queue order, then finished, newest first; the header "4 downloads · 1.2 GB" and "41 GB free on this iPhone"; **swipe left to delete** (confirmed with the size and what downloading it again costs); swipe right to pause or resume; a book's list has Delete All…. The detail adds the chapters at the bar's ends, the listening mark, Characters Used, Download Missing Parts, Cancel Download… (Keep or Delete the downloaded part).
+- **Never deleted automatically** (owner: "always stay until manual delete"): listening through a download does not unpin it, and a voice or speed change never deletes or changes one. Retention, the size cap, Kept/Other deletes and voice removal never touch a download's audio (its hold: the book's stored pieces of its voices over its range).
+- **iPhone Storage.** No public API lets a third-party app list its items in Settings → General → iPhone Storage; it shows HereBook's total as Documents & Data. So Settings → Storage has Downloads (the total) and the list carries each size and delete. The audio stays under Application Support, excluded from backup.
+- **The signing line** (free personal team): "This build can be opened until Dec 6."; in the last 3 days "This build stops opening on Dec 6. Refresh or reinstall it before your trip. Your downloads stay." (development profiles only; simulator and App Store builds show nothing).
+- Measured (package simulation): 15 h of Chinese (270,000 characters) at 1,000 per request took 282 requests in 1,459 s (the sheet estimates 1,480 s), busiest minute 12 starts, nothing bought twice; playback of another book meanwhile waited at most 0.25 s for a request. On a link flapping 20 s up / 40 s down a running download roughly doubles the characters lost per hour (owner question in §15).
+- The background driver can't run in the simulator: a DEBUG fake task (`-HBFakeContinuedTask`) covers the code paths, and the device checks D1–D12 (§12) cover the real one.
 
 ---
 
 ## 10. UI (Liquid Glass, minimal)
 
-- Glass comes only from standard components: `TabView`, toolbars, sheets with detents, menus. No custom bar or sheet backgrounds; `Glass.regular` only; the reading page is opaque content.
+- Glass comes only from standard components: `TabView`, toolbars, sheets with detents, menus. No custom bar or sheet backgrounds; `Glass.regular` only; the reading page is opaque content. **One exception: the reader's bottom bar** is a custom glass bar (`GlassEffectContainer` with the previous- and next-chapter circles and the play/pause + Now Playing capsule), because its capsule turns into the scrubber (§4.5), which a system `.bottomBar` can't do. Its metrics match the system bar it replaced; it floats with no edge effect (owner question 2), and it is kept alive, hidden, once made.
 - **Root**: `TabView` with 书架 / 听书 / 设置, tab bar minimizing on scroll, mini-player in `.tabViewBottomAccessory`.
 - **Reader**: full-screen cover; chrome toggled by a center tap (no glass on screen while reading, which keeps page turns smooth). The cover-zoom transition is used only if its built-in swipe-to-dismiss can be suppressed so page-turn gestures never close the book; otherwise a plain transition.
   - The top bar (close, bookmark, …) has no background, blur or edge effect: its glass buttons float over the page, as in Photos (decided 2026-11-29). The status bar shows while the bars are shown and hides with them, in every page turn (2026-11-30).
   - While the bars show, the page footer fades out under them. With VoiceOver on, the bars stay and the pages are laid out between them, with the footer above the bottom bar.
   - A jump from the contents sheet (TOC, bookmark, search hit) hides the bars, so the place and the marked hit are not under the top bar.
   - Open: the font list pushed inside the appearance sheet shows the standard opaque list background, while the sheet's root page is glass.
+  - **No Contents button** (owner, 2026-11-29): the chapter-title capsule opens the contents sheet, scrolled to the current chapter. The capsule asks for its title's one-line width, capped at the room between the side groups, so it shows more characters than in build 1 (10 against 6 in zh-Hans portrait; whole titles in landscape); an untitled chapter shows the book's title.
+  - **Contents sheet segments are icons** (owner): `list.bullet` (目录 / Contents), `bookmark` (书签), `magnifyingglass` (搜索), each with an accessibility label, 56 points wide each.
+  - **Collapsible contents** (owner, 2026-11-29): a nested contents shows its upper levels (卷) collapsed when the sheet opens, except the one holding the current chapter, which opens so the chapter is marked and scrolled to. A 卷 with a page of its own opens it when tapped, and its chevron shows or hides its chapters; a label-only parent toggles when tapped (owner question 10). A flat contents is the plain list it was.
+- **Haptics** (owner: "audit the entire app for places where we should have haptic feedbacks"; built): only four exist, each owned by one view. **H1** `.impact(weight: .light)` when the hold turns the capsule into the scrubber; **H2** `.selection` for each page the scrubber steps to (at most one per 40 ms); **H3** a rigid impact (0.7) on arriving at the chapter's real first or last page; **H4** a light impact when the speed slider enters its 1x detent. Nothing on release, VoiceOver adjustments, routine taps, page turns, scrolling or anything automatic. They follow Settings → Sounds & Haptics → System Haptics (an in-app switch only if the device check says it is needed). DEBUG builds log each under the category Haptics.
+- **The speed control** (owner, 2026-11-29; design-2 §1.10): the full player's speed button opens a popover "Playback Speed": the value, a slider from the tortoise to the hare whose fill grows from 1x (no ticks; the binding snaps to the 0.05 grid; a sticky 1x detent with H4), Normal Speed, and footnotes ("The new speed starts after the current sentence, once its audio arrives." while playing; "This voice always speaks at 1×." for a Fixed Speed voice; "Offline, downloads play at the speed they were made." while the cloud can't play). One commit per release (`CommitPump`); VoiceOver adjusts in 0.05x steps with one commit 0.8 s after the last. No − and + buttons (decision 30; test build 3 had them).
+- **The library's More menu** (owner: the sort icon looked too large): the toolbar has More (`ellipsis`) and Import (`plus`), the same size; More holds a "Sort By" section (Recently Read, Recently Added, Title) drawn with toggles, because an inline `Picker` in a menu draws no heading on iOS 27.
 
 | Where | Screens |
 |---|---|
-| 书架 / Library | Book grid/list with search, sort and import; long-press a book → 提前缓冲 / Buffer Ahead, details, delete |
-| 听书 | Now playing, buffer bar (played / buffered / target), current voice and health (tapping the voice row opens 语音配置), usage meter, buffering jobs |
-| 设置 | 语音配置 (ordered list → config detail: import confirmation, Azure form, voice pickers, 试听, export); 本地语音; 缓冲与离线; 跳转步长; 朗读规则; TXT 目录规则; 存储管理; 隐私; 诊断日志; 致谢 |
-| Sheets | Full player, reader appearance, TOC / bookmarks / search, buffer-ahead range + estimate |
-| First run | Consent screen; "import a config or start with on-device voices" |
+| 书架 / Library | Book list with search, the More menu (Sort By) and import; long-press a book → Download for Offline…, Pause/Resume Download, Show Downloads, Details, Delete; a download ring per row |
+| 听书 | Now playing, buffer bar (played / buffered / target), current voice and health (tapping the voice row opens 语音配置, in 听书 and in the full player; the "From download" status line), the Play First notice, usage meter, Download for Offline…, the Downloads section |
+| 设置 | 语音配置 (ordered list; + → Add Voice: provider list → Azure pages; a voice → the editor); 本地语音; 缓冲与离线 (with Play First); 朗读 (跳转步长); 存储 (Downloads, Kept Audio, Other Stored Audio, Download Notifications); Siri 快捷指令; 隐私; 诊断日志; 致谢 |
+| Sheets | Full player (speed popover, sleep timer, voice row), reader appearance (themes, fonts), contents / bookmarks / search, Download for Offline (hours + estimate), Downloads list and detail, Play First |
+| First run | "Add an Azure Voice" (the Azure pages) or "Start with On-Device Voices"; consent before the first cloud request |
 
-- **Consent** is enforced below the screens: until it is given, the scheduler receives no configs, so no text request and no reachability check is made; configs can still be imported and edited, and playback uses the on-device voice. Withdrawing takes the configs away at once; a response already arriving is kept. Only giving and withdrawing consent hand configs to the scheduler or take them away; the stored consent setting is not observed, since a late launch value could take the configs away after consent was given.
+- **Consent** is enforced below the screens: until it is given, the scheduler receives no configs, so no text request and no reachability check is made; configs can still be imported and edited, and playback uses the on-device voice. Withdrawing takes the configs away at once; a response already arriving is kept. Only giving and withdrawing consent hand configs to the scheduler or take them away; the stored consent setting is not observed, since a late launch value could take the configs away after consent was given. "Review and Agree…" (听书, the full player, Voice Configurations, the voice editor) presents the consent from the view that asks, so it also appears inside the full player's sheet, where the root can't present a second sheet (integration fix, 2026-11-30).
 - **听书** shows the buffer bar only while a config is on and consent is given. A healthy config, or one never tried, reads "就绪 / Ready". Before anything plays, the on-device voice is named only when no cloud audio can be expected (no config, no consent, or the on-device voice chosen); while cloud audio is expected but no config is active yet, no voice is named.
-- **Library sort** (decided 2026-11-29, being built): a new sort, Recently Read (最近阅读), is the default. It orders books by their latest activity: the last time each was read or listened to, or its import if that is later, so a book just added comes first (as Recent does in Apple Books).
+- **Library sort** (decided 2026-11-29, built): a new sort, Recently Read (最近阅读), is the default. It orders books by their latest activity: the last time each was read or listened to, or its import if that is later, so a book just added comes first (as Recent does in Apple Books).
 - **"Open in"** closes the reader and the full player and shows 书架, where the import's progress, encoding question and failure alert appear.
 
 Accessibility: Dynamic Type in chrome (the reading text follows the appearance's size, §4.6), VoiceOver labels, Reduce Transparency / Increase Contrast / Differentiate Without Color / Reduce Motion / Bold Text checked on every reading theme.
@@ -575,12 +669,15 @@ Accessibility: Dynamic Type in chrome (the reading text follows the appearance's
 
 ## 11. Data and storage
 
-- **SQLite (GRDB)**: `book`, `chapter`, `position` (reading and listening), `bookmark`, `ttsConfig` (original JSON without secrets, order, enabled), `replacementRule`, `audioPiece` (book, chapter, character range, per-sentence TTS hashes, voice fingerprint, file, duration, sentence offsets + confidence, pinned, last played), `usage`, `offlineJob`, `settings`, `diagnostic`.
+- **SQLite (GRDB)**: `book`, `chapter`, `position` (reading and listening), `bookmark`, `ttsConfig` (original JSON without secrets, order, enabled), `replacementRule`, `audioPiece` (book, chapter, character range, per-sentence TTS hashes, voice fingerprint, file, duration, sentence offsets + confidence, pinned, last played), `usage`, `settings`, `diagnostic`, and since milestone 1 `download`, `downloadVoice` and `configHealth`.
+  - **Schema v3**: `ttsConfig.firstRequestSize` (NULL = 100). **Schema v4**: drops the never-written `offlineJob`; adds `download` (book → CASCADE, queue order, state active/paused/finished with the pause reason, requested seconds, speed, cellular, start/end/cursor chapter and offset, the start chapter's text hash, characters done and counted, top-ups, dates), `downloadVoice` (the frozen voice settings with no key, its fingerprint, where it took over and why: start, quota, rejected, busy, manual) and `configHealth` (each config's 429 run and quota state, saved with the link memory and aged at launch: dropped after 24 h, at a new usage month, or on any 200). A re-import moves a download's chapters with the other rows.
+  - New settings rows: `reader.userThemes` (and `reader.appearance` theme `"user"` with a copy of the selected theme), `listening.steps` with an amount per unit, `listening.playFirst`, `downloads.notifications`, `downloads.lastHours`, `downloads.lastAllowsCellular`; in the app's UserDefaults, `siri.sleepTimerMinutes`.
 - **Audio**: one MP3 file per piece under `Application Support/Audio/<book>/<chapter>/`, excluded from backup. Written to a temp file, synced, renamed, then indexed in one transaction. Pinning is a flag; eviction is a file delete plus row delete.
   - Nothing that was counted against quota is stored in `Caches`, which iOS may purge.
   - At launch and on any read failure the index is reconciled with the files.
 - **Books**: `Application Support/Books/<id>/`. **Fonts**: imported font files under `Application Support/Fonts/`, registered with the app (§4.6).
-- **Theme picture**: one JPEG (at most 2732 px on the long side, average color stored), the one the saved appearance names. Saving the appearance deletes any other, including one imported but not yet applied.
+- **Theme pictures**: JPEGs (at most 2732 px on the long side, average color stored). A picture is kept while any user theme, the appearance or an unsaved draft names it; one held when the app ends goes at the next launch.
+- **Voice lists**: `Application Support/VoiceLists/<host>.json` per region (public data, no key).
 - Saving the reader appearance and removing a bookmark do not report failure to the screen; a failed write is recorded in the diagnostics log.
 - Database and audio use file protection "until first user authentication" so playback works while locked.
 - **Backup position**: books, positions, bookmarks, rules and configs (without keys) are in device backups; audio is not.
@@ -596,7 +693,7 @@ Accessibility: Dynamic Type in chrome (the reading text follows the appearance's
 - **Lifecycle tests**: the pause/resume state machine unit-tested with injected events; in the simulator, freeze/thaw plus injected remote commands; cold-start resume by terminating the app and running the App Shortcut.
 - **Format tests**: the 天才俱乐部 EPUB as the torture fixture (referenced by path, never committed); an EPUB with `<title/>` and `<a id="x"/>`; TXT in GB18030 / Big5 / UTF-16.
 - **Live Azure smoke tests**: opt-in by environment flag, using the gitignored fixture, a few hundred characters per run.
-- **App Intents**: unit-test `perform()` with injected dependencies; AppIntentsTesting on the iOS 27 simulator. Open: the app test target `HereBookTests` (37 tests) covers the intent helpers (play plan, chapter target, deadline, option mapping, replies, status summary) but no `perform()` yet. The wrappers are thin and every intent was run by hand in the simulator, so these tests can follow.
+- **App Intents**: unit-test `perform()` with injected dependencies; AppIntentsTesting on the iOS 27 simulator. Open: the app test target `HereBookTests` (327 tests in 38 suites at milestone 1) covers the intent helpers (play plan, chapter target, deadline, option mapping, replies, status summary, Continue's plan, the Siri sleep-timer length) and the milestone's pure UI logic (scrubbing, speed steps and commits, setup, download texts, themes, fonts, contents parts), but no `perform()` yet. The wrappers are thin and every intent was run by hand in the simulator, so these tests can follow.
 - **Diagnostics log** in the app from the first listening build: request outcome, status, `Retry-After`, latency, state transitions, lifecycle events; no book text, no key; exportable.
 
 ### Milestones (simulator first)
@@ -609,12 +706,48 @@ Accessibility: Dynamic Type in chrome (the reading text follows the appearance's
 | M3 | **Resilience**: health states, retry triggers and waste governor, several configs with fallback order, request-size and ahead/behind settings, usage meter, on-device voice picker and hand-off, simulation suite | L | Simulation suite green; with the Mac's network throttled or cut (Network Link Conditioner), playback behaves as §6.7 describes. |
 | M4 | **Paged reader + appearance**: CoreText pagination, paging, themes, fonts, TOC, bookmarks, search, full player; the Scroll and Scroll (Infinite) page turns (added 2026-11-29) | L | Re-anchoring after a font change lands on the same sentence; smooth paging in the simulator. |
 | M5 | **Siri / Shortcuts**: v1 set, step settings, English and Chinese phrases, spoken-name check | M | All shortcuts run from the Shortcuts app and by English phrase in the simulator, including from a terminated app; Chinese phrases verified too. |
-| M6 | **Proactive buffering**: long-press entry, range + estimate sheet, job queue, progress UI, storage management (foreground and playback drivers) | M | A range buffers without listening, survives relaunch, and resumes after a simulated outage. |
+| M6 | **Proactive buffering** (Downloads, §9; built in milestone 1): long-press entry, hours + estimate sheet, job queue, progress UI, storage management (foreground and playback drivers; the background driver is faked in the simulator) | M | A range buffers without listening, survives relaunch, and resumes after a simulated outage. |
 | M7 | **MOBI/AZW3** (own parser), rule dictionary editor, TXT chapter-rule editor, config export, Azure setup form, voice list / 试听 | L | DRM-free samples open; DRM files refused cleanly; config round-trip passes. |
 | M8 | **Device validation** (table below) and fixes | M | Each device item has a recorded result; settings defaults finalized. |
 | M9 | **Release prep**: accessibility, performance profiling, iPad check, acknowledgments, privacy policy, name clearance | M | Private TestFlight build in daily use; then US / worldwide submission. |
 
 **Status 2026-11-29**: M4 and M5 are built and checked in the simulator. Siri is unavailable in the simulator (locale en-US), so M5's phrase checks move to M8; every intent was run by hand in the simulator, and the static phrase tables are correct. M4's smoothness check is the 120 Hz item in M8. Not yet exercised by hand: VoiceOver custom actions, Increase Contrast, Reduce Transparency, Bold Text, quick taps during a curl turn, importing a TTF/OTF, the custom picture, 拷贝 and 查询, and memory release in the background.
+
+**Milestone 1 (owner, 2026-11-30: "Microsoft Azure working 100% with all of our features"), built and checked in the simulator on 2026-11-30** in four stages (commits 632534f, d1fa1ca, 7931e57, eda1449; strings 529fd64; after test build 3: 8f88174, ae71f6b, 2ae2257 and the integration commit): every owner request of 2026-11-29 and 2026-11-30 in §0 except the OpenAI-Compatible provider (§5.7), MOBI/AZW3 and the device checks below. Package 2,553 tests in 21 runs, app 327 tests, Debug and Release 0 warnings. Live Azure was spent under a DEBUG, simulator-only spend guard (`AzureSpendGuard`: a stored budget of keyed requests and billed characters that refuses before a request is built; absent from Release): 24 requests and 5,500 billed characters for the whole build (about 1.1% of a month of F0), recorded per run in the build ledger, then one integration end-to-end run (§12 numbers).
+
+**Measured in milestone 1** (simulator; numbers from noisy shared Macs; device numbers are M8 checks):
+
+| What | Figure |
+|---|---|
+| Tap to audio, first Play after launch, cloud (run A, 87-character first request) | 741 ms (check on a new connection 125 ms; first byte 414 ms after the request) |
+| Tap to audio from stored audio (run B) | 231 ms |
+| On-device voice start (three Plays) | 873–902 ms (the first render about 600 ms) |
+| Speed release to the cut (run B, 1.5x) | 401 ms, at the anchor, no gap; the 20 step 390 ms to its first byte |
+| Aligner at 1.5x | every sentence start found at confidence 0.99 (thresholds divided by the speed above 1x); 1x→1.5x duration ratio 1.47 |
+| On-device rate table (zh-CN compact voice) | 0.556x at rate 0, 1x at 0.5, 2x at 0.68, 4.03x at 1.0 (`docs/spikes/on-device-voice.md`) |
+| Paged scrub | 0.47–1.50 ms per page made |
+| Scroll scrub (decision 31: no cap) | the text 0 frames behind the slider (was 0.57 s behind with the quarter-screen cap); frame p95 2.79 ms (was 1.00), max 9.39 ms; 0 blank-slice frames |
+| Bottom bar show | about 20 ms of main-thread work kept alive (23.5 ms made at each show) |
+| Abandoned seek at 1x | 230 counted characters at 3 s, about 1,150 at 20 s; 20 seeks 3 s apart 2,754 in 14 requests |
+| 15 h download simulation | 282 requests in 1,459 s; estimate within 1.4% |
+| Apple Chinese font download (Yuppy SC, simulator) | 2.0 s; launch activation of a downloaded family 202 ms |
+| Siri Audiobook Continue from a killed app | playback committed 52 ms after the launch |
+| Integration end-to-end (live Azure, iPhone 17) | tap to audio 458 ms; a speed release to the cut 425 ms with the sentence playing finished (4.2 s lead) and no gap; 6 requests, 1,318 billed characters |
+| `leaks` | 2 known roots (80 bytes) per process; on the iOS 27.2 runtime, sometimes 166 more 64-byte `ListenerBinding` roots, all allocated by AudioToolbox when `AVAudioEngine.mainMixerNode` and `AVAudioUnitTimePitch.rate` first build their parameter trees (once per audio graph, about 11 KB, not growing); not HereBook's, and not seen on iOS 27.0 |
+
+**M8 additions from milestone 1** (device only; the owner tries them on the iPhone):
+
+| Item | Decides |
+|---|---|
+| The four haptics' feel and timing; whether System Haptics silences them | Whether an in-app switch is needed |
+| The speed slider: momentum after release (one commit per release), the 1x detent, VoiceOver's three swipes = one commit | The 250 ms settle fallback |
+| Scrubbing: rotation and a second finger mid-scrub; frame times at 120 Hz in every page turn; VoiceOver's "Position in Chapter" | Scrub fallbacks |
+| The Dynamic Island tap in Scroll and Scroll (Infinite) on the iPhone | — |
+| Voices on the iPhone at other rates (enhanced and premium voices may follow another curve than the measured table) | The rate table |
+| Downloads D1–D12 (design-3 §14): `BGContinuedProcessingTask` attach, progress and expiry; kill and relaunch; airplane mode playing a download; a SideStore refresh or reinstall over the app keeps the downloads | The background driver; `processing` background mode only if D1 needs it |
+| Play First P1–P3: VoiceOver announces a notice once and Dismiss removes it everywhere; the status line's "Play First" action; Reduce Motion fades | — |
+| Siri S1–S5: "Hey Siri, Audiobook continue" with HereBook killed, then "嘿 Siri，听书继续"; "Audiobook sleep timer" uses the stored length; the Shortcuts gallery and Spotlight names; VoiceOver on the Siri page's slider; "Audiobook last paragraph" still matches | Phrases |
+| Apple's Chinese font downloads on the device (decision 32: they stalled on the owner's iPhone) | The font fix |
 
 **M0 — runs on the Mac and simulator**
 
@@ -698,4 +831,26 @@ Worth a lawyer's look before public submission: naming the other app and importi
 | Q3 | Are you mostly on mainland-China networks, or elsewhere? | Elsewhere; affects latency expectations only. |
 | Q4 | The lock screen skips by the 后退/前进 step (30 s by default) while the full player's buttons skip ±15 s (§6.9). Should the full player follow the step, or the lock screen go back to 15 s? | As built: the two differ. |
 
-**Assumptions (tell me if wrong):** iPhone-first, also runs on iPad; no cross-device sync in v1; only iReadNote's TTS-source JSON is supported for cloud configs; sentence timing is estimated on-device, subject to the M0 gate.
+**Milestone 1 questions** (asked after implementation; the default is what was built; the full list is kept with the build notes):
+
+| # | Question | Built default |
+|---|---|---|
+| Q5 | The scrubber's unit in long TXT chapters | One part at a time, in every page turn |
+| Q6 | The bottom bar's soft edge | No edge effect |
+| Q7 | The clock over scrolling text | Shows while the bars are up |
+| Q8 | Untitled TXT parts in the contents | "Part N" / 第N部分 (not the first words) |
+| Q9 | What a theme holds | Colors only |
+| Q10 | Tapping a 卷 | Opens its title page; the chevron folds it |
+| Q11 | Fixed Speed voices | 1x with "This voice always speaks at 1×." |
+| Q12 | A speed release while playing | Queued audio plays on until the new speed can start; no gap |
+| Q13 | Changing Audio Quality | New audio at the new quality; old-quality audio plays only inside a download |
+| Q14 | A download after a kill or background stop | Continues the next time HereBook is open; background time needs a tap each time |
+| Q15 | Download notifications | On; permission at the first Download |
+| Q16 | Failover on a rejected key, and on a long busy wait in the background | Yes, both |
+| Q17 | Play First: a download after the grace when the cloud is slow; the "plays only offline now" notice | Both kept |
+| Q18 | Downloads on a link that keeps dropping (they double the loss per hour in simulation) | Keep going (leaning: pause while listening) |
+| Q19 | Play First = Downloads: Play near a download's end buys the next piece at once | As is (gapless hand-over) |
+| Q20 | Audiobook Continue; the 听书 prefix everywhere; the Siri sleep-timer length 5–60 by 5, 15 | As built |
+| Q21 | The signing-expiry line | "Refresh or reinstall it before your trip. Your downloads stay." |
+
+**Assumptions (tell me if wrong):** iPhone-first, also runs on iPad; no cross-device sync in v1; cloud voices are Microsoft Azure only in milestone 1 (added in the app; the iReadNote importer stays in the package); sentence timing is estimated on-device, subject to the M0 gate.

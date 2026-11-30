@@ -1,4 +1,5 @@
 import BookLibrary
+import CoreModel
 import Foundation
 import Listening
 
@@ -16,7 +17,7 @@ extension BookImportFailure {
         case .corrupt:
             String(localized: "The file is damaged.")
         case .tooLarge(let limitBytes):
-            String(localized: "The file is larger than \(limitBytes.formatted(.byteCount(style: .file))), the most HereBook can import.")
+            String(localized: "The file is larger than \(ByteCountText.string(limitBytes)), the most HereBook can import.")
         case .encodingUndetermined:
             String(localized: "The text encoding couldn't be recognized. Choose an encoding and import the book again.")
         case .noText:

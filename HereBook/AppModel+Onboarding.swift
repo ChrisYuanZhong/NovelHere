@@ -30,7 +30,8 @@ extension AppModel {
     static let firstRunDismissedKey = "firstRunDismissed"
 
     /// Configs are set up and enabled, and the user has not agreed: the cloud stays unused.
-    /// 听书 and the settings say so and offer `requestCloudConsent()`.
+    /// 听书, the full player and the settings say so and present the consent themselves
+    /// (`cloudConsentSheet`), since they may be inside another sheet.
     var needsCloudConsent: Bool {
         cloudConsent == nil && !Self.usableConfigIDs(configs).isEmpty
     }
@@ -38,10 +39,6 @@ extension AppModel {
     /// A config can reach the cloud and the user agreed: cloud audio can be bought.
     var canUseCloudVoice: Bool {
         cloudConsent != nil && !Self.usableConfigIDs(configs).isEmpty
-    }
-
-    func requestCloudConsent() {
-        onboarding = .consent
     }
 
     /// The consent screen's agree button.

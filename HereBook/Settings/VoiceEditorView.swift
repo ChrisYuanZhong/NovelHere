@@ -57,6 +57,7 @@ private struct VoiceEditorForm: View {
                 .onDisappear { editor.stopSample() }
                 .saveFailureAlert($editor.failure)
                 .saveFailureAlert($pending.failure)
+                .cloudConsentSheet(isPresented: $editor.isAskingConsent)
         } else {
             ContentUnavailableView("This Voice Was Removed", systemImage: "cloud")
         }
@@ -115,12 +116,12 @@ private struct VoiceEditorForm: View {
 
             if let earlier = editor.earlierAudioSize {
                 Section {
-                    Text("Audio made with the earlier settings: \(earlier.formatted(.byteCount(style: .file)))")
+                    Text("Audio made with the earlier settings: \(ByteCountText.string(earlier))")
                     Button("Keep") { editor.keepEarlierAudio() }
                     Button("Delete…", role: .destructive) { isConfirmingDelete = true }
                 }
                 .confirmationDialog(
-                    Text("Delete \(earlier.formatted(.byteCount(style: .file))) of audio made with the earlier settings? It can't be used again."),
+                    Text("Delete \(ByteCountText.string(earlier)) of audio made with the earlier settings? It can't be used again."),
                     isPresented: $isConfirmingDelete, titleVisibility: .visible
                 ) {
                     Button("Delete", role: .destructive) { editor.deleteEarlierAudio(model) }
@@ -213,6 +214,8 @@ final class VoiceEditorModel {
     /// A voice chosen and not mirrored yet.
     private(set) var pendingVoice: AzureVoiceInfo?
     private(set) var optionsWereReset = false
+    /// A call needed the consent: the editor presents it (it may be inside the full player).
+    var isAskingConsent = false
     private(set) var voiceListFailure: String?
     /// The last change that couldn't be saved, for the alert.
     var failure: String?
@@ -248,7 +251,7 @@ final class VoiceEditorModel {
             catalog = fetched
             return nil
         } catch .needsConsent {
-            model.requestCloudConsent()
+            isAskingConsent = true
             return nil
         } catch {
             let message = AzureSetupText.message(error)
@@ -516,7 +519,7 @@ final class VoiceEditorModel {
                 }
             } catch .needsConsent {
                 sample = .idle
-                model.requestCloudConsent()
+                isAskingConsent = true
             } catch .canceled {
                 sample = .idle
             } catch {

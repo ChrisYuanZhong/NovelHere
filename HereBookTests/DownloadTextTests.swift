@@ -237,7 +237,7 @@ struct DownloadTextTests {
             DownloadText.deleteMessage(seconds: 15 * 3600, bytes: 324_000_000, share: 1.08, locale: Self.english)
                 == "15 hr · 324 MB. Downloading it again uses about 108% of a month's free characters.")
         #expect(DownloadText.deleteMessage(seconds: 15 * 3600, bytes: 324_000_000, share: nil, locale: Self.english) == "15 hr · 324 MB.")
-        #expect(DownloadText.deleteMessage(seconds: 65, bytes: 390_000, share: 0.001, locale: Self.english) == "1 min · 390 kB.")
+        #expect(DownloadText.deleteMessage(seconds: 65, bytes: 390_000, share: 0.001, locale: Self.english) == "1 min · 390 KB.")
         // 100,000 TTS characters at 2 counted each, of 500,000: 40%.
         #expect(DownloadText.redownloadShare([record]) == 0.4)
         #expect(DownloadText.redownloadShare([record], allowance: nil) == nil)

@@ -1,4 +1,5 @@
 import AudioStore
+import CoreModel
 import Foundation
 import Listening
 import Storage
@@ -125,7 +126,7 @@ enum StorageText {
     }
 
     static func size(_ byteCount: Int64) -> String {
-        byteCount.formatted(.byteCount(style: .file))
+        ByteCountText.string(byteCount)
     }
 
     /// The Delete… confirmation: "Delete 300 MB of kept audio? Downloads and the audio

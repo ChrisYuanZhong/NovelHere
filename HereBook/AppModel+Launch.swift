@@ -1,3 +1,4 @@
+import CoreModel
 import Foundation
 import Listening
 import ListeningCoordinator
@@ -83,7 +84,7 @@ nonisolated struct AppDownloadWording: DownloadWording {
     }
 
     static func bytes(_ count: Int64) -> String {
-        count.formatted(.byteCount(style: .file))
+        ByteCountText.string(count)
     }
 
     func downloadingTitle(book: String) -> String {

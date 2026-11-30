@@ -1,3 +1,4 @@
+import CoreModel
 import Listening
 import Storage
 import SwiftUI
@@ -54,7 +55,7 @@ struct BufferSettingsView: View {
             Section {
                 Picker("Storage Limit", selection: buffer.sizeCapBytes) {
                     ForEach(Self.including(shown.sizeCapBytes, in: Self.sizeCapOptions), id: \.self) { bytes in
-                        Text(bytes.formatted(.byteCount(style: .file))).tag(bytes)
+                        Text(ByteCountText.string(bytes)).tag(bytes)
                     }
                 }
             } footer: {

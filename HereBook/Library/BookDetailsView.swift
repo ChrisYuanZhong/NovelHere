@@ -27,7 +27,7 @@ struct BookDetailsView: View {
                     LabeledContent("Chapters", value: book.chapterCount.formatted())
                     LabeledContent("Size") {
                         if let fileSize {
-                            Text(fileSize.formatted(.byteCount(style: .file)))
+                            Text(ByteCountText.string(fileSize))
                         } else {
                             Text(verbatim: "–")
                         }

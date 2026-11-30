@@ -112,7 +112,7 @@ extension SchedulerSettings {
 /// The DEBUG overrides of the live Azure runs (design-2 §2.5, build plan §10), compiled
 /// only in DEBUG. The app's harness (`AppModel+DebugListening`, simulator only) sets them
 /// from `-HBRequestSizeOverride` and `-HBAheadTargetOverride` before the services launch;
-/// every `SchedulerSettings` made afterwards carries them to the scheduler.
+/// every `SchedulerSettings` made afterward carries them to the scheduler.
 extension SchedulerConfig {
     private struct DebugOverrides {
         var requestSize: Int?
@@ -139,7 +139,7 @@ extension SchedulerConfig {
     /// download requests settle as a synthetic 429 (no `Retry-After`) without reaching the
     /// provider, so nothing is sent. Each one counts as a real 429 for the gate and the
     /// limiter (`rateLimited`, the cooldown, the busy failover). Carried by every
-    /// `SchedulerSettings` made afterwards (`injectedDownloadFaults`).
+    /// `SchedulerSettings` made afterward (`injectedDownloadFaults`).
     public static var injectedDownloadFaults: Int {
         get { debugOverrides.withLock { $0.downloadFaults } }
         set { debugOverrides.withLock { $0.downloadFaults = max(newValue, 0) } }

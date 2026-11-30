@@ -42,13 +42,13 @@ import SystemAdapters
 /// - Downloads (`Downloads/`, 听书's Downloads section, Settings → Storage, the library
 ///   ring): `downloads` (records, totals, per-book shelf marks, and the download actions).
 /// - Player (`MiniPlayerView`, `FullPlayerView`, `ListenView`): `usage`, `configs`,
-///   `sleepTimerDeadline`, `needsCloudConsent`, `requestCloudConsent()`, `showFullPlayer()`;
+///   `sleepTimerDeadline`, `needsCloudConsent`, `showFullPlayer()`;
 ///   writes `isFullPlayerPresented`, `selectedTab`. `FullPlayerView` closes itself with
 ///   `dismiss`, as it may be the reader's sheet. `ListenView`'s voice row pushes Settings'
 ///   `ConfigListView` (语音配置) in its own stack.
 /// - Settings (`SettingsView`, `FirstRunView`, `ConsentView`): `configs`, `usage`,
 ///   `cloudConsent`, `needsCloudConsent`, `giveCloudConsent()`, `declineCloudConsent()`,
-///   `withdrawCloudConsent()`, `dismissFirstRun()`, `requestCloudConsent()`.
+///   `withdrawCloudConsent()`, `dismissFirstRun()`.
 /// - The Azure setup and the voice editor (`Settings/`, design-2 §7, §8): `configs` (each
 ///   with its `azure` settings and non-secret `keyID`), `voiceCatalogs` (read and written:
 ///   the voice lists fetched in this process, by region host), and through `services` the

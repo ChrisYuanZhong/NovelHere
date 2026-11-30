@@ -78,7 +78,7 @@ struct DownloadEndToEndTests {
         let voice = try #require(try await rig.download(id)?.voices.first?.fingerprint)
         await rig.services.discardAudio(ofVoices: [voice])
         #expect(Set(try await rig.heldPieces(id).map(\.id)) == held)
-        // A voice or speed change afterwards deletes nothing either.
+        // A voice or speed change afterward deletes nothing either.
         try await rig.services.update(ListeningSettings.playbackRate, to: 1.5)
         await rig.run(for: 65, step: 5)
         #expect(Set(try await rig.heldPieces(id).map(\.id)) == held)
