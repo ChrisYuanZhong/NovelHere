@@ -314,7 +314,7 @@ private struct DownloadableFontRow: View {
                 Button {
                     model.fontDownloads.cancel(family)
                 } label: {
-                    FontDownloadRing(fraction: fraction, isTurning: activity.isTransferring && activity.wait == nil, isWaiting: activity.wait != nil)
+                    FontDownloadRing(fraction: fraction, isWaiting: activity.wait != nil)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(Text("Cancel Download", comment: "VoiceOver label of the ring that shows a font's download and cancels it (取消下载)."))
@@ -390,26 +390,16 @@ private struct DownloadableFontRow: View {
 /// determinate ring at every iOS version (a circular `ProgressView` with a value is a
 /// spinner on some).
 private struct FontDownloadRing: View {
+    /// The filled part of the ring (no extra spinning arc: the owner, 2026-11-30; the row's
+    /// "Downloading 66.1 MB…" line says a file is on its way while iOS reports no bytes).
     let fraction: Double
-    /// An asset downloads with no byte count yet: a short arc turns around the track.
-    var isTurning = false
     /// The network keeps iOS from downloading: the ring is dimmed while the row says why.
     var isWaiting = false
     @ScaledMetric(relativeTo: .body) private var side = 24.0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             Circle().stroke(.quaternary, lineWidth: 2.5)
-            if isTurning {
-                TimelineView(.animation(paused: reduceMotion)) { context in
-                    let turns = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) / 1.2
-                    Circle()
-                        .trim(from: 0, to: 0.18)
-                        .stroke(.tint.opacity(0.45), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                        .rotationEffect(.degrees(turns * 360))
-                }
-            }
             Circle()
                 .trim(from: 0, to: max(fraction, 0.03))
                 .stroke(isWaiting ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
