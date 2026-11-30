@@ -57,10 +57,11 @@ struct PlayerSpeedStepTests {
         #expect(PlayerSpeedStep.stepped(value, up: up, in: range) == expected)
     }
 
+    /// VoiceOver's steps hold at the ends of the range.
     @Test func stepsStopAtTheEnds() {
-        #expect(!PlayerSpeedStep.canStep(2, up: true, in: range))
-        #expect(PlayerSpeedStep.canStep(2, up: false, in: range))
-        #expect(!PlayerSpeedStep.canStep(0.5, up: false, in: range))
+        #expect(PlayerSpeedStep.stepped(2, up: true, in: range) == 2)
+        #expect(PlayerSpeedStep.stepped(2, up: false, in: range) == 1.95)
+        #expect(PlayerSpeedStep.stepped(0.5, up: false, in: range) == 0.5)
     }
 
     /// An on-device voice whose fastest rate is 1.87×: the grid stops at 1.85.

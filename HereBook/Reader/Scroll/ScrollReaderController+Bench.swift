@@ -21,8 +21,11 @@
     ///    driving the surface directly (`beginScrub`, `scrub(to:)`, `endScrub`) at 120
     ///    events a second: the place's chapter (or, when that is under four screens, the
     ///    largest chapter attached, shown first) from 0 to 1 over 1 s, back to 0.3 over 0.5 s,
-    ///    then to 1 within 0.1 s (the fast case), then the lift once the text is there. Each
-    ///    frame the scrub's own display link moves the text is timed as the scroll's are.
+    ///    then to 1 within 0.1 s (the fast case), then the lift once the text is there. As a
+    ///    finger's touches do, the events due come once per display frame, only the latest
+    ///    passed on. Each frame the scrub moves the text is timed as the scroll's are, and a
+    ///    frame that leaves the text short of the slider's place counts as behind (requests-4
+    ///    decision 31: there should be none).
     ///
     /// It logs, under the category ScrollBench, the frames' p50, p95 and max, the frames over
     /// 8.3 and 16.7 ms, the most slices made in one frame, the shifts and the largest drift of
@@ -58,8 +61,8 @@
             case catchingUp(frames: Int)
         }
 
-        /// Where a frame the scrub's display link applies begins: what the bench reads before
-        /// the offset moves (`ScrollReaderController.scrubFrame`).
+        /// Where a frame the scrub applies begins: what the bench reads before the offset
+        /// moves (`ScrollReaderController.applyScrub`).
         struct FrameStart {
             let time: CFTimeInterval
             let offset: CGFloat
@@ -111,8 +114,10 @@
         /// The scroll phases' p95, which the scrub's is held against.
         private var scrollP95: [Phase: Double] = [:]
         private var scrubState = ScrubStep.choosing
-        /// The scrub's display link frames are timed here.
+        /// The scrub's frames are timed here.
         private(set) var measuresScrubFrames = false
+        /// Scrub frames that ended with the text short of the slider's place.
+        private var behindFrames = 0
         /// Frames with a slice view meeting the screen whose content has no image yet.
         private var blankFrames = 0
         /// Slices drawn on the main actor in each frame timed.
@@ -325,16 +330,19 @@
             guard phase == .scrub else { return }
             let reference = max(scrollP95[.down] ?? 0, scrollP95[.up] ?? 0)
             let ratio = reference > 0 ? p95 / reference : 0
-            let passes = blankFrames == 0 && (drawnNow.max() ?? 0) <= 1 && ratio <= 1.1 && maximumDrift < 0.5
+            let passes = behindFrames == 0 && maximumDrift < 0.5
+            let total = frames.reduce(0, +)
             Self.logger.info(
                 """
-                Bench scrub: chapter \(self.scrubChapter ?? -1), step cap \(Int(controller.scrubStep)) pt, \
+                Bench scrub: chapter \(self.scrubChapter ?? -1), no step cap, frames behind the slider \(self.behindFrames), \
+                main-thread time \(total, format: .fixed(precision: 1)) ms over \(self.frames.count) frames, \
                 renders started \(ScrollSliceView.rendersStarted - self.rendersAtStart.started), \
                 skipped as canceled \(ScrollSliceView.rendersSkipped - self.rendersAtStart.skipped); \
                 p95 \(p95, format: .fixed(precision: 2)) ms against the scroll phases' \(reference, format: .fixed(precision: 2)) ms \
                 (down \(self.scrollP95[.down] ?? 0, format: .fixed(precision: 2)), up \(self.scrollP95[.up] ?? 0, format: .fixed(precision: 2))), \
                 ratio \(ratio, format: .fixed(precision: 3)); \(passes ? "PASS" : "FAIL", privacy: .public) \
-                (zero blank-slice frames, at most one slice drawn on the main actor per frame, p95 within 10%, drift 0)
+                (the text at the slider's place every frame, drift 0; blank-slice frames and slices drawn on the main actor are \
+                reported above, a brief blank slice being preferred to lag)
                 """)
         }
 
@@ -449,10 +457,12 @@
                 }
                 beginScrub(chapter, controller, at: time)
             case .scripted(let chapter, let start, let events):
-                // Every event due by this frame, at 120 a second, as a finger's would come.
+                // The latest event due by this frame, at 120 a second: UIKit hands a finger's
+                // touches over once per display frame, coalescing the ones in between.
                 let due = Int(((time - start) * Self.scrubEventRate).rounded(.down)) + 1
-                for event in events..<max(due, events) {
-                    controller.scrub(to: Self.scripted(Double(event) / Self.scrubEventRate))
+                if due > events {
+                    controller.scrub(to: Self.scripted(Double(due - 1) / Self.scrubEventRate))
+                    if controller.scrubTarget != nil { behindFrames += 1 }
                 }
                 scrubState =
                     Double(due) / Self.scrubEventRate > Self.scriptLength
@@ -477,13 +487,14 @@
             let range = controller.scrubRange(of: chapter)
             let screens = range.map { ($0.upperBound - $0.lowerBound) / max(controller.scrollView.bounds.height, 1) } ?? 0
             Self.logger.info(
-                "Bench scrub start: chapter \(chapter), range \(screens, format: .fixed(precision: 1)) screens, step cap \(Int(controller.scrubStep)) pt"
+                "Bench scrub start: chapter \(chapter), range \(screens, format: .fixed(precision: 1)) screens, no step cap"
             )
             rendersAtStart = (ScrollSliceView.rendersStarted, ScrollSliceView.rendersSkipped)
             frames = []
             parts = []
             drawnNow = []
             blankFrames = 0
+            behindFrames = 0
             maximumDrift = 0
             shiftsAtStart = controller.shiftCount
             mostBlocks = controller.strip.blocks.count

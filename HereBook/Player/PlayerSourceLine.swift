@@ -7,8 +7,8 @@ import SwiftUI
 /// "来自离线下载 · Xiaoxiao 1.2×". Footnote style, secondary color. It goes as soon as the
 /// current settings are heard again: there is no permanent badge.
 ///
-/// The line is text only. The row that shows it carries the "Play First" accessibility
-/// action (`PlayerVoiceRow`, 听书's voice row), so VoiceOver and Switch Control users can
+/// The line is text only. The voice row's link that shows it (in 听书 and the full player)
+/// carries the "Play First" accessibility action, so VoiceOver and Switch Control users can
 /// always reach Play First from where the line is.
 struct PlayerSourceLine: View {
     let source: PlayingSource

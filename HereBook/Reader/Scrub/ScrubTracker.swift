@@ -12,9 +12,8 @@ struct ScrubRoom: Equatable {
 }
 
 /// Where the bottom bar is on screen while it scrubs, so the room can be worked out for
-/// wherever the finger is: the hold starts from the capsule's center (a long press reports
-/// no place), the first drag event moves it to the finger, and a span that grows mid-scrub
-/// measures it again where the finger is then.
+/// wherever the finger is: where the hold or the drag opened the scrubber, and again where
+/// the finger is when a span grows mid-scrub.
 struct ScrubBar: Equatable {
     /// The bar's leading and trailing edges in the screen's coordinates (left to right).
     var minX: CGFloat
@@ -71,7 +70,7 @@ struct ScrubTracker: Equatable {
     var startIsFinal: Bool
     /// The reachable end is the chapter's real end.
     var endIsFinal: Bool
-    /// The finger's last x; nil until the first drag event anchors it.
+    /// The finger's last x; nil until the first move, which only anchors.
     private(set) var lastX: CGFloat?
 
     init(
@@ -89,13 +88,6 @@ struct ScrubTracker: Equatable {
         self.endIsFinal = endIsFinal
         gain = Self.gain(upperBound: upper, start: min(max(start, 0), reach), room: room)
         lastX = x
-    }
-
-    /// The first drag event: the finger's real place, which the next move is measured
-    /// from; the gain is worked out again for its room. Nothing moves.
-    mutating func anchor(atX x: CGFloat, room: ScrubRoom) {
-        lastX = x
-        gain = Self.gain(upperBound: upperBound, start: value, room: room)
     }
 
     /// The finger moved to `x`: the value moves by the travel times the gain, within

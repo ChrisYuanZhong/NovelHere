@@ -158,13 +158,12 @@ struct ScrubTrackerTests {
         #expect(room.trailing == trailing)
     }
 
-    @Test func theFirstDragEventOnlyAnchors() {
+    @Test func aFirstMoveWithoutAnAnchorOnlyAnchors() {
         var tracker = ScrubTracker(
             unit: .pages, start: 5, upperBound: 39, reachable: 39, startIsFinal: true, endIsFinal: true,
             room: Self.bar.room(atX: Self.center))
         #expect(tracker.move(toX: 30) == nil)
         #expect(tracker.value == 5)
-        tracker.anchor(atX: 30, room: Self.bar.room(atX: 30))
-        #expect(tracker.value == 5)
+        #expect(tracker.lastX == 30)
     }
 }

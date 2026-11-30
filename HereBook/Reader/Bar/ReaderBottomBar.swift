@@ -5,8 +5,9 @@ import SwiftUI
 /// The reader's bottom bar (design.md §1.2–§1.4, §1.9, §1.13–§1.15): ‹ previous chapter |
 /// ▶︎ 🎧 in a glass capsule | next chapter ›. A custom glass bar, not the system's bottom
 /// toolbar, because its center turns into the chapter scrubber: holding the capsule for
-/// half a second stretches its glass into a full-width track and pushes the chapter buttons
-/// off the screen (the owner's push, not a fade), and the finger slides on without lifting.
+/// 100 ms, or dragging sideways on it straight away, stretches its glass into a full-width
+/// track and pushes the chapter buttons off the screen (the owner's push, not a fade), and
+/// the finger slides on without lifting (requests-4 decision 28, `ScrubGesture`).
 /// This is the one exception to PLAN §10's "glass comes only from standard components"; it
 /// uses `Glass.regular` only. Its metrics match the system bar it replaced (measured on the
 /// iPhone 18 Pro simulator: 48-point circles 28 points from the sides, a 106 × 48 capsule).
@@ -26,15 +27,17 @@ struct ReaderBottomBar: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Namespace private var glass
     /// A finger is on the capsule (from touch-down; reset on lift and on cancellation).
-    @GestureState private var isHolding = false
-    /// A hold was recognized: the center buttons' actions do nothing until 300 ms after it
-    /// ends.
+    @GestureState private var isTouching = false
+    /// The touch on the capsule: a tap, a hold or a drag.
+    @State private var press = ScrubGesture()
+    /// The hold's 100 ms clock for the touch under way.
+    @State private var holdTimer: Task<Void, Never>?
+    /// A hold or a drag opened the scrubber: the center buttons' actions do nothing until
+    /// 300 ms after the lift.
     @State private var didHold = false
     @State private var holdRelease: Task<Void, Never>?
-    /// The full-width bar on screen, and the capsule (whose center stands for the finger
-    /// when the hold is recognized: a long press reports no place).
+    /// The full-width bar on screen.
     @State private var barFrame = CGRect.zero
-    @State private var capsuleFrame = CGRect.zero
 
     static let sideMargin: CGFloat = 28
     static let circleSize: CGFloat = 48
@@ -68,7 +71,7 @@ struct ReaderBottomBar: View {
             barFrame = frame
         }
         .background { band }
-        .sensoryFeedback(trigger: reader.scrubFeedback) { _, feedback in Self.haptic(for: feedback) }
+        .sensoryFeedback(trigger: reader.scrubFeedback) { old, new in Self.haptic(from: old, to: new) }
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.4, bounce: 0.15), value: scrubbing)
     }
 
@@ -132,15 +135,16 @@ struct ReaderBottomBar: View {
                     .glassEffect(.regular.interactive(), in: .capsule)
                     .glassEffectID("center", in: glass)
                     .glassEffectTransition(reduceMotion ? .materialize : .matchedGeometry)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { capsuleFrame = $0 }
             }
         }
         // The gap between the two icons takes the hold too, enabled or not.
         .contentShape(.capsule)
         .simultaneousGesture(hold, including: isVoiceOverOn ? .subviews : .all)
-        .onChange(of: isHolding) { _, holding in
-            if !holding { holdEnded() }
+        .onChange(of: isTouching) { _, touching in
+            if !touching { touchEnded() }
         }
+        // The bars went mid-touch: no clock may open a scrubber afterward.
+        .onDisappear(perform: touchEnded)
     }
 
     private var capsule: some View {
@@ -200,33 +204,59 @@ struct ReaderBottomBar: View {
 
     // MARK: - The hold
 
-    /// Half a second within 10 points (UIKit's long-press defaults), then a drag without
-    /// lifting. A shorter tap is a normal button tap.
+    /// Every touch on the capsule, from touch-down (`ScrubGesture` tells a tap, a hold and a
+    /// drag apart), simultaneous with the buttons, so a tap stays theirs. A hold or a drag
+    /// replaces the buttons with the track, which cancels their press.
     private var hold: some Gesture {
-        LongPressGesture(minimumDuration: 0.5, maximumDistance: 10)
-            .onEnded { _ in holdRecognized() }
-            .sequenced(
-                before: DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                    .onChanged { reader.scrubMoved(toX: $0.location.x, from: $0.startLocation.x) }
-            )
-            .updating($isHolding) { _, holding, _ in holding = true }
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($isTouching) { _, touching, _ in touching = true }
+            .onChanged { value in perform(press.changed(to: value.location, from: value.startLocation)) }
+            .onEnded { _ in touchEnded() }
     }
 
-    private func holdRecognized() {
+    private func perform(_ actions: [ScrubGesture.Action]) {
+        for action in actions {
+            switch action {
+            case .startHoldTimer(let touch):
+                holdTimer?.cancel()
+                holdTimer = Task {
+                    try? await Task.sleep(for: ScrubGesture.holdDuration)
+                    guard !Task.isCancelled else { return }
+                    perform(press.holdElapsed(touch: touch))
+                }
+            case .begin(let x):
+                scrubBegan(atX: x)
+            case .move(let x):
+                reader.scrubMoved(toX: x)
+            case .end:
+                scrubEnded()
+            }
+        }
+    }
+
+    /// A hold or a drag: the buttons' taps are off until after the lift, and the scrubber
+    /// opens if it can (nothing opens, and no haptic plays, while the text isn't at rest).
+    private func scrubBegan(atX x: CGFloat) {
         didHold = true
         holdRelease?.cancel()
         let bar = ScrubBar(
             minX: barFrame.minX, maxX: barFrame.maxX,
             track: max(barFrame.width - 2 * (Self.sideMargin + Self.lineInset), 1),
             rightToLeft: layoutDirection == .rightToLeft)
-        _ = reader.beginScrub(atX: capsuleFrame.midX, bar: bar)
+        _ = reader.beginScrub(atX: x, bar: bar)
     }
 
-    /// The finger lifted, or the system canceled the gesture (SwiftUI calls no `onEnded`
-    /// then; the gesture state resets either way). Ending is idempotent.
-    private func holdEnded() {
+    /// The finger lifted (`onEnded`), or the system canceled the touch (SwiftUI calls no
+    /// `onEnded` then; the gesture state resets either way). Idempotent.
+    private func touchEnded() {
+        holdTimer?.cancel()
+        holdTimer = nil
+        perform(press.ended())
+    }
+
+    private func scrubEnded() {
         reader.endScrub()
-        guard didHold else { return }
+        holdRelease?.cancel()
         holdRelease = Task {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
@@ -248,14 +278,16 @@ struct ReaderBottomBar: View {
             .ignoresSafeArea(edges: .bottom)
     }
 
-    /// The scrubber's haptics (design.md §4.1 H1–H3): a light impact when the hold opens it,
-    /// a selection tick per page (thinned to one per 40 ms by the session), a rigid impact on
-    /// arriving at the chapter's real start or end. Nothing on release.
-    private static func haptic(for feedback: ScrubFeedback) -> SensoryFeedback? {
+    /// The scrubber's haptics (design.md §4.1 H1–H3): a light impact when a hold or a drag
+    /// opens it (also when a drag's first move stepped in the same event), a selection tick
+    /// per page (thinned to one per 40 ms by the session), a rigid impact on arriving at the
+    /// chapter's real start or end. Nothing on release.
+    private static func haptic(from old: ScrubFeedback, to new: ScrubFeedback) -> SensoryFeedback? {
+        let kind = ScrubFeedback.kindToPlay(from: old, to: new)
         #if DEBUG
-        hapticsLogger.debug("Haptics: \(String(describing: feedback.kind), privacy: .public)")
+        hapticsLogger.debug("Haptics: \(String(describing: kind), privacy: .public)")
         #endif
-        switch feedback.kind {
+        switch kind {
         case .none: return nil
         case .began: return .impact(weight: .light)
         case .step: return .selection
@@ -272,9 +304,10 @@ struct ReaderBottomBar: View {
 /// One of the capsule's two buttons: an icon at the system bar's size, which Dynamic Type
 /// leaves alone. No Large Content Viewer here (design.md §1.2's fallback, decided on the
 /// simulator at AX5): its own long press took the capsule's hold, so the scrubber never
-/// opened and the viewer followed the finger instead. At large sizes play/pause and Now
-/// Playing stay reachable through the full player and VoiceOver; the chapter buttons keep
-/// their viewer.
+/// opened and the viewer followed the finger instead; with the 100 ms hold (requests-4
+/// decision 28) the viewer could not open before the scrubber anyway. At large sizes
+/// play/pause and Now Playing stay reachable through the full player and VoiceOver; the
+/// chapter buttons keep their viewer.
 private struct CapsuleItem: ViewModifier {
     func body(content: Content) -> some View {
         content

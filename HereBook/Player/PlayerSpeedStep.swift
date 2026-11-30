@@ -27,7 +27,7 @@ enum PlayerSpeedStep {
         return quantized(raw, in: range)
     }
 
-    /// −/+ and VoiceOver: the next grid value above (`up`) or below. A value off the grid
+    /// VoiceOver's adjustable action: the next grid value above (`up`) or below. A value off the grid
     /// (1.333 from Siri) goes to the nearer grid value in that direction (1.35 up, 1.30
     /// down). Held at the ends of the range.
     static func stepped(_ value: Double, up: Bool, in range: ClosedRange<Double>) -> Double {
@@ -36,11 +36,6 @@ enum PlayerSpeedStep {
         let scaled = value * 20
         let k = up ? Int((scaled + 1e-6).rounded(.down)) + 1 : Int((scaled - 1e-6).rounded(.up)) - 1
         return Double(min(max(k, low), high)) / 20
-    }
-
-    /// True when `stepped` would move `value`: the −/+ buttons are disabled at the ends.
-    static func canStep(_ value: Double, up: Bool, in range: ClosedRange<Double>) -> Bool {
-        stepped(value, up: up, in: range) != value
     }
 
     /// The first and last grid steps (`k` of `k / 20`) inside `range`. A range narrower than

@@ -17,7 +17,8 @@ struct ScrubSessionTests {
             shown: (index * 100)..<((index + 1) * 100))
     }
 
-    /// A session held at the center whose first drag event has anchored.
+    /// A session opened with the finger at the center, which a move to the same x leaves
+    /// still.
     static func anchored(_ span: ScrubSpan) -> ScrubSession {
         var session = ScrubSession.begin(span: span, fingerX: center, bar: bar)
         #expect(session.move(toX: center, now: 0) == [])
@@ -43,14 +44,43 @@ struct ScrubSessionTests {
         #expect(session.hasMoved)
     }
 
-    /// A first drag event that comes after the finger already moved counts the travel from
-    /// where the drag started.
-    @Test func theFirstDragEventCountsTravelFromTheDragStart() {
-        var session = ScrubSession.begin(span: Self.pages(count: 40, shown: 10), fingerX: Self.center, bar: Self.bar)
-        let gain = ScrubTracker.gain(upperBound: 39, start: 10, room: Self.bar.room(atX: Self.center - 2))
-        let effects = session.move(toX: Self.center - 2 + CGFloat(2 / gain), from: Self.center - 2, now: 0.1)
+    /// A drag opens the session at its touch-down x (requests-4 decision 28): the first
+    /// move counts the whole travel since then, with the gain of the touch-down's room.
+    @Test func theTravelSinceTheTouchDownCounts() {
+        let touchDown = Self.center - 2
+        var session = ScrubSession.begin(span: Self.pages(count: 40, shown: 10), fingerX: touchDown, bar: Self.bar)
+        #expect(session.tracker?.lastX == touchDown)
+        let gain = ScrubTracker.gain(upperBound: 39, start: 10, room: Self.bar.room(atX: touchDown))
+        #expect(session.tracker?.gain == gain)
+        let effects = session.move(toX: touchDown + CGFloat(2 / gain), now: 0.1)
         #expect(effects == [.stopFollowing, .scrub(to: 12)])
-        #expect(session.tracker?.lastX == Self.center - 2 + CGFloat(2 / gain))
+        #expect(session.tracker?.lastX == touchDown + CGFloat(2 / gain))
+    }
+
+    /// The transition's haptic counts as a tick: a step within 40 ms of it changes the page
+    /// without a tick of its own; the next one after that ticks.
+    @Test func aStepRightAfterTheTransitionGivesNoTick() {
+        var session = ScrubSession.begin(span: Self.pages(count: 40, shown: 10), fingerX: Self.center, bar: Self.bar, now: 1)
+        let step = CGFloat(1 / session.tracker!.gain)
+        #expect(session.move(toX: Self.center + step, now: 1.01) == [.stopFollowing, .scrub(to: 11)])
+        #expect(session.feedback.kind == .began)
+        _ = session.move(toX: Self.center + 2 * step, now: 1.05)
+        #expect(session.feedback.kind == .step)
+    }
+
+    /// H1 plays at the transition either way (requests-4 decision 28): when the bar sees the
+    /// opening and an arrival in one change, the opening's haptic is the one played.
+    @Test func theTransitionsHapticWinsWhenSeenTogether() {
+        let previous = ScrubFeedback()
+        var session = ScrubSession.begin(span: Self.pages(count: 40, shown: 1), fingerX: Self.center, bar: Self.bar, after: previous, now: 1)
+        _ = session.move(toX: Self.center - 30, now: 1.008)
+        #expect(session.feedback.kind == .start)
+        #expect(ScrubFeedback.kindToPlay(from: previous, to: session.feedback) == .began)
+        // Seen one change at a time, each plays its own.
+        var opened = previous
+        opened.play(.began)
+        #expect(ScrubFeedback.kindToPlay(from: previous, to: opened) == .began)
+        #expect(ScrubFeedback.kindToPlay(from: opened, to: session.feedback) == .start)
     }
 
     @Test func aHoldWithoutMovementNeverStopsFollowing() {

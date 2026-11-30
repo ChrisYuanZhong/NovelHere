@@ -13,7 +13,7 @@ import OSLog
 /// - The release (`endEditing`) commits at once, or, with `releaseSettle`, once the value
 ///   has been still that long (the momentum rule: a slider that keeps moving after the
 ///   finger lifts still makes one commit).
-/// - A change without a drag (−/+, VoiceOver's adjustable action, Full Keyboard Access
+/// - A change without a drag (VoiceOver's adjustable action, Full Keyboard Access
 ///   arrows) commits `idleDelay` (0.8 s) after the last such change.
 /// - `flush` commits a pending value at once: the popover or page closing.
 /// - `commitNow`: Normal Speed, Default.
@@ -74,7 +74,7 @@ final class CommitPump<Value: Equatable> {
         cancelTimer()
     }
 
-    /// The value moved: by the drag, or by −/+ or VoiceOver (which schedule the commit).
+    /// The value moved: by the drag, or by VoiceOver (which schedules the commit).
     func change(_ value: Value) {
         pending = value
         if isEditing { return }

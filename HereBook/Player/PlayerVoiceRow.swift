@@ -3,18 +3,15 @@ import ListeningCoordinator
 import SwiftUI
 
 /// The voice heard (PLAN 10 "current voice"), as a labeled row: a cloud voice with the name
-/// of its configuration, or an on-device voice. Its own view so that 听书 can make it the way
-/// into 语音配置 while the full player shows it plain.
+/// of its configuration, or an on-device voice. 听书 and the full player each make it the
+/// label of their way into 语音配置 (requests-4 decision 29).
 ///
 /// While a download made with another voice or speed plays, the status line "From download ·
 /// Xiaoxiao 1.2×" goes under the voice (FINAL v4; design-3 §8.9). It is part of the row's
-/// accessibility element, which then carries the "Play First" action (`onPlayFirst`). In
-/// 听书 the row is a navigation link's label, so the link carries the action instead and
-/// passes nil here.
+/// accessibility element; the navigation link around the row carries the "Play First"
+/// action.
 struct PlayerVoiceRow: View {
     let voice: VoiceInUse
-    /// Opens Play First; the row's accessibility action while the status line shows.
-    var onPlayFirst: (() -> Void)?
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -40,10 +37,5 @@ struct PlayerVoiceRow: View {
             Text("Voice")
         }
         .accessibilityElement(children: .combine)
-        .accessibilityActions {
-            if let onPlayFirst, source != nil {
-                Button("Play First", action: onPlayFirst)
-            }
-        }
     }
 }

@@ -2,9 +2,9 @@ import CoreGraphics
 import OSLog
 import QuartzCore
 
-// The hold-to-scrub chapter slider (design.md §1.7–§1.15): the bottom bar's hold starts a
-// session, the finger's moves step the surface's text (by page, or by scroll), and the lift
-// ends it with one save. The scrub moves only the text: the voice plays on, and the first
+// The hold-to-scrub chapter slider (design.md §1.7–§1.15): the bottom bar's hold or drag
+// (requests-4 decision 28, `ScrubGesture`) starts a session, the finger's moves step the
+// surface's text (by page, or by scroll), and the lift ends it with one save. The scrub moves only the text: the voice plays on, and the first
 // real movement stops following, so 回到朗读位置 appears.
 extension ReaderModel {
     private static let scrubLogger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Scrub")
@@ -12,15 +12,17 @@ extension ReaderModel {
     private static let signposter = OSSignposter(subsystem: "com.chrisyuanzhong.HereBook", category: "Reader")
     #endif
 
-    /// The hold over the capsule was recognized, with the capsule's center at `x` standing
-    /// for the finger. Opens only while reading, on a surface with a span (not while a jump
-    /// waits for its chapter): the surface stops its own moves, the session starts with the
-    /// `.began` haptic, and the bar morphs. False when nothing opens.
+    /// A hold or a drag over the capsule opened the scrubber with the finger at `x` (screen
+    /// coordinates), which the finger's travel is measured from. Opens only while reading,
+    /// on a surface with a span (not while a jump waits for its chapter): the surface stops
+    /// its own moves, the session starts with the `.began` haptic, and the bar morphs. False
+    /// when nothing opens.
     @discardableResult
     func beginScrub(atX x: CGFloat, bar: ScrubBar) -> Bool {
         guard phase == .reading, !isScrubbing, let surface, let span = surface.scrubSpan() else { return false }
         surface.beginScrub()
-        let session = ScrubSession.begin(span: span, fingerX: x, bar: bar, after: scrubFeedback)
+        let session = ScrubSession.begin(
+            span: span, fingerX: x, bar: bar, after: scrubFeedback, now: CACurrentMediaTime())
         scrubSession = session
         if chapterSpan != span { chapterSpan = span }
         scrubFeedback = session.feedback
@@ -30,11 +32,10 @@ extension ReaderModel {
         return true
     }
 
-    /// The finger moved to `x` (screen coordinates); `startX`: where the drag started, which
-    /// the first event anchors the tracker at.
-    func scrubMoved(toX x: CGFloat, from startX: CGFloat? = nil) {
+    /// The finger moved to `x` (screen coordinates).
+    func scrubMoved(toX x: CGFloat) {
         guard var session = scrubSession else { return }
-        let effects = session.move(toX: x, from: startX, now: CACurrentMediaTime())
+        let effects = session.move(toX: x, now: CACurrentMediaTime())
         scrubSession = session
         apply(effects)
         publish(session)

@@ -5,8 +5,8 @@ import SwiftUI
 
 /// The full player's speed button (design.md §2.2): the gauge and the speed ("1.35×"). It
 /// opens `PlayerSpeedPopover` as a popover, never a second sheet over the full player's
-/// sheet. While a drag or a run of −/+ taps is under way it shows the value not committed
-/// yet; otherwise the speed as stored, which Siri and the lock screen change too.
+/// sheet. While a drag or a run of VoiceOver steps is under way it shows the value not
+/// committed yet; otherwise the speed as stored, which Siri and the lock screen change too.
 struct PlayerSpeedButton: View {
     @Environment(AppModel.self) private var model
     @State private var isPresented = false

@@ -7,7 +7,8 @@ import SwiftUI
 /// sleep timer, the voice and the cloud's health with the retry tap, the buffer bar, the
 /// last failed command, and the way into the reader. The Play First notice shows under the
 /// transport controls and the "From download" status line under the voice (FINAL v4;
-/// design-3 §8.9); both open Play First.
+/// design-3 §8.9); both open Play First. The voice row opens 语音配置 in the sheet's own
+/// stack, as 听书's does (requests-4 decision 29); Back returns to the player.
 struct FullPlayerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -118,7 +119,7 @@ struct FullPlayerView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Divider()
                     if let voice = snapshot.voice {
-                        PlayerVoiceRow(voice: voice, onPlayFirst: { showsPlayFirst = true })
+                        voiceLink(voice)
                     }
                     PlayerCloudStatus()
                     if PlayerBufferBar.isShown(in: model) {
@@ -129,6 +130,30 @@ struct FullPlayerView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 24)
             .animation(.default, value: PlaybackNotices.shared.shown?.id)
+        }
+    }
+
+    /// The voice heard, as the way into 语音配置 (the configurations 听书's row and 设置
+    /// open), with a chevron like a list's navigation row. The link carries the status
+    /// line's "Play First" action (design-3 §8.9), as 听书's does.
+    private func voiceLink(_ voice: VoiceInUse) -> some View {
+        NavigationLink {
+            ConfigListView()
+        } label: {
+            HStack(spacing: 12) {
+                PlayerVoiceRow(voice: voice)
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityActions {
+            if PlaybackNotices.shared.source != nil {
+                Button("Play First") { showsPlayFirst = true }
+            }
         }
     }
 }

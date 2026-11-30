@@ -73,12 +73,8 @@ final class PagedReaderController: UIViewController {
     var isScrubbing = false
     /// The chapter being scrubbed.
     var scrubChapter: Int?
-    /// The page index to show at the next display frame.
+    /// The page index to show once the page turn animating now ends.
     var pendingScrubPage: Int?
-    /// Applies the pending page once per frame; it targets a weak proxy (a display link
-    /// keeps its target), and is invalidated when the scrub ends, the view goes and in
-    /// `deinit`.
-    var scrubLink: CADisplayLink?
 
     /// Holds the page view. A scroll view that never scrolls. It once gave the system's
     /// bottom bar its edge effect; the reader's bottom bar is now its own glass bar floating
@@ -104,7 +100,6 @@ final class PagedReaderController: UIViewController {
 
     isolated deinit {
         for task in reading.values { task.cancel() }
-        scrubLink?.invalidate()
     }
 
     /// The page on screen.
@@ -148,11 +143,6 @@ final class PagedReaderController: UIViewController {
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         updateGeometry()
-    }
-
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        stopScrubLink()
     }
 
     // MARK: - Page turn style

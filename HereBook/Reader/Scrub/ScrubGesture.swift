@@ -1,0 +1,106 @@
+import CoreGraphics
+
+/// The capsule's touch, from touch-down to lift, as a pure reducer (requests-4 decision 28):
+/// what turns the bottom bar's capsule into the chapter scrubber, and what stays a tap.
+///
+/// - A lift before anything else is a tap: the capsule's buttons act as they always did.
+/// - A press held `holdDuration` (100 ms) opens the scrubber where the finger is. Travel
+///   under the slop before that is jitter and is dropped, so a still hold never moves the
+///   text (following the voice stays on).
+/// - A drag that passes the slop first, mainly sideways, opens it at once, and the same drag
+///   goes on scrubbing: the scrubber starts at the touch-down x and moves to where the
+///   finger is, so the travel since the touch went down counts.
+/// - A drag that passes the slop first, mainly up or down, gives the touch up: it never
+///   scrubs, and the buttons treat it as they always did.
+///
+/// The bar runs the clock (`startHoldTimer`), opens the scrubber (`begin`), tracks the finger
+/// (`move`) and closes it on the lift or a cancellation (`end`). Once `begin` has come, the
+/// buttons' taps are swallowed until the lift (the bar's `didHold`).
+struct ScrubGesture: Equatable {
+    enum Phase: Equatable {
+        /// No finger on the capsule.
+        case idle
+        /// Down, neither a hold nor a drag yet: a lift now is the buttons' tap.
+        case pressing
+        /// The scrubber was asked to open; the finger drives it until the lift.
+        case scrubbing
+        /// The finger left mainly up or down first: the touch is the buttons' alone.
+        case declined
+    }
+
+    enum Action: Equatable {
+        /// The touch went down: run the hold's clock, then call `holdElapsed(touch:)`.
+        case startHoldTimer(touch: Int)
+        /// Open the scrubber with the finger at `x` (the transition and its haptic, H1).
+        case begin(atX: CGFloat)
+        /// The finger is at `x` (screen coordinates) while scrubbing.
+        case move(toX: CGFloat)
+        /// The finger lifted, or the system canceled the touch, while scrubbing.
+        case end
+    }
+
+    /// How long a still press takes to open the scrubber (the owner's 100 ms, which was
+    /// UIKit's half-second long press).
+    static let holdDuration = Duration.milliseconds(100)
+    /// How far the finger travels before a drag is told from a press: SwiftUI's default
+    /// `DragGesture` minimum distance, also UIKit's long-press allowable movement.
+    static let slop: CGFloat = 10
+
+    private(set) var phase = Phase.idle
+    /// Counts touches, so a clock left over from an earlier touch does nothing.
+    private(set) var touch = 0
+    /// Where this touch went down, and where the finger is now (screen coordinates).
+    private(set) var start = CGPoint.zero
+    private(set) var location = CGPoint.zero
+
+    /// The finger is on the capsule at `location`, having gone down at `start` (a drag
+    /// event; the first one comes at touch-down).
+    mutating func changed(to location: CGPoint, from start: CGPoint) -> [Action] {
+        switch phase {
+        case .idle:
+            touch += 1
+            phase = .pressing
+            self.start = start
+            self.location = location
+            return [.startHoldTimer(touch: touch)] + classify()
+        case .pressing:
+            self.location = location
+            return classify()
+        case .scrubbing:
+            guard location != self.location else { return [] }
+            self.location = location
+            return [.move(toX: location.x)]
+        case .declined:
+            return []
+        }
+    }
+
+    /// The hold's clock for `touch` ran out: a press still undecided opens the scrubber
+    /// where the finger is now.
+    mutating func holdElapsed(touch: Int) -> [Action] {
+        guard touch == self.touch, phase == .pressing else { return [] }
+        phase = .scrubbing
+        return [.begin(atX: location.x)]
+    }
+
+    /// The finger lifted or the touch was canceled. Idempotent.
+    mutating func ended() -> [Action] {
+        let wasScrubbing = phase == .scrubbing
+        phase = .idle
+        return wasScrubbing ? [.end] : []
+    }
+
+    /// Past the slop, mainly sideways: the scrubber opens at the touch-down x and moves to
+    /// the finger at once. Past it mainly up or down: declined. Within it: nothing yet.
+    private mutating func classify() -> [Action] {
+        let dx = location.x - start.x
+        let dy = location.y - start.y
+        guard (dx * dx + dy * dy).squareRoot() >= Self.slop else { return [] }
+        guard abs(dx) > abs(dy) else {
+            phase = .declined
+            return []
+        }
+        phase = .scrubbing
+        return [.begin(atX: start.x), .move(toX: location.x)]
+    }
+}

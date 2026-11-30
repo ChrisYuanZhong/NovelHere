@@ -10,11 +10,14 @@ import UIKit
 // (`ScrollGeometry.chapterRange`), which includes where the scrub began. A part joined to
 // others reads on into them, but the scrub never leaves it.
 //
-// One offset per display frame, at most a quarter of a screen per frame (`scrubStep`): a
-// slice coming on screen with no image yet would be drawn on the main actor, and within
-// that the slices coming on screen were tiled in the overscan (half a screen) two frames
-// earlier and drawn off it.
-// Offsets are worked out from the block every frame, since joins above move its origin.
+// The text follows the slider exactly (requests-4 decision 31): each place the finger
+// gives is applied at once, whole, in the same frame as the dot, with no cap per frame and
+// no catch-up animation. A finger's touches come once per display frame, so that is one
+// offset per frame. Slices that land on screen with nothing drawn are drawn on the main
+// actor (`ReadingScrollView.tile`); one tiled in the overscan whose render has not come back
+// may show blank for a frame or two, which the owner prefers to the text lagging.
+// Offsets are worked out from the block each time, since joins above move its origin; when a
+// join moved the place under the offset just set, the next display frame finishes the move.
 // While it lasts the finger's pan is off, the window releases nothing, following the voice
 // cannot move the text, and nothing is reported or saved until it ends, with one report and
 // one save.
@@ -49,14 +52,14 @@ extension ScrollReaderController {
         scrubHold = scrollView.contentOffset.y - block.origin
     }
 
-    /// Stores where `position` (a fraction of the range) is in the chapter; the next display
-    /// frames move the text there.
+    /// Moves the text to where `position` (a fraction of the range) is in the chapter, at
+    /// once.
     func scrub(to position: Double) {
         guard isScrubbing, let geometry, let chapter = scrubChapter, let block = strip.block(chapter: chapter),
             let range = scrubRange(of: chapter)
         else { return }
         scrubTarget = geometry.offset(atFraction: position, in: range) - block.origin
-        startScrubLink()
+        applyScrub()
     }
 
     func endScrub(moved: Bool) {
@@ -131,15 +134,33 @@ extension ScrollReaderController {
         return min(max(block.origin + target, range.lowerBound), range.upperBound)
     }
 
-    // MARK: - Display link
-
-    /// The most the text moves in one frame: a quarter of a screen, half the overscan, so
-    /// the slices coming on screen were tiled and set drawing off the main actor two frames
-    /// earlier (design.md §10's fallback: at half a screen the bench saw slices come on
-    /// screen before their image, and frames over the scroll's own by more than 10%).
-    var scrubStep: CGFloat {
-        max((scrollView.overscan / 2).rounded(), 1)
+    /// Sets the offset to the scrub's place in one move (no cap, no animation). Once the
+    /// text is there the place is done; if a join above moved it meanwhile, the display link
+    /// finishes the move next frame.
+    private func applyScrub() {
+        guard isScrubbing, let goal = scrubGoal() else {
+            scrubTarget = nil
+            scrubLink?.isPaused = true
+            return
+        }
+        if abs(goal - scrollView.contentOffset.y) >= 0.5 {
+            #if DEBUG
+                let measured = bench?.measuresScrubFrames == true ? ScrollBench.FrameStart(self) : nil
+            #endif
+            setOffset(goal.rounded())
+            #if DEBUG
+                if let measured { bench?.scrubFrameApplied(measured, self) }
+            #endif
+        }
+        if let goal = scrubGoal(), abs(goal - scrollView.contentOffset.y) >= 0.5 {
+            startScrubLink()
+        } else {
+            scrubTarget = nil
+            scrubLink?.isPaused = true
+        }
     }
+
+    // MARK: - Display link
 
     private func startScrubLink() {
         if let scrubLink {
@@ -157,34 +178,10 @@ extension ScrollReaderController {
         scrubLink = nil
     }
 
-    /// One display frame: the text moves toward the scrub's place by at most `scrubStep`;
-    /// the link rests once it is there.
+    /// One display frame after a join above moved the place under the text: the move is
+    /// finished; the link rests once the text is there.
     fileprivate func scrubFrame() {
-        guard isScrubbing, let goal = scrubGoal() else {
-            scrubTarget = nil
-            scrubLink?.isPaused = true
-            return
-        }
-        let current = scrollView.contentOffset.y
-        let remaining = goal - current
-        guard abs(remaining) >= 0.5 else {
-            scrubTarget = nil
-            scrubLink?.isPaused = true
-            return
-        }
-        let step = remaining > 0 ? min(remaining, scrubStep) : max(remaining, -scrubStep)
-        #if DEBUG
-            let measured = bench?.measuresScrubFrames == true ? ScrollBench.FrameStart(self) : nil
-        #endif
-        setOffset((current + step).rounded())
-        #if DEBUG
-            if let measured { bench?.scrubFrameApplied(measured, self) }
-        #endif
-        // A join above may have moved the goal with the text.
-        if let goal = scrubGoal(), abs(goal - scrollView.contentOffset.y) < 0.5 {
-            scrubTarget = nil
-            scrubLink?.isPaused = true
-        }
+        applyScrub()
     }
 }
 

@@ -7,11 +7,12 @@ import OSLog
 import SwiftUI
 
 /// The speed popover of the full player (design.md §2.2 as design-2 §1.10–1.11 adapted
-/// it): "Playback Speed", the value with −/+, a slider from the tortoise to the hare with
-/// a tick at 1×, Normal Speed and the footnotes. The speed is a synthesis setting: nothing
-/// is previewed, and a value is applied once per intent through the editor's
-/// `CommitPump` (on release; 0.8 s after the last −/+ or VoiceOver step; at once for
-/// Normal Speed; flushed when the popover closes).
+/// it): "Playback Speed", the value, a slider from the tortoise to the hare with a detent
+/// at 1×, Normal Speed and the footnotes; no −/+ buttons (the owner: "keep it simple",
+/// requests-4 decision 30). The speed is a synthesis setting: nothing is previewed, and a
+/// value is applied once per intent through the editor's `CommitPump` (on release; 0.8 s
+/// after the last VoiceOver step; at once for Normal Speed; flushed when the popover
+/// closes).
 struct PlayerSpeedPopover: View {
     let editor: PlayerSpeedEditor
     @Environment(AppModel.self) private var model
@@ -32,15 +33,11 @@ struct PlayerSpeedPopover: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
-            HStack(spacing: 20) {
-                stepButton(up: false, shown: shown, range: range)
-                Text(verbatim: PlayerFormat.rate(shown))
-                    .font(.title2.monospacedDigit())
-                    .frame(minWidth: 88)
-                    // The slider says the value; this is its visible twin.
-                    .accessibilityHidden(true)
-                stepButton(up: true, shown: shown, range: range)
-            }
+            Text(verbatim: PlayerFormat.rate(shown))
+                .font(.title2.monospacedDigit())
+                .frame(minWidth: 88)
+                // The slider says the value; this is its visible twin.
+                .accessibilityHidden(true)
 
             // No ticks and no `step:` (check VP1, iOS 27): a slider given `ticks:` keeps its
             // value on them (`SliderTick(1.0)` alone held the thumb at 1×), and `step: 0.05`
@@ -86,19 +83,6 @@ struct PlayerSpeedPopover: View {
         .frame(width: 300)
         .sensoryFeedback(.impact(weight: .light), trigger: editor.detentEntries) { _, _ in Self.playsDetentHaptic }
         .onDisappear { editor.pump.flush() }
-    }
-
-    private func stepButton(up: Bool, shown: Double, range: ClosedRange<Double>) -> some View {
-        Button {
-            editor.step(up: up, in: range)
-        } label: {
-            Image(systemName: up ? "plus" : "minus")
-                .frame(width: 20, height: 20)
-        }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.circle)
-        .accessibilityLabel(up ? Text("Faster") : Text("Slower"))
-        .disabled(!PlayerSpeedStep.canStep(shown, up: up, in: range))
     }
 
     /// The cloud would play (a usable voice, consent) but can't now: offline, out of quota,
@@ -206,7 +190,7 @@ final class PlayerSpeedEditor {
         pump.endEditing(pump.shown)
     }
 
-    /// −/+ and VoiceOver: one grid step, committed 0.8 s after the last.
+    /// VoiceOver's adjustable action: one grid step, committed 0.8 s after the last.
     func step(up: Bool, in range: ClosedRange<Double>) {
         let next = PlayerSpeedStep.stepped(pump.shown, up: up, in: range)
         guard next != pump.shown else { return }

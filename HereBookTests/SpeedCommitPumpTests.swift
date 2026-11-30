@@ -66,6 +66,7 @@ struct SpeedCommitPumpTests {
 
     // MARK: Speed
 
+    /// Three VoiceOver steps: one commit, exactly 0.8 s after the last.
     @Test func threeStepsMakeOneCommitAfterTheLast() {
         let rig = Rig(committed: 1.0)
         rig.pump.change(1.05)
@@ -241,6 +242,7 @@ struct SpeedCommitPumpTests {
         #expect(editor.detentEntries == 2)
         editor.endDrag()
         #expect(commits == [1])
+        // VoiceOver's steps are not drags: no detent entries, one commit after the last.
         editor.step(up: true, in: 0.5...2)
         editor.step(up: true, in: 0.5...2)
         editor.step(up: true, in: 0.5...2)

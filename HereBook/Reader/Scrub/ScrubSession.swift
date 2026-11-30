@@ -6,7 +6,7 @@ import Foundation
 struct ScrubFeedback: Equatable {
     enum Kind: Equatable {
         case none
-        /// The hold turned the capsule into the scrubber (H1).
+        /// A hold or a drag turned the capsule into the scrubber (H1).
         case began
         /// The page shown stepped (H2).
         case step
@@ -16,10 +16,21 @@ struct ScrubFeedback: Equatable {
 
     private(set) var serial = 0
     private(set) var kind = Kind.none
+    /// How many times `.began` played: a drag opens the scrubber and moves it in one touch
+    /// event, so the bar may see the trigger change once for both.
+    private(set) var began = 0
 
     mutating func play(_ kind: Kind) {
         serial += 1
         self.kind = kind
+        if kind == .began { began += 1 }
+    }
+
+    /// What to play when the trigger went from `old` to `new`: the transition's `.began`
+    /// whenever one happened in between (requests-4 decision 28: H1 plays at the transition
+    /// either way), else the latest kind.
+    static func kindToPlay(from old: ScrubFeedback, to new: ScrubFeedback) -> Kind {
+        new.began != old.began ? .began : new.kind
     }
 }
 
@@ -57,30 +68,36 @@ struct ScrubSession: Equatable {
     private(set) var isEnded = false
     /// Where the bar is, for the finger's room wherever it goes.
     private(set) var bar: ScrubBar
-    /// The finger's last x (the capsule's center until the first drag event).
+    /// The finger's last x.
     private(set) var fingerX: CGFloat
-    /// A drag event has told where the finger really is.
-    private var isFingerKnown = false
     private var lastTick: TimeInterval?
 
-    /// The hold was recognized over the capsule, whose center stands for the finger (a long
-    /// press reports no place): the session starts with the `.began` feedback.
-    static func begin(span: ScrubSpan, fingerX: CGFloat, bar: ScrubBar, after previous: ScrubFeedback = ScrubFeedback())
-        -> ScrubSession
-    {
+    /// A hold or a drag opened the scrubber with the finger at `fingerX` (`ScrubGesture`:
+    /// where a hold is, or where a drag went down), which the tracker is anchored at, so a
+    /// drag's travel since touch-down counts from its first move. The session starts with the
+    /// `.began` feedback, which counts as the last tick at `now`: a step right after it
+    /// changes the page without a second haptic.
+    static func begin(
+        span: ScrubSpan, fingerX: CGFloat, bar: ScrubBar, after previous: ScrubFeedback = ScrubFeedback(),
+        now: TimeInterval? = nil
+    ) -> ScrubSession {
         var feedback = previous
         feedback.play(.began)
         return ScrubSession(
-            span: span, tracker: Self.tracker(for: span, room: bar.room(atX: fingerX), anchoredAt: nil),
-            feedback: feedback, bar: bar, fingerX: fingerX)
+            span: span, tracker: Self.tracker(for: span, room: bar.room(atX: fingerX), anchoredAt: fingerX),
+            feedback: feedback, bar: bar, fingerX: fingerX, lastTick: now)
     }
 
-    private init(span: ScrubSpan, tracker: ScrubTracker?, feedback: ScrubFeedback, bar: ScrubBar, fingerX: CGFloat) {
+    private init(
+        span: ScrubSpan, tracker: ScrubTracker?, feedback: ScrubFeedback, bar: ScrubBar, fingerX: CGFloat,
+        lastTick: TimeInterval?
+    ) {
         self.span = span
         self.tracker = tracker
         self.feedback = feedback
         self.bar = bar
         self.fingerX = fingerX
+        self.lastTick = lastTick
     }
 
     private static func tracker(for span: ScrubSpan, room: ScrubRoom, anchoredAt x: CGFloat?) -> ScrubTracker? {
@@ -90,20 +107,12 @@ struct ScrubSession: Equatable {
             startIsFinal: span.startIsFinal, endIsFinal: span.endIsFinal, room: room, anchoredAt: x)
     }
 
-    /// The finger moved to `x` at `now` (seconds). The first drag event anchors the
-    /// tracker where the drag started (`startX`, the finger's place when the hold was
-    /// recognized), so the travel since then counts; without it, at `x`, and nothing moves.
-    mutating func move(toX x: CGFloat, from startX: CGFloat? = nil, now: TimeInterval) -> [Effect] {
+    /// The finger moved to `x` at `now` (seconds): the travel since its last x moves the
+    /// value.
+    mutating func move(toX x: CGFloat, now: TimeInterval) -> [Effect] {
         guard !isEnded else { return [] }
         fingerX = x
-        isFingerKnown = true
         guard var tracker else { return [] }
-        if tracker.lastX == nil {
-            let anchor = startX ?? x
-            tracker.anchor(atX: anchor, room: bar.room(atX: anchor))
-            self.tracker = tracker
-            guard anchor != x else { return [] }
-        }
         let before = (value: tracker.value, page: tracker.page)
         let event = tracker.move(toX: x, rightToLeft: bar.rightToLeft)
         self.tracker = tracker
@@ -147,7 +156,7 @@ struct ScrubSession: Equatable {
         self.span = span
         let room = bar.room(atX: fingerX)
         guard var tracker else {
-            self.tracker = Self.tracker(for: span, room: room, anchoredAt: isFingerKnown ? fingerX : nil)
+            self.tracker = Self.tracker(for: span, room: room, anchoredAt: fingerX)
             return []
         }
         guard span.position != nil else { return [] }
