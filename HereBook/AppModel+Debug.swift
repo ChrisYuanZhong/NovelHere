@@ -31,7 +31,11 @@ import OSLog
 /// | Argument | Effect |
 /// |---|---|
 /// | `-HBFontDownloadFail 1` | Before the launch: every font match shows about 4 s of progress, then fails as a connection failure (Cancel Download, and the download's failure alert); nothing is contacted. |
+/// | `-HBFontDownloadFail stall` | Before the launch: every font match begins a download and then only stalls, never ending, as CoreText does while iOS holds a download; nothing is contacted. |
+/// | `-HBFontNetwork cellular\|lowdata\|offline` | Before the launch: the fonts see that network instead of the real one (what a row that makes no progress waits for, how a failure reads). |
+/// | `-HBFontAllowCellular 1` | Before the launch: font matches add CoreText's private cellular attribute to their descriptor (decision 32's device check). |
 /// | `-HBFontReport 1\|probe` | First in the launch automation: logs what the process can see of the fonts (category FontReport) and writes it to Library/Caches/font-report.txt; `probe` also asks Apple's font catalog about each catalog family not on the device, downloading nothing. |
+/// | `-HBDownloadFont <family>[,<family>…]` | Right after the font report: starts a download of each named catalog family, as a tap on its row would (log category Fonts: every matching state with its progress numbers). |
 ///
 /// The listening and setup harnesses, in the order they act (`AppModel+DebugListening`,
 /// simulator only, and `AppModel+DebugVoices`):
@@ -115,6 +119,7 @@ enum DebugLaunch {
 extension AppModel {
     func runDebugLaunch(_ services: HereBookServices) async {
         await DebugFonts.reportIfAsked(defaults)
+        DebugFonts.downloadIfAsked(defaults, model: self)
         installDebugVoiceStub(services)
         if defaults.bool(forKey: "HBGrantConsent") {
             try? await services.giveCloudConsent()

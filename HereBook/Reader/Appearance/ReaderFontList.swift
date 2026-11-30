@@ -85,7 +85,8 @@ struct ReaderFontList: View {
         .navigationTitle("Font")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: SectionsKey(importedFonts: model.importedFonts, generation: model.fontDownloads.generation)) {
-            let installed = await InstalledFontFamily.chinese(excluding: Set(model.importedFonts.map(\.familyName)))
+            let installed = await InstalledFontFamily.chinese(
+                excluding: Set(model.importedFonts.map(\.familyName)), matched: model.fontDownloads.matchedFamilies)
             sections = FontSections(installed: installed, catalog: AppleChineseFonts.all)
         }
         .onChange(of: model.fontDownloads.failure) { _, failed in
@@ -222,7 +223,15 @@ struct ReaderFontList: View {
     private static func message(for reason: FontDownloadFailure) -> String {
         switch reason {
         case .connection:
-            String(localized: "Check your internet connection and try again.", comment: "Message of the alert when one of Apple's fonts couldn't download: offline, a network error, or no progress for 30 seconds.")
+            String(localized: "Check your internet connection and try again.", comment: "Message of the font download alert: a network error, or offline with no progress for 30 seconds (design-2 §5.3, decision 32).")
+        case .wifiRequired:
+            String(
+                localized: "iOS downloads Apple fonts only over Wi-Fi. Connect to Wi-Fi and try again.",
+                comment: "Message of the alert when one of Apple's fonts couldn't download while the iPhone had only cellular data: iOS downloads these fonts over Wi-Fi only (decision 32).")
+        case .lowDataMode:
+            String(
+                localized: "iOS doesn't download Apple fonts in Low Data Mode. Turn off Low Data Mode and try again.",
+                comment: "Message of the alert when one of Apple's fonts couldn't download while the network was in Low Data Mode, where iOS doesn't download these fonts (decision 32).")
         case .notFound, .other:
             String(localized: "iOS couldn't download this font.", comment: "Message of the alert when one of Apple's fonts couldn't download for a reason other than the connection.")
         }
@@ -285,8 +294,10 @@ private struct FontSections: Equatable {
 
 /// One of Apple's fonts not on the device: its catalog name in the body font and a download
 /// icon; a tap starts the download, and a ring shows its progress and cancels it (design-2
-/// §5.3). When the download finishes the font is chosen, unless another font was chosen
-/// meanwhile (`AppModel.downloadFont`).
+/// §5.3). While an asset downloads the ring turns (CoreText counts no bytes until the asset
+/// is done) and the row gives the size; when the network keeps iOS from downloading, the
+/// row says what it waits for and the ring dims (decision 32). When the download finishes
+/// the font is chosen, unless another font was chosen meanwhile (`AppModel.downloadFont`).
 private struct DownloadableFontRow: View {
     let family: String
     let displayName: String
@@ -296,27 +307,29 @@ private struct DownloadableFontRow: View {
 
     var body: some View {
         if case .downloading(let fraction) = model.fontDownloads.state(of: family) {
+            let activity = model.fontDownloads.activity[family] ?? FontDownloadActivity()
             HStack {
-                label
+                label(caption: Self.caption(for: activity))
                 Spacer()
                 Button {
                     model.fontDownloads.cancel(family)
                 } label: {
-                    FontDownloadRing(fraction: fraction)
+                    FontDownloadRing(fraction: fraction, isTurning: activity.isTransferring && activity.wait == nil, isWaiting: activity.wait != nil)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(Text("Cancel Download", comment: "VoiceOver label of the ring that shows a font's download and cancels it (取消下载)."))
                 .accessibilityValue(
-                    Text(
-                        "Downloading, \(Int((fraction * 100).rounded())) percent",
-                        comment: "VoiceOver value of a font's download ring: the share downloaded (正在下载，42%)."))
+                    activity.wait.map { Text(verbatim: Self.caption(for: $0)) }
+                        ?? Text(
+                            "Downloading, \(Int((fraction * 100).rounded())) percent",
+                            comment: "VoiceOver value of a font's download ring: the share downloaded (正在下载，42%)."))
             }
         } else {
             Button {
                 model.downloadFont(family)
             } label: {
                 HStack {
-                    label
+                    label()
                     Spacer()
                     if isSelected { Checkmark() }
                     Image(systemName: "arrow.down.circle")
@@ -331,12 +344,44 @@ private struct DownloadableFontRow: View {
         }
     }
 
-    private var label: some View {
+    private func label(caption: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: displayName)
             if isSelected, let word = ReaderFontName.word(for: .notDownloaded) {
                 Text(verbatim: word).font(.footnote).foregroundStyle(.secondary)
             }
+            if let caption {
+                Text(verbatim: caption).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// The line under a download's name: what it waits for, else the size while an asset
+    /// downloads (decision 32).
+    static func caption(for activity: FontDownloadActivity) -> String? {
+        if let wait = activity.wait { return caption(for: wait) }
+        guard activity.isTransferring, let total = activity.totalBytes else { return nil }
+        let size = ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
+        return String(
+            localized: "Downloading \(size)…",
+            comment: "Font list: under a font while iOS downloads it; the download's size (正在下载 59 MB…). iOS reports no progress until the font's file is done, so the ring turns meanwhile (decision 32).")
+    }
+
+    /// What a download that makes no progress waits for, in plain words (decision 32).
+    static func caption(for wait: FontDownloadWait) -> String {
+        switch wait {
+        case .wifi:
+            String(
+                localized: "Waiting for Wi-Fi. iOS downloads Apple fonts only over Wi-Fi.",
+                comment: "Font list: under a font whose download makes no progress while the iPhone has only cellular data; iOS goes on once Wi-Fi is back (decision 32).")
+        case .lowDataModeOff:
+            String(
+                localized: "Waiting for Low Data Mode to be turned off. iOS doesn't download Apple fonts in Low Data Mode.",
+                comment: "Font list: under a font whose download makes no progress while the network is in Low Data Mode; iOS goes on once it is off (decision 32).")
+        case .network:
+            String(
+                localized: "Waiting for a network connection.",
+                comment: "Font list: under a font whose download makes no progress while the iPhone is offline (decision 32).")
         }
     }
 }
@@ -346,14 +391,28 @@ private struct DownloadableFontRow: View {
 /// spinner on some).
 private struct FontDownloadRing: View {
     let fraction: Double
+    /// An asset downloads with no byte count yet: a short arc turns around the track.
+    var isTurning = false
+    /// The network keeps iOS from downloading: the ring is dimmed while the row says why.
+    var isWaiting = false
     @ScaledMetric(relativeTo: .body) private var side = 24.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             Circle().stroke(.quaternary, lineWidth: 2.5)
+            if isTurning {
+                TimelineView(.animation(paused: reduceMotion)) { context in
+                    let turns = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) / 1.2
+                    Circle()
+                        .trim(from: 0, to: 0.18)
+                        .stroke(.tint.opacity(0.45), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .rotationEffect(.degrees(turns * 360))
+                }
+            }
             Circle()
                 .trim(from: 0, to: max(fraction, 0.03))
-                .stroke(.tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .stroke(isWaiting ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.linear(duration: 0.2), value: fraction)
             RoundedRectangle(cornerRadius: 1.5)

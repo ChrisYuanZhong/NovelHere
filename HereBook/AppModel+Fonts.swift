@@ -30,9 +30,9 @@ extension AppModel {
     }
 
     /// At launch: when the stored font is one of Apple's families this process cannot use
-    /// yet, it is matched with no UI (on the device: no network; purged: downloaded again
-    /// only on an unconstrained path). The page is set again once it matches; until then
-    /// it shows the system font.
+    /// yet, it is matched (on the device: no network and no UI; purged: downloaded again on
+    /// whatever network there is, shown in the font list, decision 34). The page is set
+    /// again once it matches; until then it shows the system font.
     func activateChosenFont(_ services: HereBookServices) async {
         var stored = services.readerAppearance().makeAsyncIterator()
         guard let appearance = await stored.next(), case .family(let family) = appearance.font,

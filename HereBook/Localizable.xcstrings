@@ -2140,7 +2140,7 @@
       }
     },
     "Check your internet connection and try again." : {
-      "comment" : "Message of the font download alert: offline, a network error, or no progress for 30 seconds (design-2 §5.3).",
+      "comment" : "Message of the font download alert: a network error, or offline with no progress for 30 seconds (design-2 §5.3, decision 32).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3504,6 +3504,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在下载"
+          }
+        }
+      }
+    },
+    "Downloading %@…" : {
+      "comment" : "Font list: under a font while iOS downloads it; the download's size (正在下载 59 MB…). iOS reports no progress until the font's file is done, so the ring turns meanwhile (decision 32).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在下载 %@…"
           }
         }
       }
@@ -10941,6 +10952,17 @@
         }
       }
     },
+    "Waiting for Low Data Mode to be turned off. iOS doesn't download Apple fonts in Low Data Mode." : {
+      "comment" : "Font list: under a font whose download makes no progress while the network is in Low Data Mode; iOS goes on once it is off (decision 32).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待关闭低数据模式。iOS 不会在低数据模式下下载 Apple 字体。"
+          }
+        }
+      }
+    },
     "Waiting for Wi-Fi" : {
       "comment" : "Short reason a download paused, the background task card's subtitle (design-3 §5.4, §6.6).",
       "localizations" : {
@@ -10952,6 +10974,17 @@
         }
       }
     },
+    "Waiting for Wi-Fi. iOS downloads Apple fonts only over Wi-Fi." : {
+      "comment" : "Font list: under a font whose download makes no progress while the iPhone has only cellular data; iOS goes on once Wi-Fi is back (decision 32).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待 Wi-Fi。iOS 只通过 Wi-Fi 下载 Apple 字体。"
+          }
+        }
+      }
+    },
     "Waiting for a better connection." : {
       "comment" : "A download's state: only a satellite connection; nothing is sent on it (design-3 §6.6).",
       "localizations" : {
@@ -10959,6 +10992,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "等待更好的网络连接。"
+          }
+        }
+      }
+    },
+    "Waiting for a network connection." : {
+      "comment" : "Font list: under a font whose download makes no progress while the iPhone is offline (decision 32).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在等待网络连接。"
           }
         }
       }
@@ -11704,6 +11748,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iOS 无法让 HereBook 使用此字体。"
+          }
+        }
+      }
+    },
+    "iOS doesn't download Apple fonts in Low Data Mode. Turn off Low Data Mode and try again." : {
+      "comment" : "Message of the alert when one of Apple's fonts couldn't download while the network was in Low Data Mode, where iOS doesn't download these fonts (decision 32).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS 不会在低数据模式下下载 Apple 字体。请关闭低数据模式后重试。"
+          }
+        }
+      }
+    },
+    "iOS downloads Apple fonts only over Wi-Fi. Connect to Wi-Fi and try again." : {
+      "comment" : "Message of the alert when one of Apple's fonts couldn't download while the iPhone had only cellular data: iOS downloads these fonts over Wi-Fi only (decision 32).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS 只通过 Wi-Fi 下载 Apple 字体。请连接 Wi-Fi 后重试。"
           }
         }
       }

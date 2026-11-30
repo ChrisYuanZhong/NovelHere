@@ -20,10 +20,13 @@ nonisolated struct InstalledFontFamily: Sendable, Hashable, Identifiable {
     /// The installed families that set Chinese text, by their shown names: those whose
     /// regular face lists a Chinese language among the ones CoreText says it supports.
     /// Families of imported fonts (registered for the process, so iOS lists them too) are
-    /// left out; the list has them apart. Off the main actor: every family is opened.
+    /// left out; the list has them apart. `matched`: Apple's families matched in this
+    /// process, which `UIFont.familyNames` may still leave out (Heiti SC, seen in the iOS
+    /// 27.2 simulator: its face resolves, its family is not listed). Off the main actor:
+    /// every family is opened.
     @concurrent
-    static func chinese(excluding excluded: Set<String>) async -> [InstalledFontFamily] {
-        UIFont.familyNames
+    static func chinese(excluding excluded: Set<String>, matched: Set<String> = []) async -> [InstalledFontFamily] {
+        Set(UIFont.familyNames).union(matched)
             .filter { !excluded.contains($0) && !$0.hasPrefix(".") }
             .compactMap { name -> InstalledFontFamily? in
                 guard let family = InstalledFontFamily(name: name), family.script != nil else { return nil }

@@ -165,7 +165,7 @@ final class AppModel {
         system = SystemEnvironment(onDeviceVoiceLabel: PlayerStateText.onDeviceVoice)
         #if DEBUG
             selectedTab = DebugLaunch.initialTab(defaults) ?? .library
-            fontDownloads = FontDownloader(matcher: DebugFonts.matcher(defaults) ?? CoreTextFontMatcher())
+            fontDownloads = DebugFonts.downloader(defaults)
         #else
             fontDownloads = FontDownloader()
         #endif

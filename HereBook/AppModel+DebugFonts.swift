@@ -12,12 +12,57 @@ import os
 /// | `-HBFontReport 1` | Right after the launch: logs what the process can see (every `UIFont.familyNames` family with its Chinese language tags, PingFang SC / TC, the PostScript names the system font relies on, and each catalog family's state) and writes it to Library/Caches/font-report.txt. |
 /// | `-HBFontReport probe` | The same, then matches each catalog family not on the device and cancels at `willBeginDownloading`: "downloadable", "on the device" (matched without a download) or "unknown". Only Apple's font catalog is contacted; nothing is downloaded. |
 /// | `-HBFontDownloadFail 1` | Before the launch: every font match shows about 4 s of progress, then fails as a connection failure (Cancel Download, and the download's failure alert); nothing is contacted. |
+/// | `-HBFontDownloadFail stall` | Before the launch: every font match begins a 12.5 MB download, then sends only `stalled` every 0.5 s and never ends, as CoreText does while iOS holds a download (with `-HBFontNetwork`: the row's waiting line); nothing is contacted. |
+/// | `-HBFontNetwork cellular\|lowdata\|offline` | Before the launch: the fonts see that network instead of the real one (what a row that makes no progress waits for, how a failure reads, the offline timeout); the real network is untouched. |
+/// | `-HBFontAllowCellular 1` | Before the launch: each match adds CoreText's private `CTFontAllowCellularDownloadAttribute` to its descriptor (decision 32's device check: CoreText then logs "downloadOptions.allowsCellularAccess = true" and nsurlsessiond applies allowsCellularAccess=1), and a cellular-only network no longer counts as one iOS holds downloads on. Debug builds only. |
+/// | `-HBDownloadFont <family>[,<family>…]` | Right after the font report: starts a download of each named catalog family as a tap on its row would (all at once; the font is chosen when it arrives unless another was chosen meanwhile). |
 enum DebugFonts {
     private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "FontReport")
 
-    /// The matcher `-HBFontDownloadFail 1` asks for; nil for CoreText's.
-    static func matcher(_ defaults: UserDefaults) -> (any FontMatching)? {
-        defaults.bool(forKey: "HBFontDownloadFail") ? FailingFontMatcher() : nil
+    /// The font downloader the launch arguments ask for (`-HBFontDownloadFail`,
+    /// `-HBFontNetwork`, `-HBFontAllowCellular`).
+    static func downloader(_ defaults: UserDefaults) -> FontDownloader {
+        let matcher: any FontMatching =
+            switch defaults.string(forKey: "HBFontDownloadFail") {
+            case "1": ScriptedFailureFontMatcher(stalls: false)
+            case "stall": ScriptedFailureFontMatcher(stalls: true)
+            default: coreTextMatcher(defaults)
+            }
+        let fake: FontNetwork? =
+            switch defaults.string(forKey: "HBFontNetwork") {
+            case "cellular": .cellularOnly
+            case "lowdata": .lowDataMode
+            case "offline": .offline
+            default: nil
+            }
+        if let fake { logger.info("Fonts see the network as \(String(describing: fake), privacy: .public) (-HBFontNetwork)") }
+        let allowsCellular = defaults.bool(forKey: "HBFontAllowCellular")
+        return FontDownloader(
+            matcher: matcher,
+            network: {
+                let network = fake ?? FontPathMonitor.shared.network
+                return allowsCellular && network == .cellularOnly ? .other : network
+            })
+    }
+
+    private static func coreTextMatcher(_ defaults: UserDefaults) -> CoreTextFontMatcher {
+        var matcher = CoreTextFontMatcher()
+        matcher.allowsCellularDownload = defaults.bool(forKey: "HBFontAllowCellular")
+        if matcher.allowsCellularDownload { logger.info("Font matches ask CoreText for cellular data (-HBFontAllowCellular)") }
+        return matcher
+    }
+
+    /// `-HBDownloadFont <family>[,<family>…]`: each catalog family's download, as a tap.
+    static func downloadIfAsked(_ defaults: UserDefaults, model: AppModel) {
+        guard let list = defaults.string(forKey: "HBDownloadFont") else { return }
+        for family in list.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) where !family.isEmpty {
+            guard AppleChineseFonts.font(family: family) != nil else {
+                logger.error("-HBDownloadFont: \(family, privacy: .public) is not in the catalog")
+                continue
+            }
+            logger.info("-HBDownloadFont: \(family, privacy: .public)")
+            model.downloadFont(family)
+        }
     }
 
     /// `-HBFontReport 1|probe`.
@@ -101,18 +146,33 @@ enum DebugFonts {
     }
 }
 
-/// Every match fails as a connection failure after about 4 s of progress
-/// (`-HBFontDownloadFail 1`).
-private nonisolated struct FailingFontMatcher: FontMatching {
+/// A scripted match with no network (`-HBFontDownloadFail 1|stall`): about 4 s of progress
+/// and then a connection failure; or the start of a 12.5 MB download and then only `stalled`
+/// every 0.5 s with no end, as CoreText does while iOS holds a download.
+private nonisolated struct ScriptedFailureFontMatcher: FontMatching {
+    let stalls: Bool
+
     func match(family: String, allowsDownload: @escaping @Sendable () -> Bool) -> FontMatch {
         let (events, continuation) = AsyncStream.makeStream(of: FontMatchEvent.self)
-        // About 4 s of progress before the failure, so Cancel Download can be tried too.
+        let stalls = stalls
         let task = Task {
+            let total: Int64 = 12_500_000
+            continuation.yield(.querying)
             continuation.yield(.willBeginDownloading)
+            continuation.yield(.downloading(FontDownloadProgress(downloadedBytes: 0, totalBytes: total)))
+            if stalls {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    guard !Task.isCancelled else { return }
+                    continuation.yield(.stalled)
+                }
+                return
+            }
             for percent in [8.0, 21, 34, 47] {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { return }
-                continuation.yield(.downloading(percent: percent))
+                continuation.yield(
+                    .downloading(FontDownloadProgress(percent: percent, downloadedBytes: Int64(Double(total) * percent / 100), totalBytes: total)))
             }
             guard !Task.isCancelled else { return }
             continuation.yield(.didFail(.connection))
