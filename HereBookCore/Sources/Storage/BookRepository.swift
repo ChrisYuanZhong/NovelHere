@@ -35,7 +35,9 @@ public struct BookRepository: BookCatalog {
     /// the chapters do not fit the book or `moves` sends two chapters to one index or one
     /// outside the new chapters. The book row is changed in place, so everything that
     /// references it stays; the position, bookmark and audio-piece rows of each moved
-    /// chapter get its new index (`moveRows`).
+    /// chapter get its new index, and so do the start, end and cursor of its downloads and
+    /// the places their voices took over (`moveRows`). A download whose start chapter's
+    /// text changed starts at that chapter's top (design-3 §4.1).
     public func replaceContents(
         of book: BookRecord, chapters: [ChapterRecord], movingChapters moves: [Int: Int] = [:]
     ) throws(StorageError) {
@@ -59,6 +61,7 @@ public struct BookRepository: BookCatalog {
             try db.execute(sql: "DELETE FROM chapter WHERE bookID = ?", arguments: [book.id])
             try Self.insert(chapters, db)
             try Self.moveRows(ofBook: book.id, moves, db)
+            try Self.restartChangedDownloadStarts(ofBook: book.id, db)
         }
     }
 
@@ -84,9 +87,9 @@ public struct BookRepository: BookCatalog {
         try core.read { try Self.fetchChapters($0, bookID: bookID) }
     }
 
-    /// Removes the book row; its chapters, positions, bookmarks, audio-piece rows, buffering
-    /// jobs and per-book replacement rules go with it (ON DELETE CASCADE), in the same
-    /// transaction. No file is touched.
+    /// Removes the book row; its chapters, positions, bookmarks, audio-piece rows, downloads
+    /// (with their voices) and per-book replacement rules go with it (ON DELETE CASCADE), in
+    /// the same transaction. No file is touched.
     public func deleteBook(id: String) throws(StorageError) {
         try core.write { db in
             try db.execute(sql: "DELETE FROM book WHERE id = ?", arguments: [id])
@@ -159,6 +162,36 @@ public struct BookRepository: BookCatalog {
                 sql: "UPDATE \(conflict)\(table) SET chapterIndex = -1 - chapterIndex WHERE bookID = ? AND chapterIndex < 0",
                 arguments: [bookID])
         }
+        // A download's places (design-3 §4.1), each column by itself; a voice's row names
+        // its download, not the book.
+        let downloadsOfBook = "SELECT id FROM download WHERE bookID = ?"
+        for (table, column, owner) in [
+            ("download", "startChapter", "bookID = ?"), ("download", "endChapter", "bookID = ?"),
+            ("download", "cursorChapter", "bookID = ?"),
+            ("downloadVoice", "fromChapter", "downloadID IN (\(downloadsOfBook))"),
+        ] {
+            let statement = try db.makeStatement(sql: "UPDATE \(table) SET \(column) = ? WHERE \(owner) AND \(column) = ?")
+            for (old, new) in moved {
+                try statement.execute(arguments: [-1 - new, bookID, old])
+            }
+            try db.execute(
+                sql: "UPDATE \(table) SET \(column) = -1 - \(column) WHERE \(owner) AND \(column) < 0", arguments: [bookID])
+        }
+    }
+
+    /// A download's start whose chapter text changed (its `startTextHash` is not the
+    /// chapter's hash now) goes to the top of that chapter, with the new hash: the offset
+    /// pointed into text that is gone.
+    private static func restartChangedDownloadStarts(ofBook bookID: String, _ db: Database) throws {
+        try db.execute(
+            sql: """
+                UPDATE download SET startOffset = 0, startTextHash = chapter.textHash
+                FROM chapter
+                WHERE download.bookID = ? AND chapter.bookID = download.bookID
+                    AND chapter.chapterIndex = download.startChapter
+                    AND download.startTextHash IS NOT NULL AND download.startTextHash <> chapter.textHash
+                """,
+            arguments: [bookID])
     }
 
     private static func insert(_ chapters: [ChapterRecord], _ db: Database) throws {

@@ -21,7 +21,7 @@ import Testing
     @Test func aPictureOfBrightAndDarkHalvesIsVeiledUntilTheTextReadsEverywhere() throws {
         let picture = Fixture.image(width: 20, height: 20, top: (1, 1, 1), bottom: (0.05, 0.05, 0.05))
         let average = ReaderColor(red: 0.52, green: 0.52, blue: 0.52)
-        let palette = ReaderTheme.image(ThemeImage(fileName: "p.jpg", averageColor: average)).palette
+        let palette = UserTheme(name: nil, page: .image(ThemeImage(fileName: "p.jpg", averageColor: average))).palette
         let before = Self.colors(of: picture)
         #expect(before.contains { ReaderPalette.contrast(palette.text, $0) < 4.5 })
 
@@ -45,8 +45,9 @@ import Testing
 
     @Test func anEvenPictureIsLeftAsItIs() {
         let picture = Fixture.image(width: 12, height: 12, top: (0.2, 0.3, 0.6), bottom: (0.2, 0.3, 0.6))
-        let palette = ReaderTheme.image(
-            ThemeImage(fileName: "e.jpg", averageColor: ReaderColor(red: 0.2, green: 0.3, blue: 0.6))).palette
+        let palette = UserTheme(
+            name: nil, page: .image(ThemeImage(fileName: "e.jpg", averageColor: ReaderColor(red: 0.2, green: 0.3, blue: 0.6))))
+            .palette
         #expect(ThemePictureVeil.veiled(picture, palette: palette) === picture)
     }
 
@@ -58,8 +59,9 @@ import Testing
         context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: 10, height: 10))  // 1% of the picture
         let picture = context.makeImage()!
-        let palette = ReaderTheme.image(
-            ThemeImage(fileName: "s.jpg", averageColor: ReaderColor(red: 0.11, green: 0.11, blue: 0.13))).palette
+        let palette = UserTheme(
+            name: nil, page: .image(ThemeImage(fileName: "s.jpg", averageColor: ReaderColor(red: 0.11, green: 0.11, blue: 0.13))))
+            .palette
         #expect(ThemePictureVeil.veiled(picture, palette: palette) === picture)
     }
 }

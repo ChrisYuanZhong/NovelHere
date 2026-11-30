@@ -223,6 +223,7 @@ import TTSControl
         #expect(Self.completion(nothingStarted, localFailure: .secretStoreUnavailable).outcome() == .neverSent(.canceled))
         #expect(Self.completion(nothingStarted, localFailure: .nothingToSay).outcome() == .neverSent(.canceled))
         #expect(Self.completion(nothingStarted, localFailure: .sessionRetired).outcome() == .neverSent(.canceled))
+        #expect(Self.completion(nothingStarted, localFailure: .spendGuard).outcome() == .neverSent(.policy))
         for failure in LocalRequestFailure.allCases {
             let outcome = Self.completion(nothingStarted, localFailure: failure).outcome(audio: .silentOrTooShort)
             // Never sent: free, and the limiter slot comes back.
@@ -233,8 +234,9 @@ import TTSControl
         }
     }
 
-    /// What the mapping is for: the gate shows an unusable config as `configError` and
-    /// leaves the link alone for the two failures that are not the config's.
+    /// What the mapping is for: the gate shows an unusable config, and a request the DEBUG
+    /// spend guard refused, as `configError` (nothing is asked again until an edit or a
+    /// retry tap), and leaves the link alone for the failures that are not the config's.
     @Test func gateReactsToLocalFailuresAsDocumented() throws {
         let nothingStarted = AttemptReport(requestStarted: false, bodyFullySent: false)
         for failure in LocalRequestFailure.allCases {
@@ -246,7 +248,7 @@ import TTSControl
             #expect(settlement.refundLimiterSlot)
             #expect(settlement.usage == RequestUsage(reserved: 100, received: 0, lost: 0))
             let state = fixture.gate.state(for: GateFixture.configID, now: fixture.clock.now())
-            #expect(state == (failure == .configUnusable ? .configError : .healthy))
+            #expect(state == ([.configUnusable, .spendGuard].contains(failure) ? .configError : .healthy))
         }
     }
 

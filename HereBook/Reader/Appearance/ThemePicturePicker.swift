@@ -8,9 +8,9 @@ import UIKit
 /// A picture of the user's behind the text (PLAN 4.5 "custom ... image"), picked from the
 /// photo library with the system picker (out of process: no photo-library permission is
 /// asked). The picture is handed to the facade, which keeps a copy scaled to the screen
-/// with its average color (`importThemeImage`), and set as the theme at once: the facade
-/// removes a picture no saved appearance names. While it is the theme, the row shows a
-/// thumbnail of it.
+/// with its average color (`importThemeImage`), and becomes the page of a user theme at
+/// once (`UserTheme.withPage`): the facade removes a picture no theme and no appearance
+/// names. While it is the theme's page, the row shows a thumbnail of it.
 struct ThemePicturePicker: View {
     let reader: any ReaderNavigating
     @Environment(AppModel.self) private var model
@@ -18,6 +18,7 @@ struct ThemePicturePicker: View {
     @State private var isImporting = false
     @State private var thumbnail: UIImage?
     @State private var failure: String?
+    @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .body) private var thumbnailSide = 28.0
 
     var body: some View {
@@ -54,7 +55,7 @@ struct ThemePicturePicker: View {
     }
 
     private var pictureInEffect: ThemeImage? {
-        if case .image(let image) = reader.appearance.theme { image } else { nil }
+        reader.appearance.theme?.picture
     }
 
     /// Reads the picked photo, hands it to the facade through a temporary file (the facade
@@ -73,9 +74,13 @@ struct ThemePicturePicker: View {
         }
         do throws(ThemeImageFailure) {
             let image = try await model.services.importThemeImage(from: file)
+            // The selected user theme takes the picture, or the unnamed custom theme while a
+            // built-in is in effect (`UserTheme.withPage`).
+            let theme = UserTheme.withPage(.image(image), in: reader.appearance, systemIsDark: colorScheme == .dark)
             var appearance = reader.appearance
-            appearance.theme = .image(image)
+            appearance.theme = .user(theme)
             reader.setAppearance(appearance)
+            await model.services.saveUserTheme(theme)
         } catch {
             failure = error.message
         }

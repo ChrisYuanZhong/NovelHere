@@ -3,17 +3,19 @@ import Foundation
 import ListeningShared
 
 /// The options of PLAN 8's `SwitchVoice` shortcut ("Audiobook use on-device voice",
-/// "听书用本地语音"). The on-device voice is always 本地语音 in Chinese.
+/// "听书用本地语音"). The on-device voice is always 本地语音 in Chinese. Titles carry the
+/// "Audiobook" prefix for the Shortcuts app's tiles; the plain names are the synonyms Siri
+/// listens for (see `NavigateOption`).
 enum VoiceOption: String, AppEnum {
     case primaryCloud, nextCloud, onDevice, automatic
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Voice"
 
     static let caseDisplayRepresentations: [VoiceOption: DisplayRepresentation] = [
-        .primaryCloud: "Primary Cloud Voice",
-        .nextCloud: "Next Cloud Voice",
-        .onDevice: "On-device Voice",
-        .automatic: "Automatic",
+        .primaryCloud: DisplayRepresentation(title: "Audiobook Use Primary Cloud Voice", synonyms: ["Primary Cloud Voice"]),
+        .nextCloud: DisplayRepresentation(title: "Audiobook Use Next Cloud Voice", synonyms: ["Next Cloud Voice"]),
+        .onDevice: DisplayRepresentation(title: "Audiobook Use On-device Voice", synonyms: ["On-device Voice"]),
+        .automatic: DisplayRepresentation(title: "Audiobook Automatic Voice", synonyms: ["Automatic"]),
     ]
 
     /// What the coordinator passes on to the scheduler.

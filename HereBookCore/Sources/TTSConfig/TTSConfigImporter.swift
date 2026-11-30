@@ -139,6 +139,7 @@ public enum TTSConfigImporter {
             style: template.style,
             styleDegree: template.styleDegree,
             role: template.role,
+            speakingLanguage: template.speakingLanguage,
             pitch: template.pitch,
             serverRate: template.rate,
             outputFormat: merged["x-microsoft-outputformat"]?.looseString ?? "",

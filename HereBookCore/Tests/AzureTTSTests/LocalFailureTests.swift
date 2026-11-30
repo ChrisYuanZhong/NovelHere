@@ -23,14 +23,15 @@ struct LocalFailureTests {
     /// Sends one request that must fail locally and returns its completion.
     static func failure(
         secrets: any SecretStore = Fake.secrets(), host: HostKey = Fake.host, config: AzureVoiceConfig = Fake.config,
-        text: String = Fake.text, sourceLocation: SourceLocation = #_sourceLocation
+        text: String = Fake.text, budget: (any RequestBudget)? = nil, sourceLocation: SourceLocation = #_sourceLocation
     ) async throws -> SynthesisCompletion {
         let server = try await LoopbackServer.start { connection, _ in connection.close() }
         var fixture = GateFixture(host: host)
         let token = try fixture.textToken()
         let client = AzureSpeechClient(
             secrets: secrets, clock: SystemTimeSource(),
-            endpoint: EndpointOverride(scheme: "http", host: "127.0.0.1", port: server.port), metricsObserver: nil)
+            endpoint: EndpointOverride(scheme: "http", host: "127.0.0.1", port: server.port), metricsObserver: nil,
+            budget: budget)
         let queue = SynthesisEventQueue()
         client.synthesize(
             SynthesisRequest(token: token, text: text, config: config, secret: SecretReference(configID: Fake.configID)),
@@ -81,4 +82,16 @@ struct LocalFailureTests {
         #expect(completion.localFailure == .nothingToSay)
         #expect(completion.outcome() == .neverSent(.canceled))
     }
+
+    #if DEBUG
+    /// The DEBUG spend guard's refusal (design-2 §2.5): never built, settled as an unusable
+    /// config, so the scheduler asks nothing again until an edit or a retry tap.
+    @Test func aRequestTheSpendGuardRefusesIsNotSent() async throws {
+        let spendGuard = AzureSpendGuard(store: MemorySpendGuardStore(.init(requests: 0, characters: 5_000)))
+        let completion = try await Self.failure(budget: spendGuard)
+        #expect(completion.localFailure == .spendGuard)
+        #expect(completion.outcome() == .neverSent(.policy))
+        #expect(spendGuard.refusals == 1)
+    }
+    #endif
 }

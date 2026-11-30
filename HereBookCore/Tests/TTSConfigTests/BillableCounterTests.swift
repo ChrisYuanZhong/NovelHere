@@ -73,6 +73,27 @@ import Testing
         #expect(BillableCounter.count(text: "abc", config: rateOnly) == 34)
     }
 
+    /// design-2 §1.3 and §7.6: the speed costs 31 characters a request, the speaking
+    /// language 30, and a Fixed Speed voice pays for no prosody.
+    @Test func theRateAddsThirtyOneAndTheLanguageThirty() {
+        let base = BillableCounter.count(text: "你好", config: plain)
+        var fast = plainConfig()
+        fast.serverRate = "1.35"
+        // <prosody rate="1.35"> 21 + </prosody> 10
+        #expect(BillableCounter.count(text: "你好", config: fast) == base + 31)
+        var language = plainConfig(voice: "zh-CN-XiaoxiaoMultilingualNeural")
+        language.speakingLanguage = "zh-CN"
+        // <lang xml:lang="zh-CN"> 23 + </lang> 7
+        #expect(BillableCounter.count(text: "你好", config: language) == base + 30)
+        language.serverRate = "1.35"
+        #expect(BillableCounter.count(text: "你好", config: language) == base + 61)
+
+        var fixed = plainConfig(voice: "zh-CN-Bo:MAI-Voice-2")
+        fixed.serverRate = "1.35"
+        fixed.pitch = "+10%"
+        #expect(BillableCounter.count(text: "你好", config: fixed) == base)
+    }
+
     @Test func speakAndVoiceTagsAreFree() {
         // A longer voice name or language changes the request but not the count.
         let long = AzureVoiceConfig(region: "westus", voice: "zh-CN-XiaoxiaoMultilingualNeural", language: "zh-CN")
@@ -81,7 +102,8 @@ import Testing
     }
 
     @Test func countMatchesWhatTheBuilderPutsInsideVoice() throws {
-        let config = styledConfig()
+        var config = styledConfig()
+        config.speakingLanguage = "zh-CN"
         let text = "“A&B”，他说：<好>…… 123"
         let ssml = SSMLBuilder().ssml(for: text, config: config)
         let start = try #require(ssml.range(of: "<voice name=\"zh-CN-XiaoxiaoNeural\">")).upperBound

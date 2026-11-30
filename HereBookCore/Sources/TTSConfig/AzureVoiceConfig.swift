@@ -43,8 +43,13 @@ public struct AzureVoiceConfig: Codable, Sendable, Equatable {
     public var style: String?
     public var styleDegree: String?
     public var role: String?
+    /// The language a multilingual voice always speaks (`<lang xml:lang>`, design-2 §7.6);
+    /// nil means the voice detects it ("Automatic"). Bills 30 characters per request.
+    public var speakingLanguage: String?
     public var pitch: String?
-    /// Speaking rate baked into the audio by the server; set only if the template had one.
+    /// Speaking rate baked into the audio by the server (`<prosody rate>`, the multiplier
+    /// form "1.35"). The scheduler sets it from the app's speed for every config whose
+    /// voice `supportsProsody`; a rate in an imported template is replaced by it.
     public var serverRate: String?
     public var outputFormat: String
     public var userAgent: String?
@@ -64,6 +69,7 @@ public struct AzureVoiceConfig: Codable, Sendable, Equatable {
         style: String? = nil,
         styleDegree: String? = nil,
         role: String? = nil,
+        speakingLanguage: String? = nil,
         pitch: String? = nil,
         serverRate: String? = nil,
         outputFormat: String = AzureVoiceConfig.defaultOutputFormat,
@@ -81,6 +87,7 @@ public struct AzureVoiceConfig: Codable, Sendable, Equatable {
         self.style = style?.trimmed.nonEmpty
         self.styleDegree = styleDegree?.trimmed.nonEmpty
         self.role = role?.trimmed.nonEmpty
+        self.speakingLanguage = speakingLanguage?.trimmed.nonEmpty
         self.pitch = pitch?.trimmed.nonEmpty
         self.serverRate = serverRate?.trimmed.nonEmpty
         self.outputFormat = outputFormat.trimmed.nonEmpty ?? Self.defaultOutputFormat
@@ -91,24 +98,38 @@ public struct AzureVoiceConfig: Codable, Sendable, Equatable {
     }
 
     /// Tags stored audio (PLAN 5.5): family, voice, style, pitch, format and server rate.
-    /// Never the key, region or host. Style degree and role change the audio too, so they are
-    /// folded into the style field.
+    /// Never the key, region or host. Style degree, role and the speaking language change
+    /// the audio too, so they are folded into the style field, in that order ("cheerful|
+    /// degree=2|role=Girl|lang=zh-CN"; "lang=zh-CN" alone): `VoiceFingerprint` gains no
+    /// field, and its six stored columns keep everything (design-2 §1.3). Exactly what
+    /// `SSMLBuilder` sends: a Fixed Speed voice gets no pitch and no rate.
     public var fingerprint: VoiceFingerprint { fingerprint(voice: nil) }
 
     public func fingerprint(voice voiceOverride: String?) -> VoiceFingerprint {
+        let voiceName = voiceOverride ?? voice
         var styleParts: [String] = []
         if let style { styleParts.append(style) }
         if style != nil, let styleDegree { styleParts.append("degree=\(styleDegree)") }
         if let role { styleParts.append("role=\(role)") }
+        if let speakingLanguage { styleParts.append("lang=\(speakingLanguage)") }
+        let prosody = Self.supportsProsody(voice: voiceName)
         return VoiceFingerprint(
             serviceFamily: "azure",
-            voice: voiceOverride ?? voice,
+            voice: voiceName,
             style: styleParts.isEmpty ? nil : styleParts.joined(separator: "|"),
-            pitch: pitch,
+            pitch: prosody ? pitch : nil,
             outputFormat: outputFormat,
-            serverRate: serverRate
+            serverRate: prosody ? serverRate : nil
         )
     }
+
+    /// design-2 §1.1: false for a **Fixed Speed** voice, which gets no `<prosody>` (rate or
+    /// pitch) and speaks at 1×. Pure: the rule is a `:` in the voice name (every MAI and
+    /// Dragon voice: "zh-CN-Xiaoxiao:DragonHDLatestNeural"), the same rule as
+    /// `AzureVoiceInfo.isFixedSpeed`, so it reads no voice list.
+    public var supportsProsody: Bool { Self.supportsProsody(voice: voice) }
+
+    public static func supportsProsody(voice: String) -> Bool { !voice.contains(":") }
 
     /// `xml:lang` to send: the configured one, else the locale prefix of the voice name
     /// ("zh-CN-XiaoxiaoNeural" -> "zh-CN"), else "en-US".

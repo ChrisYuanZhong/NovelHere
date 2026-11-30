@@ -25,8 +25,27 @@ struct EndpointOverride: Sendable, Equatable {
     }
 }
 
-/// Builds the two HTTP requests of the cloud voice. Called by `AzureSpeechClient` at send
+/// What `RequestFactory` asks before it builds a request with a key, and tells about each
+/// keyless check. Only the DEBUG `AzureSpendGuard` conforms: a Release build has no
+/// conformer, and every provider passes nil.
+protocol RequestBudget: Sendable {
+    /// Before a keyed request is built, with the characters Azure would bill for it (0 for
+    /// the voice list). False: it is not built, and ends as `LocalRequestFailure.spendGuard`.
+    func admitKeyedRequest(billedCharacters: Int) -> Bool
+    /// A request that was admitted was not built after all.
+    func returnKeyedRequest(billedCharacters: Int)
+    /// A keyless check was built. Never refused.
+    func noteKeylessCheck()
+}
+
+/// Builds the HTTP requests of the cloud voice: the text of a piece (`text`), the sample
+/// of the setup and the voice editor (`sample`), the keyed voice list (`voiceList`) and the
+/// keyless check (`check`). Called by `AzureSpeechClient` and `AzureOneOffClient` at send
 /// time; nothing it returns is kept after the task was created.
+///
+/// It is the one place a request with a key is built (design-2 §2.5): the DEBUG spend
+/// guard is asked here, before the key goes into a request, and a refused request is never
+/// built.
 enum RequestFactory {
     enum Text {
         case ready(URLRequest)
@@ -36,33 +55,66 @@ enum RequestFactory {
     /// `Accept-Language` of every request, whatever the device is set to.
     static let neutralLanguage = "en"
 
+    /// The guard every provider without one of its own asks: the one the app installed,
+    /// in a DEBUG build; none in a Release build.
+    static func installedBudget() -> (any RequestBudget)? {
+        #if DEBUG
+        AzureSpendGuard.installed
+        #else
+        nil
+        #endif
+    }
+
     /// The POST of one piece. The key is read here, goes into the request's header and
     /// nowhere else; a failure names its kind and carries nothing of the key or the text.
-    static func text(_ request: SynthesisRequest, secrets: any SecretStore, endpoint: EndpointOverride?) -> Text {
+    static func text(
+        _ request: SynthesisRequest, secrets: any SecretStore, endpoint: EndpointOverride?,
+        budget: (any RequestBudget)? = nil
+    ) -> Text {
         guard request.hostMatchesSession else { return .failed(.configUnusable) }
+        return keyedText(
+            request.text, config: request.config, secret: request.secret, secrets: secrets,
+            allowance: request.network, idleSeconds: request.timeouts.idleSeconds, endpoint: endpoint, budget: budget)
+    }
+
+    /// The POST of a sample (design-2 §7.5): a text request outside the scheduler, built
+    /// and guarded exactly as a piece is.
+    static func sample(
+        text: String, config: AzureVoiceConfig, secret: SecretReference, secrets: any SecretStore,
+        timeoutSeconds: TimeInterval, endpoint: EndpointOverride?, budget: (any RequestBudget)?
+    ) -> Text {
+        keyedText(
+            text, config: config, secret: secret, secrets: secrets, allowance: .unrestricted,
+            idleSeconds: timeoutSeconds, endpoint: endpoint, budget: budget)
+    }
+
+    /// The GET of the region's voice list with the key (design-2 §7.4: setup, Refresh,
+    /// `-HBVerifyVoices`). It bills no characters but is a keyed request: the guard counts
+    /// it. Fails with `configUnusable` when `host` is not a speech host of the service.
+    static func voiceList(
+        host: String, secret: SecretReference, secrets: any SecretStore, timeoutSeconds: TimeInterval,
+        endpoint: EndpointOverride?, budget: (any RequestBudget)?
+    ) -> Text {
+        guard let region = AzureVoiceConfig.region(fromHost: host.lowercased()) else { return .failed(.configUnusable) }
         let key: String
-        do {
-            guard let stored = try secrets.secrets(for: request.secret)?.primary else { return .failed(.configUnusable) }
-            key = stored
-        } catch {
-            return .failed(.secretStoreUnavailable)
+        switch readKey(secret, from: secrets) {
+        case .key(let stored): key = stored
+        case .failed(let failure): return .failed(failure)
         }
-        let urlRequest: URLRequest
-        do {
-            urlRequest = try AzureRequestBuilder.makeRequest(text: request.text, config: request.config, secret: key)
-        } catch {
-            switch error {
-            case .invalidHost, .invalidSecret: return .failed(.configUnusable)
-            case .noSpeakableContent: return .failed(.nothingToSay)
-            }
+        let config = AzureVoiceConfig(host: host, region: region, voice: "")
+        guard budget?.admitKeyedRequest(billedCharacters: 0) ?? true else { return .failed(.spendGuard) }
+        guard let urlRequest = try? AzureRequestBuilder.voicesListRequest(config: config, secret: key) else {
+            budget?.returnKeyedRequest(billedCharacters: 0)
+            return .failed(.configUnusable)
         }
-        return .ready(finished(
-            urlRequest, allowance: request.network, idleSeconds: request.timeouts.idleSeconds, endpoint: endpoint))
+        return .ready(finished(urlRequest, allowance: .unrestricted, idleSeconds: timeoutSeconds, endpoint: endpoint))
     }
 
     /// The GET of a reachability check: no key, no body. Nil when `host` is not a speech
     /// host of the service (the same test `AzureRequestBuilder` applies before it sends a key).
-    static func check(host: HostKey, timeoutSeconds: TimeInterval, endpoint: EndpointOverride?) -> URLRequest? {
+    static func check(
+        host: HostKey, timeoutSeconds: TimeInterval, endpoint: EndpointOverride?, budget: (any RequestBudget)? = nil
+    ) -> URLRequest? {
         guard AzureVoiceConfig.region(fromHost: host.host) != nil else { return nil }
         var components = URLComponents()
         components.scheme = "https"
@@ -73,12 +125,61 @@ enum RequestFactory {
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = "GET"
         urlRequest.setValue(AzureRequestBuilder.defaultUserAgent, forHTTPHeaderField: "User-Agent")
+        budget?.noteKeylessCheck()
         // A check carries no allowance. The timeout is a backstop only: the check's deadline
         // is `ProbeTransfer`'s own timer.
         return finished(urlRequest, allowance: .unrestricted, idleSeconds: timeoutSeconds, endpoint: endpoint)
     }
 
-    /// What both requests have in common.
+    // MARK: - Shared steps
+
+    /// A POST of `text` with the key of `secret`. The order is the guard's rule: everything
+    /// that can fail without sending is checked first, then the guard is asked, and only an
+    /// admitted request is built.
+    private static func keyedText(
+        _ text: String, config: AzureVoiceConfig, secret: SecretReference, secrets: any SecretStore,
+        allowance: NetworkAllowance, idleSeconds: TimeInterval, endpoint: EndpointOverride?,
+        budget: (any RequestBudget)?
+    ) -> Text {
+        let key: String
+        switch readKey(secret, from: secrets) {
+        case .key(let stored): key = stored
+        case .failed(let failure): return .failed(failure)
+        }
+        guard SSMLBuilder.hasSpeakableContent(text) else { return .failed(.nothingToSay) }
+        guard AzureVoiceConfig.region(fromHost: config.host.lowercased()) != nil else { return .failed(.configUnusable) }
+        let billed = BillableCounter.count(text: text, config: config)
+        guard budget?.admitKeyedRequest(billedCharacters: billed) ?? true else { return .failed(.spendGuard) }
+        let urlRequest: URLRequest
+        do {
+            urlRequest = try AzureRequestBuilder.makeRequest(text: text, config: config, secret: key)
+        } catch {
+            budget?.returnKeyedRequest(billedCharacters: billed)
+            switch error {
+            case .invalidHost, .invalidSecret: return .failed(.configUnusable)
+            case .noSpeakableContent: return .failed(.nothingToSay)
+            }
+        }
+        return .ready(finished(urlRequest, allowance: allowance, idleSeconds: idleSeconds, endpoint: endpoint))
+    }
+
+    private enum KeyRead {
+        case key(String)
+        case failed(LocalRequestFailure)
+    }
+
+    /// The primary key stored for `secret`: `configUnusable` when there is none,
+    /// `secretStoreUnavailable` when the store cannot be read.
+    private static func readKey(_ secret: SecretReference, from secrets: any SecretStore) -> KeyRead {
+        do {
+            guard let stored = try secrets.secrets(for: secret)?.primary else { return .failed(.configUnusable) }
+            return .key(stored)
+        } catch {
+            return .failed(.secretStoreUnavailable)
+        }
+    }
+
+    /// What every request has in common.
     ///
     /// The allowance is written on every request, also an unrestricted one. Measured on the
     /// loopback server: URLSession keeps separate connections for requests that set these
@@ -94,6 +195,8 @@ enum RequestFactory {
         request.allowsCellularAccess = allowance.allowsCellular
         request.allowsExpensiveNetworkAccess = allowance.allowsExpensive
         request.allowsConstrainedNetworkAccess = allowance.allowsConstrained
+        // design-3 §6.3: satellite is never used (HereBook does not opt in).
+        request.allowsUltraConstrainedNetworkAccess = false
         // The idle timeout. There is no total one (rule 5).
         request.timeoutInterval = idleSeconds
         request.cachePolicy = .reloadIgnoringLocalCacheData

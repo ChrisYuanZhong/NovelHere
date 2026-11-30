@@ -1,0 +1,336 @@
+import CoreModel
+import Foundation
+import ListeningCoordinator
+import ListeningShared
+import TTSConfig
+import TTSPlanning
+
+// The public types of the downloads API (design-3 §9), early, so the stage-3 lanes share
+// them. `HereBookServices+Downloads` (stage 3) returns and takes these.
+//
+// Defined below the facade, where the pure code and the database rows need them too:
+// - `DownloadID`, `DownloadState`, `DownloadPauseReason`, `DownloadVoiceReason`,
+//   `DownloadHold`, `StoredAudioKind`, `StoredAudioTotal`, `DownloadPace`, `DownloadBook`,
+//   `DownloadRange`, `DownloadEstimate`: `TTSPlanning`;
+// - `DownloadWait`, `DownloadShortReason`, `DownloadVoice`, `DownloadMachine` (its
+//   `Activity` and `TaskState`), `DownloadBar`, `DownloadFailover`: `ListeningShared`;
+// - `BackgroundAvailability`, `NotificationAuthorization`: `ListeningCoordinator`.
+
+/// Why the Download sheet has nothing to offer for a book.
+public enum DownloadUnavailable: Sendable, Hashable {
+    /// No cloud voice is set up: "No Cloud Voice", with a button to Voice Configurations.
+    case noCloudVoice
+    /// Cloud voices are off (no consent): "Cloud Voices Are Off", with a button to Privacy.
+    case noConsent
+    /// The start is at the end of the book: "Nothing Left to Download".
+    case nothingLeft
+    /// The book is gone, or its text can't be read.
+    case bookUnavailable
+}
+
+/// Everything the Download sheet shows and computes from, read once when it opens
+/// (design-3 §3, §9). The estimate is recomputed from it as the value changes
+/// (`DownloadEstimate`, `DownloadRange`), off the main actor.
+public struct DownloadPlan: Sendable, Equatable {
+    /// Where a download may start (design-3 §3.3).
+    public struct Start: Sendable, Hashable {
+        public enum Kind: String, Sendable, Hashable, CaseIterable {
+            /// "From where you're listening".
+            case listening
+            /// "From where you're reading".
+            case reading
+            /// "From the beginning" (front matter skipped per the setting).
+            case beginning
+        }
+
+        public var kind: Kind
+        /// The start of the sentence containing the position.
+        public var position: TextPosition
+        public var chapterTitle: String
+        /// `SavedPosition.updatedAt`; nil for the beginning.
+        public var updatedAt: Date?
+        /// Estimated TTS characters from here to the end of the book.
+        public var restOfBookCharacters: Double
+        /// Listening seconds from here to the end of the book at the job speed.
+        public var restOfBookSeconds: Double
+
+        public init(
+            kind: Kind, position: TextPosition, chapterTitle: String, updatedAt: Date?, restOfBookCharacters: Double,
+            restOfBookSeconds: Double
+        ) {
+            self.kind = kind
+            self.position = position
+            self.chapterTitle = chapterTitle
+            self.updatedAt = updatedAt
+            self.restOfBookCharacters = restOfBookCharacters
+            self.restOfBookSeconds = restOfBookSeconds
+        }
+    }
+
+    /// The voice the download starts with, frozen (design-3 §3.4).
+    public struct Voice: Sendable, Equatable {
+        public var configID: String
+        public var displayName: String
+        /// The config's audio settings (no key) with `serverRate` set for the job speed.
+        public var synthesis: AzureVoiceConfig
+        /// The fingerprint every piece of this voice gets.
+        public var fingerprint: VoiceFingerprint
+        /// A Fixed Speed voice: made and estimated at 1x.
+        public var isFixedSpeed: Bool
+        /// Every config was in a quota, key or config state, so this one was taken anyway:
+        /// the sheet warns it "may be out of free characters".
+        public var mayBeOutOfFreeCharacters: Bool
+
+        public init(
+            configID: String, displayName: String, synthesis: AzureVoiceConfig, fingerprint: VoiceFingerprint,
+            isFixedSpeed: Bool, mayBeOutOfFreeCharacters: Bool = false
+        ) {
+            self.configID = configID
+            self.displayName = displayName
+            self.synthesis = synthesis
+            self.fingerprint = fingerprint
+            self.isFixedSpeed = isFixedSpeed
+            self.mayBeOutOfFreeCharacters = mayBeOutOfFreeCharacters
+        }
+    }
+
+    public var bookID: String
+    public var bookTitle: String
+    /// One start, or two when the listening and reading positions differ (a menu).
+    public var starts: [Start]
+    /// The start used unless the person picks the other: the later `updatedAt`.
+    public var defaultStart: Start.Kind
+    public var voice: Voice
+    /// The voices a quota failover would use, in order (`DownloadFailover.candidates`).
+    public var failoverCandidates: [DownloadFailover.Candidate]
+    /// The job speed: the quantized speed setting, 1 for a Fixed Speed voice.
+    public var speed: Double
+    /// The book as the walk sees it, with the sampled TTS-to-display ratio.
+    public var book: DownloadBook
+    public var pace: DownloadPace
+    /// Counted characters per TTS character, sampled from the start chapter.
+    public var countedRatio: Double
+    /// Counted markup per request for this voice at this speed (`SSMLBuilder` wrappers).
+    public var markupPerRequest: Int
+    /// The voice's later request size.
+    public var requestSize: Int
+    /// The key's allowance; nil for a key with none (S0).
+    public var monthlyAllowance: Int?
+    /// Committed + lost + pending this month on the key.
+    public var usedThisMonth: Int
+    /// Of the voice's output format.
+    public var bytesPerSecond: Int
+    public var background: BackgroundAvailability
+    /// Unfinished downloads before this one: "Starts after the downloads before it finish."
+    public var downloadsAhead: Int
+    /// The listener chose the on-device voice: the footer says when the download plays.
+    public var isOnDeviceVoiceChosen: Bool
+
+    public init(
+        bookID: String, bookTitle: String, starts: [Start], defaultStart: Start.Kind, voice: Voice,
+        failoverCandidates: [DownloadFailover.Candidate], speed: Double, book: DownloadBook, pace: DownloadPace,
+        countedRatio: Double, markupPerRequest: Int, requestSize: Int, monthlyAllowance: Int?, usedThisMonth: Int,
+        bytesPerSecond: Int, background: BackgroundAvailability, downloadsAhead: Int, isOnDeviceVoiceChosen: Bool
+    ) {
+        self.bookID = bookID
+        self.bookTitle = bookTitle
+        self.starts = starts
+        self.defaultStart = defaultStart
+        self.voice = voice
+        self.failoverCandidates = failoverCandidates
+        self.speed = speed
+        self.book = book
+        self.pace = pace
+        self.countedRatio = countedRatio
+        self.markupPerRequest = markupPerRequest
+        self.requestSize = requestSize
+        self.monthlyAllowance = monthlyAllowance
+        self.usedThisMonth = usedThisMonth
+        self.bytesPerSecond = bytesPerSecond
+        self.background = background
+        self.downloadsAhead = downloadsAhead
+        self.isOnDeviceVoiceChosen = isOnDeviceVoiceChosen
+    }
+
+    public func start(_ kind: Start.Kind) -> Start? {
+        starts.first { $0.kind == kind }
+    }
+}
+
+/// What `downloadPlan(bookID:)` gives.
+public enum DownloadPlanResult: Sendable, Equatable {
+    case ready(DownloadPlan)
+    case unavailable(DownloadUnavailable)
+}
+
+/// One download with its live state, as the list, the detail, 听书 and the library cell
+/// show it (design-3 §8, §9).
+public struct DownloadRecord: Sendable, Equatable, Identifiable {
+    /// One voice of the download.
+    public struct Voice: Sendable, Equatable {
+        public var configID: String
+        public var displayName: String
+        public var fingerprint: VoiceFingerprint
+        /// Where it took over.
+        public var from: TextPosition
+        public var reason: DownloadVoiceReason
+        /// Listening seconds of its stored pieces in the range.
+        public var listeningSeconds: TimeInterval
+        /// The config's voice settings changed since it was frozen: "Made with earlier
+        /// settings of this voice."
+        public var isEditedSince: Bool
+        /// The config still exists and is turned on.
+        public var isConfigAvailable: Bool
+
+        public init(
+            configID: String, displayName: String, fingerprint: VoiceFingerprint, from: TextPosition,
+            reason: DownloadVoiceReason, listeningSeconds: TimeInterval = 0, isEditedSince: Bool = false,
+            isConfigAvailable: Bool = true
+        ) {
+            self.configID = configID
+            self.displayName = displayName
+            self.fingerprint = fingerprint
+            self.from = from
+            self.reason = reason
+            self.listeningSeconds = listeningSeconds
+            self.isEditedSince = isEditedSince
+            self.isConfigAvailable = isConfigAvailable
+        }
+    }
+
+    /// Why a finished download has holes (design-3 §4.5).
+    public enum Holes: String, Sendable, Hashable, CaseIterable {
+        /// Replacement rules or a re-import changed sentences: "Some parts changed."
+        case changed
+        /// Kept on cancel before its end: "Some parts are missing."
+        case missing
+    }
+
+    public var id: DownloadID
+    public var bookID: String
+    public var bookTitle: String
+    public var state: DownloadState
+    public var pauseReason: DownloadPauseReason?
+    public var pauseDetail: DownloadWait?
+    /// For an active download: running, queued, or waiting and why.
+    public var activity: DownloadMachine.Activity?
+    public var sortOrder: Int
+    /// The listening time asked for; nil for the rest of the book.
+    public var requestedSeconds: TimeInterval?
+    /// The one speed of the download.
+    public var speed: Double
+    public var allowsCellular: Bool
+    public var start: TextPosition
+    public var end: TextPosition
+    public var startChapterTitle: String
+    public var endChapterTitle: String
+    /// The starting voice first, then the voices it moved to.
+    public var voices: [Voice]
+    public var totalCharacters: Int
+    /// Covered so far, recomputed from coverage.
+    public var doneCharacters: Int
+    /// What its requests reserved ("Characters Used").
+    public var countedCharacters: Int
+    /// Listening seconds stored in the range.
+    public var listeningSeconds: TimeInterval
+    /// Its own size: a piece another download shares counts in both records.
+    public var byteCount: Int64
+    public var holes: Holes?
+    /// A few sentences are spoken by the on-device voice (excluded ranges).
+    public var usesOnDeviceVoiceForSome: Bool
+    /// The starting voice and the speed are the current ones: the record's note is left out.
+    public var matchesCurrentSettings: Bool
+    public var createdAt: Date
+    public var finishedAt: Date?
+    /// The queue's background task.
+    public var taskState: DownloadMachine.TaskState
+    /// Keep Downloading in Background shows on its row and detail.
+    public var offersKeepDownloadingInBackground: Bool
+    /// Its config was removed or turned off: "Continue with %@" names this voice.
+    public var continueCandidate: DownloadFailover.Candidate?
+
+    public init(
+        id: DownloadID, bookID: String, bookTitle: String, state: DownloadState, pauseReason: DownloadPauseReason? = nil,
+        pauseDetail: DownloadWait? = nil, activity: DownloadMachine.Activity? = nil, sortOrder: Int,
+        requestedSeconds: TimeInterval?, speed: Double, allowsCellular: Bool, start: TextPosition, end: TextPosition,
+        startChapterTitle: String, endChapterTitle: String, voices: [Voice], totalCharacters: Int, doneCharacters: Int,
+        countedCharacters: Int, listeningSeconds: TimeInterval, byteCount: Int64, holes: Holes? = nil,
+        usesOnDeviceVoiceForSome: Bool = false, matchesCurrentSettings: Bool, createdAt: Date, finishedAt: Date? = nil,
+        taskState: DownloadMachine.TaskState = .none, offersKeepDownloadingInBackground: Bool = false,
+        continueCandidate: DownloadFailover.Candidate? = nil
+    ) {
+        self.id = id
+        self.bookID = bookID
+        self.bookTitle = bookTitle
+        self.state = state
+        self.pauseReason = pauseReason
+        self.pauseDetail = pauseDetail
+        self.activity = activity
+        self.sortOrder = sortOrder
+        self.requestedSeconds = requestedSeconds
+        self.speed = speed
+        self.allowsCellular = allowsCellular
+        self.start = start
+        self.end = end
+        self.startChapterTitle = startChapterTitle
+        self.endChapterTitle = endChapterTitle
+        self.voices = voices
+        self.totalCharacters = totalCharacters
+        self.doneCharacters = doneCharacters
+        self.countedCharacters = countedCharacters
+        self.listeningSeconds = listeningSeconds
+        self.byteCount = byteCount
+        self.holes = holes
+        self.usesOnDeviceVoiceForSome = usesOnDeviceVoiceForSome
+        self.matchesCurrentSettings = matchesCurrentSettings
+        self.createdAt = createdAt
+        self.finishedAt = finishedAt
+        self.taskState = taskState
+        self.offersKeepDownloadingInBackground = offersKeepDownloadingInBackground
+        self.continueCandidate = continueCandidate
+    }
+
+    /// Covered share of the range, 0...1.
+    public var doneFraction: Double {
+        guard totalCharacters > 0 else { return state == .finished ? 1 : 0 }
+        return min(max(Double(doneCharacters) / Double(totalCharacters), 0), 1)
+    }
+
+    public var isUnfinished: Bool { state != .finished }
+}
+
+/// Settings → Storage (design-3 §7.6): all of HereBook's audio, so what iPhone Storage
+/// shows as Documents & Data can be accounted for and reclaimed in the app.
+public struct StorageSummary: Sendable, Equatable {
+    /// Pieces any download holds; a piece two downloads share counts once.
+    public var downloads: StoredAudioTotal
+    /// Pinned by Keep Everything and held by no download.
+    public var kept: StoredAudioTotal
+    /// The short-term buffer and the audio Keep Behind keeps.
+    public var other: StoredAudioTotal
+    public var downloadCount: Int
+    /// `volumeAvailableCapacityForImportantUsage`; nil when unknown.
+    public var freeBytes: Int64?
+
+    public init(
+        downloads: StoredAudioTotal = .zero, kept: StoredAudioTotal = .zero, other: StoredAudioTotal = .zero,
+        downloadCount: Int = 0, freeBytes: Int64? = nil
+    ) {
+        self.downloads = downloads
+        self.kept = kept
+        self.other = other
+        self.downloadCount = downloadCount
+        self.freeBytes = freeBytes
+    }
+
+    public func total(of kind: StoredAudioKind) -> StoredAudioTotal {
+        switch kind {
+        case .downloads: downloads
+        case .kept: kept
+        case .other: other
+        }
+    }
+
+    /// Every stored byte of audio.
+    public var byteCount: Int64 { downloads.byteCount + kept.byteCount + other.byteCount }
+}

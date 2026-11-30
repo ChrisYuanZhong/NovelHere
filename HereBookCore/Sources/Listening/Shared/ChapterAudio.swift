@@ -31,6 +31,54 @@ public struct VoiceCoverage: Sendable {
     }
 }
 
+/// Stored audio of a chapter that is not of the current voices and speed but may still
+/// play: a download's coverage (FINAL v4 Play First; design-3 §7.3 as adapted by C2). Made
+/// by the scheduler from the download holds; read by `ChapterAudio.source(forSentence:
+/// playFirst:cloudCanPlay:previous:)`.
+public struct SourcedCoverage: Sendable {
+    /// Where the audio comes from. FINAL v4 has one origin: a download (the short-term
+    /// buffer of other settings is no source).
+    public enum Origin: Sendable, Hashable {
+        case download(DownloadID)
+    }
+
+    public let origin: Origin
+    /// The config whose key made it; may no longer be in the roster, so the label is
+    /// `voiceName`.
+    public let configID: String
+    /// Every piece of this coverage has exactly this fingerprint (speed included).
+    public let fingerprint: VoiceFingerprint
+    /// The voice's display name as the download recorded it, for the status line
+    /// ("From download · Xiaoxiao 1.2×").
+    public let voiceName: String
+    /// The speed the audio was made at (1 for a Fixed Speed voice).
+    public let speed: Double
+    /// When the download was made: the last tie-break between downloads (newest first).
+    public let madeAt: Date
+    /// Built from `.complete` pieces of `fingerprint` over the chapter's sentences.
+    public let coverage: CoverageMap
+
+    public init(
+        origin: Origin, configID: String, fingerprint: VoiceFingerprint, voiceName: String, speed: Double, madeAt: Date,
+        coverage: CoverageMap
+    ) {
+        self.origin = origin
+        self.configID = configID
+        self.fingerprint = fingerprint
+        self.voiceName = voiceName
+        self.speed = speed
+        self.madeAt = madeAt
+        self.coverage = coverage
+    }
+
+    /// The download this audio belongs to.
+    public var downloadID: DownloadID {
+        switch origin {
+        case .download(let id): id
+        }
+    }
+}
+
 /// A response that is still arriving (PLAN 6.7 rule 5: played through from its start while
 /// it arrives). Its sink was opened at `responseStarted`; when the response ends the piece
 /// leaves `ChapterAudio.arriving` and, if anything was kept, appears in the coverage of its
@@ -112,10 +160,18 @@ public struct ChapterAudio: Sendable {
     /// Raised by the scheduler at every change of this chapter's audio. A reader that has
     /// seen a higher revision of the chapter ignores a lower one.
     public let revision: UInt64
+    /// Download coverage of this chapter (FINAL v4): every download that holds audio here,
+    /// one entry per download and fingerprint. A download made with a current voice and
+    /// speed may be listed too; its audio is also in `voices`, and Play First's order
+    /// decides (`source(forSentence:playFirst:cloudCanPlay:previous:)`). Never counted as
+    /// coverage or exclusions of the current voices: the planner keeps buying for the
+    /// current settings, except where Downloads comes first. Empty until the scheduler
+    /// fills it (stage 3).
+    public let fallbacks: [SourcedCoverage]
 
     public init(
         chapter: ChapterKey, sentences: [TTSSentence], voices: [VoiceCoverage], arriving: [ArrivingPiece],
-        localOnly: [Range<Int>], revision: UInt64
+        localOnly: [Range<Int>], revision: UInt64, fallbacks: [SourcedCoverage] = []
     ) {
         self.chapter = chapter
         self.sentences = sentences
@@ -123,6 +179,7 @@ public struct ChapterAudio: Sendable {
         self.arriving = arriving
         self.localOnly = localOnly
         self.revision = revision
+        self.fallbacks = fallbacks
     }
 
     /// Where sentence `index` is played from. A skipped sentence is `skipped`. Otherwise
@@ -131,9 +188,19 @@ public struct ChapterAudio: Sendable {
     /// is `missing`.
     ///
     /// The coordinator decides with this alone, so the preference order is defined once.
+    /// It is the Current half of Play First; `source(forSentence:playFirst:cloudCanPlay:
+    /// previous:)` adds the downloads.
     public func source(forSentence index: Int) -> SentenceAudioSource {
         guard sentences.indices.contains(index) else { return .missing }
         if sentences[index].isSkipped { return .skipped }
+        if let current = currentSource(forSentence: index) { return current }
+        if localOnly.contains(where: { $0.contains(index) }) { return .localOnly }
+        return .missing
+    }
+
+    /// Stored or arriving audio of a current voice for sentence `index` (in range, not
+    /// skipped): `.stored` or `.arriving`, else nil.
+    func currentSource(forSentence index: Int) -> SentenceAudioSource? {
         for (voiceIndex, voice) in voices.enumerated() {
             if let location = voice.coverage.location(covering: index) {
                 return .stored(voiceIndex: voiceIndex, location: location)
@@ -144,7 +211,6 @@ public struct ChapterAudio: Sendable {
                 }
             }
         }
-        if localOnly.contains(where: { $0.contains(index) }) { return .localOnly }
-        return .missing
+        return nil
     }
 }

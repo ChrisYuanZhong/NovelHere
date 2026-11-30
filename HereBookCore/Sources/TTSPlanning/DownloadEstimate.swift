@@ -1,0 +1,199 @@
+import CoreModel
+import Foundation
+
+/// The figures and warnings of the Download sheet's estimate (design-3 §3.5). Pure; it
+/// informs and never blocks (PLAN 6.6). Every figure is "≈". Replaces build 1's
+/// `BufferEstimate`.
+///
+/// Figures count holes only: the text the starting voice has not stored yet at the job
+/// speed. The caller (the facade's download planner) supplies the range's characters, what
+/// is already stored, the voice's pace, the key's allowance and use, and the device's free
+/// space; the warnings are values the app words.
+public struct DownloadEstimate: Sendable, Hashable {
+    /// The markup `<prosody rate="1.35">…</prosody>` adds to a request, in counted
+    /// characters (design-2 §1.3). The facade measures the exact wrappers of a voice with
+    /// `SSMLBuilder` and passes them as `markupPerRequest`; this is the default for the
+    /// rate alone.
+    public static let prosodyRateMarkup = 31
+    /// The share of a month's free characters at which the sheet warns.
+    public static let largeShareWarning = 0.5
+    /// Free space kept clear of the estimate: a smaller margin warns.
+    public static let freeSpaceMarginBytes: Int64 = 500_000_000
+    /// A download estimated longer than this, with a request size under
+    /// `slowRequestSize`, suggests a larger request size.
+    public static let slowDownloadSeconds: TimeInterval = 45 * 60
+    public static let slowRequestSize = 700
+    /// Download starts per minute never exceed this (12 of the limiter's 18).
+    public static let maxStartsPerMinute = 12.0
+
+    public struct Inputs: Sendable, Hashable {
+        /// The listening seconds asked for; nil is "Rest of Book".
+        public var requestedSeconds: Double?
+        /// Estimated TTS characters from the start to the end of the book.
+        public var restOfBookCharacters: Double
+        /// TTS characters of the range not stored yet for the starting fingerprint.
+        public var holeCharacters: Int
+        /// Listening seconds of the starting fingerprint's pieces already stored in the range.
+        public var alreadyDownloadedSeconds: TimeInterval
+        public var pace: DownloadPace
+        /// Counted characters per TTS character (about 1.97 for a Chinese book), sampled
+        /// with `BillableCounter`.
+        public var countedRatio: Double
+        /// Counted characters of markup per request: `prosodyRateMarkup` at a speed other
+        /// than 1x, plus the express-as wrapper when a style is set; 0 at 1x with no style.
+        public var markupPerRequest: Int
+        /// The voice's (later) request size; a download uses no ramp.
+        public var requestSize: Int
+        /// The key's monthly allowance in counted characters; nil for a key with none
+        /// (Standard S0), which is billed.
+        public var monthlyAllowance: Int?
+        /// Counted characters used this month on the key: committed + lost + pending.
+        public var usedThisMonth: Int
+        /// The output format's bytes per second (6,000 at 48 kbit/s, 12,000 at 96).
+        public var bytesPerSecond: Int
+        /// `volumeAvailableCapacityForImportantUsage`; nil when unknown.
+        public var freeBytes: Int64?
+        /// Audio plays now: downloads keep 1 request in flight instead of 2.
+        public var isAudioPlaying: Bool
+        /// Another download is unfinished: this one starts after it.
+        public var hasUnfinishedDownload: Bool
+        /// A voice the download may fail over to has no monthly allowance: its name.
+        public var billedFailoverVoice: String?
+        /// The starting voice is in a quota state (every config was): its name.
+        public var startingVoiceMayBeOut: String?
+        /// Another voice can take over when the free characters run out.
+        public var canFailOver: Bool
+
+        public init(
+            requestedSeconds: Double?, restOfBookCharacters: Double, holeCharacters: Int,
+            alreadyDownloadedSeconds: TimeInterval = 0, pace: DownloadPace, countedRatio: Double,
+            markupPerRequest: Int = 0, requestSize: Int, monthlyAllowance: Int? = ProviderLimitDefaults.monthlyAllowance,
+            usedThisMonth: Int = 0, bytesPerSecond: Int = 6_000, freeBytes: Int64? = nil, isAudioPlaying: Bool = false,
+            hasUnfinishedDownload: Bool = false, billedFailoverVoice: String? = nil, startingVoiceMayBeOut: String? = nil,
+            canFailOver: Bool = false
+        ) {
+            self.requestedSeconds = requestedSeconds
+            self.restOfBookCharacters = restOfBookCharacters
+            self.holeCharacters = holeCharacters
+            self.alreadyDownloadedSeconds = alreadyDownloadedSeconds
+            self.pace = pace
+            self.countedRatio = countedRatio
+            self.markupPerRequest = markupPerRequest
+            self.requestSize = requestSize
+            self.monthlyAllowance = monthlyAllowance
+            self.usedThisMonth = usedThisMonth
+            self.bytesPerSecond = bytesPerSecond
+            self.freeBytes = freeBytes
+            self.isAudioPlaying = isAudioPlaying
+            self.hasUnfinishedDownload = hasUnfinishedDownload
+            self.billedFailoverVoice = billedFailoverVoice
+            self.startingVoiceMayBeOut = startingVoiceMayBeOut
+            self.canFailOver = canFailOver
+        }
+    }
+
+    /// Plain sentences in the Estimate footer, each with an icon; never color alone.
+    public enum Warning: Sendable, Hashable {
+        /// "This download uses about 108% of a month's free characters." (share ≥ 50%).
+        case largeShare(Double)
+        /// More than this month has left. `canFailOver`: "…goes on with the next voice in
+        /// your list, or waits until they're back"; otherwise "…waits until they're back".
+        case moreThanLeftThisMonth(canFailOver: Bool)
+        /// The size is more than the free space less 500 MB.
+        case lowSpace
+        /// Over 45 minutes at a request size under 700.
+        case slowRequestSize
+        /// Starts after the downloads before it finish.
+        case queued
+        /// A failover voice with no monthly allowance may bill.
+        case failoverBilled(voice: String)
+        /// The starting voice may be out of free characters.
+        case startingVoiceMayBeOut(voice: String)
+    }
+
+    /// min(requested, rest of the book), in listening seconds.
+    public var listeningSeconds: TimeInterval
+    public var alreadyDownloadedSeconds: TimeInterval
+    /// Hole TTS characters.
+    public var characters: Int
+    /// Requests the holes take at the request size.
+    public var requests: Int
+    /// What the service counts: characters × counted ratio + markup × requests.
+    public var countedCharacters: Int
+    /// countedCharacters ÷ the allowance; nil for a key with none (show "Characters billed").
+    public var allowanceShare: Double?
+    public var usedThisMonth: Int
+    /// The allowance less what is used, never negative; nil with no allowance.
+    public var leftThisMonth: Int?
+    public var downloadBytes: Int64
+    public var freeBytes: Int64?
+    /// Time to download the holes.
+    public var downloadSeconds: TimeInterval
+    /// The pace is the unmeasured seed of a non-CJK book: the sheet adds "(estimated)".
+    public var isPaceEstimated: Bool
+    public var warnings: [Warning]
+
+    public init(_ inputs: Inputs) {
+        let pace = inputs.pace
+        let rest = max(inputs.restOfBookCharacters.isFinite ? inputs.restOfBookCharacters : 0, 0)
+        let restSeconds = pace.listeningSeconds(forCharacters: rest)
+        listeningSeconds = DownloadRange.effectiveSeconds(hours: inputs.requestedSeconds.map { $0 / 3600 }, restOfBookSeconds: restSeconds)
+            ?? 0
+        alreadyDownloadedSeconds = max(inputs.alreadyDownloadedSeconds, 0)
+        let holes = max(inputs.holeCharacters, 0)
+        characters = holes
+        let size = max(inputs.requestSize, 1)
+        requests = holes == 0 ? 0 : (holes + size - 1) / size
+        let ratio = inputs.countedRatio.isFinite && inputs.countedRatio > 0 ? inputs.countedRatio : 1
+        let counted = (Double(holes) * ratio).rounded(.up) + Double(max(inputs.markupPerRequest, 0) * requests)
+        countedCharacters = Int(counted)
+        usedThisMonth = max(inputs.usedThisMonth, 0)
+        if let allowance = inputs.monthlyAllowance, allowance > 0 {
+            allowanceShare = counted / Double(allowance)
+            leftThisMonth = max(allowance - usedThisMonth, 0)
+        } else {
+            allowanceShare = nil
+            leftThisMonth = nil
+        }
+        // Audio to buy: the holes at the speed, plus the closing silence of each request.
+        let audioSeconds = pace.listeningSeconds(forCharacters: Double(holes))
+            + Double(requests) * SynthesisSeeds.audioSecondsPerRequest / pace.speed
+        downloadBytes = Int64((audioSeconds * Double(max(inputs.bytesPerSecond, 0))).rounded())
+        freeBytes = inputs.freeBytes
+        downloadSeconds = Self.downloadSeconds(requests: requests, requestSize: size, isAudioPlaying: inputs.isAudioPlaying)
+        isPaceEstimated = pace.source == .otherSeed
+
+        var warnings: [Warning] = []
+        if let share = allowanceShare, share >= Self.largeShareWarning { warnings.append(.largeShare(share)) }
+        if let left = leftThisMonth, countedCharacters > left {
+            warnings.append(.moreThanLeftThisMonth(canFailOver: inputs.canFailOver))
+        }
+        if let free = inputs.freeBytes, downloadBytes > free - Self.freeSpaceMarginBytes { warnings.append(.lowSpace) }
+        if downloadSeconds > Self.slowDownloadSeconds, inputs.requestSize < Self.slowRequestSize {
+            warnings.append(.slowRequestSize)
+        }
+        if inputs.hasUnfinishedDownload { warnings.append(.queued) }
+        if let voice = inputs.startingVoiceMayBeOut { warnings.append(.startingVoiceMayBeOut(voice: voice)) }
+        if let voice = inputs.billedFailoverVoice { warnings.append(.failoverBilled(voice: voice)) }
+        self.warnings = warnings
+    }
+
+    /// Download starts per minute: min(12, 60 × in flight ÷ (0.5 + 0.010 × size)), with 2
+    /// in flight, or 1 while audio plays (design-3 §3.5).
+    public static func startsPerMinute(requestSize: Int, isAudioPlaying: Bool) -> Double {
+        let inFlight = Double(isAudioPlaying ? RetryDefaults.downloadMaxInFlightWhilePlaying : RetryDefaults.downloadMaxInFlight)
+        let latency = SynthesisSeeds.latencyFixedSeconds + SynthesisSeeds.latencyPerCharacterSeconds * Double(max(requestSize, 1))
+        return min(maxStartsPerMinute, 60 * inFlight / latency)
+    }
+
+    public static func downloadSeconds(requests: Int, requestSize: Int, isAudioPlaying: Bool) -> TimeInterval {
+        guard requests > 0 else { return 0 }
+        return Double(requests) / startsPerMinute(requestSize: requestSize, isAudioPlaying: isAudioPlaying) * 60
+    }
+
+    /// The markup of one request at `speed` with no other wrapper: the prosody rate at any
+    /// speed but 1x. A Fixed Speed voice is made at 1x and gets none.
+    public static func rateMarkup(speed: Double) -> Int {
+        speed == 1 ? 0 : prosodyRateMarkup
+    }
+}

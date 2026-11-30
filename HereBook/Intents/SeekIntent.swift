@@ -7,7 +7,7 @@ import TTSPlanning
 /// paragraphs, characters, words, seconds, minutes or chapters back or forward. Landings
 /// snap to a sentence start (PLAN 6.11); 0 is the start of the current sentence.
 struct SeekIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "Skip"
+    static let title: LocalizedStringResource = "Audiobook Skip"
     static let description = IntentDescription("Goes back or forward by a number of sentences, paragraphs, characters, words, seconds, minutes or chapters.")
     static let supportedModes: IntentModes = .background
     static let allowedExecutionTargets: IntentExecutionTargets = .main

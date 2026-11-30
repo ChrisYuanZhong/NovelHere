@@ -22,8 +22,12 @@ public struct StoredCloudConfig: Sendable, Equatable, Identifiable {
     /// one that never has). `CloudConfigRepository.markSucceeded` is the only writer after
     /// the row exists: `insert` stores the value given, `update` leaves the row's alone.
     public var hasSucceededBefore: Bool
-    /// "每次请求字数" when the user set it; nil = the config's own default (PLAN 6.2).
+    /// "每次请求字数", since design-2 §2.1 "Later Requests" (后续请求), when the user set it;
+    /// nil = the config's own default (PLAN 6.2).
     public var requestSize: Int?
+    /// "First Request" (首次请求, design-2 §2.1) when the user set it; nil =
+    /// `FirstRequestSize.defaultCharacters`. Kept when the config is imported again.
+    public var firstRequestSize: Int?
     /// Nil = `ProviderLimitDefaults.requestsPerMinute`.
     public var requestsPerMinute: Int?
     /// Nil = `ProviderLimitDefaults.monthlyAllowance`.
@@ -37,7 +41,8 @@ public struct StoredCloudConfig: Sendable, Equatable, Identifiable {
     public init(
         id: String, name: String, storedJSON: JSONValue, isEnabled: Bool = true, tier: ConfigTier = .unknown,
         hasSucceededBefore: Bool = false, requestSize: Int? = nil, requestsPerMinute: Int? = nil,
-        monthlyAllowance: Int? = nil, usageResetDay: Int? = nil, keyFingerprint: String? = nil
+        monthlyAllowance: Int? = nil, usageResetDay: Int? = nil, keyFingerprint: String? = nil,
+        firstRequestSize: Int? = nil
     ) {
         self.id = id
         self.name = name
@@ -46,6 +51,7 @@ public struct StoredCloudConfig: Sendable, Equatable, Identifiable {
         self.tier = tier
         self.hasSucceededBefore = hasSucceededBefore
         self.requestSize = requestSize
+        self.firstRequestSize = firstRequestSize
         self.requestsPerMinute = requestsPerMinute
         self.monthlyAllowance = monthlyAllowance
         self.usageResetDay = usageResetDay
@@ -126,13 +132,14 @@ public struct CloudConfigRepository: Sendable {
             try db.execute(
                 sql: """
                     INSERT INTO ttsConfig (id, sortOrder, name, json, isEnabled, tier, hasSucceededBefore,
-                        requestSize, requestsPerMinute, monthlyAllowance, usageResetDay, keyFingerprint)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        requestSize, requestsPerMinute, monthlyAllowance, usageResetDay, keyFingerprint,
+                        firstRequestSize)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                 arguments: [
                     config.id, try UserOrder.next(in: "ttsConfig", db), config.name, json, config.isEnabled,
                     config.tier.rawValue, config.hasSucceededBefore, config.requestSize, config.requestsPerMinute,
-                    config.monthlyAllowance, config.usageResetDay, config.keyFingerprint,
+                    config.monthlyAllowance, config.usageResetDay, config.keyFingerprint, config.firstRequestSize,
                 ])
         }
     }
@@ -152,13 +159,13 @@ public struct CloudConfigRepository: Sendable {
                 sql: """
                     UPDATE ttsConfig SET name = ?, json = ?, isEnabled = ?, tier = ?,
                         requestSize = ?, requestsPerMinute = ?, monthlyAllowance = ?, usageResetDay = ?,
-                        keyFingerprint = ?
+                        keyFingerprint = ?, firstRequestSize = ?
                     WHERE id = ?
                     """,
                 arguments: [
                     config.name, json, config.isEnabled, config.tier.rawValue,
                     config.requestSize, config.requestsPerMinute, config.monthlyAllowance, config.usageResetDay,
-                    config.keyFingerprint, config.id,
+                    config.keyFingerprint, config.firstRequestSize, config.id,
                 ])
             guard db.changesCount == 1 else { throw StorageError.notFound }
         }
@@ -232,6 +239,7 @@ public struct CloudConfigRepository: Sendable {
             id: row["id"], name: row["name"], storedJSON: json, isEnabled: row["isEnabled"], tier: tier,
             hasSucceededBefore: row["hasSucceededBefore"], requestSize: row["requestSize"],
             requestsPerMinute: row["requestsPerMinute"], monthlyAllowance: row["monthlyAllowance"],
-            usageResetDay: row["usageResetDay"], keyFingerprint: row["keyFingerprint"])
+            usageResetDay: row["usageResetDay"], keyFingerprint: row["keyFingerprint"],
+            firstRequestSize: row["firstRequestSize"])
     }
 }

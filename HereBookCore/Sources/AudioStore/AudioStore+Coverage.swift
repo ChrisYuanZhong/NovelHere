@@ -41,6 +41,24 @@ extension AudioStore {
         return Self.servedRanges(chapterIndex: chapterIndex, fingerprint: fingerprint, sentences: sentences, pieces: pieces)
     }
 
+    /// The distinct fingerprints that have stored (`.complete`) audio in a chapter, in the
+    /// order of their first piece: one index read, from which the scheduler builds the
+    /// coverage of other voices and speeds, such as a download's (design-3 §7.3).
+    public func storedFingerprints(bookID: String, chapterIndex: Int) throws(AudioStoreError) -> [VoiceFingerprint] {
+        let rows: [PieceSummary]
+        do {
+            rows = try index.summaries(bookID: bookID)
+        } catch {
+            throw .index
+        }
+        var seen: Set<VoiceFingerprint> = []
+        var result: [VoiceFingerprint] = []
+        for row in rows where row.chapterIndex == chapterIndex && row.state == .complete && open[row.id] == nil {
+            if seen.insert(row.fingerprint).inserted { result.append(row.fingerprint) }
+        }
+        return result
+    }
+
     /// The row of a piece: what `StoredPiece` does not carry, `speechEnd` (where a join in
     /// the middle of a paragraph may stop) and `speechLevelDBFS` (what the on-device voice
     /// is gain-matched to). Nil when there is no such row.

@@ -6,7 +6,7 @@ import ListeningCoordinator
 /// HereBook ready to continue long after (PLAN 7): the session stays active and Now Playing
 /// stays registered.
 struct PausePlaybackIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "Pause Listening"
+    static let title: LocalizedStringResource = "Audiobook Pause"
     static let description = IntentDescription("Pauses listening. Continue later with Siri, a shortcut or the lock screen.")
     static let supportedModes: IntentModes = .background
     static let allowedExecutionTargets: IntentExecutionTargets = .main

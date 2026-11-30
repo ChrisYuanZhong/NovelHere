@@ -26,6 +26,26 @@ struct PathMonitorTests {
         #expect(PathSnapshot(status: .satisfied, interfaces: []).report == NetworkPathReport(path: .unknown))
     }
 
+    /// design-3 §6.3 (C15): HereBook never opts in to satellite data, so an
+    /// ultra-constrained path is no path, and the report says why.
+    @Test func aSatellitePathIsNoPath() {
+        let satellite = PathSnapshot(
+            status: .satisfied, interfaces: [Self.cellular], isConstrained: true, isExpensive: true,
+            isUltraConstrained: true)
+        #expect(satellite.report == NetworkPathReport(
+            path: .none, isConstrained: true, isExpensive: true, isUltraConstrained: true))
+        #expect(PathSnapshot(status: .requiresConnection, interfaces: [], isUltraConstrained: true).report.path == .none)
+        // The reporter keeps no network across it.
+        var reporter = PathReporter()
+        #expect(reporter.report(for: satellite).path == .none)
+        // Nothing may be sent on it, whatever the allowance (the gate sends nothing with no path).
+        #expect(NetworkAllowance(allowsCellular: false).isSatisfied(by: satellite.report))
+        // Back on an ordinary path, the flag is gone.
+        let ordinary = PathSnapshot(status: .satisfied, interfaces: [Self.cellular], isExpensive: true)
+        #expect(!ordinary.report.isUltraConstrained)
+        #expect(ordinary.report.path == .available(NetworkIdentity(primary: Self.cellular)))
+    }
+
     @Test func theIdentityTellsNetworksApart() throws {
         let home = PathSnapshot(
             status: .satisfied, interfaces: [Self.wifi, Self.cellular],

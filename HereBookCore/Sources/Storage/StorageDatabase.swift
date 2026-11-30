@@ -37,7 +37,8 @@ public final class StorageDatabase: Sendable {
     public let bookmarks: BookmarkRepository
     public let cloudConfigs: CloudConfigRepository
     public let replacementRules: ReplacementRuleRepository
-    public let offlineJobs: OfflineJobRepository
+    /// The downloads for offline listening (design-3 §4.1).
+    public let downloads: DownloadRepository
     public let settings: SettingsRepository
 
     let core: DatabaseCore
@@ -120,7 +121,7 @@ public final class StorageDatabase: Sendable {
         bookmarks = BookmarkRepository(core: core)
         cloudConfigs = CloudConfigRepository(core: core)
         replacementRules = ReplacementRuleRepository(core: core)
-        offlineJobs = OfflineJobRepository(core: core)
+        downloads = DownloadRepository(core: core)
         settings = SettingsRepository(core: core)
         if stepsRun > 0 {
             diagnostics.record(.storage(StorageDiagnostic(.migrated, count: stepsRun)))

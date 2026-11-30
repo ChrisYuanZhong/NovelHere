@@ -48,6 +48,12 @@ public struct SessionKey: Hashable, Sendable, CustomStringConvertible {
 /// What a request may use. PLAN 6.7 rule 1: Low Data Mode and Wi-Fi-only are enforced on
 /// the request itself, which then fails locally (-1009) and sends nothing.
 ///
+/// Satellite (an ultra-constrained path, design-3 §6.3) is never used, whatever the
+/// allowance: HereBook does not opt in, every request says so
+/// (`allowsUltraConstrainedNetworkAccess` false), and a path report whose path is
+/// ultra-constrained is no path at all (`NetworkPathReport.isUltraConstrained`), so
+/// nothing is sent on it, not even a check.
+///
 /// That refusal is the backstop, not the mechanism: the scheduler does not ask the gate
 /// for a permit, and sends nothing, for a purpose whose allowance the latest path report
 /// does not satisfy (`isSatisfied(by:)`), and looks again at the next report. Reachability
@@ -203,12 +209,19 @@ public enum LocalRequestFailure: String, Sendable, Hashable, CaseIterable, Codab
     /// seen for the host (see `SessionKey`). The scheduler asks the gate again; the permit
     /// it gets carries the current generation.
     case sessionRetired
+    /// The DEBUG spend guard of the simulator's live Azure runs (`AzureSpendGuard`, design-2
+    /// §2.5) refused the request: its budget of keyed requests or billed characters is
+    /// used up. Nothing was built or sent. Only the guard produces it, and a Release build
+    /// has no guard. Settled like an unusable config (`configError`), so the scheduler does
+    /// not ask again until an edit or a retry tap.
+    case spendGuard
 
-    /// How `CloudGate.finishText` is told. An unusable config is a `configError` (shown on
-    /// the config, tried again after an edit); the others change nothing in the gate.
+    /// How `CloudGate.finishText` is told. An unusable config and a refusal of the spend
+    /// guard are a `configError` (shown on the config, tried again after an edit or a retry
+    /// tap); the others change nothing in the gate.
     public var neverSentCause: NeverSentCause {
         switch self {
-        case .configUnusable: .policy
+        case .configUnusable, .spendGuard: .policy
         case .secretStoreUnavailable, .nothingToSay, .sessionRetired: .canceled
         }
     }

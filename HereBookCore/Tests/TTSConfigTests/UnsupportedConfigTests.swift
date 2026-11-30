@@ -130,7 +130,8 @@ import Testing
         "<voice name=\"a\">%@content&</voice><voice name=\"b\">%@content&</voice>",
         "<voice name=\"a\">%@content&</voice><voice name=\"b\">fixed</voice>",
         "<voice name=\"a\"><break time=\"200ms\"/>%@content&</voice>",
-        "<voice name=\"a\"><lang xml:lang=\"en-US\">%@content&</lang></voice>",
+        // A speaking language is supported (design-2 §7.6); other attributes on it are not.
+        "<voice name=\"a\"><lang xml:lang=\"en-US\" volume=\"+20%\">%@content&</lang></voice>",
         "<voice name=\"a\"><prosody volume=\"+20%\">%@content&</prosody></voice>",
         "<voice name=\"a\"><mstts:express-as type=\"chat\">%@content&</mstts:express-as></voice>",
         "<voice name=\"a\"><prosody rate=\"+5%\"><prosody pitch=\"+5%\">%@content&</prosody></prosody></voice>",

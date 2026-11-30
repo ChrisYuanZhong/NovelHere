@@ -171,7 +171,7 @@ final class ReaderModel {
     }
 
     private func loadPicture(of theme: ReaderTheme) {
-        guard case .image(let image) = theme, let url = app.services.themeImageURL(image) else { return }
+        guard let image = theme.picture, let url = app.services.themeImageURL(image) else { return }
         let palette = theme.palette
         pictureLoad = Task {
             let picture = await Self.picture(at: url, palette: palette)

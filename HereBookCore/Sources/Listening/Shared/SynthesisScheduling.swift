@@ -1,4 +1,5 @@
 import Foundation
+import TTSPlanning
 
 /// How much cloud audio lies ahead of the playhead, for the buffer bar (PLAN 10: played /
 /// buffered / target) and the coordinator's view of the buffer. Listening seconds at the
@@ -82,4 +83,33 @@ public protocol SynthesisScheduling: Sendable {
     func events() async -> AsyncStream<SchedulerEvent>
     func chapterAudio(for chapter: ChapterKey) async -> ChapterAudio?
     func forgetBook(_ bookID: String) async
+
+    // Downloads (design-3 §6.1, C14). Called by the facade's download runner through its
+    // in-order queue; the coordinator never calls them. No-op defaults below, so a scheduler
+    // without downloads (and every scripted fake) conforms unchanged.
+
+    /// The running download, or nil when none runs. Planned after playback's passes; a
+    /// download never evicts playback's chapters.
+    func setDownload(_ demand: DownloadDemand?) async
+    /// The holds of every download, on every change: retention exempts what they hold,
+    /// and `ChapterAudio.fallbacks` is built from them.
+    func setDownloadHolds(_ holds: [DownloadHold]) async
+    /// Responses of the download still arriving, for the background task's progress.
+    func downloadInFlightProgress() async -> [DownloadInFlight]
+    /// A new stream on every call, like `events()`: every `DownloadEvent` after the call
+    /// returned, none dropped. It ends only when its reader stops.
+    func downloadEvents() async -> AsyncStream<DownloadEvent>
+}
+
+extension SynthesisScheduling {
+    public func setDownload(_ demand: DownloadDemand?) async {}
+
+    public func setDownloadHolds(_ holds: [DownloadHold]) async {}
+
+    public func downloadInFlightProgress() async -> [DownloadInFlight] { [] }
+
+    /// A stream that ends at once: nothing is downloaded.
+    public func downloadEvents() async -> AsyncStream<DownloadEvent> {
+        AsyncStream { $0.finish() }
+    }
 }

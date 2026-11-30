@@ -302,6 +302,78 @@ public struct ProviderHealth: Sendable, Equatable {
         if state == .quotaSuspected || state == .quotaExhausted { probeRequestedAt = now }
     }
 
+    // MARK: - Across a relaunch (design-3 §6.4)
+
+    /// What a relaunch should not forget: the run of 429 answers and the quota states, with
+    /// their times as seconds before `now`. Nil while there is nothing to keep: `healthy`
+    /// (a 200 ended the run), or a key or config error, which waits for the user.
+    public func memory(configID: String, now: TimeInterval) -> ConfigHealthMemory? {
+        func ago(_ time: TimeInterval?) -> TimeInterval? { time.map { max(0, now - $0) } }
+        switch state {
+        case .healthy, .authFailed, .configError:
+            return nil
+        case .rateLimited(_, let consecutive):
+            return ConfigHealthMemory(
+                configID: configID, consecutive429: consecutive, first429SecondsAgo: ago(first429At),
+                last429SecondsAgo: ago(last429At ?? lastRejectionAt))
+        case .quotaSuspected, .quotaExhausted:
+            return ConfigHealthMemory(
+                configID: configID, consecutive429: 0, first429SecondsAgo: ago(first429At),
+                last429SecondsAgo: ago(lastRejectionAt ?? last429At),
+                quotaState: state == .quotaSuspected ? .suspected : .exhausted,
+                quotaEnteredSecondsAgo: ago(quotaEnteredAt))
+        }
+    }
+
+    /// Puts back what `memory` returned before the app ended, already aged to the wall
+    /// clock (`ConfigHealthMemory.aged(by:)`). `now` is this process's clock.
+    ///
+    /// - Only a config that has learned nothing in this process takes it (`healthy`, no
+    ///   429 seen): what it learned since launch is newer.
+    /// - A run of 429s comes back as `rateLimited` with its count and first time, so the
+    ///   next 429 counts on from it toward `quotaSuspected`. The wait before the next probe
+    ///   is the capacity ladder's step for that count from the last 429, never sooner than
+    ///   the 30 s floor.
+    /// - `quotaSuspected` comes back only for a tier that may have a monthly quota: an S0
+    ///   config gets `rateLimited` at the last step of the ladder instead, as `setTier`
+    ///   does. `quotaExhausted` comes back on every tier (the server said so); the probe
+    ///   schedule runs from its last rejected probe. A replenish time the server stated is
+    ///   not kept.
+    public mutating func restore(_ memory: ConfigHealthMemory, now: TimeInterval) {
+        guard state == .healthy, first429At == nil, lastRejectionAt == nil, !memory.isEmpty else { return }
+        func time(_ ago: TimeInterval?) -> TimeInterval? { ago.map { now - max(0, $0) } }
+        let first = time(memory.first429SecondsAgo)
+        let last = time(memory.last429SecondsAgo) ?? time(memory.quotaEnteredSecondsAgo) ?? first ?? now
+        let ladder = configuration.cooldownLadder
+
+        switch memory.quotaState {
+        case .exhausted:
+            state = .quotaExhausted
+            quotaEnteredAt = time(memory.quotaEnteredSecondsAgo) ?? last
+            first429At = first
+            last429At = last
+            lastRejectionAt = last
+        case .suspected where tier.mayHaveMonthlyQuota:
+            state = .quotaSuspected
+            quotaEnteredAt = time(memory.quotaEnteredSecondsAgo) ?? last
+            first429At = first
+            last429At = last
+            lastRejectionAt = last
+        case .suspected:
+            state = .rateLimited(until: last + (ladder.last ?? 0), consecutive: max(ladder.count, 1))
+            first429At = first
+            last429At = last
+            lastRejectionAt = last
+        case .none:
+            let consecutive = max(1, memory.consecutive429)
+            let step = ladder.isEmpty ? 0 : ladder[min(consecutive, ladder.count) - 1]
+            state = .rateLimited(until: last + step, consecutive: consecutive)
+            first429At = first ?? last
+            last429At = last
+            lastRejectionAt = last
+        }
+    }
+
     // MARK: - Answers
 
     /// True when requests flow normally. Only then may a lower config hand playback back.

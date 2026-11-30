@@ -10,7 +10,8 @@ import TTSPlanning
 @Suite struct SharedConstantsTests {
     @Test func requestSizeIsThePlansEverywhere() {
         #expect(RequestSize.range == 50...1000)
-        #expect(RequestSize.defaultCharacters == 300)
+        // design-2 §2.1: "Later Requests" defaults to 1,000 (build 1: 300).
+        #expect(RequestSize.defaultCharacters == 1000)
         #expect(PiecePlanner.requestSizeRange == RequestSize.range)
         #expect(AzureVoiceConfig.maxRequestCharactersRange == RequestSize.range)
         #expect(PiecePlanner.defaultRequestSize == AzureVoiceConfig.defaultMaxRequestCharacters)
@@ -20,6 +21,21 @@ import TTSPlanning
             let config = AzureVoiceConfig(region: "westus", voice: "zh-CN-XiaoxiaoNeural", maxRequestCharacters: size)
             #expect(PiecePlanner(sentences: [], requestSize: size).requestSize == config.maxRequestCharacters)
         }
+    }
+
+    /// design-2 §2.1 and §1.4: the first request size and the ladder after a change.
+    @Test func firstRequestSizeAndRetuneLadderAreTheDesigns() {
+        #expect(FirstRequestSize.range == 50...500)
+        #expect(FirstRequestSize.step == 10)
+        #expect(FirstRequestSize.defaultCharacters == 100)
+        #expect(FirstRequestSize.range.contains(FirstRequestSize.defaultCharacters))
+        #expect(FirstRequestSize.range.upperBound <= RequestSize.range.upperBound)
+        #expect(FirstRequestSize.clamped(10) == 50)
+        #expect(FirstRequestSize.clamped(501) == 500)
+        #expect(RetuneDefaults.firstStepCharacters == 20)
+        #expect(RetuneDefaults.cutLeadSeconds == 1.0)
+        #expect(RetuneDefaults.cutMarginSeconds == 0.3)
+        #expect(RetuneDefaults.firstStepCharacters < FirstRequestSize.range.lowerBound)
     }
 
     @Test func smallPieceSizeIsThePlansEverywhere() {
@@ -64,7 +80,7 @@ import TTSPlanning
         let limits = AzureVoiceConfig.Limits()
         #expect(limits.requestsPerMinute == 20)
         #expect(limits.monthlyAllowance == 500_000)
-        #expect(BufferEstimate.defaultMonthlyAllowance == limits.monthlyAllowance)
+        #expect(ProviderLimitDefaults.monthlyAllowance == limits.monthlyAllowance)
 
         let fromConfig = RateLimiterConfiguration(requestsPerMinute: limits.requestsPerMinute)
         #expect(fromConfig == RateLimiterConfiguration())

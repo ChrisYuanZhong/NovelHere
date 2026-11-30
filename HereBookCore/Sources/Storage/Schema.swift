@@ -21,8 +21,85 @@ enum Schema {
         migrator.registerMigration("v2") { db in
             try db.execute(sql: v2)
         }
+        migrator.registerMigration("v3") { db in
+            try db.execute(sql: v3)
+        }
+        migrator.registerMigration("v4") { db in
+            try db.execute(sql: v4)
+        }
         return migrator
     }
+
+    /// Downloads for offline listening (design-3 §4.1) and the configs' 429 evidence
+    /// (design-3 §6.4).
+    ///
+    /// `offlineJob` goes: nothing ever wrote it. A `download` is text start..<end of one
+    /// book at one speed, made by its starting voice and any voices it moved to
+    /// (`downloadVoice`). Its audio is the `audioPiece` rows of the book whose fingerprint
+    /// is one of its voices' and whose range overlaps start..<end: nothing per piece is
+    /// stored here. Each voice's synthesis settings are frozen in `synthesis` (an
+    /// `AzureVoiceConfig` as JSON, without a key), so an edit of the config cannot give a
+    /// download's audio a fingerprint outside its rows.
+    ///
+    /// `configHealth` is the per-config part of the link memory (`LinkMemoryRepository`),
+    /// all rows saved together at `savedAt`; the times are wall-clock dates.
+    private static let v4 = """
+        DROP TABLE offlineJob;
+
+        CREATE TABLE download (
+            id TEXT PRIMARY KEY NOT NULL,
+            bookID TEXT NOT NULL REFERENCES book(id) ON DELETE CASCADE,
+            sortOrder INTEGER NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('active', 'paused', 'finished')),
+            pauseReason TEXT CHECK (pauseReason IN
+                ('user', 'appClosed', 'stoppedInBackground', 'storage', 'failed')),
+            pauseDetail TEXT,
+            requestedSeconds REAL,
+            speed REAL NOT NULL,
+            allowsCellular INTEGER NOT NULL,
+            speaksChapterTitles INTEGER NOT NULL,
+            skipsFrontMatter INTEGER NOT NULL,
+            startChapter INTEGER NOT NULL, startOffset INTEGER NOT NULL, startTextHash TEXT,
+            endChapter INTEGER NOT NULL, endOffset INTEGER NOT NULL,
+            cursorChapter INTEGER NOT NULL, cursorOffset INTEGER NOT NULL,
+            totalCharacters INTEGER NOT NULL,
+            doneCharacters INTEGER NOT NULL,
+            countedRatio REAL NOT NULL,
+            countedCharacters INTEGER NOT NULL,
+            topUps INTEGER NOT NULL DEFAULT 0,
+            createdAt REAL NOT NULL, updatedAt REAL NOT NULL, finishedAt REAL
+        ) STRICT;
+        CREATE INDEX download_book ON download (bookID);
+
+        CREATE TABLE downloadVoice (
+            downloadID TEXT NOT NULL REFERENCES download(id) ON DELETE CASCADE,
+            position INTEGER NOT NULL,
+            configID TEXT NOT NULL,
+            displayName TEXT NOT NULL,
+            synthesis TEXT NOT NULL,
+            voiceFamily TEXT NOT NULL, voiceName TEXT NOT NULL, voiceStyle TEXT,
+            voicePitch TEXT, voiceFormat TEXT, voiceRate TEXT,
+            fromChapter INTEGER NOT NULL, fromOffset INTEGER NOT NULL,
+            reason TEXT NOT NULL CHECK (reason IN ('start', 'quota', 'rejected', 'busy', 'manual')),
+            PRIMARY KEY (downloadID, position)
+        ) STRICT;
+
+        CREATE TABLE configHealth (
+            configID TEXT PRIMARY KEY NOT NULL,
+            consecutive429 INTEGER NOT NULL,
+            first429At REAL,
+            last429At REAL,
+            quotaState TEXT NOT NULL CHECK (quotaState IN ('none', 'suspected', 'exhausted')),
+            quotaEnteredAt REAL,
+            savedAt REAL NOT NULL
+        ) STRICT;
+        """
+
+    /// "First Request" (首次请求, design-2 §2.1): each config's first request size; NULL
+    /// for the default (`FirstRequestSize.defaultCharacters`).
+    private static let v3 = """
+        ALTER TABLE ttsConfig ADD COLUMN firstRequestSize INTEGER;
+        """
 
     /// `PieceTiming.speechStart` of every piece, next to `speechEnd`. Rows stored before it
     /// have none (NULL: unknown).

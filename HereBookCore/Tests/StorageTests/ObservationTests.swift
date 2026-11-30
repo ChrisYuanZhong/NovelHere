@@ -101,13 +101,13 @@ import TTSPlanning
     }
 
     @Test(arguments: Backing.allCases)
-    func bookmarksRulesAndJobsAreObserved(_ backing: Backing) async throws {
+    func bookmarksRulesAndDownloadsAreObserved(_ backing: Backing) async throws {
         try await withDatabase(backing) { database, _ in
             let sample = Sample.book()
             try database.books.insert(sample.book, chapters: sample.chapters)
             let bookmarks = Observed(database.bookmarks.observe(bookID: "book-1"))
             let rules = Observed(database.replacementRules.observe())
-            let jobs = Observed(database.offlineJobs.observe())
+            let downloads = Observed(database.downloads.observe())
 
             let bookmark = Bookmark(
                 bookID: "book-1", position: TextPosition(chapterIndex: 0, utf16Offset: 4), chapterTextHash: "h",
@@ -115,11 +115,17 @@ import TTSPlanning
             try await database.bookmarks.save(bookmark)
             let rule = ReplacementRule(pattern: "a", replacement: "b")
             try await database.replacementRules.save(rule)
-            let job = try await database.offlineJobs.create(bookID: "book-1", chapters: 0..<3, totalCharacters: 90)
+            let download = try await database.downloads.create(
+                download: DownloadRepositoryTests.download(), startingVoice: DownloadRepositoryTests.voice())
 
             #expect(await bookmarks.settles { $0 == [bookmark] })
             #expect(await rules.settles { $0 == [rule] })
-            #expect(await jobs.settles { $0 == [job] })
+            #expect(await downloads.settles { $0 == [download] })
+
+            // A voice added is a change of the download.
+            let added = try await database.downloads.addVoice(
+                DownloadRepositoryTests.voice(DownloadRepositoryTests.failover), to: download.id)
+            #expect(await downloads.settles { $0.first?.voices.last == added })
         }
     }
 

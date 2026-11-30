@@ -2,11 +2,11 @@ import AppIntents
 import Listening
 import ListeningCoordinator
 
-/// PLAN 8 `GetReadingStatus`: App Shortcut 7, "Audiobook where am I" / "听书读到哪了". Says
+/// PLAN 8 `GetReadingStatus`: App Shortcut 6, "Audiobook where am I" / "听书读到哪了". Says
 /// the book, chapter, progress and time left (and, with a cloud voice, the buffer and this
 /// month's usage) in one short sentence. Only asks: it never starts playback or buys audio.
 struct GetReadingStatusIntent: AppIntent {
-    static let title: LocalizedStringResource = "Where Am I"
+    static let title: LocalizedStringResource = "Audiobook Where Am I"
     static let description = IntentDescription("Tells you the book and chapter you're listening to, how far you are, and the time left in the chapter.")
     static let supportedModes: IntentModes = .background
     static let allowedExecutionTargets: IntentExecutionTargets = .main

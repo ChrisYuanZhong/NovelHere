@@ -81,78 +81,8 @@ import TTSPlanning
     }
 }
 
-@Suite struct OfflineJobTests {
-    private func makeLibrary() throws -> (database: StorageDatabase, dates: ManualDateSource) {
-        let (database, dates) = try makeDatabase()
-        for id in ["book-1", "book-2"] {
-            let sample = Sample.book(id: id)
-            try database.books.insert(sample.book, chapters: sample.chapters)
-        }
-        return (database, dates)
-    }
-
-    @Test func aNewJobIsWaitingAndStamped() async throws {
-        let (database, _) = try makeLibrary()
-        let job = try await database.offlineJobs.create(bookID: "book-1", chapters: 1..<3, totalCharacters: 4_200)
-        #expect(job.state == .waiting)
-        #expect(job.chapters == 1..<3)
-        #expect(job.totalCharacters == 4_200)
-        #expect(job.completedCharacters == 0)
-        #expect(job.createdAt == Sample.now)
-        #expect(job.updatedAt == Sample.now)
-        #expect(try await database.offlineJobs.jobs() == [job])
-    }
-
-    @Test func aCheckpointIsWrittenAndStamped() async throws {
-        let (database, dates) = try makeLibrary()
-        var job = try await database.offlineJobs.create(bookID: "book-1", chapters: 0..<3, totalCharacters: 900)
-        dates.advance(by: 45)
-        job.state = .running
-        job.completedCharacters = 300
-        job.chapters = 0..<2
-        job.totalCharacters = 600
-        let written = try await database.offlineJobs.update(job)
-        job.updatedAt = Sample.now.addingTimeInterval(45)
-        #expect(written == job)
-        #expect(try await database.offlineJobs.jobs(bookID: "book-1") == [job])
-    }
-
-    @Test(arguments: OfflineJob.State.allCases)
-    func everyStateCanBeStored(_ state: OfflineJob.State) async throws {
-        let (database, _) = try makeLibrary()
-        var job = try await database.offlineJobs.create(bookID: "book-1", chapters: 0..<1, totalCharacters: 1)
-        job.state = state
-        #expect(try await database.offlineJobs.update(job).state == state)
-    }
-
-    @Test func jobsAreListedOldestFirstForOneBookOrAll() async throws {
-        let (database, dates) = try makeLibrary()
-        let first = try await database.offlineJobs.create(bookID: "book-2", chapters: 0..<1, totalCharacters: 10)
-        dates.advance(by: 1)
-        let second = try await database.offlineJobs.create(bookID: "book-1", chapters: 0..<3, totalCharacters: 30)
-        dates.advance(by: 1)
-        let third = try await database.offlineJobs.create(bookID: "book-2", chapters: 1..<3, totalCharacters: 20)
-        #expect(try await database.offlineJobs.jobs() == [first, second, third])
-        #expect(try await database.offlineJobs.jobs(bookID: "book-2") == [first, third])
-
-        try await database.offlineJobs.remove(id: first.id)
-        try await database.offlineJobs.remove(id: UUID())
-        #expect(try await database.offlineJobs.jobs() == [second, third])
-    }
-
-    @Test func aJobThatIsGoneOrHasNoBookIsRefused() async throws {
-        let (database, _) = try makeLibrary()
-        await #expect(throws: StorageError.unknownBook) {
-            _ = try await database.offlineJobs.create(bookID: "nope", chapters: 0..<1, totalCharacters: 1)
-        }
-        let job = try await database.offlineJobs.create(bookID: "book-1", chapters: 0..<1, totalCharacters: 1)
-        try await database.offlineJobs.remove(id: job.id)
-        await #expect(throws: StorageError.notFound) {
-            try await database.offlineJobs.update(job)
-        }
-        #expect(try await database.offlineJobs.jobs().isEmpty)
-    }
-}
+// The offline job cases moved to `DownloadRepositoryTests`: schema v4 replaced the
+// `offlineJob` table, which nothing wrote, with `download` and `downloadVoice`.
 
 @Suite struct SettingsTests {
     static let flag = SettingKey("test.flag", default: false)
@@ -212,6 +142,25 @@ import TTSPlanning
         #expect(try await database.settings.value(for: ListeningSettings.skipsFrontMatter) == true)
         // PLAN 6.6: the reminder "is off by default".
         #expect(try await database.settings.value(for: ListeningSettings.usageReminderPercent) == nil)
+        // FINAL v4: Play First is Current; design-3 §5.7: download notifications are on.
+        #expect(try await database.settings.value(for: ListeningSettings.playFirst) == .current)
+        #expect(try await database.settings.value(for: ListeningSettings.downloadNotifications) == true)
+    }
+
+    /// Play First is stored by the choice's raw value; one this version does not know (an
+    /// earlier design's ordered list among them) reads as the default.
+    @Test func playFirstRoundTripsAndAnUnknownValueIsTheDefault() async throws {
+        let (database, _) = try makeDatabase()
+        try await database.settings.set(.downloads, for: ListeningSettings.playFirst)
+        #expect(try await database.settings.value(for: ListeningSettings.playFirst) == .downloads)
+        #expect(try database.strings("SELECT value FROM settings WHERE key = 'listening.playFirst'") == [#""downloads""#])
+        for text in [#""online""#, #"["online","buffer","downloads"]"#, #"["downloads","downloads"]"#, "3", "current"] {
+            try database.execute("UPDATE settings SET value = '\(text)' WHERE key = 'listening.playFirst'")
+            #expect(try await database.settings.value(for: ListeningSettings.playFirst) == .current, "\(text)")
+        }
+        try await database.settings.set(false, for: ListeningSettings.downloadNotifications)
+        #expect(try await database.settings.value(for: ListeningSettings.downloadNotifications) == false)
+        #expect(try database.strings("SELECT key FROM settings ORDER BY key") == ["downloads.notifications", "listening.playFirst"])
     }
 
     @Test func theListeningSettingsRoundTrip() async throws {

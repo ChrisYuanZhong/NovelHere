@@ -74,6 +74,67 @@ public struct AudioPieceRepository: AudioPieceIndex {
         }
     }
 
+    /// The rows of one book made with one of `fingerprints` (every state), without
+    /// sentences and offsets, in the index's order: a download's audio is the complete
+    /// ones of its voices' fingerprints over its range (design-3 §7.1). Empty for no
+    /// fingerprint.
+    public func summaries(bookID: String, fingerprints: Set<VoiceFingerprint>) throws(StorageError) -> [PieceSummary] {
+        guard !fingerprints.isEmpty else { return [] }
+        let match = """
+            (voiceFamily = ? AND voiceName = ? AND voiceStyle IS ? AND voicePitch IS ? AND voiceFormat = ? \
+            AND voiceRate IS ?)
+            """
+        let ordered = fingerprints.sorted { $0.stableString < $1.stableString }
+        var values: [DatabaseValue] = [bookID.databaseValue]
+        for fingerprint in ordered {
+            values += [
+                fingerprint.serviceFamily.databaseValue, fingerprint.voice.databaseValue,
+                fingerprint.style.databaseValue, fingerprint.pitch.databaseValue,
+                fingerprint.outputFormat.databaseValue, fingerprint.serverRate.databaseValue,
+            ]
+        }
+        let arguments = StatementArguments(values)
+        let condition = Array(repeating: match, count: ordered.count).joined(separator: " OR ")
+        return try core.read { db in
+            try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT \(PieceColumns.summaryList) FROM audioPiece WHERE bookID = ? AND (\(condition))
+                    ORDER BY \(PieceColumns.order)
+                    """,
+                arguments: arguments
+            ).map(PieceColumns.summary)
+        }
+    }
+
+    /// What the stored audio takes, by kind (design-3 §7.6): the complete pieces any
+    /// download holds (`isHeld`), those Keep Everything pinned that no download holds, and
+    /// the rest. Each piece counts once, however many downloads hold it. Every kind is in
+    /// the result, `.zero` when there is none.
+    public func storedAudioTotals(
+        isHeld: (PieceSummary) -> Bool
+    ) throws(StorageError) -> [StoredAudioKind: StoredAudioTotal] {
+        var totals = Dictionary(uniqueKeysWithValues: StoredAudioKind.allCases.map { ($0, StoredAudioTotal.zero) })
+        for piece in try summaries(bookID: nil) where piece.state == .complete {
+            let kind: StoredAudioKind = isHeld(piece) ? .downloads : (piece.isPinned ? .kept : .other)
+            totals[kind, default: .zero].pieceCount += 1
+            totals[kind, default: .zero].byteCount += Int64(piece.byteCount)
+            totals[kind, default: .zero].seconds += piece.duration
+        }
+        return totals
+    }
+
+    /// `storedAudioTotals(isHeld:)` with the downloads' holds.
+    public func storedAudioTotals(holds: [DownloadHold]) throws(StorageError) -> [StoredAudioKind: StoredAudioTotal] {
+        try storedAudioTotals { piece in
+            holds.contains {
+                $0.holds(
+                    bookID: piece.bookID, chapterIndex: piece.chapterIndex, utf16Range: piece.utf16Range,
+                    fingerprint: piece.fingerprint)
+            }
+        }
+    }
+
     public func setPinned(_ isPinned: Bool, ids: [UUID]) throws(StorageError) {
         try forEach(ids, "UPDATE audioPiece SET isPinned = ? WHERE id = ?") { [isPinned, $0.uuidString] }
     }

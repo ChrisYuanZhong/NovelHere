@@ -20,12 +20,16 @@ import TTSControl
 ///   last delivered (`CloudGate.cancellationAdvice`).
 /// - The key is read from the `SecretStore` when a request is sent and exists only in that
 ///   request's header. No event, result or description of this module carries it.
+/// - In a DEBUG build every keyed request is first admitted by the spend guard
+///   (`AzureSpendGuard`, the installed one unless the client was given its own); a refused
+///   one ends as `LocalRequestFailure.spendGuard` and is never built.
 /// - The evidence of a finished request comes from the task's metrics through
 ///   `TransportEvidence`, never from the error code alone.
 public final class AzureSpeechClient: CloudSpeechProvider, ReachabilityProbing {
     private let secrets: any SecretStore
     private let clock: any TimeSource
     private let endpoint: EndpointOverride?
+    private let ownBudget: (any RequestBudget)?
     private let sessions: SessionRegistry
     private let running = RunningTransfers()
 
@@ -40,22 +44,27 @@ public final class AzureSpeechClient: CloudSpeechProvider, ReachabilityProbing {
     /// - Parameters:
     ///   - endpoint: sends every request to a loopback server instead (`EndpointOverride`).
     ///   - metricsObserver: gets the metrics of every finished task, text or check.
+    ///   - budget: the spend guard to ask instead of the installed one.
     init(
         secrets: any SecretStore, clock: any TimeSource, endpoint: EndpointOverride?,
-        metricsObserver: (@Sendable (URLSessionTaskMetrics) -> Void)?
+        metricsObserver: (@Sendable (URLSessionTaskMetrics) -> Void)?, budget: (any RequestBudget)? = nil
     ) {
         self.secrets = secrets
         self.clock = clock
         self.endpoint = endpoint
+        ownBudget = budget
         sessions = SessionRegistry(metricsObserver: metricsObserver)
     }
+
+    /// Asked at send time, so a guard installed after the client was made still applies.
+    private var budget: (any RequestBudget)? { ownBudget ?? RequestFactory.installedBudget() }
 
     // MARK: CloudSpeechProvider
 
     public func synthesize(_ request: SynthesisRequest, to receiver: any SynthesisReceiver) {
         let startedAt = clock.now()
         let urlRequest: URLRequest
-        switch RequestFactory.text(request, secrets: secrets, endpoint: endpoint) {
+        switch RequestFactory.text(request, secrets: secrets, endpoint: endpoint, budget: budget) {
         case .ready(let built): urlRequest = built
         case .failed(let failure): return finish(failure, startedAt: startedAt, receiver: receiver)
         }
@@ -91,7 +100,7 @@ public final class AzureSpeechClient: CloudSpeechProvider, ReachabilityProbing {
 
     public func probe(_ request: ProbeRequest) async -> ProbeResult {
         guard let urlRequest = RequestFactory.check(
-            host: request.session.host, timeoutSeconds: request.deadlineSeconds, endpoint: endpoint)
+            host: request.session.host, timeoutSeconds: request.deadlineSeconds, endpoint: endpoint, budget: budget)
         else { return .failed(urlErrorCode: URLError.Code.badURL.rawValue) }
         let transfer = ProbeTransfer()
         return await withTaskCancellationHandler {

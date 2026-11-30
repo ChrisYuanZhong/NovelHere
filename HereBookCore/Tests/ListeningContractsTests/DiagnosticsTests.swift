@@ -116,6 +116,10 @@ import TTSControl
             return .playback(PlaybackDiagnostic(.rateChanged, value: 1.5))
         case .storage:
             return .storage(StorageDiagnostic(.writeFailed, count: 1, bytes: 41_040, code: 28))
+        case .startup:
+            return .startup(StartupDiagnostic(
+                trace: 42, kind: .retune, stage: .permitGranted, milliseconds: 1_234, characters: 20,
+                waitedFor: [.waitingForCheck, .textInFlight]))
         }
     }
 
@@ -243,7 +247,7 @@ import TTSControl
             #expect(try JSONDecoder().decode(DiagnosticEvent.self, from: JSONEncoder().encode(event)) == event)
         }
         #expect(LocalRequestFailure.allCases.map(\.rawValue)
-            == ["configUnusable", "secretStoreUnavailable", "nothingToSay", "sessionRetired"])
+            == ["configUnusable", "secretStoreUnavailable", "nothingToSay", "sessionRetired", "spendGuard"])
     }
 
     @Test func everyAttemptOutcomeHasAName() {
@@ -313,7 +317,7 @@ import TTSControl
         #expect(CloudStateDiagnostic(configID: "primary", from: .degraded, to: .recovering).consecutiveRejections == nil)
     }
 
-    @Test func pathEventSaysWhatKindOfNetworkAndNotWhichOne() {
+    @Test func pathEventSaysWhatKindOfNetworkAndNotWhichOne() throws {
         let wifi = NetworkIdentity(primary: NetworkInterface(kind: .wifi, name: "en0"), networkToken: "192.168.1.1")
         let available = PathDiagnostic(NetworkPathReport(path: .available(wifi), isConstrained: true))
         #expect(available.status == .available)
@@ -327,6 +331,63 @@ import TTSControl
         #expect(none.unavailableReason == .cellularDenied)
         #expect(PathDiagnostic(NetworkPathReport(path: .unknown)).status == .unknown)
         #expect(NetworkInterfaceKind.allCases.map { PathDiagnostic.Interface($0).rawValue } == ["wifi", "cellular", "wired", "other"])
+        // A satellite path is no path, and the line says why (design-3 §6.3).
+        let satellite = PathDiagnostic(NetworkPathReport(path: .none, isUltraConstrained: true))
+        #expect(satellite.status == .none)
+        #expect(satellite.isUltraConstrained == true)
+        #expect(none.isUltraConstrained == nil)
+        // Written before the flag existed: still read.
+        let older = #"{"status":"none","vpnActive":false,"isConstrained":false,"isExpensive":false}"#
+        let decoded = try JSONDecoder().decode(PathDiagnostic.self, from: Data(older.utf8))
+        #expect(decoded.isUltraConstrained == nil)
+        #expect(decoded.status == .none)
+    }
+
+    // MARK: Startup trace (design-2 §2.4)
+
+    @Test func startupStagesAreNumbersAndEnumsOnly() throws {
+        let stage = StartupDiagnostic(trace: 7, kind: .start, stage: .requestSent, milliseconds: 412, characters: 100)
+        let event = DiagnosticEvent.startup(stage)
+        #expect(event.kind == .startup)
+        #expect(stringFields(in: event) == [])
+        #expect(try JSONDecoder().decode(DiagnosticEvent.self, from: JSONEncoder().encode(event)) == event)
+        #expect(stage.waitedFor == [])
+        #expect(StartupDiagnostic.Stage.allCases.first == .commandReceived)
+        #expect(StartupDiagnostic.Stage.allCases.count == 21)
+    }
+
+    @Test func secondsBecomeWholeMilliseconds() {
+        func ms(_ seconds: Double) -> Int {
+            StartupDiagnostic(trace: 1, kind: .seek, stage: .audioStarted, seconds: seconds).milliseconds
+        }
+        #expect(ms(0.4125) == 413)
+        #expect(ms(1) == 1_000)
+        #expect(ms(-0.2) == 0)
+        #expect(ms(.nan) == 0)
+        #expect(ms(.infinity) == 0)
+        #expect(ms(1e300) > 0)
+    }
+
+    @Test func whatClosesATrace() {
+        #expect(StartupDiagnostic.closingStage(of: .start) == .audioStarted)
+        #expect(StartupDiagnostic.closingStage(of: .seek) == .audioStarted)
+        #expect(StartupDiagnostic.closingStage(of: .retune) == .retuneCut)
+        #expect(StartupDiagnostic(trace: 1, kind: .start, stage: .audioStarted, milliseconds: 900).closesTrace)
+        #expect(!StartupDiagnostic(trace: 1, kind: .retune, stage: .audioStarted, milliseconds: 900).closesTrace)
+        #expect(StartupDiagnostic(trace: 1, kind: .retune, stage: .retuneCut, milliseconds: 900).closesTrace)
+        #expect(StartupDiagnostic(trace: 1, kind: .seek, stage: .gaveUp, milliseconds: 30_000).closesTrace)
+    }
+
+    @Test func everyHoldReasonHasAName() {
+        let reasons: [(HoldReason, StartupDiagnostic.WaitReason)] = [
+            (.notRegistered, .notRegistered), (.notNeeded, .notNeeded), (.offline, .offline),
+            (.waitingForCheck, .waitingForCheck), (.checkInFlight, .checkInFlight), (.textInFlight, .textInFlight),
+            (.lossBackoff, .lossBackoff), (.serverBackoff, .serverBackoff), (.governor, .governor),
+            (.downloadsPaused, .downloadsPaused), (.cooldown, .cooldown), (.quotaSchedule, .quotaSchedule),
+            (.waitingForUser, .waitingForUser),
+        ]
+        for (reason, name) in reasons { #expect(StartupDiagnostic.WaitReason(reason) == name) }
+        #expect(Set(reasons.map(\.1)).count == StartupDiagnostic.WaitReason.allCases.count)
     }
 
     @Test func rendererEventsHaveNames() {

@@ -66,6 +66,19 @@ public struct VoiceFingerprint: Hashable, Codable, Sendable, CustomStringConvert
 
     public var description: String { stableString }
 
+    /// The same voice with no server rate: the key for "audio of this voice" at every speed
+    /// (design-2 §1.8). Lookups that decide what plays or counts as covered keep the rate;
+    /// removing or measuring a voice's audio, and the usage meter's key, leave it out.
+    public var ignoringRate: VoiceFingerprint {
+        VoiceFingerprint(
+            serviceFamily: serviceFamily, voice: voice, style: style, pitch: pitch, outputFormat: outputFormat)
+    }
+
+    /// True when the two differ at most in their speed (`serverRate`).
+    public func isSameVoice(as other: VoiceFingerprint) -> Bool {
+        ignoringRate == other.ignoringRate
+    }
+
     private static func trimmed(_ value: String) -> String {
         value.trimmingCharacters(in: .whitespacesAndNewlines)
     }

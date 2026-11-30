@@ -159,6 +159,110 @@ public struct LinkMemory: Sendable, Equatable, Codable {
     }
 }
 
+/// What one config's own state keeps across a relaunch (design-3 §6.4): the run of 429
+/// answers, and `quotaSuspected` / `quotaExhausted` with the time each was entered. On F0
+/// a used-up month looks like a plain 429, and `quotaSuspected` takes four 429 probes over
+/// ten minutes, which a download in the background spreads over several launches.
+///
+/// `ProviderHealth.memory` produces it and `ProviderHealth.restore` takes it back
+/// (`CloudGate.configHealthMemory` / `restoreConfigHealth` for every config). Times are
+/// seconds before the moment it was taken, as `LinkMemory`'s are: the app stores the
+/// wall-clock time with it (`SavedLinkMemory.savedAt`) and ages it on launch with
+/// `aged(by:)`. It is dropped after 24 h (`aged(by:)` returns nil), at the start of a new
+/// usage month for the config's key (`SavedLinkMemory.agedConfigs`), and on any 200 (the
+/// health has nothing left to remember, so the next save leaves it out).
+///
+/// A key or config error (`authFailed`, `configError`) is not remembered: it waits for the
+/// user, and the edit that fixes it starts the config over anyway.
+public struct ConfigHealthMemory: Sendable, Equatable, Codable {
+    public enum QuotaState: String, Sendable, Hashable, Codable, CaseIterable {
+        /// A run of 429 answers, no quota state yet (`rateLimited`).
+        case none
+        case suspected
+        case exhausted
+    }
+
+    /// How long a memory is kept after its newest evidence.
+    public static let lifetimeSeconds: TimeInterval = 24 * 60 * 60
+
+    /// The config's id (not hashed: it is stored with the config's other rows).
+    public var configID: String
+    /// 429 answers in a row, counting the first (`ProviderHealth.State.rateLimited`'s
+    /// `consecutive`). 0 in the quota states, where the run has ended in its verdict.
+    public var consecutive429: Int
+    /// The first 429 of the run.
+    public var first429SecondsAgo: TimeInterval?
+    /// The latest 429 (in the quota states: the latest rejected probe).
+    public var last429SecondsAgo: TimeInterval?
+    public var quotaState: QuotaState
+    /// When `quotaSuspected` or `quotaExhausted` was entered.
+    public var quotaEnteredSecondsAgo: TimeInterval?
+
+    public init(
+        configID: String, consecutive429: Int, first429SecondsAgo: TimeInterval? = nil,
+        last429SecondsAgo: TimeInterval? = nil, quotaState: QuotaState = .none,
+        quotaEnteredSecondsAgo: TimeInterval? = nil
+    ) {
+        self.configID = configID
+        self.consecutive429 = max(0, consecutive429)
+        self.first429SecondsAgo = first429SecondsAgo
+        self.last429SecondsAgo = last429SecondsAgo
+        self.quotaState = quotaState
+        self.quotaEnteredSecondsAgo = quotaEnteredSecondsAgo
+    }
+
+    /// For storage, which keeps the times as wall-clock dates: the memory taken at
+    /// `takenAt` from the dates of its events. A date after `takenAt` counts as "just then".
+    public init(
+        configID: String, consecutive429: Int, first429At: Date?, last429At: Date?,
+        quotaState: QuotaState, quotaEnteredAt: Date?, takenAt: Date
+    ) {
+        func ago(_ date: Date?) -> TimeInterval? { date.map { max(0, takenAt.timeIntervalSince($0)) } }
+        self.init(
+            configID: configID, consecutive429: consecutive429, first429SecondsAgo: ago(first429At),
+            last429SecondsAgo: ago(last429At), quotaState: quotaState, quotaEnteredSecondsAgo: ago(quotaEnteredAt))
+    }
+
+    /// For storage: the wall-clock dates of the events, for a memory taken at `takenAt`.
+    public func dates(takenAt: Date) -> (first429At: Date?, last429At: Date?, quotaEnteredAt: Date?) {
+        func date(_ ago: TimeInterval?) -> Date? { ago.map { takenAt.addingTimeInterval(-$0) } }
+        return (date(first429SecondsAgo), date(last429SecondsAgo), date(quotaEnteredSecondsAgo))
+    }
+
+    /// The age of the newest evidence it holds; nil when it holds none.
+    public var newestSecondsAgo: TimeInterval? {
+        [first429SecondsAgo, last429SecondsAgo, quotaEnteredSecondsAgo].compactMap { $0 }.min()
+    }
+
+    /// The age of the oldest evidence it holds (where the run or the quota state began).
+    public var oldestSecondsAgo: TimeInterval? {
+        [first429SecondsAgo, last429SecondsAgo, quotaEnteredSecondsAgo].compactMap { $0 }.max()
+    }
+
+    /// Nothing worth restoring: no 429 and no quota state.
+    public var isEmpty: Bool { consecutive429 == 0 && quotaState == .none }
+
+    /// The same memory `seconds` later. Nil once its newest evidence is more than 24 h
+    /// old, or when it is empty. A negative time (the wall clock was set back) counts as
+    /// no time passed.
+    public func aged(by seconds: TimeInterval) -> ConfigHealthMemory? {
+        let elapsed = max(0, seconds.isFinite ? seconds : 0)
+        var copy = self
+        copy.first429SecondsAgo = first429SecondsAgo.map { $0 + elapsed }
+        copy.last429SecondsAgo = last429SecondsAgo.map { $0 + elapsed }
+        copy.quotaEnteredSecondsAgo = quotaEnteredSecondsAgo.map { $0 + elapsed }
+        guard !copy.isEmpty, let newest = copy.newestSecondsAgo, newest <= Self.lifetimeSeconds else { return nil }
+        return copy
+    }
+
+    /// True when the memory began before `date`, given that it was taken at `takenAt`: at
+    /// the start of a new usage month for the key, what it says about the quota is over.
+    public func began(before date: Date, takenAt: Date) -> Bool {
+        guard let oldest = oldestSecondsAgo else { return false }
+        return takenAt.addingTimeInterval(-oldest) < date
+    }
+}
+
 /// A text request in flight. Only `CloudGate.beginText` creates it; provider entry points
 /// should take one, so no text can be sent without the gate's permission.
 public struct TextToken<ConfigID: Hashable & Sendable>: Hashable, Sendable {

@@ -10,16 +10,19 @@ public struct ConfigEdits: Sendable, Equatable {
     public var name: String?
     public var voice: String?
     public var style: StyleEdit?
+    /// The `<lang xml:lang>` wrapper: `.set` a language, or `.remove` it (Automatic).
+    public var speakingLanguage: StyleEdit?
     public var maxWordCount: Int?
     public var outputFormat: String?
 
     public init(
-        name: String? = nil, voice: String? = nil, style: StyleEdit? = nil,
+        name: String? = nil, voice: String? = nil, style: StyleEdit? = nil, speakingLanguage: StyleEdit? = nil,
         maxWordCount: Int? = nil, outputFormat: String? = nil
     ) {
         self.name = name
         self.voice = voice
         self.style = style
+        self.speakingLanguage = speakingLanguage
         self.maxWordCount = maxWordCount
         self.outputFormat = outputFormat
     }
@@ -64,7 +67,9 @@ public enum TTSConfigExporter {
             }
             json.set(wasNumber ? .int(Int64(max)) : .string(String(max)), at: ["maxWordCount"])
         }
-        if edits.voice != nil || edits.style != nil { applyTemplateEdits(edits, to: &json) }
+        if edits.voice != nil || edits.style != nil || edits.speakingLanguage != nil {
+            applyTemplateEdits(edits, to: &json)
+        }
         if let format = edits.outputFormat { setOutputFormat(format, in: &json) }
         let primary = secret?.trimmed.nonEmpty
         if primary != nil || !extraSecrets.isEmpty {
@@ -83,6 +88,11 @@ public enum TTSConfigExporter {
         switch edits.style {
         case let .set(style): template = SSMLTemplate.settingStyle(style, in: template)
         case .remove: template = SSMLTemplate.settingStyle(nil, in: template)
+        case nil: break
+        }
+        switch edits.speakingLanguage {
+        case let .set(language): template = SSMLTemplate.settingSpeakingLanguage(language, in: template)
+        case .remove: template = SSMLTemplate.settingSpeakingLanguage(nil, in: template)
         case nil: break
         }
         json.set(.string(template), at: ["ttsHandles", 0] + body.path)

@@ -175,6 +175,7 @@ enum StoredDiagnostic {
         case .lifecycle(let payload): try StoredJSON.text(payload)
         case .playback(let payload): try StoredJSON.text(payload)
         case .storage(let payload): try StoredJSON.text(payload)
+        case .startup(let payload): try StoredJSON.text(payload)
         }
     }
 
@@ -187,6 +188,7 @@ enum StoredDiagnostic {
         case .lifecycle: .lifecycle(try StoredJSON.value(LifecycleDiagnostic.self, from: payload))
         case .playback: .playback(try StoredJSON.value(PlaybackDiagnostic.self, from: payload))
         case .storage: .storage(try StoredJSON.value(StorageDiagnostic.self, from: payload))
+        case .startup: .startup(try StoredJSON.value(StartupDiagnostic.self, from: payload))
         }
     }
 }

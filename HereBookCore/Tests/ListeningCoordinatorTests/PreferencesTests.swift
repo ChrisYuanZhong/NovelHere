@@ -15,7 +15,7 @@ import TTSPlanning
         #expect(preferences.localVoiceGrace == .seconds4)
         #expect(preferences.steps.track == .paragraph)
         #expect(preferences.steps.skip == SkipStep(amount: 30, unit: .second))
-        #expect(preferences.steps.bigSkip == SkipStep(amount: 5, unit: .minute))
+        #expect(preferences.steps.bigSkip == SkipStep(amount: 5, unit: .minute, kind: .bigSkip))
         #expect(preferences.keepReadySeconds == 20)
         #expect(preferences.speaksChapterTitles)
         #expect(preferences.skipsFrontMatter)

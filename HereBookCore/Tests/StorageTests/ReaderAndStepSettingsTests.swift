@@ -8,6 +8,11 @@ import TTSPlanning
 /// in a stored form of Storage's own, read member by member; and the chapter hashes the
 /// bookmarks are found again by (PLAN 4.1).
 @Suite struct ReaderAndStepSettingsTests {
+    /// A user theme with a page color and the automatic text color.
+    static func colorTheme(_ color: ReaderColor) -> ReaderTheme {
+        .user(UserTheme(name: nil, page: .color(color)))
+    }
+
     static let appearanceRow = "SELECT value FROM settings WHERE key = 'reader.appearance'"
     static let stepsRow = "SELECT value FROM settings WHERE key = 'listening.steps'"
 
@@ -33,15 +38,51 @@ import TTSPlanning
         #expect(try database.strings(Self.appearanceRow) == [
             #"{"font":"system","fontSize":19,"horizontalMargin":20,"indentsFirstLine":true,"justifies":true,"keepsScreenOn":false,"lineSpacing":0.45,"pageTurn":"slide","paragraphSpacing":0.75}"#,
         ])
+        let picture = UserTheme(
+            id: UUID(uuidString: "0A1B2C3D-0000-4000-8000-000000000001")!, name: "Night Photo",
+            page: .image(ThemeImage(fileName: "a.jpg", averageColor: ReaderColor(red: 0.5, green: 0.25, blue: 1))),
+            text: ReaderColor(red: 1, green: 1, blue: 0.5), basedOn: .dark)
         let mine = ReaderAppearance(
-            theme: .image(ThemeImage(fileName: "a.jpg", averageColor: ReaderColor(red: 0.5, green: 0.25, blue: 1))),
+            theme: .user(picture),
             font: .imported(postScriptName: "LXGWWenKai-Regular"), fontSize: 22, lineSpacing: 0.6, paragraphSpacing: 1,
             horizontalMargin: 32, indentsFirstLine: false, justifies: false, keepsScreenOn: true, pageTurn: .curl)
         try await database.settings.set(mine, for: ReaderSettings.appearance)
         #expect(try database.strings(Self.appearanceRow) == [
-            #"{"font":"imported","fontName":"LXGWWenKai-Regular","fontSize":22,"horizontalMargin":32,"indentsFirstLine":false,"justifies":false,"keepsScreenOn":true,"lineSpacing":0.6,"pageTurn":"curl","paragraphSpacing":1,"theme":"image","themeColor":{"blue":1,"green":0.25,"red":0.5},"themeImage":"a.jpg"}"#,
+            #"{"basedOn":"dark","font":"imported","fontName":"LXGWWenKai-Regular","fontSize":22,"horizontalMargin":32,"indentsFirstLine":false,"justifies":false,"keepsScreenOn":true,"lineSpacing":0.6,"pageTurn":"curl","paragraphSpacing":1,"textColor":{"blue":0.5,"green":1,"red":1},"theme":"user","themeColor":{"blue":1,"green":0.25,"red":0.5},"themeID":"0A1B2C3D-0000-4000-8000-000000000001","themeImage":"a.jpg","themeName":"Night Photo"}"#,
         ])
         #expect(try await database.settings.value(for: ReaderSettings.appearance) == mine)
+
+        let color = UserTheme(
+            id: UUID(uuidString: "0A1B2C3D-0000-4000-8000-000000000002")!, name: nil, page: .color(ReaderColor(hex: 0x336699)))
+        try await database.settings.set(ReaderAppearance(theme: .user(color)), for: ReaderSettings.appearance)
+        #expect(try database.strings(Self.appearanceRow) == [
+            #"{"font":"system","fontSize":19,"horizontalMargin":20,"indentsFirstLine":true,"justifies":true,"keepsScreenOn":false,"lineSpacing":0.45,"pageTurn":"slide","paragraphSpacing":0.75,"theme":"user","themeColor":{"blue":0.6,"green":0.4,"red":0.2},"themeID":"0A1B2C3D-0000-4000-8000-000000000002"}"#,
+        ])
+    }
+
+    /// Build 1's single custom theme, read by this version: the unnamed user theme with the
+    /// fixed legacy id.
+    @Test func buildOnesCustomThemeIsTheUnnamedUserTheme() async throws {
+        let (database, _) = try makeDatabase()
+        try database.execute(#"""
+            INSERT INTO settings (key, value) VALUES ('reader.appearance',
+            '{"font":"imported","fontName":"LXGWWenKai-Regular","fontSize":22,"pageTurn":"curl","theme":"image","themeColor":{"blue":1,"green":0.25,"red":0.5},"themeImage":"a.jpg"}')
+            """#)
+        let read = try await database.settings.value(for: ReaderSettings.appearance)
+        let theme = try #require(read.theme?.userTheme)
+        #expect(theme.id == UserTheme.legacyID)
+        #expect(theme.name == nil)
+        #expect(theme.basedOn == nil)
+        #expect(theme.text == nil)
+        #expect(theme.page == .image(ThemeImage(fileName: "a.jpg", averageColor: ReaderColor(red: 0.5, green: 0.25, blue: 1))))
+        #expect(read.font == .imported(postScriptName: "LXGWWenKai-Regular"))
+        #expect(read.fontSize == 22)
+
+        try database.execute(#"""
+            UPDATE settings SET value = '{"theme":"color","themeColor":{"blue":0.6,"green":0.4,"red":0.2}}' WHERE key = 'reader.appearance'
+            """#)
+        let color = try #require(try await database.settings.value(for: ReaderSettings.appearance).theme?.userTheme)
+        #expect(color == UserTheme(id: UserTheme.legacyID, name: nil, page: .color(ReaderColor(red: 0.2, green: 0.4, blue: 0.6))))
     }
 
     /// Scroll (Infinite), the whole book as one scroll, is one more page turn in the same
@@ -57,8 +98,12 @@ import TTSPlanning
     }
 
     @Test(arguments: [
-        ReaderTheme.paper, .parchment, .eyeCareGreen, .dark, .black, .color(ReaderColor(hex: 0x336699)),
-        .image(ThemeImage(fileName: "b.jpg", averageColor: ReaderColor(hex: 0x102030))),
+        ReaderTheme.paper, .parchment, .eyeCareGreen, .dark, .black,
+        .user(UserTheme(name: "Blue", page: .color(ReaderColor(hex: 0x336699)), basedOn: .paper)),
+        .user(UserTheme(name: nil, page: .image(ThemeImage(fileName: "b.jpg", averageColor: ReaderColor(hex: 0x102030))))),
+        .user(UserTheme(
+            name: "  Green ink on white  ", page: .color(ReaderColor(hex: 0xFFFFFF)), text: ReaderColor(hex: 0x00AA00),
+            basedOn: .eyeCareGreen)),
     ])
     func everyThemeRoundTrips(_ theme: ReaderTheme) async throws {
         let (database, _) = try makeDatabase()
@@ -119,15 +164,15 @@ import TTSPlanning
 
     /// Text on a custom background is dark on light colors and light on dark ones.
     @Test func aCustomThemeSetsTextToSuitItsBackground() {
-        #expect(ReaderTheme.color(ReaderColor(hex: 0xFFF5CC)).palette.text == ReaderTheme.paper.palette.text)
-        #expect(ReaderTheme.color(ReaderColor(hex: 0x203040)).palette.text == ReaderTheme.dark.palette.text)
-        #expect(ReaderTheme.color(ReaderColor(hex: 0x203040)).palette.isDark)
+        #expect(Self.colorTheme(ReaderColor(hex: 0xFFF5CC)).palette.text == ReaderTheme.paper.palette.text)
+        #expect(Self.colorTheme(ReaderColor(hex: 0x203040)).palette.text == ReaderTheme.dark.palette.text)
+        #expect(Self.colorTheme(ReaderColor(hex: 0x203040)).palette.isDark)
         #expect(!ReaderTheme.paper.palette.isDark)
         #expect(ReaderTheme.black.palette.isDark)
         #expect(ReaderTheme.dark.palette.isDark)
         let photo = ThemeImage(fileName: "c.jpg", averageColor: ReaderColor(hex: 0x101010))
-        #expect(ReaderTheme.image(photo).palette.background == photo.averageColor)
-        #expect(ReaderTheme.image(photo).palette.isDark)
+        #expect(ReaderTheme.user(UserTheme(name: nil, page: .image(photo))).palette.background == photo.averageColor)
+        #expect(ReaderTheme.user(UserTheme(name: nil, page: .image(photo))).palette.isDark)
     }
 
     /// Mid-tone backgrounds, where neither theme text color reaches WCAG AA, get pure black
@@ -135,7 +180,7 @@ import TTSPlanning
     @Test func aCustomThemesTextAlwaysReachesAAContrast() {
         let midGray = ReaderColor(red: 0.47, green: 0.47, blue: 0.47)  // luminance about 0.19
         #expect((0.1...0.24).contains(midGray.luminance))
-        let palette = ReaderTheme.color(midGray).palette
+        let palette = Self.colorTheme(midGray).palette
         #expect([ReaderColor(hex: 0x000000), ReaderColor(hex: 0xFFFFFF)].contains(palette.text))
         #expect(ReaderPalette.contrast(palette.text, midGray) >= 4.5)
         #expect(palette.isDark == (palette.text.luminance > midGray.luminance))
@@ -145,7 +190,7 @@ import TTSPlanning
                 ReaderColor(red: value, green: value, blue: value), ReaderColor(red: value, green: 0.2, blue: 1 - value),
                 ReaderColor(red: 1 - value, green: value, blue: 0.1),
             ] {
-                let text = ReaderTheme.color(color).palette.text
+                let text = Self.colorTheme(color).palette.text
                 #expect(ReaderPalette.contrast(text, color) >= 4.5, "background \(color)")
             }
         }
@@ -159,15 +204,55 @@ import TTSPlanning
         #expect(try await database.settings.value(for: ListeningSettings.steps) == StepSettings())
         try await database.settings.set(StepSettings(), for: ListeningSettings.steps)
         #expect(try database.strings(Self.stepsRow) == [
-            #"{"bigSkip":{"amount":5,"unit":"minute"},"skip":{"amount":30,"unit":"second"},"track":"paragraph"}"#,
+            #"{"bigSkip":{"amount":5,"amounts":{},"unit":"minute"},"skip":{"amount":30,"amounts":{},"unit":"second"},"track":"paragraph"}"#,
         ])
-        let mine = StepSettings(
-            skip: SkipStep(amount: 3, unit: .sentence), bigSkip: SkipStep(amount: 2, unit: .paragraph), track: .skipStep)
+        var skip = StepSettings.defaultSkip
+        skip.amount = 45
+        skip.unit = .sentence
+        skip.amount = 3
+        var bigSkip = StepSettings.defaultBigSkip
+        bigSkip.unit = .paragraph
+        bigSkip.amount = 2
+        let mine = StepSettings(skip: skip, bigSkip: bigSkip, track: .skipStep)
         try await database.settings.set(mine, for: ListeningSettings.steps)
         #expect(try database.strings(Self.stepsRow) == [
-            #"{"bigSkip":{"amount":2,"unit":"paragraph"},"skip":{"amount":3,"unit":"sentence"},"track":"skipStep"}"#,
+            #"{"bigSkip":{"amount":2,"amounts":{"paragraph":2},"unit":"paragraph"},"skip":{"amount":3,"amounts":{"second":45,"sentence":3},"unit":"sentence"},"track":"skipStep"}"#,
         ])
-        #expect(try await database.settings.value(for: ListeningSettings.steps) == mine)
+        let read = try await database.settings.value(for: ListeningSettings.steps)
+        #expect(read == mine)
+        #expect(read.skip.amounts == [.second: 45, .sentence: 3])
+        #expect(read.bigSkip.kind == .bigSkip)
+        #expect(read.bigSkip.amount(in: .sentence) == 10)
+    }
+
+    /// The shape build 1 wrote (amount and unit only) is read with design-2 §3's
+    /// migration: an amount equal to the old default under another unit was carried over by
+    /// the bug, so that unit shows its default.
+    @Test(arguments: [
+        ("skip", #"{"amount":30,"unit":"sentence"}"#, SkipUnit.sentence, 1, [SkipUnit: Int]()),
+        ("skip", #"{"amount":30,"unit":"minute"}"#, .minute, 1, [:]),
+        ("skip", #"{"amount":30,"unit":"second"}"#, .second, 30, [.second: 30]),
+        ("skip", #"{"amount":45,"unit":"second"}"#, .second, 45, [.second: 45]),
+        ("skip", #"{"amount":3,"unit":"paragraph"}"#, .paragraph, 3, [.paragraph: 3]),
+        ("bigSkip", #"{"amount":5,"unit":"sentence"}"#, .sentence, 10, [:]),
+        ("bigSkip", #"{"amount":5,"unit":"second"}"#, .second, 120, [:]),
+        ("bigSkip", #"{"amount":10,"unit":"minute"}"#, .minute, 10, [.minute: 10]),
+    ])
+    func aBuildOneStepIsMigrated(
+        _ member: String, _ text: String, _ unit: SkipUnit, _ amount: Int, _ amounts: [SkipUnit: Int]
+    ) async throws {
+        let (database, _) = try makeDatabase()
+        try database.execute("INSERT INTO settings (key, value) VALUES ('listening.steps', '{\"\(member)\":\(text)}')")
+        let settings = try await database.settings.value(for: ListeningSettings.steps)
+        let step = member == "skip" ? settings.skip : settings.bigSkip
+        #expect(step.kind == (member == "skip" ? .skip : .bigSkip))
+        #expect(step.unit == unit)
+        #expect(step.amount == amount)
+        #expect(step.amounts == amounts)
+        // Seconds are remembered as 30 / 120 either way: the old default or the unit's.
+        #expect(step.amount(in: .second) == (member == "skip" ? (amounts[.second] ?? 30) : (amounts[.second] ?? 120)))
+        // The other step is its default.
+        #expect((member == "skip" ? settings.bigSkip : settings.skip) == (member == "skip" ? StepSettings.defaultBigSkip : StepSettings.defaultSkip))
     }
 
     struct ForeignSteps: Sendable, CustomTestStringConvertible {
@@ -180,7 +265,7 @@ import TTSPlanning
         ForeignSteps(
             testDescription: "a unit this version does not know",
             text: #"{"skip":{"amount":2,"unit":"word"},"bigSkip":{"amount":10,"unit":"minute"},"track":"chapter"}"#,
-            expected: StepSettings(bigSkip: SkipStep(amount: 10, unit: .minute), track: .chapter)),
+            expected: StepSettings(bigSkip: SkipStep(amount: 10, unit: .minute, kind: .bigSkip), track: .chapter)),
         ForeignSteps(
             testDescription: "an amount without its unit",
             text: #"{"skip":{"amount":2},"track":"sentence"}"#, expected: StepSettings(track: .sentence)),
@@ -193,6 +278,18 @@ import TTSPlanning
             text: #"{"track":"volume","skip":{"amount":45,"unit":"second"}}"#,
             expected: StepSettings(skip: SkipStep(amount: 45, unit: .second))),
         ForeignSteps(testDescription: "not an object", text: "[30]", expected: StepSettings()),
+        ForeignSteps(
+            testDescription: "amounts with a unit this version does not know and a value that is no number",
+            text: #"{"skip":{"amount":4,"unit":"sentence","amounts":{"sentence":4,"word":9,"second":"lots","character":5000}}}"#,
+            expected: StepSettings(skip: SkipStep(.skip, unit: .sentence, amounts: [.sentence: 4, .character: 1_000]))),
+        ForeignSteps(
+            testDescription: "amounts with a unit this version does not know as the current one",
+            text: #"{"bigSkip":{"amount":4,"unit":"word","amounts":{"sentence":4}}}"#,
+            expected: StepSettings(bigSkip: SkipStep(.bigSkip, unit: .minute, amounts: [.sentence: 4]))),
+        ForeignSteps(
+            testDescription: "amounts that are not an object",
+            text: #"{"skip":{"amount":30,"unit":"sentence","amounts":[1,2]}}"#,
+            expected: StepSettings(skip: SkipStep(.skip, unit: .sentence))),
     ]
 
     @Test(arguments: foreignStepRows)

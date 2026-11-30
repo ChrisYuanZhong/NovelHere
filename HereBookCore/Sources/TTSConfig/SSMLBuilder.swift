@@ -7,10 +7,11 @@ public struct SSMLBuilder: Sendable {
     public init() {}
 
     public func ssml(for text: String, config: AzureVoiceConfig, voiceOverride: String? = nil) -> String {
-        Self.document(
+        let voice = voiceOverride?.trimmed.nonEmpty ?? config.voice
+        return Self.document(
             config: config,
-            voice: voiceOverride?.trimmed.nonEmpty ?? config.voice,
-            content: Self.voiceContent(for: text, config: config)
+            voice: voice,
+            content: Self.voiceContent(for: text, config: config, voice: voice)
         )
     }
 
@@ -44,14 +45,22 @@ public struct SSMLBuilder: Sendable {
     // MARK: Assembly (shared with BillableCounter and the config writer)
 
     /// What goes between `<voice ...>` and `</voice>`: the escaped text inside the configured
-    /// express-as / prosody wrappers. This is the billed part of a request.
-    static func voiceContent(for text: String, config: AzureVoiceConfig) -> String {
-        let (open, close) = wrappers(for: config)
+    /// express-as / lang / prosody wrappers. This is the billed part of a request.
+    ///
+    /// - Parameter voice: the voice the request names, when it is not the config's own
+    ///   (`ssml(for:config:voiceOverride:)`); it decides whether prosody may be sent.
+    static func voiceContent(for text: String, config: AzureVoiceConfig, voice: String? = nil) -> String {
+        let (open, close) = wrappers(for: config, voice: voice)
         return open + escape(text) + close
     }
 
-    /// express-as outside prosody: SSML lets express-as contain prosody, not the reverse.
-    static func wrappers(for config: AzureVoiceConfig) -> (open: String, close: String) {
+    /// `express-as > lang > prosody` (design-2 §1.12): SSML lets express-as contain prosody,
+    /// not the reverse, and `<lang>` sits between them. Each wrapper is written only when
+    /// the config asks for it, because every character of it is billed: prosody at 1× and
+    /// with no pitch is left out (31 characters for a rate), and `<lang>` only with a
+    /// speaking language (30 characters). A Fixed Speed voice (`supportsProsody` false)
+    /// never gets prosody, neither rate nor pitch.
+    static func wrappers(for config: AzureVoiceConfig, voice: String? = nil) -> (open: String, close: String) {
         var open = ""
         var close = ""
         if config.style != nil || config.role != nil {
@@ -62,10 +71,17 @@ public struct SSMLBuilder: Sendable {
             open += ">"
             close = "</mstts:express-as>"
         }
-        if config.pitch != nil || config.serverRate != nil {
+        if let language = config.speakingLanguage {
+            open += "<lang xml:lang=\"\(escape(language))\">"
+            close = "</lang>" + close
+        }
+        let prosody = AzureVoiceConfig.supportsProsody(voice: voice ?? config.voice)
+        let pitch = prosody ? config.pitch : nil
+        let rate = prosody ? config.serverRate : nil
+        if pitch != nil || rate != nil {
             open += "<prosody"
-            if let pitch = config.pitch { open += " pitch=\"\(escape(pitch))\"" }
-            if let rate = config.serverRate { open += " rate=\"\(escape(rate))\"" }
+            if let pitch { open += " pitch=\"\(escape(pitch))\"" }
+            if let rate { open += " rate=\"\(escape(rate))\"" }
             open += ">"
             close = "</prosody>" + close
         }

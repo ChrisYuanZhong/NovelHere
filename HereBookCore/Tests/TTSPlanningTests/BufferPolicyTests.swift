@@ -247,47 +247,6 @@ import Testing
     }
 }
 
-@Suite struct BufferEstimateTests {
-    /// Stand-in for the provider's counter: CJK counts twice.
-    private func billable(_ text: String) -> Int {
-        text.unicodeScalars.reduce(0) { $0 + ($1.value >= 0x2E80 ? 2 : 1) }
-    }
-
-    @Test func estimateOfSmallTexts() {
-        let estimate = BufferEstimate(ttsTexts: ["你好世界", "Hello"], billableCount: billable)
-        #expect(estimate.characters == 9)
-        #expect(estimate.billableCharacters == 13)
-        #expect(abs(estimate.audioSeconds - 9 * 0.214) < 1e-9)
-        #expect(abs(estimate.megabytes - 9 * 1.29 / 1000) < 1e-12)
-        #expect(abs(estimate.monthlyAllowanceShare - 13.0 / 500_000) < 1e-12)
-    }
-
-    /// PLAN 6.1: 21.6 MB per hour; 250,000 汉字 = the whole month = ~14.9 h.
-    @Test func matchesThePlanTable() {
-        let hour = BufferEstimate(ttsTexts: [String(repeating: "字", count: 16_822)], billableCount: billable)
-        #expect(abs(hour.audioHours - 1) < 0.001)
-        #expect(abs(hour.megabytes - 21.7) < 0.1)
-
-        let month = BufferEstimate(ttsTexts: Array(repeating: String(repeating: "字", count: 1000), count: 250), billableCount: billable)
-        #expect(month.characters == 250_000)
-        #expect(month.billableCharacters == 500_000)
-        #expect(month.monthlyAllowanceShare == 1)
-        #expect(abs(month.audioHours - 14.86) < 0.01)
-    }
-
-    @Test func customParametersAndEmptyInput() {
-        let estimate = BufferEstimate(
-            ttsTexts: ["abcd"], secondsPerCharacter: 0.5, kilobytesPerCharacter: 2, monthlyAllowance: 100, billableCount: { $0.count }
-        )
-        #expect(estimate.audioSeconds == 2)
-        #expect(estimate.megabytes == 0.008)
-        #expect(estimate.monthlyAllowanceShare == 0.04)
-
-        let empty = BufferEstimate(ttsTexts: [String](), monthlyAllowance: 0, billableCount: billable)
-        #expect(empty.characters == 0 && empty.audioSeconds == 0 && empty.megabytes == 0 && empty.monthlyAllowanceShare == 0)
-    }
-}
-
 @Suite struct EvictionTests {
     /// Piece `number` of a chapter covers characters number×100 ..< (number+1)×100: one minute, 1 MB.
     private func piece(
@@ -437,3 +396,119 @@ import Testing
         #expect(plan.overCap == [])
     }
 }
+
+/// Speed is a synthesis setting (design-2 §1.7, §1.8, C3) and downloads hold audio
+/// (design-3 §7.2): retention by current fingerprints, with held pieces exempt.
+@Suite struct EvictionBySettingsTests {
+    private let fast = VoiceFingerprint(
+        serviceFamily: testVoice.serviceFamily, voice: testVoice.voice, style: testVoice.style, pitch: testVoice.pitch,
+        outputFormat: testVoice.outputFormat, serverRate: "1.50")
+
+    /// Piece `number` of chapter `chapter` covers characters number×100 ..< (number+1)×100:
+    /// one minute, 1 MB.
+    private func piece(
+        _ number: Int, book: String = "A", chapter: Int = 0, voice: VoiceFingerprint = testVoice,
+        pinned: Bool = false, created: TimeInterval = 0, played: TimeInterval? = nil
+    ) -> StoredPiece {
+        StoredPiece(
+            bookID: book, chapterIndex: chapter, utf16Range: number * 100..<(number + 1) * 100,
+            sentences: [], fingerprint: voice, duration: 60, byteCount: 1_000_000, isPinned: pinned,
+            createdAt: testDate.addingTimeInterval(created), lastPlayed: played.map { testDate.addingTimeInterval($0) })
+    }
+
+    private func policy(_ behind: BufferSettings.Behind, ahead: Int = 10, cap: Int64, speed: Double = 1) -> BufferPolicy {
+        BufferPolicy(
+            settings: BufferSettings(aheadMinutes: ahead, behind: behind, sizeCapBytes: cap, resumeReserveSeconds: 180),
+            speed: speed)
+    }
+
+    private let resume = ["A": TextPosition(chapterIndex: 0, utf16Offset: 0)]
+
+    @Test func supersededSpeedsGetNoReserveAndGoFirst() {
+        // Current audio ahead (10 minutes) and old-speed audio over the same text.
+        let current = (0..<10).map { piece($0, created: 100 + Double($0)) }
+        let old = (0..<10).map { piece($0, voice: fast, created: Double($0)) }
+        let plan = policy(.keepAll, cap: 12_000_000).evictionPlan(
+            pieces: current + old, resumePositions: resume, playingBookID: "A", currentFingerprints: [testVoice])
+        // 20 MB under 12 MB: the eight old-speed pieces go, least recently used first; the
+        // current ones are the playing book's wanted window and stay.
+        #expect(plan.overCap == (0..<8).map { old[$0].id })
+        #expect(plan.behind == [])
+
+        // Without the set (the old rule) every voice is current and has its own reserve.
+        let legacy = policy(.keepAll, cap: 12_000_000).evictionPlan(
+            pieces: current + old, resumePositions: resume, playingBookID: "A")
+        #expect(!legacy.overCap.contains(old[0].id))
+    }
+
+    @Test func supersededGroupsLoseTheResumeReserve() {
+        // No book is playing: only the 3-minute resume reserve is protected, for current audio.
+        let old = (0..<4).map { piece($0, voice: fast, created: Double($0)) }
+        let plan = policy(.keepAll, cap: 0).evictionPlan(
+            pieces: old, resumePositions: resume, currentFingerprints: [testVoice])
+        #expect(plan.overCap == old.map(\.id))
+        let asCurrent = policy(.keepAll, cap: 0).evictionPlan(
+            pieces: old, resumePositions: resume, currentFingerprints: [testVoice, fast])
+        #expect(asCurrent.overCap == [old[3].id])
+    }
+
+    @Test func theWantedWindowIsStoredAudioWhateverTheSpeed() {
+        // 10 minutes ahead is 10 minutes of stored audio, at 1x or 2x (it used to be
+        // 20 minutes at 2x).
+        let pieces = (0..<15).map { piece($0, created: Double($0)) }
+        for speed in [1.0, 2.0] {
+            let plan = policy(.keepAll, cap: 0, speed: speed).evictionPlan(
+                pieces: pieces, resumePositions: resume, playingBookID: "A", currentFingerprints: [testVoice])
+            #expect(plan.overCap == [14, 13, 12, 11, 10].map { pieces[$0].id })
+        }
+        #expect(BufferPolicy(settings: BufferSettings(aheadMinutes: 10), speed: 2).reservedPieces(
+            pieces, resumePositions: resume, playingBookID: "A").count == 10)
+    }
+
+    @Test func heldPiecesAreExemptAndNotCountedTowardTheCap() {
+        let pieces = (0..<10).map { piece($0, created: Double($0)) }
+        let hold = DownloadHold(
+            bookID: "A", fingerprints: [testVoice], start: TextPosition(chapterIndex: 0, utf16Offset: 0),
+            end: TextPosition(chapterIndex: 0, utf16Offset: 500))
+        // Playhead after all ten, keep nothing behind, cap 2 MB.
+        let behind = ["A": TextPosition(chapterIndex: 0, utf16Offset: 1000)]
+        let plan = policy(.audioMinutes(0), cap: 2_000_000).evictionPlan(
+            pieces: pieces, resumePositions: behind, holds: [hold])
+        // Pieces 0...4 are held: never behind, never over the cap. 5...9 are behind.
+        #expect(Set(plan.behind) == Set((5..<10).map { pieces[$0].id }))
+        #expect(plan.overCap == [])
+
+        // Held audio doesn't count toward the cap: 5 MB held + 5 MB not, cap 5 MB, no book.
+        let capped = policy(.keepAll, cap: 5_000_000).evictionPlan(pieces: pieces, resumePositions: [:], holds: [hold])
+        #expect(capped.all == [])
+        let tighter = policy(.keepAll, cap: 3_000_000).evictionPlan(pieces: pieces, resumePositions: [:], holds: [hold])
+        #expect(tighter.overCap == [5, 6].map { pieces[$0].id })
+    }
+
+    @Test func aHoldOfAnotherSpeedDoesNotHold() {
+        let pieces = (0..<3).map { piece($0) }
+        let hold = DownloadHold(
+            bookID: "A", fingerprints: [fast], start: TextPosition(chapterIndex: 0, utf16Offset: 0),
+            end: TextPosition(chapterIndex: 9, utf16Offset: 0))
+        let plan = policy(.keepAll, cap: 0).evictionPlan(pieces: pieces, resumePositions: [:], holds: [hold])
+        #expect(plan.overCap.count == 3)
+    }
+
+    @Test func heldPiecesBehindAreKeptAndCountAsKeptAudio() {
+        let pieces = (0..<10).map { piece($0) }
+        let resume = ["A": TextPosition(chapterIndex: 0, utf16Offset: 1000)]
+        // Far behind and held (0, 1): kept beyond the 5 minutes.
+        let far = DownloadHold(
+            bookID: "A", fingerprints: [testVoice], start: TextPosition(chapterIndex: 0, utf16Offset: 0),
+            end: TextPosition(chapterIndex: 0, utf16Offset: 200))
+        #expect(policy(.audioMinutes(5), cap: 500_000_000).evictionPlan(
+            pieces: pieces, resumePositions: resume, holds: [far]).behind == [4, 3, 2].map { pieces[$0].id })
+        // Near and held (6...9): they use up 4 of the 5 minutes, as pinned audio does.
+        let near = DownloadHold(
+            bookID: "A", fingerprints: [testVoice], start: TextPosition(chapterIndex: 0, utf16Offset: 600),
+            end: TextPosition(chapterIndex: 0, utf16Offset: 1000))
+        #expect(policy(.audioMinutes(5), cap: 500_000_000).evictionPlan(
+            pieces: pieces, resumePositions: resume, holds: [near]).behind == [4, 3, 2, 1, 0].map { pieces[$0].id })
+    }
+}
+

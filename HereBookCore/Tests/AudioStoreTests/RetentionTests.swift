@@ -272,4 +272,116 @@ struct RetentionTests {
         #expect(try await store.applyRetention(policy(cap: 0), resumePositions: [:]) == .nothing)
         #expect(storedIDs == Set(ids))
     }
+
+    // MARK: - Speed as synthesis and downloads (design-2 §1.8, design-3 §7.2, §7.6)
+
+    /// The same voice made at 1.2x.
+    private let fastVoice = VoiceFingerprint(
+        serviceFamily: "azure", voice: "zh-CN-XiaoxiaoNeural", outputFormat: "audio-24khz-48kbitrate-mono-mp3",
+        serverRate: "1.20")
+
+    private func storePieces(_ store: AudioStore, _ range: Range<Int>, voice fingerprint: VoiceFingerprint) async throws -> [UUID] {
+        var ids: [UUID] = []
+        for index in range {
+            let planned = plannedPiece(sentences, index..<index + 1, voice: fingerprint)
+            try await storeComplete(store, planned, bytes: audio(1_000, seed: index), seconds: 300)
+            ids.append(planned.id)
+            fixture.dates.advance(by: 60)
+        }
+        return ids
+    }
+
+    private func hold(_ range: Range<Int>, voices: Set<VoiceFingerprint>? = nil, book: String = bookA) -> DownloadHold {
+        DownloadHold(bookID: book, fingerprints: voices ?? [voice], start: position(range.lowerBound), end: position(range.upperBound))
+    }
+
+    @Test func heldAudioIsNeverEvicted() async throws {
+        let store = fixture.store()
+        let ids = try await storePieces(store, 0..<6)
+        let harshest = policy(behind: .audioMinutes(0), cap: 0, reserve: 0)
+
+        let evicted = try await store.applyRetention(harshest, resumePositions: [bookA: position(6)], holds: [hold(0..<3)])
+
+        #expect(Set(evicted.pieceIDs) == Set(ids[3...]))
+        #expect(storedIDs == Set(ids[0..<3]))
+        // Without the hold they go too.
+        #expect(Set(try await store.applyRetention(harshest, resumePositions: [:]).pieceIDs) == Set(ids[0..<3]))
+    }
+
+    @Test func supersededSpeedsAreEvictedFirstAndUnreserved() async throws {
+        let store = fixture.store()
+        let old = try await storePieces(store, 0..<3, voice: fastVoice)
+        let current = try await storePieces(store, 0..<3, voice: voice)
+        // 6,000 bytes under a 3,000 cap; the playing book wants 20 minutes ahead (4 pieces).
+        let evicted = try await store.applyRetention(
+            policy(cap: 3_000, aheadMinutes: 20), resumePositions: [bookA: position(0)], playingBookID: bookA,
+            currentFingerprints: [voice])
+        #expect(evicted.pieceIDs == old)
+        #expect(storedIDs == Set(current))
+    }
+
+    @Test func removingAVoiceRemovesEverySpeedButNotWhatADownloadHolds() async throws {
+        let store = fixture.store()
+        let slow = try await storePieces(store, 0..<3, voice: voice)
+        let fast = try await storePieces(store, 3..<6, voice: fastVoice)
+        let other = try await storePieces(store, 0..<1, voice: otherVoice)
+        let download = hold(3..<5, voices: [fastVoice])
+
+        let preview = try await store.audio(of: voice, holds: [download])
+        #expect(Set(preview.pieceIDs) == Set(slow + [fast[2]]))
+        #expect(Set(try await store.audio(of: fastVoice).pieceIDs) == Set(slow + fast))
+
+        let removed = try await store.removeVoice(fastVoice.ignoringRate, holds: [download])
+        #expect(removed == preview)
+        #expect(storedIDs == Set(fast[0..<2] + other))
+    }
+
+    @Test func storedPiecesAndFingerprintsOfADownload() async throws {
+        let store = fixture.store()
+        let slow = try await storePieces(store, 0..<2, voice: voice)
+        let fast = try await storePieces(store, 2..<4, voice: fastVoice)
+        _ = try await storePieces(store, 0..<1, book: bookB)
+        let arriving = try await store.openSink(for: plannedPiece(sentences, 5..<6, voice: fastVoice))
+        try await arriving.append(audio(500))
+
+        #expect(try await store.storedPieces(bookID: bookA, fingerprints: [fastVoice]).map(\.id) == fast)
+        #expect(Set(try await store.storedPieces(bookID: bookA, fingerprints: [voice, fastVoice]).map(\.id)) == Set(slow + fast))
+        #expect(try await store.storedPieces(bookID: bookA, fingerprints: []).isEmpty)
+        #expect(try await store.storedFingerprints(bookID: bookA, chapterIndex: 0) == [voice, fastVoice])
+        #expect(try await store.storedFingerprints(bookID: bookA, chapterIndex: 3).isEmpty)
+        #expect(Set(try await store.retentionPieces(bookID: bookA).map(\.id)) == Set(slow + fast))
+        #expect(try await store.retentionPieces().count == 5)
+    }
+
+    @Test func totalsByKind() async throws {
+        let store = fixture.store()
+        _ = try await storePieces(store, 0..<2)
+        _ = try await storePieces(store, 2..<5, isPinned: true)
+        _ = try await storePieces(store, 5..<6)
+        // One download holds 0...2 (the pinned piece 2 counts as the download's), shared by a second.
+        let totals = try await store.storedAudioTotals(holds: [hold(0..<3), hold(1..<3)])
+        #expect(totals[.downloads] == StoredAudioTotal(pieceCount: 3, byteCount: 3_000, seconds: 900))
+        #expect(totals[.kept] == StoredAudioTotal(pieceCount: 2, byteCount: 2_000, seconds: 600))
+        #expect(totals[.other] == StoredAudioTotal(pieceCount: 1, byteCount: 1_000, seconds: 300))
+    }
+
+    /// design-3 §7.6: the audio root is kept out of backups again at every launch, because
+    /// some file operations reset the flag.
+    @Test func theBackupExclusionIsReappliedAtLaunch() async throws {
+        _ = try await fixture.store().reconcile()
+        // A new URL each time: a URL caches the resource values it has read or set.
+        func isExcluded() throws -> Bool {
+            try URL(fileURLWithPath: fixture.root.path, isDirectory: true)
+                .resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true
+        }
+        #expect(try isExcluded())
+        var url = URL(fileURLWithPath: fixture.root.path, isDirectory: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = false
+        try url.setResourceValues(values)
+        #expect(try !isExcluded())
+        // The next launch.
+        _ = try await fixture.store().reconcile()
+        #expect(try isExcluded())
+    }
 }

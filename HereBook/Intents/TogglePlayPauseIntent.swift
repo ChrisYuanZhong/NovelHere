@@ -5,7 +5,7 @@ import ListeningCoordinator
 /// PLAN 8 `TogglePlayPause` (Shortcuts app, the Action button): pauses while audio plays,
 /// else plays the open book from its playhead.
 struct TogglePlayPauseIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "Play or Pause"
+    static let title: LocalizedStringResource = "Audiobook Play or Pause"
     static let description = IntentDescription("Pauses listening, or continues it when paused.")
     static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
     static let allowedExecutionTargets: IntentExecutionTargets = .main

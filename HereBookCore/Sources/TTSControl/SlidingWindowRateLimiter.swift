@@ -102,6 +102,9 @@ public struct RateLimiterUsage: Sendable, Equatable {
     public var oldestStartInWindow: TimeInterval?
     /// The cap on starts per window this limiter enforces.
     public var maxStartsPerWindow: Int
+    /// Requests still running that gave up their in-flight slot (`yieldInFlightSlot`):
+    /// not in `inFlight`, since they no longer count toward their class's limit.
+    public var yieldedInFlight: Int = 0
 
     /// The limiter's log as the 429 rule needs it. `requestsInFlight` is filled in by
     /// `CloudGate` from its own count.
@@ -215,8 +218,8 @@ public final class SlidingWindowRateLimiter: Sendable {
         }
     }
 
-    /// The request finished, with or without audio. Frees its in-flight slot; the start
-    /// still counts in the window.
+    /// The request finished, with or without audio. Frees its in-flight slot (unless it was
+    /// yielded already); the start still counts in the window.
     public func completed(_ ticket: RateLimitTicket) {
         let now = clock.now()
         state.withLock { _ = $0.finish(ticket, now: now) }
@@ -225,8 +228,9 @@ public final class SlidingWindowRateLimiter: Sendable {
     /// The request was never sent (`AttemptOutcome.neverSent`: no path, DNS, connection or
     /// TLS failure, or metrics that show no request start), so the start is removed from the
     /// window. Every other outcome keeps its slot: a request that started may have reached
-    /// the server. The one-second spacing after it is kept. A ticket that is no longer in
-    /// flight (already completed or refunded) is ignored: its start stays counted.
+    /// the server. The one-second spacing after it is kept. A yielded ticket is refunded the
+    /// same way. A ticket that is no longer in flight (already completed or refunded) is
+    /// ignored: its start stays counted.
     public func refund(_ ticket: RateLimitTicket) {
         let now = clock.now()
         state.withLock { state in
@@ -239,6 +243,27 @@ public final class SlidingWindowRateLimiter: Sendable {
     /// request that was never sent.
     public func settle(_ ticket: RateLimitTicket, refund shouldRefund: Bool) {
         if shouldRefund { refund(ticket) } else { completed(ticket) }
+    }
+
+    /// The request no longer counts toward its class's in-flight limit, and is still
+    /// running (design-2 §1.5: a flight of a superseded speed or voice, which is never
+    /// canceled, should not hold the slot the new settings' first piece needs).
+    ///
+    /// Only the in-flight count changes: the start stays in the window and the one-second
+    /// spacing after it stands, the ticket is settled later as before (`completed`,
+    /// `refund` or `settle`; a refund still takes the start out of the window), and
+    /// `usage().inFlight` no longer counts it. A request of the class waiting for the slot
+    /// may come back now. A ticket that is not in flight, or was already yielded, is
+    /// ignored. Returns true when the slot was yielded by this call.
+    @discardableResult
+    public func yieldInFlightSlot(_ ticket: RateLimitTicket) -> Bool {
+        let now = clock.now()
+        return state.withLock { state in
+            guard let requestClass = state.inFlight.removeValue(forKey: ticket.id) else { return false }
+            state.yielded[ticket.id] = requestClass
+            state.freedSlot(of: requestClass, now: now)
+            return true
+        }
     }
 
     /// A playback or interactive request that was told to retry has been dropped.
@@ -275,7 +300,8 @@ public final class SlidingWindowRateLimiter: Sendable {
                 inFlight: inFlight,
                 downloadSpacingSeconds: state.downloadSpacing,
                 oldestStartInWindow: state.starts.first?.time,
-                maxStartsPerWindow: config.maxStartsPerWindow
+                maxStartsPerWindow: config.maxStartsPerWindow,
+                yieldedInFlight: state.yielded.count
             )
         }
     }
@@ -299,6 +325,9 @@ public final class SlidingWindowRateLimiter: Sendable {
         /// Starts still inside the window, oldest first.
         var starts: [Start] = []
         var inFlight: [UInt64: RequestClass] = [:]
+        /// Requests still running that gave up their in-flight slot (`yieldInFlightSlot`):
+        /// kept until they are settled.
+        var yielded: [UInt64: RequestClass] = [:]
         /// Includes refunded starts: spacing is not refunded.
         var lastGrantAt: TimeInterval?
         var lastDownloadGrantAt: TimeInterval?
@@ -316,13 +345,20 @@ public final class SlidingWindowRateLimiter: Sendable {
         }
 
         /// Frees the in-flight slot; a request of that class waiting for it may come back now.
-        /// False when the ticket was not in flight.
+        /// A yielded ticket has no slot left to free and is only forgotten. False when the
+        /// ticket was neither in flight nor yielded.
         mutating func finish(_ ticket: RateLimitTicket, now: TimeInterval) -> Bool {
+            if yielded.removeValue(forKey: ticket.id) != nil { return true }
             guard let requestClass = inFlight.removeValue(forKey: ticket.id) else { return false }
+            freedSlot(of: requestClass, now: now)
+            return true
+        }
+
+        /// A request of `requestClass` waiting for an in-flight slot may come back now.
+        mutating func freedSlot(of requestClass: RequestClass, now: TimeInterval) {
             if waiters[requestClass]?.retryAt == nil {
                 waiters[requestClass]?.retryAt = now
             }
-            return true
         }
 
         /// When the window next has room under `limit`, or nil if it has room now.

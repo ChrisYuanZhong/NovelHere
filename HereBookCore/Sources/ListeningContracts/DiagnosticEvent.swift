@@ -15,7 +15,7 @@ import TTSControl
 public enum DiagnosticEvent: Sendable, Equatable, Codable {
     /// The cases without their payloads: the column a log is filtered by.
     public enum Kind: String, Sendable, Hashable, Codable, CaseIterable {
-        case request, check, cloudState, networkPath, lifecycle, playback, storage
+        case request, check, cloudState, networkPath, lifecycle, playback, storage, startup
     }
 
     /// A text request ended.
@@ -32,6 +32,9 @@ public enum DiagnosticEvent: Sendable, Equatable, Codable {
     case playback(PlaybackDiagnostic)
     /// What happened to stored audio and to the database.
     case storage(StorageDiagnostic)
+    /// One stage of a start, a seek or a speed change, from the command to the first audio
+    /// (design-2 §2.4: the startup trace).
+    case startup(StartupDiagnostic)
 
     public var kind: Kind {
         switch self {
@@ -42,6 +45,7 @@ public enum DiagnosticEvent: Sendable, Equatable, Codable {
         case .lifecycle: .lifecycle
         case .playback: .playback
         case .storage: .storage
+        case .startup: .startup
         }
     }
 }
@@ -303,6 +307,9 @@ public struct PathDiagnostic: Sendable, Equatable, Codable {
     public var isConstrained: Bool
     public var isExpensive: Bool
     public var unavailableReason: NetworkUnavailableReason?
+    /// True for a satellite path, which counts as no path (`NetworkPathReport
+    /// .isUltraConstrained`); nil otherwise, and in entries written before it existed.
+    public var isUltraConstrained: Bool?
 
     public init(_ report: NetworkPathReport) {
         switch report.path {
@@ -320,6 +327,7 @@ public struct PathDiagnostic: Sendable, Equatable, Codable {
         isConstrained = report.isConstrained
         isExpensive = report.isExpensive
         unavailableReason = report.unavailableReason
+        isUltraConstrained = report.isUltraConstrained ? true : nil
     }
 }
 
@@ -411,4 +419,132 @@ public struct StorageDiagnostic: Sendable, Equatable, Codable {
         self.bytes = bytes
         self.code = code
     }
+}
+
+// MARK: - Startup trace
+
+/// One stage of a startup trace (design-2 §2.4): where the time goes between a Play, a seek
+/// or a speed change and the first audio. A trace opens at the command, carries its id and
+/// start time in the demand (`ListeningDemand.trace`), and closes at `audioStarted` (start
+/// and seek), at `retuneCut` (retune), or after 30 s with `gaveUp`. Numbers and enums only.
+public struct StartupDiagnostic: Sendable, Equatable, Codable {
+    /// What opened the trace.
+    public enum Kind: String, Sendable, Hashable, Codable, CaseIterable {
+        /// Play: a cold start, a resume, Play after Stop, the reader's open, seek and play.
+        case start
+        /// A seek while listening.
+        case seek
+        /// A speed commit or an audio-affecting voice edit while playing.
+        case retune
+    }
+
+    /// The stages, in the order a start passes them (design-2 §2.4's table).
+    public enum Stage: String, Sendable, Hashable, Codable, CaseIterable {
+        /// The trace's start (t0): `performPlay`, `performSeek`, `performSetRate`, `performRetune`.
+        case commandReceived
+        /// The chapter is loaded and prepared.
+        case chapterReady
+        /// The first demand after t0 left the coordinator.
+        case demandSent
+        /// The scheduler took the demand.
+        case demandReceived
+        /// The seek debouncer let the demand through after its wait ...
+        case debounceEnded
+        /// ... or let it through at once (a start or a retune).
+        case debounceSkipped
+        case checkStarted
+        case checkFinished
+        /// The gate gave a text permit; `waitedFor` lists why it did not sooner.
+        case permitGranted
+        /// The request went to the provider; `characters` is the piece's length.
+        case requestSent
+        /// The response's head arrived.
+        case responseStarted
+        /// Its first audio bytes arrived.
+        case firstAudioByte
+        /// The scheduler announced the arriving piece to the coordinator.
+        case arrivingAnnounced
+        /// The first item was queued for the renderer.
+        case itemQueued
+        /// Audio started: closes a start or seek trace.
+        case audioStarted
+        /// The on-device voice spoke first.
+        case localVoiceStarted
+        /// A retune found its anchor; `characters` holds the anchor's lead in milliseconds.
+        case retuneAnchored
+        /// A unit boundary passed with no new audio to enter (one per boundary).
+        case retuneBoundaryMissed
+        /// The one re-anchor of a retune.
+        case retuneReanchored
+        /// The cut to the new audio: closes a retune trace.
+        case retuneCut
+        /// 30 s passed without the closing stage.
+        case gaveUp
+    }
+
+    /// `HoldReason`, flattened: why the gate held text back before `permitGranted`.
+    public enum WaitReason: String, Sendable, Hashable, Codable, CaseIterable {
+        case notRegistered, notNeeded, offline, waitingForCheck, checkInFlight, textInFlight
+        case lossBackoff, serverBackoff, governor, downloadsPaused, cooldown, quotaSchedule, waitingForUser
+
+        public init(_ reason: HoldReason) {
+            self = switch reason {
+            case .notRegistered: .notRegistered
+            case .notNeeded: .notNeeded
+            case .offline: .offline
+            case .waitingForCheck: .waitingForCheck
+            case .checkInFlight: .checkInFlight
+            case .textInFlight: .textInFlight
+            case .lossBackoff: .lossBackoff
+            case .serverBackoff: .serverBackoff
+            case .governor: .governor
+            case .downloadsPaused: .downloadsPaused
+            case .cooldown: .cooldown
+            case .quotaSchedule: .quotaSchedule
+            case .waitingForUser: .waitingForUser
+            }
+        }
+    }
+
+    /// The trace's id: every stage of one start carries the same.
+    public var trace: UInt64
+    public var kind: Kind
+    public var stage: Stage
+    /// Since `commandReceived`, on the coordinator's clock.
+    public var milliseconds: Int
+    /// The characters of the piece (`requestSent`), or the anchor's lead in milliseconds
+    /// (`retuneAnchored`); nil for the other stages.
+    public var characters: Int?
+    /// For `permitGranted`: the gate's reasons for any wait before it, in order, each once.
+    public var waitedFor: [WaitReason]
+
+    public init(
+        trace: UInt64, kind: Kind, stage: Stage, milliseconds: Int, characters: Int? = nil, waitedFor: [WaitReason] = []
+    ) {
+        self.trace = trace
+        self.kind = kind
+        self.stage = stage
+        self.milliseconds = milliseconds
+        self.characters = characters
+        self.waitedFor = waitedFor
+    }
+
+    /// The same stage with `seconds` since the trace's start, rounded to milliseconds;
+    /// a negative or non-finite time counts as 0.
+    public init(
+        trace: UInt64, kind: Kind, stage: Stage, seconds: Double, characters: Int? = nil, waitedFor: [WaitReason] = []
+    ) {
+        let milliseconds = seconds.isFinite ? Int(min(max(0, seconds * 1_000), Double(Int.max / 2)).rounded()) : 0
+        self.init(
+            trace: trace, kind: kind, stage: stage, milliseconds: milliseconds, characters: characters,
+            waitedFor: waitedFor)
+    }
+
+    /// The stage that ends a trace of `kind` (besides `gaveUp`).
+    public static func closingStage(of kind: Kind) -> Stage {
+        kind == .retune ? .retuneCut : .audioStarted
+    }
+
+    /// This stage ends its trace.
+    public var closesTrace: Bool { stage == .gaveUp || stage == Self.closingStage(of: kind) }
 }

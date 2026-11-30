@@ -1,3 +1,4 @@
+import CoreModel
 import Foundation
 import Testing
 @testable import TTSConfig
@@ -223,12 +224,62 @@ import Testing
         #expect(imported.azure == expected)
     }
 
+    /// design-2 §7.6: the regenerated JSON keeps the speaking language, so an edited
+    /// config keeps it after it is written and read again.
+    @Test func ownConfigKeepsItsSpeakingLanguage() throws {
+        var config = styledConfig()
+        config.voice = "zh-CN-XiaoxiaoMultilingualNeural"
+        config.speakingLanguage = "zh-CN"
+        config.serverRate = nil
+        config.legacyRatePercent = 0.5
+        let json = config.makeIReadNoteJSON(name: "Lang", secret: "own-key", id: "ID-2")
+        #expect(json[path: Path.template]?.stringValue?.contains(
+            "<mstts:express-as style=\"cheerful\" styledegree=\"2\" role=\"Girl\">"
+                + "<lang xml:lang=\"zh-CN\"><prosody pitch=\"+5%\">%@content&</prosody></lang>") == true)
+        let imported = try importOne(json)
+        var expected = config
+        expected.userAgent = AzureRequestBuilder.defaultUserAgent
+        #expect(imported.azure == expected)
+        #expect(imported.azure?.fingerprint == config.fingerprint)
+    }
+
+    @Test(arguments: [
+        // Wrapped around the prosody element.
+        "<voice name=\"zh-CN-XiaoxiaoMultilingualNeural\"><prosody rate=\"1.2\">%@content&</prosody></voice>",
+        // Inside express-as.
+        "<voice name=\"zh-CN-XiaoxiaoMultilingualNeural\"><mstts:express-as style=\"story\">%@content&</mstts:express-as></voice>",
+        // Around everything inside the voice.
+        "<voice name=\"zh-CN-XiaoxiaoMultilingualNeural\">%@content&</voice>",
+        "<voice name=\"%@voiceName&\">%@</voice>",
+    ])
+    func speakingLanguageEditsRoundTripThroughTheImporter(voice: String) throws {
+        var json = try Fixture.sample(template: speak(voice))
+        if voice.contains("%@voiceName&") { json.set(["zh-CN-XiaoxiaoMultilingualNeural"], at: ["voiceList"]) }
+        let original = try #require(try importOne(json).azure)
+        #expect(original.speakingLanguage == nil)
+
+        let set = TTSConfigExporter.exportObject(
+            storedJSON: json, secret: nil, edits: ConfigEdits(speakingLanguage: .set("en-US")))
+        let withLanguage = try #require(try importOne(set).azure)
+        #expect(withLanguage.speakingLanguage == "en-US")
+        var expected = original
+        expected.speakingLanguage = "en-US"
+        #expect(withLanguage == expected)
+
+        let changed = TTSConfigExporter.exportObject(
+            storedJSON: set, secret: nil, edits: ConfigEdits(speakingLanguage: .set("fr-FR")))
+        #expect(try importOne(changed).azure?.speakingLanguage == "fr-FR")
+
+        let removed = TTSConfigExporter.exportObject(storedJSON: changed, secret: nil, edits: ConfigEdits(speakingLanguage: .remove))
+        #expect(try importOne(removed).azure == original)
+    }
+
     @Test func ownConfigUsesTheFormatsFieldNames() throws {
         let json = plainConfig().makeIReadNoteJSON(name: "N", secret: nil)
         #expect(json["_ClassName"] == "JxdAdvCustomTTS")
         #expect(json["_TTSName"] == "N")
         #expect(json["_TTSConfigID"]?.stringValue?.isEmpty == false)
-        #expect(json["maxWordCount"] == "300")
+        #expect(json["maxWordCount"] == .string(String(RequestSize.defaultCharacters)))
         #expect(json["ratePercent"] == 0.5)
         #expect(json[path: Path.url] == "https://westus.tts.speech.microsoft.com/cognitiveservices/v1")
         #expect(json[path: Path.step + ["method"]] == 0)

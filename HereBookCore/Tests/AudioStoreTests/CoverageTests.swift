@@ -242,4 +242,23 @@ struct CoverageTests {
         #expect(try await arriving.finish(timing(5, sentences: 2)).byteCount == 1_440)
         #expect(try await store.audio(of: otherVoice).pieceIDs == [foreign.id])
     }
+
+    /// design-2 §1.8: coverage keeps the speed (audio at another speed is not played or
+    /// counted), while "the audio of this voice" leaves it out.
+    @Test func coverageIsPerSpeedAndAVoiceIsEverySpeed() async throws {
+        let store = fixture.store()
+        let sentences = makeSentences(6)
+        let fast = VoiceFingerprint(
+            serviceFamily: voice.serviceFamily, voice: voice.voice, outputFormat: voice.outputFormat, serverRate: "1.35")
+        let slowPiece = try await storeComplete(store, plannedPiece(sentences, 0..<2))
+        let fastPiece = try await storeComplete(store, plannedPiece(sentences, 2..<4, voice: fast))
+
+        let atOne = try await store.coverage(bookID: bookA, chapterIndex: 0, fingerprint: voice, sentences: sentences)
+        let atFast = try await store.coverage(bookID: bookA, chapterIndex: 0, fingerprint: fast, sentences: sentences)
+        #expect(atOne.holes(in: 0..<6) == [2..<6])
+        #expect(atFast.holes(in: 0..<6) == [0..<2, 4..<6])
+        #expect(Set(try await store.audio(of: voice).pieceIDs) == [slowPiece.id, fastPiece.id])
+        #expect(try await store.storedFingerprints(bookID: bookA, chapterIndex: 0) == [voice, fast])
+    }
 }
+

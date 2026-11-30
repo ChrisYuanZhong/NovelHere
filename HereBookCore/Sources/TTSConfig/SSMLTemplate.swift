@@ -14,6 +14,8 @@ enum SSMLTemplate {
         var style: String?
         var styleDegree: String?
         var role: String?
+        /// `<lang xml:lang>`: the language a multilingual voice always speaks.
+        var speakingLanguage: String?
         var pitch: String?
         var rate: String?
     }
@@ -77,6 +79,7 @@ enum SSMLTemplate {
 
         var node = voice
         var sawExpressAs = false
+        var sawLang = false
         var sawProsody = false
         while true {
             if node.elements.isEmpty {
@@ -95,6 +98,13 @@ enum SSMLTemplate {
                 parsed.style = child.attributes["style"]?.trimmed.nonEmpty
                 parsed.styleDegree = child.attributes["styledegree"]?.trimmed.nonEmpty
                 parsed.role = child.attributes["role"]?.trimmed.nonEmpty
+            case "lang" where !sawLang:
+                sawLang = true
+                try requireOnly(["xml:lang"], in: child)
+                guard let language = child.attributes["xml:lang"]?.trimmed.nonEmpty else {
+                    throw .unsupportedSSML("<lang> has no xml:lang")
+                }
+                parsed.speakingLanguage = language
             case "prosody" where !sawProsody:
                 sawProsody = true
                 try requireOnly(["pitch", "rate"], in: child)
@@ -105,7 +115,10 @@ enum SSMLTemplate {
             }
             node = child
         }
-        let all = [parsed.language, parsed.style, parsed.styleDegree, parsed.role, parsed.pitch, parsed.rate]
+        let all = [
+            parsed.language, parsed.style, parsed.styleDegree, parsed.role, parsed.speakingLanguage, parsed.pitch,
+            parsed.rate,
+        ]
         guard !all.contains(where: { $0?.contains("\u{E000}") == true }) else {
             throw .unsupportedSSML("placeholder inside an attribute")
         }
@@ -198,6 +211,48 @@ enum SSMLTemplate {
         return result
     }
 
+    /// Sets the `<lang xml:lang>` wrapper's language, or with nil removes the wrapper. A new
+    /// wrapper goes where `SSMLBuilder` puts it, `express-as > lang > prosody`: around the
+    /// prosody element if there is one, else around everything inside express-as, else
+    /// around everything inside the voice.
+    static func settingSpeakingLanguage(_ language: String?, in template: String) -> String {
+        var result = template
+        let openTag = #"<lang\b[^>]*>"#
+        if let tag = result.range(of: openTag, options: .regularExpression) {
+            if let language {
+                let tagText = String(result[tag])
+                if let value = firstRange(#"\bxml:lang\s*=\s*(?:"([^"]*)"|'([^']*)')"#, in: tagText) {
+                    var edited = tagText
+                    edited.replaceSubrange(value, with: SSMLBuilder.escape(language))
+                    result.replaceSubrange(tag, with: edited)
+                }
+            } else {
+                result.replaceSubrange(tag, with: "")
+                result = result.replacingOccurrences(of: #"</lang\s*>"#, with: "", options: .regularExpression)
+            }
+            return result
+        }
+        guard let language else { return result }
+        let open = "<lang xml:lang=\"\(SSMLBuilder.escape(language))\">"
+        let close = "</lang>"
+        if let prosodyOpen = result.range(of: #"<prosody\b[^>]*>"#, options: .regularExpression),
+           let prosodyClose = result.range(of: #"</prosody\s*>"#, options: [.regularExpression, .backwards]),
+           prosodyOpen.upperBound <= prosodyClose.lowerBound {
+            let inner = String(result[prosodyOpen.lowerBound..<prosodyClose.upperBound])
+            return String(result[..<prosodyOpen.lowerBound]) + open + inner + close + String(result[prosodyClose.upperBound...])
+        }
+        for (openPattern, closePattern) in [
+            (#"<mstts:express-as\b[^>]*>"#, #"</mstts:express-as\s*>"#), (#"<voice\b[^>]*>"#, #"</voice\s*>"#),
+        ] {
+            guard let outerOpen = result.range(of: openPattern, options: .regularExpression),
+                  let outerClose = result.range(of: closePattern, options: [.regularExpression, .backwards]),
+                  outerOpen.upperBound <= outerClose.lowerBound else { continue }
+            let inner = String(result[outerOpen.upperBound..<outerClose.lowerBound])
+            return String(result[..<outerOpen.upperBound]) + open + inner + close + String(result[outerClose.lowerBound...])
+        }
+        return result
+    }
+
     /// Range of the first non-nil capture group of the first match.
     private static func firstRange(_ pattern: String, in text: String) -> Range<String.Index>? {
         guard let regex = try? NSRegularExpression(pattern: pattern),
@@ -225,7 +280,7 @@ enum SSMLTemplate {
     }
 
     private final class TreeBuilder: NSObject, XMLParserDelegate {
-        /// speak > voice > express-as > prosody is 4 levels; a deeper tree is never built,
+        /// speak > voice > express-as > lang > prosody is 5 levels; a deeper tree is never built,
         /// because releasing a long chain of nodes recurses.
         static let maxDepth = 8
 

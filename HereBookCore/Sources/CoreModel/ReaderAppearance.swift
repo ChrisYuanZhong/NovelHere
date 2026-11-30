@@ -75,20 +75,11 @@ public struct ReaderAppearance: Sendable, Hashable, Codable {
     }
 }
 
-/// A reading theme (PLAN 4.5: 纸张, 羊皮纸, 护眼绿, 深色, 纯黑, custom color or image).
-public enum ReaderTheme: Sendable, Hashable, Codable {
-    case paper
-    case parchment
-    case eyeCareGreen
-    case dark
-    case black
-    /// A background color of the user's; the text is dark or light to suit it.
-    case color(ReaderColor)
-    /// A picture of the user's behind the text (copied into Application Support/Themes).
-    case image(ThemeImage)
-
-    /// The five themes with names, in the order the sheet offers them.
-    public static let named: [ReaderTheme] = [.paper, .parchment, .eyeCareGreen, .dark, .black]
+/// The five read-only themes (PLAN 4.5: 纸张, 羊皮纸, 护眼绿, 深色, 纯黑). `ReaderTheme` wraps
+/// them, so a user theme can only ever be based on one of these, never on another user
+/// theme. The raw values are the names `Storage` keeps them by.
+public enum BuiltInTheme: String, Sendable, Hashable, Codable, CaseIterable {
+    case paper, parchment, eyeCareGreen, dark, black
 
     /// The colors the reader sets this theme in.
     public var palette: ReaderPalette {
@@ -98,8 +89,139 @@ public enum ReaderTheme: Sendable, Hashable, Codable {
         case .eyeCareGreen: ReaderPalette(background: ReaderColor(hex: 0xCCE8CF), text: ReaderColor(hex: 0x1F3322))
         case .dark: ReaderPalette(background: ReaderColor(hex: 0x1C1C1E), text: ReaderColor(hex: 0xCFCFD4))
         case .black: ReaderPalette(background: ReaderColor(hex: 0x000000), text: ReaderColor(hex: 0xA6A6AB))
-        case .color(let color): ReaderPalette(onBackground: color)
-        case .image(let image): ReaderPalette(onBackground: image.averageColor)
+        }
+    }
+}
+
+/// A theme the user made (design-2 §4.1): a page (a color or a picture), an optional text
+/// color, a name, and the built-in theme it was made from. A theme is its colors only: the
+/// font, size and spacing stay the appearance's.
+public struct UserTheme: Sendable, Hashable, Codable, Identifiable {
+    /// The page behind the text.
+    public enum Page: Sendable, Hashable, Codable {
+        case color(ReaderColor)
+        /// A picture under Application Support/Themes, with its average color.
+        case image(ThemeImage)
+    }
+
+    /// The id of the theme build 1's single custom color or picture becomes
+    /// (`Storage.ReaderSettings`): there was only ever one, and reading a stored row has to
+    /// give the same theme every time.
+    public static let legacyID = UUID(uuidString: "6D1E5C1A-0B0D-4E37-9A61-5E1A7B0C0DE1")!
+    /// The longest name kept, in characters.
+    public static let maxNameLength = 50
+
+    public let id: UUID
+    /// nil only for build 1's unnamed custom theme; the app shows "Custom Color" or
+    /// "Custom Picture" for it. Trimmed and at most `maxNameLength` characters; an empty
+    /// name is nil. Names need not be unique: ids are.
+    public var name: String? {
+        didSet { name = Self.normalizedName(name) }
+    }
+    public var page: Page
+    /// nil: dark or light text, whichever reads best on the page (the contrast rule of
+    /// `ReaderPalette`).
+    public var text: ReaderColor?
+    /// The built-in it was made from: what the reader falls back to when this theme is
+    /// deleted while in use. nil for build 1's custom theme (the system's then).
+    public var basedOn: BuiltInTheme?
+
+    public init(id: UUID = UUID(), name: String?, page: Page, text: ReaderColor? = nil, basedOn: BuiltInTheme? = nil) {
+        self.id = id
+        self.name = Self.normalizedName(name)
+        self.page = page
+        self.text = text
+        self.basedOn = basedOn
+    }
+
+    /// The colors the reader sets this theme in, computed from `page` and `text` so they
+    /// cannot drift apart: the page's color or the picture's average color, and the text
+    /// color, or the contrast choice while there is none.
+    public var palette: ReaderPalette {
+        let background = switch page {
+        case .color(let color): color
+        case .image(let image): image.averageColor
+        }
+        guard let text else { return ReaderPalette(onBackground: background) }
+        return ReaderPalette(background: background, text: text)
+    }
+
+    /// The page's picture, if it is one.
+    public var picture: ThemeImage? {
+        if case .image(let image) = page { image } else { nil }
+    }
+
+    /// A text color chosen by the user that reads below WCAG AA on the page (allowed, with a
+    /// note in the sheet). Never for the automatic text color.
+    public var hasLowContrast: Bool {
+        guard text != nil else { return false }
+        let palette = palette
+        return ReaderPalette.contrast(palette.text, palette.background) < ReaderPalette.minimumContrast
+    }
+
+    /// A name as kept: trimmed, cut to `maxNameLength` characters, nil when empty.
+    public static func normalizedName(_ name: String?) -> String? {
+        guard let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return String(trimmed.prefix(maxNameLength)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// A reading theme: one of the five built-ins (PLAN 4.5), or a theme of the user's
+/// (design-2 §4). A user theme is held by value, so the palette needs no lookup.
+public enum ReaderTheme: Sendable, Hashable, Codable {
+    case paper
+    case parchment
+    case eyeCareGreen
+    case dark
+    case black
+    /// A theme the user made: a page color or picture, and a text color or the contrast
+    /// choice.
+    case user(UserTheme)
+
+    /// The five built-in themes, in the order the sheet offers them.
+    public static let named: [ReaderTheme] = BuiltInTheme.allCases.map(ReaderTheme.init)
+
+    public init(_ builtIn: BuiltInTheme) {
+        self = switch builtIn {
+        case .paper: .paper
+        case .parchment: .parchment
+        case .eyeCareGreen: .eyeCareGreen
+        case .dark: .dark
+        case .black: .black
+        }
+    }
+
+    /// The built-in this is; nil for a user theme.
+    public var builtIn: BuiltInTheme? {
+        switch self {
+        case .paper: .paper
+        case .parchment: .parchment
+        case .eyeCareGreen: .eyeCareGreen
+        case .dark: .dark
+        case .black: .black
+        case .user: nil
+        }
+    }
+
+    /// The user theme this is; nil for a built-in.
+    public var userTheme: UserTheme? {
+        if case .user(let theme) = self { theme } else { nil }
+    }
+
+    /// The picture behind the text, if the theme has one.
+    public var picture: ThemeImage? {
+        userTheme?.picture
+    }
+
+    /// The colors the reader sets this theme in.
+    public var palette: ReaderPalette {
+        switch self {
+        case .paper: BuiltInTheme.paper.palette
+        case .parchment: BuiltInTheme.parchment.palette
+        case .eyeCareGreen: BuiltInTheme.eyeCareGreen.palette
+        case .dark: BuiltInTheme.dark.palette
+        case .black: BuiltInTheme.black.palette
+        case .user(let theme): theme.palette
         }
     }
 }
@@ -160,7 +282,7 @@ public struct ReaderPalette: Sendable, Hashable {
     /// (relative luminance about 0.10 to 0.24). Black or white reaches at least 4.58:1 on
     /// any background.
     init(onBackground background: ReaderColor) {
-        let themed = [ReaderTheme.paper.palette.text, ReaderTheme.dark.palette.text]
+        let themed = [BuiltInTheme.paper.palette.text, BuiltInTheme.dark.palette.text]
         let pure = [ReaderColor(hex: 0x000000), ReaderColor(hex: 0xFFFFFF)]
         func best(_ candidates: [ReaderColor]) -> ReaderColor {
             candidates.max { Self.contrast($0, background) < Self.contrast($1, background) }!

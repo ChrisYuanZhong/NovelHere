@@ -40,6 +40,12 @@ public struct BufferSettings: Sendable, Codable, Hashable {
 
 /// Buffer arithmetic and retention rules (PLAN 6.1, 6.3). Pure; times called "listening" are
 /// wall-clock seconds at the current speed, times called "audio" are seconds at 1x.
+///
+/// Speed is a synthesis setting (design-2 §1.7): stored audio is already at the listening
+/// speed, so a stored second is a listening second. Callers build the policy with
+/// `speed` 1 and `secondsPerCharacter` the pace at the speed (the rate-aware fingerprint's
+/// measured pace, else the voice's 1x pace ÷ speed, else the seed ÷ speed). The wanted
+/// ahead window of retention is `aheadTargetSeconds` of stored audio whatever `speed` says.
 public struct BufferPolicy: Sendable, Hashable {
     /// About 280 汉字 per minute at 1x; replaced by the value calibrated for the voice.
     public static let defaultSecondsPerCharacter = 0.214
@@ -62,7 +68,8 @@ public struct BufferPolicy: Sendable, Hashable {
     }
 
     public var settings: BufferSettings
-    /// Playback speed, 1 = normal.
+    /// Playback speed, 1 = normal. 1 since speed became a synthesis setting (see above);
+    /// another value only scales the character figures.
     public var speed: Double
     /// Audio seconds per character at 1x.
     public var secondsPerCharacter: Double
@@ -160,7 +167,7 @@ public struct BufferPolicy: Sendable, Hashable {
     /// ("每次定位约使用 x% 月额度"). Chinese text is counted twice per character.
     public func aheadAllowanceShare(
         billablePerCharacter: Double = 2,
-        monthlyAllowance: Int = BufferEstimate.defaultMonthlyAllowance
+        monthlyAllowance: Int = ProviderLimitDefaults.monthlyAllowance
     ) -> Double {
         guard monthlyAllowance > 0 else { return 0 }
         return Double(aheadTargetCharacters) * billablePerCharacter / Double(monthlyAllowance)
@@ -245,7 +252,8 @@ public struct BufferPolicy: Sendable, Hashable {
     public struct EvictionPlan: Sendable, Hashable {
         /// Behind the playhead and outside the behind setting.
         public var behind: [StoredPiece.ID]
-        /// Removed to get under the size cap, least recently played first.
+        /// Removed to get under the size cap: audio of superseded voices and speeds first,
+        /// then the least recently played.
         public var overCap: [StoredPiece.ID]
 
         public var all: [StoredPiece.ID] { behind + overCap }
@@ -256,92 +264,86 @@ public struct BufferPolicy: Sendable, Hashable {
     /// - `resumePositions`: the resume (listening) position of each recent book, the one
     ///   playing included. A book without an entry is only subject to the size cap.
     /// - Pinned pieces are never evicted.
-    /// - Resume reserve: per book and voice, the pieces from the resume position onward are
-    ///   protected until they add up to `resumeReserveSeconds`.
+    /// - Held pieces (`holds`: the downloads, design-3 §7.2) are never evicted either: they
+    ///   are exempt from the behind rule and the size cap, and they don't count toward the
+    ///   cap. They still count as kept audio for the behind rule of their group, as pinned
+    ///   pieces do.
+    /// - `currentFingerprints`: the voices and speed playback would use now (design-2 §1.8,
+    ///   C3). A group (book, fingerprint) whose fingerprint is not in the set is superseded
+    ///   (an old speed, old voice settings, a voice no longer listed): it gets no resume
+    ///   reserve and no ahead spare, and it is evicted first under the size cap, least
+    ///   recently used first. While a retune is pending, the caller passes the playing
+    ///   book's previous fingerprints as current too, since they play across the bridge.
+    ///   Nil: every group counts as current (the rule before speed was synthesized).
+    /// - Resume reserve: per book and current voice, the pieces from the resume position
+    ///   onward are protected until they add up to `resumeReserveSeconds`.
     /// - Behind rule, per book and voice: a piece is behind when it ends at or before the
     ///   resume position. `.audioMinutes(m)` keeps the nearest pieces until they add up to
     ///   m minutes of audio and evicts the rest; `.chapter` evicts those of earlier chapters;
     ///   `.keepAll` evicts none.
-    /// - Size cap: if the unpinned audio left after that exceeds `sizeCapBytes`, unpinned and
-    ///   unreserved pieces go until it fits: first those that are not ahead of a resume
-    ///   position, least-recently-played first (never-played pieces count from their
-    ///   creation); then audio ahead of a resume position, farthest from it first, so what is
-    ///   played next is the last to go.
-    /// - `playingBookID`: the book being listened to. The audio it still wants ahead (the
-    ///   ahead setting at the current speed) is spared by the cap even when the cap is smaller
-    ///   than that; evicting it would only make the planner buy it again.
+    /// - Size cap: if the unpinned, unheld audio left after that exceeds `sizeCapBytes`,
+    ///   unreserved pieces go until it fits: first superseded ones, least recently used
+    ///   first; then those that are not ahead of a resume position, least-recently-played
+    ///   first (never-played pieces count from their creation); then audio ahead of a
+    ///   resume position, farthest from it first, so what is played next is the last to go.
+    /// - `playingBookID`: the book being listened to. The audio of a current voice it still
+    ///   wants ahead (`aheadTargetSeconds` of stored audio, which is already at the speed)
+    ///   is spared by the cap even when the cap is smaller than that; evicting it would only
+    ///   make the planner buy it again.
     public func evictionPlan(
         pieces: [StoredPiece],
         resumePositions: [String: TextPosition],
-        playingBookID: String? = nil
+        playingBookID: String? = nil,
+        currentFingerprints: Set<VoiceFingerprint>? = nil,
+        holds: [DownloadHold] = []
     ) -> EvictionPlan {
-        struct Group: Hashable {
-            var bookID: String
-            var fingerprint: VoiceFingerprint
-        }
-        func start(_ piece: StoredPiece) -> TextPosition {
-            TextPosition(chapterIndex: piece.chapterIndex, utf16Offset: piece.utf16Range.lowerBound)
-        }
-        func end(_ piece: StoredPiece) -> TextPosition {
-            TextPosition(chapterIndex: piece.chapterIndex, utf16Offset: piece.utf16Range.upperBound)
-        }
+        let held = DownloadHold.heldIDs(of: pieces, by: holds)
+        let groups = Self.groups(of: pieces)
+        let ahead = aheadOfResume(
+            groups: groups, resumePositions: resumePositions, playingBookID: playingBookID,
+            currentFingerprints: currentFingerprints)
 
-        var reserved: Set<StoredPiece.ID> = []
         var behind: [StoredPiece.ID] = []
-        /// Audio seconds between the resume position and each piece ahead of it.
-        var secondsAhead: [StoredPiece.ID: TimeInterval] = [:]
-        let wantedAudioSeconds = aheadTargetSeconds * speed
-
-        // Groups in input order, so the result does not depend on hashing.
-        var groupIndex: [Group: Int] = [:]
-        var groups: [[StoredPiece]] = []
-        for piece in pieces {
-            let key = Group(bookID: piece.bookID, fingerprint: piece.fingerprint)
-            if let index = groupIndex[key] {
-                groups[index].append(piece)
-            } else {
-                groupIndex[key] = groups.count
-                groups.append([piece])
-            }
-        }
         for group in groups {
             guard let resume = resumePositions[group[0].bookID] else { continue }
-
-            let isPlaying = group[0].bookID == playingBookID
-            var seconds: TimeInterval = 0
-            for piece in group.filter({ end($0) > resume }).sorted(by: { (start($0), end($0)) < (start($1), end($1)) }) {
-                if seconds < settings.resumeReserveSeconds || (isPlaying && seconds < wantedAudioSeconds) {
-                    reserved.insert(piece.id)
-                }
-                secondsAhead[piece.id] = seconds
-                seconds += piece.duration
-            }
-
-            let behindPieces = group.filter { end($0) <= resume }.sorted { (end($0), start($0)) > (end($1), start($1)) }
+            let behindPieces = group.filter { Self.end($0) <= resume }
+                .sorted { (Self.end($0), Self.start($0)) > (Self.end($1), Self.start($1)) }
+            let isKept = { (piece: StoredPiece) in piece.isPinned || held.contains(piece.id) }
             switch settings.behind {
             case .keepAll:
                 break
             case .chapter:
-                behind += behindPieces.filter { $0.chapterIndex < resume.chapterIndex && !$0.isPinned }.map(\.id)
+                behind += behindPieces.filter { $0.chapterIndex < resume.chapterIndex && !isKept($0) }.map(\.id)
             case .audioMinutes(let minutes):
                 let budget = Double(max(minutes, 0)) * 60
                 var kept: TimeInterval = 0
                 for piece in behindPieces {
-                    if kept >= budget, !piece.isPinned { behind.append(piece.id) }
+                    if kept >= budget, !isKept(piece) { behind.append(piece.id) }
                     kept += piece.duration
                 }
             }
         }
 
         let behindSet = Set(behind)
-        let unpinned = pieces.filter { !$0.isPinned && !behindSet.contains($0.id) }
-        var bytes = unpinned.reduce(Int64(0)) { $0 + Int64($1.byteCount) }
+        let counted = pieces.filter { !$0.isPinned && !held.contains($0.id) && !behindSet.contains($0.id) }
+        var bytes = counted.reduce(Int64(0)) { $0 + Int64($1.byteCount) }
+        let superseded = { (piece: StoredPiece) in
+            currentFingerprints.map { !$0.contains(piece.fingerprint) } ?? false
+        }
         var overCap: [StoredPiece.ID] = []
-        let candidates = unpinned
-            .filter { !reserved.contains($0.id) }
+        let candidates = counted
+            .filter { !ahead.reserved.contains($0.id) }
             .sorted { first, second in
+                // Superseded voices and speeds go first, least recently used first.
+                switch (superseded(first), superseded(second)) {
+                case (true, false): return true
+                case (false, true): return false
+                case (true, true):
+                    return (first.lastUsed, first.id.uuidString) < (second.lastUsed, second.id.uuidString)
+                case (false, false): break
+                }
                 // Audio still to be heard goes last, and from its far end.
-                switch (secondsAhead[first.id], secondsAhead[second.id]) {
+                switch (ahead.secondsAhead[first.id], ahead.secondsAhead[second.id]) {
                 case (nil, .some): return true
                 case (.some, nil): return false
                 case let (a?, b?) where a != b: return a > b
@@ -356,47 +358,78 @@ public struct BufferPolicy: Sendable, Hashable {
         }
         return EvictionPlan(behind: behind, overCap: overCap)
     }
-}
 
-/// What a range of text needs, for the buffer-ahead sheet (PLAN 9). It informs; it never blocks.
-public struct BufferEstimate: Sendable, Hashable {
-    /// 24 kHz / 48 kbps MP3 at 0.214 s per character.
-    public static let defaultKilobytesPerCharacter = 1.29
-    /// Azure F0: 500,000 counted characters per month.
-    public static let defaultMonthlyAllowance = ProviderLimitDefaults.monthlyAllowance
+    /// The pieces retention would spare whatever the cap: each book's resume reserve and
+    /// the playing book's wanted ahead window, for current voices only (as `evictionPlan`
+    /// decides them). What a deletion of a download or of kept or other audio leaves in
+    /// place as ordinary audio (`DownloadRelease`, `StorageRelease`).
+    public func reservedPieces(
+        _ pieces: [StoredPiece],
+        resumePositions: [String: TextPosition],
+        playingBookID: String? = nil,
+        currentFingerprints: Set<VoiceFingerprint>? = nil
+    ) -> Set<StoredPiece.ID> {
+        aheadOfResume(
+            groups: Self.groups(of: pieces), resumePositions: resumePositions, playingBookID: playingBookID,
+            currentFingerprints: currentFingerprints
+        ).reserved
+    }
 
-    /// Characters of TTS text.
-    public var characters: Int
-    /// Seconds of audio at 1x.
-    public var audioSeconds: TimeInterval
-    public var megabytes: Double
-    /// As counted by the provider.
-    public var billableCharacters: Int
-    /// `billableCharacters` as a fraction of the monthly allowance (may exceed 1).
-    public var monthlyAllowanceShare: Double
-
-    public var audioHours: Double { audioSeconds / 3600 }
-
-    /// - `ttsTexts`: the TTS text still to synthesize (holes only), in any chunks.
-    /// - `billableCount`: the provider's counter for one text (e.g. CJK ×2), supplied by the
-    ///   caller so this module does not depend on the config module.
-    public init<Texts: Sequence>(
-        ttsTexts: Texts,
-        secondsPerCharacter: Double = BufferPolicy.defaultSecondsPerCharacter,
-        kilobytesPerCharacter: Double = BufferEstimate.defaultKilobytesPerCharacter,
-        monthlyAllowance: Int = BufferEstimate.defaultMonthlyAllowance,
-        billableCount: (String) -> Int
-    ) where Texts.Element == String {
-        var characters = 0
-        var billable = 0
-        for text in ttsTexts {
-            characters += text.count
-            billable += billableCount(text)
+    /// Per group of a current voice with a resume position: the pieces it reserves, and
+    /// the audio seconds between the resume position and each piece ahead of it.
+    private func aheadOfResume(
+        groups: [[StoredPiece]],
+        resumePositions: [String: TextPosition],
+        playingBookID: String?,
+        currentFingerprints: Set<VoiceFingerprint>?
+    ) -> (reserved: Set<StoredPiece.ID>, secondsAhead: [StoredPiece.ID: TimeInterval]) {
+        var reserved: Set<StoredPiece.ID> = []
+        var secondsAhead: [StoredPiece.ID: TimeInterval] = [:]
+        // Stored audio is at the listening speed (design-2 §1.7): no `* speed`.
+        let wantedAudioSeconds = aheadTargetSeconds
+        for group in groups {
+            guard let resume = resumePositions[group[0].bookID] else { continue }
+            if let currentFingerprints, !currentFingerprints.contains(group[0].fingerprint) { continue }
+            let isPlaying = group[0].bookID == playingBookID
+            var seconds: TimeInterval = 0
+            let ahead = group.filter { Self.end($0) > resume }
+                .sorted { (Self.start($0), Self.end($0)) < (Self.start($1), Self.end($1)) }
+            for piece in ahead {
+                if seconds < settings.resumeReserveSeconds || (isPlaying && seconds < wantedAudioSeconds) {
+                    reserved.insert(piece.id)
+                }
+                secondsAhead[piece.id] = seconds
+                seconds += piece.duration
+            }
         }
-        self.characters = characters
-        self.audioSeconds = Double(characters) * secondsPerCharacter
-        self.megabytes = Double(characters) * kilobytesPerCharacter / 1000
-        self.billableCharacters = billable
-        self.monthlyAllowanceShare = monthlyAllowance > 0 ? Double(billable) / Double(monthlyAllowance) : 0
+        return (reserved, secondsAhead)
+    }
+
+    /// Groups (book, fingerprint) in input order, so results do not depend on hashing.
+    private static func groups(of pieces: [StoredPiece]) -> [[StoredPiece]] {
+        struct Group: Hashable {
+            var bookID: String
+            var fingerprint: VoiceFingerprint
+        }
+        var groupIndex: [Group: Int] = [:]
+        var groups: [[StoredPiece]] = []
+        for piece in pieces {
+            let key = Group(bookID: piece.bookID, fingerprint: piece.fingerprint)
+            if let index = groupIndex[key] {
+                groups[index].append(piece)
+            } else {
+                groupIndex[key] = groups.count
+                groups.append([piece])
+            }
+        }
+        return groups
+    }
+
+    private static func start(_ piece: StoredPiece) -> TextPosition {
+        TextPosition(chapterIndex: piece.chapterIndex, utf16Offset: piece.utf16Range.lowerBound)
+    }
+
+    private static func end(_ piece: StoredPiece) -> TextPosition {
+        TextPosition(chapterIndex: piece.chapterIndex, utf16Offset: piece.utf16Range.upperBound)
     }
 }

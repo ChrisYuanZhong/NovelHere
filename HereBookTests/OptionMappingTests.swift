@@ -13,31 +13,44 @@ struct OptionMappingTests {
         #expect(Set(NavigateOption.allCases.map(\.action)) == Set(NavigateAction.allCases))
     }
 
-    // The steps end at 2x, the end of `PlaybackRate.range` (they went to 3x).
+    // The steps end at 2x, the end of `PlaybackRate.range` (they went to 3x). Free values
+    // (1.1, or 1.35 and 1.85 from "Set Speed") go to the nearer step in that direction.
     @Test(arguments: [
-        (1.0, 1.25), (1.25, 1.5), (1.75, 2.0), (2.0, 2.0), (1.1, 1.25), (0.5, 0.75),
+        (1.0, 1.25), (1.25, 1.5), (1.75, 2.0), (2.0, 2.0), (1.1, 1.25), (0.5, 0.75), (1.35, 1.5), (1.85, 2.0),
+        (0.55, 0.75), (0.3, 0.5),
     ])
     func fasterGoesToTheNextStep(current: Double, expected: Double) {
         #expect(SpeedOption.faster.rate(from: current) == expected)
     }
 
     @Test(arguments: [
-        (1.0, 0.75), (0.75, 0.5), (0.5, 0.5), (2.0, 1.75), (1.1, 1.0), (2.2, 2.0),
+        (1.0, 0.75), (0.75, 0.5), (0.5, 0.5), (2.0, 1.75), (1.1, 1.0), (2.2, 2.0), (1.35, 1.25), (0.6, 0.5),
+        (1.95, 1.75),
     ])
     func slowerGoesToTheStepBelow(current: Double, expected: Double) {
         #expect(SpeedOption.slower.rate(from: current) == expected)
     }
 
+    /// design-2 §1.2: the presets run from 0.5x to 2x; 2.5x and 3x are gone.
     @Test func normalAndPresetsAreFixedSpeeds() {
         #expect(SpeedOption.normal.rate(from: 2.5) == 1)
         let presets: [SpeedOption: Double] = [
-            .x0_75: 0.75, .x1_25: 1.25, .x1_5: 1.5, .x1_75: 1.75, .x2: 2, .x2_5: 2.5, .x3: 3,
+            .x0_5: 0.5, .x0_75: 0.75, .x1_25: 1.25, .x1_5: 1.5, .x1_75: 1.75, .x2: 2,
         ]
-        // 2.5x and 3x are still offered; the coordinator clamps them to 2x.
         for (option, rate) in presets {
             #expect(option.rate(from: 1) == rate)
         }
+        #expect(Set(SpeedOption.allCases) == Set(presets.keys).union([.faster, .slower, .normal]))
+        #expect(SpeedOption(rawValue: "x2_5") == nil)
+        #expect(SpeedOption(rawValue: "x3") == nil)
+        #expect(SpeedOption.allCases.allSatisfy { (0.5...2).contains($0.rate(from: 1)) })
         #expect(SpeedOption.steps == [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2])
+    }
+
+    /// "Set Speed" takes 0.5 to 2 and lands on the 0.05 grid (design-2 §1.2).
+    @Test(arguments: [(1.333, 1.35), (1.0, 1.0), (0.5, 0.5), (2.0, 2.0), (3.0, 2.0), (0.1, 0.5), (1.27, 1.25)])
+    func setSpeedValuesAreOnTheGrid(speed: Double, expected: Double) {
+        #expect(SetRateValueIntent.rate(for: speed) == expected)
     }
 
     @Test func sleepTimerOptions() {

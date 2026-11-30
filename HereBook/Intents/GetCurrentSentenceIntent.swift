@@ -5,7 +5,7 @@ import ListeningCoordinator
 /// PLAN 8 `GetCurrentSentence` (Shortcuts app): the text of the sentence being read, or
 /// that play will start at, as a value. Only asks: it never starts playback or buys audio.
 struct GetCurrentSentenceIntent: AppIntent {
-    static let title: LocalizedStringResource = "Get Current Sentence"
+    static let title: LocalizedStringResource = "Audiobook Get Current Sentence"
     static let description = IntentDescription("Gives the text of the sentence being read.")
     static let supportedModes: IntentModes = .background
     static let allowedExecutionTargets: IntentExecutionTargets = .main

@@ -1065,3 +1065,91 @@ private let needy: [(AudioDemand, TextPurpose)] = [
         #expect(h.send() == 700)
     }
 }
+
+/// design-2 §2.6 F2: opening a book runs the keyless check the next Play would owe, so the
+/// connection is warm. The check's validity is unchanged.
+@Suite struct PrepareToPlayRunsTheOwedCheck {
+    /// Nothing plays: the reader shows a book.
+    static let idle = AudioDemand(isPlaying: false, bufferedSeconds: 0, bufferAtTarget: true)
+
+    @Test func aColdStartChecksAtOnceAndNothingElse() throws {
+        let h = GateHarness()
+        h.demand = Self.idle
+        // Without the prepare, nothing runs while nothing is needed.
+        #expect(h.action().hold == .notNeeded)
+        let permit = try #require(h.gate.prepareToPlay(for: "a", now: h.now))
+        #expect(!permit.isForced)
+        // Pure: asking again changes nothing.
+        #expect(h.gate.prepareToPlay(for: "a", now: h.now) == permit)
+        let token = try #require(h.beginCheck(permit))
+        #expect(h.gate.prepareToPlay(for: "a", now: h.now) == nil)   // a check is in flight
+        h.finishCheck(token, .ok)
+
+        // A Play within 5 s sends text with no second check.
+        h.advance(4)
+        #expect(h.gate.prepareToPlay(for: "a", now: h.now) == nil)
+        h.demand = AudioDemand(isPlaying: true, bufferedSeconds: 0)
+        #expect(h.action().textPermit != nil)
+    }
+
+    @Test func theValidityIsUnchanged() throws {
+        let h = GateHarness()
+        h.demand = Self.idle
+        let permit = try #require(h.gate.prepareToPlay(for: "a", now: h.now))
+        let token = try #require(h.beginCheck(permit))
+        h.finishCheck(token, .ok)
+        // A Play 20 s later checks again, on the warm connection.
+        h.advance(20)
+        h.demand = AudioDemand(isPlaying: true, bufferedSeconds: 0)
+        #expect(h.action().checkPermit != nil)
+        #expect(h.gate.prepareToPlay(for: "a", now: h.now) != nil)
+    }
+
+    @Test func nothingWhenNoCheckIsOwed() {
+        let h = GateHarness()
+        h.warmUp()
+        // A byte arrived just now: the link is proven for 10 s.
+        #expect(h.gate.prepareToPlay(for: "a", now: h.now) == nil)
+        h.advance(11)
+        #expect(h.gate.prepareToPlay(for: "a", now: h.now) != nil)
+    }
+
+    @Test func nothingWhileOfflineAndNoForcedCheck() {
+        let h = GateHarness(path: NetworkPath.none)
+        #expect(h.gate.prepareToPlay(for: "a", now: h.now) == nil)
+        h.pathChanged(.wifi)
+        #expect(h.gate.prepareToPlay(for: "a", now: h.now) != nil)
+    }
+
+    @Test func nothingForAnUnknownOrDisabledConfig() {
+        let h = GateHarness()
+        #expect(h.gate.prepareToPlay(for: "missing", now: h.now) == nil)
+        h.gate.setEnabled(false, for: "a")
+        #expect(h.gate.prepareToPlay(for: "a", now: h.now) == nil)
+    }
+
+    /// A rejected key waits for the user: opening a book sends nothing.
+    @Test func nothingForAConfigThatWaitsForTheUser() {
+        let h = GateHarness()
+        h.warmUp()
+        h.advance(1)
+        h.send("a", .http(401))
+        #expect(h.state() == .authFailed)
+        h.advance(30)
+        #expect(h.gate.prepareToPlay(for: "a", now: h.now) == nil)
+    }
+
+    /// A failed check is not repeated sooner than the relaxed schedule allows.
+    @Test func aFailedCheckWaitsForItsRetryTime() throws {
+        let h = GateHarness()
+        h.demand = Self.idle
+        let permit = try #require(h.gate.prepareToPlay(for: "a", now: h.now))
+        let token = try #require(h.beginCheck(permit))
+        h.finishCheck(token, .noAnswer)
+        #expect(h.state() == .degraded)
+        h.advance(5)
+        #expect(h.gate.prepareToPlay(for: "a", now: h.now) == nil)
+        h.advance(25)
+        #expect(h.gate.prepareToPlay(for: "a", now: h.now) != nil)
+    }
+}

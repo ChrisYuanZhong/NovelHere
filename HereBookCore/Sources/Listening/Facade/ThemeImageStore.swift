@@ -2,6 +2,7 @@ import CoreGraphics
 import CoreModel
 import Foundation
 import ImageIO
+import Synchronization
 
 /// Why a theme picture could not be taken. Typed; the app localizes.
 public enum ThemeImageFailure: Error, Equatable, Sendable {
@@ -13,8 +14,13 @@ public enum ThemeImageFailure: Error, Equatable, Sendable {
 
 /// The reader's theme pictures under Application Support/Themes (PLAN 4.5 "custom ...
 /// image"). A picture is stored as a JPEG no larger than a screen needs (`maxPixels` on its
-/// longer side), under a name of its own, with its average color (`ThemeImage`). Only the
-/// picture the appearance names is kept: the others go when the appearance changes.
+/// longer side), under a name of its own, with its average color (`ThemeImage`).
+///
+/// What is kept (design-2 §4.3): every picture a user theme or the appearance names, and
+/// those `held` for a theme being made that is not saved yet. The others go at the next
+/// cleanup (`removeAll(except:)`), which the facade runs after each change to the themes or
+/// the appearance. A picture taken for a theme the app was killed before saving is held by
+/// no one at the next launch, and goes then.
 struct ThemeImageStore: Sendable {
     /// The longer side of the largest iPad screen, in pixels: no picture is kept larger
     /// than a page can show.
@@ -23,6 +29,9 @@ struct ThemeImageStore: Sendable {
     static let sampleSide = 16
 
     let root: URL
+    /// The pictures taken in and not yet saved in a theme or let go, and whether this
+    /// launch's reconcile of the themes has started (`HereBookServices+Themes`).
+    let state = ThemeImageState()
 
     /// The picture's file, when it is there.
     func url(of image: ThemeImage) -> URL? {
@@ -47,17 +56,21 @@ struct ThemeImageStore: Sendable {
         } catch {
             throw .unreadableFile
         }
+        // Held before the file exists, so a cleanup running meanwhile leaves it.
+        state.hold(fileName)
         guard Self.writeJPEG(image, to: destination) else {
+            state.release(fileName)
             try? FileManager.default.removeItem(at: destination)
             throw .unreadableFile
         }
         return ThemeImage(fileName: fileName, averageColor: Self.averageColor(of: image))
     }
 
-    /// Removes every picture but the one named, if any.
-    func removeAll(except kept: String?) {
+    /// Removes every picture but those named in `kept` and those held.
+    func removeAll(except kept: Set<String>) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
-        for name in names where name != kept {
+        let held = state.held
+        for name in names where !kept.contains(name) && !held.contains(name) {
             try? FileManager.default.removeItem(at: root.appendingPathComponent(name))
         }
     }
@@ -110,5 +123,39 @@ struct ThemeImageStore: Sendable {
         }
         let count = Double(side * side) * 255
         return ReaderColor(red: Double(sums.red) / count, green: Double(sums.green) / count, blue: Double(sums.blue) / count)
+    }
+}
+
+/// The part of `ThemeImageStore` that changes: shared by every copy of the store the facade
+/// made at launch.
+final class ThemeImageState: Sendable {
+    private struct State {
+        var held: Set<String> = []
+        var reconcile: Task<Void, Never>?
+    }
+
+    private let state = Mutex(State())
+
+    /// The pictures taken in for a theme not saved yet.
+    var held: Set<String> {
+        state.withLock { $0.held }
+    }
+
+    func hold(_ fileName: String) {
+        state.withLock { _ = $0.held.insert(fileName) }
+    }
+
+    func release(_ fileName: String) {
+        state.withLock { _ = $0.held.remove(fileName) }
+    }
+
+    /// The reconcile of this launch: `start` makes it the first time only.
+    func reconcile(start: () -> Task<Void, Never>) -> Task<Void, Never> {
+        state.withLock { state in
+            if let running = state.reconcile { return running }
+            let task = start()
+            state.reconcile = task
+            return task
+        }
     }
 }

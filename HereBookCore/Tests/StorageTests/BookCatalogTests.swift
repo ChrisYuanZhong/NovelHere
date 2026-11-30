@@ -203,7 +203,8 @@ import TTSPlanning
             for state in PieceState.allCases {
                 try database.audioPieces.insert(Sample.piece(bookID: id, state: state))
             }
-            _ = try await database.offlineJobs.create(bookID: id, chapters: 0..<3, totalCharacters: 90)
+            _ = try await database.downloads.create(
+                download: DownloadRepositoryTests.download(bookID: id), startingVoice: DownloadRepositoryTests.voice())
             try await database.replacementRules.save(ReplacementRule(pattern: "行", replacement: "háng", bookID: id))
         }
         try await database.replacementRules.save(ReplacementRule(pattern: "重", replacement: "chóng"))
@@ -215,7 +216,7 @@ import TTSPlanning
         #expect(try await database.positions.positions(bookID: "book-1") == BookPositions())
         #expect(try await database.bookmarks.bookmarks(bookID: "book-1").isEmpty)
         #expect(try database.audioPieces.summaries(bookID: "book-1").isEmpty)
-        #expect(try await database.offlineJobs.jobs(bookID: "book-1").isEmpty)
+        #expect(try await database.downloads.downloads(bookID: "book-1").isEmpty)
         #expect(try await database.replacementRules.all().map(\.bookID) == ["book-2", nil])
 
         // The other book is whole.
@@ -224,7 +225,8 @@ import TTSPlanning
         #expect(try database.rowCount("bookmark") == 1)
         #expect(try database.audioPieces.summaries(bookID: nil).map(\.state).sorted { $0.rawValue < $1.rawValue }
             == [.complete, .partial, .unusable])
-        #expect(try await database.offlineJobs.jobs().count == 1)
+        #expect(try await database.downloads.all().count == 1)
+        #expect(try database.rowCount("downloadVoice") == 1)
 
         // Deleting it again, or a book that never existed, is not an error.
         try database.books.deleteBook(id: "book-1")

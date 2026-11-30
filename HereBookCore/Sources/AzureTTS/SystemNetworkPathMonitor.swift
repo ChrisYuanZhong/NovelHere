@@ -24,7 +24,8 @@ struct SystemPathUpdateSource: PathUpdateSource {
     }
 }
 
-/// The system's path monitor as `NetworkPathMonitoring` (PLAN 6.7 rule 1).
+/// The system's path monitor as `NetworkPathMonitoring` (PLAN 6.7 rule 1). A satellite
+/// path (`NWPath.isUltraConstrained`) is reported as no path (`PathSnapshot.report`).
 ///
 /// Created by the app and handed to `Listening`, which calls `reports()` again on every
 /// resume from suspension, return to foreground and play command: each call starts a new

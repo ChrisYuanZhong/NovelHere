@@ -24,8 +24,7 @@ extension AudioStore {
     }
 
     /// The pieces were played now. With the behind setting "keep everything", what was
-    /// heard is pinned as well, so that the size cap spares it and the audiobook builds up
-    /// while listening (PLAN 6.3).
+    /// heard is pinned as well, so that the size cap spares it (PLAN 6.3).
     public func markPlayed(_ ids: [UUID], behind: BufferSettings.Behind) throws(AudioStoreError) {
         guard !ids.isEmpty else { return }
         do {
@@ -105,36 +104,46 @@ extension AudioStore {
         }
     }
 
-    /// The stored audio of one voice in the whole library: what changing or deleting a
-    /// config's voice leaves unused. Changes nothing.
-    public func audio(of fingerprint: VoiceFingerprint) throws(AudioStoreError) -> StoredAudioAmount {
-        Self.amount(of: try summaries(bookID: nil).filter { $0.fingerprint == fingerprint && $0.state == .complete })
+    /// The stored audio of one voice in the whole library, at every speed (matched by
+    /// `VoiceFingerprint.isSameVoice(as:)`, design-2 §1.8): what changing or deleting a
+    /// config's voice leaves unused. Audio a download holds is left out, since removing the
+    /// voice keeps it (design-3 §7.2). Changes nothing.
+    public func audio(of fingerprint: VoiceFingerprint, holds: [DownloadHold] = []) throws(AudioStoreError) -> StoredAudioAmount {
+        Self.amount(of: try summaries(bookID: nil).filter {
+            $0.fingerprint.isSameVoice(as: fingerprint) && $0.state == .complete && !Self.isHeld($0, by: holds)
+        })
     }
 
-    /// Removes the stored audio of one voice, rows and files together, and what was
-    /// remembered as unusable for it. Returns what `audio(of:)` reported. A response of
-    /// this voice that is still arriving is not touched.
+    /// Removes the stored audio of one voice at every speed, rows and files together, and
+    /// what was remembered as unusable for it. Returns what `audio(of:holds:)` reported for
+    /// the same arguments. Pieces a download holds stay (a voice change never deletes a
+    /// download, design-3 §7.2), and so does a response of this voice that is still arriving.
     @discardableResult
-    public func removeVoice(_ fingerprint: VoiceFingerprint) throws(AudioStoreError) -> StoredAudioAmount {
-        let rows = try summaries(bookID: nil).filter { $0.fingerprint == fingerprint && $0.state != .partial }
+    public func removeVoice(_ fingerprint: VoiceFingerprint, holds: [DownloadHold] = []) throws(AudioStoreError) -> StoredAudioAmount {
+        let rows = try summaries(bookID: nil).filter {
+            $0.fingerprint.isSameVoice(as: fingerprint) && $0.state != .partial && !Self.isHeld($0, by: holds)
+        }
         return try noteDiscarded(removeStored(rows))
     }
 
     // MARK: - Retention
 
     /// Evicts what the policy allows: audio behind the listening position beyond the
-    /// behind setting, then unpinned audio over the size cap, least recently played first.
-    /// Pinned audio, the resume reserve of each book in `resumePositions` and what the
-    /// playing book still wants ahead are exempt (`BufferPolicy.evictionPlan`, which
-    /// decides; this method only carries it out on the `.complete` rows). Returns what went,
-    /// in eviction order.
+    /// behind setting, then unpinned audio over the size cap, superseded voices and speeds
+    /// first, then least recently played. Pinned audio, held audio (`holds`, the downloads),
+    /// the resume reserve of each book in `resumePositions` and what the playing book still
+    /// wants ahead are exempt (`BufferPolicy.evictionPlan`, which decides with
+    /// `currentFingerprints`; this method only carries it out on the `.complete` rows).
+    /// Returns what went, in eviction order.
     @discardableResult
     public func applyRetention(
-        _ policy: BufferPolicy, resumePositions: [String: TextPosition], playingBookID: String? = nil
+        _ policy: BufferPolicy, resumePositions: [String: TextPosition], playingBookID: String? = nil,
+        currentFingerprints: Set<VoiceFingerprint>? = nil, holds: [DownloadHold] = []
     ) throws(AudioStoreError) -> StoredAudioAmount {
         let stored = try summaries(bookID: nil).filter { $0.state == .complete && open[$0.id] == nil }
         let plan = policy.evictionPlan(
-            pieces: stored.map(\.retentionPiece), resumePositions: resumePositions, playingBookID: playingBookID)
+            pieces: stored.map(\.retentionPiece), resumePositions: resumePositions, playingBookID: playingBookID,
+            currentFingerprints: currentFingerprints, holds: holds)
         guard !plan.all.isEmpty else { return .nothing }
         let rows = Dictionary(stored.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let evicted = try removeStored(plan.all.compactMap { rows[$0] })
@@ -143,6 +152,28 @@ extension AudioStore {
     }
 
     // MARK: - Figures
+
+    /// The stored (`.complete`, settled) pieces of a book whose fingerprint is one of
+    /// `fingerprints` (speed included), in index order: a download's audio, its coverage
+    /// recount and its bar (design-3 §4.4, §8.5). Reads summaries only.
+    public func storedPieces(bookID: String, fingerprints: Set<VoiceFingerprint>) throws(AudioStoreError) -> [PieceSummary] {
+        guard !fingerprints.isEmpty else { return [] }
+        return try summaries(bookID: bookID).filter {
+            $0.state == .complete && open[$0.id] == nil && fingerprints.contains($0.fingerprint)
+        }
+    }
+
+    /// Every stored (`.complete`, settled) piece of the library, or of one book, as
+    /// retention reads it: what `StorageRelease` and `DownloadRelease` decide over.
+    public func retentionPieces(bookID: String? = nil) throws(AudioStoreError) -> [StoredPiece] {
+        try summaries(bookID: bookID).filter { $0.state == .complete && open[$0.id] == nil }.map(\.retentionPiece)
+    }
+
+    /// The size of each kind of stored audio (design-3 §7.6): what downloads hold, what
+    /// Keep Everything pinned, and everything else. A piece two downloads share counts once.
+    public func storedAudioTotals(holds: [DownloadHold]) throws(AudioStoreError) -> [StoredAudioKind: StoredAudioTotal] {
+        StorageRelease.totals(pieces: try retentionPieces(), holds: holds)
+    }
 
     /// Stored audio per book, for one book or the library, in the index's book order.
     /// Only settled audio counts.
@@ -171,6 +202,12 @@ extension AudioStore {
             return try index.summaries(bookID: bookID)
         } catch {
             throw .index
+        }
+    }
+
+    private static func isHeld(_ row: PieceSummary, by holds: [DownloadHold]) -> Bool {
+        holds.contains {
+            $0.holds(bookID: row.bookID, chapterIndex: row.chapterIndex, utf16Range: row.utf16Range, fingerprint: row.fingerprint)
         }
     }
 

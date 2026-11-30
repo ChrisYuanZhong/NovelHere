@@ -23,17 +23,23 @@ struct PathSnapshot: Sendable, Equatable {
     var isConstrained = false
     var isExpensive = false
     var unavailableReason: NetworkUnavailableReason?
+    /// `NWPath.isUltraConstrained`: the path uses a satellite interface.
+    var isUltraConstrained = false
 
     /// PLAN 6.7 rule 1: only `.unsatisfied` is "no path". Interface lists, "expensive" and
     /// "constrained" never decide that; `.requiresConnection` is a path, because a
-    /// connection attempt is what brings it up.
+    /// connection attempt is what brings it up. design-3 §6.3 adds one case: an
+    /// ultra-constrained (satellite) path is no path, since HereBook never opts in to one
+    /// and no connection of its own may use it (C15 of the build plan: nothing is sent,
+    /// not even a check).
     var report: NetworkPathReport {
         NetworkPathReport(
-            path: path, isConstrained: isConstrained, isExpensive: isExpensive, unavailableReason: unavailableReason)
+            path: path, isConstrained: isConstrained, isExpensive: isExpensive, unavailableReason: unavailableReason,
+            isUltraConstrained: isUltraConstrained)
     }
 
     private var path: NetworkPath {
-        guard status != .unsatisfied else { return .none }
+        guard status != .unsatisfied, !isUltraConstrained else { return .none }
         // A path that names no interface (one that still needs its connection) says
         // nothing about which network it is: unproven, a check comes first.
         guard let primary = interfaces.first else { return .unknown }
@@ -73,7 +79,8 @@ extension PathSnapshot {
             gateways: path.gateways.compactMap(Gateway.init),
             isConstrained: path.isConstrained,
             isExpensive: path.isExpensive,
-            unavailableReason: NetworkUnavailableReason(path.unsatisfiedReason))
+            unavailableReason: NetworkUnavailableReason(path.unsatisfiedReason),
+            isUltraConstrained: path.isUltraConstrained)
     }
 }
 

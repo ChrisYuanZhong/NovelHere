@@ -10,13 +10,16 @@ import Storage
 extension HereBookServices {
     // MARK: - Appearance
 
-    /// The reader's appearance: now and after every change.
+    /// The reader's appearance: now and after every change. The first call of this launch
+    /// (or of `userThemes()`) starts the reconcile of the themes (`reconcileThemes`).
     public func readerAppearance() -> AsyncStream<ReaderAppearance> {
-        storage.lasting { [settings = database.settings] in settings.observe(ReaderSettings.appearance) }
+        startThemeReconcile()
+        return storage.lasting { [settings = database.settings] in settings.observe(ReaderSettings.appearance) }
     }
 
-    /// Saves the appearance; the pictures of themes it no longer names are removed. A write
-    /// that fails is recorded in the diagnostics log, and the stream keeps the stored value.
+    /// Saves the appearance; the pictures no theme, no draft and the appearance name are
+    /// removed (design-2 §4.3). A write that fails is recorded in the diagnostics log, and
+    /// the stream keeps the stored value.
     public func setReaderAppearance(_ appearance: ReaderAppearance) async {
         do throws(StorageError) {
             try await database.settings.set(appearance, for: ReaderSettings.appearance)
@@ -24,14 +27,15 @@ extension HereBookServices {
             database.diagnostics.record(.storage(StorageDiagnostic(.writeFailed)))
             return
         }
-        let kept: String? = if case .image(let image)? = appearance.theme { image.fileName } else { nil }
-        let themes = themeImages
-        await Task.detached { themes.removeAll(except: kept) }.value
+        if let picture = appearance.theme?.picture { themeImages.state.release(picture.fileName) }
+        await removeUnusedThemeImages()
     }
 
-    /// Copies a picture into Application Support/Themes for a custom image theme (scaled
-    /// to what a screen shows, with its average color). Nothing is saved: the caller sets
-    /// an appearance with `.image` of it; until then the next `setReaderAppearance` removes it.
+    /// Copies a picture into Application Support/Themes for a theme's page (scaled to what
+    /// a screen shows, with its average color). The picture is held, so no cleanup removes
+    /// it, until a theme or the appearance that names it is saved (`saveUserTheme`,
+    /// `setReaderAppearance`) or it is let go (`releaseThemeImage`, a discarded draft). A
+    /// picture still held when the app ends goes at the next launch.
     public func importThemeImage(from url: URL) async throws(ThemeImageFailure) -> ThemeImage {
         try await themeImages.importImage(from: url)
     }

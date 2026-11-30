@@ -5,7 +5,7 @@ import Listening
 /// Reading does not change what plays (PLAN 6.11): the book is opened for listening only
 /// when none is open.
 struct OpenBookIntent: OpenIntent {
-    static let title: LocalizedStringResource = "Open Book"
+    static let title: LocalizedStringResource = "Audiobook Open Book"
     static let description = IntentDescription("Opens a book in HereBook's reader.")
     static let supportedModes: IntentModes = .foreground(.immediate)
     static let allowedExecutionTargets: IntentExecutionTargets = .main

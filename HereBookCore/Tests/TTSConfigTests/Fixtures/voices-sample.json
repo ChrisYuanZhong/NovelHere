@@ -1,0 +1,4180 @@
+[
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (de-DE, KatjaNeural)",
+  "DisplayName": "Katja",
+  "LocalName": "Katja",
+  "ShortName": "de-DE-KatjaNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/de-DE-Katja-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "de-DE",
+  "LocaleName": "German (Germany)",
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Katja"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Assistant",
+    "News"
+   ],
+   "VoicePersonalities": [
+    "Calm",
+    "Pleasant"
+   ]
+  },
+  "WordsPerMinute": "121"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (en-GB, SoniaNeural)",
+  "DisplayName": "Sonia",
+  "LocalName": "Sonia",
+  "ShortName": "en-GB-SoniaNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/en-GB-Sonia-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "en-GB",
+  "LocaleName": "English (United Kingdom)",
+  "StyleList": [
+   "cheerful",
+   "sad"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Sonia"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Narration",
+    "News"
+   ],
+   "VoicePersonalities": [
+    "Gentle",
+    "Soft"
+   ]
+  },
+  "WordsPerMinute": "150"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (en-GB, MiaNeural)",
+  "DisplayName": "Mia",
+  "LocalName": "Mia",
+  "ShortName": "en-GB-MiaNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/en-GB-Mia-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "en-GB",
+  "LocaleName": "English (United Kingdom)",
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "Deprecated",
+  "VoiceTag": {
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Mia"
+   ],
+   "Source": [
+    "Azure"
+   ]
+  }
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (en-US, AvaMultilingualNeural)",
+  "DisplayName": "Ava Multilingual",
+  "LocalName": "Ava Multilingual",
+  "ShortName": "en-US-AvaMultilingualNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/en-US-AvaMultilingual-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "en-US",
+  "LocaleName": "English (United States)",
+  "SecondaryLocaleList": [
+   "af-ZA",
+   "am-ET",
+   "ar-EG",
+   "ar-SA",
+   "az-AZ",
+   "bg-BG",
+   "bn-BD",
+   "bn-IN",
+   "bs-BA",
+   "ca-ES",
+   "cs-CZ",
+   "cy-GB",
+   "da-DK",
+   "de-AT",
+   "de-CH",
+   "de-DE",
+   "el-GR",
+   "en-AU",
+   "en-CA",
+   "en-GB",
+   "en-IE",
+   "en-IN",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "es-US",
+   "et-EE",
+   "eu-ES",
+   "fa-IR",
+   "fi-FI",
+   "fil-PH",
+   "fr-BE",
+   "fr-CA",
+   "fr-CH",
+   "fr-FR",
+   "ga-IE",
+   "gl-ES",
+   "he-IL",
+   "hi-IN",
+   "hr-HR",
+   "hu-HU",
+   "hy-AM",
+   "id-ID",
+   "is-IS",
+   "it-IT",
+   "ja-JP",
+   "jv-ID",
+   "ka-GE",
+   "kk-KZ",
+   "km-KH",
+   "kn-IN",
+   "ko-KR",
+   "lo-LA",
+   "lt-LT",
+   "lv-LV",
+   "mk-MK",
+   "ml-IN",
+   "mn-MN",
+   "ms-MY",
+   "mt-MT",
+   "my-MM",
+   "nb-NO",
+   "ne-NP",
+   "nl-BE",
+   "nl-NL",
+   "pl-PL",
+   "ps-AF",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "si-LK",
+   "sk-SK",
+   "sl-SI",
+   "so-SO",
+   "sq-AL",
+   "sr-RS",
+   "su-ID",
+   "sv-SE",
+   "sw-KE",
+   "ta-IN",
+   "te-IN",
+   "th-TH",
+   "tr-TR",
+   "uk-UA",
+   "ur-PK",
+   "uz-UZ",
+   "vi-VN",
+   "zh-CN",
+   "zh-HK",
+   "zh-TW",
+   "zu-ZA"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "context-aware",
+    "multi-lingual"
+   ],
+   "ModelSeries": [
+    "Multilingual"
+   ],
+   "PersonaId": [
+    "Ava"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "News"
+   ],
+   "VoicePersonalities": [
+    "Pleasant",
+    "Friendly",
+    "Caring"
+   ]
+  }
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (en-US, AvaNeural)",
+  "DisplayName": "Ava",
+  "LocalName": "Ava",
+  "ShortName": "en-US-AvaNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/en-US-Ava-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "en-US",
+  "LocaleName": "English (United States)",
+  "StyleList": [
+   "angry",
+   "fearful",
+   "sad"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Ava"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Documentary"
+   ],
+   "VoicePersonalities": [
+    "Pleasant",
+    "Caring",
+    "Friendly"
+   ]
+  }
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (en-US, AndrewNeural)",
+  "DisplayName": "Andrew",
+  "LocalName": "Andrew",
+  "ShortName": "en-US-AndrewNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/en-US-Andrew-General-Audio.wav",
+  "Gender": "Male",
+  "Locale": "en-US",
+  "LocaleName": "English (United States)",
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Andrew"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Advertisement"
+   ],
+   "VoicePersonalities": [
+    "Confident",
+    "Authentic",
+    "Warm"
+   ]
+  }
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (es-ES, ElviraNeural)",
+  "DisplayName": "Elvira",
+  "LocalName": "Elvira",
+  "ShortName": "es-ES-ElviraNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/es-ES-Elvira-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "es-ES",
+  "LocaleName": "Spanish (Spain)",
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Elvira"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "News",
+    "E-learning"
+   ],
+   "VoicePersonalities": [
+    "Bright",
+    "Clear"
+   ]
+  },
+  "WordsPerMinute": "148"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (fr-FR, DeniseNeural)",
+  "DisplayName": "Denise",
+  "LocalName": "Denise",
+  "ShortName": "fr-FR-DeniseNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/fr-FR-Denise-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "fr-FR",
+  "LocaleName": "French (France)",
+  "StyleList": [
+   "cheerful",
+   "sad"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Denise"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "News",
+    "Assistant"
+   ],
+   "VoicePersonalities": [
+    "Bright",
+    "Engaging"
+   ]
+  },
+  "WordsPerMinute": "155"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (ja-JP, NanamiNeural)",
+  "DisplayName": "Nanami",
+  "LocalName": "七海",
+  "ShortName": "ja-JP-NanamiNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/ja-JP-Nanami-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "ja-JP",
+  "LocaleName": "Japanese (Japan)",
+  "StyleList": [
+   "chat",
+   "customerservice",
+   "cheerful"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Nanami"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Narration",
+    "News"
+   ],
+   "VoicePersonalities": [
+    "Bright",
+    "Cheerful"
+   ]
+  },
+  "WordsPerMinute": "305"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (ko-KR, SunHiNeural)",
+  "DisplayName": "Sun-Hi",
+  "LocalName": "선히",
+  "ShortName": "ko-KR-SunHiNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/ko-KR-SunHi-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "ko-KR",
+  "LocaleName": "Korean (Korea)",
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Sun-Hi"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Narration",
+    "News"
+   ],
+   "VoicePersonalities": [
+    "Confident",
+    "Formal"
+   ]
+  },
+  "WordsPerMinute": "274"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaoxiaoNeural)",
+  "DisplayName": "Xiaoxiao",
+  "LocalName": "晓晓",
+  "ShortName": "zh-CN-XiaoxiaoNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-XiaoXiao-Affectionate-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "assistant",
+   "chat",
+   "customerservice",
+   "newscast",
+   "affectionate",
+   "angry",
+   "calm",
+   "cheerful",
+   "disgruntled",
+   "fearful",
+   "gentle",
+   "lyrical",
+   "sad",
+   "serious",
+   "poetry-reading",
+   "friendly",
+   "chat-casual",
+   "whispering",
+   "sorry",
+   "excited"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Xiaoxiao"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Audiobooks"
+   ],
+   "VoicePersonalities": [
+    "Warm",
+    "Well-Rounded",
+    "Animated"
+   ]
+  },
+  "WordsPerMinute": "274"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, YunxiNeural)",
+  "DisplayName": "Yunxi",
+  "LocalName": "云希",
+  "ShortName": "zh-CN-YunxiNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-YunXi-Angry-Audio.wav",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "narration-relaxed",
+   "embarrassed",
+   "fearful",
+   "cheerful",
+   "disgruntled",
+   "serious",
+   "angry",
+   "sad",
+   "depressed",
+   "chat",
+   "assistant",
+   "newscast"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "RolePlayList": [
+   "Narrator",
+   "YoungAdultMale",
+   "Boy"
+  ],
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Yunxi"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Audiobooks"
+   ],
+   "VoicePersonalities": [
+    "Bright",
+    "Animated",
+    "Cheerful"
+   ]
+  },
+  "WordsPerMinute": "293"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, YunjianNeural)",
+  "DisplayName": "Yunjian",
+  "LocalName": "云健",
+  "ShortName": "zh-CN-YunjianNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-Yunjian-Default-Audio.wav",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "narration-relaxed",
+   "sports-commentary",
+   "sports-commentary-excited",
+   "angry",
+   "disgruntled",
+   "cheerful",
+   "sad",
+   "serious",
+   "depressed",
+   "documentary-narration"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Yunjian"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Narration",
+    "Podcast"
+   ],
+   "VoicePersonalities": [
+    "Deep",
+    "Casual",
+    "Engaging"
+   ]
+  },
+  "WordsPerMinute": "279"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaoyiNeural)",
+  "DisplayName": "Xiaoyi",
+  "LocalName": "晓伊",
+  "ShortName": "zh-CN-XiaoyiNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-Xiaoyi-affectionate-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "disgruntled",
+   "affectionate",
+   "cheerful",
+   "fearful",
+   "sad",
+   "embarrassed",
+   "serious",
+   "gentle"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Xiaoyi"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Audiobook"
+   ],
+   "VoicePersonalities": [
+    "Bright",
+    "Emotional",
+    "Engaging"
+   ]
+  },
+  "WordsPerMinute": "263"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, YunyangNeural)",
+  "DisplayName": "Yunyang",
+  "LocalName": "云扬",
+  "ShortName": "zh-CN-YunyangNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-YunYang-CustomerService-Audio.wav",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "customerservice",
+   "narration-professional",
+   "newscast-casual"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Yunyang"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "News",
+    "Narration"
+   ],
+   "VoicePersonalities": [
+    "Formal",
+    "Deep",
+    "Calm"
+   ]
+  },
+  "WordsPerMinute": "293"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaochenNeural)",
+  "DisplayName": "Xiaochen",
+  "LocalName": "晓辰",
+  "ShortName": "zh-CN-XiaochenNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-Xiaochen-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "livecommercial"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Xiaochen"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Podcast"
+   ],
+   "VoicePersonalities": [
+    "Friendly",
+    "Casual",
+    "Upbeat"
+   ]
+  },
+  "WordsPerMinute": "283"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaochenMultilingualNeural)",
+  "DisplayName": "Xiaochen Multilingual",
+  "LocalName": "晓辰 多语言",
+  "ShortName": "zh-CN-XiaochenMultilingualNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-XiaochenMultilingual-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "SecondaryLocaleList": [
+   "af-ZA",
+   "am-ET",
+   "ar-EG",
+   "ar-SA",
+   "az-AZ",
+   "bg-BG",
+   "bn-BD",
+   "bn-IN",
+   "bs-BA",
+   "ca-ES",
+   "cs-CZ",
+   "cy-GB",
+   "da-DK",
+   "de-AT",
+   "de-CH",
+   "de-DE",
+   "el-GR",
+   "en-AU",
+   "en-CA",
+   "en-GB",
+   "en-IE",
+   "en-IN",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "es-US",
+   "et-EE",
+   "eu-ES",
+   "fa-IR",
+   "fi-FI",
+   "fil-PH",
+   "fr-BE",
+   "fr-CA",
+   "fr-CH",
+   "fr-FR",
+   "ga-IE",
+   "gl-ES",
+   "he-IL",
+   "hi-IN",
+   "hr-HR",
+   "hu-HU",
+   "hy-AM",
+   "id-ID",
+   "is-IS",
+   "it-IT",
+   "ja-JP",
+   "jv-ID",
+   "ka-GE",
+   "kk-KZ",
+   "km-KH",
+   "kn-IN",
+   "ko-KR",
+   "lo-LA",
+   "lt-LT",
+   "lv-LV",
+   "mk-MK",
+   "ml-IN",
+   "mn-MN",
+   "ms-MY",
+   "mt-MT",
+   "my-MM",
+   "nb-NO",
+   "ne-NP",
+   "nl-BE",
+   "nl-NL",
+   "pl-PL",
+   "ps-AF",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "si-LK",
+   "sk-SK",
+   "sl-SI",
+   "so-SO",
+   "sq-AL",
+   "sr-RS",
+   "su-ID",
+   "sv-SE",
+   "sw-KE",
+   "ta-IN",
+   "te-IN",
+   "th-TH",
+   "tr-TR",
+   "uk-UA",
+   "ur-PK",
+   "uz-UZ",
+   "vi-VN",
+   "zh-CN",
+   "zh-HK",
+   "zh-TW",
+   "zu-ZA"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-lingual"
+   ],
+   "ModelSeries": [
+    "Multilingual"
+   ],
+   "PersonaId": [
+    "Xiaochen"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Podcast"
+   ],
+   "VoicePersonalities": [
+    "Friendly",
+    "Casual",
+    "Upbeat"
+   ]
+  }
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaohanNeural)",
+  "DisplayName": "Xiaohan",
+  "LocalName": "晓涵",
+  "ShortName": "zh-CN-XiaohanNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-XiaoHan-Affectionate-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "calm",
+   "fearful",
+   "cheerful",
+   "disgruntled",
+   "serious",
+   "angry",
+   "sad",
+   "gentle",
+   "affectionate",
+   "embarrassed"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Xiaohan"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Audiobook",
+    "Narration"
+   ],
+   "VoicePersonalities": [
+    "Gentle",
+    "Warm",
+    "Emotional"
+   ]
+  },
+  "WordsPerMinute": "259"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaomengNeural)",
+  "DisplayName": "Xiaomeng",
+  "LocalName": "晓梦",
+  "ShortName": "zh-CN-XiaomengNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-Xiaomeng-Chat-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "chat"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Xiaomeng"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "News",
+    "Chat"
+   ],
+   "VoicePersonalities": [
+    "Gentle",
+    "Upbeat",
+    "Friendly"
+   ]
+  },
+  "WordsPerMinute": "272"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaomoNeural)",
+  "DisplayName": "Xiaomo",
+  "LocalName": "晓墨",
+  "ShortName": "zh-CN-XiaomoNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-XiaoMo-Angry-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "embarrassed",
+   "calm",
+   "fearful",
+   "cheerful",
+   "disgruntled",
+   "serious",
+   "angry",
+   "sad",
+   "depressed",
+   "affectionate",
+   "gentle",
+   "envious"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "RolePlayList": [
+   "YoungAdultFemale",
+   "YoungAdultMale",
+   "OlderAdultFemale",
+   "OlderAdultMale",
+   "SeniorFemale",
+   "SeniorMale",
+   "Girl",
+   "Boy"
+  ],
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Xiaomo"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Audiobook",
+    "Narration"
+   ],
+   "VoicePersonalities": [
+    "Deep",
+    "Casual",
+    "Calm"
+   ]
+  },
+  "WordsPerMinute": "286"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaoqiuNeural)",
+  "DisplayName": "Xiaoqiu",
+  "LocalName": "晓秋",
+  "ShortName": "zh-CN-XiaoqiuNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-Xiaoqiu-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Xiaoqiu"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Audiobook",
+    "Documentary"
+   ],
+   "VoicePersonalities": [
+    "Calm",
+    "Engaging",
+    "Soothing"
+   ]
+  },
+  "WordsPerMinute": "232"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaorouNeural)",
+  "DisplayName": "Xiaorou",
+  "LocalName": "晓柔",
+  "ShortName": "zh-CN-XiaorouNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-Xiaorou-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Xiaorou"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Podcast"
+   ],
+   "VoicePersonalities": [
+    "Cheerful",
+    "Engaging",
+    "Pleasant"
+   ]
+  }
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaoruiNeural)",
+  "DisplayName": "Xiaorui",
+  "LocalName": "晓睿",
+  "ShortName": "zh-CN-XiaoruiNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-XiaoRui-Angry-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "calm",
+   "fearful",
+   "angry",
+   "sad"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Xiaorui"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Audiobook",
+    "Narration"
+   ],
+   "VoicePersonalities": [
+    "Confident",
+    "Emotional",
+    "Hoarse"
+   ]
+  },
+  "WordsPerMinute": "243"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaoshuangMultilingualNeural)",
+  "DisplayName": "Xiaoshuang Multilingual",
+  "LocalName": "晓双 多语言",
+  "ShortName": "zh-CN-XiaoshuangMultilingualNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-XiaoshuangMultilingual-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "chat"
+  ],
+  "SecondaryLocaleList": [
+   "af-ZA",
+   "am-ET",
+   "ar-EG",
+   "ar-SA",
+   "az-AZ",
+   "bg-BG",
+   "bn-BD",
+   "bn-IN",
+   "bs-BA",
+   "ca-ES",
+   "cs-CZ",
+   "cy-GB",
+   "da-DK",
+   "de-AT",
+   "de-CH",
+   "de-DE",
+   "el-GR",
+   "en-AU",
+   "en-CA",
+   "en-GB",
+   "en-IE",
+   "en-IN",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "es-US",
+   "et-EE",
+   "eu-ES",
+   "fa-IR",
+   "fi-FI",
+   "fil-PH",
+   "fr-BE",
+   "fr-CA",
+   "fr-CH",
+   "fr-FR",
+   "ga-IE",
+   "gl-ES",
+   "he-IL",
+   "hi-IN",
+   "hr-HR",
+   "hu-HU",
+   "hy-AM",
+   "id-ID",
+   "is-IS",
+   "it-IT",
+   "ja-JP",
+   "jv-ID",
+   "ka-GE",
+   "kk-KZ",
+   "km-KH",
+   "kn-IN",
+   "ko-KR",
+   "lo-LA",
+   "lt-LT",
+   "lv-LV",
+   "mk-MK",
+   "ml-IN",
+   "mn-MN",
+   "ms-MY",
+   "mt-MT",
+   "my-MM",
+   "nb-NO",
+   "ne-NP",
+   "nl-BE",
+   "nl-NL",
+   "pl-PL",
+   "ps-AF",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "si-LK",
+   "sk-SK",
+   "sl-SI",
+   "so-SO",
+   "sq-AL",
+   "sr-RS",
+   "su-ID",
+   "sv-SE",
+   "sw-KE",
+   "ta-IN",
+   "te-IN",
+   "th-TH",
+   "tr-TR",
+   "uk-UA",
+   "ur-PK",
+   "uz-UZ",
+   "vi-VN",
+   "zh-CN",
+   "zh-HK",
+   "zh-TW",
+   "zu-ZA"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-lingual"
+   ],
+   "ModelSeries": [
+    "Multilingual"
+   ],
+   "PersonaId": [
+    "Xiaoshuang"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Story"
+   ],
+   "VoicePersonalities": [
+    "Crisp",
+    "Cheerful",
+    "Bright"
+   ]
+  }
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaoshuangNeural)",
+  "DisplayName": "Xiaoshuang",
+  "LocalName": "晓双",
+  "ShortName": "zh-CN-XiaoshuangNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-Xiaoshuang-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "chat"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Xiaoshuang"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Audiobook"
+   ],
+   "VoicePersonalities": [
+    "Crisp",
+    "Cheerful",
+    "Bright"
+   ]
+  },
+  "WordsPerMinute": "225"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaoxiaoDialectsNeural)",
+  "DisplayName": "Xiaoxiao Dialects",
+  "LocalName": "晓晓 方言",
+  "ShortName": "zh-CN-XiaoxiaoDialectsNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-XiaoxiaoDialects_General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "SecondaryLocaleList": [
+   "zh-CN-shaanxi",
+   "zh-CN-sichuan",
+   "zh-CN-shanxi",
+   "zh-CN-anhui",
+   "zh-CN-hunan",
+   "zh-CN-gansu",
+   "zh-CN-shandong",
+   "zh-CN-henan",
+   "zh-CN-liaoning",
+   "zh-TW",
+   "nan-CN",
+   "yue-CN",
+   "wuu-CN"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-lingual"
+   ],
+   "ModelSeries": [
+    "Multilingual"
+   ],
+   "PersonaId": [
+    "Xiaoxiao (Dialects)"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Podcast"
+   ],
+   "VoicePersonalities": [
+    "Warm",
+    "Animated",
+    "Bright"
+   ]
+  }
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaoxiaoMultilingualNeural)",
+  "DisplayName": "Xiaoxiao Multilingual",
+  "LocalName": "晓晓 多语言",
+  "ShortName": "zh-CN-XiaoxiaoMultilingualNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-XiaoxiaoMultilingual-zhCN-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "affectionate",
+   "cheerful",
+   "empathetic",
+   "excited",
+   "poetry-reading",
+   "sorry",
+   "story"
+  ],
+  "SecondaryLocaleList": [
+   "af-ZA",
+   "am-ET",
+   "ar-EG",
+   "ar-SA",
+   "az-AZ",
+   "bg-BG",
+   "bn-BD",
+   "bn-IN",
+   "bs-BA",
+   "ca-ES",
+   "cs-CZ",
+   "cy-GB",
+   "da-DK",
+   "de-AT",
+   "de-CH",
+   "de-DE",
+   "el-GR",
+   "en-AU",
+   "en-CA",
+   "en-GB",
+   "en-IE",
+   "en-IN",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "es-US",
+   "et-EE",
+   "eu-ES",
+   "fa-IR",
+   "fi-FI",
+   "fil-PH",
+   "fr-BE",
+   "fr-CA",
+   "fr-CH",
+   "fr-FR",
+   "ga-IE",
+   "gl-ES",
+   "he-IL",
+   "hi-IN",
+   "hr-HR",
+   "hu-HU",
+   "hy-AM",
+   "id-ID",
+   "is-IS",
+   "it-IT",
+   "ja-JP",
+   "jv-ID",
+   "ka-GE",
+   "kk-KZ",
+   "km-KH",
+   "kn-IN",
+   "ko-KR",
+   "lo-LA",
+   "lt-LT",
+   "lv-LV",
+   "mk-MK",
+   "ml-IN",
+   "mn-MN",
+   "ms-MY",
+   "mt-MT",
+   "my-MM",
+   "nb-NO",
+   "ne-NP",
+   "nl-BE",
+   "nl-NL",
+   "pl-PL",
+   "ps-AF",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "si-LK",
+   "sk-SK",
+   "sl-SI",
+   "so-SO",
+   "sq-AL",
+   "sr-RS",
+   "su-ID",
+   "sv-SE",
+   "sw-KE",
+   "ta-IN",
+   "te-IN",
+   "th-TH",
+   "tr-TR",
+   "uk-UA",
+   "ur-PK",
+   "uz-UZ",
+   "vi-VN",
+   "zh-CN",
+   "zh-HK",
+   "zh-TW",
+   "zu-ZA"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-lingual",
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Multilingual"
+   ],
+   "PersonaId": [
+    "Xiaoxiao"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Assistant",
+    "Narration"
+   ],
+   "VoicePersonalities": [
+    "Warm",
+    "Animated",
+    "Bright"
+   ]
+  }
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaoyanNeural)",
+  "DisplayName": "Xiaoyan",
+  "LocalName": "晓颜",
+  "ShortName": "zh-CN-XiaoyanNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-Xiaoyan-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Xiaoyan"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Assistant",
+    "Chat"
+   ],
+   "VoicePersonalities": [
+    "Warm",
+    "Gentle",
+    "Empathetic"
+   ]
+  },
+  "WordsPerMinute": "279"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaoyouMultilingualNeural)",
+  "DisplayName": "Xiaoyou Multilingual",
+  "LocalName": "晓悠 多语言",
+  "ShortName": "zh-CN-XiaoyouMultilingualNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-XiaoyouMultilingual-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "chat",
+   "angry",
+   "cheerful",
+   "poetry-reading",
+   "sad",
+   "story",
+   "cute"
+  ],
+  "SecondaryLocaleList": [
+   "af-ZA",
+   "am-ET",
+   "ar-EG",
+   "ar-SA",
+   "az-AZ",
+   "bg-BG",
+   "bn-BD",
+   "bn-IN",
+   "bs-BA",
+   "ca-ES",
+   "cs-CZ",
+   "cy-GB",
+   "da-DK",
+   "de-AT",
+   "de-CH",
+   "de-DE",
+   "el-GR",
+   "en-AU",
+   "en-CA",
+   "en-GB",
+   "en-IE",
+   "en-IN",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "es-US",
+   "et-EE",
+   "eu-ES",
+   "fa-IR",
+   "fi-FI",
+   "fil-PH",
+   "fr-BE",
+   "fr-CA",
+   "fr-CH",
+   "fr-FR",
+   "ga-IE",
+   "gl-ES",
+   "he-IL",
+   "hi-IN",
+   "hr-HR",
+   "hu-HU",
+   "hy-AM",
+   "id-ID",
+   "is-IS",
+   "it-IT",
+   "ja-JP",
+   "jv-ID",
+   "ka-GE",
+   "kk-KZ",
+   "km-KH",
+   "kn-IN",
+   "ko-KR",
+   "lo-LA",
+   "lt-LT",
+   "lv-LV",
+   "mk-MK",
+   "ml-IN",
+   "mn-MN",
+   "ms-MY",
+   "mt-MT",
+   "my-MM",
+   "nb-NO",
+   "ne-NP",
+   "nl-BE",
+   "nl-NL",
+   "pl-PL",
+   "ps-AF",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "si-LK",
+   "sk-SK",
+   "sl-SI",
+   "so-SO",
+   "sq-AL",
+   "sr-RS",
+   "su-ID",
+   "sv-SE",
+   "sw-KE",
+   "ta-IN",
+   "te-IN",
+   "th-TH",
+   "tr-TR",
+   "uk-UA",
+   "ur-PK",
+   "uz-UZ",
+   "vi-VN",
+   "zh-CN",
+   "zh-HK",
+   "zh-TW",
+   "zu-ZA"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-lingual"
+   ],
+   "ModelSeries": [
+    "Multilingual"
+   ],
+   "PersonaId": [
+    "Xiaoyou"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Story",
+    "Learning"
+   ],
+   "VoicePersonalities": [
+    "Crisp",
+    "Cheerful",
+    "Bright"
+   ]
+  }
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaoyouNeural)",
+  "DisplayName": "Xiaoyou",
+  "LocalName": "晓悠",
+  "ShortName": "zh-CN-XiaoyouNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-XiaoYou-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Xiaoyou"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Audiobook",
+    "Narration"
+   ],
+   "VoicePersonalities": [
+    "Crisp",
+    "Cheerful",
+    "Bright"
+   ]
+  },
+  "WordsPerMinute": "211"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaoyuMultilingualNeural)",
+  "DisplayName": "Xiaoyu Multilingual",
+  "LocalName": "晓宇 多语言",
+  "ShortName": "zh-CN-XiaoyuMultilingualNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-XiaoyuMultilingual-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "SecondaryLocaleList": [
+   "af-ZA",
+   "am-ET",
+   "ar-EG",
+   "ar-SA",
+   "az-AZ",
+   "bg-BG",
+   "bn-BD",
+   "bn-IN",
+   "bs-BA",
+   "ca-ES",
+   "cs-CZ",
+   "cy-GB",
+   "da-DK",
+   "de-AT",
+   "de-CH",
+   "de-DE",
+   "el-GR",
+   "en-AU",
+   "en-CA",
+   "en-GB",
+   "en-IE",
+   "en-IN",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "es-US",
+   "et-EE",
+   "eu-ES",
+   "fa-IR",
+   "fi-FI",
+   "fil-PH",
+   "fr-BE",
+   "fr-CA",
+   "fr-CH",
+   "fr-FR",
+   "ga-IE",
+   "gl-ES",
+   "he-IL",
+   "hi-IN",
+   "hr-HR",
+   "hu-HU",
+   "hy-AM",
+   "id-ID",
+   "is-IS",
+   "it-IT",
+   "ja-JP",
+   "jv-ID",
+   "ka-GE",
+   "kk-KZ",
+   "km-KH",
+   "kn-IN",
+   "ko-KR",
+   "lo-LA",
+   "lt-LT",
+   "lv-LV",
+   "mk-MK",
+   "ml-IN",
+   "mn-MN",
+   "ms-MY",
+   "mt-MT",
+   "my-MM",
+   "nb-NO",
+   "ne-NP",
+   "nl-BE",
+   "nl-NL",
+   "pl-PL",
+   "ps-AF",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "si-LK",
+   "sk-SK",
+   "sl-SI",
+   "so-SO",
+   "sq-AL",
+   "sr-RS",
+   "su-ID",
+   "sv-SE",
+   "sw-KE",
+   "ta-IN",
+   "te-IN",
+   "th-TH",
+   "tr-TR",
+   "uk-UA",
+   "ur-PK",
+   "uz-UZ",
+   "vi-VN",
+   "zh-CN",
+   "zh-HK",
+   "zh-TW",
+   "zu-ZA"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-lingual"
+   ],
+   "ModelSeries": [
+    "Multilingual"
+   ],
+   "PersonaId": [
+    "Xiaoyu"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Podcast"
+   ],
+   "VoicePersonalities": [
+    "Deep",
+    "Confident",
+    "Casual"
+   ]
+  }
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaozhenNeural)",
+  "DisplayName": "Xiaozhen",
+  "LocalName": "晓甄",
+  "ShortName": "zh-CN-XiaozhenNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-Xiaozhen_angry-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "disgruntled",
+   "cheerful",
+   "fearful",
+   "sad",
+   "serious"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Xiaozhen"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Audiobook"
+   ],
+   "VoicePersonalities": [
+    "Calm",
+    "Serious",
+    "Confident"
+   ]
+  },
+  "WordsPerMinute": "273"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, YunfanMultilingualNeural)",
+  "DisplayName": "Yunfan Multilingual",
+  "LocalName": "Yunfan Multilingual",
+  "ShortName": "zh-CN-YunfanMultilingualNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-YunfanMultilingual-General-Audio.wav",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "SecondaryLocaleList": [
+   "af-ZA",
+   "am-ET",
+   "ar-EG",
+   "ar-SA",
+   "az-AZ",
+   "bg-BG",
+   "bn-BD",
+   "bn-IN",
+   "bs-BA",
+   "ca-ES",
+   "cs-CZ",
+   "cy-GB",
+   "da-DK",
+   "de-AT",
+   "de-CH",
+   "de-DE",
+   "el-GR",
+   "en-AU",
+   "en-CA",
+   "en-GB",
+   "en-IE",
+   "en-IN",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "es-US",
+   "et-EE",
+   "eu-ES",
+   "fa-IR",
+   "fi-FI",
+   "fil-PH",
+   "fr-BE",
+   "fr-CA",
+   "fr-CH",
+   "fr-FR",
+   "ga-IE",
+   "gl-ES",
+   "he-IL",
+   "hi-IN",
+   "hr-HR",
+   "hu-HU",
+   "hy-AM",
+   "id-ID",
+   "is-IS",
+   "it-IT",
+   "ja-JP",
+   "jv-ID",
+   "ka-GE",
+   "kk-KZ",
+   "km-KH",
+   "kn-IN",
+   "ko-KR",
+   "lo-LA",
+   "lt-LT",
+   "lv-LV",
+   "mk-MK",
+   "ml-IN",
+   "mn-MN",
+   "ms-MY",
+   "mt-MT",
+   "my-MM",
+   "nb-NO",
+   "ne-NP",
+   "nl-BE",
+   "nl-NL",
+   "pl-PL",
+   "ps-AF",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "si-LK",
+   "sk-SK",
+   "sl-SI",
+   "so-SO",
+   "sq-AL",
+   "sr-RS",
+   "su-ID",
+   "sv-SE",
+   "sw-KE",
+   "ta-IN",
+   "te-IN",
+   "th-TH",
+   "tr-TR",
+   "uk-UA",
+   "ur-PK",
+   "uz-UZ",
+   "vi-VN",
+   "zh-CN",
+   "zh-HK",
+   "zh-TW",
+   "zu-ZA"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-lingual"
+   ],
+   "ModelSeries": [
+    "Multilingual"
+   ],
+   "PersonaId": [
+    "Yunfan"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Narration"
+   ],
+   "VoicePersonalities": [
+    "Clear",
+    "Calm"
+   ]
+  },
+  "WordsPerMinute": "190"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, YunfengNeural)",
+  "DisplayName": "Yunfeng",
+  "LocalName": "云枫",
+  "ShortName": "zh-CN-YunfengNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-Yunfeng-General-Audio.wav",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "disgruntled",
+   "cheerful",
+   "fearful",
+   "sad",
+   "serious",
+   "depressed"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Yunfeng"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Audiobook",
+    "Podcast"
+   ],
+   "VoicePersonalities": [
+    "Confident",
+    "Animated",
+    "Emotional"
+   ]
+  },
+  "WordsPerMinute": "320"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, YunhaoNeural)",
+  "DisplayName": "Yunhao",
+  "LocalName": "云皓",
+  "ShortName": "zh-CN-YunhaoNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-Yunhao-General-Audio.wav",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "advertisement-upbeat"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Yunhao"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Advertisement",
+    "Chat"
+   ],
+   "VoicePersonalities": [
+    "Warm",
+    "Soft",
+    "Upbeat"
+   ]
+  },
+  "WordsPerMinute": "315"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, YunjieNeural)",
+  "DisplayName": "Yunjie",
+  "LocalName": "云杰",
+  "ShortName": "zh-CN-YunjieNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-Yunjie-General-Audio.wav",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Yunjie"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Podcast"
+   ],
+   "VoicePersonalities": [
+    "Casual",
+    "Confident",
+    "Warm"
+   ]
+  }
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, YunxiaNeural)",
+  "DisplayName": "Yunxia",
+  "LocalName": "云夏",
+  "ShortName": "zh-CN-YunxiaNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-Yunxia-Angry-Audio.wav",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "calm",
+   "fearful",
+   "cheerful",
+   "angry",
+   "sad"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Yunxia"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Audiobook",
+    "Chat"
+   ],
+   "VoicePersonalities": [
+    "Cheerful",
+    "Friendly",
+    "Emotional"
+   ]
+  },
+  "WordsPerMinute": "269"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, YunxiaoMultilingualNeural)",
+  "DisplayName": "Yunxiao Multilingual",
+  "LocalName": "Yunxiao Multilingual",
+  "ShortName": "zh-CN-YunxiaoMultilingualNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-YunxiaoMultilingual-General-Audio.wav",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "SecondaryLocaleList": [
+   "af-ZA",
+   "am-ET",
+   "ar-EG",
+   "ar-SA",
+   "az-AZ",
+   "bg-BG",
+   "bn-BD",
+   "bn-IN",
+   "bs-BA",
+   "ca-ES",
+   "cs-CZ",
+   "cy-GB",
+   "da-DK",
+   "de-AT",
+   "de-CH",
+   "de-DE",
+   "el-GR",
+   "en-AU",
+   "en-CA",
+   "en-GB",
+   "en-IE",
+   "en-IN",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "es-US",
+   "et-EE",
+   "eu-ES",
+   "fa-IR",
+   "fi-FI",
+   "fil-PH",
+   "fr-BE",
+   "fr-CA",
+   "fr-CH",
+   "fr-FR",
+   "ga-IE",
+   "gl-ES",
+   "he-IL",
+   "hi-IN",
+   "hr-HR",
+   "hu-HU",
+   "hy-AM",
+   "id-ID",
+   "is-IS",
+   "it-IT",
+   "ja-JP",
+   "jv-ID",
+   "ka-GE",
+   "kk-KZ",
+   "km-KH",
+   "kn-IN",
+   "ko-KR",
+   "lo-LA",
+   "lt-LT",
+   "lv-LV",
+   "mk-MK",
+   "ml-IN",
+   "mn-MN",
+   "ms-MY",
+   "mt-MT",
+   "my-MM",
+   "nb-NO",
+   "ne-NP",
+   "nl-BE",
+   "nl-NL",
+   "pl-PL",
+   "ps-AF",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "si-LK",
+   "sk-SK",
+   "sl-SI",
+   "so-SO",
+   "sq-AL",
+   "sr-RS",
+   "su-ID",
+   "sv-SE",
+   "sw-KE",
+   "ta-IN",
+   "te-IN",
+   "th-TH",
+   "tr-TR",
+   "uk-UA",
+   "ur-PK",
+   "uz-UZ",
+   "vi-VN",
+   "zh-CN",
+   "zh-HK",
+   "zh-TW",
+   "zu-ZA"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-lingual"
+   ],
+   "ModelSeries": [
+    "Multilingual"
+   ],
+   "PersonaId": [
+    "Yunxiao"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Podcast"
+   ],
+   "VoicePersonalities": [
+    "Gentle",
+    "Casual",
+    "Friendly"
+   ]
+  }
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, YunyeNeural)",
+  "DisplayName": "Yunye",
+  "LocalName": "云野",
+  "ShortName": "zh-CN-YunyeNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-YunYe-Angry-Audio.wav",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "embarrassed",
+   "calm",
+   "fearful",
+   "cheerful",
+   "disgruntled",
+   "serious",
+   "angry",
+   "sad"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "RolePlayList": [
+   "YoungAdultFemale",
+   "YoungAdultMale",
+   "OlderAdultFemale",
+   "OlderAdultMale",
+   "SeniorFemale",
+   "SeniorMale",
+   "Girl",
+   "Boy"
+  ],
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Yunye"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Audiobook",
+    "Narration"
+   ],
+   "VoicePersonalities": [
+    "Casual",
+    "Deep",
+    "Calm"
+   ]
+  },
+  "WordsPerMinute": "278"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, YunyiMultilingualNeural)",
+  "DisplayName": "Yunyi Multilingual",
+  "LocalName": "云逸 多语言",
+  "ShortName": "zh-CN-YunyiMultilingualNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-YunyiMultilingual-General-Audio.wav",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "SecondaryLocaleList": [
+   "af-ZA",
+   "am-ET",
+   "ar-EG",
+   "ar-SA",
+   "az-AZ",
+   "bg-BG",
+   "bn-BD",
+   "bn-IN",
+   "bs-BA",
+   "ca-ES",
+   "cs-CZ",
+   "cy-GB",
+   "da-DK",
+   "de-AT",
+   "de-CH",
+   "de-DE",
+   "el-GR",
+   "en-AU",
+   "en-CA",
+   "en-GB",
+   "en-IE",
+   "en-IN",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "es-US",
+   "et-EE",
+   "eu-ES",
+   "fa-IR",
+   "fi-FI",
+   "fil-PH",
+   "fr-BE",
+   "fr-CA",
+   "fr-CH",
+   "fr-FR",
+   "ga-IE",
+   "gl-ES",
+   "he-IL",
+   "hi-IN",
+   "hr-HR",
+   "hu-HU",
+   "hy-AM",
+   "id-ID",
+   "is-IS",
+   "it-IT",
+   "ja-JP",
+   "jv-ID",
+   "ka-GE",
+   "kk-KZ",
+   "km-KH",
+   "kn-IN",
+   "ko-KR",
+   "lo-LA",
+   "lt-LT",
+   "lv-LV",
+   "mk-MK",
+   "ml-IN",
+   "mn-MN",
+   "ms-MY",
+   "mt-MT",
+   "my-MM",
+   "nb-NO",
+   "ne-NP",
+   "nl-BE",
+   "nl-NL",
+   "pl-PL",
+   "ps-AF",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "si-LK",
+   "sk-SK",
+   "sl-SI",
+   "so-SO",
+   "sq-AL",
+   "sr-RS",
+   "su-ID",
+   "sv-SE",
+   "sw-KE",
+   "ta-IN",
+   "te-IN",
+   "th-TH",
+   "tr-TR",
+   "uk-UA",
+   "ur-PK",
+   "uz-UZ",
+   "vi-VN",
+   "zh-CN",
+   "zh-HK",
+   "zh-TW",
+   "zu-ZA"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-lingual"
+   ],
+   "ModelSeries": [
+    "Multilingual"
+   ],
+   "PersonaId": [
+    "Yunyi"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Chat",
+    "Podcast"
+   ],
+   "VoicePersonalities": [
+    "Gentle",
+    "Casual",
+    "Friendly"
+   ]
+  }
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-CN, YunzeNeural)",
+  "DisplayName": "Yunze",
+  "LocalName": "云泽",
+  "ShortName": "zh-CN-YunzeNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-CN-Yunze-Angry-Audio.wav",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "calm",
+   "fearful",
+   "cheerful",
+   "disgruntled",
+   "serious",
+   "angry",
+   "sad",
+   "depressed",
+   "documentary-narration"
+  ],
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "RolePlayList": [
+   "OlderAdultMale",
+   "SeniorMale"
+  ],
+  "VoiceTag": {
+   "Capabilities": [
+    "multi-style"
+   ],
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "Yunze"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Documentary",
+    "Narration"
+   ],
+   "VoicePersonalities": [
+    "Deep",
+    "Confident",
+    "Formal"
+   ]
+  },
+  "WordsPerMinute": "255"
+ },
+ {
+  "Name": "zh-CN-Bo:MAI-Voice-2-Flash",
+  "DisplayName": "Bo MAI-Voice-2-Flash",
+  "LocalName": "Bo MAI-Voice-2-Flash",
+  "ShortName": "zh-CN-Bo:MAI-Voice-2-Flash",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "confused",
+   "determined",
+   "disgusted",
+   "embarrassed",
+   "excited",
+   "fearful",
+   "happy",
+   "hopeful",
+   "jealous",
+   "joyful",
+   "regretful",
+   "relieved",
+   "sad",
+   "shouting",
+   "softvoice",
+   "surprised",
+   "whispering"
+  ],
+  "SecondaryLocaleList": [
+   "de-DE",
+   "en-AU",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "fr-FR",
+   "hi-IN",
+   "hu-HU",
+   "it-IT",
+   "ko-KR",
+   "nl-NL",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "th-TH",
+   "tr-TR"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2-Flash"
+   ],
+   "PersonaId": [
+    "Bo"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Bo:MAI-Voice-2.1-Flash",
+  "DisplayName": "Bo MAI-Voice-2.1-Flash",
+  "LocalName": "Bo MAI-Voice-2.1-Flash",
+  "ShortName": "zh-CN-Bo:MAI-Voice-2.1-Flash",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "confused",
+   "determined",
+   "disgusted",
+   "embarrassed",
+   "excited",
+   "fearful",
+   "happy",
+   "hopeful",
+   "jealous",
+   "joyful",
+   "regretful",
+   "relieved",
+   "sad",
+   "shouting",
+   "softvoice",
+   "surprised",
+   "whispering"
+  ],
+  "SecondaryLocaleList": [
+   "de-DE",
+   "en-AU",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "fr-FR",
+   "hi-IN",
+   "hu-HU",
+   "it-IT",
+   "ko-KR",
+   "nl-NL",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "th-TH",
+   "tr-TR"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2.1-Flash"
+   ],
+   "PersonaId": [
+    "Bo"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Grant:MAI-Voice-2.1-Flash",
+  "DisplayName": "Grant MAI-Voice-2.1-Flash",
+  "LocalName": "Grant MAI-Voice-2.1-Flash",
+  "ShortName": "zh-CN-Grant:MAI-Voice-2.1-Flash",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "agent",
+   "audiobook",
+   "customer_call_center",
+   "educational",
+   "narrator"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2.1-Flash"
+   ],
+   "PersonaId": [
+    "Grant"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Harper:MAI-Voice-2.1-Flash",
+  "DisplayName": "Harper MAI-Voice-2.1-Flash",
+  "LocalName": "Harper MAI-Voice-2.1-Flash",
+  "ShortName": "zh-CN-Harper:MAI-Voice-2.1-Flash",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "agent",
+   "audiobook",
+   "customer_call_center",
+   "educational",
+   "narrator"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2.1-Flash"
+   ],
+   "PersonaId": [
+    "Harper"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Lan:MAI-Voice-2-Flash",
+  "DisplayName": "Lan MAI-Voice-2-Flash",
+  "LocalName": "Lan MAI-Voice-2-Flash",
+  "ShortName": "zh-CN-Lan:MAI-Voice-2-Flash",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "confused",
+   "disgusted",
+   "embarrassed",
+   "excited",
+   "fearful",
+   "happy",
+   "joyful",
+   "sad",
+   "surprised"
+  ],
+  "SecondaryLocaleList": [
+   "de-DE",
+   "en-AU",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "fr-FR",
+   "hi-IN",
+   "hu-HU",
+   "it-IT",
+   "ko-KR",
+   "nl-NL",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "th-TH",
+   "tr-TR"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2-Flash"
+   ],
+   "PersonaId": [
+    "Lan"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Lan:MAI-Voice-2.1-Flash",
+  "DisplayName": "Lan MAI-Voice-2.1-Flash",
+  "LocalName": "Lan MAI-Voice-2.1-Flash",
+  "ShortName": "zh-CN-Lan:MAI-Voice-2.1-Flash",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "confused",
+   "disgusted",
+   "embarrassed",
+   "excited",
+   "fearful",
+   "happy",
+   "joyful",
+   "sad",
+   "surprised"
+  ],
+  "SecondaryLocaleList": [
+   "de-DE",
+   "en-AU",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "fr-FR",
+   "hi-IN",
+   "hu-HU",
+   "it-IT",
+   "ko-KR",
+   "nl-NL",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "th-TH",
+   "tr-TR"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2.1-Flash"
+   ],
+   "PersonaId": [
+    "Lan"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Mei:MAI-Voice-2-Flash",
+  "DisplayName": "Mei MAI-Voice-2-Flash",
+  "LocalName": "Mei MAI-Voice-2-Flash",
+  "ShortName": "zh-CN-Mei:MAI-Voice-2-Flash",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "confused",
+   "determined",
+   "disgusted",
+   "embarrassed",
+   "excited",
+   "fearful",
+   "happy",
+   "hopeful",
+   "jealous",
+   "joyful",
+   "regretful",
+   "relieved",
+   "sad",
+   "shouting",
+   "softvoice",
+   "surprised",
+   "whispering"
+  ],
+  "SecondaryLocaleList": [
+   "de-DE",
+   "en-AU",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "fr-FR",
+   "hi-IN",
+   "hu-HU",
+   "it-IT",
+   "ko-KR",
+   "nl-NL",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "th-TH",
+   "tr-TR"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2-Flash"
+   ],
+   "PersonaId": [
+    "Mei"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Mei:MAI-Voice-2.1-Flash",
+  "DisplayName": "Mei MAI-Voice-2.1-Flash",
+  "LocalName": "Mei MAI-Voice-2.1-Flash",
+  "ShortName": "zh-CN-Mei:MAI-Voice-2.1-Flash",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "confused",
+   "determined",
+   "disgusted",
+   "embarrassed",
+   "excited",
+   "fearful",
+   "happy",
+   "hopeful",
+   "jealous",
+   "joyful",
+   "regretful",
+   "relieved",
+   "sad",
+   "shouting",
+   "softvoice",
+   "surprised",
+   "whispering"
+  ],
+  "SecondaryLocaleList": [
+   "de-DE",
+   "en-AU",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "fr-FR",
+   "hi-IN",
+   "hu-HU",
+   "it-IT",
+   "ko-KR",
+   "nl-NL",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "th-TH",
+   "tr-TR"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2.1-Flash"
+   ],
+   "PersonaId": [
+    "Mei"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Wei:MAI-Voice-2-Flash",
+  "DisplayName": "Wei MAI-Voice-2-Flash",
+  "LocalName": "Wei MAI-Voice-2-Flash",
+  "ShortName": "zh-CN-Wei:MAI-Voice-2-Flash",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "confused",
+   "disgusted",
+   "embarrassed",
+   "excited",
+   "fearful",
+   "happy",
+   "hopeful",
+   "jealous",
+   "joyful",
+   "regretful",
+   "sad",
+   "surprised"
+  ],
+  "SecondaryLocaleList": [
+   "de-DE",
+   "en-AU",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "fr-FR",
+   "hi-IN",
+   "hu-HU",
+   "it-IT",
+   "ko-KR",
+   "nl-NL",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "th-TH",
+   "tr-TR"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2-Flash"
+   ],
+   "PersonaId": [
+    "Wei"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Wei:MAI-Voice-2.1-Flash",
+  "DisplayName": "Wei MAI-Voice-2.1-Flash",
+  "LocalName": "Wei MAI-Voice-2.1-Flash",
+  "ShortName": "zh-CN-Wei:MAI-Voice-2.1-Flash",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "confused",
+   "disgusted",
+   "embarrassed",
+   "excited",
+   "fearful",
+   "happy",
+   "hopeful",
+   "jealous",
+   "joyful",
+   "regretful",
+   "sad",
+   "surprised"
+  ],
+  "SecondaryLocaleList": [
+   "de-DE",
+   "en-AU",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "fr-FR",
+   "hi-IN",
+   "hu-HU",
+   "it-IT",
+   "ko-KR",
+   "nl-NL",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "th-TH",
+   "tr-TR"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2.1-Flash"
+   ],
+   "PersonaId": [
+    "Wei"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Xiaoqi:DragonLatestNeural",
+  "DisplayName": "Xiaoqi Dragon Latest",
+  "LocalName": "Xiaoqi Dragon Latest",
+  "ShortName": "zh-CN-Xiaoqi:DragonLatestNeural",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "SecondaryLocaleList": [
+   "af-ZA",
+   "am-ET",
+   "ar-EG",
+   "ar-SA",
+   "az-AZ",
+   "bg-BG",
+   "bn-BD",
+   "bn-IN",
+   "bs-BA",
+   "ca-ES",
+   "cs-CZ",
+   "cy-GB",
+   "da-DK",
+   "de-AT",
+   "de-CH",
+   "de-DE",
+   "el-GR",
+   "en-AU",
+   "en-CA",
+   "en-GB",
+   "en-IE",
+   "en-IN",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "et-EE",
+   "eu-ES",
+   "fa-IR",
+   "fi-FI",
+   "fil-PH",
+   "fr-BE",
+   "fr-CA",
+   "fr-CH",
+   "fr-FR",
+   "ga-IE",
+   "gl-ES",
+   "he-IL",
+   "hi-IN",
+   "hr-HR",
+   "hu-HU",
+   "hy-AM",
+   "id-ID",
+   "is-IS",
+   "it-IT",
+   "ja-JP",
+   "jv-ID",
+   "ka-GE",
+   "kk-KZ",
+   "km-KH",
+   "kn-IN",
+   "ko-KR",
+   "lo-LA",
+   "lt-LT",
+   "lv-LV",
+   "mk-MK",
+   "ml-IN",
+   "mn-MN",
+   "ms-MY",
+   "mt-MT",
+   "my-MM",
+   "nb-NO",
+   "ne-NP",
+   "nl-BE",
+   "nl-NL",
+   "pl-PL",
+   "ps-AF",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "si-LK",
+   "sk-SK",
+   "sl-SI",
+   "so-SO",
+   "sq-AL",
+   "sr-RS",
+   "su-ID",
+   "sv-SE",
+   "sw-KE",
+   "ta-IN",
+   "te-IN",
+   "th-TH",
+   "tr-TR",
+   "uk-UA",
+   "ur-PK",
+   "uz-UZ",
+   "vi-VN",
+   "zh-CN",
+   "zh-HK",
+   "zh-TW",
+   "zu-ZA"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "Preview",
+  "VoiceTag": {
+   "Capabilities": [
+    "context-aware",
+    "multi-lingual"
+   ],
+   "ModelSeries": [
+    "Multilingual"
+   ],
+   "PersonaId": [
+    "Xiaoqi"
+   ],
+   "Source": [
+    "Azure"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Xiaoshuang:DragonLatestNeural",
+  "DisplayName": "Xiaoshuang Dragon Latest",
+  "LocalName": "Xiaoshuang Dragon Latest",
+  "ShortName": "zh-CN-Xiaoshuang:DragonLatestNeural",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "SecondaryLocaleList": [
+   "af-ZA",
+   "am-ET",
+   "ar-EG",
+   "ar-SA",
+   "az-AZ",
+   "bg-BG",
+   "bn-BD",
+   "bn-IN",
+   "bs-BA",
+   "ca-ES",
+   "cs-CZ",
+   "cy-GB",
+   "da-DK",
+   "de-AT",
+   "de-CH",
+   "de-DE",
+   "el-GR",
+   "en-AU",
+   "en-CA",
+   "en-GB",
+   "en-IE",
+   "en-IN",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "et-EE",
+   "eu-ES",
+   "fa-IR",
+   "fi-FI",
+   "fil-PH",
+   "fr-BE",
+   "fr-CA",
+   "fr-CH",
+   "fr-FR",
+   "ga-IE",
+   "gl-ES",
+   "he-IL",
+   "hi-IN",
+   "hr-HR",
+   "hu-HU",
+   "hy-AM",
+   "id-ID",
+   "is-IS",
+   "it-IT",
+   "ja-JP",
+   "jv-ID",
+   "ka-GE",
+   "kk-KZ",
+   "km-KH",
+   "kn-IN",
+   "ko-KR",
+   "lo-LA",
+   "lt-LT",
+   "lv-LV",
+   "mk-MK",
+   "ml-IN",
+   "mn-MN",
+   "ms-MY",
+   "mt-MT",
+   "my-MM",
+   "nb-NO",
+   "ne-NP",
+   "nl-BE",
+   "nl-NL",
+   "pl-PL",
+   "ps-AF",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "si-LK",
+   "sk-SK",
+   "sl-SI",
+   "so-SO",
+   "sq-AL",
+   "sr-RS",
+   "su-ID",
+   "sv-SE",
+   "sw-KE",
+   "ta-IN",
+   "te-IN",
+   "th-TH",
+   "tr-TR",
+   "uk-UA",
+   "ur-PK",
+   "uz-UZ",
+   "vi-VN",
+   "zh-CN",
+   "zh-HK",
+   "zh-TW",
+   "zu-ZA"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "Preview",
+  "VoiceTag": {
+   "Capabilities": [
+    "context-aware",
+    "multi-lingual"
+   ],
+   "ModelSeries": [
+    "Multilingual"
+   ],
+   "PersonaId": [
+    "Xiaoshuang"
+   ],
+   "Source": [
+    "Azure"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Xiaoyou:DragonLatestNeural",
+  "DisplayName": "Xiaoyou Dragon Latest",
+  "LocalName": "Xiaoyou Dragon Latest",
+  "ShortName": "zh-CN-Xiaoyou:DragonLatestNeural",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "SecondaryLocaleList": [
+   "af-ZA",
+   "am-ET",
+   "ar-EG",
+   "ar-SA",
+   "az-AZ",
+   "bg-BG",
+   "bn-BD",
+   "bn-IN",
+   "bs-BA",
+   "ca-ES",
+   "cs-CZ",
+   "cy-GB",
+   "da-DK",
+   "de-AT",
+   "de-CH",
+   "de-DE",
+   "el-GR",
+   "en-AU",
+   "en-CA",
+   "en-GB",
+   "en-IE",
+   "en-IN",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "et-EE",
+   "eu-ES",
+   "fa-IR",
+   "fi-FI",
+   "fil-PH",
+   "fr-BE",
+   "fr-CA",
+   "fr-CH",
+   "fr-FR",
+   "ga-IE",
+   "gl-ES",
+   "he-IL",
+   "hi-IN",
+   "hr-HR",
+   "hu-HU",
+   "hy-AM",
+   "id-ID",
+   "is-IS",
+   "it-IT",
+   "ja-JP",
+   "jv-ID",
+   "ka-GE",
+   "kk-KZ",
+   "km-KH",
+   "kn-IN",
+   "ko-KR",
+   "lo-LA",
+   "lt-LT",
+   "lv-LV",
+   "mk-MK",
+   "ml-IN",
+   "mn-MN",
+   "ms-MY",
+   "mt-MT",
+   "my-MM",
+   "nb-NO",
+   "ne-NP",
+   "nl-BE",
+   "nl-NL",
+   "pl-PL",
+   "ps-AF",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "si-LK",
+   "sk-SK",
+   "sl-SI",
+   "so-SO",
+   "sq-AL",
+   "sr-RS",
+   "su-ID",
+   "sv-SE",
+   "sw-KE",
+   "ta-IN",
+   "te-IN",
+   "th-TH",
+   "tr-TR",
+   "uk-UA",
+   "ur-PK",
+   "uz-UZ",
+   "vi-VN",
+   "zh-CN",
+   "zh-HK",
+   "zh-TW",
+   "zu-ZA"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "Preview",
+  "VoiceTag": {
+   "Capabilities": [
+    "context-aware",
+    "multi-lingual"
+   ],
+   "ModelSeries": [
+    "Multilingual"
+   ],
+   "PersonaId": [
+    "Xiaoyou"
+   ],
+   "Source": [
+    "Azure"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Yunfan:DragonLatestNeural",
+  "DisplayName": "Yunfan Dragon Latest",
+  "LocalName": "Yunfan Dragon Latest",
+  "ShortName": "zh-CN-Yunfan:DragonLatestNeural",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "SecondaryLocaleList": [
+   "af-ZA",
+   "am-ET",
+   "ar-EG",
+   "ar-SA",
+   "az-AZ",
+   "bg-BG",
+   "bn-BD",
+   "bn-IN",
+   "bs-BA",
+   "ca-ES",
+   "cs-CZ",
+   "cy-GB",
+   "da-DK",
+   "de-AT",
+   "de-CH",
+   "de-DE",
+   "el-GR",
+   "en-AU",
+   "en-CA",
+   "en-GB",
+   "en-IE",
+   "en-IN",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "et-EE",
+   "eu-ES",
+   "fa-IR",
+   "fi-FI",
+   "fil-PH",
+   "fr-BE",
+   "fr-CA",
+   "fr-CH",
+   "fr-FR",
+   "ga-IE",
+   "gl-ES",
+   "he-IL",
+   "hi-IN",
+   "hr-HR",
+   "hu-HU",
+   "hy-AM",
+   "id-ID",
+   "is-IS",
+   "it-IT",
+   "ja-JP",
+   "jv-ID",
+   "ka-GE",
+   "kk-KZ",
+   "km-KH",
+   "kn-IN",
+   "ko-KR",
+   "lo-LA",
+   "lt-LT",
+   "lv-LV",
+   "mk-MK",
+   "ml-IN",
+   "mn-MN",
+   "ms-MY",
+   "mt-MT",
+   "my-MM",
+   "nb-NO",
+   "ne-NP",
+   "nl-BE",
+   "nl-NL",
+   "pl-PL",
+   "ps-AF",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "si-LK",
+   "sk-SK",
+   "sl-SI",
+   "so-SO",
+   "sq-AL",
+   "sr-RS",
+   "su-ID",
+   "sv-SE",
+   "sw-KE",
+   "ta-IN",
+   "te-IN",
+   "th-TH",
+   "tr-TR",
+   "uk-UA",
+   "ur-PK",
+   "uz-UZ",
+   "vi-VN",
+   "zh-CN",
+   "zh-HK",
+   "zh-TW",
+   "zu-ZA"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "Neural",
+  "Status": "Preview",
+  "VoiceTag": {
+   "Capabilities": [
+    "context-aware",
+    "multi-lingual"
+   ],
+   "ModelSeries": [
+    "Multilingual"
+   ],
+   "PersonaId": [
+    "Yunfan"
+   ],
+   "Source": [
+    "Azure"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Bo:MAI-Voice-2",
+  "DisplayName": "Bo MAI-Voice-2",
+  "LocalName": "Bo MAI-Voice-2",
+  "ShortName": "zh-CN-Bo:MAI-Voice-2",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "confused",
+   "determined",
+   "disgusted",
+   "embarrassed",
+   "excited",
+   "fearful",
+   "happy",
+   "hopeful",
+   "jealous",
+   "joyful",
+   "regretful",
+   "relieved",
+   "sad",
+   "shouting",
+   "softvoice",
+   "surprised",
+   "whispering"
+  ],
+  "SecondaryLocaleList": [
+   "de-DE",
+   "en-AU",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "fr-FR",
+   "hi-IN",
+   "hu-HU",
+   "it-IT",
+   "ko-KR",
+   "nl-NL",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "th-TH",
+   "tr-TR"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "NeuralHD",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2"
+   ],
+   "PersonaId": [
+    "Bo"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Bo:MAI-Voice-2.1",
+  "DisplayName": "Bo MAI-Voice-2.1",
+  "LocalName": "Bo MAI-Voice-2.1",
+  "ShortName": "zh-CN-Bo:MAI-Voice-2.1",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "confused",
+   "determined",
+   "disgusted",
+   "embarrassed",
+   "excited",
+   "fearful",
+   "happy",
+   "hopeful",
+   "jealous",
+   "joyful",
+   "regretful",
+   "relieved",
+   "sad",
+   "shouting",
+   "softvoice",
+   "surprised",
+   "whispering"
+  ],
+  "SecondaryLocaleList": [
+   "de-DE",
+   "en-AU",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "fr-FR",
+   "hi-IN",
+   "hu-HU",
+   "it-IT",
+   "ko-KR",
+   "nl-NL",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "th-TH",
+   "tr-TR"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "NeuralHD",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2.1"
+   ],
+   "PersonaId": [
+    "Bo"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Grant:MAI-Voice-2.1",
+  "DisplayName": "Grant MAI-Voice-2.1",
+  "LocalName": "Grant MAI-Voice-2.1",
+  "ShortName": "zh-CN-Grant:MAI-Voice-2.1",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "agent",
+   "audiobook",
+   "customer_call_center",
+   "educational",
+   "narrator"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "NeuralHD",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2.1"
+   ],
+   "PersonaId": [
+    "Grant"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Harper:MAI-Voice-2.1",
+  "DisplayName": "Harper MAI-Voice-2.1",
+  "LocalName": "Harper MAI-Voice-2.1",
+  "ShortName": "zh-CN-Harper:MAI-Voice-2.1",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "agent",
+   "audiobook",
+   "customer_call_center",
+   "educational",
+   "narrator"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "NeuralHD",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2.1"
+   ],
+   "PersonaId": [
+    "Harper"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Lan:MAI-Voice-2",
+  "DisplayName": "Lan MAI-Voice-2",
+  "LocalName": "Lan MAI-Voice-2",
+  "ShortName": "zh-CN-Lan:MAI-Voice-2",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "confused",
+   "disgusted",
+   "embarrassed",
+   "excited",
+   "fearful",
+   "happy",
+   "joyful",
+   "sad",
+   "surprised"
+  ],
+  "SecondaryLocaleList": [
+   "de-DE",
+   "en-AU",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "fr-FR",
+   "hi-IN",
+   "hu-HU",
+   "it-IT",
+   "ko-KR",
+   "nl-NL",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "th-TH",
+   "tr-TR"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "NeuralHD",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2"
+   ],
+   "PersonaId": [
+    "Lan"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Lan:MAI-Voice-2.1",
+  "DisplayName": "Lan MAI-Voice-2.1",
+  "LocalName": "Lan MAI-Voice-2.1",
+  "ShortName": "zh-CN-Lan:MAI-Voice-2.1",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "confused",
+   "disgusted",
+   "embarrassed",
+   "excited",
+   "fearful",
+   "happy",
+   "joyful",
+   "sad",
+   "surprised"
+  ],
+  "SecondaryLocaleList": [
+   "de-DE",
+   "en-AU",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "fr-FR",
+   "hi-IN",
+   "hu-HU",
+   "it-IT",
+   "ko-KR",
+   "nl-NL",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "th-TH",
+   "tr-TR"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "NeuralHD",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2.1"
+   ],
+   "PersonaId": [
+    "Lan"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Mei:MAI-Voice-2",
+  "DisplayName": "Mei MAI-Voice-2",
+  "LocalName": "Mei MAI-Voice-2",
+  "ShortName": "zh-CN-Mei:MAI-Voice-2",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "confused",
+   "determined",
+   "disgusted",
+   "embarrassed",
+   "excited",
+   "fearful",
+   "happy",
+   "hopeful",
+   "jealous",
+   "joyful",
+   "regretful",
+   "relieved",
+   "sad",
+   "shouting",
+   "softvoice",
+   "surprised",
+   "whispering"
+  ],
+  "SecondaryLocaleList": [
+   "de-DE",
+   "en-AU",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "fr-FR",
+   "hi-IN",
+   "hu-HU",
+   "it-IT",
+   "ko-KR",
+   "nl-NL",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "th-TH",
+   "tr-TR"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "NeuralHD",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2"
+   ],
+   "PersonaId": [
+    "Mei"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Mei:MAI-Voice-2.1",
+  "DisplayName": "Mei MAI-Voice-2.1",
+  "LocalName": "Mei MAI-Voice-2.1",
+  "ShortName": "zh-CN-Mei:MAI-Voice-2.1",
+  "Gender": "Female",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "confused",
+   "determined",
+   "disgusted",
+   "embarrassed",
+   "excited",
+   "fearful",
+   "happy",
+   "hopeful",
+   "jealous",
+   "joyful",
+   "regretful",
+   "relieved",
+   "sad",
+   "shouting",
+   "softvoice",
+   "surprised",
+   "whispering"
+  ],
+  "SecondaryLocaleList": [
+   "de-DE",
+   "en-AU",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "fr-FR",
+   "hi-IN",
+   "hu-HU",
+   "it-IT",
+   "ko-KR",
+   "nl-NL",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "th-TH",
+   "tr-TR"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "NeuralHD",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2.1"
+   ],
+   "PersonaId": [
+    "Mei"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Wei:MAI-Voice-2",
+  "DisplayName": "Wei MAI-Voice-2",
+  "LocalName": "Wei MAI-Voice-2",
+  "ShortName": "zh-CN-Wei:MAI-Voice-2",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "confused",
+   "disgusted",
+   "embarrassed",
+   "excited",
+   "fearful",
+   "happy",
+   "hopeful",
+   "jealous",
+   "joyful",
+   "regretful",
+   "sad",
+   "surprised"
+  ],
+  "SecondaryLocaleList": [
+   "de-DE",
+   "en-AU",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "fr-FR",
+   "hi-IN",
+   "hu-HU",
+   "it-IT",
+   "ko-KR",
+   "nl-NL",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "th-TH",
+   "tr-TR"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "NeuralHD",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2"
+   ],
+   "PersonaId": [
+    "Wei"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "zh-CN-Wei:MAI-Voice-2.1",
+  "DisplayName": "Wei MAI-Voice-2.1",
+  "LocalName": "Wei MAI-Voice-2.1",
+  "ShortName": "zh-CN-Wei:MAI-Voice-2.1",
+  "Gender": "Male",
+  "Locale": "zh-CN",
+  "LocaleName": "Chinese (Mandarin, Simplified)",
+  "StyleList": [
+   "angry",
+   "confused",
+   "disgusted",
+   "embarrassed",
+   "excited",
+   "fearful",
+   "happy",
+   "hopeful",
+   "jealous",
+   "joyful",
+   "regretful",
+   "sad",
+   "surprised"
+  ],
+  "SecondaryLocaleList": [
+   "de-DE",
+   "en-AU",
+   "en-US",
+   "es-ES",
+   "es-MX",
+   "fr-FR",
+   "hi-IN",
+   "hu-HU",
+   "it-IT",
+   "ko-KR",
+   "nl-NL",
+   "pt-BR",
+   "pt-PT",
+   "ro-RO",
+   "ru-RU",
+   "th-TH",
+   "tr-TR"
+  ],
+  "SampleRateHertz": "24000",
+  "VoiceType": "NeuralHD",
+  "Status": "Preview",
+  "VoiceTag": {
+   "ModelSeries": [
+    "MAI-Voice-2.1"
+   ],
+   "PersonaId": [
+    "Wei"
+   ],
+   "Source": [
+    "MAI"
+   ]
+  }
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-HK, HiuMaanNeural)",
+  "DisplayName": "HiuMaan",
+  "LocalName": "曉曼",
+  "ShortName": "zh-HK-HiuMaanNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-HK-HiuMaan-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-HK",
+  "LocaleName": "Chinese (Cantonese, Traditional)",
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "HiuMaan"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "News",
+    "Narration"
+   ],
+   "VoicePersonalities": [
+    "Bright",
+    "Upbeat"
+   ]
+  },
+  "WordsPerMinute": "244"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-TW, HsiaoChenNeural)",
+  "DisplayName": "HsiaoChen",
+  "LocalName": "曉臻",
+  "ShortName": "zh-TW-HsiaoChenNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-TW-HsiaoChen-General-Audio.wav",
+  "Gender": "Female",
+  "Locale": "zh-TW",
+  "LocaleName": "Chinese (Taiwanese Mandarin, Traditional)",
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "HsiaoChen"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "Narration",
+    "News"
+   ],
+   "VoicePersonalities": [
+    "Soft",
+    "Caring"
+   ]
+  },
+  "WordsPerMinute": "272"
+ },
+ {
+  "Name": "Microsoft Server Speech Text to Speech Voice (zh-TW, YunJheNeural)",
+  "DisplayName": "YunJhe",
+  "LocalName": "雲哲",
+  "ShortName": "zh-TW-YunJheNeural",
+  "PreviewUrl": "https://ai.azure.com/speechassetscache/ttsvoice/Masterpieces/zh-TW-YunJhe-General-Audio.wav",
+  "Gender": "Male",
+  "Locale": "zh-TW",
+  "LocaleName": "Chinese (Taiwanese Mandarin, Traditional)",
+  "SampleRateHertz": "48000",
+  "VoiceType": "Neural",
+  "Status": "GA",
+  "VoiceTag": {
+   "ModelSeries": [
+    "Monolingual"
+   ],
+   "PersonaId": [
+    "YunJhe"
+   ],
+   "Source": [
+    "Azure"
+   ],
+   "TailoredScenarios": [
+    "News",
+    "Narration"
+   ],
+   "VoicePersonalities": [
+    "Engaging",
+    "Gentle"
+   ]
+  },
+  "WordsPerMinute": "285"
+ }
+]

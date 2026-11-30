@@ -193,18 +193,27 @@ public actor AudioStore {
     /// Creates the root, keeps it out of backups and, on iOS, readable while the device is
     /// locked after its first unlock (PLAN 11), so that playback goes on with the screen
     /// off. Files and directories made below it inherit the protection.
+    ///
+    /// The backup exclusion is set at the first call of every process, whether or not the
+    /// root existed: `reconcile` runs at every launch, so the flag is applied again at every
+    /// launch. Some file operations (a restore, a move of the container) reset it, and
+    /// downloads are large (design-3 §7.6, research3-apple 5.2).
     func prepareRoot() throws(FileFailure) {
         guard !isRootPrepared else { return }
         try files.makeDirectories(rootPath)
-        var url = URL(fileURLWithPath: rootPath, isDirectory: true)
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? url.setResourceValues(values)
+        excludeRootFromBackup()
         #if !os(macOS)
         try? FileManager.default.setAttributes(
             [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: rootPath)
         #endif
         isRootPrepared = true
+    }
+
+    private func excludeRootFromBackup() {
+        var url = URL(fileURLWithPath: rootPath, isDirectory: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? url.setResourceValues(values)
     }
 
     /// A sink's piece has become a stored piece: its readers keep their file.

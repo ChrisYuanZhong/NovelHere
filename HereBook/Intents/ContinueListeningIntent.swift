@@ -1,0 +1,59 @@
+import AppIntents
+import CoreModel
+import Listening
+import ListeningContracts
+import ListeningCoordinator
+import OSLog
+
+/// "Audiobook Continue" / "听书继续" (requests-4 decision 21): App Shortcut 1, with nothing
+/// to choose, so "Hey Siri, Audiobook continue" works with no setup. Plays the book read or
+/// listened to last, from where you left off (`ContinuePlan`). Works from a terminated app:
+/// the launch restores the book listened to last, and audio is started inside the intent
+/// (PLAN 7). Returns once playback is committed. To pick a book, the Shortcuts app has
+/// "Audiobook Play Book" (`PlayBookIntent`).
+struct ContinueListeningIntent: AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "Audiobook Continue"
+    static let description = IntentDescription("Plays the book you read or listened to last, from where you left off.")
+    static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
+    static let allowedExecutionTargets: IntentExecutionTargets = .main
+
+    @Dependency private var provider: ServicesProvider
+
+    private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Intents")
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        try await startingAudio(provider, name: "ContinueListening") { services throws(IntentFailure) in
+            let plan = try await Self.plan(services)
+            return try await plan.run(services)
+        }
+        return .result()
+    }
+
+    /// The plan from the first snapshot of the stored positions and of the shelf, and what
+    /// the coordinator has open. Reads the library's lists only, never a book's text.
+    @MainActor
+    static func plan(_ services: HereBookServices) async throws(IntentFailure) -> ContinuePlan {
+        var positions = services.positions().makeAsyncIterator()
+        let stored = await positions.next() ?? [:]
+        var shelf = services.books().makeAsyncIterator()
+        let books = Set((await shelf.next() ?? []).map(\.id))
+        let snapshot = services.coordinator.snapshot
+        let plan = try ContinuePlan(
+            openBookID: snapshot.book?.bookID, isPlaying: AppModel.isAudible(snapshot.state), positions: stored,
+            books: books)
+        logger.info("Continue: \(plan.logText, privacy: .public)")
+        return plan
+    }
+}
+
+extension ContinuePlan {
+    /// The choice for the log: the book's id and where it starts, never book text.
+    fileprivate var logText: String {
+        switch opening?.start {
+        case nil: "the open book \(bookID) where it is"
+        case .listening?: "book \(bookID) from its listening position"
+        case .reading(let place)?: "book \(bookID) from its reading position (chapter \(place.chapterIndex))"
+        }
+    }
+}

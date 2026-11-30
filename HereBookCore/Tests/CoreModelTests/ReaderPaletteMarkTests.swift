@@ -4,13 +4,18 @@ import Testing
 /// The colors under and beside a theme's text (`ReaderPalette+Marks`): the text keeps
 /// WCAG AA's 4.5:1 on every mark of every theme, and the marks can still be seen.
 struct ReaderPaletteMarkTests {
+    /// A user theme with a page color and the automatic text color (design-2 §4.1).
+    static func customColorTheme(_ color: ReaderColor) -> ReaderTheme {
+        .user(UserTheme(name: nil, page: .color(color)))
+    }
+
     /// The named themes and a sweep of a user's own colors, light, mid-tone and dark.
     static let palettes: [ReaderPalette] = ReaderTheme.named.map(\.palette)
         + stride(from: 0, through: 0xFF, by: 0x11).flatMap { level in
             [
-                ReaderTheme.color(ReaderColor(hex: UInt32(level) * 0x010101)).palette,
-                ReaderTheme.color(ReaderColor(hex: UInt32(level) << 16 | 0x3366)).palette,
-                ReaderTheme.color(ReaderColor(hex: UInt32(level) << 8 | 0x330066)).palette,
+                Self.customColorTheme(ReaderColor(hex: UInt32(level) * 0x010101)).palette,
+                Self.customColorTheme(ReaderColor(hex: UInt32(level) << 16 | 0x3366)).palette,
+                Self.customColorTheme(ReaderColor(hex: UInt32(level) << 8 | 0x330066)).palette,
             ]
         }
 
@@ -45,7 +50,7 @@ struct ReaderPaletteMarkTests {
     /// A mid-tone color of the user's with white text has no room for a light tint: the
     /// sentence is marked darker instead, which raises the text's contrast.
     @Test func aMidToneColorIsMarkedDarker() {
-        let palette = ReaderTheme.color(ReaderColor(hex: 0x6E6E6E)).palette
+        let palette = Self.customColorTheme(ReaderColor(hex: 0x6E6E6E)).palette
         #expect(palette.text == ReaderColor(hex: 0xFFFFFF))
         #expect(palette.listeningHighlight.luminance < palette.background.luminance)
         #expect(ReaderPalette.contrast(palette.listeningHighlight, palette.background) > 1.3)

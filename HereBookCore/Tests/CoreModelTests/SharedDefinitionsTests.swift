@@ -36,4 +36,23 @@ import CoreModel
         #expect(RequestSize.range.contains(RequestSize.defaultCharacters))
         #expect(RequestSize.range.contains(RequestSize.smallPieceCharacters))
     }
+
+    @Test func theFirstRequestSizeClampsToItsOwnRange() {
+        #expect(FirstRequestSize.clamped(-1) == 50)
+        #expect(FirstRequestSize.clamped(100) == 100)
+        #expect(FirstRequestSize.clamped(500) == 500)
+        #expect(FirstRequestSize.clamped(1000) == 500)
+        #expect(FirstRequestSize.defaultCharacters <= RequestSize.defaultCharacters)
+    }
+}
+
+/// FINAL v4's Play First: two choices, stored by raw value.
+@Suite struct PlayFirstTests {
+    @Test func theChoicesAndTheirStoredNames() {
+        #expect(PlayFirst.allCases == [.current, .downloads])
+        #expect(PlayFirst.default == .current)
+        #expect(PlayFirst(rawValue: "current") == .current)
+        #expect(PlayFirst(rawValue: "downloads") == .downloads)
+        #expect(PlayFirst(rawValue: "online") == nil)
+    }
 }

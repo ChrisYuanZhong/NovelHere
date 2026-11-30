@@ -48,8 +48,11 @@ import Foundation
 /// - After the user saved an edit of a config: `register` again (host, tier) with
 ///   `credentialsChanged: true` when the key, region or URL changed, so that a config in
 ///   `authFailed` or `configError` is tried again; `setTier` when only the tier was marked.
-/// - At launch: `restoreLosses` with every key's `UsageLedger.recentLosses()` and
-///   `restoreLinkMemory` with what `linkMemory` returned when it was last saved.
+/// - At launch: `restoreLosses` with every key's `UsageLedger.recentLosses()`,
+///   `restoreLinkMemory` with what `linkMemory` returned when it was last saved, and
+///   `restoreConfigHealth` with what `configHealthMemory` returned with it.
+/// - When the next audio would come from a config before anything plays (a book opened):
+///   `prepareToPlay`, which runs the owed check early.
 /// - What `TextSettlement.followUp` says about the range of a finished request; ranges
 ///   handed on go to the planner as `AheadPlanner.Demand.excluded`.
 ///
@@ -107,6 +110,9 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     private var lastKnownIdentity: NetworkIdentity?
     /// Set by `restoreLosses`: until this time a host starts unproven, at the small size.
     private var restoredTroubleUntil: TimeInterval?
+    /// Config health restored before its config was registered (`restoreConfigHealth`),
+    /// with the time it was restored at; applied by `register`.
+    private var pendingHealth: [ConfigID: PendingHealth] = [:]
 
     public init(policy: Policy = Policy(), governor: WasteGovernor = WasteGovernor()) {
         self.policy = policy
@@ -152,9 +158,11 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             configs[config] = entry
         } else {
             order.append(config)
-            configs[config] = ConfigEntry(
-                host: host, isEnabled: isEnabled,
-                health: ProviderHealth(tier: tier, hasSucceededBefore: hasSucceededBefore, configuration: healthConfiguration))
+            var health = ProviderHealth(tier: tier, hasSucceededBefore: hasSucceededBefore, configuration: healthConfiguration)
+            if let pending = pendingHealth.removeValue(forKey: config) {
+                health.restore(pending.memory, now: pending.restoredAt)
+            }
+            configs[config] = ConfigEntry(host: host, isEnabled: isEnabled, health: health)
         }
         if links[host] == nil {
             var link = HostLink()
@@ -172,6 +180,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     public mutating func remove(_ config: ConfigID) {
         stamp += 1
         configs[config] = nil
+        pendingHealth[config] = nil
         order.removeAll { $0 == config }
     }
 
@@ -375,13 +384,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             return .sendNothing(latest.reason, wakeAt: latest.until)
         }
 
-        let verifiedUntil = link.verifiedAt.map { $0 + policy.checkValiditySeconds } ?? -.infinity
-        // A byte proves the session it arrived on: after a new session (another network,
-        // the end of an offline spell) only a check or a byte on that session counts.
-        let bytesProveUntil = healthy && !link.mustCheck && link.lastByteGeneration == link.generation
-            ? link.lastByteAt.map { $0 + policy.hostSilenceBeforeCheckSeconds } ?? -.infinity
-            : -.infinity
-        let expiresAt = max(verifiedUntil, bytesProveUntil)
+        let expiresAt = proofExpiresAt(link, healthy: healthy)
         guard now <= expiresAt else {
             if link.checkInFlight != nil { return .sendNothing(.checkInFlight, wakeAt: nil) }
             let at = link.nextCheckTime(now: now, cadence: cadence)
@@ -975,6 +978,33 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
         links[host] = link
     }
 
+    /// F2 of design-2 §2.6: the reader opened a book, or 听书 or the full player shows one,
+    /// and the next audio would come from `config`. When the next Play would owe a
+    /// reachability check, this is that check, run now: it is free (no key, no text), and
+    /// the connection it opens is the one the text requests after it reuse. Its validity is
+    /// unchanged (5 s from passing): a Play later than that checks again, as one round trip
+    /// on the warm connection. Use the permit as one from `nextAction`: `beginCheck`, the
+    /// probe, `finishCheck`.
+    ///
+    /// Nil when no check is owed (one passed less than 5 s ago, or a byte arrived in the
+    /// last 10 s while `healthy`) or none may run: the config is unknown or off; the path
+    /// is `offline` (only a playback command or a retry tap forces a check then); a check
+    /// is in flight or waits for its retry time; a gate is closed (rule 4's loss gap,
+    /// `serverTrouble`'s spacing, rule 6's strict gap); or the config waits for the user
+    /// (`authFailed`, `configError`). Pure, like `nextAction`.
+    public func prepareToPlay(for config: ConfigID, now: TimeInterval) -> CheckPermit? {
+        guard let entry = configs[config], entry.isEnabled, let link = links[entry.host],
+              !isOffline, link.checkInFlight == nil else { return nil }
+        if case .waitForUser = entry.health.probeSchedule(now: now, bufferedSeconds: .infinity) { return nil }
+        if let until = link.lossGateUntil, until > now, !link.earlyAttemptCredit { return nil }
+        if let until = link.serverGateUntil, until > now { return nil }
+        if let until = governor.nextTextTime(now: now), until > now { return nil }
+        let healthy = link.phase == .trusted && entry.health.state == .healthy
+        guard now > proofExpiresAt(link, healthy: healthy),
+              link.nextCheckTime(now: now, cadence: .relaxed) <= now else { return nil }
+        return checkPermit(host: entry.host, link: link, isForced: false)
+    }
+
     /// The reset day of this config's usage month began: one probe in a quota state.
     public mutating func quotaResetDayBegan(for config: ConfigID, now: TimeInterval) {
         stamp += 1
@@ -1042,6 +1072,18 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
 
     // MARK: - Internals
 
+    /// Until when text may go without a check (rule 2): 5 s after a passed check, or 10 s
+    /// after the host's last byte while `healthy` and no check is owed.
+    private func proofExpiresAt(_ link: HostLink, healthy: Bool) -> TimeInterval {
+        let verifiedUntil = link.verifiedAt.map { $0 + policy.checkValiditySeconds } ?? -.infinity
+        // A byte proves the session it arrived on: after a new session (another network,
+        // the end of an offline spell) only a check or a byte on that session counts.
+        let bytesProveUntil = healthy && !link.mustCheck && link.lastByteGeneration == link.generation
+            ? link.lastByteAt.map { $0 + policy.hostSilenceBeforeCheckSeconds } ?? -.infinity
+            : -.infinity
+        return max(verifiedUntil, bytesProveUntil)
+    }
+
     private func checkPermit(host: HostKey, link: HostLink, isForced: Bool) -> CheckPermit {
         CheckPermit(
             host: host, session: SessionGeneration(rawValue: link.generation),
@@ -1105,6 +1147,11 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
         var health: ProviderHealth
     }
 
+    private struct PendingHealth: Sendable, Equatable {
+        var memory: ConfigHealthMemory
+        var restoredAt: TimeInterval
+    }
+
     private struct TextFlight: Sendable, Equatable {
         let token: TextToken<ConfigID>
         let purpose: TextPurpose
@@ -1120,6 +1167,40 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
         /// The primary interface when the request was sent.
         let startedOn: NetworkInterface?
         var lastByteAt: TimeInterval?
+    }
+}
+
+// MARK: - Config health across a relaunch (design-3 §6.4)
+
+extension CloudGate where ConfigID == String {
+    /// What each config's own state keeps across a relaunch (`ProviderHealth.memory`): the
+    /// run of 429 answers and the quota states, in the user's order, then the memories
+    /// restored for configs that have not registered since, aged to `now`. Configs with
+    /// nothing to keep are left out, so a config that got a 200 drops out at the next save.
+    /// The app saves it with `linkMemory` (`SavedLinkMemory.configs`) on every 429, every
+    /// change of a config's state, and the saves `linkMemory` already has.
+    public func configHealthMemory(now: TimeInterval) -> [ConfigHealthMemory] {
+        let registered = order.compactMap { id in configs[id]?.health.memory(configID: id, now: now) }
+        let waiting = pendingHealth.keys.sorted().compactMap { id in
+            pendingHealth[id].flatMap { $0.memory.aged(by: now - $0.restoredAt) }
+        }
+        return registered + waiting
+    }
+
+    /// Puts back what `configHealthMemory` returned before the app ended, aged by the wall
+    /// clock (`SavedLinkMemory.agedConfigs`), next to `restoreLinkMemory`. Each config takes
+    /// its own memory if it has learned nothing in this process (`ProviderHealth.restore`).
+    /// Configs may be registered before or after this call: one registered later takes its
+    /// memory when it registers.
+    public mutating func restoreConfigHealth(_ memory: [ConfigHealthMemory], now: TimeInterval) {
+        stamp += 1
+        for entry in memory {
+            if configs[entry.configID] != nil {
+                configs[entry.configID]?.health.restore(entry, now: now)
+            } else {
+                pendingHealth[entry.configID] = PendingHealth(memory: entry, restoredAt: now)
+            }
+        }
     }
 }
 

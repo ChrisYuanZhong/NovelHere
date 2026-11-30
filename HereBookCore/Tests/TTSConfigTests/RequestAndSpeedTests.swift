@@ -116,6 +116,47 @@ import Testing
         #expect(base.fingerprint(voice: "en-US-AvaNeural").voice == "en-US-AvaNeural")
     }
 
+    /// design-2 §1.3: the speaking language is folded into the style field, after style,
+    /// degree and role, so `VoiceFingerprint` gains no field and nothing without it changes.
+    @Test func theSpeakingLanguageFoldsIntoTheStyle() {
+        let base = plainConfig(voice: "zh-CN-XiaoxiaoMultilingualNeural")
+        var language = base
+        language.speakingLanguage = "zh-CN"
+        #expect(language.fingerprint.style == "lang=zh-CN")
+        #expect(language.fingerprint != base.fingerprint)
+        #expect(base.fingerprint.style == nil)
+        var styled = styledConfig()
+        let before = styled.fingerprint
+        styled.speakingLanguage = "en-US"
+        #expect(styled.fingerprint.style == "cheerful|degree=2|role=Girl|lang=en-US")
+        styled.speakingLanguage = nil
+        #expect(styled.fingerprint == before)
+        // The stable string's format is the same; only the style text grew (escaped as
+        // every style is).
+        #expect(language.fingerprint.stableString.contains(";style=lang%3Dzh-CN;"))
+        #expect(AzureVoiceConfig(region: "westus", voice: "v", speakingLanguage: "  ").speakingLanguage == nil)
+    }
+
+    /// design-2 §1.1: Fixed Speed is a `:` in the name, and such a voice's audio is tagged
+    /// with what is sent: no pitch, no rate.
+    @Test func fixedSpeedVoices() {
+        for name in ["zh-CN-Bo:MAI-Voice-2", "zh-CN-Bo:MAI-Voice-2.1-Flash", "zh-CN-Xiaoqi:DragonLatestNeural", "en-US-Ava:DragonHDLatestNeural"] {
+            var config = plainConfig(voice: name)
+            #expect(!config.supportsProsody)
+            config.serverRate = "1.50"
+            config.pitch = "+5%"
+            #expect(config.fingerprint.serverRate == nil)
+            #expect(config.fingerprint.pitch == nil)
+        }
+        for name in ["zh-CN-XiaoxiaoMultilingualNeural", "en-US-AvaNeural", "custom"] {
+            #expect(plainConfig(voice: name).supportsProsody)
+        }
+        var neural = plainConfig()
+        neural.serverRate = "1.50"
+        #expect(neural.fingerprint.serverRate == "1.50")
+        #expect(neural.fingerprint(voice: "zh-CN-Bo:MAI-Voice-2").serverRate == nil)
+    }
+
     @Test func initializerNormalizes() {
         let config = AzureVoiceConfig(
             region: " WestUS ", voice: " zh-CN-XiaoxiaoNeural ", style: " ", pitch: "", outputFormat: " ",
@@ -127,7 +168,7 @@ import Testing
         #expect(config.outputFormat == AzureVoiceConfig.defaultOutputFormat)
         #expect(config.maxRequestCharacters == 1000)
         #expect(AzureVoiceConfig(region: "westus", voice: "v", maxRequestCharacters: 1).maxRequestCharacters == 50)
-        #expect(AzureVoiceConfig(region: "westus", voice: "v").maxRequestCharacters == 300)
+        #expect(AzureVoiceConfig(region: "westus", voice: "v").maxRequestCharacters == RequestSize.defaultCharacters)
         #expect(config.limits.requestsPerMinute == 20 && config.limits.monthlyAllowance == 500_000)
     }
 
@@ -147,8 +188,16 @@ import Testing
         var config = styledConfig()
         config.voiceChoices = [.init(name: "a", display: "A")]
         config.legacyRatePercent = 0.66
+        config.speakingLanguage = "zh-CN"
         let data = try JSONEncoder().encode(config)
         #expect(try JSONDecoder().decode(AzureVoiceConfig.self, from: data) == config)
+        // Written before the speaking language existed: read as Automatic.
+        var old = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        old["speakingLanguage"] = nil
+        let decoded = try JSONDecoder().decode(
+            AzureVoiceConfig.self, from: JSONSerialization.data(withJSONObject: old))
+        #expect(decoded.speakingLanguage == nil)
+        #expect(decoded.style == config.style)
     }
 }
 

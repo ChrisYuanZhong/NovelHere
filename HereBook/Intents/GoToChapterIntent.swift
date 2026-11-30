@@ -5,7 +5,7 @@ import ListeningCoordinator
 /// PLAN 8 `GoToChapter` (Shortcuts app): a chapter picked from the open book, or a chapter
 /// number, the one in the chapter's title (`ChapterNaming`). Keeps playing if it was.
 struct GoToChapterIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "Go to Chapter"
+    static let title: LocalizedStringResource = "Audiobook Go to Chapter"
     static let description = IntentDescription("Goes to the start of a chapter, picked by name or by number.")
     static let supportedModes: IntentModes = .background
     static let allowedExecutionTargets: IntentExecutionTargets = .main

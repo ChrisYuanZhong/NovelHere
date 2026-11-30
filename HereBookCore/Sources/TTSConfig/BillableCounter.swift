@@ -4,7 +4,7 @@ import Foundation
 /// `<voice>` tags themselves, with each Chinese, Japanese or Korean character counted twice.
 public enum BillableCounter {
     /// The count for the request `SSMLBuilder` would send for `text`: the escaped text as sent
-    /// plus any express-as / prosody markup.
+    /// plus any express-as / lang / prosody markup (a rate adds 31, a speaking language 30).
     ///
     /// Whether Azure also counts full-width punctuation twice is not documented; the default
     /// assumes it does, so the estimate errs high.

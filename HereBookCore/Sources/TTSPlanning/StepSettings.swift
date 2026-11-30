@@ -16,20 +16,81 @@ public enum SkipUnit: String, Sendable, Hashable, Codable, CaseIterable {
     }
 }
 
-/// One 后退 / 前进 step: N of a unit (PLAN 8). Seconds and minutes are listening time at
-/// the current speed, as every seek by time is (PLAN 6.11).
+/// One 后退 / 前进 or 大步后退 / 大步前进 step: N of a unit (PLAN 8). Seconds and minutes are
+/// listening time at the current speed, as every seek by time is (PLAN 6.11).
+///
+/// Each unit keeps its own amount (design-2 §3): switching the unit shows that unit's
+/// amount, the one the user set for it or else the unit's default for this kind of step.
+/// `amounts` holds only what was set (or carried over from build 1, `Storage`).
+///
+/// Two steps are equal when they behave alike: the same unit, and the same amount in
+/// every unit. Whether an amount was set or is a default does not count, nor does the kind
+/// beyond the defaults it gives.
 public struct SkipStep: Sendable, Hashable, Codable {
-    /// What N may be: at least one, and no more than a picker can offer.
-    public static let amountRange = 1...999
+    /// Which pair of buttons the step is for; it decides the defaults.
+    public enum Kind: String, Sendable, Hashable, Codable, CaseIterable {
+        /// 后退 / 前进 ("Go Back", "Go Forward").
+        case skip
+        /// 大步后退 / 大步前进 ("Big Step Back", "Big Step Forward").
+        case bigSkip
 
-    public var amount: Int {
-        didSet { amount = Self.clamped(amount) }
+        /// The unit a step of this kind starts in.
+        public var defaultUnit: SkipUnit {
+            switch self {
+            case .skip: .second
+            case .bigSkip: .minute
+            }
+        }
     }
-    public var unit: SkipUnit
 
-    public init(amount: Int, unit: SkipUnit) {
-        self.amount = Self.clamped(amount)
-        self.unit = unit
+    /// What N may be: at least one, and no more than a stepper can offer. 1,000 since
+    /// design-2 §3, whose Big Step default in characters is 1,000.
+    public static let amountRange = 1...1000
+
+    public let kind: Kind
+    public var unit: SkipUnit
+    /// The amounts set per unit, each within `amountRange`. A unit without one has its
+    /// default (`defaultAmount(_:_:)`).
+    public private(set) var amounts: [SkipUnit: Int]
+
+    /// The amount in the current unit: the one set for it, else its default.
+    public var amount: Int {
+        get { amount(in: unit) }
+        set { amounts[unit] = Self.clamped(newValue) }
+    }
+
+    /// A step in `unit` with the amounts set per unit; out-of-range amounts are brought
+    /// into `amountRange`.
+    public init(_ kind: Kind = .skip, unit: SkipUnit? = nil, amounts: [SkipUnit: Int] = [:]) {
+        self.kind = kind
+        self.unit = unit ?? kind.defaultUnit
+        self.amounts = amounts.mapValues(Self.clamped)
+    }
+
+    /// A step of `amount` in `unit`: the amount is set for that unit only.
+    public init(amount: Int, unit: SkipUnit, kind: Kind = .skip) {
+        self.init(kind, unit: unit, amounts: [unit: amount])
+    }
+
+    /// The amount the step has in `unit`, set or default.
+    public func amount(in unit: SkipUnit) -> Int {
+        amounts[unit] ?? Self.defaultAmount(unit, kind)
+    }
+
+    /// A unit's amount until the user sets one (design-2 §3).
+    public static func defaultAmount(_ unit: SkipUnit, _ kind: Kind) -> Int {
+        switch (kind, unit) {
+        case (.skip, .second): 30
+        case (.skip, .minute): 1
+        case (.skip, .sentence): 1
+        case (.skip, .paragraph): 1
+        case (.skip, .character): 100
+        case (.bigSkip, .second): 120
+        case (.bigSkip, .minute): 5
+        case (.bigSkip, .sentence): 10
+        case (.bigSkip, .paragraph): 3
+        case (.bigSkip, .character): 1000
+        }
     }
 
     /// The seek this step makes in `direction`.
@@ -47,8 +108,28 @@ public struct SkipStep: Sendable, Hashable, Codable {
         }
     }
 
-    private static func clamped(_ amount: Int) -> Int {
+    public static func == (lhs: SkipStep, rhs: SkipStep) -> Bool {
+        lhs.unit == rhs.unit && SkipUnit.allCases.allSatisfy { lhs.amount(in: $0) == rhs.amount(in: $0) }
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(unit)
+        for unit in SkipUnit.allCases { hasher.combine(amount(in: unit)) }
+    }
+
+    static func clamped(_ amount: Int) -> Int {
         min(max(amount, amountRange.lowerBound), amountRange.upperBound)
+    }
+}
+
+extension SkipUnit {
+    /// How much one tap of a stepper changes an amount in this unit (design-2 §3).
+    public var stepperStep: Int {
+        switch self {
+        case .second: 5
+        case .character: 10
+        case .minute, .sentence, .paragraph: 1
+        }
     }
 }
 
@@ -71,8 +152,10 @@ public struct StepSettings: Sendable, Hashable, Codable {
     /// Headphone / steering-wheel next and previous.
     public var track: TrackStep
 
-    public static let defaultSkip = SkipStep(amount: 30, unit: .second)
-    public static let defaultBigSkip = SkipStep(amount: 5, unit: .minute)
+    /// 30 seconds, and each other unit at its default (design-2 §3).
+    public static let defaultSkip = SkipStep(.skip)
+    /// 5 minutes, and each other unit at its default (design-2 §3).
+    public static let defaultBigSkip = SkipStep(.bigSkip)
     public static let defaultTrack = TrackStep.paragraph
 
     public init(skip: SkipStep = defaultSkip, bigSkip: SkipStep = defaultBigSkip, track: TrackStep = defaultTrack) {

@@ -128,7 +128,7 @@ extension SynthesisScheduler {
         switch completion.localFailure {
         case .secretStoreUnavailable: heldForSecrets.insert(flight.config.id)
         case .nothingToSay: plans.addNothingToSay(flight.piece.sentenceRange, in: flight.chapter)
-        case .configUnusable, .sessionRetired, nil: break
+        case .configUnusable, .sessionRetired, .spendGuard, nil: break
         }
 
         let settledAt = now

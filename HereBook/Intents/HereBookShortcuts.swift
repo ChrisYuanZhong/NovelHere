@@ -1,22 +1,31 @@
 import AppIntents
 
-/// PLAN 8's v1 App Shortcuts: seven of the ten slots, usable by voice with no setup. Every
-/// phrase names the app ("Audiobook" and "听书" are registered as alternative names next to
-/// HereBook, Info.plist `INAlternativeAppNames`), holds at most one option, and no number:
-/// step sizes are set in the app. English is primary; the Chinese phrases are the
-/// translations in AppShortcuts.xcstrings.
+/// PLAN 8's App Shortcuts: seven of the ten slots, usable by voice with no setup, in the
+/// order people use them most (requests-4 decision 24; Settings → Siri Shortcuts lists them
+/// the same way). Every title and short title starts with "Audiobook" / 听书 (decision 22),
+/// and every phrase names the app ("Audiobook" and "听书" are registered as alternative
+/// names next to HereBook, Info.plist `INAlternativeAppNames`; Apple's rule for App
+/// Shortcuts), holds at most one option, and no number: step sizes are set in the app, and
+/// the sleep timer's own length on the Siri Shortcuts page. English is primary; the Chinese
+/// phrases are the translations in AppShortcuts.xcstrings.
+///
+/// The Shortcuts app and Spotlight show a shortcut with an option as one tile per option,
+/// titled by the option's title alone (a parameter presentation's summary does not change
+/// it, measured on iOS 27.1), so the options' titles carry the prefix ("Audiobook Last
+/// Paragraph") and their plain names are synonyms, which the phrases use (`NavigateOption`).
 struct HereBookShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
-            intent: PlayBookIntent(),
+            intent: ContinueListeningIntent(),
             phrases: [
                 "\(.applicationName) continue",
                 "Continue \(.applicationName)",
+                "\(.applicationName) continue listening",
                 "\(.applicationName) resume",
                 "Resume \(.applicationName)",
                 "\(.applicationName) play",
             ],
-            shortTitle: "Continue", systemImageName: "play.fill")
+            shortTitle: "Audiobook Continue", systemImageName: "play.fill")
         AppShortcut(
             intent: PausePlaybackIntent(),
             phrases: [
@@ -24,7 +33,7 @@ struct HereBookShortcuts: AppShortcutsProvider {
                 "Pause \(.applicationName)",
                 "\(.applicationName) pause reading",
             ],
-            shortTitle: "Pause", systemImageName: "pause.fill")
+            shortTitle: "Audiobook Pause", systemImageName: "pause.fill")
         AppShortcut(
             intent: NavigateIntent(),
             phrases: [
@@ -32,7 +41,17 @@ struct HereBookShortcuts: AppShortcutsProvider {
                 "\(\.$move) in \(.applicationName)",
                 "\(\.$move) with \(.applicationName)",
             ],
-            shortTitle: "Move in Book", systemImageName: "arrow.left.arrow.right")
+            shortTitle: "Audiobook Move", systemImageName: "arrow.left.arrow.right")
+        AppShortcut(
+            intent: SetSleepTimerIntent(),
+            phrases: [
+                "\(.applicationName) stop at \(\.$timer)",
+                "\(.applicationName) sleep timer",
+                "\(.applicationName) sleep timer \(\.$timer)",
+                "\(.applicationName) set sleep timer to \(\.$timer)",
+                "\(.applicationName) set a sleep timer",
+            ],
+            shortTitle: "Audiobook Sleep Timer", systemImageName: "moon.zzz")
         AppShortcut(
             intent: SetRateIntent(),
             phrases: [
@@ -40,23 +59,7 @@ struct HereBookShortcuts: AppShortcutsProvider {
                 "\(.applicationName) read \(\.$speed)",
                 "Make \(.applicationName) \(\.$speed)",
             ],
-            shortTitle: "Change Speed", systemImageName: "gauge.with.dots.needle.50percent")
-        AppShortcut(
-            intent: SetSleepTimerIntent(),
-            phrases: [
-                "\(.applicationName) stop at \(\.$timer)",
-                "\(.applicationName) sleep timer \(\.$timer)",
-                "\(.applicationName) set sleep timer to \(\.$timer)",
-            ],
-            shortTitle: "Sleep Timer", systemImageName: "moon.zzz")
-        AppShortcut(
-            intent: SwitchVoiceIntent(),
-            phrases: [
-                "\(.applicationName) use \(\.$voice)",
-                "\(.applicationName) switch to \(\.$voice)",
-                "\(.applicationName) read with \(\.$voice)",
-            ],
-            shortTitle: "Switch Voice", systemImageName: "person.wave.2")
+            shortTitle: "Audiobook Speed", systemImageName: "gauge.with.dots.needle.50percent")
         AppShortcut(
             intent: GetReadingStatusIntent(),
             phrases: [
@@ -65,6 +68,14 @@ struct HereBookShortcuts: AppShortcutsProvider {
                 "\(.applicationName) status",
                 "\(.applicationName) how far am I",
             ],
-            shortTitle: "Where Am I", systemImageName: "book.pages")
+            shortTitle: "Audiobook Where Am I", systemImageName: "book.pages")
+        AppShortcut(
+            intent: SwitchVoiceIntent(),
+            phrases: [
+                "\(.applicationName) use \(\.$voice)",
+                "\(.applicationName) switch to \(\.$voice)",
+                "\(.applicationName) read with \(\.$voice)",
+            ],
+            shortTitle: "Audiobook Switch Voice", systemImageName: "person.wave.2")
     }
 }

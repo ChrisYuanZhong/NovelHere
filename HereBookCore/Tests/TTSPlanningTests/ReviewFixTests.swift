@@ -4,19 +4,22 @@ import Testing
 @testable import TTSPlanning
 
 @Suite struct CapBelowTheAheadBuffer {
-    /// Piece `number` covers characters number×700 ..< (number+1)×700: 150 s, about 0.9 MB.
+    /// Piece `number` covers characters number×700 ..< (number+1)×700: 50 s of audio made at
+    /// 3x, about 0.9 MB.
     private func piece(_ number: Int, book: String = "A", played: TimeInterval? = nil) -> StoredPiece {
         StoredPiece(
             bookID: book, chapterIndex: 0, utf16Range: number * 700..<(number + 1) * 700,
-            sentences: [], fingerprint: testVoice, duration: 150, byteCount: 903_000,
+            sentences: [], fingerprint: testVoice, duration: 50, byteCount: 903_000,
             createdAt: testDate.addingTimeInterval(1000 + Double(number)),
             lastPlayed: played.map { testDate.addingTimeInterval($0) }
         )
     }
 
-    /// 60 minutes ahead at 3x is 180 minutes of audio (72 pieces, 65 MB) under a 50 MB cap.
+    /// Speed is a synthesis setting (design-2 §1.7): stored audio is already at the speed,
+    /// so 60 minutes ahead is 60 minutes of stored audio (72 pieces of 50 s, 65 MB) under a
+    /// 50 MB cap, whatever the speed.
     private var policy: BufferPolicy {
-        BufferPolicy(settings: BufferSettings(aheadMinutes: 60, behind: .keepAll, sizeCapBytes: 50_000_000), speed: 3)
+        BufferPolicy(settings: BufferSettings(aheadMinutes: 60, behind: .keepAll, sizeCapBytes: 50_000_000))
     }
 
     private var pieces: [StoredPiece] {

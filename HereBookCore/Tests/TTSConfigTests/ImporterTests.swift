@@ -1,3 +1,4 @@
+import CoreModel
 import Foundation
 import Testing
 @testable import TTSConfig
@@ -124,7 +125,8 @@ import Testing
     }
 
     @Test(arguments: [
-        (JSONValue.string(""), 300), (.null, 300), (.string("abc"), 300), (.int(0), 300), (.string("-5"), 300),
+        (JSONValue.string(""), RequestSize.defaultCharacters), (.null, RequestSize.defaultCharacters), (.string("abc"), RequestSize.defaultCharacters), (.int(0), RequestSize.defaultCharacters),
+        (.string("-5"), RequestSize.defaultCharacters),
         (.string("700"), 700), (.int(700), 700), (.double(699.9), 699), (.string(" 250 "), 250),
         (.string("10"), 50), (.int(49), 50), (.string("1000"), 1000), (.string("5000"), 1000),
         (.double(1e30), 1000),
@@ -136,7 +138,7 @@ import Testing
 
     @Test func missingMaxWordCountAndRatePercent() throws {
         let azure = try #require(try importOne(Fixture.sample((["maxWordCount"], nil), (["ratePercent"], nil))).azure)
-        #expect(azure.maxRequestCharacters == 300)
+        #expect(azure.maxRequestCharacters == RequestSize.defaultCharacters)
         #expect(azure.legacyRatePercent == nil)
     }
 
@@ -246,6 +248,34 @@ import Testing
         #expect(azure.role == "Girl")
         #expect(azure.pitch == "+5%")
         #expect(azure.serverRate == "-10%")
+    }
+
+    /// design-2 §7.6: a multilingual voice's speaking language, `<lang xml:lang>`.
+    @Test func theSpeakingLanguageIsRead() throws {
+        let template = speak(
+            "<voice name=\"zh-CN-XiaoxiaoMultilingualNeural\"><mstts:express-as style=\"story\">"
+                + "<lang xml:lang=\"en-US\"><prosody rate=\"1.35\">%@content&</prosody></lang>"
+                + "</mstts:express-as></voice>")
+        let azure = try #require(try importOne(Fixture.sample(template: template)).azure)
+        #expect(azure.speakingLanguage == "en-US")
+        #expect(azure.style == "story")
+        #expect(azure.serverRate == "1.35")
+        #expect(azure.fingerprint.style == "story|lang=en-US")
+        #expect(SSMLBuilder().ssml(for: "Hi", config: azure).contains(
+            "<mstts:express-as style=\"story\"><lang xml:lang=\"en-US\"><prosody rate=\"1.35\">Hi</prosody></lang>"))
+    }
+
+    @Test(arguments: [
+        "<lang>%@content&</lang>", "<lang xml:lang=\" \">%@content&</lang>",
+        "<lang xml:lang=\"en-US\" extra=\"1\">%@content&</lang>",
+        "<lang xml:lang=\"en-US\"><lang xml:lang=\"fr-FR\">%@content&</lang></lang>",
+    ])
+    func aLangElementHereBookCannotSendIsRefused(inner: String) throws {
+        let template = speak("<voice name=\"zh-CN-XiaoxiaoMultilingualNeural\">\(inner)</voice>")
+        guard case .unsupportedSSML = try importOne(Fixture.sample(template: template)).unsupportedReason else {
+            Issue.record("accepted: \(inner)")
+            return
+        }
     }
 
     @Test func prosodyOutsideExpressAsAndBareTextPlaceholder() throws {

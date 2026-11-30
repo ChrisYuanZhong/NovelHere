@@ -63,4 +63,26 @@ import CoreModel
         let decoded = try JSONDecoder().decode(VoiceFingerprint.self, from: Data(json.utf8))
         #expect(decoded == VoiceFingerprint(serviceFamily: "azure", voice: "v", outputFormat: "f"))
     }
+
+    /// design-2 §1.3, §1.8: the speed is the `rate` field; one voice's audio at every speed
+    /// is that voice's audio.
+    @Test func theRateIsPinnedAndIgnoredForTheVoice() {
+        let fast = VoiceFingerprint(
+            serviceFamily: "azure", voice: "zh-CN-XiaoxiaoNeural", style: "chat", pitch: "+0Hz",
+            outputFormat: "audio-24khz-48kbitrate-mono-mp3", serverRate: "1.35")
+        #expect(fast.stableString == xiaoxiao.stableString + ";rate=1.35")
+        #expect(fast.ignoringRate == xiaoxiao)
+        #expect(fast.ignoringRate.stableString == xiaoxiao.stableString)
+        #expect(xiaoxiao.ignoringRate == xiaoxiao)
+        #expect(fast.isSameVoice(as: xiaoxiao))
+        #expect(xiaoxiao.isSameVoice(as: fast))
+        #expect(fast != xiaoxiao)
+        let otherPitch = VoiceFingerprint(
+            serviceFamily: "azure", voice: "zh-CN-XiaoxiaoNeural", style: "chat", pitch: "+5%",
+            outputFormat: "audio-24khz-48kbitrate-mono-mp3", serverRate: "1.35")
+        #expect(!otherPitch.isSameVoice(as: fast))
+        // The pinned strings are unchanged.
+        #expect(xiaoxiao.stableHash == "bab43e5564cdeb33d7c017204496d92a")
+    }
 }
+

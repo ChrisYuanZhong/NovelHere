@@ -1,21 +1,27 @@
 import CoreModel
+import Listening
 import SwiftUI
 
-/// The five named themes (PLAN 4.5: 纸张, 羊皮纸, 护眼绿, 深色, 纯黑) as swatches: the page's
-/// color with a sample of its text color on it, the name under it, and a ring round the
-/// theme in effect. While no theme is picked, the one that follows the system (纸张 in light
-/// mode, 深色 in dark mode) shows as chosen. The swatches wrap onto a second line at large
-/// text sizes rather than scroll out of sight.
+/// The five named themes (PLAN 4.5: 纸张, 羊皮纸, 护眼绿, 深色, 纯黑) and the user's themes
+/// (design-2 §4) as swatches: the page's color with a sample of its text color on it, the
+/// name under it, and a ring round the theme in effect. While no theme is picked, the one
+/// that follows the system (纸张 in light mode, 深色 in dark mode) shows as chosen. The
+/// swatches wrap onto a second line at large text sizes rather than scroll out of sight.
+///
+/// The user's themes come straight from the facade's list here; the full sheet of
+/// design-2 §4.4 (My Themes, drafts, rename and delete) replaces this.
 struct ThemeSwatchRow: View {
     let reader: any ReaderNavigating
+    @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .caption) private var columnWidth = 58.0
+    @State private var userThemes: [UserTheme] = []
 
     var body: some View {
         let inEffect = reader.appearance.resolvedTheme(systemIsDark: colorScheme == .dark)
         LazyVGrid(columns: [GridItem(.adaptive(minimum: columnWidth), spacing: 4, alignment: .top)], spacing: 12) {
-            ForEach(ReaderTheme.named, id: \.self) { theme in
-                let isSelected = theme == inEffect
+            ForEach(ReaderTheme.named + userThemes.map(ReaderTheme.user), id: \.self) { theme in
+                let isSelected = Self.isSame(theme, inEffect)
                 Button {
                     var appearance = reader.appearance
                     appearance.theme = theme
@@ -25,22 +31,38 @@ struct ThemeSwatchRow: View {
                 }
                 // Each swatch its own button: in a form row, plain buttons are tapped one by one.
                 .buttonStyle(.plain)
-                .accessibilityLabel(Text(Self.name(of: theme)))
+                .accessibilityLabel(Self.name(of: theme))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(.vertical, 6)
+        .task {
+            for await themes in model.services.userThemes() { userThemes = themes }
+        }
     }
 
-    private static func name(of theme: ReaderTheme) -> LocalizedStringKey {
+    /// A user theme is the same theme by id: the appearance's copy may be a moment ahead of
+    /// the list while it is being edited.
+    private static func isSame(_ theme: ReaderTheme, _ inEffect: ReaderTheme) -> Bool {
+        if let user = theme.userTheme { return user.id == inEffect.userTheme?.id }
+        return theme == inEffect
+    }
+
+    static func name(of theme: ReaderTheme) -> Text {
         switch theme {
-        case .paper: "Paper"
-        case .parchment: "Parchment"
-        case .eyeCareGreen: "Eye-Care Green"
-        case .dark: "Dark"
-        case .black: "Black"
-        case .color: "Custom Color"
-        case .image: "Custom Picture"
+        case .paper: Text("Paper")
+        case .parchment: Text("Parchment")
+        case .eyeCareGreen: Text("Eye-Care Green")
+        case .dark: Text("Dark")
+        case .black: Text("Black")
+        case .user(let user):
+            if let name = user.name {
+                Text(verbatim: name)
+            } else if user.picture == nil {
+                Text("Custom Color")
+            } else {
+                Text("Custom Picture")
+            }
         }
     }
 }
@@ -54,7 +76,7 @@ struct ThemeSwatchRow: View {
 /// a custom blue page an accent-blue mark vanished (seen in the simulator).
 private struct ThemeSwatch: View {
     let palette: ReaderPalette
-    let name: LocalizedStringKey
+    let name: Text
     let isSelected: Bool
     @ScaledMetric(relativeTo: .body) private var diameter = 44.0
 
@@ -73,7 +95,7 @@ private struct ThemeSwatch: View {
                 .overlay {
                     if isSelected { Circle().strokeBorder(.primary, lineWidth: 3) }
                 }
-            Text(name)
+            name
                 .font(.caption)
                 .fontWeight(isSelected ? .semibold : .regular)
                 .multilineTextAlignment(.center)

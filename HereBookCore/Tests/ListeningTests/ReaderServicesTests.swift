@@ -33,8 +33,8 @@ import Testing
         #expect(await again.next(isolation: #isolation) == mine)
     }
 
-    /// A picture is copied, scaled to a screen, measured; only the one the appearance names
-    /// is kept.
+    /// A picture is copied, scaled to a screen, measured; it is kept while it is held (not
+    /// saved yet) or named, and goes at the next cleanup once neither.
     @Test func aThemePictureIsKeptWhileTheAppearanceNamesIt() async throws {
         let rig = ServicesRig()
         defer { rig.removeFiles() }
@@ -45,20 +45,145 @@ import Testing
         let first = try await rig.services.importThemeImage(from: dark)
         #expect(abs(first.averageColor.red - 20.0 / 255) < 0.02)
         #expect(abs(first.averageColor.blue - 60.0 / 255) < 0.02)
-        #expect(ReaderTheme.image(first).palette.isDark)
+        #expect(Self.pictureTheme(first).palette.isDark)
         let firstFile = try #require(rig.services.themeImageURL(first))
         #expect(Self.pixelSize(of: firstFile) == ThemeImageStore.maxPixels)
-        await rig.services.setReaderAppearance(ReaderAppearance(theme: .image(first)))
+        await rig.services.setReaderAppearance(ReaderAppearance(theme: Self.pictureTheme(first)))
 
         let second = try await rig.services.importThemeImage(from: light)
-        #expect(!ReaderTheme.image(second).palette.isDark)
+        #expect(!Self.pictureTheme(second).palette.isDark)
         // Not saved yet: both are there.
         #expect(rig.themeFiles().count == 2)
-        await rig.services.setReaderAppearance(ReaderAppearance(theme: .image(second)))
+        await rig.services.setReaderAppearance(ReaderAppearance(theme: Self.pictureTheme(second)))
         #expect(rig.themeFiles() == [second.fileName])
         #expect(rig.services.themeImageURL(first) == nil)
         await rig.services.setReaderAppearance(ReaderAppearance(theme: .black))
         #expect(rig.themeFiles().isEmpty)
+    }
+
+    // MARK: - User themes (design-2 §4.2, §4.3)
+
+    /// Saved into the list, selected, edited in place (the appearance's copy follows), and
+    /// deleted: the reader falls back to the built-in it was based on, else to the system.
+    @Test func aUserThemeIsSavedEditedAndDeleted() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        var themes = rig.services.userThemes().makeAsyncIterator()
+        var appearances = rig.services.readerAppearance().makeAsyncIterator()
+        #expect(await themes.next(isolation: #isolation) == [])
+        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance())
+
+        let sepia = UserTheme(name: "Sepia", page: .color(ReaderColor(hex: 0xE8D5B0)), basedOn: .parchment)
+        let night = UserTheme(name: "Night", page: .color(ReaderColor(hex: 0x101418)), text: ReaderColor(hex: 0x8899AA))
+        await rig.services.saveUserTheme(sepia)
+        #expect(await themes.next(isolation: #isolation) == [sepia])
+        await rig.services.saveUserTheme(night)
+        #expect(await themes.next(isolation: #isolation) == [sepia, night])
+        // Saving a theme that is not selected leaves the appearance alone.
+        #expect(try await rig.database.settings.value(for: ReaderSettings.appearance) == ReaderAppearance())
+
+        await rig.services.setReaderAppearance(ReaderAppearance(theme: .user(sepia), fontSize: 25))
+        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance(theme: .user(sepia), fontSize: 25))
+        var renamed = sepia
+        renamed.name = "Old Paper"
+        renamed.text = ReaderColor(hex: 0x3B2F22)
+        await rig.services.saveUserTheme(renamed)
+        #expect(await themes.next(isolation: #isolation) == [renamed, night])
+        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance(theme: .user(renamed), fontSize: 25))
+
+        await rig.services.deleteUserTheme(id: sepia.id)
+        #expect(await themes.next(isolation: #isolation) == [night])
+        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance(theme: .parchment, fontSize: 25))
+
+        await rig.services.setReaderAppearance(ReaderAppearance(theme: .user(night)))
+        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance(theme: .user(night)))
+        await rig.services.deleteUserTheme(id: night.id)
+        #expect(await themes.next(isolation: #isolation) == [])
+        // No built-in to fall back to: the reader follows the system.
+        #expect(await appearances.next(isolation: #isolation) == ReaderAppearance())
+        // A theme that is not there is not an error.
+        await rig.services.deleteUserTheme(id: UUID())
+        #expect(try await rig.database.settings.value(for: ReaderSettings.userThemes) == [])
+    }
+
+    /// At the first launch after build 1 the selected custom theme joins the list; a
+    /// selected theme the list holds with other values takes the list's.
+    @Test func theReconcileAddsTheSelectedThemeAndTheListWins() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        let legacy = UserTheme(id: UserTheme.legacyID, name: nil, page: .color(ReaderColor(hex: 0x336699)))
+        try await rig.database.settings.set(ReaderAppearance(theme: .user(legacy), fontSize: 22), for: ReaderSettings.appearance)
+
+        let next = rig.relaunched()
+        try await next.launch()
+        var themes = next.services.userThemes().makeAsyncIterator()
+        #expect(await Self.first(of: &themes) { $0 == [legacy] } == [legacy])
+
+        // The list is the truth.
+        var listed = legacy
+        listed.page = .color(ReaderColor(hex: 0xFFEEDD))
+        listed.name = "Peach"
+        try await next.database.settings.set([listed], for: ReaderSettings.userThemes)
+        let third = next.relaunched()
+        try await third.launch()
+        var appearances = third.services.readerAppearance().makeAsyncIterator()
+        let reconciled = await Self.first(of: &appearances) { $0.theme == .user(listed) }
+        #expect(reconciled == ReaderAppearance(theme: .user(listed), fontSize: 22))
+        #expect(try await third.database.settings.value(for: ReaderSettings.userThemes) == [listed])
+    }
+
+    /// Kept: the pictures of every theme in the list, the appearance's, and those held for
+    /// a theme not saved yet. A released draft picture goes at once; one still held when
+    /// the app ends goes at the next launch.
+    @Test func thePicturesOfThemesTheAppearanceAndDraftsAreKept() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        let listed = try await rig.services.importThemeImage(from: try Self.picture(red: 10, green: 10, blue: 10, side: 20))
+        let shown = try await rig.services.importThemeImage(from: try Self.picture(red: 90, green: 10, blue: 10, side: 20))
+        let draft = try await rig.services.importThemeImage(from: try Self.picture(red: 10, green: 90, blue: 10, side: 20))
+        let killed = try await rig.services.importThemeImage(from: try Self.picture(red: 10, green: 10, blue: 90, side: 20))
+        let inList = UserTheme(name: "Listed", page: .image(listed), basedOn: .dark)
+        await rig.services.saveUserTheme(inList)
+        let shownTheme = UserTheme(name: nil, page: .image(shown))
+        await rig.services.setReaderAppearance(ReaderAppearance(theme: .user(shownTheme)))
+        #expect(Set(rig.themeFiles()) == [listed.fileName, shown.fileName, draft.fileName, killed.fileName])
+
+        await rig.services.releaseThemeImage(draft)
+        #expect(Set(rig.themeFiles()) == [listed.fileName, shown.fileName, killed.fileName])
+
+        // The theme's own picture replaced: the old one goes with the next cleanup.
+        var replaced = inList
+        replaced.page = .color(ReaderColor(hex: 0x202020))
+        await rig.services.saveUserTheme(replaced)
+        #expect(Set(rig.themeFiles()) == [shown.fileName, killed.fileName])
+
+        // The next launch: the selected theme joins the list (reconcile), and the picture
+        // held when the app ended goes.
+        let next = rig.relaunched()
+        try await next.launch()
+        await next.services.startThemeReconcile().value
+        #expect(next.themeFiles() == [shown.fileName])
+        #expect(try await next.database.settings.value(for: ReaderSettings.userThemes) == [replaced, shownTheme])
+        await next.services.setReaderAppearance(ReaderAppearance(theme: .dark))
+        #expect(next.themeFiles() == [shown.fileName])
+        await next.services.deleteUserTheme(id: shownTheme.id)
+        #expect(next.themeFiles().isEmpty)
+    }
+
+    @Test func thePicturesInUseAreTheListsAndTheAppearances() {
+        let a = ThemeImage(fileName: "a.jpg", averageColor: ReaderColor(hex: 0))
+        let b = ThemeImage(fileName: "b.jpg", averageColor: ReaderColor(hex: 0))
+        let themes = [
+            UserTheme(name: "A", page: .image(a)), UserTheme(name: "C", page: .color(ReaderColor(hex: 0x123456))),
+        ]
+        #expect(HereBookServices.themeImagesInUse(themes: themes, appearance: ReaderAppearance()) == ["a.jpg"])
+        #expect(
+            HereBookServices.themeImagesInUse(themes: themes, appearance: ReaderAppearance(theme: Self.pictureTheme(b)))
+                == ["a.jpg", "b.jpg"])
+        #expect(HereBookServices.themeImagesInUse(themes: [], appearance: ReaderAppearance(theme: .paper)).isEmpty)
     }
 
     @Test func aFileThatIsNoPictureIsRefused() async throws {
@@ -207,6 +332,22 @@ import Testing
     }
 
     // MARK: - Helpers
+
+    /// An unnamed user theme with the picture as its page.
+    static func pictureTheme(_ image: ThemeImage) -> ReaderTheme {
+        .user(UserTheme(name: nil, page: .image(image)))
+    }
+
+    /// The first value of the stream that `matches`; nil when the stream ends first.
+    static func first<Value: Sendable>(
+        of iterator: inout AsyncStream<Value>.Iterator, isolation: isolated (any Actor)? = #isolation,
+        where matches: (Value) -> Bool
+    ) async -> Value? {
+        while let value = await iterator.next(isolation: isolation) {
+            if matches(value) { return value }
+        }
+        return nil
+    }
 
     /// A PNG of one color, written to a temporary file.
     static func picture(red: UInt8, green: UInt8, blue: UInt8, side: Int) throws -> URL {

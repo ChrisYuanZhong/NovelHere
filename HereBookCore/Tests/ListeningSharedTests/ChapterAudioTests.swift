@@ -98,6 +98,28 @@ import TTSPlanning
         }
     }
 
+    @Test func fallbacksDefaultToNoneAndNeverChangeTheCurrentChoice() {
+        let plain = ChapterAudio(
+            chapter: Self.chapter, sentences: Self.sentences, voices: [Self.coverage(Self.primary, pieces: [])],
+            arriving: [], localOnly: [], revision: 1)
+        #expect(plain.fallbacks.isEmpty)
+        let download = SourcedCoverage(
+            origin: .download(DownloadID(rawValue: "d")), configID: "gone", fingerprint: Self.secondary, voiceName: "B",
+            speed: 1.2, madeAt: Date(timeIntervalSince1970: 0),
+            coverage: CoverageMap(
+                chapterIndex: 0, fingerprint: Self.secondary, sentences: Self.sentences,
+                pieces: [Self.piece(0..<6, voice: Self.secondary)]))
+        #expect(download.downloadID == DownloadID(rawValue: "d"))
+        let withDownload = ChapterAudio(
+            chapter: Self.chapter, sentences: Self.sentences, voices: [Self.coverage(Self.primary, pieces: [])],
+            arriving: [], localOnly: [], revision: 1, fallbacks: [download])
+        // `source(forSentence:)` is the Current half only: a download is not current audio.
+        guard case .missing = withDownload.source(forSentence: 1) else {
+            Issue.record("download coverage is not current coverage")
+            return
+        }
+    }
+
     @Test func withoutCloudVoicesASkippedSentenceIsStillSkipped() {
         let audio = ChapterAudio(
             chapter: Self.chapter, sentences: Self.sentences, voices: [], arriving: [], localOnly: [0..<6], revision: 1)

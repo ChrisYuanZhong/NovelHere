@@ -1,3 +1,4 @@
+import CoreModel
 import Foundation
 import ListeningContracts
 import Testing
@@ -49,6 +50,7 @@ import TTSControl
         #expect(config.keyFingerprint?.count == 16)
         config.tier = .f0
         config.requestSize = 500
+        config.firstRequestSize = 150
         config.requestsPerMinute = 20
         config.monthlyAllowance = 500_000
         config.usageResetDay = 15
@@ -56,6 +58,7 @@ import TTSControl
 
         let stored = try #require(try await database.cloudConfigs.config(id: "config-1"))
         #expect(stored == config)
+        #expect(stored.firstRequestSize == 150)
         #expect(stored.name == "晓晓")
         #expect(stored.storedJSON["somethingUnknown"] == ["kept": true, "number": 12_345_678_901_234])
         #expect(stored.secretReference == SecretReference(configID: "config-1"))
@@ -68,6 +71,8 @@ import TTSControl
         #expect(config.tier == .unknown)
         #expect(!config.hasSucceededBefore)
         #expect(config.requestSize == nil)
+        // design-2 §2.1: nil is the default first request size (100).
+        #expect(config.firstRequestSize == nil)
         #expect(config.requestsPerMinute == nil)
         #expect(config.monthlyAllowance == nil)
         #expect(config.usageResetDay == nil)
@@ -199,6 +204,30 @@ import TTSControl
         restored.hasSucceededBefore = true
         try await database.cloudConfigs.insert(restored)
         #expect(try await database.cloudConfigs.config(id: "restored")?.hasSucceededBefore == true)
+    }
+
+    /// design-2 §2.1: the first request size is written by `update` and read back; the
+    /// later size of a config imported with `maxWordCount` 700 and no size of the user's
+    /// stays nil (the file's 700 is used, not the new default of 1,000).
+    @Test func theFirstRequestSizeIsStoredBesideTheLaterSize() async throws {
+        let (database, _) = try makeDatabase()
+        try await database.cloudConfigs.insert(Self.imported())
+        var stored = try #require(try await database.cloudConfigs.config(id: "config-1"))
+        #expect(stored.firstRequestSize == nil)
+        #expect(stored.requestSize == nil)
+        #expect(stored.storedJSON["maxWordCount"] == "700")
+        #expect(try database.strings("SELECT IFNULL(firstRequestSize, 'NULL') FROM ttsConfig") == ["NULL"])
+
+        stored.firstRequestSize = 60
+        try await database.cloudConfigs.update(stored)
+        #expect(try await database.cloudConfigs.config(id: "config-1")?.firstRequestSize == 60)
+        #expect(try database.strings("SELECT firstRequestSize FROM ttsConfig") == ["60"])
+
+        stored.firstRequestSize = nil
+        try await database.cloudConfigs.update(stored)
+        #expect(try await database.cloudConfigs.config(id: "config-1")?.firstRequestSize == nil)
+        #expect(RequestSize.defaultCharacters == 1000)
+        #expect(FirstRequestSize.defaultCharacters == 100)
     }
 
     @Test(arguments: ConfigTier.allCases)

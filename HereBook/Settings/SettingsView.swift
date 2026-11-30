@@ -29,6 +29,13 @@ struct SettingsView: View {
                 }
                 Section {
                     NavigationLink {
+                        SiriShortcutsView()
+                    } label: {
+                        Label("Siri Shortcuts", systemImage: "mic")
+                    }
+                }
+                Section {
+                    NavigationLink {
                         PrivacySettingsView()
                     } label: {
                         Label("Privacy", systemImage: "hand.raised")

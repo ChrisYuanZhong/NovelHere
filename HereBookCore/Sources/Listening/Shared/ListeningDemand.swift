@@ -91,6 +91,87 @@ public enum VoicePreference: String, Sendable, Hashable, Codable, CaseIterable {
     case onDevice
 }
 
+/// A request ramp the coordinator asks for (design-2 §2.2, §2.3): the sizes of the first
+/// pieces bought from `anchor` on, after a start, a seek or a retune (a speed commit or an
+/// audio-affecting voice edit). The planner stays stateless: step k is the number of pieces
+/// of the current fingerprint, stored or in flight, that start at or after the anchor and
+/// follow on from it without a gap. The coordinator clears the ramp on the next seek or
+/// play, or when the anchor's chapter is left.
+public struct Ramp: Sendable, Hashable {
+    public enum Kind: Sendable, Hashable {
+        /// Play into text with no audio of the current fingerprint: first, then later.
+        case start
+        /// A seek while listening, or the return from the on-device voice: first, then the
+        /// grow-with-time ramp of PLAN 6.2.
+        case seek
+        /// A speed commit or an audio-affecting voice edit: 20, first, then later.
+        /// `cutDone`: the coordinator has cut over to the new audio (at once for a Play
+        /// after a change made while paused, where nothing old plays). The later-size step
+        /// waits for it.
+        case retune(cutDone: Bool)
+    }
+
+    public var kind: Kind
+    /// The first sentence the ramp buys from.
+    public var anchor: SentencePosition
+
+    public init(kind: Kind, anchor: SentencePosition) {
+        self.kind = kind
+        self.anchor = anchor
+    }
+
+    public static func start(anchor: SentencePosition) -> Ramp { Ramp(kind: .start, anchor: anchor) }
+    public static func seek(anchor: SentencePosition) -> Ramp { Ramp(kind: .seek, anchor: anchor) }
+    public static func retune(anchor: SentencePosition, cutDone: Bool) -> Ramp {
+        Ramp(kind: .retune(cutDone: cutDone), anchor: anchor)
+    }
+
+    public var isRetune: Bool {
+        if case .retune = kind { return true }
+        return false
+    }
+
+    /// False only for a `.retune` before its cut.
+    public var cutDone: Bool {
+        if case .retune(let done) = kind { return done }
+        return true
+    }
+
+    /// The same ramp after the cut (`cutDone` true); other kinds are returned unchanged.
+    public var afterCut: Ramp {
+        guard isRetune else { return self }
+        return Ramp(kind: .retune(cutDone: true), anchor: anchor)
+    }
+
+    /// The step sizes in characters, by kind (design-2 §2.3): `.start` = [first, later],
+    /// `.retune` = [20, first, later], `.seek` = [first] (then the grow-with-time ramp).
+    /// The first size never exceeds the later size (first = min(first, later)); a size
+    /// below 1 counts as 1. A sentence longer than a step is still sent whole; that is the
+    /// planner's business.
+    public func stepCharacters(firstRequestSize: Int, laterRequestSize: Int) -> [Int] {
+        let later = max(laterRequestSize, 1)
+        let first = min(max(firstRequestSize, 1), later)
+        switch kind {
+        case .start: return [first, later]
+        case .seek: return [first]
+        case .retune: return [min(RetuneDefaults.firstStepCharacters, first), first, later]
+        }
+    }
+}
+
+/// The startup trace a command opened (design-2 §2.4): its id and t0 on the coordinator's
+/// clock, carried in the demand so the scheduler's stages are measured from the same start.
+public struct DemandTrace: Sendable, Hashable {
+    public var id: UInt64
+    /// t0: `ListeningClock` seconds when the command was received.
+    public var startedAt: TimeInterval
+
+    public init(id: UInt64, startedAt: TimeInterval) {
+        self.id = id
+        self.startedAt = startedAt
+    }
+}
+
 /// The coordinator's view of playback, as the scheduler takes it (`SynthesisScheduling.update`).
 /// Sent whenever one of its fields changes; at least at every sentence boundary, every
 /// command and every change of activity. A value, so nothing is shared.
@@ -123,12 +204,21 @@ public struct ListeningDemand: Sendable, Equatable {
     /// "Front matter is skipped" (PLAN 6.11): both sides go on through
     /// `BookOutline.chapterToListen(after:skippingFrontMatter:)` with it.
     public var skipsFrontMatter: Bool
+    /// The request ramp in force, if any (design-2 §2.3); nil in steady state.
+    public var ramp: Ramp?
+    /// The startup trace this demand belongs to, if one is open (design-2 §2.4).
+    public var trace: DemandTrace?
+    /// The coordinator's latest config revision (design-2 §8.3): raised by the facade for an
+    /// audio-affecting voice edit, never stored. The scheduler plans no new text while the
+    /// revision of its pushed configs differs from this one. 0 at launch on both sides.
+    public var configRevision: UInt64
 
     public init(
         bookID: String?, playhead: SentencePosition, playedSecondsInSentence: TimeInterval = 0,
         activity: ListeningActivity, rate: Double = 1, stayedSeconds: TimeInterval = 0, seekGeneration: UInt64 = 0,
         previousSentenceRequested: Bool = false, voice: VoicePreference = .automatic,
-        speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true
+        speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true, ramp: Ramp? = nil, trace: DemandTrace? = nil,
+        configRevision: UInt64 = 0
     ) {
         self.bookID = bookID
         self.playhead = playhead
@@ -141,6 +231,9 @@ public struct ListeningDemand: Sendable, Equatable {
         self.voice = voice
         self.speaksChapterTitles = speaksChapterTitles
         self.skipsFrontMatter = skipsFrontMatter
+        self.ramp = ramp
+        self.trace = trace
+        self.configRevision = configRevision
     }
 
     /// Nothing open, nothing wanted: what the scheduler starts with.

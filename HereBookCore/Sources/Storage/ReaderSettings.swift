@@ -1,5 +1,6 @@
 import CoreModel
 import Foundation
+import GRDB
 
 /// The reader's settings (PLAN 4.5 "Appearance"), as keys for `SettingsRepository`. Read
 /// and written through `HereBookServices` (`readerAppearance`, `setReaderAppearance`).
@@ -10,17 +11,67 @@ public enum ReaderSettings {
     public static let appearance = SettingKey(
         "reader.appearance", default: ReaderAppearance(),
         stored: StoredReaderAppearance.init, value: \.appearance)
+
+    /// The user's themes (design-2 §4.2), in the order they were made: one row, an array in
+    /// the form of `StoredUserTheme`. A theme this version cannot read is left out and the
+    /// others are kept. The appearance holds a copy of the selected one; this list is the
+    /// truth (`HereBookServices` reconciles the two).
+    public static let userThemes = SettingKey(
+        "reader.userThemes", default: [UserTheme](),
+        stored: StoredUserThemeList.init, value: \.themes)
+}
+
+extension SettingsRepository {
+    /// Reads the user themes and the appearance, lets `change` edit them, and writes those
+    /// it changed, in one transaction: the list and the appearance's copy of the selected
+    /// theme cannot be written apart, and no other write comes between the read and the
+    /// write. Returns what `change` returns.
+    public func changeThemes<Result: Sendable>(
+        _ change: @escaping @Sendable (_ themes: inout [UserTheme], _ appearance: inout ReaderAppearance) -> Result
+    ) async throws(StorageError) -> Result {
+        try await core.asyncWrite { db in
+            let storedThemes = try Self.read(ReaderSettings.userThemes, db)
+            let storedAppearance = try Self.read(ReaderSettings.appearance, db)
+            var themes = storedThemes
+            var appearance = storedAppearance
+            let result = change(&themes, &appearance)
+            if themes != storedThemes { try Self.write(themes, for: ReaderSettings.userThemes, db) }
+            if appearance != storedAppearance { try Self.write(appearance, for: ReaderSettings.appearance, db) }
+            return result
+        }
+    }
+
+    private static func read<Value>(_ key: SettingKey<Value>, _ db: Database) throws -> Value {
+        guard let text = try String.fetchOne(db, sql: "SELECT value FROM settings WHERE key = ?", arguments: [key.name]),
+              let value = key.decode(text) else { return key.defaultValue }
+        return value
+    }
+
+    private static func write<Value>(_ value: Value, for key: SettingKey<Value>, _ db: Database) throws {
+        try db.execute(
+            sql: "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            arguments: [key.name, try key.encode(value)])
+    }
 }
 
 /// How `ReaderAppearance` is kept in its row of `settings`: Storage's own shape (a test pins
 /// the stored text), every member optional and read by itself.
 struct StoredReaderAppearance: Codable, Equatable {
-    /// "paper", "parchment", "eyeCareGreen", "dark", "black", "color" (with `themeColor`),
-    /// "image" (with `themeImage` and `themeColor`, its average color); absent while the
-    /// reader follows the system.
+    /// "paper", "parchment", "eyeCareGreen", "dark", "black", or "user" (design-2 §4.2)
+    /// with `themeID` and a copy of the theme: `themeColor` (the page color, or the
+    /// picture's average color), `themeImage` (a picture page's file), `textColor`,
+    /// `basedOn` and `themeName`. Absent while the reader follows the system. Build 1 wrote
+    /// "color" (with `themeColor`) and "image" (with `themeImage` and `themeColor`) for its
+    /// single custom theme: they read as the unnamed user theme `UserTheme.legacyID`. A
+    /// build before user themes reads "user" as "follow the system".
     var theme: String?
+    var themeID: String?
+    var themeName: String?
     var themeColor: StoredColor?
     var themeImage: String?
+    var textColor: StoredColor?
+    /// `BuiltInTheme.rawValue`.
+    var basedOn: String?
     /// "system", "family" or "imported", with `fontName` (a family or a PostScript name).
     var font: String?
     var fontName: String?
@@ -50,13 +101,19 @@ struct StoredReaderAppearance: Codable, Equatable {
         case .eyeCareGreen?: theme = "eyeCareGreen"
         case .dark?: theme = "dark"
         case .black?: theme = "black"
-        case .color(let color)?:
-            theme = "color"
-            themeColor = StoredColor(color)
-        case .image(let image)?:
-            theme = "image"
-            themeImage = image.fileName
-            themeColor = StoredColor(image.averageColor)
+        case .user(let user)?:
+            theme = "user"
+            themeID = user.id.uuidString
+            themeName = user.name
+            switch user.page {
+            case .color(let color):
+                themeColor = StoredColor(color)
+            case .image(let image):
+                themeImage = image.fileName
+                themeColor = StoredColor(image.averageColor)
+            }
+            textColor = user.text.map(StoredColor.init)
+            basedOn = user.basedOn?.rawValue
         }
         switch appearance.font {
         case .system:
@@ -81,8 +138,12 @@ struct StoredReaderAppearance: Codable, Equatable {
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         theme = try? container.decodeIfPresent(String.self, forKey: .theme)
+        themeID = try? container.decodeIfPresent(String.self, forKey: .themeID)
+        themeName = try? container.decodeIfPresent(String.self, forKey: .themeName)
         themeColor = try? container.decodeIfPresent(StoredColor.self, forKey: .themeColor)
         themeImage = try? container.decodeIfPresent(String.self, forKey: .themeImage)
+        textColor = try? container.decodeIfPresent(StoredColor.self, forKey: .textColor)
+        basedOn = try? container.decodeIfPresent(String.self, forKey: .basedOn)
         font = try? container.decodeIfPresent(String.self, forKey: .font)
         fontName = try? container.decodeIfPresent(String.self, forKey: .fontName)
         fontSize = try? container.decodeIfPresent(Double.self, forKey: .fontSize)
@@ -116,9 +177,23 @@ struct StoredReaderAppearance: Codable, Equatable {
         case "eyeCareGreen": .eyeCareGreen
         case "dark": .dark
         case "black": .black
-        case "color": themeColor.map { .color($0.color) }
+        case "user":
+            themeID.flatMap(UUID.init(uuidString:)).flatMap { id in
+                StoredUserTheme.page(color: themeColor, image: themeImage).map { page in
+                    .user(UserTheme(
+                        id: id, name: themeName, page: page, text: textColor?.color,
+                        basedOn: basedOn.flatMap(BuiltInTheme.init(rawValue:))))
+                }
+            }
+        // Build 1's single custom theme.
+        case "color":
+            themeColor.map { .user(UserTheme(id: UserTheme.legacyID, name: nil, page: .color($0.color))) }
         case "image":
-            themeImage.map { .image(ThemeImage(fileName: $0, averageColor: themeColor?.color ?? ReaderColor(hex: 0xFFFFFF))) }
+            themeImage.map {
+                .user(UserTheme(
+                    id: UserTheme.legacyID, name: nil,
+                    page: .image(ThemeImage(fileName: $0, averageColor: themeColor?.color ?? ReaderColor(hex: 0xFFFFFF)))))
+            }
         default: nil
         }
     }
@@ -139,4 +214,102 @@ extension StoredReaderAppearance.StoredColor {
     }
 
     var color: ReaderColor { ReaderColor(red: red, green: green, blue: blue) }
+}
+
+/// How one `UserTheme` is kept in `ReaderSettings.userThemes` (design-2 §4.2): every member
+/// optional and read by itself. A theme without a readable id or page is left out; a
+/// `basedOn` this version does not know reads as none.
+struct StoredUserTheme: Codable, Equatable {
+    var id: String?
+    var name: String?
+    /// "color" (with `pageColor`) or "image" (with `pageImage`, and `pageColor` its
+    /// average color).
+    var page: String?
+    var pageColor: StoredReaderAppearance.StoredColor?
+    var pageImage: String?
+    var textColor: StoredReaderAppearance.StoredColor?
+    /// `BuiltInTheme.rawValue`.
+    var basedOn: String?
+
+    init(_ theme: UserTheme) {
+        id = theme.id.uuidString
+        name = theme.name
+        switch theme.page {
+        case .color(let color):
+            page = "color"
+            pageColor = StoredReaderAppearance.StoredColor(color)
+        case .image(let image):
+            page = "image"
+            pageImage = image.fileName
+            pageColor = StoredReaderAppearance.StoredColor(image.averageColor)
+        }
+        textColor = theme.text.map(StoredReaderAppearance.StoredColor.init)
+        basedOn = theme.basedOn?.rawValue
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try? container.decodeIfPresent(String.self, forKey: .id)
+        name = try? container.decodeIfPresent(String.self, forKey: .name)
+        page = try? container.decodeIfPresent(String.self, forKey: .page)
+        pageColor = try? container.decodeIfPresent(StoredReaderAppearance.StoredColor.self, forKey: .pageColor)
+        pageImage = try? container.decodeIfPresent(String.self, forKey: .pageImage)
+        textColor = try? container.decodeIfPresent(StoredReaderAppearance.StoredColor.self, forKey: .textColor)
+        basedOn = try? container.decodeIfPresent(String.self, forKey: .basedOn)
+    }
+
+    var theme: UserTheme? {
+        guard let id = id.flatMap(UUID.init(uuidString:)) else { return nil }
+        let page: UserTheme.Page? = switch page {
+        case "color": pageColor.map { .color($0.color) }
+        case "image": pageImage == nil ? nil : Self.page(color: pageColor, image: pageImage)
+        default: nil
+        }
+        guard let page else { return nil }
+        return UserTheme(
+            id: id, name: name, page: page, text: textColor?.color, basedOn: basedOn.flatMap(BuiltInTheme.init(rawValue:)))
+    }
+
+    /// A picture page when there is a file name (its average color, or white while that is
+    /// missing: the page it lies on), else a color page when there is a color.
+    static func page(color: StoredReaderAppearance.StoredColor?, image: String?) -> UserTheme.Page? {
+        if let image, !image.isEmpty {
+            return .image(ThemeImage(fileName: image, averageColor: color?.color ?? ReaderColor(hex: 0xFFFFFF)))
+        }
+        return color.map { .color($0.color) }
+    }
+}
+
+/// The row of `ReaderSettings.userThemes`: a JSON array of `StoredUserTheme`, each element
+/// read by itself, so one this version cannot read takes no other with it.
+struct StoredUserThemeList: Codable, Equatable {
+    var themes: [UserTheme]
+
+    init(_ themes: [UserTheme]) {
+        self.themes = themes
+    }
+
+    init(from decoder: any Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        var themes: [UserTheme] = []
+        while !container.isAtEnd {
+            if let theme = try container.decode(Lenient<StoredUserTheme>.self).value?.theme { themes.append(theme) }
+        }
+        self.themes = themes
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(themes.map(StoredUserTheme.init))
+    }
+}
+
+/// A value decoded where a failure must not end the decoding around it: an array element
+/// that is not a `Value` is nil, and the array goes on.
+struct Lenient<Value: Decodable>: Decodable {
+    var value: Value?
+
+    init(from decoder: any Decoder) throws {
+        value = try? Value(from: decoder)
+    }
 }

@@ -70,13 +70,38 @@ public struct PCMChunk: Sendable, Equatable {
 
 /// Limits of the listening speed. The speed is a synthesis setting: cloud audio is made at
 /// it (SSML prosody rate, which Azure documents from 0.5x to 2x) and the renderer plays at 1x.
+///
+/// Every way a speed comes in (slider, steppers, VoiceOver, Siri, the lock screen, the
+/// stored value at load) goes through `normalized`, so the same speed always gives the same
+/// `ssmlRate` and the same fingerprint text (design-2 §1.2).
 public enum PlaybackRate {
     public static let range = 0.5...2.0
     public static let normal = 1.0
+    /// The grid every speed is rounded to.
+    public static let step = 0.05
 
     /// `rate` inside `range`; anything that is not a number gives `normal`.
     public static func clamped(_ rate: Double) -> Double {
         guard rate.isFinite else { return normal }
         return min(max(rate, range.lowerBound), range.upperBound)
+    }
+
+    /// `rate` clamped to `range`, then rounded to the 0.05 grid as `(x * 20).rounded() / 20`,
+    /// so 1.333 gives 1.35 and the result is `==` the literal. NaN and infinities give
+    /// `normal`.
+    public static func normalized(_ rate: Double) -> Double {
+        guard rate.isFinite else { return normal }
+        return (clamped(rate) * 20).rounded() / 20
+    }
+
+    /// The SSML prosody rate of `rate` (after `normalized`): nil at 1x, where no markup is
+    /// sent (Azure bills it), else the multiplier with two decimals in the POSIX locale, so
+    /// a decimal comma never reaches the request: 1.35 → "1.35", 0.75 → "0.75", 2 → "2.00".
+    public static func ssmlRate(_ rate: Double) -> String? {
+        let value = normalized(rate)
+        guard value != normal else { return nil }
+        let hundredths = Int((value * 100).rounded())
+        let fraction = hundredths % 100
+        return "\(hundredths / 100)." + (fraction < 10 ? "0\(fraction)" : "\(fraction)")
     }
 }

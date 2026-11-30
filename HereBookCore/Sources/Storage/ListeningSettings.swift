@@ -1,3 +1,4 @@
+import CoreModel
 import Foundation
 import ListeningContracts
 import TTSControl
@@ -32,6 +33,14 @@ public enum ListeningSettings {
     /// "Downloads default to Wi-Fi only" (PLAN 6.3).
     public static let downloadsOnWiFiOnly = SettingKey("listening.downloadsOnWiFiOnly", default: true)
 
+    /// "Play First" / 优先播放 (FINAL v4): Current (the default) or Downloads. Stored as the
+    /// choice's raw value; one this version does not know reads as the default.
+    public static let playFirst = SettingKey("listening.playFirst", default: PlayFirst.default)
+
+    /// "Notify Me" for downloads (design-3 §5.7): "Downloaded" and "Download paused"
+    /// notifications, on by default.
+    public static let downloadNotifications = SettingKey("downloads.notifications", default: true)
+
     /// Chapter titles are spoken, "default on" (PLAN 6.11).
     public static let speaksChapterTitles = SettingKey("listening.speaksChapterTitles", default: true)
 
@@ -57,26 +66,89 @@ struct StoredStepSettings: Codable, Equatable {
     /// `TrackStep.rawValue`.
     var track: String?
 
+    /// One step: `{"amount":1,"unit":"sentence","amounts":{"second":45}}` (design-2 §3).
+    ///
+    /// `amount` and `unit` are the current unit and its amount, as build 1 wrote them, so
+    /// an older build reads the same step. `amounts` holds the amounts set per unit, by
+    /// `SkipUnit.rawValue`; each is read by itself, and a unit this version does not know
+    /// is skipped.
     struct StoredStep: Codable, Equatable {
         var amount: Int?
         /// `SkipUnit.rawValue`.
         var unit: String?
+        var amounts: [String: Int]?
 
         init(_ step: SkipStep) {
             amount = step.amount
             unit = step.unit.rawValue
+            amounts = Dictionary(uniqueKeysWithValues: step.amounts.map { ($0.key.rawValue, $0.value) })
         }
 
         init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             amount = try? container.decodeIfPresent(Int.self, forKey: .amount)
             unit = try? container.decodeIfPresent(String.self, forKey: .unit)
+            amounts = (try? container.decodeIfPresent(LenientAmounts.self, forKey: .amounts))?.values
         }
 
-        /// Both members or nothing: an amount without its unit means nothing.
-        var step: SkipStep? {
-            guard let amount, let unit = unit.flatMap(SkipUnit.init(rawValue:)) else { return nil }
-            return SkipStep(amount: amount, unit: unit)
+        /// The step of `kind` this row holds; nil when it holds none.
+        ///
+        /// A row without `amounts` is build 1's. Its amount was kept across unit changes,
+        /// so an amount equal to the old default under another unit (30 sentences, 5
+        /// seconds) was carried over by that bug, not chosen: the unit gets its default.
+        /// Any other amount was chosen for its unit.
+        func step(_ kind: SkipStep.Kind) -> SkipStep? {
+            let storedUnit = unit.flatMap(SkipUnit.init(rawValue:))
+            if let amounts {
+                var known: [SkipUnit: Int] = [:]
+                for (name, value) in amounts {
+                    if let unit = SkipUnit(rawValue: name) { known[unit] = value }
+                }
+                return SkipStep(kind, unit: storedUnit, amounts: known)
+            }
+            // Both members or nothing: an amount without its unit means nothing.
+            guard let amount, let storedUnit else { return nil }
+            let old = Self.buildOneDefault(kind)
+            if amount == old.amount, storedUnit != old.unit {
+                return SkipStep(kind, unit: storedUnit)
+            }
+            return SkipStep(amount: amount, unit: storedUnit, kind: kind)
+        }
+
+        /// Build 1's single default of each step, whatever the unit.
+        static func buildOneDefault(_ kind: SkipStep.Kind) -> (amount: Int, unit: SkipUnit) {
+            switch kind {
+            case .skip: (30, .second)
+            case .bigSkip: (5, .minute)
+            }
+        }
+    }
+
+    /// A JSON object of amounts, each member read by itself: one that is not a number is
+    /// skipped.
+    struct LenientAmounts: Decodable {
+        var values: [String: Int]
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: AnyKey.self)
+            var values: [String: Int] = [:]
+            for key in container.allKeys {
+                if let value = try? container.decode(Int.self, forKey: key) { values[key.stringValue] = value }
+            }
+            self.values = values
+        }
+    }
+
+    struct AnyKey: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+
+        init(stringValue: String) {
+            self.stringValue = stringValue
+        }
+
+        init?(intValue: Int) {
+            nil
         }
     }
 
@@ -95,7 +167,8 @@ struct StoredStepSettings: Codable, Equatable {
 
     var settings: StepSettings {
         StepSettings(
-            skip: skip?.step ?? StepSettings.defaultSkip, bigSkip: bigSkip?.step ?? StepSettings.defaultBigSkip,
+            skip: skip?.step(.skip) ?? StepSettings.defaultSkip,
+            bigSkip: bigSkip?.step(.bigSkip) ?? StepSettings.defaultBigSkip,
             track: track.flatMap(TrackStep.init(rawValue:)) ?? StepSettings.defaultTrack)
     }
 }

@@ -3,11 +3,11 @@ import Listening
 import ListeningCoordinator
 import ListeningShared
 
-/// PLAN 8 `SwitchVoice`: App Shortcut 6, "Audiobook use on-device voice" / "听书用本地语音".
+/// PLAN 8 `SwitchVoice`: App Shortcut 7, "Audiobook use on-device voice" / "听书用本地语音".
 /// Takes effect from the next sentence; a cloud choice buys audio only as playback asks
 /// for it, under the cloud consent.
 struct SwitchVoiceIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "Switch Voice"
+    static let title: LocalizedStringResource = "Audiobook Switch Voice"
     static let description = IntentDescription("Reads with the primary or the next cloud voice, the on-device voice, or chooses automatically.")
     static let supportedModes: IntentModes = .background
     static let allowedExecutionTargets: IntentExecutionTargets = .main

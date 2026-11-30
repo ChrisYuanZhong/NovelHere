@@ -37,6 +37,8 @@ import TTSControl
             .lifecycle(LifecycleDiagnostic(.sessionActivationFailed, code: 561_015_905, seconds: 12.5)),
             .playback(PlaybackDiagnostic(.stalled, value: 0.3)),
             .storage(StorageDiagnostic(.evicted, count: 2, bytes: 57_888)),
+            .startup(StartupDiagnostic(
+                trace: 9, kind: .start, stage: .permitGranted, milliseconds: 640, waitedFor: [.waitingForCheck])),
         ]
     }
 
@@ -51,7 +53,9 @@ import TTSControl
     @Test func aNewDatabaseLogsItsMigration() async throws {
         let (database, _) = try makeDatabase()
         let entries = try await database.diagnostics.page(limit: 10)
-        #expect(entries.map(\.event) == [.storage(StorageDiagnostic(.migrated, count: 2))])
+        // One line, counting every step of the schema.
+        #expect(entries.map(\.event) == [.storage(StorageDiagnostic(.migrated, count: Schema.migrator.migrations.count))])
+        #expect(Schema.migrator.migrations.count >= 2)
         #expect(entries.first?.date == Sample.now)
     }
 

@@ -2,12 +2,13 @@ import AppIntents
 import Listening
 import ListeningCoordinator
 
-/// PLAN 8 `PlayBook`: App Shortcut 1, "Audiobook continue" / "继续听书", and the Shortcuts
-/// app's full form with a book and where to start (继续 / 本章开头 / 全书开头). Works from a
-/// terminated app: the launch restores the book listened to last, and audio is started
-/// inside the intent (PLAN 7). Returns once playback is committed.
+/// PLAN 8 `PlayBook`, "Audiobook Play Book" / "听书播放图书": the Shortcuts app's action
+/// with a book and where to start (继续 / 本章开头 / 全书开头). App Shortcut 1 is "Audiobook
+/// Continue" (`ContinueListeningIntent`, requests-4 decision 21), which has nothing to pick.
+/// Works from a terminated app: the launch restores the book listened to last, and audio
+/// is started inside the intent (PLAN 7). Returns once playback is committed.
 struct PlayBookIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "Continue Listening"
+    static let title: LocalizedStringResource = "Audiobook Play Book"
     static let description = IntentDescription(
         "Plays a book from where you left off, from the start of its chapter, or from the start of the book.")
     static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]

@@ -73,6 +73,54 @@ private final class SSMLReader: NSObject, XMLParserDelegate {
         #expect(builder.ssml(for: "你好", config: roleOnly).contains("<mstts:express-as role=\"Boy\">你好</mstts:express-as>"))
     }
 
+    /// design-2 §1.12: `express-as > lang > prosody`, each only when asked for.
+    @Test func theSpeakingLanguageSitsBetweenStyleAndProsody() throws {
+        var config = styledConfig()
+        config.speakingLanguage = "zh-CN"
+        config.serverRate = "1.35"
+        let ssml = builder.ssml(for: "你好", config: config)
+        #expect(ssml.contains(
+            "<mstts:express-as style=\"cheerful\" styledegree=\"2\" role=\"Girl\">"
+                + "<lang xml:lang=\"zh-CN\"><prosody pitch=\"+5%\" rate=\"1.35\">你好</prosody></lang>"
+                + "</mstts:express-as>"))
+        let reader = try #require(SSMLReader.read(ssml))
+        #expect(reader.elements == ["speak", "voice", "mstts:express-as", "lang", "prosody"])
+
+        var languageOnly = plainConfig(voice: "zh-CN-XiaoxiaoMultilingualNeural")
+        languageOnly.speakingLanguage = "en-US"
+        let english = builder.ssml(for: "Hi", config: languageOnly)
+        #expect(english.contains("<voice name=\"zh-CN-XiaoxiaoMultilingualNeural\"><lang xml:lang=\"en-US\">Hi</lang></voice>"))
+        #expect(!english.contains("mstts") && !english.contains("prosody"))
+    }
+
+    /// No prosody at 1× (no rate, no pitch): nothing to pay 31 characters for.
+    @Test func noProsodyAtNormalSpeed() {
+        let normal = builder.ssml(for: "你好", config: plainConfig())
+        #expect(!normal.contains("prosody"))
+        var fast = plainConfig()
+        fast.serverRate = "1.35"
+        fast.pitch = "+10%"
+        #expect(builder.ssml(for: "你好", config: fast).contains("<prosody pitch=\"+10%\" rate=\"1.35\">你好</prosody>"))
+    }
+
+    /// design-2 §1.1: a Fixed Speed voice (a `:` in the name) never gets prosody.
+    @Test func fixedSpeedVoicesGetNoProsody() {
+        var config = plainConfig(voice: "zh-CN-Xiaoqi:DragonLatestNeural")
+        config.serverRate = "1.50"
+        config.pitch = "+5%"
+        config.speakingLanguage = "zh-CN"
+        let ssml = builder.ssml(for: "你好", config: config)
+        #expect(!ssml.contains("prosody"))
+        #expect(ssml.contains("<voice name=\"zh-CN-Xiaoqi:DragonLatestNeural\"><lang xml:lang=\"zh-CN\">你好</lang></voice>"))
+        #expect(!config.supportsProsody)
+        #expect(plainConfig().supportsProsody)
+        // The voice the request names decides, also when it overrides the config's.
+        var speeded = plainConfig()
+        speeded.serverRate = "1.50"
+        #expect(!builder.ssml(for: "Hi", config: speeded, voiceOverride: "en-US-Ava:MAI-Voice-2").contains("prosody"))
+        #expect(builder.ssml(for: "Hi", config: speeded, voiceOverride: "en-US-AvaNeural").contains("rate=\"1.50\""))
+    }
+
     @Test func voiceOverride() {
         let ssml = builder.ssml(for: "Hi", config: plainConfig(), voiceOverride: "en-US-AvaNeural")
         #expect(ssml.contains("<voice name=\"en-US-AvaNeural\">Hi</voice>"))
