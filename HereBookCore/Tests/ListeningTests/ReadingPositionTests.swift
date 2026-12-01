@@ -52,6 +52,28 @@ import Testing
         #expect(try await rig.services.readingPosition(bookID: book.id) == nil)
     }
 
+    /// requests-5 decision 40: the reader marks where listening stopped in a book not open for
+    /// listening, found again by its chapter's text, and opens at the later of the two saves.
+    @Test func theListeningPositionAndBothSavesAreRead() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        let book = try await rig.importBook()
+        #expect(try await rig.services.listeningPosition(bookID: book.id) == nil)
+        #expect(try await rig.services.savedPositions(bookID: book.id) == BookPositions())
+
+        let hash = try #require(try rig.database.books.chapter(bookID: book.id, index: 2)?.textHash)
+        try await rig.database.positions.save(
+            TextPosition(chapterIndex: 0, utf16Offset: 9), kind: .listening, bookID: book.id, chapterTextHash: hash)
+        #expect(try await rig.services.listeningPosition(bookID: book.id) == TextPosition(chapterIndex: 2, utf16Offset: 9))
+
+        await rig.services.saveReadingPosition(TextPosition(chapterIndex: 1, utf16Offset: 4), bookID: book.id)
+        let saved = try await rig.services.savedPositions(bookID: book.id)
+        #expect(saved.reading?.position == TextPosition(chapterIndex: 1, utf16Offset: 4))
+        #expect(saved.listening?.position == TextPosition(chapterIndex: 0, utf16Offset: 9))
+        #expect(try #require(saved.reading?.updatedAt) >= (try #require(saved.listening?.updatedAt)))
+    }
+
     /// Positions handed in while a write runs replace each other: the latest one is written
     /// next, the ones in between never.
     @Test func positionsHandedInDuringAWriteAreCoalesced() async throws {

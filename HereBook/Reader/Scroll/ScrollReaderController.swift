@@ -403,8 +403,7 @@ final class ScrollReaderController: UIViewController {
     /// What is marked in a chapter: the sentence read aloud, a search hit, the selection.
     func marks(for chapter: Int) -> PageMarks {
         PageMarks(
-            listening: listening?.chapterIndex == chapter ? listening?.utf16Range : nil,
-            mark: flashing?.chapter == chapter ? flashing?.range : nil,
+            listening: listening, chapter: chapter, mark: flashing?.chapter == chapter ? flashing?.range : nil,
             selection: selection?.chapterIndex == chapter ? selection?.range : nil)
     }
 

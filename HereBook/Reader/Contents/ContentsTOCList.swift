@@ -10,8 +10,11 @@ import SwiftUI
 /// the reader is, which is open, with that entry marked and scrolled to. A volume (卷) with a
 /// title page of its own opens it when tapped, and its trailing chevron shows or hides its
 /// chapters (as the Mail app's mailboxes); a parent that is only a label shows or hides its
-/// entries when tapped. A flat contents, and a book without one (its chapters listed by
-/// title, read from the library's outline), are the plain list they always were.
+/// entries when tapped. An open volume's row is its section's header (requests-5 decision
+/// 37, `TOCOutline.sections`): it stays pinned at the top while its chapters scroll under
+/// it, so its chevron closes it from anywhere in them and the other volumes are then a tap
+/// away. A flat contents, and a book without one (its chapters listed by title, read from
+/// the library's outline), are the plain list they always were.
 struct ContentsTOCList: View {
     let book: BookRecord
     let current: TextPosition
@@ -40,13 +43,35 @@ struct ContentsTOCList: View {
         let marked = outline.shownCurrent(currentIndex, expanded: expanded)
         let partNumbers = Self.partNumbers(of: entries)
         ScrollViewReader { proxy in
-            List(outline.visibleRows(expanded: expanded), id: \.entry) { row in
-                if entries.indices.contains(row.entry) {
-                    rowView(row, entry: entries[row.entry], entries: entries, partNumber: partNumbers[row.entry],
-                            isMarked: row.entry == marked, isCurrent: row.entry == currentIndex)
+            // An open top-level parent heads its section (requests-5 decision 37): its row
+            // stays pinned at the top as its chapters scroll under it, with its chevron to
+            // close it; every other row is a plain row, as before.
+            List {
+                ForEach(outline.sections(expanded: expanded)) { section in
+                    Section {
+                        ForEach(section.rows, id: \.entry) { row in
+                            if entries.indices.contains(row.entry) {
+                                rowView(row, entry: entries[row.entry], entries: entries, partNumber: partNumbers[row.entry],
+                                        isMarked: row.entry == marked, isCurrent: row.entry == currentIndex, proxy: proxy)
+                            }
+                        }
+                    } header: {
+                        if let header = section.header, entries.indices.contains(header.entry) {
+                            rowView(header, entry: entries[header.entry], entries: entries,
+                                    partNumber: partNumbers[header.entry], isMarked: header.entry == marked,
+                                    isCurrent: header.entry == currentIndex, proxy: proxy)
+                                .id(header.entry)
+                                .textCase(nil)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    }
                 }
             }
             .listStyle(.plain)
+            .listSectionSpacing(0)
+            .environment(\.defaultMinListHeaderHeight, 0)
             .onAppear {
                 if let marked { proxy.scrollTo(marked, anchor: .center) }
             }
@@ -69,13 +94,14 @@ struct ContentsTOCList: View {
     /// entries) and, for a parent with a page of its own, the chevron button beside it.
     @ViewBuilder
     private func rowView(
-        _ row: TOCOutline.Row, entry: TOCEntry, entries: [TOCEntry], partNumber: Int?, isMarked: Bool, isCurrent: Bool
+        _ row: TOCOutline.Row, entry: TOCEntry, entries: [TOCEntry], partNumber: Int?, isMarked: Bool, isCurrent: Bool,
+        proxy: ScrollViewProxy
     ) -> some View {
         let hasTarget = outline.hasOwnTarget(row.entry, entries: entries)
         let togglesOnTap = row.isParent && !hasTarget
         HStack(spacing: 0) {
             Button {
-                if togglesOnTap { toggle(row.entry) } else { onChoose(entry.position, nil) }
+                if togglesOnTap { toggle(row.entry, proxy: proxy) } else { onChoose(entry.position, nil) }
             } label: {
                 HStack(spacing: 8) {
                     title(entry, partNumber: partNumber)
@@ -99,11 +125,11 @@ struct ContentsTOCList: View {
             .accessibilityValue(isMarked && !isCurrent ? Text("Contains the current chapter") : Text(verbatim: ""))
             .accessibilityActions {
                 if row.isParent {
-                    Button(row.isExpanded ? "Collapse" : "Expand") { toggle(row.entry) }
+                    Button(row.isExpanded ? "Collapse" : "Expand") { toggle(row.entry, proxy: proxy) }
                 }
             }
             if row.isParent && hasTarget {
-                Button { toggle(row.entry) } label: {
+                Button { toggle(row.entry, proxy: proxy) } label: {
                     chevron(isExpanded: row.isExpanded)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
@@ -132,10 +158,22 @@ struct ContentsTOCList: View {
             .accessibilityHidden(true)
     }
 
-    private func toggle(_ entry: Int) {
-        withAnimation(reduceMotion ? nil : .snappy) {
-            if expanded.contains(entry) { expanded.remove(entry) } else { expanded.insert(entry) }
+    /// Opens or closes a parent. A top-level one closed from its pinned row, its chapters
+    /// scrolled far below, brings its row back into view, among the other volumes
+    /// (requests-5 decision 37); one closed where it is shown stays where it is. That close
+    /// is not animated: animated, the pinned header's removal left the system's scroll edge
+    /// blur stuck over half the list (seen on iOS 27.1).
+    private func toggle(_ entry: Int, proxy: ScrollViewProxy) {
+        let closesVolume = expanded.contains(entry) && outline.ancestors(of: entry).isEmpty
+        guard closesVolume else {
+            withAnimation(reduceMotion ? nil : .snappy) {
+                if expanded.contains(entry) { expanded.remove(entry) } else { expanded.insert(entry) }
+            }
+            return
         }
+        expanded.remove(entry)
+        // Once the list has the row again.
+        Task { proxy.scrollTo(entry) }
     }
 
     // MARK: - Entries

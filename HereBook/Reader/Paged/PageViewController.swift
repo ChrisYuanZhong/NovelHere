@@ -180,7 +180,9 @@ final class PageViewController: UIViewController {
     // MARK: - Marks
 
     func setListening(_ sentence: ListeningMark?) {
-        canvas.marks.listening = sentence.flatMap { $0.chapterIndex == target.chapter ? $0.utf16Range : nil }
+        let marks = PageMarks(listening: sentence, chapter: target.chapter)
+        canvas.marks.listening = marks.listening
+        canvas.marks.listeningIsPaused = marks.listeningIsPaused
     }
 
     /// An action of the sentence menu, from VoiceOver (`PageCanvasView.perform`), on the

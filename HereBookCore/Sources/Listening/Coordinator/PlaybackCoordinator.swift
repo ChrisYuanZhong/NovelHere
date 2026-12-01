@@ -162,6 +162,8 @@ public final class PlaybackCoordinator {
     var sleepTimer: SleepTimer?
     var fade: Fade?
     var hasEnded = false
+    /// Where the reader last came to rest, and in which book (`setReadingPlace`).
+    var readingPlace: (bookID: String, position: TextPosition)?
     var lastError: PlaybackError?
     /// The level the on-device voice is gain-matched to: the last cloud piece heard, or
     /// before one is, a stored piece of the cloud voice near the on-device sentence.
@@ -281,9 +283,21 @@ public final class PlaybackCoordinator {
         try await command { () async throws(PlaybackError) in try await self.performOpen(bookID: bookID, at: start) }
     }
 
+    /// Where the reader is in a book: its page's first character, or the first line below the
+    /// scrolling text's top (requests-5 decision 38). While that book is open with no
+    /// listening position (`NowPlayingSnapshot.hasListeningPosition`), every play starts at
+    /// the sentence that holds it rather than at the book's start; once the book has one,
+    /// the place is not used, so reading elsewhere never moves where listening resumes
+    /// (decision 39). Kept until the next place; a place in another book is not used. Nothing
+    /// is read or bought for it.
+    public func setReadingPlace(_ position: TextPosition, bookID: String) {
+        readingPlace = (bookID, position)
+    }
+
     /// Plays from the playhead: activates the session, starts the renderer, checks it runs,
     /// queues audio. Returns once committed (see `PlayStart`), within 5 s. A play command
-    /// for the scheduler (`.playbackCommand(startsPlayback: true)`).
+    /// for the scheduler (`.playbackCommand(startsPlayback: true)`). A book never listened
+    /// to starts where the reader is (`setReadingPlace`).
     ///
     /// Committed means queued: nothing here waits for audio to arrive or for an on-device
     /// render to finish, only for the session and the renderer to answer.

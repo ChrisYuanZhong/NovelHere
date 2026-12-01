@@ -5,16 +5,16 @@ import ListeningCoordinator
 import Storage
 
 /// What "Audiobook Continue" (requests-4 decision 21) plays: the book read or listened to
-/// last, from the later of its two places (PLAN 6.11 keeps them apart), with nothing to
-/// choose. Pure: the intent hands in the first snapshot of `HereBookServices.positions()`,
-/// the books on the shelf and what the coordinator has open.
+/// last, with nothing to choose. Pure: the intent hands in the first snapshot of
+/// `HereBookServices.positions()`, the books on the shelf and what the coordinator has open.
 ///
 /// - The book: the one whose latest position save (reading or listening) is newest. A
 ///   position of a book no longer on the shelf is skipped. Ties go to the open book, then
 ///   to the smaller id, so the choice never depends on dictionary order.
-/// - The place: the listening position (`.resume`), or the reading position when it was
-///   saved later and is somewhere else (`Start.reading`), so a book only read, or read on
-///   past where listening stopped, starts where the reader is.
+/// - The place: its listening position whenever it has one (`.resume`), wherever it was
+///   read since, as every play does (requests-5 decision 39: only 从这里朗读 moves where
+///   listening resumes); a book never listened to starts at its reading position
+///   (`Start.reading`, decision 38).
 /// - No positions at all: the open book, where it is. No book at all: `.noBookOpen`.
 /// - While audio plays, nothing moves: "continue" keeps playing what plays.
 nonisolated struct ContinuePlan: Equatable {
@@ -32,15 +32,6 @@ nonisolated struct ContinuePlan: Equatable {
         var bookID: String
         var start: Start
     }
-
-    /// How far a reading position may lie before the listening position in the same chapter
-    /// and still count as the same place, in UTF-16 units: the reader saves the top of the
-    /// page or screen that shows the sentence being read (it follows playback, and saves
-    /// again when the app goes to the background or the reader closes), which is up to a
-    /// screen of text earlier. Three thousand is more than a page holds at the smallest
-    /// type. A reading position further back, in another chapter, or ahead of the listening
-    /// position is a place the listener moved to.
-    static let samePlaceWindow = 3_000
 
     /// The book that plays.
     var bookID: String
@@ -86,23 +77,10 @@ nonisolated struct ContinuePlan: Equatable {
         [positions.reading?.updatedAt, positions.listening?.updatedAt].compactMap(\.self).max()
     }
 
-    /// The reading position when it was saved after the listening position and is not the
-    /// place listening stopped at (`samePlaceWindow`); else the listening position.
+    /// The listening position whenever the book has one; else the reading position.
     static func start(_ positions: BookPositions) -> Start {
-        guard let reading = positions.reading else { return .listening }
-        guard let listening = positions.listening else { return .reading(reading.position) }
-        guard reading.updatedAt > listening.updatedAt,
-            !isSamePlace(reading: reading.position, listening: listening.position)
-        else { return .listening }
+        guard positions.listening == nil, let reading = positions.reading else { return .listening }
         return .reading(reading.position)
-    }
-
-    /// The reader shows where listening stopped: the same chapter, not past the listening
-    /// position, and at most `samePlaceWindow` before it.
-    static func isSamePlace(reading: TextPosition, listening: TextPosition) -> Bool {
-        guard reading.chapterIndex == listening.chapterIndex else { return false }
-        let behind = listening.utf16Offset - reading.utf16Offset
-        return (0...samePlaceWindow).contains(behind)
     }
 
     /// Opens if the plan says so, then plays; returns what the play committed to. A reading

@@ -152,6 +152,69 @@ import Testing
         #expect(TOCOutline([]).visibleRows(expanded: []).isEmpty)
     }
 
+    /// requests-5 decision 37: an open volume heads a section, so it stays pinned at the top
+    /// while its chapters scroll; the closed volumes, the front matter and the afterword stay
+    /// plain rows, in runs without a header.
+    @Test func anOpenVolumeHeadsASection() {
+        let entries = Self.testBook()
+        let outline = TOCOutline(entries)
+        let volume1 = outline.roots[3].entry
+        let volume2 = outline.roots[4].entry
+        let volume3 = outline.roots[5].entry
+        // All closed: the 13 rows as one run, as the list always was.
+        let collapsed = outline.sections(expanded: [])
+        #expect(collapsed.count == 1)
+        #expect(collapsed[0].header == nil && collapsed[0].id == .run(startingAt: 0))
+        #expect(collapsed[0].rows == outline.visibleRows(expanded: []))
+
+        let open = outline.sections(expanded: [volume2])
+        #expect(open.map(\.id) == [.run(startingAt: 0), .parent(volume2), .run(startingAt: volume3)])
+        #expect(open[0].rows.map(\.entry) == [0, 1, 2, volume1])
+        #expect(open[1].header == TOCOutline.Row(entry: volume2, depth: 0, isParent: true, isExpanded: true))
+        #expect(open[1].rows.map(\.entry) == Array(volume2 + 1...volume2 + 60))
+        #expect(open[1].rows.allSatisfy { $0.depth == 1 })
+        #expect(open[2].rows.first?.entry == volume3 && open[2].rows.last?.entry == entries.count - 1)
+        // The sections hold the visible rows, in order, each once.
+        let flattened = open.flatMap { ($0.header.map { [$0] } ?? []) + $0.rows }
+        #expect(flattened == outline.visibleRows(expanded: [volume2]))
+
+        // Two open volumes next to each other: two headed sections, no empty run between.
+        let both = outline.sections(expanded: [volume1, volume2])
+        #expect(both.map(\.id) == [.run(startingAt: 0), .parent(volume1), .parent(volume2), .run(startingAt: volume3)])
+    }
+
+    /// Deeper parents stay rows inside their top-level parent's section; only the top level
+    /// is pinned.
+    @Test func aDeeperParentIsARowOfItsSection() {
+        let entries = [
+            TOCEntry(title: "Front", level: 0, chapterIndex: 0),
+            TOCEntry(title: "Part", level: 0, chapterIndex: 1),
+            TOCEntry(title: "Volume", level: 1, chapterIndex: 2),
+            TOCEntry(title: "Chapter", level: 2, chapterIndex: 3),
+            TOCEntry(title: "Loose", level: 1, chapterIndex: 4),
+            TOCEntry(title: "End", level: 0, chapterIndex: 5),
+        ]
+        let outline = TOCOutline(entries)
+        let sections = outline.sections(expanded: [1, 2])
+        #expect(sections.map(\.id) == [.run(startingAt: 0), .parent(1), .run(startingAt: 5)])
+        #expect(sections[1].rows.map(\.entry) == [2, 3, 4])
+        #expect(sections[1].rows.map(\.depth) == [1, 2, 1])
+        #expect(sections[1].rows.first?.isExpanded == true)
+        // The part closed: no header, whatever is open inside it.
+        #expect(outline.sections(expanded: [2]).map(\.id) == [.run(startingAt: 0)])
+        #expect(outline.sections(expanded: [2])[0].rows.map(\.entry) == [0, 1, 5])
+    }
+
+    /// A flat contents is one section without a header, as the list always was.
+    @Test func aFlatListIsOneSectionWithoutAHeader() {
+        let entries = (0..<20).map { TOCEntry(title: "第\($0)章", chapterIndex: $0) }
+        let sections = TOCOutline(entries).sections(expanded: [3])
+        #expect(sections.count == 1)
+        #expect(sections[0].header == nil)
+        #expect(sections[0].rows.map(\.entry) == Array(0..<20))
+        #expect(TOCOutline([]).sections(expanded: []).isEmpty)
+    }
+
     /// A negative level, which no importer writes, counts as the top.
     @Test func aNegativeLevelIsTheTop() {
         let entries = [

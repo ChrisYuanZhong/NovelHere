@@ -6,7 +6,8 @@ import Testing
 @testable import HereBook
 
 /// What "Audiobook Continue" (requests-4 decision 21) plays: the book read or listened to
-/// last, from the later of its two places.
+/// last, from its listening position, or its reading position when it was never listened
+/// to (requests-5 decisions 38, 39).
 struct ContinuePlanTests {
     private let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
@@ -89,49 +90,26 @@ struct ContinuePlanTests {
 
     // MARK: - The place in the book
 
-    /// The same book with a reading position saved later, past where listening stopped:
-    /// it starts where the reader is.
-    @Test func theSameBookWithALaterReadingPositionGivesTheText() throws {
-        let reading = saved("a", .reading, chapter: 4, offset: 900, minutes: 12)
-        let positions = [
-            "a": BookPositions(reading: reading, listening: saved("a", .listening, chapter: 4, offset: 100, minutes: 10))
-        ]
-        let continued = try plan(open: "a", positions)
-        #expect(continued.opening == .init(bookID: "a", start: .reading(reading.position)))
+    /// requests-5 decision 39: a book with a listening position resumes it, wherever it was
+    /// read since: past it, in another chapter, far behind it.
+    @Test func aLaterReadingPositionDoesNotMoveWhereListeningResumes() throws {
+        for reading in [
+            saved("a", .reading, chapter: 4, offset: 900, minutes: 12),
+            saved("a", .reading, chapter: 2, offset: 5_000, minutes: 12),
+            saved("a", .reading, chapter: 4, offset: 100, minutes: 12),
+            saved("a", .reading, chapter: 4, offset: 0, minutes: 12),
+        ] {
+            let positions = [
+                "a": BookPositions(
+                    reading: reading, listening: saved("a", .listening, chapter: 4, offset: 4_000, minutes: 10))
+            ]
+            #expect(try plan(open: "a", positions).opening == nil)
+            #expect(try plan(open: nil, positions).opening == .init(bookID: "a", start: .listening))
+            #expect(try plan(open: "b", positions).opening == .init(bookID: "a", start: .listening))
+        }
     }
 
-    @Test func aLaterReadingPositionInAnotherChapterGivesTheText() throws {
-        let reading = saved("a", .reading, chapter: 2, offset: 5_000, minutes: 12)
-        let positions = [
-            "a": BookPositions(reading: reading, listening: saved("a", .listening, chapter: 4, offset: 100, minutes: 10))
-        ]
-        #expect(try plan(open: "a", positions).opening == .init(bookID: "a", start: .reading(reading.position)))
-    }
-
-    /// The reader followed playback and saved the top of its page when the app went to the
-    /// background: that is where listening stopped, so listening resumes at its sentence.
-    @Test func aLaterReadingPositionOnTheSamePageIsTheListeningPlace() throws {
-        let positions = [
-            "a": BookPositions(
-                reading: saved("a", .reading, chapter: 4, offset: 700, minutes: 12),
-                listening: saved("a", .listening, chapter: 4, offset: 1_300, minutes: 10))
-        ]
-        #expect(try plan(open: "a", positions).opening == nil)
-        #expect(try plan(open: nil, positions).opening == .init(bookID: "a", start: .listening))
-    }
-
-    /// Paged back further than a screen holds: the reader's place counts.
-    @Test func aLaterReadingPositionFarBehindGivesTheText() throws {
-        let reading = saved("a", .reading, chapter: 4, offset: 100, minutes: 12)
-        let positions = [
-            "a": BookPositions(
-                reading: reading,
-                listening: saved("a", .listening, chapter: 4, offset: 100 + ContinuePlan.samePlaceWindow + 1, minutes: 10))
-        ]
-        #expect(try plan(open: "a", positions).opening == .init(bookID: "a", start: .reading(reading.position)))
-    }
-
-    /// A reading position older than the listening one does not count.
+    /// A reading position older than the listening one does not count either.
     @Test func anEarlierReadingPositionIsIgnored() throws {
         let positions = [
             "a": BookPositions(

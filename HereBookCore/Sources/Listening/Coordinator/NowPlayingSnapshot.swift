@@ -148,6 +148,11 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
     /// §7.4, §8.9 as C7 adapts them). Cleared after `SourceNotice.displaySeconds`, or at once
     /// when the new settings are heard.
     public var notice: SourceNotice?
+    /// The open book has a listening position (requests-5 decisions 38–41): `sentence` is
+    /// where listening resumes, which the reader marks while paused. False for a book opened
+    /// to resume that was never listened to (its `sentence` is only where the book starts),
+    /// and while no book is open.
+    public var hasListeningPosition: Bool
 
     public init(
         book: OpenBook? = nil, chapterIndex: Int? = nil, chapterTitle: String? = nil,
@@ -155,8 +160,9 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
         rate: Double = PlaybackRate.normal, speedSupport: SpeedSupport = .full, chapterElapsedSeconds: TimeInterval = 0,
         chapterDurationSeconds: TimeInterval? = nil, buffer: BufferLevel = .empty, link: LinkStatus = .initial,
         sleepTimer: SleepTimerStatus? = nil, lastError: PlaybackError? = nil, source: PlayingSource? = nil,
-        notice: SourceNotice? = nil
+        notice: SourceNotice? = nil, hasListeningPosition: Bool = false
     ) {
+        self.hasListeningPosition = hasListeningPosition
         self.book = book
         self.chapterIndex = chapterIndex
         self.chapterTitle = chapterTitle

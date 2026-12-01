@@ -111,6 +111,61 @@ public struct TOCOutline: Sendable, Equatable {
         return rows
     }
 
+    /// The visible rows in sections (requests-5 decision 37): an open top-level parent heads
+    /// a section of its own, with its entries under it, so an open volume's row stays pinned
+    /// at the top of the list as its chapters scroll under it, its chevron a tap away; every
+    /// other top-level row (a closed volume, front matter, an afterword) is a plain row, in
+    /// runs of them in sections without a header. With nothing open, and for a flat
+    /// contents, that is one section without a header: the list as it always was.
+    public func sections(expanded: Set<Int>) -> [Section] {
+        var sections: [Section] = []
+        var run: [Row] = []
+        func endRun() {
+            guard let first = run.first else { return }
+            sections.append(Section(id: .run(startingAt: first.entry), header: nil, rows: run))
+            run = []
+        }
+        var rows = visibleRows(expanded: expanded)[...]
+        while let row = rows.popFirst() {
+            guard row.isExpanded else {
+                run.append(row)
+                continue
+            }
+            endRun()
+            var children: [Row] = []
+            while let next = rows.first, next.depth > 0 {
+                children.append(next)
+                rows.removeFirst()
+            }
+            sections.append(Section(id: .parent(row.entry), header: row, rows: children))
+        }
+        endRun()
+        return sections
+    }
+
+    /// A group of rows in the contents list: an open top-level parent and its visible
+    /// entries, or a run of other top-level rows.
+    public struct Section: Sendable, Equatable, Identifiable {
+        public enum ID: Sendable, Hashable {
+            /// The section an open top-level parent heads.
+            case parent(Int)
+            /// A run of top-level entries, named by its first.
+            case run(startingAt: Int)
+        }
+
+        public let id: ID
+        /// The open top-level parent, pinned while its entries scroll; nil for a run.
+        public let header: Row?
+        /// The rows under the header, in book order, or the run's.
+        public let rows: [Row]
+
+        public init(id: ID, header: Row?, rows: [Row]) {
+            self.id = id
+            self.header = header
+            self.rows = rows
+        }
+    }
+
     /// What is open when the sheet opens: the parents of the current entry, and the entry
     /// itself when it is a parent. Everything else is collapsed (the owner: collapsed by
     /// default). Nothing for no current entry.
