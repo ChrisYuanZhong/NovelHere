@@ -60,7 +60,10 @@ extension PlaybackCoordinator {
         }
     }
 
+    /// Every command is logged, and so is one that fails: a diagnostics export tells which
+    /// commands a car or a headset sends and whether they were carried out.
     private func performRemote(_ remote: RemoteCommand) async {
+        record(.remoteCommand, code: remote.diagnosticCode, seconds: remote.skipSeconds)
         do throws(PlaybackError) {
             switch remote {
             case .play: _ = try await performPlay()
@@ -79,6 +82,7 @@ extension PlaybackCoordinator {
             lastError = nil
         } catch {
             lastError = error
+            record(.remoteCommandFailed, code: remote.diagnosticCode)
         }
     }
 

@@ -16,6 +16,30 @@ public enum RemoteCommand: Sendable, Equatable {
     case skipForward(seconds: Double)
     case skipBackward(seconds: Double)
     case changePlaybackRate(Double)
+
+    /// Which command this is in the diagnostics log (`LifecycleDiagnostic.Event
+    /// .remoteCommand`): fixed numbers, so logs of different builds read the same.
+    var diagnosticCode: Int {
+        switch self {
+        case .play: 1
+        case .pause: 2
+        case .togglePlayPause: 3
+        case .stop: 4
+        case .nextTrack: 5
+        case .previousTrack: 6
+        case .skipForward: 7
+        case .skipBackward: 8
+        case .changePlaybackRate: 9
+        }
+    }
+
+    /// The interval of a skip; nil for the other commands.
+    var skipSeconds: Double? {
+        switch self {
+        case .skipForward(let seconds), .skipBackward(let seconds): seconds
+        default: nil
+        }
+    }
 }
 
 /// Why the audio route changed, as far as the coordinator cares.

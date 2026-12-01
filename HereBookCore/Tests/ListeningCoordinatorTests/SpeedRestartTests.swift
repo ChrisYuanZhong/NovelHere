@@ -63,7 +63,7 @@ import TTSPlanning
         #expect(harness.restarts == 1)
         let demand = try #require(harness.scheduler.lastDemand)
         #expect(demand.speeds[Fixture.configID] == 1.5)
-        #expect(demand.ramp == .retune(anchor: harness.sentence(0, 0), cutDone: true))
+        #expect(demand.ramp == .retune(anchor: harness.sentence(0, 0)))
         #expect(demand.seekGeneration == generation)
         #expect(harness.coordinator.playhead == harness.sentence(0, 0))
         #expect(harness.coordinator.playedSecondsInSentence == 0)
@@ -83,7 +83,7 @@ import TTSPlanning
         await Self.fastAudio(harness)
         await harness.coordinator.setRate(1.5)
         await harness.settle()
-        #expect(harness.scheduler.lastDemand?.ramp == .retune(anchor: harness.sentence(0, 1), cutDone: true))
+        #expect(harness.scheduler.lastDemand?.ramp == .retune(anchor: harness.sentence(0, 1)))
         #expect(harness.coordinator.playhead == harness.sentence(0, 1))
     }
 
@@ -178,7 +178,7 @@ import TTSPlanning
         await harness.settle()
         #expect(Self.stops(harness.renderer.calls))
         #expect(harness.coordinator.playedSecondsInSentence == 0)
-        #expect(harness.scheduler.lastDemand?.ramp == .retune(anchor: harness.sentence(0, 0), cutDone: true))
+        #expect(harness.scheduler.lastDemand?.ramp == .retune(anchor: harness.sentence(0, 0)))
     }
 
     @Test func aChangeDuringAnInterruptionRestartsTheSentenceWhenItResumes() async throws {
@@ -194,7 +194,7 @@ import TTSPlanning
         #expect(Self.stops(harness.renderer.calls))
         #expect(harness.queue.first?.cloudRun?.layout.fingerprint == Fixture.fastVoice)
         #expect(harness.queue.first?.cloudRun?.plan.sentences.first == 0)
-        #expect(harness.scheduler.lastDemand?.ramp == .retune(anchor: harness.sentence(0, 0), cutDone: true))
+        #expect(harness.scheduler.lastDemand?.ramp == .retune(anchor: harness.sentence(0, 0)))
     }
 
     /// The on-device voice's own speed (decision 49): its sentence starts again at once at
@@ -276,7 +276,7 @@ import TTSPlanning
         await harness.settle()
         #expect(Self.stops(harness.renderer.calls))
         #expect(harness.scheduler.lastDemand?.configRevision == 3)
-        #expect(harness.scheduler.lastDemand?.ramp == .retune(anchor: harness.sentence(0, 1), cutDone: true))
+        #expect(harness.scheduler.lastDemand?.ramp == .retune(anchor: harness.sentence(0, 1)))
 
         // Told twice for one change (the speeds' push and the edit): one restart.
         await harness.coordinator.retune(.voiceEdit(configID: Fixture.configID, revision: 3, previousFingerprint: Fixture.voice))

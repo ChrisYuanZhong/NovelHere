@@ -75,7 +75,7 @@ import TTSPlanning
         _ = try await harness.coordinator.play()
         await harness.settle()
         #expect(harness.renderer.calls.contains(.stop))
-        #expect(harness.scheduler.lastDemand?.ramp == .retune(anchor: harness.sentence(0, 0), cutDone: true))
+        #expect(harness.scheduler.lastDemand?.ramp == .retune(anchor: harness.sentence(0, 0)))
         #expect(harness.coordinator.playedSecondsInSentence == 0)
     }
 
@@ -88,7 +88,7 @@ import TTSPlanning
         await harness.setLink(Self.link("config-2", Self.other))
         #expect(harness.renderer.calls.contains(.stop))
         #expect(harness.restarts == 1)
-        #expect(harness.scheduler.lastDemand?.ramp == .retune(anchor: harness.sentence(0, 1), cutDone: true))
+        #expect(harness.scheduler.lastDemand?.ramp == .retune(anchor: harness.sentence(0, 1)))
     }
 
     @Test func playingASwitchToTheSameVoicePlaysOn() async throws {
