@@ -337,6 +337,9 @@ final class ReaderModel {
         // Where a play starts while the book has no listening position, from any control
         // (requests-5 decision 38).
         app.services.coordinator.setReadingPlace(place, bookID: bookID)
+        #if DEBUG
+            ReturnBench.startIfAsked(self)
+        #endif
     }
 
     /// A chapter on its way to the screen could not be read.
