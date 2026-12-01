@@ -19,7 +19,7 @@ import SystemAdapters
 ///
 /// - Every area: `services` (only in views shown once launched, which all area views are),
 ///   `nowPlaying`, `settings`, `togglePlayPause()`, and from Shared the
-///   `message` / `statusText` / `offersRetry` helpers for errors and the cloud's state and
+///   `message` / `attentionText` / `offersRetry` helpers for errors and the cloud's state and
 ///   `BookCoverView`.
 /// - Library (`LibraryView`, `ReaderView`): `books`, `latestActivity` (each book's latest
 ///   read, listen or import, for the Recently Read order), `shelf` (each book's latest

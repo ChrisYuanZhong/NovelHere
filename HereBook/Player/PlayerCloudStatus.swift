@@ -6,10 +6,12 @@ import SwiftUI
 import UIKit
 
 /// The health half of "current voice and health" (PLAN 10) as rows, for a list section in
-/// 听书 and a stack in the full player, under the voice heard (`PlayerVoiceRow`): the
-/// cloud's state in plain words with the retry tap where one can help (PLAN 6.7), the
-/// consent still owed, and a network iOS refuses with its reason (PLAN 6.7 rule 1: say so
-/// and link to Settings).
+/// 听书 and a stack in the full player, under the voice heard (`PlayerVoiceRow`): what
+/// keeps the cloud voice from playing that the listener can act on, in plain words with the
+/// retry tap where one can help (PLAN 6.7), the consent still owed, and a network iOS
+/// refuses with its reason (PLAN 6.7 rule 1: say so and link to Settings). Nothing shows
+/// while all is well or the network is only having trouble (decision 55: HereBook retries
+/// that itself).
 struct PlayerCloudStatus: View {
     @Environment(AppModel.self) private var model
     /// The consent is presented from here: inside the full player the root can't present it.
@@ -20,14 +22,16 @@ struct PlayerCloudStatus: View {
         let link = snapshot.link
         let awaitingConsent = model.needsCloudConsent
 
-        HStack {
-            Label(link.statusText(awaitingConsent: awaitingConsent, hasConfigs: !model.configs.isEmpty), systemImage: Self.symbol(for: link, awaitingConsent: awaitingConsent))
-            Spacer(minLength: 8)
-            if link.offersRetry(awaitingConsent: awaitingConsent) {
-                Button("Try Again") {
-                    Task { await model.services.retryCloud() }
+        if let text = link.attentionText(awaitingConsent: awaitingConsent, hasConfigs: !model.configs.isEmpty) {
+            HStack {
+                Label(text, systemImage: Self.symbol(for: link, awaitingConsent: awaitingConsent))
+                Spacer(minLength: 8)
+                if link.offersRetry(awaitingConsent: awaitingConsent) {
+                    Button("Try Again") {
+                        Task { await model.services.retryCloud() }
+                    }
+                    .buttonStyle(.bordered)
                 }
-                .buttonStyle(.bordered)
             }
         }
 
@@ -50,17 +54,9 @@ struct PlayerCloudStatus: View {
     private static func symbol(for link: LinkStatus, awaitingConsent: Bool) -> String {
         if awaitingConsent { return "icloud.slash" }
         switch link.outlook {
-        case .unavailable(.audioStoreUnavailable):
-            return "externaldrive.badge.exclamationmark"
-        case .unavailable:
-            return "icloud.slash"
-        case .expected:
-            switch link.state {
-            case .healthy?, nil: return "checkmark.icloud"
-            case .offline?: return "wifi.slash"
-            case .degraded?, .recovering?: return "wifi.exclamationmark"
-            default: return "exclamationmark.icloud"
-            }
+        case .unavailable(.audioStoreUnavailable): return "externaldrive.badge.exclamationmark"
+        case .unavailable: return "icloud.slash"
+        case .expected: return "exclamationmark.icloud"
         }
     }
 }

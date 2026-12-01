@@ -6366,22 +6366,6 @@
         }
       }
     },
-    "No cloud voice set up" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No cloud voice set up"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未设置云端语音"
-          }
-        }
-      }
-    },
     "No internet" : {
       "comment" : "Short reason a download paused, the background task card's subtitle (design-3 §5.4, §6.6).",
       "localizations" : {
@@ -6617,23 +6601,6 @@
         }
       }
     },
-    "Not in use" : {
-      "comment" : "Short status: a cloud voice config that is disabled or of a kind this version cannot use.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not in use"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未使用"
-          }
-        }
-      }
-    },
     "Not started" : {
       "comment" : "Library progress line of a book never read or listened to.",
       "localizations" : {
@@ -6751,23 +6718,6 @@
         }
       }
     },
-    "Offline" : {
-      "comment" : "Short status: no network.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Offline"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "离线"
-          }
-        }
-      }
-    },
     "Offline, downloads and buffered audio play at the speed they were made." : {
       "comment" : "Speed popover footnote while the cloud can't play.",
       "localizations" : {
@@ -6880,23 +6830,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本地语音"
-          }
-        }
-      }
-    },
-    "On-device voice chosen" : {
-      "comment" : "Short status: the listener chose the on-device voice instead of the cloud voice.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On-device voice chosen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已选择本地语音"
           }
         }
       }
@@ -7955,23 +7888,6 @@
         }
       }
     },
-    "Ready" : {
-      "comment" : "State of a cloud voice configuration that is set up and has had no trouble (it may never have been tried).",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ready"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "就绪"
-          }
-        }
-      }
-    },
     "Recent" : {
       "comment" : "Region list: the section with the region used last.",
       "localizations" : {
@@ -8013,23 +7929,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最近阅读"
-          }
-        }
-      }
-    },
-    "Reconnecting" : {
-      "comment" : "Short status: the connection is coming back after trouble (recovering).",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reconnecting"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在恢复连接"
           }
         }
       }
@@ -8537,23 +8436,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务繁忙"
-          }
-        }
-      }
-    },
-    "Service having trouble" : {
-      "comment" : "Short status: the voice service answers with server errors.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Service having trouble"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "服务异常"
           }
         }
       }
@@ -10705,23 +10587,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要在没有网络时收听，请在书架中长按一本书，选择“离线下载”。"
-          }
-        }
-      }
-    },
-    "Too many requests" : {
-      "comment" : "Short status: the service's rate limit was hit; requests wait.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Too many requests"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请求过于频繁"
           }
         }
       }

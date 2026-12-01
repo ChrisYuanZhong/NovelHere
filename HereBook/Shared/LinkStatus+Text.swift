@@ -2,60 +2,66 @@ import Foundation
 import ListeningContracts
 import ListeningShared
 
-// The cloud side of playback in a few words, the same in 听书, the mini player and a config's
+// The cloud side of playback in a few words, the same in 听书, the full player and a config's
 // row (PLAN 6.7 states, PLAN 10 "current voice and health"), and when the retry tap helps.
+//
+// Only what the listener can act on is shown (decision 55): a key, a quota, a config, the
+// iPhone's lock, the storage, the consent. The network states (`offline`, `degraded`,
+// `recovering`, `serverTrouble`, `rateLimited`) are not: HereBook retries them itself and
+// they end on their own. `degraded` ends only with the next text request, which a paused
+// player never sends, so "Weak connection" stayed up on a good network and the retry tap
+// seemed to do nothing.
 extension LinkState {
-    var statusText: String {
+    /// The state in a few words when the listener can do something about it; nil for the
+    /// network states, for `healthy` (also a config never tried) and for `unusable` (a
+    /// config switched off, which its row already says).
+    var attentionText: String? {
         switch self {
-        // Also the state of a config never tried, so it claims no request that was made.
-        case .healthy: String(localized: "Ready")
-        case .offline: String(localized: "Offline")
-        case .degraded: String(localized: "Weak connection")
-        case .recovering: String(localized: "Reconnecting")
-        case .serverTrouble: String(localized: "Service having trouble")
-        case .rateLimited: String(localized: "Too many requests")
         case .quotaSuspected: String(localized: "Quota may be used up")
         case .quotaExhausted: String(localized: "Quota used up")
         case .authFailed: String(localized: "Key rejected")
         case .configError: String(localized: "Configuration error")
         case .secretsUnavailable: String(localized: "Key readable after unlock")
         case .missingKey: String(localized: "No key")
-        case .unusable: String(localized: "Not in use")
+        case .healthy, .offline, .degraded, .recovering, .serverTrouble, .rateLimited, .unusable: nil
         }
     }
 }
 
 extension CloudUnavailableReason {
-    var statusText: String {
+    /// Nil for a choice rather than a problem: no cloud voice set up, or the on-device
+    /// voice chosen (the voice row above says which voice reads).
+    var attentionText: String? {
         switch self {
-        case .noConfig: String(localized: "No cloud voice set up")
         case .noUsableConfig: String(localized: "No cloud voice available")
-        case .onDeviceVoiceChosen: String(localized: "On-device voice chosen")
         case .audioStoreUnavailable: String(localized: "Storage full")
+        case .noConfig, .onDeviceVoiceChosen: nil
         }
     }
 }
 
 extension LinkStatus {
+    /// What the player's health row says, or nil when nothing the listener can act on
+    /// stands in the cloud's way (the row is then not shown).
     /// - Parameters:
     ///   - awaitingConsent: configs are set up and the user has not agreed to the cloud yet
     ///     (`AppModel.needsCloudConsent`); the scheduler then holds none, and "no cloud voice
     ///     set up" would be wrong.
     ///   - hasConfigs: configs are stored. Without the consent the scheduler holds none even
     ///     when they are all switched off, so its "no config" means none can be used.
-    func statusText(awaitingConsent: Bool, hasConfigs: Bool) -> String {
+    func attentionText(awaitingConsent: Bool, hasConfigs: Bool) -> String? {
         if awaitingConsent { return String(localized: "Cloud voice off until you agree") }
         switch outlook {
-        case .unavailable(.noConfig) where hasConfigs: return CloudUnavailableReason.noUsableConfig.statusText
-        case .unavailable(let reason): return reason.statusText
-        case .expected: return state?.statusText ?? String(localized: "Cloud voice")
+        case .unavailable(.noConfig) where hasConfigs: return CloudUnavailableReason.noUsableConfig.attentionText
+        case .unavailable(let reason): return reason.attentionText
+        case .expected: return state?.attentionText
         }
     }
 
     /// Whether the retry tap (`HereBookServices.retryCloud()`) can help: it makes the
-    /// scheduler check the link at once (and grants rule 4's one early attempt), re-reads a
-    /// key held before the first unlock and re-checks a full store (PLAN 6.7 "when it makes
-    /// sense"). Only where the cloud is wanted and something stands in its way.
+    /// scheduler check the link at once, re-reads a key held before the first unlock and
+    /// re-checks a full store (PLAN 6.7 "when it makes sense"). Only for a row that is
+    /// shown, and not for a missing key, which only adding one fixes.
     func offersRetry(awaitingConsent: Bool) -> Bool {
         guard !awaitingConsent else { return false }
         switch outlook {
@@ -65,10 +71,10 @@ extension LinkStatus {
             return true
         case .unavailable(.noUsableConfig), .expected:
             switch state {
-            case .offline?, .degraded?, .serverTrouble?, .rateLimited?, .quotaSuspected?, .quotaExhausted?,
-                 .authFailed?, .configError?, .secretsUnavailable?:
+            case .quotaSuspected?, .quotaExhausted?, .authFailed?, .configError?, .secretsUnavailable?:
                 return true
-            case .healthy?, .recovering?, .missingKey?, .unusable?, nil:
+            case .healthy?, .offline?, .degraded?, .recovering?, .serverTrouble?, .rateLimited?, .missingKey?,
+                 .unusable?, nil:
                 return false
             }
         }

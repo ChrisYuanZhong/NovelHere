@@ -13,17 +13,17 @@ extension ConfigSummary {
         return nil
     }
 
-    /// The config's state when it is not simply ready; nil when the warning says it all,
-    /// when nothing is wrong (`healthy` is also the state of a config never tried, so
-    /// "Connected" would claim a request that was not made), or before the scheduler has
-    /// looked at it.
+    /// The config's state when the listener can act on it (a key, a quota, the setup);
+    /// nil when the warning says it all, when nothing is wrong (`healthy` is also the state
+    /// of a config never tried, so "Connected" would claim a request that was not made),
+    /// while the network is only having trouble, which HereBook retries itself and which
+    /// ends on its own (decision 55), or before the scheduler has looked at it.
     /// - Parameter hasCloudConsent: without the consent the scheduler holds no config, so
     ///   its state would read as missing; the consent is what is missing.
     func statusText(hasCloudConsent: Bool) -> String? {
         if warning != nil { return nil }
         if !isEnabled { return String(localized: "Off") }
         if !hasCloudConsent { return String(localized: "Cloud voice off until you agree") }
-        guard let state = link?.state, state != .healthy else { return nil }
-        return state.statusText
+        return link?.state.attentionText
     }
 }
