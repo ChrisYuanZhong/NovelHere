@@ -30,6 +30,11 @@ import TTSConfig
         return (rig, book)
     }
 
+    /// How many times the sentence playing has restarted: one `retuneAnchored` stage each.
+    static func restarts(_ rig: ServicesRig) async throws -> Int {
+        try await StartupTraceTests.traces(rig).filter { $0.stage == .retuneAnchored }.count
+    }
+
     /// The TTS text of the sentence playing now.
     static func playingText(_ rig: ServicesRig, book: BookRecord) async throws -> String {
         let sentence = try #require(rig.snapshot.sentence)
@@ -62,12 +67,12 @@ import TTSConfig
         defer { rig.removeFiles() }
         let before = rig.cloud.requests.count
         let playing = try await Self.playingText(rig, book: book)
-        let restarts = rig.services.coordinator.restartCount
+        let restarts = try await Self.restarts(rig)
 
         let result = try await rig.services.updateAzureVoice(id: TestContent.configID, .pitch(percent: 10))
         #expect(result.affectsAudio)
         await rig.settle()
-        #expect(rig.services.coordinator.restartCount == restarts + 1)
+        #expect(try await Self.restarts(rig) == restarts + 1)
         #expect(rig.services.configRevision == 1)
         #expect(await rig.services.scheduler.configsRevision == 1)
         #expect(await rig.services.scheduler.demand.configRevision == 1)
@@ -196,13 +201,13 @@ import TTSConfig
         defer { rig.removeFiles() }
         let before = rig.cloud.requests.count
         let playing = try await Self.playingText(rig, book: book)
-        let restarts = rig.services.coordinator.restartCount
+        let restarts = try await Self.restarts(rig)
 
         let result = try await rig.services.saveAzureVoice(id: TestContent.configID, AzureVoiceChanges(speed: 1.5))
         #expect(result.affectsAudio)
         #expect(result.earlierVoice == nil, "a speed is no other voice: nothing to ask about")
         await rig.settle()
-        #expect(rig.services.coordinator.restartCount == restarts + 1, "the speeds' push and the retune restart once")
+        #expect(try await Self.restarts(rig) == restarts + 1, "the speeds' push and the retune restart once")
         #expect(rig.services.configRevision == 1)
         #expect(await rig.services.scheduler.configsRevision == 1)
         #expect(await rig.services.scheduler.demand.configRevision == 1)

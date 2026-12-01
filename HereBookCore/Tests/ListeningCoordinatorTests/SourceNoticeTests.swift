@@ -11,18 +11,18 @@ import TTSPlanning
 /// as C7 adapts them to FINAL v4): the pure rule `SourceNotice.after`, and how the
 /// coordinator publishes and clears it.
 @MainActor @Suite struct SourceNoticeTests {
-    static let xiaoxiao = DownloadAudioLabel(downloadID: Fixture.downloadID, voiceName: "Xiaoxiao", speed: 1.2)
-    static let yunxi = DownloadAudioLabel(downloadID: DownloadID(rawValue: "download-2"), voiceName: "Yunxi", speed: 1)
+    static let xiaoxiao = FallbackAudioLabel(downloadID: Fixture.downloadID, voiceName: "Xiaoxiao", speed: 1.2)
+    static let yunxi = FallbackAudioLabel(downloadID: DownloadID(rawValue: "download-2"), voiceName: "Yunxi", speed: 1)
 
-    static func covered(_ label: DownloadAudioLabel = xiaoxiao, matchesNew: Bool = false) -> SourceNotice.Sentence {
-        SourceNotice.Sentence(download: label, downloadMatchesNewSettings: matchesNew)
+    static func covered(_ label: FallbackAudioLabel = xiaoxiao, matchesNew: Bool = false) -> SourceNotice.Sentence {
+        SourceNotice.Sentence(fallback: label, fallbackMatchesNewSettings: matchesNew)
     }
 
-    static func previous(_ label: DownloadAudioLabel = yunxi) -> SourceNotice.Sentence {
-        SourceNotice.Sentence(download: label, previousSettingsDownload: label)
+    static func previous(_ label: FallbackAudioLabel = yunxi) -> SourceNotice.Sentence {
+        SourceNotice.Sentence(fallback: label, previousSettingsDownload: label)
     }
 
-    static let uncovered = SourceNotice.Sentence(download: nil)
+    static let uncovered = SourceNotice.Sentence(fallback: nil)
     static let downloadsFirst = PlayFirstOrder([.downloads, .current, .buffer])
     static let bufferFirst = PlayFirstOrder([.buffer, .current, .downloads])
     static let buffered = FallbackAudioLabel(origin: .buffer, voiceName: "zh-CN-YunxiNeural", speed: 1.5)
@@ -35,7 +35,7 @@ import TTSPlanning
                 let notice = SourceNotice.after(
                     change: change, order: Self.downloadsFirst, cloudCanPlay: canPlay,
                     nextSentences: [Self.covered(), Self.covered(), Self.covered()], cannotPlayReason: .offline, id: 7)
-                #expect(notice == SourceNotice(kind: .startsAfterDownload(change), download: Self.xiaoxiao, id: 7))
+                #expect(notice == SourceNotice(kind: .startsAfterDownload(change), fallback: Self.xiaoxiao, id: 7))
             }
         }
     }
@@ -46,7 +46,7 @@ import TTSPlanning
                 change: change, order: .default, cloudCanPlay: true,
                 nextSentences: [Self.previous(), Self.previous(), Self.previous()])
             #expect(notice?.kind == .downloadBypassed(change))
-            #expect(notice?.download == Self.yunxi)
+            #expect(notice?.fallback == Self.yunxi)
         }
     }
 
@@ -67,7 +67,7 @@ import TTSPlanning
             let notice = SourceNotice.after(
                 change: .voice, order: .default, cloudCanPlay: false, nextSentences: next, cannotPlayReason: reason)
             #expect(notice?.kind == .playingDownload(reason))
-            #expect(notice?.download == Self.xiaoxiao)
+            #expect(notice?.fallback == Self.xiaoxiao)
         }
         // Another reason (a server in trouble, a long rate limit): no notice; the status line
         // names the download.
@@ -115,7 +115,7 @@ import TTSPlanning
         for change in SourceNotice.Change.allCases {
             let first = SourceNotice.after(change: change, order: Self.bufferFirst, cloudCanPlay: true, nextSentences: next)
             #expect(first?.kind == .startsAfterBuffer(change))
-            #expect(first?.download == Self.buffered)
+            #expect(first?.fallback == Self.buffered)
         }
         let offline = SourceNotice.after(
             change: .speed, order: .default, cloudCanPlay: false, nextSentences: next, cannotPlayReason: .offline)
@@ -152,7 +152,7 @@ import TTSPlanning
         await harness.settle()
         let notice = try #require(harness.coordinator.snapshot.notice)
         #expect(notice.kind == .downloadBypassed(.speed))
-        #expect(notice.download == DownloadAudioLabel(downloadID: Fixture.downloadID, voiceName: "Test", speed: 1))
+        #expect(notice.fallback == FallbackAudioLabel(downloadID: Fixture.downloadID, voiceName: "Test", speed: 1))
         #expect(notice.id == 1)
         // Shown for 6 s, then cleared.
         await harness.advance(by: 5.9)
@@ -173,7 +173,7 @@ import TTSPlanning
         await harness.coordinator.setRate(1.5)
         await harness.settle()
         #expect(harness.coordinator.snapshot.notice?.kind == .startsAfterDownload(.speed))
-        #expect(harness.coordinator.snapshot.notice?.download == Self.xiaoxiao)
+        #expect(harness.coordinator.snapshot.notice?.fallback == Self.xiaoxiao)
         // A voice switch says it for the voice, as a new notice, once the scheduler names
         // another voice (requests-6 §3.3).
         await harness.coordinator.setVoicePreference(.nextCloud)
@@ -183,6 +183,22 @@ import TTSPlanning
         await harness.setLink(LinkStatus(activeConfigID: "config-2", activeVoice: other, state: .healthy, outlook: .expected))
         #expect(harness.coordinator.snapshot.notice?.kind == .startsAfterDownload(.voice))
         #expect(harness.coordinator.snapshot.notice?.id == 2)
+    }
+
+    /// The popover opened on another voice than the one heard now (a failover while it was
+    /// open): its speed changes nothing heard, so nothing is said.
+    @Test func anotherVoicesSpeedPostsNoNotice() async throws {
+        let harness = Harness(preferences: ListeningPreferences(playFirstOrder: Self.downloadsFirst))
+        let chapter = await harness.chapter(0)
+        let download = await harness.storeDownload(chapter: 0, [0..<3, 3..<6])
+        harness.setAudio(Fixture.audio(chapter, fallbacks: [download.coverage]))
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        await harness.coordinator.setRate(1.5, for: .cloud(configID: "config-2"))
+        await harness.settle()
+        #expect(harness.coordinator.snapshot.speeds.speed(ofConfig: "config-2") == 1.5)
+        #expect(harness.coordinator.snapshot.notice == nil)
     }
 
     @Test func noNoticeInTheBackgroundNorFromTheLockScreen() async throws {

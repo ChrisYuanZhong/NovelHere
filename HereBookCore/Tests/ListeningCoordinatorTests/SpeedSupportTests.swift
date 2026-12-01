@@ -68,7 +68,7 @@ import TTSConfig
     }
 
     @Test func aFixedSpeedVoiceKeepsTheStoredSpeed() async throws {
-        let harness = Harness(preferences: ListeningPreferences(rate: 1.5))
+        let harness = Harness(preferences: ListeningPreferences(speeds: .all(1.5)))
         await harness.start(link: LinkStatus(
             activeConfigID: Fixture.configID, activeVoice: Self.fixedVoice, state: .healthy, outlook: .expected))
         try await harness.coordinator.open(bookID: Fixture.bookID)

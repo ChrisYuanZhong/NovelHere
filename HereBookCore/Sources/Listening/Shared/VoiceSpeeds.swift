@@ -27,8 +27,7 @@ public struct VoiceSpeeds: Sendable, Hashable {
         self.onDevice = PlaybackRate.normalized(onDevice)
     }
 
-    /// Every voice at `rate`: what one global speed was before decision 49 (tests, and
-    /// `ListeningPreferences(rate:)`).
+    /// Every voice at `rate`: what one global speed was before decision 49 (tests).
     public static func all(_ rate: Double) -> VoiceSpeeds {
         VoiceSpeeds(fallback: rate, onDevice: rate)
     }

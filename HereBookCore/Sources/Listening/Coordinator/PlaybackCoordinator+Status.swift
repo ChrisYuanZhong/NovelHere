@@ -92,10 +92,10 @@ extension PlaybackCoordinator {
 
     // MARK: - The voice to come
 
-    /// Looks up which on-device voice would speak the open book (`speech.expectedVoice`),
-    /// outside the gate: the system's voice list can take a moment, and an open at launch
-    /// does not wait for it. The result is published if the book is still the one asked
-    /// for.
+    /// Lists the installed on-device voices (`speech.installedVoices`) and looks up which
+    /// would speak the open book (`speech.expectedVoice`), outside the gate: the system's
+    /// voice list can take a moment, and an open at launch does not wait for it. The voice
+    /// is published if the book is still the one asked for.
     func refreshExpectedVoice() {
         guard let book else {
             speech.expectedVoice = nil
@@ -113,10 +113,20 @@ extension PlaybackCoordinator {
             ).first
             guard let self else { return }
             await self.gate.run {
+                self.speech.installedVoices = installed
                 guard self.book?.bookID == bookID else { return }
                 self.speech.expectedVoice = voice
                 self.publishSnapshot()
             }
         }
+    }
+
+    /// The installed on-device voices as last listed; listed now when they never were (or
+    /// none were installed then).
+    func installedLocalVoices() async -> [LocalVoice] {
+        if let known = speech.installedVoices, !known.isEmpty { return known }
+        let listed = await dependencies.localVoices.installedVoices()
+        speech.installedVoices = listed
+        return listed
     }
 }

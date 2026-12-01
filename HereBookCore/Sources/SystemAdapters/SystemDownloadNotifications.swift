@@ -1,6 +1,6 @@
 #if os(iOS)
     import Foundation
-    import ListeningCoordinator
+    import Listening
     import UserNotifications
 
     /// The two local notifications of a download (design-3 §5.7), "Downloaded" and

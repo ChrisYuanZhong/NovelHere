@@ -33,8 +33,7 @@ extension PlaybackCoordinator {
         let audible = target == speedVoice && playsCurrentVoice
             && speedSupport.speaks(at: old) != speedSupport.speaks(at: new)
         preferences.speeds = preferences.speeds.setting(new, for: target)
-        await speedsChanged([target], audible: audible)
-        await sendDemand(force: true)
+        if await !speedsChanged([target], audible: audible) { await sendDemand(force: true) }
         await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
         return true
     }
@@ -42,14 +41,16 @@ extension PlaybackCoordinator {
     /// The speeds of `voices` in `preferences` just changed (a command or new settings):
     /// when the voice playing speaks at another speed now (`audible`; not for a Fixed Speed
     /// voice, nor past what the on-device voice can make), it restarts its sentence;
-    /// another voice's change reaches the scheduler with the demand.
-    func speedsChanged(_ voices: [SpeedVoice], audible: Bool) async {
+    /// another voice's change reaches the scheduler with the demand. True when the restart
+    /// ran, which sent the demand with the new speeds.
+    func speedsChanged(_ voices: [SpeedVoice], audible: Bool) async -> Bool {
         for voice in voices {
             record(.rateChanged, value: preferences.speeds.speed(of: voice))
             if voice == .onDevice { speech.resetPace(to: localRate) }
         }
-        if audible { await restartAtCurrentSentence(reason: .retune) }
+        let restarted = audible ? await restartAtCurrentSentence(reason: .retune) : false
         await publishNowPlaying(force: true)
+        return restarted
     }
 
     /// True when the edited voice is the voice playing (or, paused, the current voice), so
@@ -60,18 +61,16 @@ extension PlaybackCoordinator {
         case .voiceEdit(let configID, let revision, let previous):
             configRevision = revision
             if let previous {
-                let playing = queue.first(where: \.hasStarted)?.cloudRun?.layout.fingerprint
-                let current = book?.audio[playhead.chapterIndex]?.voices.first?.fingerprint
+                let playing = playingItem?.cloudRun?.layout.fingerprint
+                let current = book?.audio[playhead.chapterIndex]?.currentFingerprint
                 affectsCurrent = [playing, link.activeVoice, current].contains(previous)
             } else {
-                let playing = queue.first(where: \.hasStarted)?.cloudRun?.layout.configID
+                let playing = playingItem?.cloudRun?.layout.configID
                 affectsCurrent = (playing ?? link.activeConfigID) == configID
             }
-            if affectsCurrent, lifecycle.phase == .playing {
-                await sendDemand(force: true)
-                await restartAtCurrentSentence(reason: .retune)
-            }
         }
+        // The restart sends the demand with the new revision itself.
+        if affectsCurrent, await restartAtCurrentSentence(reason: .retune) { return true }
         await sendDemand(force: true)
         return affectsCurrent
     }
@@ -84,22 +83,25 @@ extension PlaybackCoordinator {
     /// dropped (the renderer stops at once), and assembly starts at the playhead again; for
     /// a cloud voice with the retune ramp anchored there (the on-device voice needs no
     /// ladder, and a hand-off to it goes on: nothing is asked of the cloud for its sake).
-    /// The scheduler hears the demand first, so it asks with the new settings, and the
-    /// chapter's audio is read fresh, so audio already stored with them plays at once. Paused: nothing now; the next play compares what is
-    /// queued with the current voice (`queueHoldsStaleAudio`). Stopped, or no book open:
-    /// nothing. Called again for the same sentence and settings with nothing moved since,
-    /// it only sends the demand.
-    func restartAtCurrentSentence(reason: StartupDiagnostic.Kind) async {
-        guard book != nil, lifecycle.phase == .playing else { return }
+    /// The scheduler hears the new settings first (unless it has them already), so it asks
+    /// with them, and the chapter's audio is read fresh, so audio already stored with them
+    /// plays at once. Paused: nothing now; the next play compares what is queued with the
+    /// current voice (`queueHoldsStaleAudio`). Stopped, or no book open: nothing. Called
+    /// again for the same sentence and settings with nothing moved since, it restarts
+    /// nothing.
+    ///
+    /// True when it ran (playing, a book open): the scheduler then has the demand with the
+    /// settings in force, and the caller need not send it again.
+    @discardableResult
+    func restartAtCurrentSentence(reason: StartupDiagnostic.Kind) async -> Bool {
+        guard book != nil, lifecycle.phase == .playing else { return false }
         _ = await readPosition()
-        await sendDemand(force: true)
+        await sendDemand(force: false)
         await refreshAudio(chapter: playhead.chapterIndex)
         let mark = RestartMark(
-            playhead: playhead, fingerprint: book?.audio[playhead.chapterIndex]?.voices.first?.fingerprint,
+            playhead: playhead, fingerprint: book?.audio[playhead.chapterIndex]?.currentFingerprint,
             localRate: localRate, voicePreference: voicePreference)
-        if mark == lastRestart, !queueHoldsStaleAudio {
-            return
-        }
+        if mark == lastRestart, !queueHoldsStaleAudio { return true }
         openTrace(reason)
         await dropQueue()
         resetPlayback(at: playhead)
@@ -107,14 +109,14 @@ extension PlaybackCoordinator {
         hasEnded = false
         if case .cloud = speedVoice { ramp = .retune(anchor: playhead, cutDone: true) }
         lastRestart = mark
-        restartCount += 1
         stayed.reset(now: now)
         // The trace closes when the new audio starts (`retuneCut` in `itemStarted`).
-        traceStage(.retuneAnchored, characters: 0)
+        traceStage(.retuneAnchored)
         await sendDemand(force: true)
         await fillQueue()
         await afterFill()
         await publishNowPlaying(force: true)
+        return true
     }
 
     // MARK: - Voice switches (requests-6 decision 52)
@@ -148,19 +150,11 @@ extension PlaybackCoordinator {
 
     // MARK: - Helpers
 
-    /// The sentence that plays after the queued item at `index`: the next item's first, or
-    /// where assembly goes on.
-    func sentenceAfter(itemAt index: Int) -> SentencePosition {
-        guard queue.indices.contains(index + 1) else { return assembly.next }
-        let next = queue[index + 1]
-        return next.sentences.first ?? next.resumePoint
-    }
-
     /// What plays now (or is paused on) is the current voice, or nothing has started: not a
     /// fallback (a download or the Short-term Buffer at its own speed), which a speed
     /// change does not touch; the new speed is heard when the current voice takes over.
     var playsCurrentVoice: Bool {
-        guard let item = queue.first(where: \.hasStarted), case .cloud(let run) = item.content else { return true }
+        guard let item = playingItem, case .cloud(let run) = item.content else { return true }
         return !run.layout.isFallback
     }
 
@@ -174,8 +168,9 @@ extension PlaybackCoordinator {
 
     /// Something queued was made with other settings than the current ones (requests-6
     /// §3.3): an on-device sentence at another speed, or the first queued cloud item that is
-    /// not a fallback's of another fingerprint than the current voice's (another speed,
-    /// another voice). Read after `refreshAudio` of the playhead's chapter.
+    /// not a fallback's whose voice is no longer current for its sentence (another speed,
+    /// another voice; a lower voice is current in the ranges handed on to it). Read after
+    /// `refreshAudio` of the playhead's chapter.
     var queueHoldsStaleAudio: Bool {
         let rate = localRate
         let staleLocal = queue.contains { item in
@@ -184,6 +179,21 @@ extension PlaybackCoordinator {
         }
         if staleLocal { return true }
         guard let run = queue.lazy.compactMap(\.cloudRun).first(where: { !$0.layout.isFallback }) else { return false }
-        return run.layout.fingerprint != book?.audio[run.chapterIndex]?.voices.first?.fingerprint
+        let audio = book?.audio[run.chapterIndex]
+        return audio?.isCurrent(run.layout.fingerprint, forSentence: run.requestedSentence) != true
+    }
+
+    /// Drops what is queued when it was made with other settings than the current ones, or
+    /// when the on-device voice was chosen or given up while paused: the paused sentence
+    /// starts again with the settings now in force. Reads the playhead chapter's audio
+    /// first. True when it dropped the queue.
+    func dropQueueIfStale() async -> Bool {
+        await refreshAudio(chapter: playhead.chapterIndex)
+        let stale = queueHoldsStaleAudio || onDeviceChoiceChangedWhilePaused
+        onDeviceChoiceChangedWhilePaused = false
+        guard stale else { return false }
+        await dropQueue()
+        resetPlayback(at: playhead)
+        return true
     }
 }

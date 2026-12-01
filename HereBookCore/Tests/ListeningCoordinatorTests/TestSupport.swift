@@ -445,6 +445,8 @@ final class FakeLocalVoices: LocalVoiceProvider {
     }
 
     var renders: [(text: String, voiceID: String)] { state.withLock { $0.renders } }
+    /// How many times the installed voices were listed.
+    var listings: Int { state.withLock { $0.listings } }
     /// The speed of every render, in order.
     var rates: [Double] { state.withLock { $0.rates } }
     func setMaximumRate(_ rate: Double) { state.withLock { $0.maximumRate = rate } }
@@ -796,6 +798,12 @@ final class Harness {
     /// Startup-trace stages recorded, in order (design-2 §2.4).
     var startupStages: [StartupDiagnostic] {
         diagnostics.events.compactMap { if case .startup(let stage) = $0 { stage } else { nil } }
+    }
+
+    /// How many times the current sentence was restarted (a speed commit, a voice switch,
+    /// an edit): one `retuneAnchored` stage each.
+    var restarts: Int {
+        startupStages.filter { $0.stage == .retuneAnchored }.count
     }
 
     func sentence(_ chapter: Int, _ index: Int) -> SentencePosition {

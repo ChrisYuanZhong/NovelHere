@@ -62,7 +62,7 @@ import TTSPlanning
     }
 
     @Test func secondsAreSecondsOfAudioAtEverySpeed() async throws {
-        let harness = await Self.harness(preferences: ListeningPreferences(rate: 2))
+        let harness = await Self.harness(preferences: ListeningPreferences(speeds: .all(2)))
         try await harness.coordinator.open(bookID: Fixture.bookID)
         // The audio is made at the speed, so 4 s at 2x are 4 s of it: two sentences on.
         try await seek(harness, 4, .second)

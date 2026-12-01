@@ -196,7 +196,7 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
     public static let idle = NowPlayingSnapshot()
 }
 
-// MARK: - Play First: the status line and the notice (FINAL v4; design-3 §7.4, §8.9; C7)
+// MARK: - Play First: the status line and the notice (decision 51; design-3 §7.4, §8.9; C7)
 
 /// A fallback as the status line and the notices name it (requests-6 decision 51): a
 /// download, by the voice's display name as the download recorded it (its config may be
@@ -230,9 +230,6 @@ public struct FallbackAudioLabel: Sendable, Hashable {
     public var isBuffer: Bool { origin == .buffer }
 }
 
-/// The name a download's label had before the Short-term Buffer became a source.
-public typealias DownloadAudioLabel = FallbackAudioLabel
-
 /// Where the audio heard comes from when it is not the current voice and speed.
 public enum PlayingSource: Sendable, Hashable {
     /// "From download · Xiaoxiao 1.2×" / "来自离线下载 · Xiaoxiao 1.2×".
@@ -253,7 +250,8 @@ public enum PlayingSource: Sendable, Hashable {
 }
 
 /// A brief, non-blocking notice after a voice or speed change whose effect is not heard at
-/// once (design-3 §7.4 as C7 adapts it to FINAL v4). Its button opens Play First.
+/// once (design-3 §7.4 as C7 adapts it to Play First, requests-6 decision 51). Its button
+/// opens Play First.
 public struct SourceNotice: Sendable, Hashable, Identifiable {
     /// What changed.
     public enum Change: String, Sendable, Hashable, CaseIterable {
@@ -296,18 +294,18 @@ public struct SourceNotice: Sendable, Hashable, Identifiable {
         /// The fallback that would play it under the new settings when it plays: the first
         /// source other than Current in Play First's order that covers it, ranked within its
         /// source (`ChapterAudio.fallbackPlacement`); nil when none covers it.
-        public var download: FallbackAudioLabel?
+        public var fallback: FallbackAudioLabel?
         /// That fallback was made with exactly the new settings (it is current audio then).
-        public var downloadMatchesNewSettings: Bool
+        public var fallbackMatchesNewSettings: Bool
         /// A download made with the settings before the change covers it.
         public var previousSettingsDownload: FallbackAudioLabel?
 
         public init(
-            download: FallbackAudioLabel?, downloadMatchesNewSettings: Bool = false,
+            fallback: FallbackAudioLabel?, fallbackMatchesNewSettings: Bool = false,
             previousSettingsDownload: FallbackAudioLabel? = nil
         ) {
-            self.download = download
-            self.downloadMatchesNewSettings = downloadMatchesNewSettings
+            self.fallback = fallback
+            self.fallbackMatchesNewSettings = fallbackMatchesNewSettings
             self.previousSettingsDownload = previousSettingsDownload
         }
     }
@@ -321,13 +319,13 @@ public struct SourceNotice: Sendable, Hashable, Identifiable {
     public var kind: Kind
     /// The download or Short-term Buffer named in the text (and heard instead of the new
     /// settings).
-    public var download: FallbackAudioLabel
+    public var fallback: FallbackAudioLabel
     /// Raised for every new notice, so the app tells one notice from the next.
     public var id: UInt64
 
-    public init(kind: Kind, download: FallbackAudioLabel, id: UInt64 = 0) {
+    public init(kind: Kind, fallback: FallbackAudioLabel, id: UInt64 = 0) {
         self.kind = kind
-        self.download = download
+        self.fallback = fallback
         self.id = id
     }
 
@@ -349,22 +347,22 @@ public struct SourceNotice: Sendable, Hashable, Identifiable {
     ) -> SourceNotice? {
         let next = Array(nextSentences.prefix(lookahead))
         guard let first = next.first else { return nil }
-        let playing = next.map { $0.downloadMatchesNewSettings ? nil : $0.download }
+        let playing = next.map { $0.fallbackMatchesNewSettings ? nil : $0.fallback }
         if let label = playing.first ?? nil, playing.allSatisfy({ $0 != nil }) {
             if order.ranks(label.origin.source, above: .current) {
                 return SourceNotice(
-                    kind: label.isBuffer ? .startsAfterBuffer(change) : .startsAfterDownload(change), download: label, id: id)
+                    kind: label.isBuffer ? .startsAfterBuffer(change) : .startsAfterDownload(change), fallback: label, id: id)
             }
             if !cloudCanPlay {
                 guard let cannotPlayReason else { return nil }
                 return SourceNotice(
                     kind: label.isBuffer ? .playingBuffer(cannotPlayReason) : .playingDownload(cannotPlayReason),
-                    download: label, id: id)
+                    fallback: label, id: id)
             }
         }
         if !order.playsDownloadsFirst, cloudCanPlay, let label = first.previousSettingsDownload,
            next.allSatisfy({ $0.previousSettingsDownload != nil }) {
-            return SourceNotice(kind: .downloadBypassed(change), download: label, id: id)
+            return SourceNotice(kind: .downloadBypassed(change), fallback: label, id: id)
         }
         return nil
     }

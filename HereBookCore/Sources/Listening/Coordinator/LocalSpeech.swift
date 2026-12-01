@@ -5,7 +5,8 @@ import ListeningShared
 import TTSPlanning
 
 /// Renders one sentence with the best on-device voice that works (PLAN 6.8), walking
-/// `LocalVoiceSelection.candidates`:
+/// `LocalVoiceSelection.candidates` of the installed voices the coordinator last listed
+/// (listed here when it has none):
 /// - `voiceNotInstalled`: the identifier went stale (the system can replace a voice by
 ///   another tier of it), so the installed list is read again and the choice made again;
 /// - `producedNoAudio` (the watchdog) and any other failure: the voice is reported as failed,
@@ -33,39 +34,53 @@ enum LocalSpeech {
         var outcome: Outcome
         /// Voices that produced no audio this time.
         var failedVoices: Set<String>
+        /// The installed voices, when this render listed them (none were known, or an
+        /// identifier went stale): the coordinator keeps them for the next render.
+        var listedVoices: [LocalVoice]?
     }
 
-    /// `rate` is the listening speed (design-2 §1.9): the voice speaks at it, so a sentence
+    /// `installed`: the installed voices as last listed (nil or empty: listed here). `rate`
+    /// is the listening speed (design-2 §1.9): the voice speaks at it, so a sentence
     /// rendered ahead knows its own speed.
     static func render(
-        _ text: String, provider: any LocalVoiceProvider, preferredID: String?, language: String?, excluding: Set<String>,
-        rate: Double = PlaybackRate.normal
+        _ text: String, provider: any LocalVoiceProvider, installed known: [LocalVoice]?, preferredID: String?,
+        language: String?, excluding: Set<String>, rate: Double
     ) async -> Result {
         var failed: Set<String> = []
         var stale: Set<String> = []
-        var installed = await provider.installedVoices()
+        var listed: [LocalVoice]?
+        func result(_ outcome: Outcome) -> Result {
+            Result(outcome: outcome, failedVoices: failed, listedVoices: listed)
+        }
+        var installed: [LocalVoice]
+        if let known, !known.isEmpty {
+            installed = known
+        } else {
+            installed = await provider.installedVoices()
+            listed = installed
+        }
         while !Task.isCancelled {
             let candidates = LocalVoiceSelection.candidates(
                 installed: installed, preferredID: preferredID, language: language,
                 excluding: excluding.union(failed).union(stale))
-            guard let voice = candidates.first else { return Result(outcome: .noVoice, failedVoices: failed) }
+            guard let voice = candidates.first else { return result(.noVoice) }
             do {
                 let chunk = try await provider.render(text, voiceID: voice.id, rate: rate)
                 let level = SpeechLevelMeter.level(of: chunk.samples)
-                return Result(
-                    outcome: .rendered(withSentencePause(chunk, after: text), voice, levelDBFS: level), failedVoices: failed)
+                return result(.rendered(withSentencePause(chunk, after: text), voice, levelDBFS: level))
             } catch LocalVoiceError.voiceNotInstalled {
                 stale.insert(voice.id)
                 installed = await provider.installedVoices()
+                listed = installed
             } catch LocalVoiceError.nothingToSay {
-                return Result(outcome: .nothingToSay, failedVoices: failed)
+                return result(.nothingToSay)
             } catch is CancellationError {
                 break
             } catch {
                 failed.insert(voice.id)
             }
         }
-        return Result(outcome: .canceled, failedVoices: failed)
+        return result(.canceled)
     }
 
     /// `chunk` ending in at least `JoinPolicy.localSentencePauseSeconds` of silence when
@@ -92,14 +107,14 @@ struct LocalSpeechState {
         let voice: LocalVoice
         let levelDBFS: Double?
         /// The listening speed it was rendered at.
-        var rate: Double = PlaybackRate.normal
+        let rate: Double
     }
 
     struct Pending {
         let position: SentencePosition
         let task: Task<Void, Never>
         /// The listening speed it is being rendered at.
-        var rate: Double = PlaybackRate.normal
+        let rate: Double
     }
 
     /// Sentences rendered ahead in memory, not yet queued (PLAN 6.7 hand-off step 2).
@@ -117,6 +132,10 @@ struct LocalSpeechState {
     /// first), looked up at open, after the pick changed and on return to the foreground:
     /// what the player names before anything has played (`voiceInUse`).
     var expectedVoice: LocalVoice?
+    /// The installed voices as last listed, at the same times and when an identifier went
+    /// stale; nil before the first listing. Renders choose from it rather than listing
+    /// every voice of the system again for each sentence.
+    var installedVoices: [LocalVoice]?
     private var renderedSeconds: TimeInterval = 0
     private var renderedCharacters = 0
 
@@ -132,7 +151,7 @@ struct LocalSpeechState {
         return BufferPolicy.defaultSecondsPerCharacter / max(rate, 0.01)
     }
 
-    mutating func measure(_ chunk: PCMChunk, characters: Int, rate: Double = PlaybackRate.normal) {
+    mutating func measure(_ chunk: PCMChunk, characters: Int, rate: Double) {
         if rate != measuredRate { resetPace(to: rate) }
         renderedSeconds += chunk.duration
         renderedCharacters += max(characters, 0)

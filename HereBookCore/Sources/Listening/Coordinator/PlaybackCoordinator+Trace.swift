@@ -18,8 +18,8 @@ struct OpenTrace {
 // The startup trace (design-2 §2.4): where the time goes from a Play, a seek while listening
 // or a retune to the first audio. The coordinator opens a trace at the command, records its
 // own stages (the command, the chapter, the first demand, the first item queued, the first
-// audio, and a retune's anchor, missed boundaries, re-anchor and cut), and carries the
-// trace in the demand for the scheduler's stages. A start or seek trace closes at
+// audio, and a retune's anchor and cut), and carries the trace in the demand for the
+// scheduler's stages. A start or seek trace closes at
 // `audioStarted`, a retune trace at `retuneCut`, either after 30 s with `gaveUp`. Every
 // stage goes to the diagnostics log, which also writes it to the system log in DEBUG
 // builds (category "Startup").
@@ -38,14 +38,10 @@ extension PlaybackCoordinator {
         traceStage(.commandReceived, at: startedAt)
     }
 
-    /// Records `stage` of the open trace, once unless `repeats` (a boundary missed each
-    /// time); nothing without an open trace. A closing stage closes the trace. `at` is the
-    /// clock reading it happened at (now by default).
-    func traceStage(
-        _ stage: StartupDiagnostic.Stage, characters: Int? = nil, repeats: Bool = false, at time: TimeInterval? = nil
-    ) {
-        guard var open = trace else { return }
-        guard repeats || open.recorded.insert(stage).inserted else { return }
+    /// Records `stage` of the open trace, once; nothing without an open trace. A closing
+    /// stage closes the trace. `at` is the clock reading it happened at (now by default).
+    func traceStage(_ stage: StartupDiagnostic.Stage, characters: Int? = nil, at time: TimeInterval? = nil) {
+        guard var open = trace, open.recorded.insert(stage).inserted else { return }
         let diagnostic = StartupDiagnostic(
             trace: open.id, kind: open.kind, stage: stage, seconds: (time ?? now) - open.startedAt, characters: characters)
         dependencies.diagnostics.record(.startup(diagnostic))
@@ -54,7 +50,6 @@ extension PlaybackCoordinator {
             traceDeadline = nil
             armTimer()
         } else {
-            open.recorded.insert(stage)
             trace = open
         }
     }

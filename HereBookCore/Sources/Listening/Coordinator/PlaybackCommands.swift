@@ -127,15 +127,14 @@ public struct ListeningPreferences: Sendable, Equatable {
     /// below it only after the grace or while the cloud can't play.
     public var playFirstOrder: PlayFirstOrder
 
-    /// `rate`: every voice's speed, unless `speeds` gives each its own.
     public init(
-        localVoiceGrace: LocalVoiceGrace = .default, rate: Double = PlaybackRate.normal, speeds: VoiceSpeeds? = nil,
-        localVoiceID: String? = nil, speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true,
-        steps: StepSettings = StepSettings(), behind: BufferSettings.Behind = .audioMinutes(15),
-        keepReadySeconds: TimeInterval = 20, playFirstOrder: PlayFirstOrder = .default
+        localVoiceGrace: LocalVoiceGrace = .default, speeds: VoiceSpeeds = VoiceSpeeds(), localVoiceID: String? = nil,
+        speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true, steps: StepSettings = StepSettings(),
+        behind: BufferSettings.Behind = .audioMinutes(15), keepReadySeconds: TimeInterval = 20,
+        playFirstOrder: PlayFirstOrder = .default
     ) {
         self.localVoiceGrace = localVoiceGrace
-        self.speeds = speeds ?? .all(rate)
+        self.speeds = speeds
         self.localVoiceID = localVoiceID
         self.speaksChapterTitles = speaksChapterTitles
         self.skipsFrontMatter = skipsFrontMatter

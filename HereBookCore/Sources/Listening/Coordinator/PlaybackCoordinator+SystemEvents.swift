@@ -23,7 +23,12 @@ extension PlaybackCoordinator {
             let resumes = shouldResume && lifecycle.phase == .interrupted(userPaused: false)
             do throws(PlaybackError) {
                 try await perform(.system(event))
-                if resumes { await resumeAudio() }
+                if resumes {
+                    // What was queued with settings changed during the interruption
+                    // (design-2 §1.6, by fingerprint) is dropped: the sentence starts again.
+                    if await dropQueueIfStale(), ramp?.isRetune != true { ramp = .retune(anchor: playhead, cutDone: true) }
+                    await resumeAudio()
+                }
             } catch {
                 lastError = error
             }
@@ -102,10 +107,11 @@ extension PlaybackCoordinator {
         case .rulesChanged(let changed):
             guard changed == nil || changed == bookID else { return }
             // Sentence indices stay; the TTS text may not: the chapters in use are prepared
-            // again.
+            // again, and a sentence the on-device voice had nothing to say for is asked again.
             let inUse = Set([playhead.chapterIndex, assembly.next.chapterIndex] + queue.map(\.chapterIndex))
             book?.chapters = [:]
             speech.rendered = [:]
+            speech.nothingToSay = []
             for chapter in inUse.sorted() { _ = await preparedChapter(chapter) }
         case .bookReplaced(let replaced):
             guard replaced == bookID else { return }

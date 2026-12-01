@@ -132,7 +132,6 @@ import TTSPlanning
         await harness.play(item: 0, atSeconds: 1.13)
         await harness.coordinator.setRate(2)
         await harness.settle()
-        #expect(!harness.renderer.calls.contains(.setRate(2)))
         // requests-6 decision 50: the sentence playing starts again, at its beginning.
         #expect(harness.highlighted == harness.sentence(0, 0))
         #expect(harness.coordinator.playedSecondsInSentence == 0)

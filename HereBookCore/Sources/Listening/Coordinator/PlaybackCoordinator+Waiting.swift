@@ -39,26 +39,21 @@ extension PlaybackCoordinator {
                 }
                 return
             }
-            // Play First (FINAL v4): the cloud stopped being able to play, so a download
-            // covering what is next plays at once, with no grace; or it can play again, so
-            // what is queued is chosen again.
-            guard couldPlay != lastCloudCanPlay, book != nil else { return }
-            for chapter in Set(queue.map(\.chapterIndex) + [assembly.next.chapterIndex]).sorted() {
-                if let audio = book?.audio[chapter] { await revalidateQueue(in: audio) }
-            }
-            await fillQueue()
-            await afterFill()
+            // Play First (requests-6 decision 51): the cloud stopped being able to play, so a
+            // fallback covering what is next plays at once, with no grace; or it can play
+            // again, so what is queued is chosen again.
+            if couldPlay != lastCloudCanPlay { await playFirstChanged() }
         }
     }
 
     private func receive(_ audio: ChapterAudio) async {
         guard book?.accept(audio) == true else { return }
-        let playing = queue.first(where: \.hasStarted)?.cloudRun
+        let playing = playingItem?.cloudRun
         await updateQueuedRuns(in: audio)
         // The item playing has new offsets (the response ended, or its estimates moved):
         // the highlight and the boundary timer follow them now, not at the boundary the old
         // ones put next.
-        if let playing, let now = queue.first(where: \.hasStarted)?.cloudRun, now.pieceID == playing.pieceID,
+        if let playing, let now = playingItem?.cloudRun, now.pieceID == playing.pieceID,
            now.layout != playing.layout || now.plan != playing.plan, lifecycle.phase == .playing {
             await follow()
         }
@@ -75,8 +70,9 @@ extension PlaybackCoordinator {
             guard case .cloud(var run) = queue[index].content, run.chapterIndex == audio.chapter.chapterIndex else { continue }
             let wasArriving = run.layout.isArriving
             guard let layout = PieceLayout(pieceID: run.pieceID, in: audio, asFallback: run.layout.isFallback) else {
-                // Nothing of it was kept, or its voice is no longer current. One that is playing fails by itself (its bytes are
-                // gone); one that has not started is assembled again.
+                // Nothing of it was kept, or its voice is no longer current. One that is
+                // playing fails by itself (its bytes are gone); one that has not started is
+                // assembled again.
                 if !queue[index].hasStarted {
                     await truncateTail(from: index, resumingAt: resumeCursor(for: queue[index], at: index))
                     return
@@ -124,7 +120,7 @@ extension PlaybackCoordinator {
     func revalidateQueue(in audio: ChapterAudio) async {
         let chapter = audio.chapter.chapterIndex
         for index in queue.indices where !queue[index].hasStarted && queue[index].chapterIndex == chapter {
-            let previous = AssemblyCursor.previous(queue.indices.contains(index - 1) ? queue[index - 1] : nil)
+            let previous = predecessor(ofItemAt: index)
             let stale: Bool
             switch queue[index].content {
             case .local(let item):
@@ -144,7 +140,8 @@ extension PlaybackCoordinator {
                     stale = true
                 } else if !preferences.playFirstOrder.above(.current).isEmpty,
                           case .fallback(let placement) = playFirstSource(
-                              forSentence: run.requestedSentence, in: audio, previous: .some(AssemblyCursor.playedSource(after: previous))) {
+                              forSentence: run.requestedSentence, in: audio,
+                              previous: .some(AssemblyCursor.playedSource(after: previous))) {
                     // A fallback ranked above Current covers it.
                     stale = fallbackCanTakeOver(placement, at: run.requestedSentence, in: audio)
                 } else {
@@ -185,8 +182,12 @@ extension PlaybackCoordinator {
         if case .titlePause(let pause) = item.content {
             return AssemblyCursor(next: pause.next, titlePauseDue: true)
         }
-        return AssemblyCursor(
-            next: item.resumePoint, previous: AssemblyCursor.previous(queue.indices.contains(index - 1) ? queue[index - 1] : nil))
+        return AssemblyCursor(next: item.resumePoint, previous: predecessor(ofItemAt: index))
+    }
+
+    /// What the queued item at `index` follows: the item before it (none for the first).
+    private func predecessor(ofItemAt index: Int) -> AssemblyCursor.Previous {
+        AssemblyCursor.previous(queue.indices.contains(index - 1) ? queue[index - 1] : nil)
     }
 
     // MARK: - Waiting

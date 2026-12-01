@@ -52,7 +52,7 @@ import TTSPlanning
         #expect(harness.coordinator.playhead == paused)
         #expect(harness.scheduler.lastDemand?.ramp?.isRetune != true)
         #expect(harness.coordinator.snapshot.notice == nil)
-        #expect(harness.coordinator.restartCount == 0)
+        #expect(harness.restarts == 0)
         // The pending switch is forgotten at its deadline.
         await harness.advance(by: PlaybackCoordinator.voiceChangeWaitSeconds + 0.1)
         #expect(harness.coordinator.pendingVoiceChange == nil)
@@ -82,12 +82,12 @@ import TTSPlanning
     @Test func playingASwitchToAnotherVoiceRestartsTheSentence() async throws {
         let (harness, records) = try await Self.playing(atSeconds: Self.start(1) + 0.3)
         await harness.coordinator.setVoicePreference(.nextCloud)
-        #expect(harness.coordinator.restartCount == 0)
+        #expect(harness.restarts == 0)
         harness.renderer.clearCalls()
         harness.setAudio(await Self.audio(harness, voice: Self.other, previous: records))
         await harness.setLink(Self.link("config-2", Self.other))
         #expect(harness.renderer.calls.contains(.stop))
-        #expect(harness.coordinator.restartCount == 1)
+        #expect(harness.restarts == 1)
         #expect(harness.scheduler.lastDemand?.ramp == .retune(anchor: harness.sentence(0, 1), cutDone: true))
     }
 
@@ -99,7 +99,7 @@ import TTSPlanning
         await harness.setLink(Self.link("config-2", Self.twin))
         #expect(!harness.renderer.calls.contains(.stop))
         #expect(harness.queue.map(\.id) == queued)
-        #expect(harness.coordinator.restartCount == 0)
+        #expect(harness.restarts == 0)
         #expect(harness.coordinator.snapshot.notice == nil)
     }
 
@@ -111,7 +111,44 @@ import TTSPlanning
         harness.setAudio(await Self.audio(harness, voice: Self.other, previous: records))
         await harness.setLink(Self.link("config-2", Self.other))
         #expect(!harness.renderer.calls.contains(.stop))
-        #expect(harness.coordinator.restartCount == 0)
+        #expect(harness.restarts == 0)
+    }
+
+    /// A lower config is current where a range was handed on to it (requests-6 §3.2): its
+    /// audio there is no stale audio, so a pause and a play resume mid-sentence.
+    @Test func pausedInARangeHandedOnToALowerVoicePlayResumesMidSentence() async throws {
+        let harness = Harness()
+        let chapter = await harness.chapter(0)
+        let first = Fixture.piece(chapter, sentences: 0..<3)
+        let lower = Fixture.piece(chapter, sentences: 3..<6, fingerprint: Self.other)
+        harness.pieces.add(first)
+        harness.pieces.add(lower)
+        let sentences = chapter.sentences(speakingTitle: true)
+        func coverage(_ voice: VoiceFingerprint, _ record: PieceRecord) -> CoverageMap {
+            CoverageMap(chapterIndex: 0, fingerprint: voice, sentences: sentences, pieces: [record.piece])
+        }
+        harness.setAudio(ChapterAudio(
+            chapter: ChapterKey(bookID: Fixture.bookID, chapterIndex: 0), sentences: sentences,
+            voices: [
+                VoiceCoverage(configID: Fixture.configID, fingerprint: Fixture.voice, coverage: coverage(Fixture.voice, first)),
+                VoiceCoverage(configID: "config-2", fingerprint: Self.other, coverage: coverage(Self.other, lower), servesOnly: [3..<6]),
+            ],
+            arriving: [], localOnly: [], revision: 1))
+        await harness.start()
+        let start = TextPosition(chapterIndex: 0, utf16Offset: chapter.sentences[3].sentence.range.lowerBound)
+        _ = try await harness.openAndPlay(at: .text(start))
+        #expect(harness.queue.first?.cloudRun?.pieceID == lower.id)
+        await harness.play(item: 0, atSeconds: Self.start(0) + 0.87)
+        await harness.coordinator.pause()
+        await harness.settle()
+        #expect(!harness.coordinator.queueHoldsStaleAudio)
+        harness.renderer.clearCalls()
+
+        _ = try await harness.coordinator.play()
+        await harness.settle()
+        #expect(!harness.renderer.calls.contains(.stop))
+        #expect(abs(harness.coordinator.playedSecondsInSentence - 0.87) < 0.001)
+        #expect(harness.scheduler.lastDemand?.ramp == .start(anchor: harness.sentence(0, 3)))
     }
 
     static func start(_ entry: Int) -> TimeInterval { SpeedRestartTests.start(entry) }

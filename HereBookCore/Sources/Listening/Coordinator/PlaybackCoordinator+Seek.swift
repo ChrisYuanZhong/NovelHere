@@ -1,0 +1,198 @@
+import CoreModel
+import Foundation
+import ListeningContracts
+import ListeningShared
+import TTSPlanning
+
+// Seeks, taps and track steps (PLAN 6.9, 6.11), and the remote skip buttons they back.
+extension PlaybackCoordinator {
+    /// `SeekUnits` gives a sentence start; audio is entered only where a unit begins (PLAN
+    /// 6.4 rule 3), so the seek lands at the start of the unit that holds it, or for a seek
+    /// forward at the start of the next unit: a forward seek lands after the sentence
+    /// playing. Sentence steps count units: each step goes from the unit the last one
+    /// landed on.
+    func performSeek(_ request: SeekRequest) async throws(PlaybackError) {
+        guard book != nil else { throw .noBookOpen }
+        if lifecycle.phase == .playing {
+            openTrace(.seek)
+            await follow()
+        }
+        // Time steps are listening time: stored audio is made at the speed, and text not
+        // stored is estimated at the pace at the speed (design-2 §1.7).
+        let units = SeekUnits(speed: currentSpeed, secondsPerCharacter: audioSecondsPerCharacter())
+        let forward = Self.isForward(request)
+        let isSentenceStep = request.unit == .sentence && request.amount != 0
+        let steps = isSentenceStep ? Int(clamping: request.amount.magnitude) : 1
+        let step = isSentenceStep ? SeekRequest(amount: 1, unit: .sentence, direction: forward ? .forward : .backward) : request
+        var target = playhead
+        var origin = isSentenceStep ? unitStartPosition() : currentTextPosition()
+        var text: PreparedSeekText?
+        for index in 0..<steps {
+            let result = try await seekResult(for: step, units: units, from: origin, text: &text)
+            var next = try await sentence(at: result.position, passingOverFrontMatter: true)
+            // The last step lands in `move`, on the chapter's audio as it is then.
+            if index + 1 < steps { next = await landing(for: next, forward: forward) }
+            guard next != target || index == 0 else { break }
+            target = next
+            guard result.boundary == nil, let start = book?.storedPosition(of: next)?.position else { break }
+            origin = start
+        }
+        previousSentenceRequested = Self.isPreviousSentence(request)
+        record(.seeked)
+        await move(to: target, forward: forward)
+    }
+
+    /// A tap ("从这里朗读") is a request to hear that text: front matter included.
+    func performSeek(to position: TextPosition) async throws(PlaybackError) {
+        guard book != nil else { throw .noBookOpen }
+        if lifecycle.phase == .playing { openTrace(.seek) }
+        let target = try await sentence(at: position, passingOverFrontMatter: false)
+        previousSentenceRequested = false
+        record(.seeked)
+        await move(to: target, forward: false)
+    }
+
+    func performTrack(forward: Bool) async throws(PlaybackError) {
+        let direction: SeekDirection = forward ? .forward : .backward
+        let request = switch preferences.steps.track {
+        case .sentence: SeekRequest(amount: 1, unit: .sentence, direction: direction)
+        case .paragraph: SeekRequest(amount: 1, unit: .paragraph, direction: direction)
+        case .chapter: SeekRequest(amount: 1, unit: .chapter, direction: direction)
+        case .skipStep: preferences.steps.skip.request(direction)
+        }
+        try await performSeek(request)
+    }
+
+    /// What the lock screen's skip buttons say and do (PLAN 6.9, 8): the 后退 / 前进 step
+    /// when it is a time, else the 15 s the system shows by default
+    /// (`RemoteCommandConfiguration`).
+    static func remoteCommands(for steps: StepSettings) -> RemoteCommandConfiguration {
+        var configuration = RemoteCommandConfiguration()
+        if let seconds = steps.skip.seconds { configuration.skipIntervalSeconds = seconds }
+        return configuration
+    }
+
+    /// The request moves forward: a positive amount forward, a negative one backward. "The
+    /// start of the current sentence" (0) is not.
+    static func isForward(_ request: SeekRequest) -> Bool {
+        request.amount != 0 && (request.direction == .forward) == (request.amount > 0)
+    }
+
+    /// "上一句": the request that also asks for back-fill (PLAN 6.2).
+    static func isPreviousSentence(_ request: SeekRequest) -> Bool {
+        guard request.unit == .sentence, request.amount.magnitude == 1 else { return false }
+        return (request.direction == .backward) == (request.amount > 0)
+    }
+
+    /// Seconds as `SeekRequest.amount`: at least one.
+    static func wholeSeconds(_ seconds: Double) -> Int {
+        guard seconds.isFinite else { return 1 }
+        return max(Int(seconds.rounded()), 1)
+    }
+
+    /// `SeekUnits` over the prepared chapters, loading each chapter it reaches that is not
+    /// loaded yet and asking again. `text` is the seek's text source: made again only when
+    /// the book's chapters or audio changed since (a chapter loaded, audio read), so the
+    /// steps of one seek share it.
+    private func seekResult(
+        for request: SeekRequest, units: SeekUnits, from origin: TextPosition, text: inout PreparedSeekText?
+    ) async throws(PlaybackError) -> SeekResult {
+        while true {
+            guard let book else { throw .noBookOpen }
+            let source: PreparedSeekText
+            if let text, text.contentRevision == book.contentRevision {
+                source = text
+            } else {
+                source = PreparedSeekText(
+                    outline: book.outline, chapters: book.chapters, audio: book.audio, contentRevision: book.contentRevision,
+                    currentChapter: playhead.chapterIndex, skippingFrontMatter: preferences.skipsFrontMatter,
+                    speaksTitles: preferences.speaksChapterTitles)
+                text = source
+            }
+            let result = units.target(for: request, from: origin, in: source)
+            guard let missing = source.missingChapter else { return result }
+            _ = try await loadChapter(missing)
+        }
+    }
+
+    /// The sentence that holds `position`. With `passingOverFrontMatter` (a seek by units,
+    /// which passes over front matter as continuous playback does, PLAN 6.11), a chapter of
+    /// front matter other than the playhead's lands on the next chapter to listen to.
+    func sentence(
+        at position: TextPosition, passingOverFrontMatter: Bool
+    ) async throws(PlaybackError) -> SentencePosition {
+        guard let outline = book?.outline else { throw .noBookOpen }
+        guard outline.chapters.indices.contains(position.chapterIndex) else {
+            throw .bookUnavailable(.chapterOutOfRange(position.chapterIndex))
+        }
+        var chapterIndex = position.chapterIndex
+        var offset: Int? = position.utf16Offset
+        if passingOverFrontMatter, preferences.skipsFrontMatter, outline.chapters[chapterIndex].isFrontMatter,
+           chapterIndex != playhead.chapterIndex,
+           let next = outline.chapterToListen(after: chapterIndex, skippingFrontMatter: true) {
+            chapterIndex = next
+            offset = nil
+        }
+        let chapter = try await loadChapter(chapterIndex)
+        let index = offset.flatMap { chapter.sentenceIndex(containing: $0) } ?? 0
+        return SentencePosition(chapterIndex: chapterIndex, sentenceIndex: index)
+    }
+
+    /// The playhead as a text position, inside its unit as far as it has been heard: the
+    /// time units of `SeekUnits` count from there.
+    private func currentTextPosition() -> TextPosition {
+        guard let chapter = book?.chapters[playhead.chapterIndex],
+              chapter.sentences.indices.contains(playhead.sentenceIndex) else {
+            return TextPosition(chapterIndex: playhead.chapterIndex)
+        }
+        var index = playhead.sentenceIndex
+        var heard = playedSecondsInSentence
+        let last = min(unitLastSentence, chapter.sentences.count - 1)
+        while index < last {
+            let duration = sentenceDuration(at: SentencePosition(chapterIndex: playhead.chapterIndex, sentenceIndex: index))
+            guard heard >= duration else { break }
+            heard -= duration
+            index += 1
+        }
+        let range = chapter.sentences[index].sentence.range
+        let duration = sentenceDuration(at: SentencePosition(chapterIndex: playhead.chapterIndex, sentenceIndex: index))
+        let fraction = duration > 0 ? min(max(heard / duration, 0), 0.99) : 0
+        return TextPosition(chapterIndex: playhead.chapterIndex, utf16Offset: range.lowerBound + Int(Double(range.count) * fraction))
+    }
+
+    /// The start of the playhead's unit: sentence steps count from there, so a step back
+    /// from inside a unit goes to the unit before it.
+    private func unitStartPosition() -> TextPosition {
+        book?.storedPosition(of: playhead)?.position ?? TextPosition(chapterIndex: playhead.chapterIndex)
+    }
+
+    /// Moves playback to `target` (a seek, a tap, a track step), or where audio can be
+    /// entered for it (`landing(for:forward:)`): what was queued is thrown away and assembly
+    /// starts there; it plays on if it was playing.
+    func move(to target: SentencePosition, forward: Bool) async {
+        await cancelFade()
+        await dropQueue()
+        hasEnded = false
+        stallSince = nil
+        await refreshAudio(chapter: target.chapterIndex)
+        let landing = await landing(for: target, forward: forward)
+        if landing.chapterIndex != target.chapterIndex {
+            _ = await preparedChapter(landing.chapterIndex)
+            await refreshAudio(chapter: landing.chapterIndex)
+        }
+        resetPlayback(at: landing)
+        seekGeneration &+= 1
+        stayed.reset(now: now)
+        // A seek starts the seek ladder (design-2 §2.2).
+        lastRestart = nil
+        ramp = .seek(anchor: landing)
+        traceStage(.chapterReady)
+        submitPosition()
+        trimChapters()
+        await fillQueue()
+        await afterFill()
+        await publishNowPlaying(force: true)
+        await sendDemand(force: true)
+        await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
+    }
+}

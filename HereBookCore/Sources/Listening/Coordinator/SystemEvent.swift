@@ -10,7 +10,9 @@ public enum RemoteCommand: Sendable, Equatable {
     /// Headphone and steering-wheel next / previous: `StepSettings.track`.
     case nextTrack
     case previousTrack
-    /// "skip ±15 s in true seconds, landing on the nearest sentence start" (PLAN 6.9).
+    /// The lock screen's skip buttons (PLAN 6.9): the interval they show
+    /// (`RemoteCommandConfiguration.skipIntervalSeconds`) in listening seconds, landing on
+    /// a sentence start.
     case skipForward(seconds: Double)
     case skipBackward(seconds: Double)
     case changePlaybackRate(Double)

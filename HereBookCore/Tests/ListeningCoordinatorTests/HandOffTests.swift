@@ -241,6 +241,71 @@ import TTSPlanning
         #expect(harness.coordinator.speech.excludedVoices.isEmpty)
     }
 
+    /// The rules changed: a sentence the voice had nothing to say for may have something
+    /// now, so it is asked again.
+    @Test func aRulesChangeForgetsTheSentencesWithNothingToSay() async throws {
+        let harness = Harness()
+        let chapter = await harness.chapter(0)
+        harness.voices.fail(text: chapter.sentences[0].ttsText, with: .nothingToSay)
+        harness.setAudio(Fixture.audio(chapter, localOnly: [0..<6]))
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        #expect(harness.coordinator.speech.nothingToSay.contains(harness.sentence(0, 0)))
+        harness.voices.fail(text: chapter.sentences[0].ttsText, with: nil)
+        await harness.coordinator.handleTextChange(.rulesChanged(bookID: nil))
+        await harness.settle()
+        #expect(harness.coordinator.speech.nothingToSay.isEmpty)
+        try await harness.coordinator.seek(to: TextPosition(chapterIndex: 0, utf16Offset: 0))
+        await harness.settle()
+        #expect(harness.queue.first?.sentences == [harness.sentence(0, 0)])
+    }
+
+    /// Another on-device voice picked: the next sentence is the new voice's, also when the
+    /// old voice had rendered it ahead or queued it.
+    @Test func anotherOnDeviceVoicePickedSpeaksFromTheNextSentence() async throws {
+        let picked = ListeningPreferences(localVoiceID: Fixture.localVoice.id)
+        let harness = Harness(preferences: picked)
+        harness.voices.setVoices([Fixture.localVoice, Fixture.betterVoice])
+        harness.setAudio(Fixture.audio(await harness.chapter(0), localOnly: [0..<6]))
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        #expect(harness.queue.count == 2)
+        #expect(harness.coordinator.speech.rendered[harness.sentence(0, 2)] != nil)
+
+        var better = picked
+        better.localVoiceID = Fixture.betterVoice.id
+        await harness.coordinator.apply(better)
+        await harness.settle()
+        func voice(_ item: QueuedItem) -> String? {
+            if case .local(let local) = item.content { return local.voice.id }
+            return nil
+        }
+        #expect(harness.queue.map(voice) == [Fixture.localVoice.id, Fixture.betterVoice.id])
+        #expect(harness.queue.map(\.sentences) == [[harness.sentence(0, 0)], [harness.sentence(0, 1)]])
+        #expect(harness.coordinator.speech.rendered.values.allSatisfy { $0.voice.id == Fixture.betterVoice.id })
+    }
+
+    /// The installed voices are read when a book opens, on return to the foreground and
+    /// when a voice id went stale, not for every sentence.
+    @Test func theInstalledVoicesAreNotListedForEverySentence() async throws {
+        let harness = Harness()
+        harness.setAudio(Fixture.audio(await harness.chapter(0), localOnly: [0..<6]))
+        await harness.start()
+        try await harness.coordinator.open(bookID: Fixture.bookID, at: .resume)
+        await harness.settle()
+        let listings = harness.voices.listings
+        _ = try await harness.coordinator.play()
+        await harness.settle()
+        await harness.play(item: 0)
+        await harness.finishAndStartNext()
+        #expect(harness.voices.renders.count >= 4)
+        #expect(harness.voices.listings == listings)
+        await harness.coordinator.handle(.enteredForeground)
+        await harness.settle()
+        #expect(harness.voices.listings == listings + 1)
+    }
+
     @Test func aStallIsWaitingForTheNetworkUntilTheAudioComesBack() async throws {
         let harness = Harness()
         let chapter = await harness.chapter(0)

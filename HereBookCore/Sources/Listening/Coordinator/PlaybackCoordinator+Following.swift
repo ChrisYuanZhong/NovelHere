@@ -107,7 +107,7 @@ extension PlaybackCoordinator {
             return
         }
         queue.removeFirst(index + 1)
-        if !queue.contains(where: \.hasStarted) {
+        if playingItem == nil {
             stayed.setAudible(false, now: now)
             boundaryDeadline = nil
             armTimer()
@@ -176,17 +176,16 @@ extension PlaybackCoordinator {
         return (position, reading)
     }
 
-    /// `readPosition`, then the timer for the next boundary of the item, at the current
-    /// rate. True when the renderer gave a position.
+    /// `readPosition`, then the timer for the next boundary of the item. True when the
+    /// renderer gave a position.
     @discardableResult
     func follow() async -> Bool {
         boundaryDeadline = nil
         defer { armTimer() }
         guard let (position, reading) = await readPosition() else { return false }
         if let next = reading.nextBoundary, lifecycle.phase == .playing, stallSince == nil {
-            // Audio seconds are listening seconds: the renderer plays at 1x (design-2 §1.7).
-            let wait = max((next - position.seconds) / Self.renderRate, Self.minimumBoundaryWait)
-            boundaryDeadline = now + wait
+            // The renderer plays at 1x: the item's seconds are the clock's (design-2 §1.7).
+            boundaryDeadline = now + max(next - position.seconds, Self.minimumBoundaryWait)
         }
         return true
     }
@@ -218,7 +217,10 @@ extension PlaybackCoordinator {
             trimChapters()
         }
         await sendDemand(force: true)
-        await publishNowPlaying(force: crossedChapter)
+        // The highlight goes out at once. Now Playing extrapolates the time by itself: only
+        // a new chapter is published here; the gate's `refreshOutputs` brings any other
+        // change.
+        if crossedChapter { await publishNowPlaying(force: true) }
         publishSnapshot()
     }
 

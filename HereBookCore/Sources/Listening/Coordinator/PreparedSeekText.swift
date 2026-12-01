@@ -10,9 +10,12 @@ import TTSPlanning
 /// is skipped (PLAN 6.11), so seeks pass over it as continuous playback does; the chapter
 /// the playhead is in always reads as itself.
 ///
-/// Made per seek on the main actor; not shared.
+/// Made per seek on the main actor, and again when the chapters or audio it was made from
+/// changed (`contentRevision`); not shared.
 final class PreparedSeekText: SeekTextSource {
     let chapterCount: Int
+    /// `BookSession.contentRevision` of the chapters and audio it was made from.
+    let contentRevision: UInt64
     private let chapters: [Int: PreparedChapter]
     private let passedOver: Set<Int>
     private let durations: [Int: ChapterAudio]
@@ -22,13 +25,16 @@ final class PreparedSeekText: SeekTextSource {
     private(set) var missingChapter: Int?
 
     init(
-        outline: BookOutline, chapters: [Int: PreparedChapter], audio: [Int: ChapterAudio], currentChapter: Int,
-        skippingFrontMatter: Bool, speaksTitles: Bool
+        outline: BookOutline, chapters: [Int: PreparedChapter], audio: [Int: ChapterAudio], contentRevision: UInt64,
+        currentChapter: Int, skippingFrontMatter: Bool, speaksTitles: Bool
     ) {
         chapterCount = outline.chapters.count
+        self.contentRevision = contentRevision
         self.chapters = chapters
         durations = audio
-        silent = chapters.mapValues { $0.sentences(speakingTitle: speaksTitles).map(\.isSkipped) }
+        silent = chapters.mapValues { chapter in
+            chapter.sentences.indices.map { chapter.isSkipped($0, speakingTitle: speaksTitles) }
+        }
         passedOver = skippingFrontMatter
             ? Set(outline.chapters.filter { $0.isFrontMatter && $0.index != currentChapter }.map(\.index))
             : []

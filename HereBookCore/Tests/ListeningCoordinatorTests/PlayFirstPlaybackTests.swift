@@ -12,7 +12,7 @@ import TTSPlanning
 /// return to current audio at a covered boundary, and what the scheduler and the screens
 /// hear meanwhile.
 @MainActor @Suite struct PlayFirstPlaybackTests {
-    static let label = DownloadAudioLabel(downloadID: Fixture.downloadID, voiceName: "Xiaoxiao", speed: 1.2)
+    static let label = FallbackAudioLabel(downloadID: Fixture.downloadID, voiceName: "Xiaoxiao", speed: 1.2)
 
     /// Sentences 0-1 stored for the current voice; a download in another voice at 1.2x
     /// covers `downloadRanges`; playing sentence 0.

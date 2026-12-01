@@ -40,15 +40,16 @@ import TTSPlanning
 /// At most `JoinPolicy.itemsQueuedAhead` items are queued beyond the one playing.
 ///
 /// **Following the renderer.** `AudioRenderer.position()` is read when the next sentence
-/// boundary is due by the item's offsets and the rate (a timer on the clock, re-armed at
-/// every boundary, rate change and change of the playing item's offsets; no faster
-/// polling), and on every renderer event. The item and sample give the sentence: stored
-/// offsets, or `ArrivingPiece.provisionalOffsets` while the response arrives. In a stored
-/// piece, sentences with no detected silence between them are one skip and highlight unit
-/// (PLAN 6.4 rule 3): the playhead is the unit's first sentence and seeks land on unit
-/// starts (forward ones on the next unit's). At every boundary: publish the highlight, tell
-/// the scheduler (`update`), and hand the position to the position writer, a task that is
-/// never canceled and writes the latest position of each book through
+/// boundary is due by the item's offsets (a timer on the clock, re-armed at every boundary
+/// and change of the playing item's offsets; no faster polling), and on every renderer
+/// event. The renderer always plays at 1x: the speed is a synthesis setting (design-2
+/// §1.7), so audio seconds are listening seconds. The item and sample give the sentence:
+/// stored offsets, or `ArrivingPiece.provisionalOffsets` while the response arrives. In a
+/// stored piece, sentences with no detected silence between them are one skip and
+/// highlight unit (PLAN 6.4 rule 3): the playhead is the unit's first sentence and seeks
+/// land on unit starts (forward ones on the next unit's). At every boundary: publish the
+/// highlight, tell the scheduler (`update`), and hand the position to the position writer,
+/// a task that is never canceled and writes the latest position of each book through
 /// `ListeningPositionStore`. When an item starts, its pieces are marked played
 /// (`PieceAudioSource.markPlayed`).
 ///
@@ -183,7 +184,8 @@ public final class PlaybackCoordinator {
     var armedDeadline: TimeInterval?
     /// Raised at every re-arm: a timer that woke for an older deadline does nothing.
     var timerGeneration: UInt64 = 0
-    /// Work started outside the gate that comes back through it (on-device renders).
+    /// Work started outside the gate that comes back through it (the renderer's prepare,
+    /// on-device renders, the voice list), kept for `settle`, the tests' seam.
     var trackedWork: [UInt64: Task<Void, Never>] = [:]
     var lastTrackedID: UInt64 = 0
     var hasStarted = false
@@ -206,12 +208,9 @@ public final class PlaybackCoordinator {
     /// The facade's config revision this coordinator has heard of last (design-2 §8.3).
     var configRevision: UInt64 = 0
     /// The last restart of the current sentence (requests-6 decision 50): another one for
-    /// the same sentence and the same audio settings, with nothing moved since, only sends
-    /// the demand again.
+    /// the same sentence and the same audio settings, with nothing moved since, restarts
+    /// nothing (the demand still goes out when it changed).
     var lastRestart: RestartMark?
-    /// How many times the current sentence was restarted (a speed release, a voice switch,
-    /// an edit): what tests count.
-    var restartCount = 0
     /// A voice switch the listener asked for whose effect the scheduler has not shown yet
     /// (requests-6 §3.3): decided at the next `.link` that names another voice, or dropped
     /// at its deadline.
@@ -231,13 +230,14 @@ public final class PlaybackCoordinator {
     var speedSupportOverride: SpeedSupport?
     #endif
 
-    // MARK: Play First (FINAL v4; design-3 §7.3, §7.4, §8.9)
+    // MARK: Play First (requests-6 decision 51; design-3 §7.3, §7.4, §8.9)
 
     /// The notice after a change, while it shows; `noticeDeadline` clears it.
     var notice: SourceNotice?
     var noticeDeadline: TimeInterval?
     var lastNoticeID: UInt64 = 0
-    /// `cloudCanPlay` as last seen: a flip lets a wait switch to a download at once.
+    /// `cloudCanPlay` as last seen: when it flips, what is queued is chosen again by Play
+    /// First (a wait goes on to a fallback below Current at once, with no grace).
     var lastCloudCanPlay = false
     /// Whether playback keeps the process running, for the download runner.
     let keepAliveBroadcaster = StreamBroadcaster<PlaybackKeepAlive>(replay: .latest, buffering: .newest)
@@ -362,11 +362,12 @@ public final class PlaybackCoordinator {
     /// voice's first request size, then its later size; audio already stored at the new
     /// speed plays instead of being bought (going back to an earlier speed reuses its
     /// buffer). Nothing is deleted. Paused, the next play starts the paused sentence again;
-    /// another voice's speed changes only what that voice is asked at.
+    /// another voice's speed changes only what that voice is asked at, and posts no notice.
     public func setRate(_ rate: Double, for voice: SpeedVoice? = nil) async {
         await infallibleCommand {
             let before = self.noticeContext()
-            if await self.performSetRate(rate, for: voice) {
+            let isCurrentVoice = (voice ?? self.speedVoice) == self.speedVoice
+            if await self.performSetRate(rate, for: voice), isCurrentVoice {
                 self.noticeAfterChange(.speed, before: before)
             }
         }
@@ -498,9 +499,9 @@ public final class PlaybackCoordinator {
         return task
     }
 
-    /// Returns once nothing is inside or waiting for the gate and (with `waitingForRenders`)
-    /// no render it started is still running. Timers that sleep are not waited for. Tests
-    /// call it after each step.
+    /// The tests' seam, not used by the app: returns once nothing is inside or waiting for
+    /// the gate and (with `waitingForRenders`) no work `track` started is still running.
+    /// Timers that sleep are not waited for. Tests call it after each step.
     func settle(waitingForRenders: Bool = true) async {
         while true {
             if waitingForRenders, let task = trackedWork.values.first {
@@ -516,6 +517,11 @@ public final class PlaybackCoordinator {
     }
 
     var now: TimeInterval { dependencies.clock.now() }
+
+    /// The item the renderer plays (or is paused in): the first queued item that started.
+    var playingItem: QueuedItem? {
+        queue.first(where: \.hasStarted)
+    }
 
     func record(_ event: LifecycleDiagnostic.Event, code: Int? = nil, seconds: Double? = nil) {
         dependencies.diagnostics.record(.lifecycle(LifecycleDiagnostic(event, code: code, seconds: seconds)))

@@ -1,6 +1,6 @@
 #if os(iOS)
     import Foundation
-    import ListeningCoordinator
+    import Listening
     import Network
     import Synchronization
     import UIKit

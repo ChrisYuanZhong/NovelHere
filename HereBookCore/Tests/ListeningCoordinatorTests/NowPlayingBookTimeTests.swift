@@ -15,7 +15,7 @@ import TTSPlanning
     /// The chapter's two pieces made at `fingerprint`'s speed, playing at 1.13 s into the
     /// first, with the listening speed `rate`.
     static func playing(rate: Double, fingerprint: VoiceFingerprint) async throws -> Harness {
-        let harness = Harness(preferences: ListeningPreferences(rate: rate))
+        let harness = Harness(preferences: ListeningPreferences(speeds: .all(rate)))
         let chapter = await harness.chapter(0)
         let records = [0..<3, 3..<6].map { Fixture.piece(chapter, sentences: $0, fingerprint: fingerprint) }
         for record in records { harness.pieces.add(record) }
@@ -61,7 +61,7 @@ import TTSPlanning
     @Test func textNotStoredIsEstimatedAt1xInBookTime() async throws {
         // Only the first piece is stored: the other three sentences are estimated at the
         // default pace at the speed, which in book time is the default pace at 1x.
-        let harness = Harness(preferences: ListeningPreferences(rate: 1.5))
+        let harness = Harness(preferences: ListeningPreferences(speeds: .all(1.5)))
         let chapter = await harness.chapter(0)
         let record = Fixture.piece(chapter, sentences: 0..<3, fingerprint: Fixture.fastVoice)
         harness.pieces.add(record)
@@ -91,5 +91,59 @@ import TTSPlanning
         let progress = try #require(await harness.coordinator.listeningProgress())
         // The stored listening seconds, 1 s heard: not divided by the speed again.
         #expect(abs(progress.chapterSecondsLeft - (real - 1)) < 1e-9)
+    }
+
+    /// The chapter's listening times as the sentences' durations summed one by one, the way
+    /// playback reads them (`sentences(speakingTitle:)`): stored audio, else characters at
+    /// the default pace.
+    static func summed(_ harness: Harness, speakingTitles: Bool) async -> (before: [TimeInterval], total: TimeInterval) {
+        let chapter = await harness.chapter(0)
+        let audio = harness.coordinator.book?.audio[0]
+        let pace = harness.coordinator.defaultPace
+        var before: [TimeInterval] = []
+        var total: TimeInterval = 0
+        for (index, sentence) in chapter.sentences(speakingTitle: speakingTitles).enumerated() {
+            before.append(total)
+            guard !sentence.isSkipped else { continue }
+            total += audio?.voices.lazy.compactMap { $0.coverage.duration(ofSentence: index) }.first
+                ?? Double(sentence.characterCount) * pace
+        }
+        return (before, total)
+    }
+
+    /// The timeline is made once per chapter text, audio and settings, and the times read
+    /// from it are those of the sentences summed: with titles spoken or not, stored or not.
+    @Test(arguments: [true, false])
+    func theChapterTimesAreTheSentencesSummedAndMadeOnce(speakingTitles: Bool) async throws {
+        let harness = Harness(
+            chapters: [Fixture.chapter(0, title: true, paragraphs: [3, 3])],
+            preferences: ListeningPreferences(speaksChapterTitles: speakingTitles))
+        let chapter = await harness.chapter(0)
+        #expect(!chapter.titleSentences.isEmpty)
+        let record = Fixture.piece(chapter, sentences: 1..<4)
+        harness.pieces.add(record)
+        harness.setAudio(Fixture.audio(chapter, stored: [record]))
+        await harness.start()
+        try await harness.coordinator.open(bookID: Fixture.bookID, at: .chapter(0))
+        await harness.settle()
+
+        let made = try #require(harness.coordinator.book?.timeline)
+        var expected = await Self.summed(harness, speakingTitles: speakingTitles)
+        #expect(abs((harness.coordinator.chapterTiming().duration ?? 0) - expected.total) < 1e-9)
+        for index in chapter.sentences.indices {
+            harness.coordinator.playhead = harness.sentence(0, index)
+            #expect(abs(harness.coordinator.chapterTiming().elapsed - expected.before[index]) < 1e-9)
+            let skipped = chapter.sentences(speakingTitle: speakingTitles)[index].isSkipped
+            #expect((harness.coordinator.sentenceDuration(at: harness.sentence(0, index)) == 0) == skipped)
+        }
+        #expect(harness.coordinator.book?.timeline === made, "read, not made again")
+
+        // New audio: made again, with it.
+        let more = Fixture.piece(chapter, sentences: 4..<7)
+        harness.pieces.add(more)
+        await harness.publish(Fixture.audio(chapter, stored: [record, more], revision: 2))
+        expected = await Self.summed(harness, speakingTitles: speakingTitles)
+        #expect(harness.coordinator.book?.timeline !== made)
+        #expect(abs((harness.coordinator.chapterTiming().duration ?? 0) - expected.total) < 1e-9)
     }
 }

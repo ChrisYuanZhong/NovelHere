@@ -80,8 +80,8 @@ struct PlaybackNoticeBanner: View {
 /// 51's buffer notices) and its symbol.
 enum PlaybackNoticeText {
     static func text(for notice: SourceNotice) -> LocalizedStringResource {
-        let voice = PlayerFormat.voiceName(notice.download.voiceName)
-        let speed = PlayerFormat.rate(notice.download.speed)
+        let voice = PlayerFormat.voiceName(notice.fallback.voiceName)
+        let speed = PlayerFormat.rate(notice.fallback.speed)
         switch notice.kind {
         case .startsAfterDownload(.speed):
             return LocalizedStringResource(

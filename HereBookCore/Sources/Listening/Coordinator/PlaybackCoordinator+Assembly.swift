@@ -31,8 +31,6 @@ extension PlaybackCoordinator {
             fillOutcome = .notPlaying
             return
         }
-        // The chapter's sentences as playback reads them, made once per chapter of the pass.
-        var spoken: (chapter: Int, sentences: [TTSSentence])?
         while true {
             guard queue.lazy.filter({ !$0.hasStarted }).count < JoinPolicy.itemsQueuedAhead else {
                 fillOutcome = .queueFull
@@ -47,11 +45,7 @@ extension PlaybackCoordinator {
                 fillOutcome = .textUnavailable
                 return
             }
-            let sentences = spoken?.chapter == chapter.index
-                ? spoken?.sentences ?? []
-                : chapter.sentences(speakingTitle: preferences.speaksChapterTitles)
-            spoken = (chapter.index, sentences)
-            guard position.sentenceIndex < sentences.count else {
+            guard position.sentenceIndex < chapter.sentences.count else {
                 if sleepTimer?.chapterEndsLeft == 1 {
                     fillOutcome = .chapterEndForSleep
                     return
@@ -65,8 +59,9 @@ extension PlaybackCoordinator {
                 await refreshAudio(chapter: next)
                 continue
             }
-            let sentence = sentences[position.sentenceIndex]
-            if sentence.isSkipped || speech.nothingToSay.contains(position) {
+            let sentence = chapter.sentences[position.sentenceIndex]
+            if chapter.isSkipped(position.sentenceIndex, speakingTitle: preferences.speaksChapterTitles)
+                || speech.nothingToSay.contains(position) {
                 assembly.next.sentenceIndex += 1
                 continue
             }
@@ -169,7 +164,18 @@ extension PlaybackCoordinator {
     /// covers it.
     func lowerPlacement(_ index: Int, in audio: ChapterAudio) -> FallbackPlacement? {
         audio.lowerPlacement(
-            forSentence: index, order: preferences.playFirstOrder, preferredVoice: audio.voices.first?.fingerprint)
+            forSentence: index, order: preferences.playFirstOrder, preferredVoice: audio.currentFingerprint)
+    }
+
+    /// What decides Play First changed (the order in `apply`, or whether the cloud can
+    /// play): what is queued is chosen again by it, and assembly goes on.
+    func playFirstChanged() async {
+        guard book != nil else { return }
+        for chapter in Set(queue.map(\.chapterIndex) + [assembly.next.chapterIndex]).sorted() {
+            if let audio = book?.audio[chapter] { await revalidateQueue(in: audio) }
+        }
+        await fillQueue()
+        await afterFill()
     }
 
     /// Whether current audio can come from the cloud now (`CloudPlayability`, from the
@@ -378,13 +384,15 @@ extension PlaybackCoordinator {
     private func startRender(_ text: String, at position: SentencePosition) {
         speech.pending?.task.cancel()
         let provider = dependencies.localVoices
+        let installed = speech.installedVoices
         let preferredID = preferences.localVoiceID
         let language = book?.outline.metadata.language
         let excluded = speech.excludedVoices
         let rate = localRate
         let task = track { [weak self] in
             let result = await LocalSpeech.render(
-                text, provider: provider, preferredID: preferredID, language: language, excluding: excluded, rate: rate)
+                text, provider: provider, installed: installed, preferredID: preferredID, language: language,
+                excluding: excluded, rate: rate)
             await self?.renderFinished(result, text: text, at: position, rate: rate)
         }
         speech.pending = LocalSpeechState.Pending(position: position, task: task, rate: rate)
@@ -395,6 +403,7 @@ extension PlaybackCoordinator {
     ) async {
         await gate.run {
             self.speech.excludedVoices.formUnion(result.failedVoices)
+            if let listed = result.listedVoices { self.speech.installedVoices = listed }
             // A seek, a reset or a hand-off that replaced the queue, or a render for another
             // sentence, canceled this one: what it brings back is dropped, also when the
             // voice finished before it noticed.

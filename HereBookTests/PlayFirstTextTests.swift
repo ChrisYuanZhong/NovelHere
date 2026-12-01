@@ -11,7 +11,7 @@ import TTSPlanning
 /// which notice shows (once announced, held under VoiceOver or Switch Control).
 @MainActor
 struct PlayFirstTextTests {
-    private let xiaoxiao = DownloadAudioLabel(downloadID: DownloadID(rawValue: "d1"), voiceName: "Xiaoxiao", speed: 1.2)
+    private let xiaoxiao = FallbackAudioLabel(downloadID: DownloadID(rawValue: "d1"), voiceName: "Xiaoxiao", speed: 1.2)
 
     private func english(_ resource: LocalizedStringResource) -> String {
         var resource = resource
@@ -20,7 +20,7 @@ struct PlayFirstTextTests {
     }
 
     private func notice(_ kind: SourceNotice.Kind, id: UInt64 = 1) -> SourceNotice {
-        SourceNotice(kind: kind, download: xiaoxiao, id: id)
+        SourceNotice(kind: kind, fallback: xiaoxiao, id: id)
     }
 
     // MARK: - The notices
@@ -50,7 +50,7 @@ struct PlayFirstTextTests {
         let buffer = FallbackAudioLabel(origin: .buffer, voiceName: "zh-CN-XiaoxiaoNeural", speed: 1)
         #expect(english(PlayerSourceLine.text(for: .buffer(buffer))) == "From short-term buffer · Xiaoxiao 1×")
         #expect(PlayerSourceLine.text(for: .buffer(buffer)).key == "From short-term buffer · %@ %@")
-        let offline = SourceNotice(kind: .playingBuffer(.offline), download: buffer, id: 1)
+        let offline = SourceNotice(kind: .playingBuffer(.offline), fallback: buffer, id: 1)
         #expect(english(PlaybackNoticeText.text(for: offline)) == "Offline: playing the short-term buffer (Xiaoxiao 1×).")
         #expect(PlaybackNoticeText.text(for: offline).key == "Offline: playing the short-term buffer (%@ %@).")
         #expect(PlayerFormat.voiceName("zh-CN-XiaoxiaoMultilingualNeural") == "XiaoxiaoMultilingual")
@@ -84,8 +84,8 @@ struct PlayFirstTextTests {
     }
 
     @Test func aWholeSpeedReadsWithoutDecimals() {
-        let label = DownloadAudioLabel(downloadID: DownloadID(rawValue: "d2"), voiceName: "Yunxi", speed: 1)
-        let offline = SourceNotice(kind: .playingDownload(.offline), download: label, id: 1)
+        let label = FallbackAudioLabel(downloadID: DownloadID(rawValue: "d2"), voiceName: "Yunxi", speed: 1)
+        let offline = SourceNotice(kind: .playingDownload(.offline), fallback: label, id: 1)
         #expect(english(PlaybackNoticeText.text(for: offline)) == "Offline: playing your download (Yunxi 1×).")
         #expect(english(PlayerSourceLine.text(for: .download(label))) == "From download · Yunxi 1×")
     }

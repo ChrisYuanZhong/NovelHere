@@ -8,8 +8,17 @@ import TTSPlanning
 /// playhead and the queue are kept (`keep(only:)`).
 struct BookSession {
     let outline: BookOutline
-    var chapters: [Int: PreparedChapter] = [:]
-    var audio: [Int: ChapterAudio] = [:]
+    var chapters: [Int: PreparedChapter] = [:] {
+        didSet { contentRevision &+= 1 }
+    }
+    var audio: [Int: ChapterAudio] = [:] {
+        didSet { contentRevision &+= 1 }
+    }
+    /// Raised at every change of `chapters` or `audio`: what the coordinator made from them
+    /// under an older one is made again.
+    private(set) var contentRevision: UInt64 = 0
+    /// The playhead chapter's listening times (`PlaybackCoordinator.chapterTiming`).
+    var timeline: ChapterTimeline?
     /// Where the book was opened to resume (`OpenPosition.resume`), as it would be stored:
     /// until the playhead moves from there, the book has nothing new to write.
     var resumedAt: StoredListeningPosition?
@@ -56,5 +65,19 @@ struct BookSession {
         let last = chapter.titleSentences.upperBound - 1
         guard chapter.sentences.indices.contains(last), !chapter.sentences[last].isSkipped else { return nil }
         return last
+    }
+}
+
+extension ChapterAudio {
+    /// The current voice's fingerprint: the first voice's, Current for every sentence (a
+    /// lower voice is current only in the ranges handed on to it, `VoiceCoverage.serves`).
+    var currentFingerprint: VoiceFingerprint? {
+        voices.first?.fingerprint
+    }
+
+    /// Audio of `fingerprint` is current audio for sentence `index`: a voice with that
+    /// fingerprint serves the sentence (requests-6 §3.2).
+    func isCurrent(_ fingerprint: VoiceFingerprint?, forSentence index: Int) -> Bool {
+        voices.contains { $0.fingerprint == fingerprint && $0.serves(index) }
     }
 }

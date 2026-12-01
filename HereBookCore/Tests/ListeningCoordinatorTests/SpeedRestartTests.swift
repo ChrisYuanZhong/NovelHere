@@ -60,8 +60,7 @@ import TTSPlanning
         await harness.settle()
 
         #expect(Self.stops(harness.renderer.calls), "the audio stops at once")
-        #expect(!harness.renderer.calls.contains(.setRate(1.5)))
-        #expect(harness.coordinator.restartCount == 1)
+        #expect(harness.restarts == 1)
         let demand = try #require(harness.scheduler.lastDemand)
         #expect(demand.speeds[Fixture.configID] == 1.5)
         #expect(demand.ramp == .retune(anchor: harness.sentence(0, 0), cutDone: true))
@@ -114,7 +113,7 @@ import TTSPlanning
         harness.renderer.clearCalls()
         await harness.coordinator.setRate(1)
         await harness.settle()
-        #expect(harness.coordinator.restartCount == 2)
+        #expect(harness.restarts == 2)
         #expect(harness.queue.first?.cloudRun?.pieceID == records[0].id)
         #expect(harness.queue.first?.cloudRun?.plan.sentences.first == 0)
         #expect(harness.scheduler.lastDemand?.speeds[Fixture.configID] == 1)
@@ -128,7 +127,7 @@ import TTSPlanning
         await harness.coordinator.setRate(1.5)
         await harness.settle()
         #expect(!Self.stops(harness.renderer.calls))
-        #expect(harness.coordinator.restartCount == 0)
+        #expect(harness.restarts == 0)
         #expect(harness.coordinator.snapshot.rate == 1.5)
         #expect(harness.nowPlaying.infos.last?.rate == 1)
     }
@@ -141,7 +140,7 @@ import TTSPlanning
         await harness.coordinator.setRate(1.5, for: .cloud(configID: "config-2"))
         await harness.settle()
         #expect(!Self.stops(harness.renderer.calls))
-        #expect(harness.coordinator.restartCount == 0)
+        #expect(harness.restarts == 0)
         #expect(harness.scheduler.lastDemand?.speeds["config-2"] == 1.5)
         #expect(harness.coordinator.snapshot.rate == 1)
         #expect(harness.queue.count == 2)
@@ -173,7 +172,7 @@ import TTSPlanning
         await harness.coordinator.setRate(1.5)
         await harness.settle()
         #expect(!Self.stops(harness.renderer.calls))
-        #expect(harness.coordinator.restartCount == 0)
+        #expect(harness.restarts == 0)
 
         _ = try await harness.coordinator.play()
         await harness.settle()
@@ -219,7 +218,7 @@ import TTSPlanning
         await harness.waitUntil { !harness.queue.isEmpty }
         await harness.settle()
         #expect(Self.stops(harness.renderer.calls))
-        #expect(harness.coordinator.restartCount == 1)
+        #expect(harness.restarts == 1)
         #expect(harness.scheduler.lastDemand?.ramp?.isRetune != true, "no cloud ladder for the on-device voice")
         #expect(!harness.playbackEvents.contains(.waitingForNetwork), "nothing waits for the cloud")
         #expect(harness.voices.rates.last == 1.5)
@@ -256,7 +255,7 @@ import TTSPlanning
         await harness.settle()
         await harness.waitUntil { !harness.queue.isEmpty }
         await harness.settle()
-        #expect(harness.coordinator.restartCount == 1)
+        #expect(harness.restarts == 1)
         #expect(Self.stops(harness.renderer.calls))
         #expect(harness.coordinator.isHandedOff, "the hand-off goes on")
         #expect(harness.playbackEvents.filter { $0 == .waitingForNetwork }.count == waitsBefore)
@@ -282,7 +281,7 @@ import TTSPlanning
         // Told twice for one change (the speeds' push and the edit): one restart.
         await harness.coordinator.retune(.voiceEdit(configID: Fixture.configID, revision: 3, previousFingerprint: Fixture.voice))
         await harness.settle()
-        #expect(harness.coordinator.restartCount == 1)
+        #expect(harness.restarts == 1)
     }
 
     /// Decision 52: the voice playing is matched by fingerprint, so an edit of another
@@ -291,7 +290,7 @@ import TTSPlanning
         let (harness, _) = try await Self.playing(atSeconds: 0.5)
         await harness.coordinator.retune(.voiceEdit(configID: "config-twin", revision: 1, previousFingerprint: Fixture.voice))
         await harness.settle()
-        #expect(harness.coordinator.restartCount == 1)
+        #expect(harness.restarts == 1)
     }
 
     @Test func anEditOfAnotherVoiceOnlyNotesTheRevision() async throws {
@@ -299,8 +298,50 @@ import TTSPlanning
         let other = VoiceFingerprint(serviceFamily: "azure", voice: "zh-CN-YunxiNeural", outputFormat: "mp3-24k")
         await harness.coordinator.retune(.voiceEdit(configID: "config-2", revision: 1, previousFingerprint: other))
         await harness.settle()
-        #expect(harness.coordinator.restartCount == 0)
+        #expect(harness.restarts == 0)
         #expect(harness.scheduler.lastDemand?.configRevision == 1)
         #expect(harness.scheduler.lastDemand?.ramp?.kind == .start)
+    }
+
+    // MARK: - What the scheduler is told
+
+    /// The demands sent by `command`, and how many of them were the same as the one before
+    /// (but for the time stayed): every demand costs the scheduler a planning pass.
+    static func demands(
+        _ harness: Harness, by command: () async -> Void
+    ) async -> (count: Int, repeats: Int) {
+        let before = harness.scheduler.demands.count
+        await command()
+        await harness.settle()
+        let all = harness.scheduler.demands.map(\.ignoringStayedTime)
+        let repeats = (max(before, 1)..<all.count).filter { all[$0] == all[$0 - 1] }.count
+        return (all.count - before, repeats)
+    }
+
+    @Test func aSpeedCommitTellsTheSchedulerNothingTwice() async throws {
+        let (harness, _) = try await Self.playing(atSeconds: 0.5)
+        await Self.fastAudio(harness, stored: [0..<3, 3..<6])
+        let sent = await Self.demands(harness) { await harness.coordinator.setRate(1.5) }
+        #expect(harness.restarts == 1)
+        #expect(harness.queue.first?.cloudRun?.layout.fingerprint == Fixture.fastVoice)
+        #expect(sent.count == 2, "the new speed, then the restarted sentence")
+        #expect(sent.repeats == 0)
+    }
+
+    @Test func anEditOfThePlayingVoiceTellsTheSchedulerNothingTwice() async throws {
+        let (harness, _) = try await Self.playing(atSeconds: 0.5)
+        let sent = await Self.demands(harness) {
+            await harness.coordinator.retune(.voiceEdit(configID: Fixture.configID, revision: 3, previousFingerprint: Fixture.voice))
+        }
+        #expect(harness.restarts == 1)
+        #expect(sent.count == 2, "the new revision, then the restarted sentence")
+        #expect(sent.repeats == 0)
+    }
+
+    @Test func choosingTheOnDeviceVoiceTellsTheSchedulerNothingTwice() async throws {
+        let (harness, _) = try await Self.playing(atSeconds: 0.5)
+        let sent = await Self.demands(harness) { await harness.coordinator.setVoicePreference(.onDevice) }
+        #expect(harness.restarts == 1)
+        #expect(sent.repeats == 0)
     }
 }

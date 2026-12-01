@@ -1,5 +1,5 @@
 import Foundation
-import ListeningCoordinator
+import Listening
 
 /// `volumeAvailableCapacityForImportantUsage` of the Application Support volume (design-3
 /// §3.5 "Free on iPhone", §6.7 the free-space wait). A required-reason API: HereBook's

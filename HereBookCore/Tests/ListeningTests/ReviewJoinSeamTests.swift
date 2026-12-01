@@ -29,7 +29,7 @@ import TTSPlanning
 
     /// Copies of the answer in one chapter; `paragraphBreaks` says after which copies a new
     /// paragraph begins. `speed` is the listening speed, which is synthesized: the renderer
-    /// plays the stored audio at `PlaybackCoordinator.renderRate` (1x) at every speed.
+    /// plays the stored audio at 1x at every speed.
     static func render(copies: Int, paragraphBreaks: Set<Int>, speed: Double) async throws -> Run {
         let text = AzureAudio.text
         var chapterText = ""
@@ -88,7 +88,7 @@ import TTSPlanning
                 localVoices: ScriptedLocalVoices(), positions: SeamPositions(), session: RecordingSession(),
                 nowPlaying: RecordingNowPlaying(), remoteCommands: RecordingRemoteCommands(),
                 backgroundTasks: RecordingBackgroundTasks(), diagnostics: InMemoryDiagnostics(), clock: clock),
-            preferences: ListeningPreferences(rate: speed))
+            preferences: ListeningPreferences(speeds: .all(speed)))
         await coordinator.start()
         await coordinator.handleSchedulerEvent(.link(LinkStatus(
             activeConfigID: "c", activeVoice: voice, state: .healthy, outlook: .expected)))
@@ -99,7 +99,7 @@ import TTSPlanning
         var run = Run(output: [], joins: [], highlightChanges: [])
         var lastItem: RenderItemID?
         var lastSentence = coordinator.snapshot.sentence?.sentenceIndex
-        let expectedSeconds = Double(copies) * timing.duration / PlaybackCoordinator.renderRate + 5
+        let expectedSeconds = Double(copies) * timing.duration + 5
         while Double(run.output.count) / Double(CanonicalAudio.sampleRate) < expectedSeconds {
             await waitForPulls(renderer)
             let frames = await renderer.renderOffline(frameCount: 512)
@@ -183,7 +183,6 @@ import TTSPlanning
     /// (it was time-stretched, up to 2.5x here).
     @Test(arguments: [1.0, 2.0])
     func joinsOfAChapterAreSeamless(speed: Double) async throws {
-        let rate = PlaybackCoordinator.renderRate
         let breaks: Set<Int> = [1, 3]
         let run = try await Self.render(copies: 6, paragraphBreaks: breaks, speed: speed)
         try #require(run.joins.count == 5)
@@ -192,7 +191,7 @@ import TTSPlanning
             run.joins.contains { $0 >= gap.lowerBound - 0.3 && $0 <= gap.upperBound + 0.3 }
         }
         // The voice's sentence pauses inside the pieces (commas pause under 0.25 s at 1x).
-        let sentencePauses = runs.filter { !atJoin($0) && $0.upperBound - $0.lowerBound > 0.25 / rate
+        let sentencePauses = runs.filter { !atJoin($0) && $0.upperBound - $0.lowerBound > 0.25
             && $0.upperBound - $0.lowerBound < 1.5 }
         let natural = Self.median(sentencePauses.map { $0.upperBound - $0.lowerBound })
         let naturalStep = sentencePauses.map { Self.interior(run.output, $0).step }.max() ?? 0

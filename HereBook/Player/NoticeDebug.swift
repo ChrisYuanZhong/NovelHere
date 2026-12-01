@@ -37,7 +37,7 @@
         }
 
         /// The download the preview names.
-        static let label = DownloadAudioLabel(downloadID: DownloadID(rawValue: "debug-notice"), voiceName: "Xiaoxiao", speed: 1.2)
+        static let label = FallbackAudioLabel(downloadID: DownloadID(rawValue: "debug-notice"), voiceName: "Xiaoxiao", speed: 1.2)
         /// The Short-term Buffer the buffer kinds name.
         static let bufferLabel = FallbackAudioLabel(origin: .buffer, voiceName: "zh-CN-XiaoxiaoNeural", speed: 1)
 
@@ -55,7 +55,7 @@
                 "offlineBuffer": .playingBuffer(.offline),
                 "outOfQuotaBuffer": .playingBuffer(.outOfQuota),
             ]
-            return kinds[kind].map { SourceNotice(kind: $0, download: isBuffer(kind) ? bufferLabel : label, id: id) }
+            return kinds[kind].map { SourceNotice(kind: $0, fallback: isBuffer(kind) ? bufferLabel : label, id: id) }
         }
 
         /// A buffer kind of `-HBShowNotice`.

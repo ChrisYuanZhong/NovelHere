@@ -23,8 +23,8 @@ import ListeningShared
     }
 
     @Test func theRateIsKeptInItsRange() {
-        #expect(ListeningPreferences(rate: 9).speeds.fallback == PlaybackRate.range.upperBound)
-        #expect(ListeningPreferences(rate: .nan).speeds.onDevice == PlaybackRate.normal)
+        #expect(ListeningPreferences(speeds: .all(9)).speeds.fallback == PlaybackRate.range.upperBound)
+        #expect(ListeningPreferences(speeds: .all(.nan)).speeds.onDevice == PlaybackRate.normal)
         #expect(ListeningPreferences().playFirstOrder == .default)
     }
 
