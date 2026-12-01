@@ -16,6 +16,7 @@ import SwiftUI
 struct PlayerSpeedPopover: View {
     let editor: PlayerSpeedEditor
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// H4 (design.md §4.1): a light impact when a drag snaps into the 1× detent. Off if the
     /// device check finds the iOS 27 slider already plays one at its neutral value or tick.
@@ -27,60 +28,80 @@ struct PlayerSpeedPopover: View {
             cloudCannotPlay: Self.cloudCannotPlay(model))
         let range = display.range
         let shown = editor.pump.shown
+        // At accessibility sizes it is a sheet (`PlayerSpeedButton`) as wide as the screen,
+        // it scrolls when it is taller than its room, and the slider loses the tortoise and
+        // the hare, so its track keeps a usable length (review: 54 points at AX5 in a
+        // 300-point popover, whose title and slider were cut off).
+        let isLarge = dynamicTypeSize.isAccessibilitySize
 
-        VStack(spacing: 16) {
-            Text("Playback Speed")
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+        ScrollView {
+            VStack(spacing: 16) {
+                Text("Playback Speed")
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
 
-            Text(verbatim: PlayerFormat.rate(shown))
-                .font(.title2.monospacedDigit())
-                .frame(minWidth: 88)
-                // The slider says the value; this is its visible twin.
-                .accessibilityHidden(true)
+                Text(verbatim: PlayerFormat.rate(shown))
+                    .font(.title2.monospacedDigit())
+                    .frame(minWidth: 88)
+                    // The slider says the value; this is its visible twin.
+                    .accessibilityHidden(true)
 
-            // No ticks and no `step:` (check VP1, iOS 27): a slider given `ticks:` keeps its
-            // value on them (`SliderTick(1.0)` alone held the thumb at 1×), and `step: 0.05`
-            // draws a mark for each of the 31 steps whatever the `tick` closure returns. The
-            // grid comes from the binding (`PlayerSpeedStep`), and 1× is marked by the fill,
-            // which grows from it (`neutralValue`), and the detent.
-            Slider(
-                value: Binding(get: { display.sliderValue(shown) }, set: { editor.drag($0, in: range) }),
-                in: range,
-                neutralValue: range.contains(1) ? 1 : nil,
-                label: { Text("Playback Speed") },
-                minimumValueLabel: { Image(systemName: "tortoise.fill").accessibilityHidden(true) },
-                maximumValueLabel: { Image(systemName: "hare.fill").accessibilityHidden(true) },
-                onEditingChanged: { editing in
-                    if editing { editor.beginDrag() } else { editor.endDrag() }
-                }
-            )
-            .accessibilityValue(Text(verbatim: PlayerFormat.spokenRate(shown)))
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: editor.step(up: true, in: range)
-                case .decrement: editor.step(up: false, in: range)
-                @unknown default: break
-                }
-            }
-
-            Button("Normal Speed") { editor.normal() }
-                .disabled(shown == 1)
-
-            if !display.footnotes.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(display.footnotes, id: \.self) { footnote in
-                        Text(footnote.text)
+                // No ticks and no `step:` (check VP1, iOS 27): a slider given `ticks:` keeps its
+                // value on them (`SliderTick(1.0)` alone held the thumb at 1×), and `step: 0.05`
+                // draws a mark for each of the 31 steps whatever the `tick` closure returns. The
+                // grid comes from the binding (`PlayerSpeedStep`), and 1× is marked by the fill,
+                // which grows from it (`neutralValue`), and the detent.
+                Slider(
+                    value: Binding(get: { display.sliderValue(shown) }, set: { editor.drag($0, in: range) }),
+                    in: range,
+                    neutralValue: range.contains(1) ? 1 : nil,
+                    label: { Text("Playback Speed") },
+                    minimumValueLabel: {
+                        if !isLarge { Image(systemName: "tortoise.fill").accessibilityHidden(true) }
+                    },
+                    maximumValueLabel: {
+                        if !isLarge { Image(systemName: "hare.fill").accessibilityHidden(true) }
+                    },
+                    onEditingChanged: { editing in
+                        if editing { editor.beginDrag() } else { editor.endDrag() }
+                    }
+                )
+                .accessibilityValue(Text(verbatim: PlayerFormat.spokenRate(shown)))
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: editor.step(up: true, in: range)
+                    case .decrement: editor.step(up: false, in: range)
+                    @unknown default: break
                     }
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
+
+                Button {
+                    editor.normal()
+                } label: {
+                    Text("Normal Speed")
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .disabled(shown == 1)
+
+                if !display.footnotes.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(display.footnotes, id: \.self) { footnote in
+                            Text(footnote.text)
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .padding(20)
+            .frame(width: isLarge ? nil : 300)
         }
-        .padding(20)
-        .frame(width: 300)
+        .scrollBounceBehavior(.basedOnSize)
         .sensoryFeedback(.impact(weight: .light), trigger: editor.detentEntries) { _, _ in Self.playsDetentHaptic }
         .onDisappear { editor.pump.flush() }
     }

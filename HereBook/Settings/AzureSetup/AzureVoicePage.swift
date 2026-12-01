@@ -117,7 +117,12 @@ struct AzureSampleSection: View {
             Button(action: toggle) {
                 HStack {
                     Label {
-                        Text("Play Sample")
+                        // While it plays the button stops it, and says so.
+                        if isPlaying {
+                            Text("Stop Sample", comment: "Voice setup and editor: the Play Sample button while the sample plays; a tap stops it (停止试听).")
+                        } else {
+                            Text("Play Sample")
+                        }
                     } icon: {
                         Image(systemName: isPlaying ? "stop.circle" : "play.circle")
                     }
@@ -127,6 +132,11 @@ struct AzureSampleSection: View {
             }
             .disabled(!isAvailable)
             .accessibilityValue(isPlaying ? Text("Playing") : Text(verbatim: ""))
+            // A sample that failed (offline, a rejected key, the limit) is said, not only shown
+            // in the footer, as the key check's failure is.
+            .onChange(of: failure) { _, failure in
+                if let failure { AccessibilityNotification.Announcement(failure).post() }
+            }
         } footer: {
             if let failure {
                 FailureLabel(text: failure)

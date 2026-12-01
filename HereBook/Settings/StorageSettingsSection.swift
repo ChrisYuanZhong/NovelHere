@@ -68,6 +68,8 @@ struct StorageSettingsSection: View {
                 }
                 Button("Delete…") { confirming = audio }
                     .buttonStyle(.borderless)
+                    // Two rows have a Delete…: VoiceOver and Voice Control name which.
+                    .accessibilityLabel(Text(StorageText.deleteLabel(of: audio)))
                     .disabled(total.byteCount == 0 || deleting != nil)
                     .confirmationDialog(
                         Text(StorageText.confirmation(audio, byteCount: total.byteCount)),
@@ -122,6 +124,16 @@ enum StorageText {
             LocalizedStringResource("Kept Audio", comment: "Settings → Storage: audio kept with Keep Everything that no download holds.")
         case .other:
             LocalizedStringResource("Other Stored Audio", comment: "Settings → Storage: the short-term ahead buffer and the audio Keep Behind keeps.")
+        }
+    }
+
+    /// The Delete… button's accessibility label, which names what it deletes.
+    static func deleteLabel(of audio: DeletableAudio) -> LocalizedStringResource {
+        switch audio {
+        case .kept:
+            LocalizedStringResource("Delete Kept Audio…", comment: "Settings → Storage: VoiceOver and Voice Control name of the Delete… button of Kept Audio.")
+        case .other:
+            LocalizedStringResource("Delete Other Stored Audio…", comment: "Settings → Storage: VoiceOver and Voice Control name of the Delete… button of Other Stored Audio.")
         }
     }
 

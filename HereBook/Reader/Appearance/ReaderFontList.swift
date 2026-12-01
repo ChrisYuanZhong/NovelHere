@@ -314,7 +314,11 @@ private struct DownloadableFontRow: View {
                 Button {
                     model.fontDownloads.cancel(family)
                 } label: {
+                    // The 24-point ring in a 44-point target: a borderless button in a row
+                    // takes touches on its label only.
                     FontDownloadRing(fraction: fraction, isWaiting: activity.wait != nil)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(Text("Cancel Download", comment: "VoiceOver label of the ring that shows a font's download and cancels it (取消下载)."))

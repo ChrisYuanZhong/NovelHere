@@ -13,29 +13,47 @@ import SwiftUI
 struct PlayerVoiceRow: View {
     let voice: VoiceInUse
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let source = PlaybackNotices.shared.source
-        LabeledContent {
-            VStack(alignment: .trailing, spacing: 2) {
-                switch voice {
-                case .cloud(let configID, let name):
-                    Text(verbatim: name)
-                    if let config = model.configs.first(where: { $0.id == configID }) {
-                        Text(verbatim: config.name).font(.caption)
-                    }
-                case .onDevice(_, let name):
-                    Text(verbatim: name)
-                    Text("On-device voice").font(.caption)
+        Group {
+            // At accessibility sizes the voice goes under "Voice", so its name keeps the
+            // row's width instead of breaking mid-word beside the label and the chevron.
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Voice")
+                    details(alignment: .leading)
+                        .foregroundStyle(.secondary)
                 }
-                if let source {
-                    PlayerSourceLine(source: source)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                LabeledContent {
+                    details(alignment: .trailing)
+                } label: {
+                    Text("Voice")
                 }
             }
-            .multilineTextAlignment(.trailing)
-        } label: {
-            Text("Voice")
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func details(alignment: HorizontalAlignment) -> some View {
+        let source = PlaybackNotices.shared.source
+        return VStack(alignment: alignment, spacing: 2) {
+            switch voice {
+            case .cloud(let configID, let name):
+                Text(verbatim: name)
+                if let config = model.configs.first(where: { $0.id == configID }) {
+                    Text(verbatim: config.name).font(.caption)
+                }
+            case .onDevice(_, let name):
+                Text(verbatim: name)
+                Text("On-device voice").font(.caption)
+            }
+            if let source {
+                PlayerSourceLine(source: source)
+            }
+        }
+        .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
     }
 }

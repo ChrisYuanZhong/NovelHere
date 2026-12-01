@@ -163,4 +163,74 @@ struct ScrubGestureTests {
         #expect(session.move(toX: to, now: 0.2) == [.stopFollowing, .scrub(to: 11)])
         #expect(session.feedback.kind == .step)
     }
+
+    // MARK: A firm tap (review: a 120–150 ms tap must still play, pause or open the player)
+
+    /// A touch-down at `time` seconds.
+    static func touchedDown(at time: TimeInterval) -> (ScrubGesture, touch: Int) {
+        var gesture = ScrubGesture()
+        guard case .startHoldTimer(let touch)? = gesture.changed(to: down, from: down, at: time).first else {
+            Issue.record("no clock")
+            return (gesture, 0)
+        }
+        return (gesture, touch)
+    }
+
+    @Test func aFirmTapAfterTheHoldIsStillATap() {
+        var (gesture, touch) = Self.touchedDown(at: 100)
+        #expect(gesture.changed(to: Self.at(2, 1), from: Self.down, at: 100.06) == [])
+        #expect(gesture.holdElapsed(touch: touch) == [.begin(atX: Self.down.x + 2)])
+        // Jitter after the hold, within the slop, is no travel.
+        #expect(gesture.changed(to: Self.at(4, 1), from: Self.down, at: 100.12) == [.move(toX: Self.down.x + 4)])
+        // Lifted 150 ms after the touch-down: the scrubber closes and the button under the
+        // touch-down taps.
+        #expect(gesture.ended(at: 100.15) == [.end, .tap(atX: Self.down.x)])
+        #expect(gesture.phase == .idle)
+        #expect(gesture.ended(at: 100.2) == [])
+    }
+
+    @Test func aLiftAtTheGraceIsATapAndAfterItAHold() {
+        var (gesture, touch) = Self.touchedDown(at: 10)
+        _ = gesture.holdElapsed(touch: touch)
+        #expect(gesture.ended(at: 10 + ScrubGesture.tapGrace) == [.end, .tap(atX: Self.down.x)])
+        var (held, second) = Self.touchedDown(at: 20)
+        _ = held.holdElapsed(touch: second)
+        #expect(held.ended(at: 20.4) == [.end])
+    }
+
+    @Test func aHoldThatTraveledIsNoTapEvenIfQuick() {
+        var (gesture, touch) = Self.touchedDown(at: 0)
+        _ = gesture.holdElapsed(touch: touch)
+        _ = gesture.changed(to: Self.at(14), from: Self.down, at: 0.15)
+        _ = gesture.changed(to: Self.at(2), from: Self.down, at: 0.18)
+        // Back near the touch-down, but it went past the slop: a scrub.
+        #expect(gesture.ended(at: 0.2) == [.end])
+    }
+
+    @Test func aDragOpenedScrubIsNoTap() {
+        var (gesture, _) = Self.touchedDown(at: 0)
+        _ = gesture.changed(to: Self.at(12), from: Self.down, at: 0.05)
+        _ = gesture.changed(to: Self.at(0), from: Self.down, at: 0.1)
+        #expect(gesture.ended(at: 0.12) == [.end])
+    }
+
+    @Test func aCanceledTouchIsNoTap() {
+        var (gesture, touch) = Self.touchedDown(at: 0)
+        _ = gesture.holdElapsed(touch: touch)
+        #expect(gesture.ended() == [.end])
+    }
+
+    @Test func eachTouchStartsItsOwnRecord() {
+        var (gesture, touch) = Self.touchedDown(at: 0)
+        _ = gesture.holdElapsed(touch: touch)
+        _ = gesture.changed(to: Self.at(30), from: Self.down, at: 0.1)
+        #expect(gesture.ended(at: 0.15) == [.end])
+        // The next touch is a firm tap of its own.
+        guard case .startHoldTimer(let next)? = gesture.changed(to: Self.down, from: Self.down, at: 5).first else {
+            Issue.record("no clock")
+            return
+        }
+        _ = gesture.holdElapsed(touch: next)
+        #expect(gesture.ended(at: 5.2) == [.end, .tap(atX: Self.down.x)])
+    }
 }

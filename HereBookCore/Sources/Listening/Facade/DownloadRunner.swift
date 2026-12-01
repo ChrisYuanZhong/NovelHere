@@ -186,6 +186,9 @@ actor DownloadRunner {
         var reserved: @Sendable (_ pieces: [StoredPiece]) async -> Set<StoredPiece.ID>
         /// The records the screens show.
         var records: @Sendable (_ rows: [StoredDownload], _ machine: DownloadMachine) async -> [DownloadRecord]
+        /// The text of the download's range its fingerprints already hold, and the range's
+        /// own text, in UTF-16 units: where a new download's count starts.
+        var heldText: @Sendable (_ download: StoredDownload) async -> (heldUnits: Int, rangeUnits: Int) = { _ in (0, 0) }
     }
 
     struct Dependencies: Sendable {
@@ -356,6 +359,7 @@ actor DownloadRunner {
     func added(_ id: DownloadID, bookID: String) async {
         await serially {
             await refreshRows()
+            await countHeld(id)
             await apply(.download(id, bookID: bookID))
         }
     }
@@ -427,7 +431,8 @@ actor DownloadRunner {
 
     /// The range is covered: a top-up or the end (design-3 §4.2).
     private func covered(_ id: DownloadID) async {
-        guard machine.entry(id)?.state == .active, let row = row(id) else { return }
+        guard machine.entry(id)?.state == .active, var row = row(id) else { return }
+        row = await countCovered(row)
         let pieces = (try? await dependencies.audioStore.storedPieces(bookID: row.bookID, fingerprints: row.hold.fingerprints)) ?? []
         let seconds = pieces.filter { row.hold.holds(Self.storedPiece($0)) }.reduce(0) { $0 + $1.duration }
         if let extended = await dependencies.hooks.topUp(row, seconds), extended.end > row.end {
@@ -675,7 +680,9 @@ actor DownloadRunner {
     /// (design-3 §4.4 rule 3). Two failures pause the download (rule 6).
     private func checkpoint(_ id: DownloadID) async {
         guard let stored = lastStored.removeValue(forKey: id), let row = row(id) else { return }
-        let done = min(row.doneCharacters + stored.characters, max(row.totalCharacters, row.doneCharacters + stored.characters))
+        // Below the whole until the range is covered (`countCovered`): a count that started
+        // from an estimate of what was held may reach it sooner.
+        let done = min(row.doneCharacters + stored.characters, max(row.totalCharacters - 1, row.doneCharacters))
         let store = dependencies.store
         let result = await retried { () async throws(StorageError) in
             try await store.checkpoint(id: id, cursor: stored.cursor, doneCharacters: done, countedDelta: stored.counted)
@@ -686,6 +693,48 @@ actor DownloadRunner {
             await pushDemand()
         }
         await refreshRows()
+    }
+
+    /// A new download starts from what its fingerprints already hold in its range
+    /// (playback's ahead buffer, an earlier download): the pass skips that text, so the
+    /// download's own pieces alone would never count it. An estimate, at the range's own
+    /// characters per text unit, kept below the whole.
+    private func countHeld(_ id: DownloadID) async {
+        guard let row = row(id), row.doneCharacters == 0 else { return }
+        let text = await dependencies.hooks.heldText(row)
+        let held = Self.heldCharacters(
+            totalCharacters: row.totalCharacters, heldUnits: text.heldUnits, rangeUnits: text.rangeUnits)
+        guard held > 0 else { return }
+        let store = dependencies.store
+        _ = await retried { () async throws(StorageError) in
+            try await store.checkpoint(id: id, cursor: row.cursor, doneCharacters: held, countedDelta: 0)
+        }
+        await refreshRows()
+    }
+
+    /// The characters of a range of `totalCharacters` whose text is `heldUnits` of
+    /// `rangeUnits` already held; never the whole, which only a covered range reaches.
+    static func heldCharacters(totalCharacters: Int, heldUnits: Int, rangeUnits: Int) -> Int {
+        guard totalCharacters > 1, heldUnits > 0, rangeUnits > 0 else { return 0 }
+        let share = min(Double(heldUnits) / Double(rangeUnits), 1)
+        return min(Int((Double(totalCharacters) * share).rounded()), totalCharacters - 1)
+    }
+
+    /// Every sentence of the range is settled: all of it is done, whoever bought its audio
+    /// (this download, playback's ahead buffer or buying while it ran, an earlier download).
+    /// The cursor goes to the end, as the scheduler's does once everything is stored. The
+    /// row as written, or as it was when the write failed.
+    private func countCovered(_ row: StoredDownload) async -> StoredDownload {
+        let store = dependencies.store
+        let result = await retried { () async throws(StorageError) in
+            try await store.checkpoint(id: row.id, cursor: row.end, doneCharacters: row.totalCharacters, countedDelta: 0)
+        }
+        guard case .success = result else {
+            Self.logger.error("covered count not written \(row.id.rawValue, privacy: .public)")
+            return row
+        }
+        await refreshRows()
+        return self.row(row.id) ?? row
     }
 
     /// Cancel keeping the downloaded part (design-3 §7.5): the end goes after the furthest

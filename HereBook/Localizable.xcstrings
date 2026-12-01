@@ -2466,6 +2466,17 @@
         }
       }
     },
+    "Collapse %@" : {
+      "comment" : "Contents: VoiceOver name of the chevron that hides a volume's chapters; the volume's title (收起第一卷).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收起%@"
+          }
+        }
+      }
+    },
     "Completed" : {
       "comment" : "Download detail: when the download finished (design-3 §8.4's \"Finished\"; that key is taken by a finished book).",
       "localizations" : {
@@ -3089,6 +3100,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "删除离线下载…"
+          }
+        }
+      }
+    },
+    "Delete Kept Audio…" : {
+      "comment" : "Settings → Storage: VoiceOver and Voice Control name of the Delete… button of Kept Audio.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除保留的音频…"
+          }
+        }
+      }
+    },
+    "Delete Other Stored Audio…" : {
+      "comment" : "Settings → Storage: VoiceOver and Voice Control name of the Delete… button of Other Stored Audio.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除其他已存储的音频…"
           }
         }
       }
@@ -3817,6 +3850,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "展开"
+          }
+        }
+      }
+    },
+    "Expand %@" : {
+      "comment" : "Contents: VoiceOver name of the chevron that shows a volume's chapters; the volume's title (展开第一卷).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展开%@"
           }
         }
       }
@@ -9051,6 +9095,17 @@
             "value" : "Stop Preview"
           }
         },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止试听"
+          }
+        }
+      }
+    },
+    "Stop Sample" : {
+      "comment" : "Voice setup and editor: the Play Sample button while the sample plays; a tap stops it (停止试听).",
+      "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",

@@ -210,6 +210,30 @@ enum DownloadPlanner {
         }
         return (seconds, bytes, units)
     }
+
+    /// The text of `hold`'s range that `pieces` hold, and the range's own text, in UTF-16
+    /// units of the chapters' lengths; a piece crossing an edge of the range counts inside
+    /// it only.
+    static func heldText(
+        _ pieces: [PieceSummary], in hold: DownloadHold, chapterLengths: [Int: Int]
+    ) -> (heldUnits: Int, rangeUnits: Int) {
+        func clipped(_ chapterIndex: Int, _ range: Range<Int>) -> Int {
+            let lower = chapterIndex == hold.start.chapterIndex ? max(range.lowerBound, hold.start.utf16Offset) : range.lowerBound
+            let upper = chapterIndex == hold.end.chapterIndex ? min(range.upperBound, hold.end.utf16Offset) : range.upperBound
+            return max(upper - lower, 0)
+        }
+        var rangeUnits = 0
+        for (index, length) in chapterLengths where index >= hold.start.chapterIndex && index <= hold.end.chapterIndex {
+            rangeUnits += clipped(index, 0..<max(length, 0))
+        }
+        var heldUnits = 0
+        for piece in pieces where hold.holds(
+            bookID: piece.bookID, chapterIndex: piece.chapterIndex, utf16Range: piece.utf16Range,
+            fingerprint: piece.fingerprint) {
+            heldUnits += clipped(piece.chapterIndex, piece.utf16Range)
+        }
+        return (heldUnits, rangeUnits)
+    }
 }
 
 /// The range `startDownload` writes (the exact path), with what the row needs besides.

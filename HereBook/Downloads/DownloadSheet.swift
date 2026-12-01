@@ -230,8 +230,10 @@ struct DownloadSheet: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        // The system's Cancel (an xmark in the bar) leaves the title room for "Download for
+        // Offline", which a "Cancel" capsule cut to "Download for Of…" (review, 2026-11-30).
         ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") { dismiss() }
+            Button(role: .cancel) { dismiss() }
                 .disabled(isStarting)
         }
         ToolbarItem(placement: .confirmationAction) {

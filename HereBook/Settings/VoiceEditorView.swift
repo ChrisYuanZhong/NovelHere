@@ -54,7 +54,15 @@ private struct VoiceEditorForm: View {
                 .navigationTitle(config.name)
                 .navigationBarTitleDisplayMode(.inline)
                 .task { await editor.loadCatalog(host: azure.host, model: model) }
-                .onDisappear { editor.stopSample() }
+                // A typed name is saved however the field is left: Return, another control,
+                // Advanced, Back (review: only Return saved it).
+                .onChange(of: isEditingName) { _, editing in
+                    if !editing { editor.rename(model) }
+                }
+                .onDisappear {
+                    editor.rename(model)
+                    editor.stopSample()
+                }
                 .saveFailureAlert($editor.failure)
                 .saveFailureAlert($pending.failure)
                 .cloudConsentSheet(isPresented: $editor.isAskingConsent)
@@ -209,6 +217,9 @@ final class VoiceEditorModel {
     private(set) var catalog: AzureVoiceCatalog?
     /// The name as typed, until it is saved and mirrored.
     var nameDraft: String?
+    /// The name being saved now: Return, leaving the field and leaving the page each save
+    /// it, once.
+    @ObservationIgnored private var savingName: String?
     /// Changes not mirrored yet, by the option they change.
     private var pendingOptions: [String: AzureOptionChange] = [:]
     /// A voice chosen and not mirrored yet.
@@ -291,11 +302,14 @@ final class VoiceEditorModel {
             nameDraft = nil
             return
         }
+        guard name != savingName else { return }
+        savingName = name
         write(model) { [configID] () async throws(ConfigSaveFailure) -> AzureVoiceEditResult in
             try await model.services.updateAzureVoice(id: configID, .name(name))
         } mirrored: { [configID] in
             model.configs.first { $0.id == configID }?.name == name
         } done: { [weak self] _ in
+            if self?.savingName == name { self?.savingName = nil }
             if self?.nameDraft?.trimmingCharacters(in: .whitespacesAndNewlines) == name { self?.nameDraft = nil }
         }
     }

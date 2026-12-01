@@ -58,6 +58,12 @@ struct ReaderPage: View {
     /// 35 ms (measured, simulator), which would add to the cover's own setup and the first
     /// chapter's.
     @State private var hasShownControls = false
+    /// The bars were made in an update before the one that shows them. Made in the update
+    /// that shows them, the status bar did not come with them (iOS 27 simulator), and the
+    /// Dynamic Island tap had nothing to tap; shown a frame, 100 ms or 1 s after they were
+    /// made, without an animation, it did not come either. A tap before the bars are made
+    /// makes them, and they fade in 50 ms later with the status bar.
+    @State private var areBarsMade = false
     /// The reader let go of memory when the app went to the background.
     @State private var isMemoryReleased = false
 
@@ -115,13 +121,18 @@ struct ReaderPage: View {
         .onChange(of: reader.appearance.keepsScreenOn, initial: true) { _, keepsOn in
             UIApplication.shared.isIdleTimerDisabled = keepsOn
         }
-        .onChange(of: showsControls, initial: true) { _, shows in
-            if shows { hasShownControls = true }
+        .onChange(of: wantsControls, initial: true) { _, wants in
+            if wants { hasShownControls = true }
         }
-        // The bars are made a second after the text first shows, while they are hidden: made
-        // in the update that shows them, the status bar did not come with them that first
-        // time (iOS 27 simulator), so the status bar's tap had nothing to tap. A tap sooner
-        // still makes them at once.
+        // The bars show from a later update than the one that made them, in an animation
+        // as a tap's (`surfaceTapped`): the status bar comes only so.
+        .task(id: hasShownControls) {
+            guard hasShownControls, !areBarsMade else { return }
+            try? await Task.sleep(for: .milliseconds(50))
+            withAnimation(.easeInOut(duration: 0.2)) { areBarsMade = true }
+        }
+        // The bars are made a second after the text first shows, while they are hidden, so
+        // that the first tap shows them at once.
         .task(id: isReading) {
             guard isReading, !hasShownControls else { return }
             try? await Task.sleep(for: .seconds(1))
@@ -414,8 +425,12 @@ struct ReaderPage: View {
     }
 
     /// Not while the book opens (a moment), so that the cover comes up without them; when
-    /// it fails they show, with the close button.
+    /// it fails they show, with the close button. Only once they were made (`areBarsMade`).
     private var showsControls: Bool {
+        wantsControls && areBarsMade
+    }
+
+    private var wantsControls: Bool {
         if case .failed = reader.phase { return true }
         return reader.isChromeVisible || isVoiceOverOn
     }

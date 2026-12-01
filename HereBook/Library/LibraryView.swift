@@ -118,7 +118,10 @@ struct LibraryView: View {
                     ) {
                         Button("Delete", role: .destructive) { delete(book) }
                     } message: {
-                        if model.downloads.hasDownloads(bookID: book.id) {
+                        // Built with every row's body, shown or not: the downloads are read
+                        // only for the book being deleted, so the list doesn't follow every
+                        // download record's change (review, 2026-11-30).
+                        if bookToDelete?.id == book.id, model.downloads.hasDownloads(bookID: book.id) {
                             Text("The book, its reading position, its stored audio and its downloads are deleted.", comment: "Deleting a book that has downloads: they go with it (design-3 §2).")
                         } else {
                             Text("The book, its reading position and its stored audio are deleted.")

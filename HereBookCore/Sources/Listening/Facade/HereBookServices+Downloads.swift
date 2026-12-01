@@ -231,7 +231,20 @@ extension HereBookServices {
             frozenVoice: { download, configID in await link.services?.frozenVoice(download, configID: configID) },
             topUp: { download, seconds in await link.services?.downloadTopUp(download, storedSeconds: seconds) },
             reserved: { pieces in await link.services?.reservedPieces(pieces) ?? Set(pieces.map(\.id)) },
-            records: { rows, machine in await link.services?.makeDownloadRecords(rows, machine: machine) ?? [] })
+            records: { rows, machine in await link.services?.makeDownloadRecords(rows, machine: machine) ?? [] },
+            heldText: { download in await link.services?.downloadHeldText(download) ?? (0, 0) })
+    }
+
+    /// The text of `download`'s range its fingerprints already hold, and the range's own
+    /// text, in UTF-16 units: where a new download's count starts (`DownloadRunner`).
+    func downloadHeldText(_ download: StoredDownload) async -> (heldUnits: Int, rangeUnits: Int) {
+        let hold = download.hold
+        guard let pieces = try? await audioStore.storedPieces(bookID: download.bookID, fingerprints: hold.fingerprints),
+              !pieces.isEmpty,
+              let outline = try? await library.outline(bookID: download.bookID) else { return (0, 0) }
+        var lengths: [Int: Int] = [:]
+        for chapter in outline.chapters { lengths[chapter.index] = chapter.utf16Length }
+        return DownloadPlanner.heldText(pieces, in: hold, chapterLengths: lengths)
     }
 
     func downloadBookTitle(_ bookID: String) -> String {

@@ -144,7 +144,7 @@ struct ReaderBottomBar: View {
             if !touching { touchEnded() }
         }
         // The bars went mid-touch: no clock may open a scrubber afterward.
-        .onDisappear(perform: touchEnded)
+        .onDisappear { touchEnded() }
     }
 
     private var capsule: some View {
@@ -210,8 +210,10 @@ struct ReaderBottomBar: View {
     private var hold: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .updating($isTouching) { _, touching, _ in touching = true }
-            .onChanged { value in perform(press.changed(to: value.location, from: value.startLocation)) }
-            .onEnded { _ in touchEnded() }
+            .onChanged { value in
+                perform(press.changed(to: value.location, from: value.startLocation, at: value.time.timeIntervalSinceReferenceDate))
+            }
+            .onEnded { value in touchEnded(at: value.time.timeIntervalSinceReferenceDate) }
     }
 
     private func perform(_ actions: [ScrubGesture.Action]) {
@@ -230,7 +232,23 @@ struct ReaderBottomBar: View {
                 reader.scrubMoved(toX: x)
             case .end:
                 scrubEnded()
+            case .tap(let x):
+                tapped(atX: x)
             }
+        }
+    }
+
+    /// A firm tap that the hold had already turned into the scrubber (`ScrubGesture.tapGrace`):
+    /// the button the touch went down on acts, as its own tap would have. The capsule sits in
+    /// the bar's middle, play/pause on its leading half.
+    private func tapped(atX x: CGFloat) {
+        let onLeadingHalf = layoutDirection == .rightToLeft ? x > barFrame.midX : x < barFrame.midX
+        if onLeadingHalf {
+            guard reader.isPlayingHere || isReading else { return }
+            Task { await reader.playOrPause() }
+        } else {
+            guard reader.app.nowPlaying.book != nil else { return }
+            showsPlayer()
         }
     }
 
@@ -246,12 +264,12 @@ struct ReaderBottomBar: View {
         _ = reader.beginScrub(atX: x, bar: bar)
     }
 
-    /// The finger lifted (`onEnded`), or the system canceled the touch (SwiftUI calls no
-    /// `onEnded` then; the gesture state resets either way). Idempotent.
-    private func touchEnded() {
+    /// The finger lifted at `time` (`onEnded`), or the system canceled the touch (SwiftUI
+    /// calls no `onEnded` then; the gesture state resets either way). Idempotent.
+    private func touchEnded(at time: TimeInterval? = nil) {
         holdTimer?.cancel()
         holdTimer = nil
-        perform(press.ended())
+        perform(press.ended(at: time))
     }
 
     private func scrubEnded() {

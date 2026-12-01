@@ -26,8 +26,12 @@ final class DownloadSheetModel {
 
     /// The listening time the sheet shows first: the last one used, 5 h the first time.
     static let lastHoursKey = "downloads.lastHours"
-    /// The last "Use Cellular Data" choice; on the first time (owner, 2026-11-30).
-    static let lastAllowsCellularKey = "downloads.lastAllowsCellular"
+    /// The last "Use Cellular Data" the person chose, saved only when it was changed in the
+    /// sheet; on until then (owner, 2026-11-30, decision 35).
+    static let allowsCellularChoiceKey = "downloads.allowsCellularChoice"
+    /// Test build 3 saved the switch on every Download, its untouched default (off)
+    /// included, so a value there is no choice: it is removed unread.
+    static let buildThreeAllowsCellularKey = "downloads.lastAllowsCellular"
     static let firstHours = 5.0
     /// The exact estimate waits for the value to rest this long.
     static let exactDelay = Duration.milliseconds(300)
@@ -52,6 +56,8 @@ final class DownloadSheetModel {
     @ObservationIgnored private let locale: Locale
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let estimator: Estimator?
+    /// The switch as the sheet opened: only a change from it is saved.
+    @ObservationIgnored private let openedAllowsCellular: Bool
     @ObservationIgnored private var fastTask: Task<Void, Never>?
     @ObservationIgnored private var exactTask: Task<Void, Never>?
     /// Counts value changes: only the latest one's estimate is shown.
@@ -68,7 +74,10 @@ final class DownloadSheetModel {
         self.notify = notify
         let start = plan.start(plan.defaultStart)?.kind ?? plan.starts.first?.kind ?? plan.defaultStart
         self.start = start
-        allowsCellular = defaults.object(forKey: Self.lastAllowsCellularKey) as? Bool ?? true
+        defaults.removeObject(forKey: Self.buildThreeAllowsCellularKey)
+        let allowsCellular = defaults.object(forKey: Self.allowsCellularChoiceKey) as? Bool ?? true
+        self.allowsCellular = allowsCellular
+        openedAllowsCellular = allowsCellular
         let rest = plan.start(start)?.restOfBookSeconds ?? 0
         let last = defaults.object(forKey: Self.lastHoursKey) as? Double
         let first = (last.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }) ?? Self.firstHours
@@ -161,13 +170,13 @@ final class DownloadSheetModel {
     // MARK: - Download
 
     /// Download (design-3 §3.7): reads the text again, synchronously, so the value used is
-    /// the one on screen even while the field still has the focus; saves the value and the
-    /// cellular choice for next time. Nil when the value is invalid.
+    /// the one on screen even while the field still has the focus; saves the value, and the
+    /// cellular switch when it was changed, for next time. Nil when the value is invalid.
     func request(text: String? = nil) -> Request? {
         if let text, text != hoursText { hoursText = text }
         guard canDownload, let typed = typedHours else { return nil }
         if typed.isFinite { defaults.set(typed, forKey: Self.lastHoursKey) }
-        defaults.set(allowsCellular, forKey: Self.lastAllowsCellularKey)
+        if allowsCellular != openedAllowsCellular { defaults.set(allowsCellular, forKey: Self.allowsCellularChoiceKey) }
         return Request(start: start, hours: requestedHours, allowsCellular: allowsCellular, notify: notify)
     }
 

@@ -183,6 +183,29 @@ struct DownloadSheetValueTests {
         #expect(!model(defaults: defaults).allowsCellular)
     }
 
+    /// Test build 3 saved its untouched default (off) on every Download, under the old key:
+    /// that is no choice, so it is dropped and the sheet starts on (decision 35).
+    @Test func testBuildThreesSavedDefaultIsNotAChoice() {
+        let defaults = freshDefaults()
+        defaults.set(false, forKey: "downloads.lastAllowsCellular")
+        let sheet = model(defaults: defaults)
+        #expect(sheet.allowsCellular)
+        #expect(defaults.object(forKey: "downloads.lastAllowsCellular") == nil)
+        #expect(model(defaults: defaults).allowsCellular)
+    }
+
+    /// Only a change made in the sheet is saved: a Download with the switch as it opened
+    /// writes nothing, so a later default still applies.
+    @Test func anUntouchedSwitchSavesNothing() {
+        let defaults = freshDefaults()
+        _ = model(defaults: defaults).request()
+        #expect(defaults.object(forKey: DownloadSheetModel.allowsCellularChoiceKey) == nil)
+        let changed = model(defaults: defaults)
+        changed.allowsCellular = false
+        _ = changed.request()
+        #expect(defaults.object(forKey: DownloadSheetModel.allowsCellularChoiceKey) as? Bool == false)
+    }
+
     // MARK: The start
 
     @Test func bothPositionsGiveAMenuWithThePlansDefault() {

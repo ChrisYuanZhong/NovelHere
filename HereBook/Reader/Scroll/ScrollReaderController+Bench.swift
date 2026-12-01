@@ -344,6 +344,17 @@
                 (the text at the slider's place every frame, drift 0; blank-slice frames and slices drawn on the main actor are \
                 reported above, a brief blank slice being preferred to lag)
                 """)
+            // design.md §10's frame budget, which decision 31 (no per-frame cap) trades for exact
+            // following: reported on its own, never folded into the PASS above.
+            let mostDrawn = drawnNow.max() ?? 0
+            let withinBudget = blankFrames == 0 && mostDrawn <= 1 && ratio <= 1.1
+            Self.logger.info(
+                """
+                Bench scrub frame budget (design §10: blank-slice frames 0, at most 1 slice drawn per frame, p95 within 10% \
+                of the scroll phases): \(withinBudget ? "MET" : "MISSED", privacy: .public) (blank-slice frames \(self.blankFrames), \
+                most drawn in a frame \(mostDrawn), p95 ratio \(ratio, format: .fixed(precision: 3)); decision 31 accepts a miss, \
+                120 Hz frame times are an M8 device check)
+                """)
         }
 
         // MARK: - Jumps

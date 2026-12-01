@@ -77,15 +77,19 @@ private struct SiriActionRow: View {
 
     /// The icon column's width, as wide as a settings row's icon, so the names line up.
     @ScaledMetric(relativeTo: .headline) private var iconWidth = 28
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        // The icon sits on the name's line, not in the middle of a tall row.
+        // The icon sits on the name's line, not in the middle of a tall row. At accessibility
+        // sizes it goes, so the words keep the row's width.
         HStack(alignment: .firstTextBaseline, spacing: 16) {
-            Image(systemName: systemImage)
-                .font(.headline)
-                .foregroundStyle(.tint)
-                .frame(width: iconWidth)
-                .accessibilityHidden(true)
+            if !dynamicTypeSize.isAccessibilitySize {
+                Image(systemName: systemImage)
+                    .font(.headline)
+                    .foregroundStyle(.tint)
+                    .frame(width: iconWidth)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 Text(name)
                     .font(.headline)

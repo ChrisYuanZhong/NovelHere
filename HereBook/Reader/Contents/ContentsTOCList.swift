@@ -109,7 +109,11 @@ struct ContentsTOCList: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(row.isExpanded ? Text("Collapse") : Text("Expand"))
+                // Named for its volume: VoiceOver's rotor and Voice Control list many of them.
+                .accessibilityLabel(
+                    row.isExpanded
+                        ? Text("Collapse \(entry.title)", comment: "Contents: VoiceOver name of the chevron that hides a volume's chapters; the volume's title (收起第一卷).")
+                        : Text("Expand \(entry.title)", comment: "Contents: VoiceOver name of the chevron that shows a volume's chapters; the volume's title (展开第一卷)."))
             }
         }
     }
