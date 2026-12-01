@@ -3,10 +3,10 @@ import Observation
 import OSLog
 
 /// Applies a value that a slider, steppers or VoiceOver move, once per intent (design-2
-/// §1.10): the playback speed, and the voice's pitch and style strength (design-2 §7.6,
-/// §8.1). Each commit costs requests (a new speed or voice setting buys audio from the
-/// ladder 20 → first → later), so a run of changes must be one commit, and a change must
-/// never be lost.
+/// §1.10): the playback speed, and Advanced's pitch and style strength (design-2 §7.6, into
+/// the setup's options or the voice editor's draft, decision 46). A speed commit costs
+/// requests (a new speed buys audio from the ladder 20 → first → later), so a run of
+/// changes must be one commit, and a change must never be lost.
 ///
 /// - During a drag (from `beginEditing` to `endEditing`) nothing is scheduled; only `shown`
 ///   moves, for the labels.

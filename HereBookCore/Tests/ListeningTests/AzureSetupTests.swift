@@ -239,6 +239,73 @@ import TTSControl
         }
     }
 
+    /// The editor's draft (decision 46): every field in one save, one revision for the
+    /// coordinator, the key and the success kept.
+    @Test func aDraftIsSavedAtOnce() async throws {
+        let rig = try await Self.launched()
+        defer { rig.removeFiles() }
+        var draft = Self.draft()
+        draft.style = "cheerful"
+        let id = try await rig.services.addAzureVoice(AzureVoiceSetup(name: "Voice", key: Self.key, config: draft))
+        try await rig.database.cloudConfigs.markSucceeded(id: id)
+        let first = try await Self.azure(of: id, in: rig)
+        let before = try #require(await rig.database.cloudConfigs.config(id: id))
+        #expect(rig.services.configRevision == 0)
+
+        let changes = AzureVoiceChanges(
+            edits: [
+                .voice(Self.yunxi, display: "云希"), .name(" Narrator "), .pitch(percent: 10), .role("Narrator"),
+                .style("narration-relaxed"), .styleDegree(1.5), .outputFormat("audio-24khz-96kbitrate-mono-mp3"),
+            ],
+            requestSize: 600, firstRequestSize: 80, tier: .s0, isEnabled: false)
+        #expect(!changes.isEmpty)
+        let result = try await rig.services.saveAzureVoice(id: id, changes)
+        #expect(result.affectsAudio)
+        #expect(result.optionsReset, "Yunxi has no cheerful")
+        #expect(result.earlierVoice == first.fingerprint.ignoringRate)
+        // One retune for the whole draft.
+        #expect(rig.services.configRevision == 1)
+
+        let row = try #require(await rig.database.cloudConfigs.config(id: id))
+        #expect(row.name == "Narrator")
+        #expect(row.storedJSON["_TTSName"]?.stringValue == "Narrator")
+        #expect(row.requestSize == 600)
+        #expect(row.firstRequestSize == 80)
+        #expect(row.tier == .s0)
+        #expect(!row.isEnabled)
+        #expect(row.keyFingerprint == before.keyFingerprint)
+        #expect(row.hasSucceededBefore)
+        #expect(rig.secrets.secrets(for: SecretReference(configID: id))?.primary == Self.key)
+        let azure = try await Self.azure(of: id, in: rig)
+        #expect(azure.voice == Self.yunxi.shortName)
+        #expect(azure.pitch == "+10%")
+        #expect(azure.role == "Narrator")
+        #expect(azure.style == "narration-relaxed")
+        #expect(azure.styleDegree == "1.5")
+        #expect(azure.outputFormat == "audio-24khz-96kbitrate-mono-mp3")
+        #expect(rig.services.pushedConfigs?.first { $0.id == id }?.azure?.pitch == "+10%")
+        #expect(rig.services.pushedRevision == 1)
+
+        // Only columns: no new audio, no revision.
+        let columns = try await rig.services.saveAzureVoice(id: id, AzureVoiceChanges(requestSize: 400, isEnabled: true))
+        #expect(!columns.affectsAudio)
+        #expect(rig.services.configRevision == 1)
+        let saved = try #require(await rig.database.cloudConfigs.config(id: id))
+        #expect(saved.requestSize == 400)
+        #expect(saved.isEnabled)
+        #expect(saved.firstRequestSize == 80)
+
+        // One refused change saves none of the others.
+        rig.spaceOneOffCall()
+        await #expect(throws: ConfigSaveFailure.invalidPitch) {
+            try await rig.services.saveAzureVoice(
+                id: id, AzureVoiceChanges(edits: [.name("Other"), .pitch(percent: 55)], requestSize: 200, tier: .f0))
+        }
+        let unchanged = try #require(await rig.database.cloudConfigs.config(id: id))
+        #expect(unchanged == saved)
+        #expect(rig.services.configRevision == 1)
+    }
+
     /// Another config on the same voice keeps the earlier audio in use: no row to offer.
     @Test func earlierAudioIsOfferedOnlyWhenNoConfigUsesItsVoice() async throws {
         let rig = try await Self.launched()

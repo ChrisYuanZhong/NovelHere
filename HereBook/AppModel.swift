@@ -53,7 +53,7 @@ import SystemAdapters
 ///   with its `azure` settings and non-secret `keyID`), `voiceCatalogs` (read and written:
 ///   the voice lists fetched in this process, by region host), and through `services` the
 ///   setup's calls (`fetchAzureVoices`, `refreshAzureVoices`, `cachedAzureVoices`,
-///   `playSample`, `addAzureVoice`, `updateAzureVoice`, `audioSize(ofVoices:)`,
+///   `playSample`, `addAzureVoice`, `saveAzureVoice`, `audioSize(ofVoices:)`,
 ///   `discardAudio(ofVoices:)`), each refused without consent. A typed key lives only in
 ///   the setup's own state until Add.
 ///

@@ -405,8 +405,8 @@ struct AzureOptionValues: Equatable {
             outputFormat: outputFormat, maxRequestCharacters: laterRequestSize)
     }
 
-    /// A saved config with these options in place of its own (the editor's sample while a
-    /// change is still being saved).
+    /// A saved config with these options in place of its own (the editor's Play Sample
+    /// with its draft, decision 46).
     func applied(to config: AzureVoiceConfig) -> AzureVoiceConfig {
         var config = config
         config.style = style

@@ -78,6 +78,32 @@ import TTSConfig
         #expect(try rig.storeProblems() == [])
     }
 
+    /// The editor's draft (decision 46): several audio-affecting changes saved at once make
+    /// one revision and one ladder.
+    @Test func aDraftOfSeveralChangesRetunesOnce() async throws {
+        let (rig, book) = try await Self.playing()
+        defer { rig.removeFiles() }
+        let before = rig.cloud.requests.count
+        let playing = try await Self.playingText(rig, book: book)
+
+        let changes = AzureVoiceChanges(
+            edits: [.pitch(percent: 10), .outputFormat("audio-24khz-96kbitrate-mono-mp3")], requestSize: 600)
+        let result = try await rig.services.saveAzureVoice(id: TestContent.configID, changes)
+        #expect(result.affectsAudio)
+        await rig.settle()
+        #expect(rig.services.configRevision == 1)
+        #expect(await rig.services.scheduler.configsRevision == 1)
+        #expect(await rig.services.scheduler.demand.configRevision == 1)
+        #expect(await rig.services.scheduler.demand.ramp?.isRetune == true)
+
+        await rig.run(for: 25)
+        let sent = Self.newVoiceRequests(rig, after: before)
+        Self.expectLadder(sent, playing: playing)
+        #expect(sent.allSatisfy { $0.request.config.outputFormat == "audio-24khz-96kbitrate-mono-mp3" })
+        #expect(rig.cloud.requests.dropFirst(before).allSatisfy { $0.request.config.pitch == "+10%" })
+        #expect(try rig.storeProblems() == [])
+    }
+
     /// The push first: the scheduler holds until the coordinator's demand carries the
     /// revision, then buys with the ladder all the same.
     @Test func theConfigsArrivingFirstAreHeldUntilTheAnchor() async throws {

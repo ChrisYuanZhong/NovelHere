@@ -316,14 +316,22 @@ extension HereBookServices {
         return id
     }
 
-    /// One change in the voice editor (design-2 §8.2), written into the config's JSON
-    /// (regenerated with `makeIReadNoteJSON`, no key in it) and its `name` column; the key,
-    /// `hasSucceededBefore` and the user's columns stay. A change of the voice, pitch,
-    /// style, style strength, role, speaking language or quality makes a new fingerprint:
-    /// it goes to the coordinator first (design-2 §8.3), then the row is written and the
-    /// configs pushed.
+    /// One change of a saved voice: `saveAzureVoice` with that change alone.
     @discardableResult
     public func updateAzureVoice(id: String, _ edit: AzureVoiceEdit) async throws(ConfigSaveFailure) -> AzureVoiceEditResult {
+        try await saveAzureVoice(id: id, AzureVoiceChanges(edits: [edit]))
+    }
+
+    /// The voice editor's draft, confirmed with its checkmark (design-2 §8.2, decision 46):
+    /// every change in one write. The edits are applied in order to the stored config's
+    /// JSON (regenerated with `makeIReadNoteJSON`, no key in it) and its `name` column, the
+    /// sizes, tier and switch to their columns; the key, `hasSucceededBefore` and the other
+    /// columns stay. When the voice, pitch, style, style strength, role, speaking language
+    /// or quality end up different, the edit makes a new fingerprint: it goes to the
+    /// coordinator first, once for the whole draft (design-2 §8.3), then the row is written
+    /// once and the configs pushed once. A change that fails validation saves nothing.
+    @discardableResult
+    public func saveAzureVoice(id: String, _ changes: AzureVoiceChanges) async throws(ConfigSaveFailure) -> AzureVoiceEditResult {
         let stored: StoredCloudConfig
         do throws(StorageError) {
             guard let row = try await database.cloudConfigs.config(id: id) else { throw .notFound }
@@ -335,12 +343,21 @@ extension HereBookServices {
         }
         guard let azure = StoredConfigShape(stored).azure else { throw .notAzure }
         var cached: AzureVoiceCatalog?
-        if case .voice = edit { cached = await cachedAzureVoices(host: azure.host) }
-        let change = try AzureVoiceEditor.apply(edit, to: azure, name: stored.name, catalog: cached)
+        if changes.edits.contains(where: \.isVoice) { cached = await cachedAzureVoices(host: azure.host) }
+        var change = AzureVoiceEditor.Change(config: azure, name: stored.name)
+        for edit in changes.edits {
+            let next = try AzureVoiceEditor.apply(edit, to: change.config, name: change.name, catalog: cached)
+            change = AzureVoiceEditor.Change(
+                config: next.config, name: next.name, optionsReset: change.optionsReset || next.optionsReset)
+        }
         var row = stored
         row.name = change.name
         let group = stored.storedJSON["ttsConfigGroup"]?.stringValue ?? "Azure"
         row.storedJSON = change.config.makeIReadNoteJSON(name: change.name, secret: nil, id: id, group: group)
+        if let size = changes.requestSize { row.requestSize = RequestSize.clamped(size) }
+        if let size = changes.firstRequestSize { row.firstRequestSize = FirstRequestSize.clamped(size) }
+        if let tier = changes.tier { row.tier = tier }
+        if let isEnabled = changes.isEnabled { row.isEnabled = isEnabled }
         let before = azure.fingerprint
         let after = change.config.fingerprint
         let affectsAudio = before != after
@@ -643,9 +660,8 @@ public struct AzureVoiceSetup: Sendable, CustomStringConvertible, CustomDebugStr
     public var customMirror: Mirror { Mirror(self, children: ["setup": description], displayStyle: .struct) }
 }
 
-/// One change in the voice editor (design-2 §8.2). Sizes, tier and the on switch keep
-/// their own calls (`setConfigRequestSize`, `setConfigFirstRequestSize`, `setConfigTier`,
-/// `setConfigEnabled`).
+/// One change of a saved voice's settings (design-2 §8.2). The sizes, tier and on switch
+/// are columns: `AzureVoiceChanges` carries them with the edits.
 public enum AzureVoiceEdit: Sendable, Equatable {
     /// Written to the `name` column and `_TTSName`.
     case name(String)
@@ -667,7 +683,43 @@ public enum AzureVoiceEdit: Sendable, Equatable {
     case outputFormat(String)
 }
 
-/// What an editor change did.
+extension AzureVoiceEdit {
+    var isVoice: Bool {
+        if case .voice = self { true } else { false }
+    }
+}
+
+/// The voice editor's confirmed draft (decision 46), saved by `saveAzureVoice` in one write:
+/// the edits in order (the voice first, so the options set after it are what stays), and
+/// the columns that changed (nil keeps a column as stored).
+public struct AzureVoiceChanges: Sendable, Equatable {
+    public var edits: [AzureVoiceEdit]
+    /// "Later Requests", clamped to `RequestSize.range`.
+    public var requestSize: Int?
+    /// "First Request", clamped to `FirstRequestSize.range`.
+    public var firstRequestSize: Int?
+    public var tier: ConfigTier?
+    /// Use This Voice.
+    public var isEnabled: Bool?
+
+    public init(
+        edits: [AzureVoiceEdit] = [], requestSize: Int? = nil, firstRequestSize: Int? = nil, tier: ConfigTier? = nil,
+        isEnabled: Bool? = nil
+    ) {
+        self.edits = edits
+        self.requestSize = requestSize
+        self.firstRequestSize = firstRequestSize
+        self.tier = tier
+        self.isEnabled = isEnabled
+    }
+
+    /// Nothing differs from the saved voice.
+    public var isEmpty: Bool {
+        edits.isEmpty && requestSize == nil && firstRequestSize == nil && tier == nil && isEnabled == nil
+    }
+}
+
+/// What a saved change did.
 public struct AzureVoiceEditResult: Sendable, Equatable {
     /// Options the new voice lacks were reset ("Some options were reset for this voice.").
     public var optionsReset: Bool

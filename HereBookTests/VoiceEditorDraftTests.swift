@@ -1,0 +1,232 @@
+import CoreModel
+import Foundation
+import Listening
+import Storage
+import Testing
+import TTSConfig
+import TTSControl
+@testable import HereBook
+
+/// The voice editor's draft (decision 46): every field is a change until the checkmark,
+/// the checkmark saves all of them in one write, and Discard Changes writes nothing.
+@MainActor struct VoiceEditorDraftTests {
+    static let xiaoxiao = AzureVoiceInfo(
+        shortName: "zh-CN-XiaoxiaoMultilingualNeural", displayName: "Xiaoxiao Multilingual", locale: "zh-CN",
+        styles: ["cheerful", "sad"], roles: ["Girl"], secondaryLocales: ["en-US", "ja-JP"], status: "GA",
+        modelSeries: ["Multilingual"])
+    static let yunxi = AzureVoiceInfo(
+        shortName: "zh-CN-YunxiNeural", displayName: "Yunxi", locale: "zh-CN", styles: ["narration-relaxed"],
+        roles: ["Narrator", "Boy"], status: "GA")
+
+    /// A saved voice with something set in every field.
+    static func saved(
+        name: String = "Narrator", isEnabled: Bool = true, requestSize: Int = 600, firstRequestSize: Int = 80,
+        source: RequestSizeSource = .user
+    ) -> ConfigSummary {
+        let azure = AzureVoiceConfig(
+            host: "eastasia.tts.speech.microsoft.com", region: "eastasia", voice: xiaoxiao.shortName,
+            voiceChoices: [.init(name: xiaoxiao.shortName, display: "Xiaoxiao Multilingual")],
+            style: "cheerful", styleDegree: "1.5", role: "Girl", speakingLanguage: "en-US", pitch: "+10%",
+            outputFormat: "audio-24khz-96kbitrate-mono-mp3")
+        return ConfigSummary(
+            id: "voice", name: name, host: azure.host, voice: azure.voice, isEnabled: isEnabled, tier: .s0,
+            requestSize: requestSize, defaultRequestSize: RequestSize.defaultCharacters, requestSizeSource: source,
+            firstRequestSize: firstRequestSize, unsupportedReason: nil, hasKey: true, keyID: "3F9A", azure: azure,
+            link: nil)
+    }
+
+    static func draft(_ saved: ConfigSummary = saved()) throws -> VoiceEditorDraft {
+        try #require(VoiceEditorDraft(saved))
+    }
+
+    // MARK: hasChanges
+
+    @Test func theSavedVoiceIsNoChange() throws {
+        let saved = Self.saved()
+        let draft = try Self.draft(saved)
+        #expect(!draft.hasChanges(from: saved))
+        #expect(draft.changes(from: saved).isEmpty)
+        #expect(draft.canSave)
+        #expect(draft.options.pitchPercent == 10)
+        #expect(draft.options.styleDegree == 1.5)
+        #expect(draft.options.laterRequestSize == 600)
+        #expect(draft.options.firstRequestSize == 80)
+    }
+
+    /// Each field alone is a change, and setting it back is none.
+    @Test func everyFieldIsAChangeUntilItIsSetBack() throws {
+        let saved = Self.saved()
+        let original = try Self.draft(saved)
+        let cases: [(String, (inout VoiceEditorDraft) -> Void, AzureVoiceChanges)] = [
+            ("name", { $0.name = "Evening" }, AzureVoiceChanges(edits: [.name("Evening")])),
+            ("pitch", { $0.options.apply(.pitch(-20)) }, AzureVoiceChanges(edits: [.pitch(percent: -20)])),
+            ("style", { $0.options.apply(.style("sad")) }, AzureVoiceChanges(edits: [.style("sad")])),
+            ("style strength", { $0.options.apply(.styleDegree(0.8)) }, AzureVoiceChanges(edits: [.styleDegree(0.8)])),
+            ("default strength", { $0.options.apply(.styleDegree(1)) }, AzureVoiceChanges(edits: [.styleDegree(nil)])),
+            ("role", { $0.options.apply(.role(nil)) }, AzureVoiceChanges(edits: [.role(nil)])),
+            ("speaking language", { $0.options.apply(.speakingLanguage("ja-JP")) },
+             AzureVoiceChanges(edits: [.speakingLanguage("ja-JP")])),
+            ("quality", { $0.options.apply(.outputFormat(AzureVoiceConfig.defaultOutputFormat)) },
+             AzureVoiceChanges(edits: [.outputFormat(AzureVoiceConfig.defaultOutputFormat)])),
+            ("later requests", { $0.options.apply(.laterRequestSize(1000)) }, AzureVoiceChanges(requestSize: 1000)),
+            ("first request", { $0.options.apply(.firstRequestSize(100)) }, AzureVoiceChanges(firstRequestSize: 100)),
+            ("tier", { $0.options.apply(.tier(.f0)) }, AzureVoiceChanges(tier: .f0)),
+            ("use this voice", { $0.isEnabled = false }, AzureVoiceChanges(isEnabled: false)),
+            ("voice", { _ = $0.choose(Self.yunxi, savedVoice: Self.xiaoxiao.shortName) },
+             AzureVoiceChanges(edits: [
+                .voice(Self.yunxi, display: "Yunxi"), .style(nil), .styleDegree(nil), .role(nil), .speakingLanguage(nil),
+             ])),
+        ]
+        for (field, change, expected) in cases {
+            var draft = original
+            change(&draft)
+            #expect(draft.hasChanges(from: saved), "\(field)")
+            #expect(draft.changes(from: saved) == expected, "\(field)")
+            #expect(draft.canSave, "\(field)")
+        }
+
+        // Set back by hand: no change left.
+        var draft = original
+        draft.options.apply(.pitch(-20))
+        draft.isEnabled = false
+        #expect(draft.hasChanges(from: saved))
+        draft.options.apply(.pitch(10))
+        draft.isEnabled = true
+        #expect(!draft.hasChanges(from: saved))
+    }
+
+    @Test func theNameIsComparedAsItIsSaved() throws {
+        let saved = Self.saved()
+        var draft = try Self.draft(saved)
+        draft.name = "  Narrator "
+        #expect(!draft.hasChanges(from: saved))
+        draft.name = "   "
+        #expect(draft.hasChanges(from: saved))
+        #expect(!draft.canSave, "a voice needs a name")
+    }
+
+    /// The saved voice chosen again is no voice change; what the other voice reset stays reset.
+    @Test func choosingTheSavedVoiceAgainLeavesNoVoiceChange() throws {
+        let saved = Self.saved()
+        var draft = try Self.draft(saved)
+        let reset = draft.choose(Self.yunxi, savedVoice: Self.xiaoxiao.shortName)
+        #expect(reset)
+        #expect(draft.voice == Self.yunxi)
+        let resetAgain = draft.choose(Self.xiaoxiao, savedVoice: Self.xiaoxiao.shortName)
+        #expect(!resetAgain)
+        #expect(draft.voice == nil)
+        #expect(draft.changes(from: saved).edits.allSatisfy { edit in
+            if case .voice = edit { false } else { true }
+        })
+        #expect(draft.options.style == nil)
+    }
+
+    /// Play Sample uses the draft: the chosen voice and the options for it.
+    @Test func theSampleUsesTheDraft() throws {
+        let saved = Self.saved()
+        let azure = try #require(saved.azure)
+        var draft = try Self.draft(saved)
+        draft.options.apply(.pitch(-20))
+        _ = draft.choose(Self.yunxi, savedVoice: azure.voice)
+        draft.options.apply(.role("Narrator"))
+        let config = draft.config(azure)
+        #expect(config.voice == Self.yunxi.shortName)
+        #expect(config.voiceChoices.map(\.name) == [Self.yunxi.shortName])
+        #expect(config.pitch == "-20%")
+        #expect(config.role == "Narrator")
+        #expect(config.style == nil)
+        #expect(config.region == azure.region)
+        #expect(saved.azure == azure, "the saved settings are untouched")
+    }
+
+    // MARK: Save and discard
+
+    @Test func saveWritesOnceWithEveryField() async throws {
+        let saved = Self.saved()
+        let editor = VoiceEditorModel(configID: saved.id, draft: try Self.draft(saved))
+        editor.choose(Self.yunxi, saved: try #require(saved.azure))
+        editor.draft.name = " Evening "
+        editor.draft.options.apply(.pitch(-20))
+        editor.draft.options.apply(.role("Narrator"))
+        editor.draft.options.apply(.outputFormat(AzureVoiceConfig.defaultOutputFormat))
+        editor.draft.options.apply(.laterRequestSize(1000))
+        editor.draft.options.apply(.firstRequestSize(100))
+        editor.draft.options.apply(.tier(.f0))
+        editor.draft.isEnabled = false
+
+        var writes: [AzureVoiceChanges] = []
+        let result = await editor.save(from: saved) { changes throws(ConfigSaveFailure) in
+            writes.append(changes)
+            return AzureVoiceEditResult(affectsAudio: true)
+        }
+        #expect(result == AzureVoiceEditResult(affectsAudio: true))
+        #expect(writes.count == 1)
+        #expect(writes.first == AzureVoiceChanges(
+            edits: [
+                .voice(Self.yunxi, display: "Yunxi"), .name("Evening"), .pitch(percent: -20), .style(nil),
+                .styleDegree(nil), .role("Narrator"), .speakingLanguage(nil),
+                .outputFormat(AzureVoiceConfig.defaultOutputFormat),
+            ],
+            requestSize: 1000, firstRequestSize: 100, tier: .f0, isEnabled: false))
+        #expect(editor.failure == nil)
+    }
+
+    @Test func nothingToSaveOrNoNameWritesNothing() async throws {
+        let saved = Self.saved()
+        let editor = VoiceEditorModel(configID: saved.id, draft: try Self.draft(saved))
+        var writes = 0
+        var result = await editor.save(from: saved) { _ throws(ConfigSaveFailure) in
+            writes += 1
+            return AzureVoiceEditResult()
+        }
+        #expect(result == nil)
+        editor.draft.name = " "
+        result = await editor.save(from: saved) { _ throws(ConfigSaveFailure) in
+            writes += 1
+            return AzureVoiceEditResult()
+        }
+        #expect(result == nil)
+        #expect(writes == 0)
+    }
+
+    @Test func aFailedSaveKeepsTheDraftAndSaysWhy() async throws {
+        let saved = Self.saved()
+        let editor = VoiceEditorModel(configID: saved.id, draft: try Self.draft(saved))
+        editor.draft.options.apply(.pitch(-20))
+        let draft = editor.draft
+        let result = await editor.save(from: saved) { _ throws(ConfigSaveFailure) in
+            throw .storage(.notFound)
+        }
+        #expect(result == nil)
+        #expect(editor.failure != nil)
+        #expect(editor.draft == draft)
+        #expect(editor.draft.hasChanges(from: saved))
+    }
+
+    @Test func discardLeavesTheSavedVoiceUntouched() async throws {
+        let saved = Self.saved()
+        let before = saved
+        let editor = VoiceEditorModel(configID: saved.id, draft: try Self.draft(saved))
+        editor.choose(Self.yunxi, saved: try #require(saved.azure))
+        editor.draft.name = "Evening"
+        editor.draft.options.apply(.pitch(-20))
+        editor.draft.isEnabled = false
+        #expect(editor.draft.hasChanges(from: saved))
+        #expect(editor.optionsWereReset)
+
+        editor.discard(saved)
+        let unchanged = try Self.draft(saved)
+        #expect(!editor.draft.hasChanges(from: saved))
+        #expect(editor.draft == unchanged)
+        #expect(!editor.optionsWereReset)
+        #expect(saved == before)
+        // A save after Discard Changes has nothing to write.
+        var writes = 0
+        let result = await editor.save(from: saved) { _ throws(ConfigSaveFailure) in
+            writes += 1
+            return AzureVoiceEditResult()
+        }
+        #expect(result == nil)
+        #expect(writes == 0)
+    }
+}

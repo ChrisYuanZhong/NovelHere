@@ -37,10 +37,11 @@ extension AzureOptionValues {
 
 /// Advanced (高级, design-2 §7.6), for the setup's page 2 and the voice editor: pitch,
 /// speaking style and its strength, role, speaking language, audio quality, the two request
-/// sizes and the pricing tier, each with a one-line footer. Pickers apply on choice; the
-/// two sliders through a `CommitPump` (on release, or 0.8 s after a change made without a
-/// drag, flushed when the page closes); the steppers once they rest for half a second.
-/// Options the voice doesn't have aren't shown.
+/// sizes and the pricing tier, each with a one-line footer. Changes go to the setup's
+/// options or the editor's draft (decision 46), never straight to a saved voice. Pickers
+/// apply on choice; the two sliders through a `CommitPump` (on release, or 0.8 s after a
+/// change made without a drag, flushed when the page closes); the steppers once they rest
+/// for half a second. Options the voice doesn't have aren't shown.
 struct AzureAdvancedOptionsView: View {
     /// The voice, when its entry in the region's list is known: styles, roles and speaking
     /// languages come from it. Without it those options aren't shown.

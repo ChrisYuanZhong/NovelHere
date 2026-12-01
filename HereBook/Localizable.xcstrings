@@ -777,6 +777,17 @@
         }
       }
     },
+    "Are you sure you want to discard your changes?" : {
+      "comment" : "Voice editor: Back with unsaved changes asks this in a small popover from the back button, as iOS Contacts does (decision 46).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "确定要放弃更改吗？"
+          }
+        }
+      }
+    },
     "Asia Pacific" : {
       "comment" : "Azure region group in the Add Voice region list (AzureRegion.Geography.name, shown through LocalizedStringKey). Research suggestion in the Azure portal's style; the region id is always shown next to a region.",
       "localizations" : {
@@ -866,17 +877,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "听过之后保留的音频时长。"
-          }
-        }
-      }
-    },
-    "Audio made with the earlier settings: %@" : {
-      "comment" : "Voice editor: the row after a change, with the stored size.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "旧设置生成的音频：%@"
           }
         }
       }
@@ -1481,6 +1481,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Azure 未返回此区域的声音。"
+          }
+        }
+      }
+    },
+    "Back" : {
+      "comment" : "Voice editor: the back button shown while there are unsaved changes; it asks before discarding them (VoiceOver label).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回"
           }
         }
       }
@@ -2993,7 +3004,7 @@
       }
     },
     "Delete %@ of audio made with the earlier settings? It can't be used again." : {
-      "comment" : "Voice editor: the confirmation of Delete…",
+      "comment" : "Voice editor: asked after a save that left the earlier settings' audio unused, with its size (Delete or Keep).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3215,6 +3226,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "放弃"
+          }
+        }
+      }
+    },
+    "Discard Changes" : {
+      "comment" : "Voice editor: drops the unsaved changes and goes back (decision 46).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放弃更改"
           }
         }
       }
@@ -5085,7 +5107,7 @@
       }
     },
     "Keep" : {
-      "comment" : "Voice editor: keeps the earlier settings' audio.",
+      "comment" : "Voice editor: after saving, keeps the audio made with the earlier settings.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {

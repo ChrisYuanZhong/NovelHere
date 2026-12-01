@@ -9,15 +9,17 @@ import SwiftUI
 import TTSConfig
 import TTSControl
 
-/// A saved Azure voice (design-2 §8): its name, voice, Play Sample and Advanced, which
-/// apply as they change (no Save button, like iOS Settings); the region and the key, which
-/// can't change (the key only as "Saved · ID 3F9A", never read for display); whether it is
-/// used; and, after a change that makes new audio, the earlier settings' stored audio to
-/// keep or delete. A change of the voice or its sound goes to the coordinator first, so the
-/// sentence playing finishes and new audio follows (§8.3, the facade's
-/// `updateAzureVoice`).
+/// A saved Azure voice (design-2 §8, decision 46): its name, voice, Play Sample, Advanced
+/// and Use This Voice, edited as a draft the way an iOS Contacts card is. While the draft
+/// differs from the saved voice a checkmark saves all of it at once (one write, one change
+/// for playback: the sentence playing finishes and new audio follows, design-2 §8.3) and
+/// goes back to the list; Back then asks before it drops the changes, and the swipe back is
+/// off. The region and the key can't change (the key only as "Saved · ID 3F9A", never read
+/// for display). After a save that leaves the earlier settings' audio unused, it asks
+/// whether to keep or delete that audio.
 struct VoiceEditorView: View {
     let configID: String
+    @Environment(AppModel.self) private var model
     /// Made when the page appears, not when the list builds its links: a destination view
     /// is made for every row, and the model holds a sample player.
     @State private var editor: VoiceEditorModel?
@@ -31,7 +33,9 @@ struct VoiceEditorView: View {
             }
         }
         .onAppear {
-            if editor == nil { editor = VoiceEditorModel(configID: configID) }
+            guard editor == nil, let saved = model.configs.first(where: { $0.id == configID }),
+                  let draft = VoiceEditorDraft(saved) else { return }
+            editor = VoiceEditorModel(configID: configID, draft: draft)
         }
     }
 }
@@ -42,44 +46,90 @@ private struct VoiceEditorForm: View {
     @Bindable var editor: VoiceEditorModel
 
     @Environment(AppModel.self) private var model
-    @State private var pending = PendingChanges()
+    @Environment(\.dismiss) private var dismiss
     @State private var showsPicker = false
     @State private var isFetchingVoices = false
-    @State private var isConfirmingDelete = false
+    @State private var isConfirmingDiscard = false
+    @State private var isOfferingEarlierAudio = false
     @FocusState private var isEditingName: Bool
 
     var body: some View {
         if let config = model.configs.first(where: { $0.id == configID }), let azure = config.azure {
+            let hasChanges = editor.draft.hasChanges(from: config)
             form(config, azure)
                 .navigationTitle(config.name)
                 .navigationBarTitleDisplayMode(.inline)
+                // With changes the back button is the editor's own, which asks first; hiding
+                // the system one also turns off the swipe back, so nothing is dropped silently.
+                .navigationBarBackButtonHidden(hasChanges)
+                .interactiveDismissDisabled(hasChanges)
+                .toolbar {
+                    if hasChanges { toolbar(config) }
+                }
                 .task { await editor.loadCatalog(host: azure.host, model: model) }
-                // A typed name is saved however the field is left: Return, another control,
-                // Advanced, Back (review: only Return saved it).
-                .onChange(of: isEditingName) { _, editing in
-                    if !editing { editor.rename(model) }
-                }
-                .onDisappear {
-                    editor.rename(model)
-                    editor.stopSample()
-                }
+                .onDisappear { editor.stopSample() }
                 .saveFailureAlert($editor.failure)
-                .saveFailureAlert($pending.failure)
                 .cloudConsentSheet(isPresented: $editor.isAskingConsent)
+                .confirmationDialog(
+                    Text("Delete \(ByteCountText.string(editor.earlierAudioSize ?? 0)) of audio made with the earlier settings? It can't be used again."),
+                    isPresented: $isOfferingEarlierAudio, titleVisibility: .visible
+                ) {
+                    Button("Delete", role: .destructive) { editor.deleteEarlierAudio(model) }
+                    Button("Keep", role: .cancel) { editor.keepEarlierAudio() }
+                }
+                // The voice is saved: the question answered (or dismissed), back to the list.
+                .onChange(of: isOfferingEarlierAudio) { _, isOffering in
+                    if !isOffering { dismiss() }
+                }
         } else {
             ContentUnavailableView("This Voice Was Removed", systemImage: "cloud")
         }
     }
 
+    /// Back that asks, anchored to the button (a small popover, as in Contacts), and the
+    /// checkmark (the system's Done).
+    @ToolbarContentBuilder
+    private func toolbar(_ config: ConfigSummary) -> some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                isConfirmingDiscard = true
+            } label: {
+                Label {
+                    Text("Back")
+                } icon: {
+                    // The system back chevron: the bar draws a symbol at its own weight, so
+                    // the weight comes with the image.
+                    Image(uiImage: Self.backChevron)
+                }
+            }
+            .disabled(editor.isSaving)
+            .confirmationDialog(
+                "Are you sure you want to discard your changes?", isPresented: $isConfirmingDiscard,
+                titleVisibility: .visible
+            ) {
+                Button("Discard Changes", role: .destructive) {
+                    editor.discard(config)
+                    dismiss()
+                }
+            }
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Done", systemImage: "checkmark", role: .confirm, action: save)
+                .disabled(!editor.draft.canSave || editor.isSaving)
+        }
+    }
+
+    private static let backChevron = UIImage(
+        systemName: "chevron.backward", withConfiguration: UIImage.SymbolConfiguration(weight: .semibold)
+    )?.withRenderingMode(.alwaysTemplate) ?? UIImage()
+
     private func form(_ config: ConfigSummary, _ azure: AzureVoiceConfig) -> some View {
-        let values = editor.shownOptions(AzureOptionValues(azure, summary: config))
         let voiceInfo = editor.voiceInfo(of: azure)
         return Form {
             Section {
-                TextField("Name", text: nameBinding(config))
+                TextField("Name", text: $editor.draft.name)
                     .focused($isEditingName)
                     .submitLabel(.done)
-                    .onSubmit { editor.rename(model) }
                 Button(action: openPicker) {
                     HStack {
                         AzureVoiceRowLabel(name: editor.voiceName(of: azure))
@@ -90,7 +140,7 @@ private struct VoiceEditorForm: View {
                 .disabled(isFetchingVoices)
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    if voiceInfo?.isFixedSpeed == true || !azure.supportsProsody {
+                    if voiceInfo?.isFixedSpeed == true || !editor.draft.config(azure).supportsProsody {
                         Text("This voice can't change speed or pitch.")
                     }
                     if editor.optionsWereReset {
@@ -106,33 +156,18 @@ private struct VoiceEditorForm: View {
             AzureSampleSection(
                 isAvailable: editor.sampleText(azure) != nil, isPlaying: editor.samplePlayer.isPlaying,
                 isLoading: editor.isSampleLoading, failure: editor.sampleFailure,
-                characters: editor.sampleCharacters(azure, values: values, model: model)
+                characters: editor.sampleCharacters(azure, model: model)
             ) {
-                editor.toggleSample(azure, values: values, model: model)
+                editor.toggleSample(azure, model: model)
             }
 
             Section {
                 NavigationLink("Advanced") {
                     AzureAdvancedOptionsView(
-                        voice: voiceInfo, values: editor.shownOptions(AzureOptionValues(azure, summary: config)),
-                        laterSizeNote: laterSizeNote(config)
+                        voice: voiceInfo, values: editor.draft.options, laterSizeNote: laterSizeNote(config)
                     ) { change in
-                        editor.apply(change, model: model)
+                        editor.draft.options.apply(change)
                     }
-                }
-            }
-
-            if let earlier = editor.earlierAudioSize {
-                Section {
-                    Text("Audio made with the earlier settings: \(ByteCountText.string(earlier))")
-                    Button("Keep") { editor.keepEarlierAudio() }
-                    Button("Delete…", role: .destructive) { isConfirmingDelete = true }
-                }
-                .confirmationDialog(
-                    Text("Delete \(ByteCountText.string(earlier)) of audio made with the earlier settings? It can't be used again."),
-                    isPresented: $isConfirmingDelete, titleVisibility: .visible
-                ) {
-                    Button("Delete", role: .destructive) { editor.deleteEarlierAudio(model) }
                 }
             }
 
@@ -152,16 +187,17 @@ private struct VoiceEditorForm: View {
             }
 
             Section {
-                Toggle("Use This Voice", isOn: isEnabled)
+                Toggle("Use This Voice", isOn: $editor.draft.isEnabled)
                 if let status = config.statusText(hasCloudConsent: model.cloudConsent != nil) {
                     LabeledContent("Status", value: status)
                 }
             }
         }
+        .disabled(editor.isSaving)
         .navigationDestination(isPresented: $showsPicker) {
             if let catalog = editor.catalog {
-                AzureVoicePicker(catalog: catalog, selected: editor.pendingVoice?.shortName ?? azure.voice) { voice in
-                    editor.choose(voice, model: model)
+                AzureVoicePicker(catalog: catalog, selected: editor.draft.voice?.shortName ?? azure.voice) { voice in
+                    editor.choose(voice, saved: azure)
                 } refresh: {
                     await editor.refreshVoices(model)
                 }
@@ -169,14 +205,24 @@ private struct VoiceEditorForm: View {
         }
     }
 
-    private func nameBinding(_ config: ConfigSummary) -> Binding<String> {
-        Binding(get: { editor.nameDraft ?? config.name }, set: { editor.nameDraft = $0 })
+    /// The checkmark: the draft saved in one write, then back to the list, after the
+    /// earlier settings' audio question when the save left some.
+    private func save() {
+        isEditingName = false
+        Task {
+            guard await editor.save(model) else { return }
+            if editor.earlierAudioSize != nil {
+                isOfferingEarlierAudio = true
+            } else {
+                dismiss()
+            }
+        }
     }
 
     /// The Voice row: the picker, after fetching the region's list (one request) when it
     /// isn't known yet (a voice saved on an earlier build, or a list never fetched here).
     private func openPicker() {
-        if isEditingName { editor.rename(model) }
+        isEditingName = false
         if editor.catalog != nil {
             showsPicker = true
             return
@@ -188,47 +234,33 @@ private struct VoiceEditorForm: View {
         }
     }
 
+    /// "700, from the imported file." with "Use 1,000", while the draft keeps that size.
     private func laterSizeNote(_ config: ConfigSummary) -> AzureAdvancedOptionsView.LaterSizeNote? {
-        guard config.requestSizeSource == .importedFile else { return nil }
+        guard config.requestSizeSource == .importedFile, editor.draft.options.laterRequestSize == config.requestSize
+        else { return nil }
         return AzureAdvancedOptionsView.LaterSizeNote(importedSize: config.requestSize) {
-            editor.apply(.laterRequestSize(RequestSize.defaultCharacters), model: model)
-        }
-    }
-
-    private var isEnabled: Binding<Bool> {
-        pending.binding("enabled", stored: { model.configs.first { $0.id == configID }?.isEnabled ?? false }) { isEnabled in
-            do throws(StorageError) {
-                try await model.services.setConfigEnabled(isEnabled, id: configID)
-                return nil
-            } catch {
-                return error.message
-            }
+            editor.draft.options.apply(.laterRequestSize(RequestSize.defaultCharacters))
         }
     }
 }
 
-/// The editor's state: changes shown until the saved list mirrors them, written one after
-/// another (each regenerates the stored config from what is stored, so two must not
-/// overlap), the voice list, Play Sample, and the earlier settings' audio.
+/// The editor's state: the draft and its save, the voice list, Play Sample, and the earlier
+/// settings' audio.
 @Observable
 @MainActor
 final class VoiceEditorModel {
     let configID: String
     private(set) var catalog: AzureVoiceCatalog?
-    /// The name as typed, until it is saved and mirrored.
-    var nameDraft: String?
-    /// The name being saved now: Return, leaving the field and leaving the page each save
-    /// it, once.
-    @ObservationIgnored private var savingName: String?
-    /// Changes not mirrored yet, by the option they change.
-    private var pendingOptions: [String: AzureOptionChange] = [:]
-    /// A voice chosen and not mirrored yet.
-    private(set) var pendingVoice: AzureVoiceInfo?
+    /// What the page shows (decision 46): saved only by the checkmark.
+    var draft: VoiceEditorDraft
+    /// The voice chosen last reset options it lacks.
     private(set) var optionsWereReset = false
+    /// The checkmark's save is under way.
+    private(set) var isSaving = false
     /// A call needed the consent: the editor presents it (it may be inside the full player).
     var isAskingConsent = false
     private(set) var voiceListFailure: String?
-    /// The last change that couldn't be saved, for the alert.
+    /// The save that failed, for the alert.
     var failure: String?
     /// Voices whose audio the earlier settings left behind, and its size.
     private var earlierVoices: [VoiceFingerprint] = []
@@ -238,11 +270,10 @@ final class VoiceEditorModel {
     let samplePlayer = SamplePlayer()
     @ObservationIgnored private var samples: [String: SampleAudio] = [:]
     @ObservationIgnored private var sampleTask: Task<Void, Never>?
-    /// The last write: the next one waits for it.
-    @ObservationIgnored private var lastWrite: Task<Void, Never>?
 
-    init(configID: String) {
+    init(configID: String, draft: VoiceEditorDraft) {
         self.configID = configID
+        self.draft = draft
     }
 
     // MARK: Voice list
@@ -271,177 +302,85 @@ final class VoiceEditorModel {
         }
     }
 
-    /// The voice's entry in the region's list (styles, roles, languages), when known.
+    /// The draft voice's entry in the region's list (styles, roles, languages), when known.
     func voiceInfo(of config: AzureVoiceConfig) -> AzureVoiceInfo? {
-        if let pendingVoice { return pendingVoice }
+        if let voice = draft.voice { return voice }
         return catalog?.voice(named: config.voice)
     }
 
     func voiceName(of config: AzureVoiceConfig) -> String {
-        if let pendingVoice { return AzureSetupText.voiceName(pendingVoice) }
+        if let voice = draft.voice { return AzureSetupText.voiceName(voice) }
         return AzureSetupText.voiceName(of: config, catalog: catalog)
     }
 
-    // MARK: Changes
+    // MARK: The draft (decision 46)
 
-    /// The stored options with the changes still being saved laid over them.
-    func shownOptions(_ stored: AzureOptionValues) -> AzureOptionValues {
-        var values = stored
-        for change in pendingOptions.values { values.apply(change) }
-        return values
+    func choose(_ voice: AzureVoiceInfo, saved: AzureVoiceConfig) {
+        optionsWereReset = draft.choose(voice, savedVoice: saved.voice)
     }
 
-    func rename(_ model: AppModel) {
-        guard let draft = nameDraft else { return }
-        let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let stored = model.configs.first(where: { $0.id == configID }), name != stored.name else {
-            nameDraft = nil
-            return
-        }
-        guard !name.isEmpty else {
-            nameDraft = nil
-            return
-        }
-        guard name != savingName else { return }
-        savingName = name
-        write(model) { [configID] () async throws(ConfigSaveFailure) -> AzureVoiceEditResult in
-            try await model.services.updateAzureVoice(id: configID, .name(name))
-        } mirrored: { [configID] in
-            model.configs.first { $0.id == configID }?.name == name
-        } done: { [weak self] _ in
-            if self?.savingName == name { self?.savingName = nil }
-            if self?.nameDraft?.trimmingCharacters(in: .whitespacesAndNewlines) == name { self?.nameDraft = nil }
-        }
+    /// Discard Changes: the draft goes back to the saved voice; nothing is written.
+    func discard(_ saved: ConfigSummary) {
+        stopSample()
+        if let unchanged = VoiceEditorDraft(saved) { draft = unchanged }
+        optionsWereReset = false
     }
 
-    func choose(_ voice: AzureVoiceInfo, model: AppModel) {
-        guard voice.shortName != model.configs.first(where: { $0.id == configID })?.azure?.voice else { return }
-        pendingVoice = voice
-        let display = AzureSetupText.voiceName(voice)
-        write(model) { [configID] () async throws(ConfigSaveFailure) -> AzureVoiceEditResult in
-            try await model.services.updateAzureVoice(id: configID, .voice(voice, display: display))
-        } mirrored: { [configID] in
-            model.configs.first { $0.id == configID }?.azure?.voice == voice.shortName
-        } done: { [weak self] result in
-            guard let self else { return }
-            if pendingVoice == voice { pendingVoice = nil }
-            if let result { optionsWereReset = result.optionsReset }
-        }
-    }
-
-    /// One change on the Advanced page.
-    func apply(_ change: AzureOptionChange, model: AppModel) {
-        let field = Self.field(of: change)
-        pendingOptions[field] = change
-        let configID = configID
+    /// The checkmark: every change of the draft in one write, then until the saved list
+    /// shows it, then the earlier settings' audio. False when nothing was saved (the
+    /// failure is in `failure`, the draft kept).
+    func save(_ model: AppModel) async -> Bool {
+        guard !isSaving, let saved = model.configs.first(where: { $0.id == configID }) else { return false }
+        isSaving = true
+        defer { isSaving = false }
+        stopSample()
         let services = model.services
-        let isMirrored: () -> Bool = { [configID] in
-            guard let config = model.configs.first(where: { $0.id == configID }), let azure = config.azure else { return true }
-            var stored = AzureOptionValues(azure, summary: config)
-            let before = stored
-            stored.apply(change)
-            return stored == before
+        let configID = configID
+        #if DEBUG
+            let before = saved.azure?.fingerprint.stableString
+        #endif
+        let saving = draft
+        guard let result = await save(from: saved, write: { changes throws(ConfigSaveFailure) in
+            try await services.saveAzureVoice(id: configID, changes)
+        }) else { return false }
+        await PendingChanges.untilMirrored {
+            model.configs.first { $0.id == configID }.map { !saving.hasChanges(from: $0) } ?? true
         }
-        let finished: (AzureVoiceEditResult?) -> Void = { [weak self] _ in
-            guard let self, pendingOptions[field] == change else { return }
-            pendingOptions[field] = nil
-        }
-        let edit: AzureVoiceEdit
-        switch change {
-        case .pitch(let percent): edit = .pitch(percent: percent)
-        case .style(let style): edit = .style(style)
-        case .styleDegree(let degree): edit = .styleDegree(abs(degree - 1) < 0.001 ? nil : degree)
-        case .role(let role): edit = .role(role)
-        case .speakingLanguage(let language): edit = .speakingLanguage(language)
-        case .outputFormat(let format): edit = .outputFormat(format)
-        case .firstRequestSize(let size):
-            storageWrite({ () async throws(StorageError) in try await services.setConfigFirstRequestSize(size, id: configID) },
-                         mirrored: isMirrored, done: finished)
-            return
-        case .laterRequestSize(let size):
-            storageWrite({ () async throws(StorageError) in try await services.setConfigRequestSize(size, id: configID) },
-                         mirrored: isMirrored, done: finished)
-            return
-        case .tier(let tier):
-            storageWrite({ () async throws(StorageError) in try await services.setConfigTier(tier, id: configID) },
-                         mirrored: isMirrored, done: finished)
-            return
-        }
-        write(model, { () async throws(ConfigSaveFailure) -> AzureVoiceEditResult in
-            try await services.updateAzureVoice(id: configID, edit)
-        }, mirrored: isMirrored, done: finished)
-    }
-
-    private static func field(of change: AzureOptionChange) -> String {
-        switch change {
-        case .pitch: "pitch"
-        case .style: "style"
-        case .styleDegree: "styleDegree"
-        case .role: "role"
-        case .speakingLanguage: "speakingLanguage"
-        case .outputFormat: "outputFormat"
-        case .firstRequestSize: "firstRequestSize"
-        case .laterRequestSize: "laterRequestSize"
-        case .tier: "tier"
-        }
-    }
-
-    /// Runs an editor change after the one before it, waits until the saved list shows it,
-    /// then notes the earlier settings' audio. A failure is shown and the change dropped.
-    private func write(
-        _ model: AppModel, _ change: @escaping () async throws(ConfigSaveFailure) -> AzureVoiceEditResult,
-        mirrored: @escaping () -> Bool, done: @escaping (AzureVoiceEditResult?) -> Void
-    ) {
-        let previous = lastWrite
-        lastWrite = Task {
-            await previous?.value
-            #if DEBUG
-                let before = model.configs.first(where: { $0.id == self.configID })?.azure?.fingerprint.stableString
-            #endif
-            do throws(ConfigSaveFailure) {
-                let result = try await change()
-                #if DEBUG
-                    if result.affectsAudio {
-                        EditorLog.logger.info("Voice edit saved: from \(before ?? "none", privacy: .public)")
-                    }
-                #endif
-                await PendingChanges.untilMirrored(mirrored)
-                #if DEBUG
-                    if result.affectsAudio, let azure = model.configs.first(where: { $0.id == self.configID })?.azure {
-                        EditorLog.logger.info("Voice edit saved: to \(azure.fingerprint.stableString, privacy: .public)")
-                    }
-                #endif
-                done(result)
-                if let earlier = result.earlierVoice { await noteEarlierAudio(earlier, model: model) }
-            } catch {
-                failure = AzureSetupText.message(error)
-                done(nil)
+        #if DEBUG
+            if result.affectsAudio {
+                EditorLog.logger.info("Voice edit saved: from \(before ?? "none", privacy: .public)")
+                if let azure = model.configs.first(where: { $0.id == configID })?.azure {
+                    EditorLog.logger.info("Voice edit saved: to \(azure.fingerprint.stableString, privacy: .public)")
+                }
             }
-        }
+        #endif
+        if let earlier = result.earlierVoice { await noteEarlierAudio(earlier, model: model) }
+        return true
     }
 
-    /// A size, the tier: plain column writes (no new audio).
-    private func storageWrite(
-        _ change: @escaping () async throws(StorageError) -> Void,
-        mirrored: @escaping () -> Bool, done: @escaping (AzureVoiceEditResult?) -> Void
-    ) {
-        let previous = lastWrite
-        lastWrite = Task {
-            await previous?.value
-            do throws(StorageError) {
-                try await change()
-                await PendingChanges.untilMirrored(mirrored)
-            } catch {
-                failure = error.message
-            }
-            done(nil)
+    /// The draft's changes from `saved`, written with one call of `write`. Nil when there
+    /// was nothing to save, no name, or the write failed (its wording in `failure`).
+    func save(
+        from saved: ConfigSummary, write: (AzureVoiceChanges) async throws(ConfigSaveFailure) -> AzureVoiceEditResult
+    ) async -> AzureVoiceEditResult? {
+        let changes = draft.changes(from: saved)
+        guard !changes.isEmpty, draft.canSave else { return nil }
+        #if DEBUG
+            EditorLog.logger.info(
+                "Voice draft saved at once: \(changes.edits.count, privacy: .public) edits, columns \(changes.requestSize != nil || changes.firstRequestSize != nil || changes.tier != nil || changes.isEnabled != nil, privacy: .public)")
+        #endif
+        do throws(ConfigSaveFailure) {
+            return try await write(changes)
+        } catch {
+            failure = AzureSetupText.message(error)
+            return nil
         }
     }
 
     // MARK: Earlier audio (design-2 §8.4)
 
-    /// After a change that left `voice`'s audio unused by every config: its stored size,
-    /// added to the row (shown only when there is some).
+    /// After a save that left `voice`'s audio unused by every config: its stored size, for
+    /// the question (asked only when there is some).
     private func noteEarlierAudio(_ voice: VoiceFingerprint, model: AppModel) async {
         if !earlierVoices.contains(where: { $0.isSameVoice(as: voice) }) { earlierVoices.append(voice) }
         let current = model.configs.compactMap { $0.azure?.fingerprint }
@@ -486,30 +425,21 @@ final class VoiceEditorModel {
         SampleRequest.text(for: sampleVoice(config))
     }
 
-    /// The settings as they are about to be saved: the voice chosen and the options shown.
-    private func draft(_ config: AzureVoiceConfig, values: AzureOptionValues) -> AzureVoiceConfig {
-        var draft = values.applied(to: config)
-        if let pendingVoice {
-            draft.voice = pendingVoice.shortName
-            draft.voiceChoices = [AzureVoiceConfig.VoiceChoice(name: pendingVoice.shortName, display: AzureSetupText.voiceName(pendingVoice))]
-        }
-        return draft
-    }
-
-    func sampleCharacters(_ config: AzureVoiceConfig, values: AzureOptionValues, model: AppModel) -> Int? {
+    func sampleCharacters(_ config: AzureVoiceConfig, model: AppModel) -> Int? {
         guard let text = sampleText(config) else { return nil }
         return model.services.sampleCountedCharacters(
-            SampleRequest(config: draft(config, values: values), text: text, key: .config(id: configID)))
+            SampleRequest(config: draft.config(config), text: text, key: .config(id: configID)))
     }
 
-    /// Play Sample with the saved key (read by reference at send time, never here).
-    func toggleSample(_ config: AzureVoiceConfig, values: AzureOptionValues, model: AppModel) {
+    /// Play Sample with the draft's settings and the saved key (read by reference at send
+    /// time, never here).
+    func toggleSample(_ config: AzureVoiceConfig, model: AppModel) {
         if samplePlayer.isPlaying || isSampleLoading {
             stopSample()
             return
         }
         guard let text = sampleText(config) else { return }
-        let request = SampleRequest(config: draft(config, values: values), text: text, key: .config(id: configID))
+        let request = SampleRequest(config: draft.config(config), text: text, key: .config(id: configID))
         let cacheKey = AzureSetupModel.sampleKey(request, speed: model.settings.playbackRate)
         sample = .loading
         sampleTask?.cancel()
@@ -526,7 +456,7 @@ final class VoiceEditorModel {
                 samples[cacheKey] = audio
                 sample = .idle
                 #if DEBUG
-                    EditorLog.logger.info("Play Sample: \(audio.countedCharacters, privacy: .public) counted characters, \(kept == nil ? "sent" : "kept", privacy: .public)")
+                    EditorLog.logger.info("Play Sample: \(audio.countedCharacters, privacy: .public) counted characters, \(kept == nil ? "sent" : "kept", privacy: .public), voice \(request.config.voice, privacy: .public), pitch \(request.config.pitch ?? "none", privacy: .public)")
                 #endif
                 try? await samplePlayer.play(audio) {
                     if AppModel.isAudible(model.nowPlaying.state) { await model.services.coordinator.pause() }
