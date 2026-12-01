@@ -188,10 +188,11 @@ struct ScrollGeometry: Equatable {
         range.upperBound - range.lowerBound < 0.5
     }
 
-    /// The offset at `fraction` (0...1) of the range: a whole point within it.
+    /// The offset at `fraction` (0...1) of the range, exactly: the scrub's place is never
+    /// quantized (requests-5 decision 44); the scrub sets offsets on the pixel grid.
     func offset(atFraction fraction: Double, in range: ClosedRange<CGFloat>) -> CGFloat {
         let share = CGFloat(min(max(fraction, 0), 1))
-        let offset = (range.lowerBound + share * (range.upperBound - range.lowerBound)).rounded()
+        let offset = range.lowerBound + share * (range.upperBound - range.lowerBound)
         return min(max(offset, range.lowerBound), range.upperBound)
     }
 

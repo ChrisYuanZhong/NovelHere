@@ -8,7 +8,7 @@ extension PagedReaderController: ReaderSurface {
     /// so a search hit's page breaks as it would for a reader turning to it.
     func show(_ position: TextPosition, mark: Range<Int>?) {
         // A jump (Siri, a bookmark, the contents) ends a scrub first, saved.
-        if isScrubbing { reader.surfaceScrubInterrupted() }
+        interruptScrub()
         anchor = position
         pendingMark = mark.map { (position.chapterIndex, $0) }
         let target = PageTarget.containing(chapter: position.chapterIndex, offset: position.utf16Offset)

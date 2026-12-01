@@ -112,8 +112,10 @@ final class ScrollReaderController: UIViewController {
     var scrubHold: CGFloat?
     /// Where the scrub takes the text, relative to the same origin; nil once it is there.
     var scrubTarget: CGFloat?
-    /// Finishes a scrub's move the next display frame when a join above moved its place
-    /// meanwhile; its target is a weak proxy.
+    /// The text on its way there, relative to the same origin (requests-5 decision 44).
+    var scrubGlide: ScrubGlide?
+    /// Moves the text a share of the step each display frame while it is on its way; its
+    /// target is a weak proxy.
     var scrubLink: CADisplayLink?
     /// A change above the screen waits for rest.
     var needsStripSync = false

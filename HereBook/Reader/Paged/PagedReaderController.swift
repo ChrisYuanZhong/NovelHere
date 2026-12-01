@@ -73,8 +73,16 @@ final class PagedReaderController: UIViewController {
     var isScrubbing = false
     /// The chapter being scrubbed.
     var scrubChapter: Int?
-    /// The page index to show once the page turn animating now ends.
+    /// The page step waiting for the turn in flight (the latest reached during it).
     var pendingScrubPage: Int?
+    /// The finger lifted during a scrub's turn: the scrub ends once the turn does (`moved`).
+    var endsScrubAfterTurn: Bool?
+    /// A jump or a new layout is ending the scrub: it ends at once, where it is.
+    var isInterruptingScrub = false
+    #if DEBUG
+        /// The paged scrub bench (`-HBPagedBenchScrub 1`), while it runs.
+        var pagedBench: PagedScrubBench?
+    #endif
 
     /// Holds the page view. A scroll view that never scrolls. It once gave the system's
     /// bottom bar its edge effect; the reader's bottom bar is now its own glass bar floating
@@ -238,7 +246,7 @@ final class PagedReaderController: UIViewController {
     /// they were. Waits while a finger is turning a page.
     func layOutAgain(keepingPages: Bool = false) {
         // A scrub ends first, saved, before its pages go.
-        if isScrubbing { reader.surfaceScrubInterrupted() }
+        interruptScrub()
         guard !isUserTurning else {
             needsLayout = true
             return

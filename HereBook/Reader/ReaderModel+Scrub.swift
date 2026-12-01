@@ -23,6 +23,7 @@ extension ReaderModel {
         surface.beginScrub()
         let session = ScrubSession.begin(
             span: span, fingerX: x, bar: bar, after: scrubFeedback, now: CACurrentMediaTime())
+        scrubFingerMoved = CACurrentMediaTime()
         scrubSession = session
         if chapterSpan != span { chapterSpan = span }
         scrubFeedback = session.feedback
@@ -35,7 +36,9 @@ extension ReaderModel {
     /// The finger moved to `x` (screen coordinates).
     func scrubMoved(toX x: CGFloat) {
         guard var session = scrubSession else { return }
-        let effects = session.move(toX: x, now: CACurrentMediaTime())
+        let now = CACurrentMediaTime()
+        if x != session.fingerX { scrubFingerMoved = now }
+        let effects = session.move(toX: x, now: now)
         scrubSession = session
         apply(effects)
         publish(session)

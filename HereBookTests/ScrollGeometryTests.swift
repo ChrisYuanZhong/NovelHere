@@ -358,19 +358,23 @@ struct ScrollGeometryTests {
         #expect(geometry.chapterRange(of: 0, in: setup.strip, columns: setup.columns, including: 1_000) == 0...2_256)
     }
 
-    @Test func offsetsAndFractionsRoundTripInWholePoints() throws {
+    /// Exact, not whole points (requests-5 decision 44): a thousandth of the range is a
+    /// thousandth of its length.
+    @Test func offsetsAndFractionsRoundTripExactly() throws {
         let setup = two
         for chapter in [0, 1] {
             let range = try #require(geometry.chapterRange(of: chapter, in: setup.strip, columns: setup.columns))
-            for offset in stride(from: range.lowerBound, through: range.upperBound, by: 37) {
+            for offset in stride(from: range.lowerBound, through: range.upperBound, by: 37.3) {
                 let fraction = geometry.fraction(of: offset, in: range)
-                #expect(geometry.offset(atFraction: fraction, in: range) == offset)
+                #expect(abs(geometry.offset(atFraction: fraction, in: range) - offset) < 1e-6)
             }
             #expect(geometry.offset(atFraction: 0, in: range) == range.lowerBound)
             #expect(geometry.offset(atFraction: 1, in: range) == range.upperBound)
             #expect(geometry.offset(atFraction: -3, in: range) == range.lowerBound)
             #expect(geometry.offset(atFraction: 4, in: range) == range.upperBound)
-            #expect(geometry.offset(atFraction: 0.5, in: range).rounded() == geometry.offset(atFraction: 0.5, in: range))
+            let length = range.upperBound - range.lowerBound
+            let step = geometry.offset(atFraction: 0.501, in: range) - geometry.offset(atFraction: 0.5, in: range)
+            #expect(abs(step - length / 1000) < 1e-6)
         }
         #expect(geometry.fraction(of: -50, in: 0...2_256) == 0)
         #expect(geometry.fraction(of: 9_000, in: 0...2_256) == 1)

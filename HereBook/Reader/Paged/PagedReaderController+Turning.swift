@@ -154,13 +154,16 @@ extension PagedReaderController {
             guard animates, let self else { return }
             isAnimatingTurn = false
             // A sliding page view keeps the neighbors of the page before an animated
-            // change; setting the page again without animation makes it ask anew.
-            if turn == .slide, let controller {
+            // change; setting the page again without animation makes it ask anew. Not while
+            // scrubbing: there are no neighbors then, and the scrub's next turn may already
+            // be under way when this would run; the scrub's end sets the page again.
+            if turn == .slide, !isScrubbing, let controller {
                 DispatchQueue.main.async { controller.setViewControllers([page], direction: direction, animated: false) }
             }
             settle(page)
-            // A scrub that began during the turn shows its page now.
-            applyPendingScrub()
+            // A scrub's step reached during the turn, or a lift: on the next run-loop turn,
+            // once the page view is done with this transition (requests-5 decision 45).
+            if isScrubbing { DispatchQueue.main.async { [weak self] in self?.scrubTurnEnded() } }
             DispatchQueue.main.async { [weak self] in self?.turnQueued() }
         }
         if !animates { settle(page) }
@@ -184,6 +187,9 @@ extension PagedReaderController {
         }
         guard isAttached, !isScrubbing, let anchor else { return }
         logSettled(shown, anchor: anchor)
+        #if DEBUG
+            startPagedBenchIfAsked()
+        #endif
         reader.surfaceSettled(at: anchor, title: shown.chapter.chapter.title, visible: shown.visibleOffsets)
     }
 

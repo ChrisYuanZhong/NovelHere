@@ -10,14 +10,17 @@ import UIKit
 // (`ScrollGeometry.chapterRange`), which includes where the scrub began. A part joined to
 // others reads on into them, but the scrub never leaves it.
 //
-// The text follows the slider exactly (requests-4 decision 31): each place the finger
-// gives is applied at once, whole, in the same frame as the dot, with no cap per frame and
-// no catch-up animation. A finger's touches come once per display frame, so that is one
-// offset per frame. Slices that land on screen with nothing drawn are drawn on the main
-// actor (`ReadingScrollView.tile`); one tiled in the overscan whose render has not come back
-// may show blank for a frame or two, which the owner prefers to the text lagging.
-// Offsets are worked out from the block each time, since joins above move its origin; when a
-// join moved the place under the offset just set, the next display frame finishes the move.
+// The text follows the slider exactly (requests-4 decision 31) and moves continuously
+// (requests-5 decision 44): the slider's place is never quantized (no whole points, lines or
+// slices), and each place the finger gives is reached over the time the finger took to give
+// it (`ScrubGlide`): at once, in the same frame as the dot, when places come every frame (a
+// fast finger), and a share of the step every display frame when they come every few frames
+// (a slow one, whose place moves a pixel at a time, each pixel many points of text). There
+// is no cap per frame and no catch-up beyond the finger's own pace. Offsets are set on the
+// pixel grid. Slices that land on screen with nothing drawn are drawn on the main actor
+// (`ReadingScrollView.tile`); one tiled in the overscan whose render has not come back may
+// show blank for a frame or two, which the owner prefers to the text lagging.
+// Places are kept relative to the chapter's block, since joins above move its origin.
 // While it lasts the finger's pan is off, the window releases nothing, following the voice
 // cannot move the text, and nothing is reported or saved until it ends, with one report and
 // one save.
@@ -49,17 +52,22 @@ extension ScrollReaderController {
         scrollView.setContentOffset(scrollView.contentOffset, animated: false)
         // A second finger cannot pan the text the scrub moves.
         scrollView.panGestureRecognizer.isEnabled = false
-        scrubHold = scrollView.contentOffset.y - block.origin
+        let hold = scrollView.contentOffset.y - block.origin
+        scrubHold = hold
+        scrubGlide = ScrubGlide(at: hold, now: CACurrentMediaTime())
     }
 
-    /// Moves the text to where `position` (a fraction of the range) is in the chapter, at
-    /// once.
+    /// Moves the text toward where `position` (a fraction of the range) is in the chapter:
+    /// its first frame now, the rest over the time the finger took to get there.
     func scrub(to position: Double) {
         guard isScrubbing, let geometry, let chapter = scrubChapter, let block = strip.block(chapter: chapter),
             let range = scrubRange(of: chapter)
         else { return }
         scrubTarget = geometry.offset(atFraction: position, in: range) - block.origin
-        applyScrub()
+        guard var glide = scrubGlide, let goal = scrubGoal() else { return }
+        _ = glide.retarget(goal - block.origin, now: CACurrentMediaTime(), frame: scrubFrameTime)
+        scrubGlide = glide
+        showScrubGlide()
     }
 
     func endScrub(moved: Bool) {
@@ -72,6 +80,7 @@ extension ScrollReaderController {
         scrubChapter = nil
         scrubHold = nil
         scrubTarget = nil
+        scrubGlide = nil
         if moved { keepsAnchor = false }
         settle()
     }
@@ -137,28 +146,47 @@ extension ScrollReaderController {
     /// Sets the offset to the scrub's place in one move (no cap, no animation). Once the
     /// text is there the place is done; if a join above moved it meanwhile, the display link
     /// finishes the move next frame.
-    private func applyScrub() {
-        guard isScrubbing, let goal = scrubGoal() else {
+    private func showScrubGlide() {
+        guard isScrubbing, var glide = scrubGlide, let chapter = scrubChapter, let block = strip.block(chapter: chapter) else {
             scrubTarget = nil
             scrubLink?.isPaused = true
             return
         }
-        if abs(goal - scrollView.contentOffset.y) >= 0.5 {
+        let place = glide.advance(now: CACurrentMediaTime(), frame: scrubFrameTime)
+        scrubGlide = glide
+        let scale = max(scrollView.traitCollection.displayScale, 1)
+        let offset = ((block.origin + place) * scale).rounded() / scale
+        if abs(offset - scrollView.contentOffset.y) >= 0.5 / scale {
             #if DEBUG
                 let measured = bench?.measuresScrubFrames == true ? ScrollBench.FrameStart(self) : nil
             #endif
-            setOffset(goal.rounded())
+            setOffset(offset)
             #if DEBUG
                 if let measured { bench?.scrubFrameApplied(measured, self) }
+                Self.scrubLogger.debug(
+                    "Scrub text: offset \(offset - block.origin, format: .fixed(precision: 2)), slider \(glide.target, format: .fixed(precision: 2))")
             #endif
         }
-        if let goal = scrubGoal(), abs(goal - scrollView.contentOffset.y) >= 0.5 {
-            startScrubLink()
-        } else {
+        if glide.isSettled {
             scrubTarget = nil
             scrubLink?.isPaused = true
+        } else {
+            startScrubLink()
         }
     }
+
+    /// The display's frame time: the scrub link's last frame, or the screen's fastest before
+    /// it has run.
+    private var scrubFrameTime: TimeInterval {
+        if let link = scrubLink, link.targetTimestamp > link.timestamp, link.timestamp > 0 {
+            return link.targetTimestamp - link.timestamp
+        }
+        return 1 / Double(max(view.window?.windowScene?.screen.maximumFramesPerSecond ?? 60, 1))
+    }
+
+    #if DEBUG
+        private static let scrubLogger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Scrub")
+    #endif
 
     // MARK: - Display link
 
@@ -178,10 +206,10 @@ extension ScrollReaderController {
         scrubLink = nil
     }
 
-    /// One display frame after a join above moved the place under the text: the move is
-    /// finished; the link rests once the text is there.
+    /// One display frame while the text is on its way to the slider's place; the link rests
+    /// once it is there.
     fileprivate func scrubFrame() {
-        applyScrub()
+        showScrubGlide()
     }
 }
 

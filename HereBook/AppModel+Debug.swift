@@ -18,7 +18,8 @@ import OSLog
 /// | `-HBPageTurn slide\|curl\|none\|scroll\|infiniteScroll` | Sets the stored appearance's page turn (the rest of it as stored) before the reader opens. |
 /// | `-HBOpenFirstBook 1` | Opens the newest book in the reader. |
 /// | `-HBScrollBench 1` | Runs the scrolling reader's bench once, two seconds after its text first comes to rest (`ScrollBench`; log category ScrollBench). |
-/// | `-HBScrollBenchScrub 1` | With `-HBScrollBench 1`: the bench adds a scrub phase after its jumps (the place's chapter scrubbed 0 → 1 over 1 s, back to 0.3 over 0.5 s, then to 1 within 0.1 s, at 120 events a second; blank-slice frames, slices drawn at once per frame, renders canceled; log category ScrollBench). |
+/// | `-HBScrollBenchScrub 1` | With `-HBScrollBench 1`: the bench adds a scrub phase after its jumps (the place's chapter scrubbed 0 → 1 over 1 s, back to 0.3 over 0.5 s, then to 1 within 0.1 s, at 120 events a second, then a slow drag back for 1 s, a pixel of the track every 67 ms; frames behind the slider, the slow drag's move per frame and still frames, blank-slice frames, slices drawn at once per frame, renders canceled; log category ScrollBench). |
+/// | `-HBPagedBenchScrub 1` | In a paged turn: two seconds after the reader first comes to rest, a fast and a slow scrub driven through the reader's model as the bottom bar does (`PagedScrubBench`; turns animated and at once, their main-thread start time and duration, dropped frames, main-thread busy time, the wait from the finger's stop to the slider's page; log category PagedBench). |
 /// | `-HBPlay 1` | Starts playback once a book is open. |
 /// | `-HBInitialTab library\|listen\|settings` | The tab shown first. |
 /// | `-HBShowFirstRun 1` | Shows the first-run screen whatever the library holds. |

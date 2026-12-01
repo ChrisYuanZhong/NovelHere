@@ -73,6 +73,10 @@ final class ReaderModel {
 
     /// The scrub's working state (the tracker, the finger, the bar): not observed.
     @ObservationIgnored var scrubSession: ScrubSession?
+    /// When the scrubbing finger last moved (`CACurrentMediaTime`): the paged surface
+    /// animates a page step that waited for a turn only while the finger still moves
+    /// (requests-5 decision 45). Not observed.
+    @ObservationIgnored var scrubFingerMoved: CFTimeInterval = 0
     /// A finger is scrubbing the chapter: changes twice per scrub (`ReaderPage`,
     /// `ReaderBottomBar`).
     var isScrubbing = false

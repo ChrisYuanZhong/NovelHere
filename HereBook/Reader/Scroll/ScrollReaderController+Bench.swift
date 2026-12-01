@@ -21,11 +21,15 @@
     ///    driving the surface directly (`beginScrub`, `scrub(to:)`, `endScrub`) at 120
     ///    events a second: the place's chapter (or, when that is under four screens, the
     ///    largest chapter attached, shown first) from 0 to 1 over 1 s, back to 0.3 over 0.5 s,
-    ///    then to 1 within 0.1 s (the fast case), then the lift once the text is there. As a
-    ///    finger's touches do, the events due come once per display frame, only the latest
-    ///    passed on. Each frame the scrub moves the text is timed as the scroll's are, and a
-    ///    frame that leaves the text short of the slider's place counts as behind (requests-4
-    ///    decision 31: there should be none).
+    ///    then to 1 within 0.1 s (the fast case), then a slow drag back for 1 s (the slow
+    ///    case), then the lift once the text is there. As a finger's touches do, the events
+    ///    due come once per display frame, only the latest passed on, and only when the
+    ///    finger's place changed: in the slow case it moves by one pixel of the track
+    ///    (`slowQuantum`) every few frames. Each frame the scrub moves the text is timed as
+    ///    the scroll's are; a fast-case frame that leaves the text short of the slider's place
+    ///    counts as behind (requests-4 decision 31: there should be none); in the slow case
+    ///    the text's move each frame is logged (decision 44: it moves every frame, by a
+    ///    share of a sample's step, not by whole steps with still frames between).
     ///
     /// It logs, under the category ScrollBench, the frames' p50, p95 and max, the frames over
     /// 8.3 and 16.7 ms, the most slices made in one frame, the shifts and the largest drift of
@@ -118,6 +122,15 @@
         private(set) var measuresScrubFrames = false
         /// Scrub frames that ended with the text short of the slider's place.
         private var behindFrames = 0
+        /// The slow case: the place last passed on, the samples passed on, and the text's
+        /// place each frame (shifts taken out).
+        private var lastFed: Double?
+        private var slowSamples = 0
+        private var slowPlaces: [CGFloat] = []
+        /// Records the text's place at the end of the run-loop pass of a slow-case frame, after
+        /// every display link of that frame and Core Animation's commit: what the frame shows.
+        private var slowObserver: CFRunLoopObserver?
+        private var recordsSlowPlace = false
         /// Frames with a slice view meeting the screen whose content has no image yet.
         private var blankFrames = 0
         /// Slices drawn on the main actor in each frame timed.
@@ -328,6 +341,8 @@
                 slices drawn on the main actor per frame max \(self.drawnNow.max() ?? 0), total \(self.drawnNow.reduce(0, +))
                 """)
             guard phase == .scrub else { return }
+            stopObservingSlowFrames()
+            logSlowCase(controller)
             let reference = max(scrollP95[.down] ?? 0, scrollP95[.up] ?? 0)
             let ratio = reference > 0 ? p95 / reference : 0
             let passes = behindFrames == 0 && maximumDrift < 0.5
@@ -354,6 +369,50 @@
                 of the scroll phases): \(withinBudget ? "MET" : "MISSED", privacy: .public) (blank-slice frames \(self.blankFrames), \
                 most drawn in a frame \(mostDrawn), p95 ratio \(ratio, format: .fixed(precision: 3)); decision 31 accepts a miss, \
                 120 Hz frame times are an M8 device check)
+                """)
+        }
+
+        private func observeSlowFrames(_ controller: ScrollReaderController) {
+            guard slowObserver == nil else { return }
+            // After Core Animation's commit observer (order 2,000,000).
+            let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 2_100_000) {
+                [weak self, weak controller] _, _ in
+                MainActor.assumeIsolated {
+                    guard let self, let controller, self.recordsSlowPlace else { return }
+                    self.recordsSlowPlace = false
+                    self.slowPlaces.append(controller.scrollView.contentOffset.y - controller.shiftTotal)
+                }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+            slowObserver = observer
+        }
+
+        private func stopObservingSlowFrames() {
+            if let slowObserver { CFRunLoopRemoveObserver(CFRunLoopGetMain(), slowObserver, .commonModes) }
+            slowObserver = nil
+            recordsSlowPlace = false
+        }
+
+        /// The slow case (decision 44): how far the text moved each frame between the first
+        /// and the last sample, against one sample's step, and the frames it stood still.
+        private func logSlowCase(_ controller: ScrollReaderController) {
+            guard slowPlaces.count > 2, let chapter = scrubChapter, let range = controller.scrubRange(of: chapter) else { return }
+            let step = CGFloat(Self.slowQuantum) * (range.upperBound - range.lowerBound)
+            let moves = zip(slowPlaces.dropFirst(), slowPlaces).map { abs($0 - $1) }
+            // From the first move to the last: the drag itself, not its wait for the first pixel.
+            guard let first = moves.firstIndex(where: { $0 >= 0.25 }), let last = moves.lastIndex(where: { $0 >= 0.25 }) else {
+                Self.logger.info("Bench scrub slow: the text never moved")
+                return
+            }
+            let during = moves[first...last]
+            let still = during.filter { $0 < 0.25 }.count
+            let moving = during.filter { $0 >= 0.25 }
+            let mean = moving.reduce(0, +) / CGFloat(max(moving.count, 1))
+            Self.logger.info(
+                """
+                Bench scrub slow: samples \(self.slowSamples) over \(self.slowPlaces.count) frames, one sample's step \(step, format: .fixed(precision: 1)) pt; \
+                frames from the first move to the last \(during.count), still frames among them \(still), \
+                move per frame max \(during.max() ?? 0, format: .fixed(precision: 1)) pt, mean of moving frames \(mean, format: .fixed(precision: 1)) pt
                 """)
         }
 
@@ -471,9 +530,20 @@
                 // The latest event due by this frame, at 120 a second: UIKit hands a finger's
                 // touches over once per display frame, coalescing the ones in between.
                 let due = Int(((time - start) * Self.scrubEventRate).rounded(.down)) + 1
+                let t = Double(due - 1) / Self.scrubEventRate
+                let isSlow = t >= Self.slowStart
                 if due > events {
-                    controller.scrub(to: Self.scripted(Double(due - 1) / Self.scrubEventRate))
-                    if controller.scrubTarget != nil { behindFrames += 1 }
+                    let fraction = Self.scripted(t)
+                    // A finger that did not move to another pixel sends nothing.
+                    if fraction != lastFed {
+                        lastFed = fraction
+                        controller.scrub(to: fraction)
+                        if isSlow { slowSamples += 1 } else if controller.scrubTarget != nil { behindFrames += 1 }
+                    }
+                }
+                if isSlow {
+                    observeSlowFrames(controller)
+                    recordsSlowPlace = true
                 }
                 scrubState =
                     Double(due) / Self.scrubEventRate > Self.scriptLength
@@ -506,6 +576,9 @@
             drawnNow = []
             blankFrames = 0
             behindFrames = 0
+            lastFed = Self.scripted(0)
+            slowSamples = 0
+            slowPlaces = []
             maximumDrift = 0
             shiftsAtStart = controller.shiftCount
             mostBlocks = controller.strip.blocks.count
@@ -517,8 +590,15 @@
         }
 
         /// The script's length in seconds: up over 1 s, back to 0.3 over 0.5 s, to the end
-        /// within 0.1 s.
-        private static let scriptLength = 1.6
+        /// within 0.1 s, then the slow case for 1 s.
+        private static let scriptLength = 2.6
+        /// When the slow case starts.
+        static let slowStart = 1.6
+        /// The slow case's finger: a thousandth of the range per pixel of the track (about
+        /// 1/3 point on a 3x screen), 1.5% of the range a second, so a new pixel every 67 ms
+        /// (4 frames at 60 Hz, 8 at 120 Hz).
+        static let slowQuantum = 0.001
+        static let slowRate = 0.015
 
         /// Where the script has the scrub at `t` seconds, a fraction of the range.
         static func scripted(_ t: Double) -> Double {
@@ -526,7 +606,8 @@
             case ..<1: max(t, 0)
             case ..<1.5: 1 - 0.7 * (t - 1) / 0.5
             case ..<1.6: 0.3 + 0.7 * (t - 1.5) / 0.1
-            default: 1
+            case ..<2.6: 1 - ((t - slowStart) * slowRate / slowQuantum).rounded(.down) * slowQuantum
+            default: 1 - slowRate
             }
         }
 
