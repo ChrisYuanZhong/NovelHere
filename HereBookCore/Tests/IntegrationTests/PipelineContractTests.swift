@@ -163,7 +163,9 @@ import TXTImport
             let covered = CoverageMap(chapterIndex: chapterIndex, fingerprint: fingerprint, sentences: sentences, pieces: stored)
             #expect(covered.holes(in: 0..<sentences.count).isEmpty)
             #expect(covered.orphanedPieceIDs.isEmpty)
-            let otherVoice = Self.config.fingerprint(voice: "zh-CN-YunxiNeural")
+            var otherConfig = Self.config
+            otherConfig.voice = "zh-CN-YunxiNeural"
+            let otherVoice = otherConfig.fingerprint
             let other = CoverageMap(chapterIndex: chapterIndex, fingerprint: otherVoice, sentences: sentences, pieces: stored)
             #expect(other.holes(in: 0..<sentences.count) == empty.holes(in: 0..<sentences.count))
         }

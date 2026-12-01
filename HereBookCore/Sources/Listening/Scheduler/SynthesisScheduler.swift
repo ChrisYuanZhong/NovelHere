@@ -185,6 +185,10 @@ public actor SynthesisScheduler: SynthesisScheduling {
     var lastRetentionAt: TimeInterval?
     var timerTask: Task<Void, Never>?
     var timerDeadline: TimeInterval?
+    /// Each key's usage month when it was last looked at (`noteUsagePeriods`).
+    var usagePeriods: [String: UsagePeriod] = [:]
+    /// When the earliest of those months ends, on the scheduler's clock: a wake-up.
+    var usagePeriodsEndAt: TimeInterval?
 
     var lastLink = LinkStatus.initial
     var lastBuffer = BufferLevel.empty
@@ -393,6 +397,7 @@ public actor SynthesisScheduler: SynthesisScheduling {
     public func runDueWork() async {
         recheckCancellations()
         await refreshDueArrivals()
+        await noteUsagePeriods()
         await runPass()
     }
 
@@ -410,6 +415,15 @@ public actor SynthesisScheduler: SynthesisScheduling {
     public func trigger(_ trigger: SchedulerTrigger) async {
         apply(trigger)
         if trigger == .prepareToPlay { await prepareToPlay() }
+        if trigger == .enteredForeground { await noteUsagePeriods() }
+        await runPass()
+    }
+
+    /// A call outside the scheduler (the voice list, Play Sample) got a successful answer
+    /// from `host`: for its link that is a byte from the host and a trigger (PLAN 6.7 rule
+    /// 2, "any success on the same host"), which starts a check, never text.
+    public func hostAnswered(_ host: String) async {
+        gate.hostAnswered(HostKey(host), now: now)
         await runPass()
     }
 
@@ -472,7 +486,7 @@ public actor SynthesisScheduler: SynthesisScheduling {
         } else {
             resources = KeyResources(
                 fingerprint: keyFingerprint, terms: terms, usageStore: dependencies.usageStore,
-                clock: dependencies.clock, dates: dependencies.dates)
+                clock: dependencies.clock, dates: dependencies.dates, diagnostics: dependencies.diagnostics)
             keys[keyFingerprint] = resources
         }
         let clock = dependencies.clock

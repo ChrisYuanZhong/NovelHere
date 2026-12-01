@@ -13,7 +13,7 @@ import TTSControl
 /// holds here; the ones that shape the code:
 /// - A request is never retried, redirected, resumed, answered from a cache or tied to a
 ///   Swift task. Only `cancel` and the request's idle timeout end one: there is no total
-///   timeout, and `TextRequestTimeouts.totalSeconds` is not read.
+///   timeout.
 /// - Whether a running request may be canceled after a change of network (PLAN 6.7 rule
 ///   5) is not decided here and needs nothing from here but the events: the gate knows the
 ///   interface each request started on and, from the caller's `noteBytesReceived`, when it

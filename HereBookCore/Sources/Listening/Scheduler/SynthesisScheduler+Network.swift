@@ -282,6 +282,7 @@ extension SynthesisScheduler {
             if let retry = limiterRetryAt { deadlines.append(retry) }
             if demand.activity.wantsAudio || download != nil, let due = pathReportDue { deadlines.append(due) }
             if let wake = downloadWakeAt { deadlines.append(wake) }
+            if let end = usagePeriodsEndAt { deadlines.append(end) }
         }
         deadlines += flights.values.compactMap(\.recheckAt) + flights.values.compactMap(\.offsetsDueAt)
         let next = deadlines.filter { $0 > now }.min()

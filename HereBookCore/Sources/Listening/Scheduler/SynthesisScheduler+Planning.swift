@@ -92,7 +92,12 @@ extension SynthesisScheduler {
     /// Playback's passes, up to `SchedulerTuning.textsPerRound` requests. True when a
     /// far-ahead request was held back for the download's turn.
     private func planPlayback(holdingFarAhead: Bool) async -> Bool {
-        guard let bookID = demand.bookID, !forgottenBooks.contains(bookID), demand.activity.wantsAudio else { return false }
+        guard let bookID = demand.bookID, !forgottenBooks.contains(bookID), demand.activity.wantsAudio else {
+            // Nothing is wanted for playback: no request of its classes waits for a slot and
+            // holds the downloads back (`SlidingWindowRateLimiter.cancelWaiting`).
+            for resources in keys.values { resources.limiter.cancelPlaybackWaits() }
+            return false
+        }
         await checkHeldStore(bookID: bookID)
         for _ in 0..<SchedulerTuning.textsPerRound {
             guard var chain = await loadChain(bookID: bookID) else { return false }

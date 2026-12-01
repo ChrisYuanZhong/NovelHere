@@ -113,9 +113,6 @@ public struct AzureRegion: Sendable, Hashable, Identifiable {
         return all.first { $0.host == host }
     }
 
-    /// The pattern a free-text region id must match: lowercase letters and digits, 3 to 30.
-    public static let otherIDPattern = "^[a-z0-9]{3,30}$"
-
     /// True for a text the "Other Region…" field may take (after trimming): lowercase
     /// letters and digits only, 3 to 30 of them, as the Azure portal shows an id.
     public static func isValidOtherID(_ text: String) -> Bool {

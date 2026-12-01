@@ -38,40 +38,28 @@ public struct BufferSettings: Sendable, Codable, Hashable {
     }
 }
 
-/// Buffer arithmetic and retention rules (PLAN 6.1, 6.3). Pure; times called "listening" are
-/// wall-clock seconds at the current speed, times called "audio" are seconds at 1x.
+/// Buffer arithmetic and retention rules (PLAN 6.1, 6.3). Pure.
 ///
 /// Speed is a synthesis setting (design-2 §1.7): stored audio is already at the listening
-/// speed, so a stored second is a listening second. Callers build the policy with
-/// `speed` 1 and `secondsPerCharacter` the pace at the speed (the rate-aware fingerprint's
-/// measured pace, else the voice's 1x pace ÷ speed, else the seed ÷ speed). The wanted
-/// ahead window of retention is `aheadTargetSeconds` of stored audio whatever `speed` says.
+/// speed, so a stored second is a listening second. `secondsPerCharacter` is the pace at
+/// the speed (the rate-aware fingerprint's measured pace, else the voice's 1x pace ÷ speed,
+/// else the seed ÷ speed); `synthesisSpeed` only sizes the second piece after a seek.
 public struct BufferPolicy: Sendable, Hashable {
     /// About 280 汉字 per minute at 1x; replaced by the value calibrated for the voice.
     public static let defaultSecondsPerCharacter = 0.214
     /// The part of the ahead buffer fetched at playback priority: the first 5 minutes.
     public static let nearSeconds: TimeInterval = SeekBuyingDefaults.rampTargetSeconds
-    /// Playback must have run this long after a seek or cold start before the far part is wanted.
-    public static let settleSeconds: TimeInterval = SeekBuyingDefaults.settleSeconds
     public static let lowWater = BufferThresholds.lowWaterSeconds
-    public static let urgent = BufferThresholds.urgentSeconds
     /// A deficit above this allows a second playback request.
     public static let refillDeficit = BufferThresholds.refillDeficitSeconds
     public static let lowDataAheadMinutes = 5
 
-    public enum Level: Sendable, Hashable {
-        /// Below `urgent`.
-        case urgent
-        /// Below `lowWater`.
-        case low
-        case normal
-    }
-
     public var settings: BufferSettings
-    /// Playback speed, 1 = normal. 1 since speed became a synthesis setting (see above);
-    /// another value only scales the character figures.
-    public var speed: Double
-    /// Audio seconds per character at 1x.
+    /// The speed the voice makes its audio at (its prosody rate, 1 without one). It sizes
+    /// the second piece after a seek (PLAN 6.2); every other figure gets the speed through
+    /// `secondsPerCharacter`.
+    public var synthesisSpeed: Double
+    /// Seconds of audio (which is at the speed) per character.
     public var secondsPerCharacter: Double
     public var isLowDataMode: Bool
     /// The voice's first request size (design-2 §2.1, "First Request", 50–500, default
@@ -85,14 +73,14 @@ public struct BufferPolicy: Sendable, Hashable {
 
     public init(
         settings: BufferSettings = BufferSettings(),
-        speed: Double = 1,
+        synthesisSpeed: Double = 1,
         secondsPerCharacter: Double = BufferPolicy.defaultSecondsPerCharacter,
         isLowDataMode: Bool = false,
         firstRequestCharacters: Int = FirstRequestSize.defaultCharacters,
         aheadTargetOverrideSeconds: TimeInterval? = nil
     ) {
         self.settings = settings
-        self.speed = speed > 0 ? speed : 1
+        self.synthesisSpeed = synthesisSpeed.isFinite && synthesisSpeed > 0 ? synthesisSpeed : 1
         self.secondsPerCharacter = secondsPerCharacter > 0 ? secondsPerCharacter : Self.defaultSecondsPerCharacter
         self.isLowDataMode = isLowDataMode
         self.firstRequestCharacters = max(firstRequestCharacters, 1)
@@ -101,17 +89,13 @@ public struct BufferPolicy: Sendable, Hashable {
 
     // MARK: - Units
 
-    /// Characters heard in `seconds` of listening: seconds × speed ÷ secondsPerCharacter.
+    /// Characters heard in `seconds` of listening: seconds ÷ secondsPerCharacter.
     public func characters(forListeningSeconds seconds: TimeInterval) -> Int {
-        Int((max(seconds, 0) * speed / secondsPerCharacter).rounded())
+        Int((max(seconds, 0) / secondsPerCharacter).rounded())
     }
 
     public func listeningSeconds(forCharacters characters: Int) -> TimeInterval {
-        Double(max(characters, 0)) * secondsPerCharacter / speed
-    }
-
-    public func listeningSeconds(forAudioSeconds seconds: TimeInterval) -> TimeInterval {
-        seconds / speed
+        Double(max(characters, 0)) * secondsPerCharacter
     }
 
     // MARK: - Ahead targets
@@ -126,15 +110,10 @@ public struct BufferPolicy: Sendable, Hashable {
         return Double(max(minutes, 0)) * 60
     }
 
-    /// The first 5 minutes: fetched at playback priority.
+    /// The first 5 minutes: fetched at playback priority; the rest at download priority.
     public var nearTargetSeconds: TimeInterval { min(aheadTargetSeconds, Self.nearSeconds) }
 
-    /// The rest: fetched at download priority.
-    public var farTargetSeconds: TimeInterval { aheadTargetSeconds - nearTargetSeconds }
-
     public var aheadTargetCharacters: Int { characters(forListeningSeconds: aheadTargetSeconds) }
-    public var nearTargetCharacters: Int { characters(forListeningSeconds: nearTargetSeconds) }
-    public var farTargetCharacters: Int { aheadTargetCharacters - nearTargetCharacters }
 
     /// How far ahead of the playhead audio is wanted right now, in listening seconds
     /// (PLAN 6.2 "buy in proportion to how long you stay", PLAN 6.3).
@@ -143,8 +122,8 @@ public struct BufferPolicy: Sendable, Hashable {
     /// voice switch.
     /// - Under 3 s: the first piece only (`firstPieceCharacters`, about 21 s at 1x).
     /// - From 3 s: 4 × the time stayed, never less than the first piece, until that
-    ///   reaches the first-five-minutes figure (at about 75 s), and never beyond it before
-    ///   playback has run for 60 s.
+    ///   reaches the first-five-minutes figure (at about 75 s, so the rest of PLAN 6.3's
+    ///   ahead buffer is never wanted before playback has run for 60 s).
     /// - After that: the whole ahead setting; the part beyond 5 minutes is fetched at
     ///   download priority.
     /// - `maxAheadSeconds`: a cap from the caller (PLAN 6.7: a lower config playing while a
@@ -159,11 +138,7 @@ public struct BufferPolicy: Sendable, Hashable {
             wanted = firstPiece
         } else {
             let grown = SeekBuyingDefaults.aheadGrowthFactor * run
-            if grown < nearTargetSeconds {
-                wanted = max(grown, firstPiece)
-            } else {
-                wanted = run < Self.settleSeconds ? nearTargetSeconds : aheadTargetSeconds
-            }
+            wanted = grown < nearTargetSeconds ? max(grown, firstPiece) : aheadTargetSeconds
         }
         guard let cap = maxAheadSeconds else { return wanted }
         return min(wanted, max(cap, 0))
@@ -174,15 +149,9 @@ public struct BufferPolicy: Sendable, Hashable {
         SeekBuyingDefaults.aheadGrowthFactor * max(playbackRunSeconds, 0) < nearTargetSeconds
     }
 
-    public func wantedAheadCharacters(
-        playbackRunSeconds: TimeInterval, maxAheadSeconds: TimeInterval? = nil
-    ) -> Int {
-        characters(forListeningSeconds: wantedAheadSeconds(
-            playbackRunSeconds: playbackRunSeconds, maxAheadSeconds: maxAheadSeconds))
-    }
-
     /// Share of a monthly allowance that filling the whole ahead buffer once uses
-    /// ("每次定位约使用 x% 月额度"). Chinese text is counted twice per character.
+    /// ("每次定位约使用 x% 月额度", PLAN 6.3; not shown yet). Chinese text is counted twice
+    /// per character.
     public func aheadAllowanceShare(
         billablePerCharacter: Double = 2,
         monthlyAllowance: Int = ProviderLimitDefaults.monthlyAllowance
@@ -191,13 +160,7 @@ public struct BufferPolicy: Sendable, Hashable {
         return Double(aheadTargetCharacters) * billablePerCharacter / Double(monthlyAllowance)
     }
 
-    // MARK: - Thresholds and concurrency
-
-    /// `bufferedSeconds` is contiguous audio ahead of the playhead in listening seconds.
-    public func level(bufferedSeconds: TimeInterval) -> Level {
-        if bufferedSeconds < Self.urgent { return .urgent }
-        return bufferedSeconds < Self.lowWater ? .low : .normal
-    }
+    // MARK: - Concurrency
 
     /// Playback-class requests allowed in flight while the config is `healthy` (PLAN 6.3):
     /// 1 at steady state, 2 while below `lowWater` or more than 2 minutes short of what is
@@ -246,11 +209,11 @@ public struct BufferPolicy: Sendable, Hashable {
     /// any speed.
     public var firstPieceCharacters: Int { firstRequestCharacters }
 
-    /// Upper limit of the second piece: 150 characters at 1x, growing with the speed to 300
-    /// (about 32 s of listening up to 2x).
+    /// Upper limit of the second piece: 150 characters at 1x, growing with the synthesis
+    /// speed to 300 at 2x (about 32 s of listening from 1x to 2x).
     public var secondPieceMaxCharacters: Int {
         let range = SeekBuyingDefaults.secondPieceCharacters
-        let scaled = (Double(range.lowerBound) * speed).rounded()
+        let scaled = (Double(range.lowerBound) * synthesisSpeed).rounded()
         return min(max(Int(scaled), range.lowerBound), range.upperBound)
     }
 
@@ -290,9 +253,8 @@ public struct BufferPolicy: Sendable, Hashable {
     ///   C3). A group (book, fingerprint) whose fingerprint is not in the set is superseded
     ///   (an old speed, old voice settings, a voice no longer listed): it gets no resume
     ///   reserve and no ahead spare, and it is evicted first under the size cap, least
-    ///   recently used first. While a retune is pending, the caller passes the playing
-    ///   book's previous fingerprints as current too, since they play across the bridge.
-    ///   Nil: every group counts as current (the rule before speed was synthesized).
+    ///   recently used first. Nil: every group counts as current (the rule before speed was
+    ///   synthesized).
     /// - Resume reserve: per book and current voice, the pieces from the resume position
     ///   onward are protected until they add up to `resumeReserveSeconds`.
     /// - Behind rule, per book and voice: a piece is behind when it ends at or before the
@@ -345,36 +307,50 @@ public struct BufferPolicy: Sendable, Hashable {
         let behindSet = Set(behind)
         let counted = pieces.filter { !$0.isPinned && !held.contains($0.id) && !behindSet.contains($0.id) }
         var bytes = counted.reduce(Int64(0)) { $0 + Int64($1.byteCount) }
-        let superseded = { (piece: StoredPiece) in
-            currentFingerprints.map { !$0.contains(piece.fingerprint) } ?? false
-        }
         var overCap: [StoredPiece.ID] = []
+        // Each candidate's key is computed once: the sort runs on the store's actor.
         let candidates = counted
             .filter { !ahead.reserved.contains($0.id) }
-            .sorted { first, second in
-                // Superseded voices and speeds go first, least recently used first.
-                switch (superseded(first), superseded(second)) {
-                case (true, false): return true
-                case (false, true): return false
-                case (true, true):
-                    return (first.lastUsed, first.id.uuidString) < (second.lastUsed, second.id.uuidString)
-                case (false, false): break
-                }
-                // Audio still to be heard goes last, and from its far end.
-                switch (ahead.secondsAhead[first.id], ahead.secondsAhead[second.id]) {
-                case (nil, .some): return true
-                case (.some, nil): return false
-                case let (a?, b?) where a != b: return a > b
-                case (.some, .some): return first.id.uuidString < second.id.uuidString
-                case (nil, nil): return (first.lastUsed, first.id.uuidString) < (second.lastUsed, second.id.uuidString)
-                }
+            .map { piece in
+                (key: EvictionKey(
+                    piece, isSuperseded: currentFingerprints.map { !$0.contains(piece.fingerprint) } ?? false,
+                    secondsAhead: ahead.secondsAhead[piece.id]), piece: piece)
             }
+            .sorted { $0.key < $1.key }
+            .map(\.piece)
         for piece in candidates {
             guard bytes > settings.sizeCapBytes else { break }
             overCap.append(piece.id)
             bytes -= Int64(piece.byteCount)
         }
         return EvictionPlan(behind: behind, overCap: overCap)
+    }
+
+    /// The size cap's order of one piece: superseded voices and speeds first, least
+    /// recently used first; then audio not ahead of a resume position, least recently used
+    /// first; then audio still to be heard, from its far end. Ties go by id, compared by its
+    /// bytes, which orders as its `uuidString` does.
+    private struct EvictionKey: Comparable {
+        var rank: Int
+        var value: Double
+        var idHigh: UInt64
+        var idLow: UInt64
+
+        init(_ piece: StoredPiece, isSuperseded: Bool, secondsAhead: TimeInterval?) {
+            switch (isSuperseded, secondsAhead) {
+            case (true, _): (rank, value) = (0, piece.lastUsed.timeIntervalSinceReferenceDate)
+            case (false, nil): (rank, value) = (1, piece.lastUsed.timeIntervalSinceReferenceDate)
+            case (false, let seconds?): (rank, value) = (2, -seconds)
+            }
+            (idHigh, idLow) = withUnsafeBytes(of: piece.id.uuid) { bytes in
+                (UInt64(bigEndian: bytes.loadUnaligned(as: UInt64.self)),
+                 UInt64(bigEndian: bytes.loadUnaligned(fromByteOffset: 8, as: UInt64.self)))
+            }
+        }
+
+        static func < (lhs: EvictionKey, rhs: EvictionKey) -> Bool {
+            (lhs.rank, lhs.value, lhs.idHigh, lhs.idLow) < (rhs.rank, rhs.value, rhs.idHigh, rhs.idLow)
+        }
     }
 
     /// The pieces retention would spare whatever the cap: each book's resume reserve and
@@ -403,7 +379,7 @@ public struct BufferPolicy: Sendable, Hashable {
     ) -> (reserved: Set<StoredPiece.ID>, secondsAhead: [StoredPiece.ID: TimeInterval]) {
         var reserved: Set<StoredPiece.ID> = []
         var secondsAhead: [StoredPiece.ID: TimeInterval] = [:]
-        // Stored audio is at the listening speed (design-2 §1.7): no `* speed`.
+        // Stored audio is at the listening speed (design-2 §1.7).
         let wantedAudioSeconds = aheadTargetSeconds
         for group in groups {
             guard let resume = resumePositions[group[0].bookID] else { continue }

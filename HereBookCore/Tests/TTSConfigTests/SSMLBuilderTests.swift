@@ -114,18 +114,12 @@ private final class SSMLReader: NSObject, XMLParserDelegate {
         #expect(ssml.contains("<voice name=\"zh-CN-Xiaoqi:DragonLatestNeural\"><lang xml:lang=\"zh-CN\">你好</lang></voice>"))
         #expect(!config.supportsProsody)
         #expect(plainConfig().supportsProsody)
-        // The voice the request names decides, also when it overrides the config's.
-        var speeded = plainConfig()
+        // The voice decides: the same rate on a Fixed Speed voice is left out.
+        var speeded = plainConfig(voice: "en-US-Ava:MAI-Voice-2")
         speeded.serverRate = "1.50"
-        #expect(!builder.ssml(for: "Hi", config: speeded, voiceOverride: "en-US-Ava:MAI-Voice-2").contains("prosody"))
-        #expect(builder.ssml(for: "Hi", config: speeded, voiceOverride: "en-US-AvaNeural").contains("rate=\"1.50\""))
-    }
-
-    @Test func voiceOverride() {
-        let ssml = builder.ssml(for: "Hi", config: plainConfig(), voiceOverride: "en-US-AvaNeural")
-        #expect(ssml.contains("<voice name=\"en-US-AvaNeural\">Hi</voice>"))
-        #expect(ssml.contains("xml:lang=\"zh-CN\""))
-        #expect(builder.ssml(for: "Hi", config: plainConfig(), voiceOverride: " ").contains("zh-CN-XiaoxiaoNeural"))
+        #expect(!builder.ssml(for: "Hi", config: speeded).contains("prosody"))
+        speeded.voice = "en-US-AvaNeural"
+        #expect(builder.ssml(for: "Hi", config: speeded).contains("rate=\"1.50\""))
     }
 
     @Test func languageFallsBackToTheVoiceLocale() {

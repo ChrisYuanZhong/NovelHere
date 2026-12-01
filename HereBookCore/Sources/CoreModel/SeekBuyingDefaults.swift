@@ -33,11 +33,9 @@ public enum SeekBuyingDefaults {
     /// share of the target (and at least a second piece), so that what is stored stays within
     /// 1.5 × the target and an abandoned seek costs about what the plan states.
     public static let rampPieceShare: Double = 0.5
-    /// The growth stops at the first-five-minutes figure of PLAN 6.3 (reached at about 75 s).
+    /// The growth stops at the first-five-minutes figure of PLAN 6.3 (reached at about 75 s,
+    /// so the part of the ahead buffer beyond it is never wanted in the first 60 s).
     public static let rampTargetSeconds: TimeInterval = 300
-    /// PLAN 6.3: the part of the ahead buffer beyond the first 5 minutes is wanted only after
-    /// playback has run this long.
-    public static let settleSeconds: TimeInterval = 60
 
     /// Seek debounce: no request until the target has been stable this long.
     public static let debounceSeconds: TimeInterval = 0.6

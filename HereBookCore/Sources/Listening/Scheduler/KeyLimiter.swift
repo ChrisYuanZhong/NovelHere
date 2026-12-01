@@ -65,6 +65,15 @@ final class KeyLimiter: Sendable {
         state = Mutex(State(current: Self.limiter(requestsPerMinute: requestsPerMinute, clock: clock)))
     }
 
+    /// Playback wants nothing now: a playback or interactive request told to wait no longer
+    /// waits, so it does not hold the downloads back (`SlidingWindowRateLimiter.cancelWaiting`).
+    /// Only the current limiter grants, so only it has waiters.
+    func cancelPlaybackWaits() {
+        let current = state.withLock { $0.current }
+        current.cancelWaiting(.playback)
+        current.cancelWaiting(.interactive)
+    }
+
     /// A new limit: the current limiter is retired with its log, and a new one takes the
     /// starts from now on. The same limit changes nothing.
     func setRequestsPerMinute(_ requestsPerMinute: Int) {

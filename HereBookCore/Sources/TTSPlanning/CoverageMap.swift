@@ -43,6 +43,8 @@ public struct CoverageMap: Sendable {
 
     /// Per piece and entry: the sentence it serves, or nil for audio nothing asks for.
     private let served: [[Int?]]
+    /// Per piece and entry: its audio seconds (`StoredPiece.entryDurations`).
+    private let entryDurations: [[TimeInterval]]
     /// Per sentence: the preferred piece entry and its run length; nil if uncovered or skipped.
     private let preferred: [(ref: Ref, run: Int)?]
 
@@ -61,24 +63,48 @@ public struct CoverageMap: Sendable {
             .filter { $0.chapterIndex == chapterIndex && $0.fingerprint == fingerprint }
             .map { $0.resplit(onto: sentences, sentenceAtOffset: sentenceAtOffset) ?? $0 }
         self.pieces = own
+        entryDurations = own.map { $0.entryDurations() }
 
-        var index: [SentenceHash: [Ref]] = [:]
+        // Every entry of every piece gets a number, in piece and entry order, so that the
+        // passes below keep their figures in flat arrays instead of a dictionary per
+        // sentence (the map is built again after every piece stored in the chapter).
+        var refs: [Ref] = []
+        refs.reserveCapacity(own.reduce(0) { $0 + $1.sentences.count })
+        var index: [SentenceHash: [Int]] = [:]
         for (pieceIndex, piece) in own.enumerated() {
             for (entryIndex, entry) in piece.sentences.enumerated() {
-                index[entry.hash, default: []].append(Ref(piece: pieceIndex, entry: entryIndex))
+                index[entry.hash, default: []].append(refs.count)
+                refs.append(Ref(piece: pieceIndex, entry: entryIndex))
             }
+        }
+        /// The piece's next entry, if it has one.
+        func following(_ id: Int) -> Int? {
+            id + 1 < refs.count && refs[id + 1].piece == refs[id].piece ? id + 1 : nil
+        }
+        func preceding(_ id: Int) -> Int? {
+            id > 0 && refs[id - 1].piece == refs[id].piece ? id - 1 : nil
         }
 
         // A match of sentence and entry lies on a line of matches when the next spoken
         // sentence matches the piece's next entry. `ahead` and `behind` count how far the
-        // line through each match extends.
+        // line through each match extends. The matches of spoken sentence `ordinal` are the
+        // entries with its hash, ascending; `ahead[matchStart[ordinal] + k]` is the k-th's.
         let spoken = sentences.indices.filter { sentences[$0].hash != nil }
-        var ahead = [[Ref: Int]](repeating: [:], count: spoken.count)
+        let matches = spoken.map { sentences[$0].hash.flatMap { index[$0] } ?? [] }
+        var matchStart = [0]
+        matchStart.reserveCapacity(spoken.count + 1)
+        for entries in matches { matchStart.append(matchStart[matchStart.count - 1] + entries.count) }
+        // Per entry: the line's length through it at the sentence it last matched.
+        var lastValue = [Int](repeating: 0, count: refs.count)
+        var lastOrdinal = [Int](repeating: Int.min, count: refs.count)
+        var ahead = [Int](repeating: 0, count: matchStart[spoken.count])
         for ordinal in spoken.indices.reversed() {
-            guard let hash = sentences[spoken[ordinal]].hash, let refs = index[hash] else { continue }
-            for ref in refs {
-                let next = ordinal + 1 < spoken.count ? ahead[ordinal + 1][Ref(piece: ref.piece, entry: ref.entry + 1)] : nil
-                ahead[ordinal][ref] = 1 + (next ?? 0)
+            // Ascending, so the piece's next entry is read before this sentence overwrites it.
+            for (k, id) in matches[ordinal].enumerated() {
+                let next = following(id).flatMap { lastOrdinal[$0] == ordinal + 1 ? lastValue[$0] : nil } ?? 0
+                ahead[matchStart[ordinal] + k] = 1 + next
+                lastValue[id] = 1 + next
+                lastOrdinal[id] = ordinal
             }
         }
 
@@ -90,58 +116,62 @@ public struct CoverageMap: Sendable {
             var exact: Bool
             var distance: Int
         }
-        var claims: [Ref: Claim] = [:]
-        var behind: [Ref: Int] = [:]
+        var claims = [Claim?](repeating: nil, count: refs.count)
+        lastOrdinal = [Int](repeating: Int.min, count: refs.count)
         for ordinal in spoken.indices {
-            var current: [Ref: Int] = [:]
             let range = sentences[spoken[ordinal]].sentence.range
-            for (ref, forward) in ahead[ordinal] {
-                let back = 1 + (behind[Ref(piece: ref.piece, entry: ref.entry - 1)] ?? 0)
-                current[ref] = back
-                let recorded = own[ref.piece].sentences[ref.entry].utf16Range
+            // Descending, so the piece's previous entry is read before this sentence
+            // overwrites it.
+            for k in matches[ordinal].indices.reversed() {
+                let id = matches[ordinal][k]
+                let back = 1 + (preceding(id).flatMap { lastOrdinal[$0] == ordinal - 1 ? lastValue[$0] : nil } ?? 0)
+                lastValue[id] = back
+                lastOrdinal[id] = ordinal
+                let recorded = own[refs[id].piece].sentences[refs[id].entry].utf16Range
                 let claim = Claim(
-                    ordinal: ordinal, length: forward + back - 1, exact: recorded == range,
+                    ordinal: ordinal, length: ahead[matchStart[ordinal] + k] + back - 1, exact: recorded == range,
                     distance: abs(recorded.lowerBound - range.lowerBound))
-                if let best = claims[ref] {
+                if let best = claims[id] {
                     let better = claim.length != best.length ? claim.length > best.length
                         : claim.exact != best.exact ? claim.exact
                         : claim.distance < best.distance
                     if !better { continue }
                 }
-                claims[ref] = claim
+                claims[id] = claim
             }
-            behind = current
         }
 
+        // The entries serving each spoken sentence, in entry order.
         var served = own.map { [Int?](repeating: nil, count: $0.sentences.count) }
-        var servingRefs = [[Ref]](repeating: [], count: spoken.count)
-        for pieceIndex in own.indices {
-            for entryIndex in own[pieceIndex].sentences.indices {
-                let ref = Ref(piece: pieceIndex, entry: entryIndex)
-                guard let claim = claims[ref] else { continue }
-                served[pieceIndex][entryIndex] = spoken[claim.ordinal]
-                servingRefs[claim.ordinal].append(ref)
-            }
+        var servingStart = [Int](repeating: 0, count: spoken.count + 1)
+        for claim in claims { if let claim { servingStart[claim.ordinal + 1] += 1 } }
+        for ordinal in spoken.indices { servingStart[ordinal + 1] += servingStart[ordinal] }
+        var serving = [Int](repeating: 0, count: servingStart[spoken.count])
+        var fill = servingStart
+        for (id, claim) in claims.enumerated() {
+            guard let claim else { continue }
+            served[refs[id].piece][refs[id].entry] = spoken[claim.ordinal]
+            serving[fill[claim.ordinal]] = id
+            fill[claim.ordinal] += 1
         }
         self.served = served
 
         // Back to front, so each entry's run can extend the run of the piece's next entry
         // at the next spoken sentence.
         var preferred = [(ref: Ref, run: Int)?](repeating: nil, count: sentences.count)
-        var runsAtNext: [Ref: Int] = [:]
+        var runs = [Int](repeating: 0, count: refs.count)
         for ordinal in spoken.indices.reversed() {
-            var runs: [Ref: Int] = [:]
-            var best: (ref: Ref, run: Int)?
-            for ref in servingRefs[ordinal] {
-                let run = 1 + (runsAtNext[Ref(piece: ref.piece, entry: ref.entry + 1)] ?? 0)
-                runs[ref] = run
+            var best: (id: Int, run: Int)?
+            for id in serving[servingStart[ordinal]..<servingStart[ordinal + 1]] {
+                let next = following(id).flatMap { claims[$0]?.ordinal == ordinal + 1 ? runs[$0] : nil } ?? 0
+                runs[id] = 1 + next
                 // Longest run first; then the earlier entry (closer to the piece start).
-                if best == nil || run > best!.run || (run == best!.run && ref.entry < best!.ref.entry) {
-                    best = (ref, run)
+                if let current = best, runs[id] < current.run || (runs[id] == current.run && refs[id].entry >= refs[current.id].entry) {
+                    continue
                 }
+                best = (id, runs[id])
             }
-            preferred[spoken[ordinal]] = best
-            runsAtNext = runs
+            preferred[spoken[ordinal]] = best.map { (refs[$0.id], $0.run) }
         }
         self.preferred = preferred
     }
@@ -170,7 +200,7 @@ public struct CoverageMap: Sendable {
         guard sentences.indices.contains(sentenceIndex) else { return nil }
         if sentences[sentenceIndex].isSkipped { return 0 }
         guard let hit = preferred[sentenceIndex] else { return nil }
-        return pieces[hit.ref.piece].duration(ofEntry: hit.ref.entry)
+        return entryDurations[hit.ref.piece][hit.ref.entry]
     }
 
     /// Maximal runs of sentences that still need audio inside `sentenceRange`. A run starts and
@@ -307,7 +337,7 @@ public struct CoverageMap: Sendable {
 
     private func servingDuration(_ pieceIndex: Int) -> TimeInterval {
         served[pieceIndex].indices.reduce(0) { total, entry in
-            served[pieceIndex][entry] == nil ? total : total + pieces[pieceIndex].duration(ofEntry: entry)
+            served[pieceIndex][entry] == nil ? total : total + entryDurations[pieceIndex][entry]
         }
     }
 }

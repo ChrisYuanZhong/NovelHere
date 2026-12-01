@@ -113,8 +113,9 @@ public struct RecordedLoss: Sendable, Equatable, Codable {
 /// An implementation may store a digest of `keyFingerprint` instead of the fingerprint
 /// itself (Storage does, so that a key passed in its place by mistake is never written):
 /// it must then map the same fingerprint to the same digest every time, and two different
-/// ones to different digests, as far as a hash can. A failed save is not reported to the
-/// caller of the ledger; the ledger's owner reads `UsageLedger.lastSaveFailed`.
+/// ones to different digests, as far as a hash can. A failed save or read is not reported
+/// to the caller of the ledger; the ledger tells its owner (`UsageLedger.init`'s
+/// `storeFailed`).
 public protocol UsageStore: Sendable {
     func loadTotals(for key: UsageRecordKey) throws -> UsageTotals?
     func saveTotals(_ totals: UsageTotals, for key: UsageRecordKey) throws
@@ -192,10 +193,19 @@ public struct LossAge: Sendable, Equatable {
 /// wall-clock times, so it survives restarts; within a process it is measured on the
 /// monotonic clock.
 public actor UsageLedger {
+    /// What the ledger's store failed at.
+    public enum StoreFailure: Sendable, Equatable {
+        /// A write of the totals or the loss record.
+        case save
+        /// A read of the totals or the loss record.
+        case load
+    }
+
     public let keyFingerprint: String
     public private(set) var resetDay: Int
     /// True when the latest write to the store failed. Totals in memory stay correct and
-    /// the next change writes them again.
+    /// the next change writes them again. `storeFailed` hears of a failed write that
+    /// follows one that worked (or the first write), not of every write that fails again.
     public private(set) var lastSaveFailed = false
 
     /// True while a stored record could not be read. Totals for that period then show only
@@ -206,6 +216,9 @@ public actor UsageLedger {
     private let store: any UsageStore
     private let clock: any TimeSource
     private let currentDate: @Sendable () -> Date
+    private let storeFailed: (@Sendable (StoreFailure) -> Void)?
+    /// The loss record's read failed and that was told.
+    private var lossRecordReadFailed = false
 
     private var cache: [UsagePeriod: UsageTotals] = [:]
     /// Periods whose record could not be read: their cache entry holds only the changes made
@@ -231,13 +244,15 @@ public actor UsageLedger {
         resetDay: Int = 1,
         store: any UsageStore,
         clock: any TimeSource = SystemTimeSource(),
-        currentDate: @escaping @Sendable () -> Date = { Date() }
+        currentDate: @escaping @Sendable () -> Date = { Date() },
+        storeFailed: (@Sendable (StoreFailure) -> Void)? = nil
     ) {
         self.keyFingerprint = keyFingerprint
         self.resetDay = Self.clampResetDay(resetDay)
         self.store = store
         self.clock = clock
         self.currentDate = currentDate
+        self.storeFailed = storeFailed
     }
 
     // MARK: - Reservations
@@ -374,7 +389,7 @@ public actor UsageLedger {
 
     /// True while the persisted loss record could not be read. Losses since launch are
     /// still counted; the stored record is left alone until a read succeeds.
-    public var lossRecordUnread: Bool { !lossRecordLoaded }
+    var lossRecordUnread: Bool { !lossRecordLoaded }
 
     // MARK: - Settings
 
@@ -428,7 +443,14 @@ public actor UsageLedger {
     /// A date in the future (the wall clock moved) counts as "just now".
     private func loadLossRecordIfNeeded() {
         guard !lossRecordLoaded else { return }
-        guard let stored = try? store.loadLossRecord(keyFingerprint: keyFingerprint) else { return }
+        let stored: [RecordedLoss]
+        do {
+            stored = try store.loadLossRecord(keyFingerprint: keyFingerprint)
+        } catch {
+            if !lossRecordReadFailed { storeFailed?(.load) }
+            lossRecordReadFailed = true
+            return
+        }
         let now = clock.now()
         let today = currentDate()
         let restored = stored.map { loss in
@@ -450,9 +472,9 @@ public actor UsageLedger {
         do {
             try store.saveLossRecord(
                 lossLog.map { RecordedLoss(date: $0.date, counted: $0.billable) }, keyFingerprint: keyFingerprint)
-            lastSaveFailed = false
+            noteSave(failed: false)
         } catch {
-            lastSaveFailed = true
+            noteSave(failed: true)
         }
     }
 
@@ -464,7 +486,10 @@ public actor UsageLedger {
             totals = try store.loadTotals(for: key) ?? UsageTotals()
         } catch {
             // Not an empty month: keep counting in memory and leave the record alone.
-            if unread[period] == nil { unread[period] = false }
+            if unread[period] == nil {
+                unread[period] = false
+                storeFailed?(.load)
+            }
             let changes = cache[period] ?? UsageTotals()
             cache[period] = changes
             return changes
@@ -506,9 +531,14 @@ public actor UsageLedger {
         guard unread[period] == nil, let totals = cache[period] else { return }
         do {
             try store.saveTotals(totals, for: UsageRecordKey(keyFingerprint: keyFingerprint, period: period))
-            lastSaveFailed = false
+            noteSave(failed: false)
         } catch {
-            lastSaveFailed = true
+            noteSave(failed: true)
         }
+    }
+
+    private func noteSave(failed: Bool) {
+        if failed, !lastSaveFailed { storeFailed?(.save) }
+        lastSaveFailed = failed
     }
 }

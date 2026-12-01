@@ -131,7 +131,6 @@ import Testing
     @Test func textRequestsHaveATenSecondIdleTimeoutAndNoTotalTimeout() {
         let timeouts = TextRequestTimeouts()
         #expect(timeouts.idleSeconds == 10)
-        #expect(timeouts.totalSeconds == nil)
         #expect(RetryDefaults.pathChangeSilenceBeforeCancelSeconds == 3)
     }
 }

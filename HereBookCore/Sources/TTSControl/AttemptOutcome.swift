@@ -105,7 +105,7 @@ public struct AttemptCost: Sendable, Equatable {
         case used
     }
 
-    public enum Backoff: Sendable, Equatable {
+    enum Backoff: Sendable, Equatable {
         /// No wait is attached to the outcome itself (a check is still needed where rule 2
         /// says so).
         case none
@@ -121,7 +121,7 @@ public struct AttemptCost: Sendable, Equatable {
     public var characters: Characters
     /// True only when the request was never sent (PLAN 6.5).
     public var refundsLimiterSlot: Bool
-    public var backoff: Backoff
+    var backoff: Backoff
 }
 
 /// Pure classification of a finished text request (PLAN 6.7 "What an attempt costs").

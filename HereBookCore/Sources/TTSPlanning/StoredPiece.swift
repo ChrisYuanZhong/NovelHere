@@ -1,4 +1,5 @@
 import CoreModel
+import CryptoKit
 import Foundation
 
 /// One stored audio file: the result of one synthesis request (PLAN 6.2, 11).
@@ -77,16 +78,39 @@ public struct StoredPiece: Codable, Sendable, Hashable, Identifiable {
     public var lastUsed: Date { lastPlayed ?? createdAt }
 
     /// Audio seconds (1x) of entry `index`: from the stored offsets once aligned, otherwise
-    /// the piece duration shared out by sentence length.
+    /// the piece duration shared out by sentence length. For every entry, use
+    /// `entryDurations()`: without offsets this sums the piece's lengths on each call.
     public func duration(ofEntry index: Int) -> TimeInterval {
         guard sentences.indices.contains(index) else { return 0 }
-        if let offsets = sentenceOffsets, offsets.count == sentences.count {
-            let end = index + 1 < offsets.count ? offsets[index + 1].time : duration
-            return max(0, end - offsets[index].time)
+        if let offsets = alignedOffsets { return Self.duration(ofEntry: index, offsets: offsets, pieceDuration: duration) }
+        return Self.duration(ofEntry: index, of: sentences, totalLength: totalUTF16Length, pieceDuration: duration)
+    }
+
+    /// `duration(ofEntry:)` of every entry, in one pass.
+    public func entryDurations() -> [TimeInterval] {
+        if let offsets = alignedOffsets {
+            return offsets.indices.map { Self.duration(ofEntry: $0, offsets: offsets, pieceDuration: duration) }
         }
-        let total = sentences.reduce(0) { $0 + $1.utf16Range.count }
-        guard total > 0 else { return duration / Double(sentences.count) }
-        return duration * Double(sentences[index].utf16Range.count) / Double(total)
+        let total = totalUTF16Length
+        return sentences.indices.map { Self.duration(ofEntry: $0, of: sentences, totalLength: total, pieceDuration: duration) }
+    }
+
+    private var alignedOffsets: [SentenceOffset]? {
+        sentenceOffsets.flatMap { $0.count == sentences.count ? $0 : nil }
+    }
+
+    private var totalUTF16Length: Int { sentences.reduce(0) { $0 + $1.utf16Range.count } }
+
+    private static func duration(ofEntry index: Int, offsets: [SentenceOffset], pieceDuration: TimeInterval) -> TimeInterval {
+        let end = index + 1 < offsets.count ? offsets[index + 1].time : pieceDuration
+        return max(0, end - offsets[index].time)
+    }
+
+    private static func duration(
+        ofEntry index: Int, of sentences: [SentenceEntry], totalLength: Int, pieceDuration: TimeInterval
+    ) -> TimeInterval {
+        guard totalLength > 0 else { return pieceDuration / Double(sentences.count) }
+        return pieceDuration * Double(sentences[index].utf16Range.count) / Double(totalLength)
     }
 }
 
@@ -185,19 +209,48 @@ extension StoredPiece {
     /// Whitespace at the cuts may differ, since each sentence's TTS text is trimmed.
     private static func speaksTheSame(_ hashes: [SentenceHash], as texts: [String]) -> Bool {
         ["", " "].contains { joiner in
-            let text = Array(texts.joined(separator: joiner))
+            let joined = texts.joined(separator: joiner)
+            let text = Array(joined)
             guard text.count <= 1500 else { return false }
+            // The UTF-8 bytes of the text and where each character's bytes begin.
+            let bytes = Array(joined.utf8)
+            var starts = [0]
+            starts.reserveCapacity(text.count + 1)
+            for character in text { starts.append(starts[starts.count - 1] + character.utf8.count) }
             var position = 0
             for (index, hash) in hashes.enumerated() {
                 while position < text.count, text[position].isWhitespace { position += 1 }
-                guard position < text.count else { return false }
-                let ends = index == hashes.count - 1 ? [text.count] : Array(position + 1..<text.count)
-                guard let end = ends.first(where: { SentenceHash(ttsText: String(text[position..<$0])) == hash }) else {
-                    return false
-                }
+                guard position < text.count,
+                      let end = end(of: hash, in: bytes, characterStarts: starts, from: position,
+                                    isLast: index == hashes.count - 1) else { return false }
                 position = end
             }
             return true
         }
+    }
+
+    /// Where the sentence of `hash` ends if it starts at character `start`: the last one
+    /// runs to the end of the text, any other ends before it. SHA-256 is fed one character
+    /// at a time, so each candidate end costs one finalization (`SentenceHash`: the first 16
+    /// bytes of the digest of the UTF-8 bytes), not a hash of its own.
+    private static func end(
+        of hash: SentenceHash, in bytes: [UInt8], characterStarts starts: [Int], from start: Int, isLast: Bool
+    ) -> Int? {
+        let wanted = digestPrefix(of: hash)
+        let count = starts.count - 1
+        var hasher = SHA256()
+        for end in start + 1...count {
+            hasher.update(data: bytes[starts[end - 1]..<starts[end]])
+            guard isLast ? end == count : end < count else { continue }
+            if hasher.finalize().prefix(wanted.count).elementsEqual(wanted) { return end }
+        }
+        return nil
+    }
+
+    /// The digest bytes `hash.hex` spells (32 lowercase hex digits, so 16 bytes).
+    private static func digestPrefix(of hash: SentenceHash) -> [UInt8] {
+        let digits = Array(hash.hex.utf8)
+        func value(_ digit: UInt8) -> UInt8 { digit <= UInt8(ascii: "9") ? digit - UInt8(ascii: "0") : digit - UInt8(ascii: "a") + 10 }
+        return stride(from: 0, to: digits.count - 1, by: 2).map { value(digits[$0]) << 4 | value(digits[$0 + 1]) }
     }
 }

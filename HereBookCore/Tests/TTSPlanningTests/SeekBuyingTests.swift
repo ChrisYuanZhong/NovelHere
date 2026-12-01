@@ -254,15 +254,17 @@ import Testing
     /// 400 sentences of 20 characters in one paragraph; 0.2 s per character, so a sentence is 4 s.
     static let sentences = syntheticSentences(Array(repeating: 20, count: 400))
 
+    /// Audio made at `speed` (design-2 §1.7): 0.2 s per character at 1x, 0.1 at 2x.
     private func planner(speed: Double = 1, requestSize: Int = 700, ahead: Int = 10, latency: LatencyModel = .seed) -> AheadPlanner {
         AheadPlanner(
-            policy: BufferPolicy(settings: BufferSettings(aheadMinutes: ahead), speed: speed, secondsPerCharacter: 0.2),
+            policy: BufferPolicy(
+                settings: BufferSettings(aheadMinutes: ahead), synthesisSpeed: speed, secondsPerCharacter: 0.2 / speed),
             requestSize: requestSize, latency: latency)
     }
 
-    private func coverage(storing ranges: [Range<Int>] = []) -> CoverageMap {
+    private func coverage(storing ranges: [Range<Int>] = [], speed: Double = 1) -> CoverageMap {
         let whole = PiecePlanner(sentences: Self.sentences, requestSize: 1000)
-        let pieces = ranges.flatMap { whole.plan(hole: $0) }.map { stored($0) }
+        let pieces = ranges.flatMap { whole.plan(hole: $0) }.map { stored($0, secondsPerCharacter: 0.2 / speed) }
         return CoverageMap(chapterIndex: 0, fingerprint: testVoice, sentences: Self.sentences, pieces: pieces)
     }
 
@@ -348,15 +350,15 @@ import Testing
         #expect(second.sizeLimit == 150)
         #expect(second.characterCount == 140)
 
-        // 2x: the first piece is 120 characters = 12 s of listening; the second up to 300.
-        let fast = coverage(storing: [37..<43])
-        let fastDemand = AheadPlanner.Demand(playheadSentence: 38, playheadAudioOffset: 2, stayedSeconds: 3)
+        // 2x: 9 s are queued (a sentence is 2 s); the second piece up to 300 characters.
+        let fast = coverage(storing: [37..<43], speed: 2)
+        let fastDemand = AheadPlanner.Demand(playheadSentence: 38, playheadAudioOffset: 1, stayedSeconds: 3)
         let (fastSecond, _) = try #require(request(planner(speed: 2).next(coverage: fast, demand: fastDemand, caps: .none)))
         #expect(fastSecond.sentenceRange == 43..<58)
         #expect(fastSecond.characterCount == 300)
         // 3x: still 300.
-        let fastest = coverage(storing: [37..<46])
-        let fastestDemand = AheadPlanner.Demand(playheadSentence: 39, playheadAudioOffset: 1, stayedSeconds: 3)
+        let fastest = coverage(storing: [37..<46], speed: 3)
+        let fastestDemand = AheadPlanner.Demand(playheadSentence: 39, playheadAudioOffset: 1.0 / 3, stayedSeconds: 3)
         #expect(planner(speed: 3).next(coverage: fastest, demand: fastestDemand, caps: .none).piece?.characterCount == 300)
         // Never above the request size.
         #expect(planner(requestSize: 100).next(coverage: stored, demand: demand, caps: .none).piece?.characterCount == 100)
@@ -507,7 +509,7 @@ import Testing
     /// PLAN 6.7 rule 3: caps from the health state override the ramp and the in-flight numbers.
     @Test func theCallersCapsOverrideTheRamp() throws {
         let rule3 = PlanningCaps(maxPieceCharacters: 80, maxRequestsInFlight: 1, allowsDownloads: false)
-        // Cold start at 3x would buy 180 characters; outside healthy it is 80.
+        // Cold start would buy the first request size (100); outside healthy it is 80.
         let cold = planner(speed: 3).next(coverage: coverage(), demand: .init(playheadSentence: 37, stayedSeconds: 0), caps: rule3)
         #expect(cold.piece?.characterCount == 80)
         #expect(cold.piece?.sizeLimit == 80)
@@ -531,7 +533,6 @@ import Testing
 
     /// Rule 4: no piece above the size ceiling, in any stage.
     @Test func theSizeCeilingIsNeverExceeded() {
-        let stored = coverage(storing: [37..<47])
         let demands: [AheadPlanner.Demand] = [
             .init(playheadSentence: 0, stayedSeconds: 0),          // cold start: the first piece
             .init(playheadSentence: 46, stayedSeconds: 3),         // the second piece
@@ -542,6 +543,7 @@ import Testing
         for ceiling in [80, 100, 175, 350, 500] {
             let caps = PlanningCaps(sizeCeiling: ceiling)
             for speed in [1.0, 2, 3] {
+                let stored = coverage(storing: [37..<47], speed: speed)
                 var sizes: [Int] = []
                 for demand in demands {
                     let map = demand.playheadSentence == 0 ? coverage() : stored
@@ -659,9 +661,9 @@ import Testing
         #expect(caps.maxPieceCharacters == 300)
         let sentences = novelSentences(count: 4000, seed: 5)
         let planner = AheadPlanner(
-            policy: BufferPolicy(settings: BufferSettings(aheadMinutes: 30), speed: speed, secondsPerCharacter: 0.2),
-            requestSize: 700, latency: .seed, audio: .seed)
-        var simulation = ListeningSimulation(sentences: sentences, planner: planner)
+            policy: SpeedModel.policy(speed: speed, ahead: 30), requestSize: 700, latency: .seed,
+            audio: SpeedModel.audio(speed: speed))
+        var simulation = ListeningSimulation(sentences: sentences, planner: planner, audio: SpeedModel.audio(speed: speed))
         simulation.caps = caps
         simulation.seek(to: 0)
         var mostPlanned: TimeInterval = 0

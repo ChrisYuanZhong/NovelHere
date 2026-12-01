@@ -61,13 +61,13 @@ extension ProviderHealth {
 
     func unauthorized(at time: TimeInterval) -> ProviderHealth {
         var copy = self
-        copy.recordUnauthorized(now: time)
+        copy.recordUnauthorized()
         return copy
     }
 
     func misconfigured(at time: TimeInterval) -> ProviderHealth {
         var copy = self
-        copy.recordConfigError(now: time)
+        copy.recordConfigError()
         return copy
     }
 

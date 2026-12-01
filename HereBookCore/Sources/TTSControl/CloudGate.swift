@@ -1,9 +1,9 @@
 import CoreModel
 import Foundation
 
-/// The single place that decides whether anything may be sent to a cloud voice (PLAN 6.7,
-/// draft 6). Two owner rules shape it: nothing is retried while there is no internet, and
-/// a retry is something that can cost quota.
+/// The single place that decides whether anything may be sent to a cloud voice (PLAN 6.7).
+/// Two owner rules shape it: nothing is retried while there is no internet, and a retry is
+/// something that can cost quota.
 ///
 /// **Scopes.** The network path and the waste governor belong to the device; link trust
 /// (check schedule, size ladder, size ceiling, loss gap, 5xx spacing) belongs to the host;
@@ -200,7 +200,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// The user marked the key's tier. A config in `quotaSuspected` that is marked S0
     /// becomes `rateLimited` at the last step of the capacity ladder: S0 has no monthly
     /// quota, so that state "is never entered for a config marked S0" (PLAN 6.7).
-    public mutating func setTier(_ tier: ConfigTier, for config: ConfigID) {
+    mutating func setTier(_ tier: ConfigTier, for config: ConfigID) {
         stamp += 1
         configs[config]?.health.setTier(tier)
     }
@@ -315,6 +315,9 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
         let linkTrusted = link.phase == .trusted
         let healthy = linkTrusted && entry.health.state == .healthy
         let unrestricted = healthy && mode == .normal
+        // PLAN 6.7 / 9 / 5.4: a config that stands in for a higher one that is only
+        // rate-limited buys about 2 minutes ahead for playback and nothing else.
+        let lowerCap = lowerConfigCap(for: config)
 
         if purpose == .buffering {
             // Rule 6: in careful and strict mode far-ahead buffering and buffering jobs are
@@ -324,10 +327,8 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             if mode != .normal {
                 return .sendNothing(.downloadsPaused, wakeAt: governor.modeEndsByWindowAt(now: now))
             }
-            // PLAN 6.7 / 9 / 5.4: a config that stands in for a higher one that is only
-            // rate-limited buys about 2 minutes ahead for playback and nothing else. Jobs
-            // pause on rate limiting; the list is not a way to multiply quota.
-            if lowerConfigCap(for: config) != nil {
+            // Jobs pause on rate limiting; the list is not a way to multiply quota.
+            if lowerCap != nil {
                 return .sendNothing(.downloadsPaused, wakeAt: nil)
             }
             if !unrestricted && demand.playbackNeedsAudio {
@@ -414,7 +415,6 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
         }
         var cap = governor.maxPieceCharacters(linkCap, now: now)
         if isProbe { cap = min(cap, entry.health.maxPieceCharacters(userSize: size)) }
-        let lowerCap = lowerConfigCap(for: config)
         if let lowerCap { cap = min(cap, lowerCap.maxPieceCharacters) }
         // A piece counts as "at the ceiling" only if the ceiling is what limits it.
         let limitedByCeiling = ceilingInForce == cap
@@ -491,11 +491,11 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
         case .certificateFailure:
             for id in order where configs[id]?.host == token.host && configs[id]?.isEnabled == true
                 && configs[id]?.health.hasEverSucceeded == false {
-                configs[id]?.health.recordConfigError(now: now)
+                configs[id]?.health.recordConfigError()
             }
         case .refusedByPolicy:
             for id in order where configs[id]?.host == token.host && configs[id]?.isEnabled == true {
-                configs[id]?.health.recordConfigError(now: now)
+                configs[id]?.health.recordConfigError()
             }
             return verdict
         case .answered, .noAnswer, .noPath:
@@ -757,12 +757,12 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
                         context: context, now: now, using: &generator)
                 }
             case 401:
-                health?.recordUnauthorized(now: now)
+                health?.recordUnauthorized()
             case 403:
                 if result.hints.bodyMentionsQuota || result.hints.replenishAfter != nil {
                     health?.recordQuotaExhausted(replenishAfter: result.hints.replenishAfter, now: now)
                 } else {
-                    health?.recordUnauthorized(now: now)
+                    health?.recordUnauthorized()
                 }
             case 400, 415:
                 settlement.followUp = .resanitizeThenHandOn
@@ -772,7 +772,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             default:
                 // An answer the service does not document (a wrong path, a redirect).
                 if health?.hasEverSucceeded == false {
-                    health?.recordConfigError(now: now)
+                    health?.recordConfigError()
                 } else {
                     settlement.followUp = .resanitizeThenHandOn
                 }
@@ -782,9 +782,9 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             if cause == .noPath { staleReportOverrideEnded(now: now) }
             switch cause {
             case .policy:
-                health?.recordConfigError(now: now)
+                health?.recordConfigError()
             case .tls where health?.hasEverSucceeded == false:
-                health?.recordConfigError(now: now)
+                health?.recordConfigError()
             case .canceled:
                 break
             case .noPath, .dns, .connection, .tls:

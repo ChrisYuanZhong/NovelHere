@@ -171,12 +171,6 @@ public struct WasteGovernor: Sendable, Equatable {
         return nil
     }
 
-    /// Buffering jobs run only in normal mode.
-    public func allowsDownloads(now: TimeInterval) -> Bool { mode(now: now) == .normal }
-
-    /// So does the far part of the ahead buffer.
-    public func allowsFarAheadBuffering(now: TimeInterval) -> Bool { mode(now: now) == .normal }
-
     // MARK: - Internals
 
     private func modeFromSum(now: TimeInterval) -> Mode {

@@ -81,7 +81,7 @@ import Testing
         var rng = SplitMix64(seed: seed)
         let sentences = novelSentences(count: 500, seed: seed &+ 100)
         let policy = BufferPolicy(
-            settings: BufferSettings(aheadMinutes: 10, behind: .keepAll), speed: 1.5, secondsPerCharacter: 0.2)
+            settings: BufferSettings(aheadMinutes: 10, behind: .keepAll), synthesisSpeed: 1.5, secondsPerCharacter: 0.2 / 1.5)
         let planner = AheadPlanner(policy: policy, requestSize: [150, 300, 700][Int(seed) % 3])
         var pieces: [StoredPiece] = []
         var coverage = map(sentences)
@@ -218,7 +218,7 @@ import Testing
 
     private func planner(_ behind: BufferSettings.Behind = .audioMinutes(15), speed: Double = 1) -> AheadPlanner {
         AheadPlanner(
-            policy: BufferPolicy(settings: BufferSettings(behind: behind), speed: speed, secondsPerCharacter: 0.2),
+            policy: BufferPolicy(settings: BufferSettings(behind: behind), synthesisSpeed: speed, secondsPerCharacter: 0.2 / speed),
             requestSize: 700)
     }
 

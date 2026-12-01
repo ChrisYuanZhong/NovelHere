@@ -41,8 +41,8 @@ public struct RateLimitContext: Sendable, Equatable {
     public static let none = RateLimitContext()
 
     /// "The limiter's log shows the per-minute limit was reachable": HereBook itself used at
-    /// least half of its starts in the last minute, so a download burst or another app on
-    /// the key can have filled the rest. [U: the plan gives no figure; half is this code's.]
+    /// least half of its starts in the last minute (PLAN 6.7 `rateLimited` (b): at least 9
+    /// of the 18), so a download burst or another app on the key can have filled the rest.
     public var perMinuteLimitWasReachable: Bool {
         oldestStartInWindow != nil && startsInWindow * 2 >= maxStartsPerWindow
     }
@@ -248,13 +248,13 @@ public struct ProviderHealth: Sendable, Equatable {
 
     /// A 401 (or a 403 that says nothing about quota) on a text request. Never call this
     /// for the reachability check's 401.
-    public mutating func recordUnauthorized(now: TimeInterval) {
+    public mutating func recordUnauthorized() {
         state = .authFailed
         probeRequestedAt = nil
     }
 
     /// Malformed URL, ATS refusal, or a TLS failure on a config that has never succeeded.
-    public mutating func recordConfigError(now: TimeInterval) {
+    public mutating func recordConfigError() {
         state = .configError
         probeRequestedAt = nil
     }

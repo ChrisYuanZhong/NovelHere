@@ -145,13 +145,14 @@ extension HereBookServices {
     }
 
     /// The launch's retention policy (design-2 §1.7): stored audio is already at the speed,
-    /// so the policy is built at speed 1 with the pace at the speed: the speed of the first
-    /// enabled config with a key (requests-6 decision 49), else 1×. Nothing is measured
-    /// before the scheduler runs, so the pace is the seed's ÷ the speed.
+    /// so the policy has the pace at the speed: the speed of the first enabled config with a
+    /// key (requests-6 decision 49), else 1×. Nothing is measured before the scheduler runs,
+    /// so the pace is the seed's ÷ the speed.
     static func launchRetentionPolicy(_ settings: ListeningSettingsValues, configs: [StoredCloudConfig]) -> BufferPolicy {
         let speed = PlaybackRate.normalized(firstUsableSpeed(configs))
         return BufferPolicy(
-            settings: settings.buffer, speed: 1, secondsPerCharacter: BufferPolicy.defaultSecondsPerCharacter / speed)
+            settings: settings.buffer, synthesisSpeed: speed,
+            secondsPerCharacter: BufferPolicy.defaultSecondsPerCharacter / speed)
     }
 
     /// The speed of the first enabled config with a key, else 1×.

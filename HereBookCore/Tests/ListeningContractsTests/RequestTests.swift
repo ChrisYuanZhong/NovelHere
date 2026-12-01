@@ -65,9 +65,8 @@ import TTSControl
         #expect(request.session == SessionKey(host: token.host, session: token.session))
         #expect(request.hostMatchesSession)
         #expect(request.network == .unrestricted)
-        // Rule 5: idle timeout 10 s, no total timeout.
+        // Rule 5: idle timeout 10 s, no total timeout (`TextRequestTimeouts` has none).
         #expect(request.timeouts.idleSeconds == RetryDefaults.idleTimeoutSeconds)
-        #expect(request.timeouts.totalSeconds == nil)
     }
 
     @Test func checkAndTextShareOneSession() throws {
@@ -198,7 +197,6 @@ import TTSControl
         let outcome = completion.outcome(audio: .cut)
         #expect(outcome == .startedThenDropped)
         #expect(AttemptClassifier.cost(of: outcome).characters == .unreceivedPartLost)
-        #expect(AttemptClassifier.cost(of: outcome).backoff == .loss)
 
         let fixture = GateFixture(hasSucceededBefore: true)
         let token = try #require(fixture.textToken(characters: 40, counted: 100))
@@ -230,7 +228,6 @@ import TTSControl
             let cost = AttemptClassifier.cost(of: outcome)
             #expect(cost.characters == .none)
             #expect(cost.refundsLimiterSlot)
-            #expect(cost.backoff == .none)
         }
     }
 
@@ -303,7 +300,6 @@ import TTSControl
         }
         let cost = AttemptClassifier.cost(of: page.outcome())
         #expect(cost.characters == .none)
-        #expect(cost.backoff == .none)
         // An error status stays what it is.
         let rejected = SynthesisCompletion(
             report: AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 403),

@@ -3,9 +3,10 @@ import ListeningContracts
 import Synchronization
 
 /// The delegate of one URLSession: hands each task's callbacks to that task's `TaskEvents`,
-/// refuses redirects and refuses to answer authentication challenges. Created by `SessionRegistry`, one per session; URLSession keeps it
-/// until the session is invalidated, and it keeps a task's handler until the task is over,
-/// which is what keeps a running transfer alive when nobody else holds it.
+/// refuses redirects and refuses to answer authentication challenges. Created by
+/// `SessionRegistry`, one per session; URLSession keeps it until the session is
+/// invalidated, and it keeps a task's handler until the task is over, which is what keeps a
+/// running transfer alive when nobody else holds it.
 final class SessionEventRouter: NSObject, URLSessionDataDelegate {
     private let handlers = Mutex<[Int: any TaskEvents]>([:])
     private let metricsObserver: (@Sendable (URLSessionTaskMetrics) -> Void)?

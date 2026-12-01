@@ -193,7 +193,9 @@ final class ListeningRig {
     let planner: AheadPlanner
     let piecePlanner: PiecePlanner
     let handoff: HandoffPlanner
-    let audio = AudioLengthModel.seed
+    /// Speed is a synthesis setting (design-2 §1.7): the voice makes its audio at the speed
+    /// (the seed's figures ÷ the speed) and it plays at 1x.
+    let audio: AudioLengthModel
     let latency = LatencyModel.seed
     let clock = ManualTimeSource()
     let limiter: SlidingWindowRateLimiter
@@ -241,7 +243,7 @@ final class ListeningRig {
     private(set) var releasedCounted = 0
     /// Requests answered 400 / 415.
     private(set) var rejectedRequests = 0
-    /// Seconds of cloud audio (1x) stored, with the time each piece arrived.
+    /// Seconds of cloud audio (made at the speed) stored, with the time each piece arrived.
     private(set) var deliveries: [(time: TimeInterval, audioSeconds: TimeInterval)] = []
     private(set) var localVoiceSeconds: TimeInterval = 0
     private(set) var waitingSeconds: TimeInterval = 0
@@ -275,10 +277,13 @@ final class ListeningRig {
         self.link = link
         lastCheckRoundTrip = options.checkRoundTrip
         sentences = SimulatedBook.sentences(count: options.sentenceCount, seed: options.seed)
+        audio = AudioLengthModel(
+            perCharacter: SynthesisSeeds.audioSecondsPerCharacter / options.speed,
+            perRequest: SynthesisSeeds.audioSecondsPerRequest / options.speed)
         let policy = BufferPolicy(
-            settings: BufferSettings(aheadMinutes: options.aheadMinutes), speed: options.speed,
-            secondsPerCharacter: SynthesisSeeds.audioSecondsPerCharacter)
-        planner = AheadPlanner(policy: policy, requestSize: options.userSize, audio: .seed)
+            settings: BufferSettings(aheadMinutes: options.aheadMinutes), synthesisSpeed: options.speed,
+            secondsPerCharacter: audio.perCharacter)
+        planner = AheadPlanner(policy: policy, requestSize: options.userSize, audio: audio)
         piecePlanner = PiecePlanner(
             sentences: sentences, requestSize: options.userSize, secondsPerCharacter: policy.secondsPerCharacter)
         handoff = HandoffPlanner(requestSize: options.userSize)
@@ -297,7 +302,6 @@ final class ListeningRig {
     }
 
     var now: TimeInterval { TimeInterval(tick) * options.step }
-    var speed: Double { options.speed }
 
     // MARK: - Script
 
@@ -327,11 +331,11 @@ final class ListeningRig {
             return total < characters
         }.count
         let policy = BufferPolicy(
-            settings: BufferSettings(aheadMinutes: options.aheadMinutes), speed: options.speed,
-            secondsPerCharacter: SynthesisSeeds.audioSecondsPerCharacter)
+            settings: BufferSettings(aheadMinutes: options.aheadMinutes), synthesisSpeed: options.speed,
+            secondsPerCharacter: audio.perCharacter)
         job = Job(
             sentences: all, range: 0..<count, userSize: userSize,
-            planner: AheadPlanner(policy: policy, requestSize: userSize, audio: .seed),
+            planner: AheadPlanner(policy: policy, requestSize: userSize, audio: audio),
             piecePlanner: PiecePlanner(sentences: all, requestSize: userSize, secondsPerCharacter: policy.secondsPerCharacter),
             coverage: CoverageMap(chapterIndex: 0, fingerprint: SimulatedBook.voice, sentences: all, pieces: []),
             startedAt: now)
@@ -557,7 +561,7 @@ final class ListeningRig {
         case .complete:
             let duration = audio.expectedDuration(characters: flight.piece.characterCount)
             // "Clean" = the whole response arrived faster than it plays.
-            result.deliveredFasterThanPlayback = now - flight.token.startedAt < duration / speed
+            result.deliveredFasterThanPlayback = now - flight.token.startedAt < duration
             stored = StoredPiece(
                 bookID: "book", chapterIndex: 0, utf16Range: flight.piece.utf16Range, sentences: flight.piece.sentences,
                 fingerprint: SimulatedBook.voice, duration: duration, byteCount: report.bytesReceived,
@@ -642,7 +646,7 @@ final class ListeningRig {
         let step = options.step
         switch mode {
         case .cloud:
-            var budget = step * speed
+            var budget = step
             while budget > 1e-12 {
                 guard playhead < sentences.count else { return }
                 guard let duration = coverage.duration(ofSentence: playhead) else {
@@ -692,7 +696,7 @@ final class ListeningRig {
             // switches back at the first sentence boundary covered by cloud audio.
             localVoiceSeconds += step
             stayed += step
-            var budget = step * speed
+            var budget = step
             while budget > 1e-12, playhead < sentences.count {
                 let left = Double(sentences[playhead].characterCount) * audio.perCharacter - offset
                 if left > budget {
@@ -721,8 +725,8 @@ final class ListeningRig {
     private var localPlayhead: HandoffPlanner.LocalPlayhead {
         HandoffPlanner.LocalPlayhead(
             sentence: playhead,
-            remainingSeconds: (Double(sentences[playhead].characterCount) * audio.perCharacter - offset) / speed,
-            secondsPerCharacter: audio.perCharacter / speed)
+            remainingSeconds: Double(sentences[playhead].characterCount) * audio.perCharacter - offset,
+            secondsPerCharacter: audio.perCharacter)
     }
 
     private func planningDemand(from anchor: Int? = nil) -> AheadPlanner.Demand {

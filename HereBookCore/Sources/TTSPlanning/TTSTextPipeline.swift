@@ -108,7 +108,7 @@ public struct TTSSentence: Hashable, Sendable {
 public struct TTSTextPipeline: Sendable {
     /// Version of the built-in rules. They are frozen (see `BuiltInTTSRules`); the hash does
     /// not include this number, so it is for diagnostics only.
-    public static let builtInRulesVersion = BuiltInTTSRules.version
+    static let builtInRulesVersion = BuiltInTTSRules.version
 
     private let ttsRules: [CompiledRule]
     private let displayRules: [CompiledRule]
@@ -135,7 +135,7 @@ public struct TTSTextPipeline: Sendable {
         BuiltInTTSRules.apply(sentenceText)
     }
 
-    public func hash(of ttsText: String) -> SentenceHash {
+    func hash(of ttsText: String) -> SentenceHash {
         SentenceHash(ttsText: ttsText)
     }
 

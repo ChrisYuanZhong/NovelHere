@@ -98,9 +98,10 @@ import TTSPlanning
         #expect(waiting.queue.first?.isLocal == true)
     }
 
-    @Test func withNeverOrALongGraceThePausePathRunsAfterAMinuteOfSilence() async throws {
+    @Test func inTheBackgroundWithNeverOrALongGraceThePausePathRunsAfterAMinuteOfSilence() async throws {
         for grace in [LocalVoiceGrace.never, .minutes3] {
             let harness = try await Self.runOut(preferences: ListeningPreferences(localVoiceGrace: grace))
+            await harness.coordinator.handle(.enteredBackground)
             await harness.advance(to: 159)
             #expect(harness.coordinator.snapshot.state == .waitingForNetwork)
             await harness.advance(to: 160)
@@ -110,6 +111,46 @@ import TTSPlanning
             #expect(harness.voices.renders.isEmpty)
             #expect(harness.session.deactivations == 0)
         }
+    }
+
+    /// PLAN 6.7: the 60 s rule is the background's. In the foreground "never" waits for
+    /// cloud audio however long it takes, and "3 minutes" reaches the on-device voice.
+    @Test func inTheForegroundTheWaitLastsTheWholeGrace() async throws {
+        let never = try await Self.runOut(preferences: ListeningPreferences(localVoiceGrace: .never))
+        await never.advance(to: 1_000)
+        #expect(never.coordinator.snapshot.state == .waitingForNetwork)
+        #expect(never.renderer.calls.last != .pause)
+        #expect(never.tasks.begun.isEmpty)
+
+        let minutes3 = try await Self.runOut(preferences: ListeningPreferences(localVoiceGrace: .minutes3))
+        await minutes3.advance(to: 279)
+        #expect(minutes3.coordinator.snapshot.state == .waitingForNetwork)
+        #expect(minutes3.voices.renders.isEmpty)
+        await minutes3.advance(to: 280)
+        #expect(minutes3.queue.first?.isLocal == true)
+        #expect(minutes3.renderer.calls.last != .pause)
+        #expect(minutes3.tasks.begun.isEmpty)
+    }
+
+    /// The minute counts from the stall: a foreground wait that has already lasted longer
+    /// pauses as the app goes to the background; back in the foreground the grace goes on.
+    @Test func goingToTheBackgroundAppliesTheMinuteFromTheStall() async throws {
+        let late = try await Self.runOut(preferences: ListeningPreferences(localVoiceGrace: .never))
+        await late.advance(to: 200)
+        #expect(late.coordinator.snapshot.state == .waitingForNetwork)
+        await late.coordinator.handle(.enteredBackground)
+        #expect(late.coordinator.snapshot.state == .paused)
+        #expect(late.renderer.calls.last == .pause)
+
+        let back = try await Self.runOut(preferences: ListeningPreferences(localVoiceGrace: .minutes3))
+        await back.advance(to: 110)
+        await back.coordinator.handle(.enteredBackground)
+        await back.advance(to: 130)
+        await back.coordinator.handle(.enteredForeground)
+        await back.advance(to: 200)
+        #expect(back.coordinator.snapshot.state == .waitingForNetwork)
+        await back.advance(to: 280)
+        #expect(back.queue.first?.isLocal == true)
     }
 
     @Test func atMostOneOnDeviceSentenceWaitsInTheRendererAndTheNextIsRenderedAhead() async throws {

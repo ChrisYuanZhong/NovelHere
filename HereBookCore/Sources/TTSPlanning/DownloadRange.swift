@@ -131,47 +131,92 @@ public struct DownloadBook: Sendable, Hashable {
     }
 
     /// In index order.
-    public var chapters: [Chapter]
-    public var speaksChapterTitles: Bool
-    public var skipsFrontMatter: Bool
+    public let chapters: [Chapter]
+    public let speaksChapterTitles: Bool
+    public let skipsFrontMatter: Bool
     /// TTS characters per display UTF-16 unit, sampled once from the start chapter's
     /// prepared text (rules skip URLs and similar, so it is a little under 1). Display text
     /// overstates TTS text slightly, so the range errs long, which is the safe direction.
-    public var ttsPerDisplayUnit: Double
+    public let ttsPerDisplayUnit: Double
+    /// Built once, so that a lookup, the next chapter and the rest of the book cost O(1)
+    /// and a walk is linear in the chapters it passes (the Download sheet walks on every
+    /// slider step, on the main actor).
+    private let lookup: Lookup
+
+    /// Positions in `chapters`.
+    private struct Lookup: Sendable, Hashable {
+        /// The first position of each chapter index.
+        var positions: [Int: Int] = [:]
+        /// The position of the chapter listening goes on with after each position.
+        var next: [Int?] = []
+        /// Display units spoken in every chapter listened to after each position.
+        var unitsAfter: [Double] = []
+    }
 
     public init(chapters: [Chapter], speaksChapterTitles: Bool, skipsFrontMatter: Bool, ttsPerDisplayUnit: Double = 1) {
-        self.chapters = chapters.sorted { $0.index < $1.index }
+        let sorted = chapters.sorted { $0.index < $1.index }
+        self.chapters = sorted
         self.speaksChapterTitles = speaksChapterTitles
         self.skipsFrontMatter = skipsFrontMatter
         self.ttsPerDisplayUnit = ttsPerDisplayUnit.isFinite && ttsPerDisplayUnit > 0 ? ttsPerDisplayUnit : 1
+
+        var lookup = Lookup()
+        lookup.positions.reserveCapacity(sorted.count)
+        for (position, chapter) in sorted.enumerated() where lookup.positions[chapter.index] == nil {
+            lookup.positions[chapter.index] = position
+        }
+        // Back to front, a run of equal indices at a time: the next chapter has a greater
+        // index and is listened to; its text is that of the first chapter with its index,
+        // as `chapter(_:)` gives it.
+        lookup.next = Array(repeating: nil, count: sorted.count)
+        lookup.unitsAfter = Array(repeating: 0, count: sorted.count)
+        var following: Int?
+        var end = sorted.count
+        while end > 0 {
+            var start = end - 1
+            while start > 0, sorted[start - 1].index == sorted[end - 1].index { start -= 1 }
+            let after = following.map { next in
+                let first = sorted[lookup.positions[sorted[next].index] ?? next]
+                return Double(Self.spokenUnits(of: first, from: 0, speaksTitles: speaksChapterTitles)) + lookup.unitsAfter[next]
+            } ?? 0
+            for position in start..<end {
+                lookup.next[position] = following
+                lookup.unitsAfter[position] = after
+            }
+            if let listened = (start..<end).first(where: { !(skipsFrontMatter && sorted[$0].isFrontMatter) }) {
+                following = listened
+            }
+            end = start
+        }
+        self.lookup = lookup
     }
 
     /// The chapter listening goes on with after `index` (`BookOutline.chapterToListen`).
     public func chapterToListen(after index: Int) -> Int? {
-        chapters.first { $0.index > index && !(skipsFrontMatter && $0.isFrontMatter) }?.index
+        if let position = lookup.positions[index] { return lookup.next[position].map { chapters[$0].index } }
+        return chapters.first { $0.index > index && !(skipsFrontMatter && $0.isFrontMatter) }?.index
     }
 
     public func chapter(_ index: Int) -> Chapter? {
-        chapters.first { $0.index == index }
+        lookup.positions[index].map { chapters[$0] }
     }
 
     /// Display units of `chapter` that are spoken from `offset` on: from the offset, or
     /// from after the heading when titles are not spoken.
     func spokenUnits(of chapter: Chapter, from offset: Int) -> Int {
-        let from = min(max(offset, speaksChapterTitles ? 0 : chapter.titleUTF16Length), chapter.utf16Length)
+        Self.spokenUnits(of: chapter, from: offset, speaksTitles: speaksChapterTitles)
+    }
+
+    private static func spokenUnits(of chapter: Chapter, from offset: Int, speaksTitles: Bool) -> Int {
+        let from = min(max(offset, speaksTitles ? 0 : chapter.titleUTF16Length), chapter.utf16Length)
         return chapter.utf16Length - from
     }
 
     /// Estimated TTS characters from `start` to the end of the book in listening order.
     public func charactersToEnd(from start: TextPosition) -> Double {
-        guard let first = chapter(start.chapterIndex) else { return 0 }
-        var total = Double(spokenUnits(of: first, from: start.utf16Offset))
-        var index = first.index
-        while let next = chapterToListen(after: index), let chapter = chapter(next) {
-            total += Double(spokenUnits(of: chapter, from: 0))
-            index = next
-        }
-        return total * ttsPerDisplayUnit
+        guard let position = lookup.positions[start.chapterIndex] else { return 0 }
+        let first = Double(spokenUnits(of: chapters[position], from: start.utf16Offset))
+        return (first + lookup.unitsAfter[position]) * ttsPerDisplayUnit
     }
 }
 

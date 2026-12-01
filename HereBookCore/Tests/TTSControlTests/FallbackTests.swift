@@ -162,46 +162,77 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(LocalVoiceGrace.self, from: Data(#""seconds5""#.utf8)) }
     }
 
+    private func decide(
+        _ grace: LocalVoiceGrace, stalledFor stalled: TimeInterval, inBackground: Bool = false, buffered: TimeInterval = 0
+    ) -> LocalFallbackPolicy.Decision {
+        LocalFallbackPolicy.decision(
+            bufferedSeconds: buffered, stalledFor: stalled, graceSetting: grace, isInBackground: inBackground)
+    }
+
     @Test func noLocalVoiceWhileCloudAudioIsBuffered() {
         for grace in LocalVoiceGrace.allCases {
-            #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0.5, stalledFor: 1000, graceSetting: grace) == .playBuffered)
+            for background in [false, true] {
+                #expect(decide(grace, stalledFor: 1000, inBackground: background, buffered: 0.5) == .playBuffered)
+            }
         }
     }
 
     @Test func defaultWaitsFourSecondsThenUsesTheLocalVoice() {
-        #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: 0, graceSetting: .default) == .wait(remaining: 4))
-        #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: 3.5, graceSetting: .default) == .wait(remaining: 0.5))
-        #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: 4, graceSetting: .default) == .useLocalVoice)
-        #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: 500, graceSetting: .default) == .useLocalVoice)
+        for background in [false, true] {
+            #expect(decide(.default, stalledFor: 0, inBackground: background) == .wait(remaining: 4))
+            #expect(decide(.default, stalledFor: 3.5, inBackground: background) == .wait(remaining: 0.5))
+            #expect(decide(.default, stalledFor: 4, inBackground: background) == .useLocalVoice)
+            #expect(decide(.default, stalledFor: 500, inBackground: background) == .useLocalVoice)
+        }
     }
 
     @Test func zeroGraceUsesTheLocalVoiceAtOnce() {
-        #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: 0, graceSetting: .immediately) == .useLocalVoice)
+        #expect(decide(.immediately, stalledFor: 0) == .useLocalVoice)
+        #expect(decide(.immediately, stalledFor: 0, inBackground: true) == .useLocalVoice)
     }
 
     @Test(arguments: [LocalVoiceGrace.seconds10, .seconds30, .minute1])
     func gracesUpToAMinuteEndInTheLocalVoice(grace: LocalVoiceGrace) {
         let seconds = grace.seconds!
-        #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: seconds - 1, graceSetting: grace) == .wait(remaining: 1))
-        #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: seconds, graceSetting: grace) == .useLocalVoice)
-    }
-
-    @Test func afterSixtySecondsOfSilenceThePausePathRuns() {
-        for grace in [LocalVoiceGrace.minutes3, .minutes5, .never] {
-            #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: 10, graceSetting: grace) == .wait(remaining: 50))
-            #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: 59.5, graceSetting: grace) == .wait(remaining: 0.5))
-            #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: 60, graceSetting: grace) == .runPausePath)
-            #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: 170, graceSetting: grace) == .runPausePath)
+        for background in [false, true] {
+            #expect(decide(grace, stalledFor: seconds - 1, inBackground: background) == .wait(remaining: 1))
         }
-        // A one-minute grace reaches the local voice at the same moment, which wins.
-        #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: 60, graceSetting: .minute1) == .useLocalVoice)
+        #expect(decide(grace, stalledFor: seconds) == .useLocalVoice)
+        if seconds < 60 { #expect(decide(grace, stalledFor: seconds, inBackground: true) == .useLocalVoice) }
     }
 
-    @Test func longGracesStillEndInTheLocalVoiceAndNeverNeverDoes() {
-        #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: 180, graceSetting: .minutes3) == .useLocalVoice)
-        #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: 299, graceSetting: .minutes5) == .runPausePath)
-        #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: 300, graceSetting: .minutes5) == .useLocalVoice)
-        #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: 1_000_000, graceSetting: .never) == .runPausePath)
+    /// PLAN 6.7: in the background iOS keeps the app running only while it plays, so with
+    /// "never" or a wait of a minute or more the pause path runs after 60 s of silence.
+    @Test(arguments: [LocalVoiceGrace.minute1, .minutes3, .minutes5, .never])
+    func inTheBackgroundThePausePathRunsAfterSixtySecondsOfSilence(grace: LocalVoiceGrace) {
+        #expect(decide(grace, stalledFor: 10, inBackground: true) == .wait(remaining: 50))
+        #expect(decide(grace, stalledFor: 59.5, inBackground: true) == .wait(remaining: 0.5))
+        #expect(decide(grace, stalledFor: 60, inBackground: true) == .runPausePath)
+        #expect(decide(grace, stalledFor: 170, inBackground: true) == .runPausePath)
+        #expect(decide(grace, stalledFor: 1_000_000, inBackground: true) == .runPausePath)
+    }
+
+    /// The setting's text and PLAN 6.7 group a one-minute wait with the pause: at 60 s of
+    /// silence in the background the pause path comes first, not the on-device voice.
+    @Test func aOneMinuteWaitPausesInTheBackground() {
+        #expect(decide(.minute1, stalledFor: 60, inBackground: true) == .runPausePath)
+        #expect(decide(.minute1, stalledFor: 60) == .useLocalVoice)
+        #expect(decide(.seconds30, stalledFor: 60, inBackground: true) == .useLocalVoice)
+        #expect(decide(.never, stalledFor: 1_000_000, inBackground: true) == .runPausePath)
+    }
+
+    /// In the foreground the wait is not a pause: "3 minutes" and "5 minutes" reach the
+    /// on-device voice, and "never" waits for cloud audio however long it takes.
+    @Test func inTheForegroundTheWholeGraceIsWaited() {
+        #expect(decide(.minutes3, stalledFor: 10) == .wait(remaining: 170))
+        #expect(decide(.minutes3, stalledFor: 60) == .wait(remaining: 120))
+        #expect(decide(.minutes3, stalledFor: 179) == .wait(remaining: 1))
+        #expect(decide(.minutes3, stalledFor: 180) == .useLocalVoice)
+        #expect(decide(.minutes5, stalledFor: 120) == .wait(remaining: 180))
+        #expect(decide(.minutes5, stalledFor: 300) == .useLocalVoice)
+        for stalled in [0.0, 59.5, 60, 1_000_000] {
+            #expect(decide(.never, stalledFor: stalled) == .wait(remaining: nil))
+        }
     }
 
     /// The local voice does not depend on why cloud audio is missing: the same decision
@@ -212,7 +243,7 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
         #expect(h.gate.selection(current: "a", now: h.now, bufferedSeconds: 0) == .use("a"))
         let allOut = [Entry(id: "a", health: quotaExhausted)]
         #expect(select(allOut, current: "a", buffered: 0) == .noneUsable)
-        #expect(LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: 4, graceSetting: .default) == .useLocalVoice)
+        #expect(decide(.default, stalledFor: 4) == .useLocalVoice)
     }
 }
 
@@ -249,7 +280,7 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
         governor.recordLoss(counted: 3001, now: 0)
         #expect(governor.maxPieceCharacters(700, now: 1) == 150)
         #expect(governor.maxPieceCharacters(80, now: 1) == 80)
-        #expect(!governor.allowsDownloads(now: 1) && !governor.allowsFarAheadBuffering(now: 1))
+        #expect(governor.mode(now: 1) == .careful)   // the gate pauses buffering outside normal
         #expect(governor.nextTextTime(now: 1) == nil)
     }
 
@@ -260,7 +291,7 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
         #expect(governor.nextTextTime(now: 101) == 400)
         governor.recordLoss(counted: 200, now: 400)
         #expect(governor.nextTextTime(now: 401) == 700)
-        #expect(!governor.allowsDownloads(now: 401))
+        #expect(governor.mode(now: 401) == .strict)
     }
 
     /// After a clean success the next size-capped piece may go at once.
@@ -287,7 +318,6 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
         #expect(governor.recordCleanSuccess(now: 330) == .strict)   // the mode that ended
         #expect(governor.mode(now: 330) == .normal)
         #expect(governor.maxPieceCharacters(700, now: 330) == 700)
-        #expect(governor.allowsDownloads(now: 330))
 
         // Thirty clean seconds with fewer than three successes are not enough either.
         var careful = WasteGovernor()

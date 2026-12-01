@@ -206,8 +206,9 @@ extension PlaybackCoordinator {
     }
 
     /// `LocalFallbackPolicy.decision` with the grace setting: wait, speak with the on-device
-    /// voice, or run the pause path. Nothing to expect from the cloud: the on-device voice at
-    /// once. No on-device voice: the wait, then the pause path after 60 s of silence.
+    /// voice, or run the pause path (in the background only, after 60 s of silence). Nothing
+    /// to expect from the cloud: the on-device voice at once. No on-device voice: the wait of
+    /// "never". Run again when the app goes to the background.
     func evaluateWaiting() async {
         guard let since = waitingSince, lifecycle.phase == .playing else {
             graceDeadline = nil
@@ -215,25 +216,18 @@ extension PlaybackCoordinator {
             return
         }
         let now = self.now
-        if speech.isUnavailable {
-            let pauseAt = since + LocalFallbackPolicy.pauseAfterSilenceSeconds
-            if now >= pauseAt {
-                await enterPausePath()
-            } else {
-                graceDeadline = pauseAt
-                armTimer()
-            }
-            return
-        }
-        if case .unavailable = link.outlook {
+        if !speech.isUnavailable, case .unavailable = link.outlook {
             await handOff()
             return
         }
-        switch LocalFallbackPolicy.decision(bufferedSeconds: 0, stalledFor: now - since, graceSetting: preferences.localVoiceGrace) {
+        let grace = speech.isUnavailable ? .never : preferences.localVoiceGrace
+        switch LocalFallbackPolicy.decision(
+            bufferedSeconds: 0, stalledFor: now - since, graceSetting: grace, isInBackground: isInBackground
+        ) {
         case .playBuffered:
             graceDeadline = nil
         case .wait(let remaining):
-            graceDeadline = now + remaining
+            graceDeadline = remaining.map { now + $0 }
         case .useLocalVoice:
             await handOff()
             return

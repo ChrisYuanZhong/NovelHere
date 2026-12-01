@@ -16,11 +16,18 @@ final class KeyResources: Sendable {
     let limiter: KeyLimiter
     let ledger: UsageLedger
 
-    init(fingerprint: String, terms: KeyTerms, usageStore: any UsageStore, clock: any TimeSource, dates: any DateSource) {
+    /// A failed write or read of the key's usage record goes to the diagnostics log.
+    init(
+        fingerprint: String, terms: KeyTerms, usageStore: any UsageStore, clock: any TimeSource, dates: any DateSource,
+        diagnostics: any DiagnosticsSink
+    ) {
         limiter = KeyLimiter(requestsPerMinute: terms.requestsPerMinute, clock: clock)
         ledger = UsageLedger(
             keyFingerprint: fingerprint, resetDay: terms.resetDay ?? 1, store: usageStore, clock: clock,
-            currentDate: { dates.now() })
+            currentDate: { dates.now() },
+            storeFailed: { failure in
+                diagnostics.record(.storage(StorageDiagnostic(failure == .save ? .writeFailed : .readFailed)))
+            })
     }
 
     /// The key's configs changed: a new limit goes to the limiter (which keeps the starts

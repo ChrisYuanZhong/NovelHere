@@ -4,10 +4,11 @@ import Testing
 @testable import TTSPlanning
 
 @Suite struct BufferArithmeticTests {
+    /// Audio made at `speed`: the pace at the speed is the 1x pace ÷ the speed (design-2 §1.7).
     private func policy(ahead: Int = 10, speed: Double = 1, secondsPerCharacter: Double = 0.214, lowData: Bool = false) -> BufferPolicy {
         BufferPolicy(
-            settings: BufferSettings(aheadMinutes: ahead), speed: speed,
-            secondsPerCharacter: secondsPerCharacter, isLowDataMode: lowData
+            settings: BufferSettings(aheadMinutes: ahead), synthesisSpeed: speed,
+            secondsPerCharacter: secondsPerCharacter / speed, isLowDataMode: lowData
         )
     }
 
@@ -20,7 +21,6 @@ import Testing
         #expect(BufferSettings.behindMinuteOptions == [0, 5, 15, 30])
         #expect(BufferPolicy().secondsPerCharacter == 0.214)
         #expect(BufferPolicy.lowWater == 60)
-        #expect(BufferPolicy.urgent == 30)
     }
 
     /// PLAN 6.1: 10 minutes at 1x is about 2,800 characters, and scales with speed.
@@ -43,26 +43,13 @@ import Testing
         #expect(abs(policy.listeningSeconds(forCharacters: 700) - 149.8) < 1e-9)
         #expect(abs(policy.listeningSeconds(forCharacters: 1000) - 214) < 1e-9)
         #expect(abs(self.policy(speed: 2).listeningSeconds(forCharacters: 1000) - 107) < 1e-9)
-        #expect(self.policy(speed: 2).listeningSeconds(forAudioSeconds: 60) == 30)
         #expect(policy.characters(forListeningSeconds: 60) == 280)       // ~280 汉字 per minute
     }
 
-    @Test func nearAndFarParts() {
-        let ten = policy()
-        #expect(ten.nearTargetSeconds == 300)
-        #expect(ten.farTargetSeconds == 300)
-        #expect(ten.nearTargetCharacters == 1402)
-        #expect(ten.nearTargetCharacters + ten.farTargetCharacters == ten.aheadTargetCharacters)
-
-        let two = policy(ahead: 2)
-        #expect(two.nearTargetSeconds == 120)
-        #expect(two.farTargetSeconds == 0)
-        #expect(two.farTargetCharacters == 0)
-
-        let sixty = policy(ahead: 60, speed: 3)
-        #expect(sixty.nearTargetSeconds == 300)
-        #expect(sixty.farTargetSeconds == 3300)
-        #expect(sixty.nearTargetCharacters == 4206)                      // 5 minutes at 3x
+    @Test func theNearPartIsTheFirstFiveMinutes() {
+        #expect(policy().nearTargetSeconds == 300)
+        #expect(policy(ahead: 2).nearTargetSeconds == 120)
+        #expect(policy(ahead: 60, speed: 2).nearTargetSeconds == 300)
     }
 
     /// PLAN 6.2 / 6.3 (draft 6): the target grows with the time stayed. Replaces the old rule
@@ -81,8 +68,6 @@ import Testing
         #expect(policy.wantedAheadSeconds(playbackRunSeconds: 75) == 1800)
         #expect(policy.isInStayRamp(playbackRunSeconds: 74.9))
         #expect(!policy.isInStayRamp(playbackRunSeconds: 75))
-        #expect(policy.wantedAheadCharacters(playbackRunSeconds: 10) == 187)      // 40 s / 0.214
-        #expect(policy.wantedAheadCharacters(playbackRunSeconds: 100) == 8411)
         // The target never shrinks while the listener stays.
         var previous: TimeInterval = 0
         for run in stride(from: 0.0, through: 120, by: 0.5) {
@@ -118,7 +103,6 @@ import Testing
         #expect(policy.wantedAheadSeconds(playbackRunSeconds: 20, maxAheadSeconds: cap) == 80)
         #expect(policy.wantedAheadSeconds(playbackRunSeconds: 40, maxAheadSeconds: cap) == 120)
         #expect(policy.wantedAheadSeconds(playbackRunSeconds: 6000, maxAheadSeconds: cap) == 120)
-        #expect(policy.wantedAheadCharacters(playbackRunSeconds: 6000, maxAheadSeconds: cap) == 561)
         #expect(policy.wantedAheadSeconds(playbackRunSeconds: 6000, maxAheadSeconds: -5) == 0)
         for run in stride(from: 0.0, through: 200, by: 1) {
             #expect(policy.wantedAheadSeconds(playbackRunSeconds: run, maxAheadSeconds: cap) <= cap)
@@ -127,7 +111,8 @@ import Testing
 
     /// design-2 §2.1, §2.3: the first piece is the voice's first request size (100 by
     /// default), whatever the speed and the pace; build 1's "about 12 s of listening" is
-    /// gone. The second piece is at most 150–300 characters.
+    /// gone. The second piece is at most 150–300 characters: 150 at 1x, growing with the
+    /// synthesis speed to 300 at 2x (PLAN 6.2), so it lasts about 32 s at any of them.
     @Test func firstAndSecondPieceSizes() {
         func seeded(_ speed: Double) -> BufferPolicy { self.policy(speed: speed, secondsPerCharacter: 0.2) }
         for speed in [0.5, 1, 2, 3] {
@@ -145,6 +130,8 @@ import Testing
         #expect(policy(speed: 1.5).secondPieceMaxCharacters == 225)
         #expect(policy(speed: 2).secondPieceMaxCharacters == 300)
         #expect(policy(speed: 3).secondPieceMaxCharacters == 300)
+        // The pace alone does not make the speed: a fast voice at 1x stays at 150.
+        #expect(BufferPolicy(secondsPerCharacter: 0.1).secondPieceMaxCharacters == 150)
 
         // While the target grows a piece is worth at most half the target, and is never
         // smaller than the second piece.
@@ -160,7 +147,7 @@ import Testing
 
     @Test func lowDataModeLimitsAheadToFiveMinutes() {
         #expect(policy(ahead: 60, lowData: true).aheadTargetSeconds == 300)
-        #expect(policy(ahead: 60, lowData: true).farTargetSeconds == 0)
+        #expect(policy(ahead: 60, lowData: true).nearTargetSeconds == 300)
         #expect(policy(ahead: 2, lowData: true).aheadTargetSeconds == 120)
     }
 
@@ -170,7 +157,6 @@ import Testing
         let policy = BufferPolicy(settings: BufferSettings(aheadMinutes: 10), aheadTargetOverrideSeconds: 30)
         #expect(policy.aheadTargetSeconds == 30)
         #expect(policy.nearTargetSeconds == 30)
-        #expect(policy.farTargetSeconds == 0)
         #expect(policy.wantedAheadSeconds(playbackRunSeconds: 600) == 30)
         #expect(BufferPolicy(isLowDataMode: true, aheadTargetOverrideSeconds: 900).aheadTargetSeconds == 300)
         #expect(BufferPolicy(aheadTargetOverrideSeconds: -4).aheadTargetSeconds == 0)
@@ -184,15 +170,6 @@ import Testing
         #expect(abs(policy(speed: 2).aheadAllowanceShare() - 0.022428) < 1e-9)
         #expect(abs(policy().aheadAllowanceShare(billablePerCharacter: 1, monthlyAllowance: 1_000_000) - 0.002804) < 1e-9)
         #expect(policy().aheadAllowanceShare(monthlyAllowance: 0) == 0)
-    }
-
-    @Test func thresholds() {
-        let policy = policy()
-        #expect(policy.level(bufferedSeconds: 0) == .urgent)
-        #expect(policy.level(bufferedSeconds: 29.9) == .urgent)
-        #expect(policy.level(bufferedSeconds: 30) == .low)
-        #expect(policy.level(bufferedSeconds: 59.9) == .low)
-        #expect(policy.level(bufferedSeconds: 60) == .normal)
     }
 
     /// PLAN 6.3. The numbers are unchanged; what "wanted" means just after a seek follows the
@@ -259,9 +236,10 @@ import Testing
     }
 
     @Test func invalidInputsFallBackToDefaults() {
-        let policy = BufferPolicy(speed: 0, secondsPerCharacter: -1)
-        #expect(policy.speed == 1)
+        let policy = BufferPolicy(synthesisSpeed: 0, secondsPerCharacter: -1)
+        #expect(policy.synthesisSpeed == 1)
         #expect(policy.secondsPerCharacter == 0.214)
+        #expect(BufferPolicy(synthesisSpeed: .nan).synthesisSpeed == 1)
     }
 }
 
@@ -437,7 +415,7 @@ import Testing
     private func policy(_ behind: BufferSettings.Behind, ahead: Int = 10, cap: Int64, speed: Double = 1) -> BufferPolicy {
         BufferPolicy(
             settings: BufferSettings(aheadMinutes: ahead, behind: behind, sizeCapBytes: cap, resumeReserveSeconds: 180),
-            speed: speed)
+            synthesisSpeed: speed, secondsPerCharacter: BufferPolicy.defaultSecondsPerCharacter / speed)
     }
 
     private let resume = ["A": TextPosition(chapterIndex: 0, utf16Offset: 0)]
@@ -479,7 +457,7 @@ import Testing
                 pieces: pieces, resumePositions: resume, playingBookID: "A", currentFingerprints: [testVoice])
             #expect(plan.overCap == [14, 13, 12, 11, 10].map { pieces[$0].id })
         }
-        #expect(BufferPolicy(settings: BufferSettings(aheadMinutes: 10), speed: 2).reservedPieces(
+        #expect(BufferPolicy(settings: BufferSettings(aheadMinutes: 10), synthesisSpeed: 2).reservedPieces(
             pieces, resumePositions: resume, playingBookID: "A").count == 10)
     }
 

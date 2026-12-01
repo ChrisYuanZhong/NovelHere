@@ -15,7 +15,8 @@ public enum PlanningPriority: Sendable, Hashable, CaseIterable {
 /// same inputs give the same answer, and nothing is remembered between calls. One request is
 /// returned at a time; the caller sends it, adds its range to `inFlight` and asks again.
 ///
-/// Seek, cold start and voice switch — "buy in proportion to how long you stay":
+/// Seek and cold start — "buy in proportion to how long you stay" (a voice switch takes the
+/// retune ladder below):
 /// 1. At once (after `SeekDebouncer` lets the request through): one piece of the voice's
 ///    first request size (`BufferPolicy.firstPieceCharacters`, 100 by default), starting
 ///    exactly at the target sentence. It is made of whole sentences up to that size; only
@@ -38,9 +39,9 @@ public enum PlanningPriority: Sendable, Hashable, CaseIterable {
 /// - Sentences in `Demand.excluded` are never planned for this voice: a silent 200 is
 ///   "never re-sent to the same voice", and a piece rejected twice is handed on (PLAN 6.7).
 ///
-/// **Ladders** (design-2 §2.2, §2.3). With `Demand.ladder` set, the first pieces from its
-/// anchor have fixed sizes: `.start` = [first, later], `.retune` = [20, first, later],
-/// `.seek` = [first] (then the grow-with-time ramp above). The planner stays stateless:
+/// **Ladders** (design-2 §2.2, §2.3; PLAN 6.2). With `Demand.ladder` set, the first pieces
+/// from its anchor have fixed sizes: `.start` = [first, later], `.retune` = [20, first,
+/// later], `.seek` = [first] (then the grow-with-time ramp above). The planner stays stateless:
 /// step k is the number of pieces of this voice, stored or in flight, that start at or
 /// after the anchor and follow on from it without a gap (`ladderProgress`). The ladder is
 /// over when k reaches its length or when the stored and in-flight text from the anchor is
@@ -50,9 +51,8 @@ public enum PlanningPriority: Sendable, Hashable, CaseIterable {
 ///   class when the audio queued ahead of it lasts at least the first byte plus 1 s, and
 ///   `.interactive` when less is queued, since audio must then start;
 /// - the steps before the later size are `.interactive`, the later-size step `.playback`;
-/// - `.start`'s later step waits for 3 s of playback at the new place; `.retune`'s later
-///   step waits for the cut (`cutDone`) and then the same 3 s (`stayedSeconds` is reset at
-///   the cut); every other step is eligible at once;
+/// - the later step of `.start` and `.retune` waits for 3 s heard since the start or the
+///   restart of the sentence (decision 50); every other step is eligible at once;
 /// - a sentence longer than a step is sent whole, and the minimum share of a first piece
 ///   does not apply to the 20-character step.
 /// After the ladder, `.start` and `.retune` buy the later size under today's finish-latency
@@ -96,9 +96,10 @@ public struct AheadPlanner: Sendable, Hashable {
             /// A seek while listening, or the return from the on-device voice: first, then
             /// the grow-with-time ramp.
             case seek
-            /// A speed commit or an audio-affecting voice edit: 20, first, then later; the
-            /// later step only after the cut.
-            case retune(cutDone: Bool)
+            /// A speed commit, a switch to another voice or an audio-affecting voice edit,
+            /// each restarting the current sentence (decision 50): 20, first, then later
+            /// after 3 s heard since the restart.
+            case retune
         }
 
         public var kind: Kind
@@ -277,8 +278,8 @@ public struct AheadPlanner: Sendable, Hashable {
         let played = max(demand.playheadAudioOffset, 0)
         let before = max(demand.aheadSecondsBefore, 0)
         return Levels(
-            storedAheadSeconds: before + policy.listeningSeconds(forAudioSeconds: max(storedAudio - played, 0)),
-            plannedAheadSeconds: before + policy.listeningSeconds(forAudioSeconds: max(plannedAudio - played, 0)),
+            storedAheadSeconds: before + max(storedAudio - played, 0),
+            plannedAheadSeconds: before + max(plannedAudio - played, 0),
             frontier: frontier
         )
     }
@@ -329,8 +330,7 @@ public struct AheadPlanner: Sendable, Hashable {
         }
 
         if let cap = caps.maxAheadSeconds, priority != .interactive {
-            let overhead = policy.listeningSeconds(forAudioSeconds: audio.perRequest)
-            let room = policy.characters(forListeningSeconds: cap - planned - overhead)
+            let room = policy.characters(forListeningSeconds: cap - planned - audio.perRequest)
             if room < limit {
                 guard planned < BufferPolicy.lowWater else { return .wait(.aheadCapReached) }
                 limit = max(room, 1)
@@ -441,7 +441,7 @@ public struct AheadPlanner: Sendable, Hashable {
     private enum LadderState {
         /// No ladder, or it is over: the caller plans as without one.
         case none
-        /// The next step waits (the 3 s stay, or the cut).
+        /// The next step waits for the 3 s stay.
         case waiting
         case step(LadderStep)
     }
@@ -462,10 +462,10 @@ public struct AheadPlanner: Sendable, Hashable {
         case .seek:
             isLaterStep = false
             isRetuneFirstStep = false
-        case .retune(let cutDone):
+        case .retune:
             isLaterStep = index == 2
             isRetuneFirstStep = index == 0
-            if isLaterStep, !cutDone || run < SeekBuyingDefaults.secondPieceAfterSeconds { return .waiting }
+            if isLaterStep, run < SeekBuyingDefaults.secondPieceAfterSeconds { return .waiting }
         }
         // The first-byte fit: a step plays from its first byte, so its size is never cut to
         // the finish latency; only its class says whether audio must start now.
@@ -482,8 +482,7 @@ public struct AheadPlanner: Sendable, Hashable {
     ) -> Decision {
         var limit = caps.pieceLimit(step.size)
         if let cap = caps.maxAheadSeconds, step.priority != .interactive {
-            let overhead = policy.listeningSeconds(forAudioSeconds: audio.perRequest)
-            let room = policy.characters(forListeningSeconds: cap - levels.plannedAheadSeconds - overhead)
+            let room = policy.characters(forListeningSeconds: cap - levels.plannedAheadSeconds - audio.perRequest)
             if room < limit {
                 guard levels.plannedAheadSeconds < BufferPolicy.lowWater else { return .wait(.aheadCapReached) }
                 limit = max(room, 1)

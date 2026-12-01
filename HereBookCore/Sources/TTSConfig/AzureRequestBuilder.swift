@@ -18,7 +18,7 @@ public enum AzureRequestBuilder {
     public static let voicesListPath = "/cognitiveservices/voices/list"
 
     public static func makeRequest(
-        text: String, config: AzureVoiceConfig, secret: String, voiceOverride: String? = nil
+        text: String, config: AzureVoiceConfig, secret: String
     ) throws(AzureRequestError) -> URLRequest {
         guard SSMLBuilder.hasSpeakableContent(text) else { throw .noSpeakableContent }
         var request = try baseRequest(path: synthesisPath, config: config, secret: secret)
@@ -27,7 +27,7 @@ public enum AzureRequestBuilder {
         request.setValue(
             headerSafe(config.outputFormat).nonEmpty ?? AzureVoiceConfig.defaultOutputFormat,
             forHTTPHeaderField: "X-Microsoft-OutputFormat")
-        request.httpBody = Data(SSMLBuilder().ssml(for: text, config: config, voiceOverride: voiceOverride).utf8)
+        request.httpBody = Data(SSMLBuilder().ssml(for: text, config: config).utf8)
         return request
     }
 

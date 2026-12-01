@@ -35,15 +35,20 @@ enum ResponseHeadParser {
 
     /// The three date forms of RFC 9110 section 5.6.7.
     static func httpDate(_ text: String) -> Date? {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        for format in ["EEE, dd MMM yyyy HH:mm:ss zzz", "EEEE, dd-MMM-yy HH:mm:ss zzz", "EEE MMM d HH:mm:ss yyyy"] {
-            formatter.dateFormat = format
-            if let date = formatter.date(from: text.trimmingCharacters(in: .whitespaces)) { return date }
-        }
-        return nil
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        return httpDateFormatters.lazy.compactMap { $0.date(from: trimmed) }.first
     }
+
+    /// Made once, not per call: a configured `DateFormatter` is safe to parse with on any
+    /// thread, and nothing changes these after this.
+    private static let httpDateFormatters: [DateFormatter] =
+        ["EEE, dd MMM yyyy HH:mm:ss zzz", "EEEE, dd-MMM-yy HH:mm:ss zzz", "EEE MMM d HH:mm:ss yyyy"].map { format in
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = TimeZone(secondsFromGMT: 0)
+            formatter.dateFormat = format
+            return formatter
+        }
 }
 
 /// What an error answer says beyond its status (PLAN 6.7 `rateLimited`, `quotaExhausted`).

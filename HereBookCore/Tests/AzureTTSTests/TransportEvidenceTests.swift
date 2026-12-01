@@ -71,7 +71,6 @@ struct TransportEvidenceTests {
         let cost = AttemptClassifier.cost(of: completion.outcome())
         #expect(cost.characters == .none)
         #expect(!cost.refundsLimiterSlot)
-        #expect(cost.backoff == .none)
         #expect(server.connectionCount == 1)
     }
 
@@ -121,7 +120,6 @@ struct TransportEvidenceTests {
         let cost = AttemptClassifier.cost(of: completion.outcome())
         #expect(cost.characters == .wholeRequestLost)
         #expect(!cost.refundsLimiterSlot)
-        #expect(cost.backoff == .loss)
         #expect(server.requests.count == 1)
         #expect(server.connectionCount == 1)
     }
@@ -178,7 +176,6 @@ struct TransportEvidenceTests {
         let cost = AttemptClassifier.cost(of: completion.outcome())
         #expect(cost.characters == .none)
         #expect(!cost.refundsLimiterSlot)
-        #expect(cost.backoff == .byStatus)
     }
 
     @Test func aQuotaAnswerCarriesItsHints() async throws {
@@ -308,7 +305,6 @@ struct TransportEvidenceTests {
         #expect(completion.outcome() == .startedThenDropped)
         let cost = AttemptClassifier.cost(of: completion.outcome())
         #expect(cost.characters == .unreceivedPartLost)
-        #expect(cost.backoff == .loss)
         #expect(server.requests.count == 1)
         // The transport saw the drop: there is nothing unverified about it.
         #expect(!completion.endOfBodyUnverified)

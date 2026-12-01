@@ -193,7 +193,7 @@ public struct DownloadEstimate: Sendable, Hashable {
 
     /// The markup of one request at `speed` with no other wrapper: the prosody rate at any
     /// speed but 1x. A Fixed Speed voice is made at 1x and gets none.
-    public static func rateMarkup(speed: Double) -> Int {
+    static func rateMarkup(speed: Double) -> Int {
         speed == 1 ? 0 : prosodyRateMarkup
     }
 }

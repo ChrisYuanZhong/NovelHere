@@ -133,12 +133,10 @@ public enum PathChangeCancellation {
     }
 }
 
-/// Timeouts of a text request (PLAN 6.7 rule 5): idle 10 s, no fixed total, and URLSession
-/// must never retry the POST by itself.
+/// Timeouts of a text request (PLAN 6.7 rule 5): idle 10 s and no total, so a response
+/// that keeps delivering is never cut off; URLSession must never retry the POST by itself.
 public struct TextRequestTimeouts: Sendable, Equatable {
     public var idleSeconds: TimeInterval = RetryDefaults.idleTimeoutSeconds
-    /// Nil: a response that keeps delivering is never cut off.
-    public var totalSeconds: TimeInterval?
 
     public init() {}
 }

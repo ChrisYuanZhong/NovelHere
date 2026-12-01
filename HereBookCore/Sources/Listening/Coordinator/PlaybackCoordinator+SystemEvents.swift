@@ -48,12 +48,16 @@ extension PlaybackCoordinator {
             isInBackground = true
             record(.enteredBackground)
             if lifecycle.phase.isQuiet { mayHaveBeenSuspended = true }
+            // In the background a wait ends in the pause path after 60 s of silence.
+            if waitingSince != nil { await evaluateWaiting() }
         case .enteredForeground:
             isInBackground = false
             record(.enteredForeground)
             speech.isUnavailable = false
             // A voice may have been installed in Settings meanwhile.
             refreshExpectedVoice()
+            // A wait goes on by the foreground's rule, or with the voice now there.
+            if waitingSince != nil { await evaluateWaiting() }
             await dependencies.scheduler.trigger(.enteredForeground)
         case .protectedDataAvailable:
             await dependencies.scheduler.trigger(.protectedDataAvailable)

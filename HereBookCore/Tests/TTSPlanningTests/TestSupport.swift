@@ -240,7 +240,8 @@ struct ListeningSimulation {
             if playbackStartedAt == nil { playbackStartedAt = now }
             return
         }
-        var budget = step * planner.policy.speed
+        // The audio is made at the speed (design-2 §1.7): it plays at 1x.
+        var budget = step
         while budget > 1e-12 {
             guard playhead < sentences.count, let duration = coverage.duration(ofSentence: playhead) else {
                 isPlaying = false

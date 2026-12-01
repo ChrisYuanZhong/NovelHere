@@ -364,7 +364,7 @@ import Testing
         #expect(health.probeSchedule(now: 50, bufferedSeconds: 0) == .waitForUser)
         health.userRetry(now: 60)
         #expect(health.probeSchedule(now: 60, bufferedSeconds: 0) == .probe(at: 60))
-        health.recordUnauthorized(now: 61)   // still rejected: back to waiting
+        health.recordUnauthorized()   // still rejected: back to waiting
         #expect(health.probeSchedule(now: 61, bufferedSeconds: 0) == .waitForUser)
     }
 

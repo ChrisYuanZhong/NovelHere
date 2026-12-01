@@ -55,10 +55,10 @@ import Testing
         let start = AheadPlanner.Ladder(kind: .start, anchorSentence: 3)
         #expect(start.steps(first: 100, later: 1000) == [100, 1000])
         #expect(AheadPlanner.Ladder(kind: .seek, anchorSentence: 3).steps(first: 100, later: 1000) == [100])
-        #expect(AheadPlanner.Ladder(kind: .retune(cutDone: false), anchorSentence: 3).steps(first: 100, later: 1000) == [20, 100, 1000])
+        #expect(AheadPlanner.Ladder(kind: .retune, anchorSentence: 3).steps(first: 100, later: 1000) == [20, 100, 1000])
         // First never above later; the 20 never above first.
         #expect(start.steps(first: 300, later: 200) == [200, 200])
-        #expect(AheadPlanner.Ladder(kind: .retune(cutDone: true), anchorSentence: 0).steps(first: 10, later: 50) == [10, 10, 50])
+        #expect(AheadPlanner.Ladder(kind: .retune, anchorSentence: 0).steps(first: 10, later: 50) == [10, 10, 50])
         #expect(AheadPlanner.Ladder(kind: .seek, anchorSentence: -4).anchorSentence == 0)
     }
 
@@ -90,31 +90,27 @@ import Testing
         #expect(seekSecond.characterCount == 140)
     }
 
-    /// `.retune`: 20, then first at once, then later only after the cut and 3 s.
-    @Test func aRetuneBuysTwentyThenFirstThenLaterAfterTheCut() throws {
+    /// `.retune` (decision 50: the sentence restarts at once): 20, then first at once, then
+    /// later after 3 s heard since the restart.
+    @Test func aRetuneBuysTwentyThenFirstThenLaterAfterThreeSeconds() throws {
         let planner = planner()
-        let pending = AheadPlanner.Ladder(kind: .retune(cutDone: false), anchorSentence: 50)
-        let (twenty, twentyPriority) = try #require(request(planner.next(coverage: coverage(), demand: demand(50, pending, stayed: 40), caps: .none)))
+        let ladder = AheadPlanner.Ladder(kind: .retune, anchorSentence: 50)
+        let (twenty, twentyPriority) = try #require(request(planner.next(coverage: coverage(), demand: demand(50, ladder, stayed: 0), caps: .none)))
         #expect(twentyPriority == .interactive)
         #expect(twenty.sentenceRange == 50..<51)
         #expect(twenty.sizeLimit == 20)
         // The first size at once, while the 20 is still in flight.
         let (first, firstPriority) = try #require(request(planner.next(
-            coverage: coverage(), demand: demand(50, pending, stayed: 40, inFlight: [50..<51]), caps: .none)))
+            coverage: coverage(), demand: demand(50, ladder, stayed: 0, inFlight: [50..<51]), caps: .none)))
         #expect(firstPriority == .interactive)
         #expect(first.sentenceRange == 51..<56)
-        // Never the later size before the cut, however long the stay.
+        // The later size waits for 3 s heard, also while the two are in flight.
         let both = coverage(storing: [50..<51, 51..<56])
-        for stayed in [0.0, 3, 100] {
-            #expect(planner.next(coverage: both, demand: demand(50, pending, stayed: stayed), caps: .none) == .wait(.enoughAhead))
-        }
+        #expect(planner.next(coverage: both, demand: demand(50, ladder, stayed: 2.9, played: 2.9), caps: .none) == .wait(.enoughAhead))
         #expect(planner.next(
-            coverage: coverage(), demand: demand(50, pending, stayed: 100, inFlight: [50..<51, 51..<56]), caps: .none)
+            coverage: coverage(), demand: demand(50, ladder, stayed: 2.9, inFlight: [50..<51, 51..<56]), caps: .none)
             == .wait(.enoughAhead))
-        // After the cut, 3 s at the new setting.
-        let cut = AheadPlanner.Ladder(kind: .retune(cutDone: true), anchorSentence: 50)
-        #expect(planner.next(coverage: both, demand: demand(50, cut, stayed: 2.9, played: 2.9), caps: .none) == .wait(.enoughAhead))
-        let (later, laterPriority) = try #require(request(planner.next(coverage: both, demand: demand(50, cut, stayed: 3, played: 3), caps: .none)))
+        let (later, laterPriority) = try #require(request(planner.next(coverage: both, demand: demand(50, ladder, stayed: 3, played: 3), caps: .none)))
         #expect(laterPriority == .playback)
         #expect(later.sentenceRange == 56..<106)
         #expect(later.characterCount == 1000)
@@ -124,7 +120,7 @@ import Testing
     /// flight for the new fingerprint (an earlier speed again, or a re-anchor).
     @Test func aStoredOrInFlightAnchorSkipsTheTwenty() throws {
         let planner = planner()
-        let ladder = AheadPlanner.Ladder(kind: .retune(cutDone: false), anchorSentence: 50)
+        let ladder = AheadPlanner.Ladder(kind: .retune, anchorSentence: 50)
         // A piece stored from before covers the anchor.
         let around = coverage(storing: [48..<53])
         let (afterStored, _) = try #require(request(planner.next(coverage: around, demand: demand(50, ladder), caps: .none)))
@@ -171,7 +167,7 @@ import Testing
     /// "A sentence longer than a step is sent whole, never split."
     @Test func aSentenceLongerThanAStepIsSentWhole() throws {
         let sentences = syntheticSentences([150, 20, 20] + Array(repeating: 20, count: 100))
-        let ladder = AheadPlanner.Ladder(kind: .retune(cutDone: false), anchorSentence: 0)
+        let ladder = AheadPlanner.Ladder(kind: .retune, anchorSentence: 0)
         let (twenty, _) = try #require(request(planner().next(
             coverage: coverage(sentences: sentences), demand: demand(0, ladder), caps: .none)))
         #expect(twenty.sentenceRange == 0..<1)
@@ -200,7 +196,7 @@ import Testing
             coverage: coverage(storing: [0..<5]), demand: demand(0, start, stayed: 3, played: 3), caps: careful)))
         #expect(later.characterCount == 140)
         #expect(later.sizeLimit == 150)
-        let retune = AheadPlanner.Ladder(kind: .retune(cutDone: false), anchorSentence: 0)
+        let retune = AheadPlanner.Ladder(kind: .retune, anchorSentence: 0)
         #expect(planner().next(coverage: coverage(), demand: demand(0, retune), caps: unverified).piece?.characterCount == 20)
     }
 
@@ -238,7 +234,7 @@ import Testing
     /// ladder the planner would ask for another first-size piece instead of the next step.
     @Test func atTwoTimesTheLadderGoesOnInsteadOfRepeatingAFirstPiece() throws {
         let planner = planner(secondsPerCharacter: 0.1)
-        let ladder = AheadPlanner.Ladder(kind: .retune(cutDone: true), anchorSentence: 50)
+        let ladder = AheadPlanner.Ladder(kind: .retune, anchorSentence: 50)
         // The 20 (2 s) and the first size (10 s) are stored; 3 s are left of them.
         let both = coverage(storing: [50..<51, 51..<56], secondsPerCharacter: 0.1)
         let playing = demand(54, ladder, stayed: 9, played: 1)

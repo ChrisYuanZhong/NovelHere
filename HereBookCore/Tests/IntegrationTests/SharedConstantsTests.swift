@@ -13,7 +13,6 @@ import TTSPlanning
         // design-2 §2.1: "Later Requests" defaults to 1,000 (build 1: 300).
         #expect(RequestSize.defaultCharacters == 1000)
         #expect(PiecePlanner.requestSizeRange == RequestSize.range)
-        #expect(AzureVoiceConfig.maxRequestCharactersRange == RequestSize.range)
         #expect(PiecePlanner.defaultRequestSize == AzureVoiceConfig.defaultMaxRequestCharacters)
 
         // A config's size and the planner's clamp are the same function.
@@ -53,7 +52,7 @@ import TTSPlanning
         #expect(BufferThresholds.urgentSeconds == 30)
         #expect(BufferPolicy.lowWater == RateLimiterConfiguration().lowWaterSeconds)
         #expect(BufferPolicy.refillDeficit == RateLimiterConfiguration().refillDeficitSeconds)
-        #expect(BufferPolicy.urgent == ProviderHealth.Configuration().probeLeadSeconds)
+        #expect(BufferThresholds.urgentSeconds == ProviderHealth.Configuration().probeLeadSeconds)
         #expect(LocalFallbackPolicy.pauseAfterSilenceSeconds == 60)
     }
 
@@ -110,7 +109,6 @@ import TTSPlanning
         governor.recordLoss(counted: 2, now: 1)
         #expect(governor.mode(now: 1) == .careful)
         #expect(governor.maxPieceCharacters(config.maxRequestCharacters, now: 1) == 150)
-        #expect(!governor.allowsDownloads(now: 1))
         #expect(governor.nextTextTime(now: 1) == nil)                 // careful mode has no gap
         governor.recordLoss(counted: lost, now: 2)
         #expect(governor.mode(now: 2) == .strict)

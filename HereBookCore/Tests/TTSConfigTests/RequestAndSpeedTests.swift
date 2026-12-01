@@ -19,9 +19,9 @@ import Testing
         #expect(body.contains(">你好 &amp; 再见</voice>"))
     }
 
-    @Test func voiceOverrideAndDefaultUserAgent() throws {
+    @Test func theConfigsVoiceAndTheDefaultUserAgent() throws {
         let request = try AzureRequestBuilder.makeRequest(
-            text: "Hi", config: plainConfig(), secret: "  key-with-spaces \n", voiceOverride: "en-US-AvaNeural")
+            text: "Hi", config: plainConfig(voice: "en-US-AvaNeural"), secret: "  key-with-spaces \n")
         #expect(request.value(forHTTPHeaderField: "User-Agent") == "HereBook")
         #expect(request.value(forHTTPHeaderField: "Ocp-Apim-Subscription-Key") == "key-with-spaces")
         #expect(String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("name=\"en-US-AvaNeural\""))
@@ -113,7 +113,9 @@ import Testing
         var role = changed; role.role = "Girl"
         #expect(role.fingerprint.style == "chat|role=Girl")
         #expect(styledConfig().fingerprint.style == "cheerful|degree=2|role=Girl")
-        #expect(base.fingerprint(voice: "en-US-AvaNeural").voice == "en-US-AvaNeural")
+        var ava = base
+        ava.voice = "en-US-AvaNeural"
+        #expect(ava.fingerprint.voice == "en-US-AvaNeural")
     }
 
     /// design-2 §1.3: the speaking language is folded into the style field, after style,
@@ -154,7 +156,9 @@ import Testing
         var neural = plainConfig()
         neural.serverRate = "1.50"
         #expect(neural.fingerprint.serverRate == "1.50")
-        #expect(neural.fingerprint(voice: "zh-CN-Bo:MAI-Voice-2").serverRate == nil)
+        var fixed = neural
+        fixed.voice = "zh-CN-Bo:MAI-Voice-2"
+        #expect(fixed.fingerprint.serverRate == nil)
     }
 
     @Test func initializerNormalizes() {

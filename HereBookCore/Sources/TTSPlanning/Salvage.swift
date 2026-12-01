@@ -22,17 +22,17 @@ public struct Salvage: Sendable, Hashable {
     public let retry: PlannedPiece?
 
     /// Sentence indices to request again; nil when everything is kept.
-    public var remaining: Range<Int>? { lost?.sentenceRange }
+    var remaining: Range<Int>? { lost?.sentenceRange }
 
     /// Characters of TTS text that were sent and whose audio is not kept.
-    public var lostCharacterCount: Int { lost?.characterCount ?? 0 }
+    var lostCharacterCount: Int { lost?.characterCount ?? 0 }
 
     /// Counted characters lost: those of the sentences not kept (PLAN 6.6, 6.7 "Response
     /// started, then dropped"). `billableCount` is the provider's counter for one text
     /// (Han ×2, everything else ×1), supplied by the caller so that this module does not
     /// depend on the config module. Per-request markup is not included: add it only when
     /// nothing was kept, since the kept part already carries it.
-    public func lostBillable(_ billableCount: (String) -> Int) -> Int {
+    func lostBillable(_ billableCount: (String) -> Int) -> Int {
         lost.map { billableCount($0.ttsText) } ?? 0
     }
 

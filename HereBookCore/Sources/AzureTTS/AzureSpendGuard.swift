@@ -96,7 +96,7 @@ public final class AzureSpendGuard: RequestBudget {
     /// What is left; nil while the guard is off.
     public var remainder: Budget? { state.withLock { $0.remainder } }
 
-    public var isArmed: Bool { remainder != nil }
+    var isArmed: Bool { remainder != nil }
 
     /// Keyless checks built since this guard was made.
     public var keylessChecks: Int { state.withLock { $0.keylessChecks } }

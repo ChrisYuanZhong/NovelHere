@@ -170,5 +170,5 @@ public struct AudioDemand: Sendable, Equatable {
         isWaitingForNetwork || localVoiceActive || (isPlaying && !bufferAtTarget)
     }
 
-    public var needsAudio: Bool { playbackNeedsAudio || hasUnfinishedBufferingJob }
+    var needsAudio: Bool { playbackNeedsAudio || hasUnfinishedBufferingJob }
 }

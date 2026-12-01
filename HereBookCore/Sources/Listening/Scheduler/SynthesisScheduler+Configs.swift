@@ -74,9 +74,32 @@ extension SynthesisScheduler {
             } else {
                 keys[fingerprint] = KeyResources(
                     fingerprint: fingerprint, terms: terms, usageStore: dependencies.usageStore,
-                    clock: dependencies.clock, dates: dependencies.dates)
+                    clock: dependencies.clock, dates: dependencies.dates, diagnostics: dependencies.diagnostics)
             }
         }
+        await noteUsagePeriods()
+    }
+
+    /// PLAN 6.7 `quotaSuspected`: a quota state is probed on the reset day. A key whose
+    /// usage month moved on since it was last looked at (the timer wakes when the earliest
+    /// month ends; the return to the foreground and every timer looks too) has each of its
+    /// configs told (`CloudGate.quotaResetDayBegan`). A month that changed because the
+    /// reset day was edited is no reset day.
+    func noteUsagePeriods() async {
+        var endsAt: TimeInterval?
+        let date = dependencies.dates.now()
+        for (fingerprint, resources) in keys {
+            let period = await resources.ledger.currentPeriod()
+            if let known = usagePeriods[fingerprint], period > known, period.day == known.day {
+                for config in roster.all where config.keyFingerprint == fingerprint {
+                    gate.quotaResetDayBegan(for: config.id, now: now)
+                }
+            }
+            usagePeriods[fingerprint] = period
+            let end = now + max(period.end.timeIntervalSince(date), 0)
+            endsAt = min(endsAt ?? end, end)
+        }
+        usagePeriodsEndAt = endsAt
     }
 
     // MARK: - Which config playback buys from

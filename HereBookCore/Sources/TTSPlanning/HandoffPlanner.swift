@@ -3,14 +3,15 @@ import Foundation
 
 /// Plans the cloud request that brings playback back from a lower source: the on-device
 /// voice (PLAN 6.7, "Hand-off when the local voice is used", step 1 and step 3), or a
-/// download playing because the cloud was slow or could not play (Play First, FINAL v4;
-/// design-3 §7.3 rule 6, "generalized from on-device to any lower source"). Pure.
+/// source ranked below Current in Play First (the Short-term Buffer or a download, decision
+/// 51) playing because the cloud was slow or could not play (design-3 §7.3 rule 6,
+/// "generalized from on-device to any lower source"). Pure.
 ///
-/// The coordinator reports a download playing as a lower source exactly like the on-device
-/// voice (`LocalPlayhead`: the sentence playing, its time left and the download's pace), so
-/// the first cloud piece is aimed ahead of it and the return comes at the first covered
-/// boundary. Under Play First = Downloads a download is the first choice, not a lower
-/// source, and no hand-off piece is planned for it.
+/// The coordinator reports such a source playing exactly like the on-device voice
+/// (`LocalPlayhead`: the sentence playing, its time left and the source's pace), so the
+/// first cloud piece is aimed ahead of it and the return comes at the first covered
+/// boundary. A source ranked above Current is the first choice, not a lower source, and no
+/// hand-off piece is planned for it.
 ///
 /// The request is a rule-3 piece: at most 80 characters, whole sentences, no larger than what
 /// the last response delivered. It starts at a sentence **ahead** of the local playhead, far
@@ -125,11 +126,11 @@ public struct HandoffPlanner: Sendable, Hashable {
         excluded: [Range<Int>] = []
     ) -> Step {
         let lead = leadSeconds(lastCheckRoundTrip: lastCheckRoundTrip, lastDeliveredCharacters: lastDeliveredCharacters)
-        guard let start = leadSentence(coverage: coverage, local: local, lead: lead)?.index else { return .nothing }
+        guard let found = leadSentence(coverage: coverage, local: local, lead: lead) else { return .nothing }
         let target = target(
-            coverage: coverage, local: local, lead: lead,
+            at: found, coverage: coverage, lead: lead,
             lastDeliveredCharacters: lastDeliveredCharacters, inFlight: inFlight + excluded, retargets: 0)
-        return target.map(Step.handOff) ?? .continueFrom(sentence: start)
+        return target.map(Step.handOff) ?? .continueFrom(sentence: found.index)
     }
 
     /// The first hand-off target after a passed check.
@@ -144,8 +145,9 @@ public struct HandoffPlanner: Sendable, Hashable {
         inFlight: [Range<Int>] = []
     ) -> Target? {
         let lead = leadSeconds(lastCheckRoundTrip: lastCheckRoundTrip, lastDeliveredCharacters: lastDeliveredCharacters)
+        guard let found = leadSentence(coverage: coverage, local: local, lead: lead) else { return nil }
         return target(
-            coverage: coverage, local: local, lead: lead,
+            at: found, coverage: coverage, lead: lead,
             lastDeliveredCharacters: lastDeliveredCharacters, inFlight: inFlight, retargets: 0)
     }
 
@@ -164,8 +166,9 @@ public struct HandoffPlanner: Sendable, Hashable {
         guard late.retargets < HandoffDefaults.maxRetargets else { return nil }
         let lead = HandoffDefaults.lateLeadMultiplier
             * leadSeconds(lastCheckRoundTrip: lastCheckRoundTrip, lastDeliveredCharacters: lastDeliveredCharacters)
+        guard let found = leadSentence(coverage: coverage, local: local, lead: lead) else { return nil }
         return target(
-            coverage: coverage, local: local, lead: lead,
+            at: found, coverage: coverage, lead: lead,
             lastDeliveredCharacters: lastDeliveredCharacters, inFlight: inFlight, retargets: late.retargets + 1)
     }
 
@@ -178,10 +181,16 @@ public struct HandoffPlanner: Sendable, Hashable {
         return planner
     }
 
+    /// A sentence the on-device voice starts at least the lead from now.
+    private struct LeadSentence {
+        var index: Int
+        /// Spoken sentences from the one after the playhead's up to and including it.
+        var leadSentences: Int
+        var secondsUntilStart: TimeInterval
+    }
+
     /// The first spoken sentence the on-device voice starts at least `lead` from now.
-    private func leadSentence(
-        coverage: CoverageMap, local: LocalPlayhead, lead: TimeInterval
-    ) -> (index: Int, leadSentences: Int, secondsUntilStart: TimeInterval)? {
+    private func leadSentence(coverage: CoverageMap, local: LocalPlayhead, lead: TimeInterval) -> LeadSentence? {
         let sentences = coverage.sentences
         var untilStart = local.remainingSeconds
         var leadSentences = 0
@@ -191,24 +200,27 @@ public struct HandoffPlanner: Sendable, Hashable {
             let sentence = sentences[index]
             if sentence.isSkipped { continue }
             leadSentences += 1
-            if untilStart >= lead { return (index, leadSentences, untilStart) }
+            if untilStart >= lead {
+                return LeadSentence(index: index, leadSentences: leadSentences, secondsUntilStart: untilStart)
+            }
             untilStart += Double(sentence.characterCount) * local.secondsPerCharacter
         }
         return nil
     }
 
+    /// The hand-off piece from `found`, the sentence the lead points at; nil when it is
+    /// already stored or in flight.
     private func target(
+        at found: LeadSentence,
         coverage: CoverageMap,
-        local: LocalPlayhead,
         lead: TimeInterval,
         lastDeliveredCharacters: Int?,
         inFlight: [Range<Int>],
         retargets: Int
     ) -> Target? {
         let sentences = coverage.sentences
-        guard let found = leadSentence(coverage: coverage, local: local, lead: lead),
-              coverage.needsRequest(found.index, inFlight: inFlight) else { return nil }
-        let (start, leadSentences, untilStart) = (found.index, found.leadSentences, found.secondsUntilStart)
+        guard coverage.needsRequest(found.index, inFlight: inFlight) else { return nil }
+        let start = found.index
 
         // Whole sentences from the target, inside its paragraph and inside the hole.
         let paragraph = sentences[start].sentence.paragraphIndex
@@ -226,7 +238,7 @@ public struct HandoffPlanner: Sendable, Hashable {
             in: start..<end, maxCharacters: pieceLimit(lastDeliveredCharacters: lastDeliveredCharacters)
         ) else { return nil }
         return Target(
-            piece: piece, leadSentences: leadSentences, leadSeconds: lead,
-            secondsUntilStart: untilStart, retargets: retargets)
+            piece: piece, leadSentences: found.leadSentences, leadSeconds: lead,
+            secondsUntilStart: found.secondsUntilStart, retargets: retargets)
     }
 }

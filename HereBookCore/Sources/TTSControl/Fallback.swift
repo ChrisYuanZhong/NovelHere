@@ -123,16 +123,17 @@ public enum LocalVoiceGrace: String, Sendable, Hashable, CaseIterable, Codable {
 /// What to do when the cloud buffer is empty. Separate from the online list: it does not
 /// care why cloud audio is missing, only for how long.
 public enum LocalFallbackPolicy {
-    /// After this long with no audio at all, the normal pause path runs so the app stays
-    /// resumable.
+    /// In the background, after this long with no audio at all, the normal pause path runs
+    /// so the app stays resumable: iOS keeps it running there only while it plays (PLAN 6.7).
     public static let pauseAfterSilenceSeconds: TimeInterval = 60
 
     public enum Decision: Sendable, Equatable {
         /// There is cloud audio to play.
         case playBuffered
         /// Keep the engine running and publish "buffering". `remaining` = seconds until
-        /// the decision changes (to the local voice or the pause path).
-        case wait(remaining: TimeInterval)
+        /// the decision changes (to the local voice or the pause path); nil when only
+        /// cloud audio ends the wait (`never` in the foreground).
+        case wait(remaining: TimeInterval?)
         case useLocalVoice
         case runPausePath
     }
@@ -140,12 +141,21 @@ public enum LocalFallbackPolicy {
     /// - Parameters:
     ///   - bufferedSeconds: cloud audio ahead of the playhead.
     ///   - stalledFor: seconds since the last audio was played with the buffer empty.
-    public static func decision(bufferedSeconds: TimeInterval, stalledFor: TimeInterval, graceSetting: LocalVoiceGrace) -> Decision {
+    ///   - isInBackground: the app is in the background. There, with `never` or a wait of a
+    ///     minute or more, the pause path runs after `pauseAfterSilenceSeconds` of silence
+    ///     (a one-minute wait included). In the foreground the wait is not a pause: it lasts
+    ///     the whole grace, and with `never` until cloud audio comes (PLAN 6.7 "When the
+    ///     buffer does run out").
+    public static func decision(
+        bufferedSeconds: TimeInterval, stalledFor: TimeInterval, graceSetting: LocalVoiceGrace, isInBackground: Bool
+    ) -> Decision {
         guard bufferedSeconds <= 0 else { return .playBuffered }
         let stalled = max(0, stalledFor)
         let grace = graceSetting.seconds
+        let pausesInBackground = isInBackground && (grace ?? .infinity) >= pauseAfterSilenceSeconds
+        let pauseAt = pausesInBackground ? pauseAfterSilenceSeconds : nil
+        if let pauseAt, stalled >= pauseAt { return .runPausePath }
         if let grace, stalled >= grace { return .useLocalVoice }
-        if stalled >= pauseAfterSilenceSeconds { return .runPausePath }
-        return .wait(remaining: min(grace ?? .infinity, pauseAfterSilenceSeconds) - stalled)
+        return .wait(remaining: [grace, pauseAt].compactMap { $0 }.min().map { $0 - stalled })
     }
 }

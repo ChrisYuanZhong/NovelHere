@@ -380,6 +380,26 @@ private func makeLedger(
         #expect(try store.loadTotals(for: UsageRecordKey(keyFingerprint: "key-a", period: period)) == UsageTotals(committed: 801))
     }
 
+    /// A failed write or read is told to the ledger's owner once per failure, so it can
+    /// reach the diagnostics log: not again while writes keep failing, again after one
+    /// worked.
+    @Test func storeFailuresAreToldToTheOwnerOncePerFailure() async {
+        let store = FlakyStore()
+        let told = Mutex<[UsageLedger.StoreFailure]>([])
+        let ledger = UsageLedger(
+            keyFingerprint: "key-a", store: store, clock: ManualTimeSource(),
+            currentDate: { utcDate(2026, 11, 28, 12) }, storeFailed: { failure in told.withLock { $0.append(failure) } })
+        store.setFailing(true)
+        await ledger.commit(await ledger.reserve(billable: 800))
+        await ledger.markLost(await ledger.reserve(billable: 10))
+        #expect(told.withLock { $0 } == [.save, .load])
+        store.setFailing(false)
+        await ledger.commit(await ledger.reserve(billable: 1))
+        store.setFailing(true)
+        await ledger.commit(await ledger.reserve(billable: 1))
+        #expect(told.withLock { $0 } == [.save, .load, .save])
+    }
+
     @Test func changingTheResetDayCarriesTheCurrentUsageAlong() async {
         let ledger = makeLedger(resetDay: 1)   // 28 November -> period 2026-11-01
         await ledger.commit(await ledger.reserve(billable: 1000))

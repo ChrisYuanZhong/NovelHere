@@ -10,15 +10,16 @@ import Testing
 // character plus 0.84 s per request. Counting: 2 per character plus 40 per request.
 //
 // Speed is a synthesis setting (design-2 §1.7): the voice makes the audio at the speed, so a
-// simulation at speed s plans with a policy at speed 1 and the pace at the speed (0.2 / s
-// seconds per character), and its scripted provider returns audio of that length, played at 1.
+// simulation at speed s plans with the pace at the speed (0.2 / s seconds per character), and
+// its scripted provider returns audio of that length, played at 1x.
 // The first piece is the first request size (100 characters), not 12 s of listening
 // (design-2 §2.3), so an abandoned seek costs the same at every speed.
 
 /// A policy and an audio model for audio made at `speed` (design-2 §1.7).
 enum SpeedModel {
     static func policy(speed: Double, ahead: Int = 10, behind: BufferSettings.Behind = .audioMinutes(15)) -> BufferPolicy {
-        BufferPolicy(settings: BufferSettings(aheadMinutes: ahead, behind: behind), speed: 1, secondsPerCharacter: 0.2 / speed)
+        BufferPolicy(
+            settings: BufferSettings(aheadMinutes: ahead, behind: behind), synthesisSpeed: speed, secondsPerCharacter: 0.2 / speed)
     }
 
     static func audio(speed: Double) -> AudioLengthModel {

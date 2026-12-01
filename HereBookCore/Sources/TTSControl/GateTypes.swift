@@ -63,7 +63,8 @@ public struct SessionGeneration: Hashable, Sendable, Comparable {
     public static func < (lhs: SessionGeneration, rhs: SessionGeneration) -> Bool { lhs.rawValue < rhs.rawValue }
 }
 
-/// Permission to run one reachability check. Only `CloudGate.nextAction` creates it.
+/// Permission to run one reachability check. Only `CloudGate.nextAction` and
+/// `CloudGate.prepareToPlay` create it.
 public struct CheckPermit: Sendable, Equatable {
     public let host: HostKey
     public let session: SessionGeneration
@@ -87,10 +88,10 @@ public struct TextPermit<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// anything larger than this, the longest sentence, or a single sentence.
     public let maxCharacters: Int
     /// The piece is a probe of a config that is rate-limited, over quota or rejected.
-    public let isProbe: Bool
+    let isProbe: Bool
     /// Non-nil while this config stands in for a higher one that is only rate-limited:
     /// buy at most this far ahead of the playhead.
-    public let aheadCapSeconds: TimeInterval?
+    let aheadCapSeconds: TimeInterval?
     /// The request must be started by this time: the end of the passed check's 5 s, or of
     /// the 10 s since the host's last byte.
     public let expiresAt: TimeInterval

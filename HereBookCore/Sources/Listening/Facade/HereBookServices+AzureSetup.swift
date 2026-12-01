@@ -179,15 +179,20 @@ extension HereBookServices {
         let reservation = billable > 0 ? await slot.ledger.reserve(billable: billable) : nil
         let client = oneOffClient
         let list: OneOffListAnswer
+        let host: String
         switch request {
-        case .voiceList(let host):
-            list = await client.fetchVoiceList(host: host, secret: reference)
+        case .voiceList(let listHost):
+            host = listHost
+            list = await client.fetchVoiceList(host: listHost, secret: reference)
         case .sample(let text, let config):
+            host = config.host
             list = OneOffListAnswer(response: await client.fetchSample(text: text, config: config, secret: reference))
         }
         #if DEBUG
             if list.response.mayHaveBeenSent { oneOffSent += 1 }
         #endif
+        // PLAN 6.7 rule 2: a success on the host is a trigger for the link the books use.
+        if list.response.isSuccess { await scheduler.hostAnswered(host) }
         let kept = list.response.isSuccess ? await judge(list.response) : false
         slot.settle(refund: AttemptClassifier.cost(of: list.response.outcome).refundsLimiterSlot)
         if let reservation {

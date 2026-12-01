@@ -30,7 +30,6 @@ public struct AzureVoiceConfig: Codable, Sendable, Equatable {
 
     public static let defaultOutputFormat = "audio-24khz-48kbitrate-mono-mp3"
     public static let defaultMaxRequestCharacters = RequestSize.defaultCharacters
-    public static let maxRequestCharactersRange = RequestSize.range
 
     /// `{region}.tts.speech.microsoft.com` or `{region}.tts.speech.azure.cn`, lowercased.
     public var host: String
@@ -48,8 +47,9 @@ public struct AzureVoiceConfig: Codable, Sendable, Equatable {
     public var speakingLanguage: String?
     public var pitch: String?
     /// Speaking rate baked into the audio by the server (`<prosody rate>`, the multiplier
-    /// form "1.35"). The scheduler sets it from the app's speed for every config whose
-    /// voice `supportsProsody`; a rate in an imported template is replaced by it.
+    /// form "1.35"). Set from the config's own speed (`atSpeed`, decision 49) for every
+    /// config whose voice `supportsProsody`; a rate in an imported template is replaced by
+    /// it.
     public var serverRate: String?
     public var outputFormat: String
     public var userAgent: String?
@@ -103,19 +103,16 @@ public struct AzureVoiceConfig: Codable, Sendable, Equatable {
     /// degree=2|role=Girl|lang=zh-CN"; "lang=zh-CN" alone): `VoiceFingerprint` gains no
     /// field, and its six stored columns keep everything (design-2 §1.3). Exactly what
     /// `SSMLBuilder` sends: a Fixed Speed voice gets no pitch and no rate.
-    public var fingerprint: VoiceFingerprint { fingerprint(voice: nil) }
-
-    public func fingerprint(voice voiceOverride: String?) -> VoiceFingerprint {
-        let voiceName = voiceOverride ?? voice
+    public var fingerprint: VoiceFingerprint {
         var styleParts: [String] = []
         if let style { styleParts.append(style) }
         if style != nil, let styleDegree { styleParts.append("degree=\(styleDegree)") }
         if let role { styleParts.append("role=\(role)") }
         if let speakingLanguage { styleParts.append("lang=\(speakingLanguage)") }
-        let prosody = Self.supportsProsody(voice: voiceName)
+        let prosody = supportsProsody
         return VoiceFingerprint(
             serviceFamily: "azure",
-            voice: voiceName,
+            voice: voice,
             style: styleParts.isEmpty ? nil : styleParts.joined(separator: "|"),
             pitch: prosody ? pitch : nil,
             outputFormat: outputFormat,
