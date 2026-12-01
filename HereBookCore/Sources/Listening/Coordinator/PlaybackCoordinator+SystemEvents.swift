@@ -15,12 +15,17 @@ extension PlaybackCoordinator {
                 .sessionInterrupted, code: deactivation.reason, route: await dependencies.session.route(),
                 source: deactivation.source)
             let wasPlaying = lifecycle.phase == .playing
-            // A refused resume still being retried: the listener meant to listen, so this
-            // interrupts playback and its end resumes by the usual rules.
-            let wasResuming = activationRetry?.purpose == .resume
-            cancelActivationRetry(superseded: false)
-            try? await perform(wasResuming ? .retryInterrupted : .system(event))
-            if wasPlaying || wasResuming {
+            // A refused resume or play still being retried: the listener meant to listen, so
+            // this interrupts playback and its end resumes by the usual rules. A play waiting
+            // for the retries returns as committed; it is reported failed only if playback
+            // does not start when the interruption ends.
+            let retry = activationRetry
+            if let retry {
+                await cancelActivationRetry()
+                interruptedPlay = retry.play.map { InterruptedPlay(request: $0, error: retry.error) }
+            }
+            try? await perform(retry != nil ? .retryInterrupted : .system(event))
+            if wasPlaying || retry != nil {
                 interruptedSince = now
                 clearWaiting()
                 stayed.setAudible(false, now: now)
@@ -28,17 +33,31 @@ extension PlaybackCoordinator {
         case .interruptionEnded(let recommended):
             let lasted = interruptedSince.map { now - $0 }
             interruptedSince = nil
+            let play = interruptedPlay
+            interruptedPlay = nil
             let route = await dependencies.session.route()
             let shouldResume = recommended || resumesAnyway(lasted: lasted, route: route)
             record(.sessionInterruptionEnded, code: recommended ? 1 : shouldResume ? 2 : 0, seconds: lasted, route: route)
             let resumes = shouldResume && lifecycle.phase == .interrupted(userPaused: false)
             do throws(PlaybackError) {
                 try await perform(.system(.interruptionEnded(shouldResume: shouldResume)))
-                if resumes { await resumeAfterInterruption() }
+                if resumes {
+                    await resumeAfterInterruption()
+                    if play != nil { await carryOutRefusedPlay() }
+                } else if let play {
+                    // The play the system refused before the interruption does not start.
+                    reportFailedPlay(play.request, error: play.error)
+                }
             } catch {
                 // `'!pla'` while the output moves (CarPlay): paused and ready, tried again
-                // shortly; anything else is reported at once.
-                if !(resumes && beginActivationRetry(.resume, after: error)) { lastError = error }
+                // shortly (for the play that asked, if one did); anything else is reported at
+                // once.
+                var retrying = false
+                if resumes { retrying = await beginActivationRetry(.resume, for: play?.request, after: error) }
+                if !retrying {
+                    lastError = error
+                    if let play { reportFailedPlay(play.request, error: error) }
+                }
             }
         case .routeChanged(let change):
             record(
@@ -96,10 +115,14 @@ extension PlaybackCoordinator {
     /// export tells which commands a car or a headset sends, where the audio went and
     /// whether they were carried out. A play the system refuses with `'!pla'` is reported as
     /// failed only once its retries give up (`ActivationRetry`). Every remote command lets
-    /// go a refused resume or play still being retried.
+    /// go a refused resume or play still being retried, except one that plays, which
+    /// decides in `performPlay` (a resume's retries go on for it if it is refused too).
     private func performRemote(_ remote: RemoteCommand) async {
         record(.remoteCommand, code: remote.diagnosticCode, route: await dependencies.session.route())
-        cancelActivationRetry()
+        switch remote {
+        case .play, .togglePlayPause: break
+        default: await cancelActivationRetry()
+        }
         do throws(PlaybackError) {
             switch remote {
             case .play: _ = try await performPlay(remote: remote)

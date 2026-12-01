@@ -15,9 +15,9 @@ struct TogglePlayPauseIntent: AudioPlaybackIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        try await startingAudio(provider, intent: .togglePlayPause) { services throws(IntentFailure) in
+        try await startingAudio(provider, intent: .togglePlayPause) { services, retryingRefusal throws(IntentFailure) in
             try await IntentFailure.command { () async throws(PlaybackError) in
-                try await services.coordinator.togglePlayPause()
+                try await services.coordinator.togglePlayPause(retryingRefusal: retryingRefusal)
             }
         }
         return .result()

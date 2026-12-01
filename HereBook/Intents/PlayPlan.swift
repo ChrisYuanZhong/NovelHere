@@ -30,14 +30,17 @@ nonisolated struct PlayPlan: Equatable {
     }
 
     /// Opens if the plan says so, then plays; returns what the play committed to.
+    /// `retryingRefusal`: as `PlaybackCoordinator.play(retryingRefusal:)` (`startingAudio`).
     @MainActor
-    func run(_ services: HereBookServices) async throws(IntentFailure) -> PlayStart {
+    func run(_ services: HereBookServices, retryingRefusal: Bool = true) async throws(IntentFailure) -> PlayStart {
         let coordinator = services.coordinator
         if let opening {
             try await IntentFailure.command { () async throws(PlaybackError) in
                 try await coordinator.open(bookID: opening.bookID, at: opening.position)
             }
         }
-        return try await IntentFailure.command { () async throws(PlaybackError) in try await coordinator.play() }
+        return try await IntentFailure.command { () async throws(PlaybackError) in
+            try await coordinator.play(retryingRefusal: retryingRefusal)
+        }
     }
 }

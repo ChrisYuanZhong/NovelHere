@@ -114,12 +114,29 @@ import Testing
         ])
         #expect(machine.phase == .playing)
 
-        // Nothing to interrupt when playing or stopped.
+        // Nothing to interrupt when playing or with no book.
         #expect(machine.handle(.retryInterrupted, now: 9, keepReadySeconds: 20).isEmpty)
-        var stopped = LifecycleMachine()
-        _ = stopped.handle(.open, now: 0, keepReadySeconds: 20)
-        #expect(stopped.handle(.retryInterrupted, now: 1, keepReadySeconds: 20).isEmpty)
-        #expect(stopped.phase == .stopped)
+        var idle = LifecycleMachine()
+        #expect(idle.handle(.retryInterrupted, now: 1, keepReadySeconds: 20).isEmpty)
+        #expect(idle.phase == .idle)
+    }
+
+    /// A play refused after a stop is retried from the stop: an interruption during its
+    /// retries is an interruption of playback too.
+    @Test func anInterruptionDuringTheRetriesOfAPlayFromAStopIsAnInterruptionOfPlayback() {
+        var machine = LifecycleMachine()
+        _ = machine.handle(.open, now: 0, keepReadySeconds: 20)
+        _ = machine.handle(.play, now: 1, keepReadySeconds: 20)
+        #expect(machine.handle(.playFailed, now: 1, keepReadySeconds: 20) == [.publishNowPlaying])
+        #expect(machine.phase == .stopped)
+        #expect(machine.handle(.retryInterrupted, now: 2, keepReadySeconds: 20) == [
+            .cancelGraceWindow, .endBackgroundTask, .publishNowPlaying,
+        ])
+        #expect(machine.phase == .interrupted(userPaused: false))
+        #expect(machine.handle(.system(.interruptionEnded(shouldResume: true)), now: 3, keepReadySeconds: 20) == [
+            .activateSession, .startRenderer, .publishNowPlaying,
+        ])
+        #expect(machine.phase == .playing)
     }
 
     @Test func stopAndCloseAloneDeactivateTheSessionAndClearNowPlaying() {

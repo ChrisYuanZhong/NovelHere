@@ -49,6 +49,10 @@ struct StepSummaryRow: View {
     /// The row's name; the pair's name unless a page says otherwise (Siri's Step).
     var title: LocalizedStringResource?
     var spokenTitle: LocalizedStringResource?
+    /// The row's text size: a settings row's, or a page's smaller sub-item size. Set on the
+    /// texts themselves, since a navigation link's label in a list does not take the font of
+    /// the views around it.
+    var font: Font = .body
 
     var body: some View {
         let distance = steps[keyPath: slot.keyPath].distance
@@ -56,9 +60,9 @@ struct StepSummaryRow: View {
             StepEditorView(slot: slot)
         } label: {
             LabeledContent {
-                Text(distance)
+                Text(distance).font(font)
             } label: {
-                Text(title ?? slot.title)
+                Text(title ?? slot.title).font(font)
             }
         }
         .accessibilityElement(children: .combine)

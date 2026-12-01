@@ -85,9 +85,10 @@ nonisolated struct ContinuePlan: Equatable {
 
     /// Opens if the plan says so, then plays; returns what the play committed to. A reading
     /// position whose chapter is gone (`readingPosition` gives nil) or cannot be read falls
-    /// back to the listening position.
+    /// back to the listening position. `retryingRefusal`: as
+    /// `PlaybackCoordinator.play(retryingRefusal:)` (`startingAudio`).
     @MainActor
-    func run(_ services: HereBookServices) async throws(IntentFailure) -> PlayStart {
+    func run(_ services: HereBookServices, retryingRefusal: Bool = true) async throws(IntentFailure) -> PlayStart {
         let coordinator = services.coordinator
         if let opening {
             let position: OpenPosition
@@ -105,6 +106,8 @@ nonisolated struct ContinuePlan: Equatable {
                 try await coordinator.open(bookID: opening.bookID, at: position)
             }
         }
-        return try await IntentFailure.command { () async throws(PlaybackError) in try await coordinator.play() }
+        return try await IntentFailure.command { () async throws(PlaybackError) in
+            try await coordinator.play(retryingRefusal: retryingRefusal)
+        }
     }
 }

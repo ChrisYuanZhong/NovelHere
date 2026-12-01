@@ -43,7 +43,7 @@ extension PlaybackCoordinator {
     /// timer, the end of the book, 60 s of silence while waiting for the cloud. A refused
     /// resume still being retried is let go: it stays paused.
     func enterPausePath() async {
-        cancelActivationRetry()
+        await cancelActivationRetry()
         try? await perform(.pause)
         clearWaiting()
         stayed.setAudible(false, now: now)

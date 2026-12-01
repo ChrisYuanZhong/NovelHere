@@ -64,9 +64,10 @@ struct LifecycleMachine: Sendable, Equatable {
         /// The session or the renderer refused to start after `play` (or after an
         /// interruption's end).
         case playFailed
-        /// The system interrupted again while a resume it refused was being retried
+        /// The system interrupted while a resume or a play it refused was being retried
         /// (`ActivationRetry`): the listener still meant to listen, so this is an
-        /// interruption of playback, and its end resumes by the usual rules.
+        /// interruption of playback, and its end resumes by the usual rules. A play is
+        /// retried from a stop too.
         case retryInterrupted
     }
 
@@ -138,11 +139,11 @@ struct LifecycleMachine: Sendable, Equatable {
             return [.publishNowPlaying]
         case .retryInterrupted:
             switch phase {
-            case .pausedReady, .pausedCold:
+            case .stopped, .pausedReady, .pausedCold:
                 phase = .interrupted(userPaused: false)
                 // As an interruption of playback: no task and no window while it lasts.
                 return [.cancelGraceWindow, .endBackgroundTask, .publishNowPlaying]
-            case .idle, .stopped, .playing, .interrupted:
+            case .idle, .playing, .interrupted:
                 return []
             }
         }

@@ -46,10 +46,10 @@ struct SiriShortcutsView: View {
                                 title: LocalizedStringResource(
                                     "Siri’s Step",
                                     comment: "Siri Shortcuts page: the row under a pair of moves that opens Siri's own step (requests-9)."),
-                                spokenTitle: Self.siriStepLabel(slot))
+                                spokenTitle: Self.siriStepLabel(slot),
+                                // The size of the sub-items around it.
+                                font: .subheadline)
                         }
-                        // The size of the sub-items around it.
-                        .font(.subheadline)
                     }
                 }
             } footer: {

@@ -47,9 +47,34 @@ extension PlaybackCoordinator {
 
     // MARK: - Play, pause, stop
 
-    /// `remote`: the remote command that asked, if one did, for the diagnostics of a play
-    /// whose retries give up.
-    func performPlay(remote: RemoteCommand? = nil) async throws(PlaybackError) -> PlayStart {
+    /// - Parameters:
+    ///   - remote: the remote command that asked, if one did, for the diagnostics of a play
+    ///     whose retries give up.
+    ///   - retryingRefusal: whether a `'!pla'` refusal is tried again before it is reported
+    ///     (`PlaybackCoordinator.play(retryingRefusal:)`).
+    ///
+    /// What is being retried (`ActivationRetry`) is let go, as by any command, except a
+    /// resume's retries: this play tries at once (and ends them when it starts), and when the
+    /// system refuses it with `'!pla'` too, they go on for it (`beginActivationRetry`). In
+    /// build 9 a play 4.5 s into them was refused as well; ending them would have left only
+    /// the play's 1.5 s of retries. A play carried through an interruption is superseded.
+    func performPlay(remote: RemoteCommand? = nil, retryingRefusal: Bool = true) async throws(PlaybackError) -> PlayStart {
+        if activationRetry?.purpose != .resume { await cancelActivationRetry() }
+        let request = PlayRequest(outcome: PlayOutcome(), remoteCode: remote?.diagnosticCode)
+        do throws(PlaybackError) {
+            let start = try await startPlaying(request, retryingRefusal: retryingRefusal)
+            // Unless they go on for this play, a resume's retries end: it plays (or did).
+            if activationRetry?.play?.outcome !== request.outcome { await cancelActivationRetry() }
+            return start
+        } catch {
+            // A refusal thrown at once (`retryingRefusal` false) leaves a resume's retries
+            // going; any other failure ends them.
+            if !Self.refusedToStartPlaying(error) { await cancelActivationRetry() }
+            throw error
+        }
+    }
+
+    private func startPlaying(_ request: PlayRequest, retryingRefusal: Bool) async throws(PlaybackError) -> PlayStart {
         guard book != nil else { throw .noBookOpen }
         record(.playRequested)
         await cancelFade()
@@ -95,7 +120,7 @@ extension PlaybackCoordinator {
         } catch {
             // `'!pla'`: tried again shortly (`ActivationRetry`), and reported only if that
             // fails too; the caller waits for it (`pendingPlayOutcome`).
-            guard beginActivationRetry(.play(remoteCode: remote?.diagnosticCode), after: error) else { throw error }
+            guard retryingRefusal, await beginActivationRetry(.play, for: request, after: error) else { throw error }
             return playStart
         }
         await resumeAudio()
@@ -200,18 +225,18 @@ extension PlaybackCoordinator {
         await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
     }
 
-    func performToggle(remote: RemoteCommand? = nil) async throws(PlaybackError) {
+    func performToggle(remote: RemoteCommand? = nil, retryingRefusal: Bool = true) async throws(PlaybackError) {
         if lifecycle.phase == .playing {
             await performPause()
         } else {
-            _ = try await performPlay(remote: remote)
+            _ = try await performPlay(remote: remote, retryingRefusal: retryingRefusal)
         }
     }
 
     func performStop() async {
         guard book != nil else { return }
         record(.stopRequested)
-        cancelActivationRetry()
+        await cancelActivationRetry()
         await cancelFade()
         try? await perform(.stop)
         clearWaiting()
@@ -225,7 +250,7 @@ extension PlaybackCoordinator {
         guard book != nil else { return }
         record(.stopRequested)
         // Also when the library removed the book, which is no command.
-        cancelActivationRetry()
+        await cancelActivationRetry()
         await cancelFade()
         try? await perform(.closeBook)
         clearWaiting()

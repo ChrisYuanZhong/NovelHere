@@ -342,6 +342,8 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         case launched, enteredForeground, enteredBackground, resumedFromSuspension
         case playRequested, pauseRequested, stopRequested
         case graceWindowEnded
+        /// The background task after a pause (`code` nil), or the one an activation retry
+        /// holds while it lasts (`code` 1, see `activationRetryScheduled`).
         case backgroundTaskBegan, backgroundTaskEnded, backgroundTaskExpired
         case sessionActivated, sessionActivationFailed, sessionDeactivated
         /// The system deactivated the session: `source` and `code` say what the system said
@@ -374,11 +376,14 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         /// A retry activated the session and playback goes on: `code` the retry's number,
         /// `seconds` since the first failure.
         case activationRetrySucceeded
-        /// No more retries (their time is up, or one failed otherwise); playback stays
-        /// paused: `code` the retries made, `seconds` since the first failure.
+        /// No more retries (their time is up, one failed otherwise, or the system expired
+        /// their background task); playback stays paused: `code` the retries made,
+        /// `seconds` since the first failure.
         case activationRetryGaveUp
         /// A command, a new interruption, the output going away or closing the book ended
-        /// the retries: `code` the retries made, `seconds` since the first failure.
+        /// the retries: `code` the retries made, `seconds` since the first failure. (A play
+        /// refused during a resume's retries does not end them: they go on for it, logged
+        /// as `activationRetryScheduled`.)
         case activationRetryCanceled
     }
 

@@ -161,6 +161,19 @@ struct ShortcutCatalogTests {
 
     private static let appNames = ["Audiobook", "HereBook", "听书"]
 
+    /// Whether the compiled index stores `phrase` as a phrase of its own, not only inside a
+    /// longer one ("听书后退" inside "让听书后退"). The decompressed nlu.lzfse (an undocumented
+    /// layout, read on Xcode 27.1) stores each phrase as its UTF-8 length (UInt32, little
+    /// endian), its bytes and a NUL.
+    static func storedPhrase(_ phrase: String, in index: Data) -> Bool {
+        let bytes = Data(phrase.utf8)
+        var needle = Data()
+        withUnsafeBytes(of: UInt32(bytes.count).littleEndian) { needle.append(contentsOf: $0) }
+        needle.append(bytes)
+        needle.append(0)
+        return index.range(of: needle) != nil
+    }
+
     /// Siri hears an option by its title alone: the build expands "${applicationName} ${move}"
     /// with each case's title, never its synonyms (Metadata.appintents/root.ssu.yaml), so no
     /// option value may begin with an app name in either language (requests-9: "Audiobook
@@ -170,8 +183,8 @@ struct ShortcutCatalogTests {
             // The compiled index: no app name followed by another, and the owner's phrase.
             let english = try compiledPhrases("en")
             let chineseIndex = try compiledPhrases("zh-Hans")
-            #expect(english.range(of: Data("Audiobook Last Paragraph".utf8)) != nil)
-            #expect(chineseIndex.range(of: Data("听书上一段".utf8)) != nil)
+            #expect(Self.storedPhrase("Audiobook Last Paragraph", in: english))
+            #expect(Self.storedPhrase("听书上一段", in: chineseIndex))
             for first in Self.appNames {
                 for second in Self.appNames {
                     for doubled in ["\(first) \(second)", first + second] {
@@ -209,8 +222,8 @@ struct ShortcutCatalogTests {
             let english = try compiledPhrases("en")
             let chineseIndex = try compiledPhrases("zh-Hans")
             for (option, title, chineseTitle) in titles {
-                #expect(english.range(of: Data("Audiobook \(title)".utf8)) != nil, "\(option)")
-                #expect(chineseIndex.range(of: Data("听书\(chineseTitle)".utf8)) != nil, "\(option)")
+                #expect(Self.storedPhrase("Audiobook \(title)", in: english), "\(option)")
+                #expect(Self.storedPhrase("听书\(chineseTitle)", in: chineseIndex), "\(option)")
             }
             return
         }

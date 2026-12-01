@@ -31,9 +31,9 @@ struct PlayBookIntent: AudioPlaybackIntent {
     func perform() async throws -> some IntentResult {
         let bookID = book?.id
         let start = start
-        try await startingAudio(provider, intent: .playBook) { services throws(IntentFailure) in
+        try await startingAudio(provider, intent: .playBook) { services, retryingRefusal throws(IntentFailure) in
             let plan = try PlayPlan(book: bookID, start: start, openBookID: services.coordinator.snapshot.book?.bookID)
-            return try await plan.run(services)
+            return try await plan.run(services, retryingRefusal: retryingRefusal)
         }
         return .result()
     }

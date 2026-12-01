@@ -197,6 +197,14 @@ public final class PlaybackCoordinator {
     var interruptedSince: TimeInterval?
     /// A resume or a play the system refused with `'!pla'`, being tried again.
     var activationRetry: ActivationRetry?
+    /// The background task `activationRetry` holds while it lasts (apart from the pause's,
+    /// `heldBackgroundTask`); nil when the system granted none.
+    var activationRetryTask: BackgroundTaskID?
+    /// The last `ActivationRetry.token` given out.
+    var activationRetryTokens: UInt64 = 0
+    /// A play the system refused whose retries the interruption under way ended: reported
+    /// failed if playback does not start when it ends (`ActivationRetry`).
+    var interruptedPlay: InterruptedPlay?
     /// Which try the next session activation is, for the diagnostics log: 0 the first, n the
     /// n-th retry.
     var activationAttempt = 0
@@ -316,12 +324,20 @@ public final class PlaybackCoordinator {
     /// Committed means queued: nothing here waits for audio to arrive or for an on-device
     /// render to finish, only for the session and the renderer to answer. When the system
     /// refuses to activate the session with `'!pla'`, the activation is tried again 0.5 and
-    /// 1.5 s later before the failure is reported (`ActivationRetry`); a command given in the
-    /// meantime ends the wait, and this play then returns as committed.
+    /// 1.5 s later before the failure is reported (`ActivationRetry`); during the retries of
+    /// a refused resume, this play takes them over and waits for them (at most 15 s from
+    /// that resume's refusal, or 3 s from this play's). A command given in the meantime, or
+    /// a new interruption, ends the wait, and this play then returns as committed.
+    ///
+    /// - Parameter retryingRefusal: false to have a `'!pla'` refusal thrown at once rather
+    ///   than waited out: an App Intent that can come to the foreground and play there
+    ///   (`startingAudio`), whose 5 s deadline also covers the launch. A resume's retries
+    ///   under way go on.
     @discardableResult
-    public func play() async throws(PlaybackError) -> PlayStart {
-        let (start, pending) = try await command { () async throws(PlaybackError) -> (PlayStart, PlayOutcome?) in
-            (try await self.performPlay(), self.pendingPlayOutcome)
+    public func play(retryingRefusal: Bool = true) async throws(PlaybackError) -> PlayStart {
+        let (start, pending) = try await command(endsActivationRetry: false) {
+            () async throws(PlaybackError) -> (PlayStart, PlayOutcome?) in
+            (try await self.performPlay(retryingRefusal: retryingRefusal), self.pendingPlayOutcome)
         }
         guard let pending else { return start }
         return try await pending.value()
@@ -331,10 +347,11 @@ public final class PlaybackCoordinator {
         await infallibleCommand { await self.performPause() }
     }
 
-    /// Pauses, or plays as `play()` does (and waits as it does for a refused activation).
-    public func togglePlayPause() async throws(PlaybackError) {
-        let pending = try await command { () async throws(PlaybackError) -> PlayOutcome? in
-            try await self.performToggle()
+    /// Pauses, or plays as `play(retryingRefusal:)` does (and waits as it does for a
+    /// refused activation).
+    public func togglePlayPause(retryingRefusal: Bool = true) async throws(PlaybackError) {
+        let pending = try await command(endsActivationRetry: false) { () async throws(PlaybackError) -> PlayOutcome? in
+            try await self.performToggle(retryingRefusal: retryingRefusal)
             return self.pendingPlayOutcome
         }
         if let pending { _ = try await pending.value() }
@@ -479,12 +496,15 @@ public final class PlaybackCoordinator {
 
     /// Runs a command inside the gate (`shielded`): the first event after a suspension is
     /// noted, a refused resume or play still being retried is let go (the listener's latest
-    /// command decides), the error (if any) is kept for the snapshot until the next command
+    /// command decides; `endsActivationRetry` false: a play, which decides in
+    /// `performPlay`), the error (if any) is kept for the snapshot until the next command
     /// succeeds, and the demand, Now Playing and the snapshot are brought up to date.
-    func command<Value>(_ body: () async throws(PlaybackError) -> Value) async throws(PlaybackError) -> Value {
+    func command<Value>(
+        endsActivationRetry: Bool = true, _ body: () async throws(PlaybackError) -> Value
+    ) async throws(PlaybackError) -> Value {
         try await shielded { () async throws(PlaybackError) -> Value in
             await noteActivity()
-            cancelActivationRetry()
+            if endsActivationRetry { await cancelActivationRetry() }
             do throws(PlaybackError) {
                 let value = try await body()
                 lastError = nil
@@ -502,7 +522,7 @@ public final class PlaybackCoordinator {
     func infallibleCommand(_ body: () async -> Void) async {
         await shielded {
             await noteActivity()
-            cancelActivationRetry()
+            await cancelActivationRetry()
             await body()
             lastError = nil
             await refreshOutputs()
