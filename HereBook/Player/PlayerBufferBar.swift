@@ -1,13 +1,13 @@
 import ListeningShared
 import SwiftUI
 
-/// The cloud audio ahead of the playhead (PLAN 6.3, `NowPlayingSnapshot.buffer`), in
+/// The cloud audio ahead of the playhead (PLAN 6.3, `NowPlayingParts.buffer`), in
 /// listening time at the current speed. The bar spans the "向前缓冲" setting: stored audio
 /// solid, audio still arriving lighter, and a mark at the target the scheduler fills to
 /// now (it grows with the time stayed after a seek). What was played of the chapter is the
 /// chapter progress, shown apart: the buffer counts across chapter ends.
 struct PlayerBufferBar: View {
-    let level: BufferLevel
+    @Environment(AppModel.self) private var model
 
     /// Only cloud audio is buffered: the bar is shown while a cloud voice can be used (a
     /// config switched on, and the user's agreement); otherwise it would read zero for good.
@@ -16,6 +16,7 @@ struct PlayerBufferBar: View {
     }
 
     var body: some View {
+        let level = model.playing.buffer
         let scale = max(level.settingAheadSeconds, level.targetAheadSeconds, level.plannedAheadSeconds, 1)
         VStack(alignment: .leading, spacing: 6) {
             GeometryReader { proxy in
@@ -47,11 +48,11 @@ struct PlayerBufferBar: View {
         .accessibilityLabel(Text("Buffer"))
         .accessibilityValue(
             Text(
-                "\(PlayerFormat.duration(level.storedAheadSeconds)) buffered, \(PlayerFormat.duration(arrivingSeconds)) arriving, target \(PlayerFormat.duration(level.targetAheadSeconds))"
+                "\(PlayerFormat.duration(level.storedAheadSeconds)) buffered, \(PlayerFormat.duration(Self.arrivingSeconds(level))) arriving, target \(PlayerFormat.duration(level.targetAheadSeconds))"
             ))
     }
 
-    private var arrivingSeconds: TimeInterval {
+    private static func arrivingSeconds(_ level: BufferLevel) -> TimeInterval {
         max(level.plannedAheadSeconds - level.storedAheadSeconds, 0)
     }
 

@@ -26,13 +26,13 @@ struct BookRow: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                ShelfProgressLine(book: book, mark: model.shelf.mark(for: book.id), progress: progress)
+                ShelfProgressLine(mark: model.shelf.mark(for: book.id), outline: progress.outline(for: book.id))
             }
             Spacer(minLength: 8)
             ShelfDownloadIndicator(mark: model.downloads.mark(for: book.id))
         }
         .accessibilityElement(children: .combine)
-        .task(id: book) {
+        .task(id: book.importedAt) {
             await progress.load(book, from: model.services.library)
         }
     }

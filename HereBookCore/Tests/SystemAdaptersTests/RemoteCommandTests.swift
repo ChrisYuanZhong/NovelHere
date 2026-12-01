@@ -7,12 +7,16 @@ import Testing
 /// The remote commands (PLAN 6.9): one handler per command registered at once and kept, each
 /// firing handed on as a `SystemEvent`, and the configuration applied to the center.
 @MainActor @Suite struct RemoteCommandTests {
-    @Test func everyCommandHasAHandlerFromTheStart() {
+    /// Decision 59: previous / next track and fast-forward / rewind are on, and the skip
+    /// commands are off with no interval, so the lock screen, Control Center, CarPlay and the
+    /// Dynamic Island show ⏮ ⏭ instead of ±15.
+    @Test func everyCommandHasAHandlerFromTheStartAndTheSkipCommandsAreOff() {
         let center = FakeCommandCenter()
         _ = SystemRemoteCommands(center: center, sink: EventRecorder().record)
         #expect(Set(center.handlers.keys) == Set(RemoteCommandKind.allCases))
         #expect(center.enabled == Set(RemoteCommandKind.allCases))
-        #expect(center.skipIntervals == 15)
+        #expect(center.enabled.isSuperset(of: [.nextTrack, .previousTrack, .seekForward, .seekBackward]))
+        #expect(center.skipCommandsDisabled)
         #expect(center.rates == RemoteCommandConfiguration().supportedRates)
     }
 
@@ -34,41 +38,54 @@ import Testing
         center.fire(.stop)
         center.fire(.nextTrack)
         center.fire(.previousTrack)
-        center.fire(.skipForward, .interval(30))
-        center.fire(.skipBackward, .interval(10))
         center.fire(.changePlaybackRate, .rate(1.5))
         #expect(events.recorded == [
             .remoteCommand(.play), .remoteCommand(.pause), .remoteCommand(.togglePlayPause), .remoteCommand(.stop),
-            .remoteCommand(.nextTrack), .remoteCommand(.previousTrack), .remoteCommand(.skipForward(seconds: 30)),
-            .remoteCommand(.skipBackward(seconds: 10)), .remoteCommand(.changePlaybackRate(1.5)),
+            .remoteCommand(.nextTrack), .remoteCommand(.previousTrack), .remoteCommand(.changePlaybackRate(1.5)),
         ])
         _ = commands
     }
 
-    /// A skip that carries no interval skips by the configured one; a rate change without a
-    /// rate is dropped.
-    @Test func missingPayloadsFallBackOrAreDropped() async {
+    /// A car's fast-forward and rewind (decision 59): the begin and the end of each press or
+    /// hold are handed on as they come; the coordinator steps at the end.
+    @Test func seeksCarryTheirPhase() {
         let center = FakeCommandCenter()
         let events = EventRecorder()
         let commands = SystemRemoteCommands(center: center, sink: events.record)
-        center.fire(.skipForward)
-        await commands.configure(RemoteCommandConfiguration(skipIntervalSeconds: 30))
-        center.fire(.skipBackward)
-        center.fire(.changePlaybackRate)
-        #expect(events.recorded == [.remoteCommand(.skipForward(seconds: 15)), .remoteCommand(.skipBackward(seconds: 30))])
+        center.fire(.seekForward, .seek(.began))
+        center.fire(.seekForward, .seek(.ended))
+        center.fire(.seekBackward, .seek(.began))
+        center.fire(.seekBackward, .seek(.ended))
+        #expect(events.recorded == [
+            .remoteCommand(.seekForward(.began)), .remoteCommand(.seekForward(.ended)),
+            .remoteCommand(.seekBackward(.began)), .remoteCommand(.seekBackward(.ended)),
+        ])
+        _ = commands
     }
 
-    /// `configure` changes what is enabled, the interval shown and the rates offered, and
-    /// never the handlers (PLAN 7: they stay registered through a pause).
+    /// A seek that carries no phase counts as its end (one step); a rate change without a
+    /// rate is dropped.
+    @Test func missingPayloadsFallBackOrAreDropped() {
+        let center = FakeCommandCenter()
+        let events = EventRecorder()
+        let commands = SystemRemoteCommands(center: center, sink: events.record)
+        center.fire(.seekForward)
+        center.fire(.seekBackward)
+        center.fire(.changePlaybackRate)
+        #expect(events.recorded == [.remoteCommand(.seekForward(.ended)), .remoteCommand(.seekBackward(.ended))])
+        _ = commands
+    }
+
+    /// `configure` changes what is enabled and the rates offered, and never the handlers
+    /// (PLAN 7: they stay registered through a pause); the skip commands stay off.
     @Test func configureChangesWhatIsShownAndKeepsTheHandlers() async {
         let center = FakeCommandCenter()
         let commands = SystemRemoteCommands(center: center, sink: EventRecorder().record)
-        await commands.configure(RemoteCommandConfiguration(
-            enabled: [.play, .pause, .togglePlayPause], skipIntervalSeconds: 30, supportedRates: [1, 2]))
+        await commands.configure(RemoteCommandConfiguration(enabled: [.play, .pause, .togglePlayPause], supportedRates: [1, 2]))
         #expect(center.enabled == [.play, .pause, .togglePlayPause])
-        #expect(center.skipIntervals == 30)
         #expect(center.rates == [1, 2])
         #expect(center.registrations == RemoteCommandKind.allCases.count)
+        #expect(center.skipCommandsDisabled)
     }
 }
 
@@ -78,7 +95,7 @@ final class FakeCommandCenter: RemoteCommandCenter {
     private(set) var handlers: [RemoteCommandKind: @Sendable (RemoteCommandPayload) -> Void] = [:]
     private(set) var registrations = 0
     private(set) var enabled: Set<RemoteCommandKind> = []
-    private(set) var skipIntervals: Double?
+    private(set) var skipCommandsDisabled = false
     private(set) var rates: [Double] = []
 
     func addHandler(for kind: RemoteCommandKind, _ handler: @escaping @Sendable (RemoteCommandPayload) -> Void) {
@@ -90,8 +107,8 @@ final class FakeCommandCenter: RemoteCommandCenter {
         if isEnabled { enabled.insert(kind) } else { enabled.remove(kind) }
     }
 
-    func setSkipIntervals(_ seconds: Double) {
-        skipIntervals = seconds
+    func disableSkipCommands() {
+        skipCommandsDisabled = true
     }
 
     func setSupportedRates(_ rates: [Double]) {

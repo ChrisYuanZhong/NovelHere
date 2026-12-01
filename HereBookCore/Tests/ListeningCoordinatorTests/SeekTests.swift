@@ -99,19 +99,34 @@ import TTSPlanning
         }
     }
 
-    @Test func remoteSkipsAreSecondsAndRemoteTracksAreTrackSteps() async throws {
+    @Test func remoteTracksAreTrackSteps() async throws {
         let harness = await Self.harness()
         try await harness.coordinator.open(bookID: Fixture.bookID)
-        await harness.coordinator.handle(.remoteCommand(.skipForward(seconds: 4)))
-        #expect(harness.highlighted == harness.sentence(0, 2))
-        await harness.coordinator.handle(.remoteCommand(.skipBackward(seconds: 2)))
-        #expect(harness.highlighted == harness.sentence(0, 1))
         await harness.coordinator.handle(.remoteCommand(.nextTrack))
         #expect(harness.highlighted == harness.sentence(0, 3))
         await harness.coordinator.handle(.remoteCommand(.previousTrack))
         #expect(harness.highlighted == harness.sentence(0, 0))
         await harness.coordinator.handle(.remoteCommand(.changePlaybackRate(1.5)))
         #expect(harness.coordinator.snapshot.rate == 1.5)
+    }
+
+    /// A car's fast-forward and rewind (decision 59): nothing at the start of a press or a
+    /// hold, one Previous / Next step at its end.
+    @Test func remoteSeeksStepOnceWhenTheyEnd() async throws {
+        let harness = await Self.harness()
+        try await harness.coordinator.open(bookID: Fixture.bookID)
+        await harness.coordinator.handle(.remoteCommand(.seekForward(.began)))
+        #expect(harness.highlighted == harness.sentence(0, 0))
+        await harness.coordinator.handle(.remoteCommand(.seekForward(.ended)))
+        #expect(harness.highlighted == harness.sentence(0, 3))
+        await harness.coordinator.handle(.remoteCommand(.seekForward(.began)))
+        await harness.coordinator.handle(.remoteCommand(.seekForward(.ended)))
+        let twice = try #require(harness.highlighted)
+        #expect(twice > harness.sentence(0, 3))
+        await harness.coordinator.handle(.remoteCommand(.seekBackward(.began)))
+        #expect(harness.highlighted == twice)
+        await harness.coordinator.handle(.remoteCommand(.seekBackward(.ended)))
+        #expect(harness.highlighted == harness.sentence(0, 3))
     }
 
     @Test func aTapPlaysFromTheSentenceThatHoldsIt() async throws {

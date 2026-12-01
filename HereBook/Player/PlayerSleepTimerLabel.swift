@@ -3,14 +3,14 @@ import ListeningCoordinator
 import SwiftUI
 
 /// The sleep timer menu's label: "Sleep Timer" while none runs, else what is left — a
-/// countdown for minutes (to `AppModel.sleepTimerDeadline`), the chapter ends still to come
-/// for the chapter settings.
+/// countdown for minutes (to `NowPlayingParts.sleepTimerDeadline`), the chapter ends still
+/// to come for the chapter settings.
 struct PlayerSleepTimerLabel: View {
     @Environment(AppModel.self) private var model
     let status: SleepTimerStatus?
 
     var body: some View {
-        let deadline = model.sleepTimerDeadline
+        let deadline = model.playing.sleepTimerDeadline
         Label {
             if let deadline {
                 Text(timerInterval: Date.now...max(deadline, .now), countsDown: true, showsHours: true)

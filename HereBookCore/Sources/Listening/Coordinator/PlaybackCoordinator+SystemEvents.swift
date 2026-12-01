@@ -67,19 +67,17 @@ extension PlaybackCoordinator {
     /// Every command is logged, and so is one that fails: a diagnostics export tells which
     /// commands a car or a headset sends and whether they were carried out.
     private func performRemote(_ remote: RemoteCommand) async {
-        record(.remoteCommand, code: remote.diagnosticCode, seconds: remote.skipSeconds)
+        record(.remoteCommand, code: remote.diagnosticCode)
         do throws(PlaybackError) {
             switch remote {
             case .play: _ = try await performPlay()
             case .pause: await performPause()
             case .togglePlayPause: try await performToggle()
             case .stop: await performStop()
-            case .nextTrack: try await performTrack(forward: true)
-            case .previousTrack: try await performTrack(forward: false)
-            case .skipForward(let seconds):
-                try await performSeek(SeekRequest(amount: Self.wholeSeconds(seconds), unit: .second, direction: .forward))
-            case .skipBackward(let seconds):
-                try await performSeek(SeekRequest(amount: Self.wholeSeconds(seconds), unit: .second, direction: .backward))
+            case .nextTrack, .seekForward(.ended): try await performTrack(forward: true)
+            case .previousTrack, .seekBackward(.ended): try await performTrack(forward: false)
+            // A fast-forward or rewind steps when it ends, so a hold is one step too.
+            case .seekForward(.began), .seekBackward(.began): break
             // The current voice's speed (requests-6 decision 49), as Siri sets it.
             case .changePlaybackRate(let rate): await performSetRate(rate)
             }

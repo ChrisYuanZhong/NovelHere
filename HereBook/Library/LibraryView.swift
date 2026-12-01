@@ -96,8 +96,8 @@ struct LibraryView: View {
             }
         } else {
             List {
-                if let status = importer.status {
-                    ImportProgressRow(status: status)
+                if importer.isRunning {
+                    ImportProgressRow()
                 }
                 ForEach(books) { book in
                     Button {
@@ -130,6 +130,8 @@ struct LibraryView: View {
                 }
             }
             .listStyle(.plain)
+            // A deleted book's outline is not kept.
+            .onChange(of: model.books.count) { progress.keep(only: Set(model.books.map(\.id))) }
             .searchable(text: $query, prompt: Text("Title or Author"))
             .overlay {
                 if books.isEmpty && !query.isEmpty {
@@ -246,27 +248,7 @@ private struct LibraryDownloadMenuItems: View {
             }
         }
         if let unfinished = model.downloads.pausableDownload(bookID: bookID) {
-            if unfinished.state == .paused {
-                Button {
-                    model.downloads.resume(unfinished.id)
-                } label: {
-                    Label {
-                        Text("Resume Download", comment: "Resume a paused download; it goes to the back of the queue (design-3 §2, §8.3).")
-                    } icon: {
-                        Image(systemName: "arrow.clockwise.circle")
-                    }
-                }
-            } else {
-                Button {
-                    model.downloads.pause(unfinished.id)
-                } label: {
-                    Label {
-                        Text("Pause Download", comment: "Pause a running or waiting download (design-3 §2, §8.3).")
-                    } icon: {
-                        Image(systemName: "pause.circle")
-                    }
-                }
-            }
+            DownloadPauseResumeButton(record: unfinished)
         }
         if model.downloads.hasDownloads(bookID: bookID) {
             Button(action: showDownloads) {

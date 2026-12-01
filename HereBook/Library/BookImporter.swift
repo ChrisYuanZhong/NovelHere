@@ -65,7 +65,11 @@ final class BookImporter {
         case replacement(ReplacementQuestion)
     }
 
+    /// Changes with every converted chapter: only the progress row reads it.
     private(set) var status: Status?
+    /// A file is being imported (or a book updated): changes only when the queue starts and
+    /// ends, so the library does not follow the progress.
+    private(set) var isRunning = false
     /// The files that could not be imported, once all chosen files are done; the library
     /// shows them in one alert and empties this.
     var failures: [Failure] = []
@@ -77,13 +81,12 @@ final class BookImporter {
     var replacementQuestion: ReplacementQuestion?
 
     @ObservationIgnored private var queue: [Job] = []
+    /// The file being imported.
+    @ObservationIgnored private var current: URL?
     @ObservationIgnored private var batch = (done: 0, count: 0)
     @ObservationIgnored private var batchFailures: [Failure] = []
     /// Works through the queue until it is empty; files queued meanwhile join it.
     @ObservationIgnored private var runner: Task<Void, Never>?
-
-    /// A file is being imported.
-    var isRunning: Bool { status != nil }
 
     /// Imports the files, after any being imported; returns once the queue is done.
     /// - Parameter removingAfterward: the files are copies in the app's Inbox.
@@ -112,6 +115,16 @@ final class BookImporter {
         Task { await enqueue([.replacement(question)], into: model) }
     }
 
+    /// The files the importer still needs: queued, being imported, or held for their
+    /// encoding.
+    var heldFiles: [URL] {
+        let queued = queue.compactMap { job -> URL? in
+            if case .file(let file) = job { return file.url }
+            return nil
+        }
+        return queued + [current, encodingQuestion?.url].compactMap(\.self)
+    }
+
     private func enqueue(_ jobs: [Job], into model: AppModel) async {
         let wasIdle = runner == nil
         queue += jobs
@@ -131,6 +144,7 @@ final class BookImporter {
             }
         }
         status = nil
+        isRunning = false
         failures += batchFailures
         batchFailures = []
         runner = nil
@@ -138,12 +152,14 @@ final class BookImporter {
 
     private func perform(_ job: FileJob, number: Int, model: AppModel) async {
         let fileName = job.url.lastPathComponent
-        status = Status(
-            fileName: fileName, fileNumber: number, fileCount: batch.count, progress: ImportProgress(stage: .reading))
+        show(Status(
+            fileName: fileName, fileNumber: number, fileCount: batch.count, progress: ImportProgress(stage: .reading)))
         let progress = following()
         let isScoped = job.url.startAccessingSecurityScopedResource()
         var isHeld = false
+        current = job.url
         defer {
+            current = nil
             if isScoped { job.url.stopAccessingSecurityScopedResource() }
             if job.removesFile, !isHeld { try? FileManager.default.removeItem(at: job.url) }
         }
@@ -171,9 +187,9 @@ final class BookImporter {
 
     private func perform(_ question: ReplacementQuestion, number: Int, model: AppModel) async {
         let title = question.older.metadata.title
-        status = Status(
+        show(Status(
             fileName: title, fileNumber: number, fileCount: batch.count, progress: ImportProgress(stage: .reading),
-            isReplacing: true)
+            isReplacing: true))
         let progress = following()
         do throws(BookReplacementFailure) {
             _ = try await model.services.replaceBook(
@@ -183,6 +199,11 @@ final class BookImporter {
             batchFailures.append(Failure(fileName: title, message: error.message))
         }
         await progress.end()
+    }
+
+    private func show(_ status: Status) {
+        self.status = status
+        if !isRunning { isRunning = true }
     }
 
     /// The facade calls `report` from the importing task; only the newest counts. `end`

@@ -264,9 +264,7 @@ final class AzureSetupModel {
                 guard !Task.isCancelled else { return }
                 self.samples[cacheKey] = audio
                 sample = .idle
-                try? await samplePlayer.play(audio) {
-                    if AppModel.isAudible(model.nowPlaying.state) { await model.services.coordinator.pause() }
-                }
+                try? await samplePlayer.play(audio) { await model.pauseIfAudible() }
             } catch .needsConsent {
                 sample = .idle
                 needsConsent()

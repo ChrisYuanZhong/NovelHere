@@ -45,6 +45,7 @@ import TTSPlanning
         #expect(abs((info.durationSeconds ?? 0) - real * 1.5) < 1e-9)
         let snapshot = harness.coordinator.snapshot
         #expect(snapshot.rate == 1.5)
+        #expect(snapshot.audibleSpeed == 1.5)
         #expect(abs(snapshot.chapterElapsedSeconds - 1.5) < 1e-9)
         #expect(abs((snapshot.chapterDurationSeconds ?? 0) - real * 1.5) < 1e-9)
     }
@@ -56,6 +57,9 @@ import TTSPlanning
         #expect(info.rate == 1)
         #expect(abs(info.elapsedSeconds - 1) < 1e-9)
         #expect(harness.coordinator.snapshot.rate == 1.5)
+        // The player's clock moves on as the lock screen's does: at the audio's speed, not
+        // the setting's.
+        #expect(harness.coordinator.snapshot.audibleSpeed == 1)
     }
 
     @Test func textNotStoredIsEstimatedAt1xInBookTime() async throws {

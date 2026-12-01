@@ -50,15 +50,20 @@ struct BookCoverView: View {
         }
         .frame(width: size.width, height: size.height)
         .accessibilityHidden(true)
-        .task(id: bookID) {
+        .task(id: CoverThumbnails.Key(bookID: bookID, importedAt: model.importDates[bookID], maxPixels: maxPixels)) {
             image = await CoverThumbnails.shared.thumbnail(
-                bookID: bookID, library: model.services.library,
-                maxPixels: max(size.width, size.height) * displayScale)
+                CoverThumbnails.Key(bookID: bookID, importedAt: model.importDates[bookID], maxPixels: maxPixels),
+                library: model.services.library)
         }
     }
 }
 
 extension BookCoverView {
+    /// The thumbnail's longest side in pixels.
+    private var maxPixels: Int {
+        Int((max(size.width, size.height) * displayScale).rounded(.up))
+    }
+
     /// A book without a cover: a book shape where the cover would be.
     private func placeholder(corner: CGFloat) -> some View {
         RoundedRectangle(cornerRadius: corner)
@@ -71,17 +76,31 @@ extension BookCoverView {
     }
 }
 
-/// The decoded covers, by book and size. A cover is the book's for life (a re-import keeps
-/// the directory's cover name), and the cache gives way under memory pressure.
+/// The decoded covers, by book, import and size. "Replace" (an updated file taking the
+/// book's place) keeps the book's id and cover file name but brings the new file's cover,
+/// with a new import date, so the key changes with it; the cache gives way under memory
+/// pressure.
 final class CoverThumbnails {
+    /// One decoded size of one import of a book's cover.
+    struct Key: Hashable {
+        var bookID: String
+        /// `BookRecord.importedAt`; nil until the book list has arrived.
+        var importedAt: Date?
+        var maxPixels: Int
+
+        var cacheKey: NSString {
+            "\(bookID)/\(importedAt?.timeIntervalSinceReferenceDate ?? 0)/\(maxPixels)" as NSString
+        }
+    }
+
     static let shared = CoverThumbnails()
     private let cache = NSCache<NSString, UIImage>()
 
-    func thumbnail(bookID: String, library: BookLibrary, maxPixels: CGFloat) async -> UIImage? {
-        let key = "\(bookID)/\(Int(maxPixels.rounded(.up)))" as NSString
-        if let cached = cache.object(forKey: key) { return cached }
-        guard let image = await Self.decode(bookID: bookID, library: library, maxPixels: maxPixels) else { return nil }
-        cache.setObject(image, forKey: key)
+    func thumbnail(_ key: Key, library: BookLibrary) async -> UIImage? {
+        if let cached = cache.object(forKey: key.cacheKey) { return cached }
+        guard let image = await Self.decode(bookID: key.bookID, library: library, maxPixels: CGFloat(key.maxPixels))
+        else { return nil }
+        cache.setObject(image, forKey: key.cacheKey)
         return image
     }
 

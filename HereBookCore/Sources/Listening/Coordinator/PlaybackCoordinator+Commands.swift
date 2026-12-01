@@ -32,7 +32,7 @@ extension PlaybackCoordinator {
         Task { [weak self] in
             for await change in textChanges { await self?.handleTextChange(change) }
         }
-        await dependencies.remoteCommands.configure(Self.remoteCommands(for: preferences.steps))
+        await dependencies.remoteCommands.configure(RemoteCommandConfiguration())
         let renderer = dependencies.renderer
         track { [weak self] in
             do {

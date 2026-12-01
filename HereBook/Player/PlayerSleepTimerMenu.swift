@@ -28,13 +28,13 @@ struct PlayerSleepTimerMenu: View {
                 }
             }
         } label: {
-            PlayerSleepTimerLabel(status: model.nowPlaying.sleepTimer)
+            PlayerSleepTimerLabel(status: model.playing.sleepTimer)
         }
     }
 
     private var selection: Binding<Choice> {
         Binding(
-            get: { Choice(model.nowPlaying.sleepTimer?.setting) },
+            get: { Choice(model.playing.sleepTimer?.setting) },
             set: { choice in Task { await model.services.coordinator.setSleepTimer(choice.setting) } })
     }
 

@@ -20,10 +20,11 @@ struct AzureVoicePicker: View {
     @State private var scope = AzureVoiceScope.all
     @State private var isRefreshing = false
     @State private var refreshFailure: String?
+    /// The catalog's sections, prepared once per catalog, and the last search's.
+    @State private var prepared = AzureVoiceSections.Cache()
 
     var body: some View {
-        let sections = AzureVoiceSections.sections(
-            of: catalog.voices, matching: query, scope: scope, appLanguage: AzureSetupText.appLanguage)
+        let sections = prepared.sections(of: catalog, matching: query, scope: scope, appLanguage: AzureSetupText.appLanguage)
         ScrollViewReader { proxy in
             List {
                 ForEach(sections, id: \.locale) { section in
@@ -132,41 +133,76 @@ enum AzureVoiceScope: CaseIterable, Hashable {
     }
 }
 
-/// The picker's sections (pure): the voices that match the search and the scope, grouped
-/// by locale. Chinese locales first (zh-CN, zh-TW, zh-HK, then the other Chinese ones), then
+/// The picker's sections: the voices that match the search and the scope, grouped by
+/// locale. Chinese locales first (zh-CN, zh-TW, zh-HK, then the other Chinese ones), then
 /// the app language's, then the rest by name. In a section the voices go by name, Fixed
 /// Speed voices last.
-enum AzureVoiceSections {
+///
+/// Prepared once per catalog: the grouping, both sorts, each voice's name and its search
+/// text are worked out then, so a search or a scope only filters the prepared list, in its
+/// order (a region lists about 900 voices in 150 locales).
+struct AzureVoiceSections {
     struct Section: Equatable {
         var locale: String
         var title: String
         var voices: [AzureVoiceInfo]
     }
 
+    /// A voice as the search reads it.
+    private struct Entry {
+        var voice: AzureVoiceInfo
+        /// Its id, names, locale and language, one per line.
+        var searchText: String
+        var isChinese: Bool
+    }
+
+    private struct PreparedSection {
+        var locale: String
+        var title: String
+        var entries: [Entry]
+    }
+
+    private let prepared: [PreparedSection]
+
+    init(voices: [AzureVoiceInfo], appLanguage: String) {
+        var byLocale: [String: [AzureVoiceInfo]] = [:]
+        for voice in voices { byLocale[voice.locale, default: []].append(voice) }
+        prepared = byLocale.map { locale, voices in
+            let names = voices.map { AzureSetupText.voiceName($0, appLanguage: appLanguage) }
+            let sorted = zip(voices, names).sorted { lhs, rhs in
+                if lhs.0.isFixedSpeed != rhs.0.isFixedSpeed { return !lhs.0.isFixedSpeed }
+                return lhs.1.localizedStandardCompare(rhs.1) == .orderedAscending
+            }.map(\.0)
+            let languageName = AzureSetupText.languageName(locale)
+            let isChinese = Self.chineseLanguages.contains(Self.languageCode(locale))
+            let entries = sorted.map { voice in
+                let fields = [voice.shortName, voice.displayName, voice.localName, voice.locale, voice.localeName, languageName]
+                return Entry(voice: voice, searchText: fields.compactMap(\.self).joined(separator: "\n"), isChinese: isChinese)
+            }
+            return PreparedSection(locale: locale, title: Self.title(of: locale, voices: sorted), entries: entries)
+        }
+        .map { section in (section, Self.rank(section.locale, appLanguage: appLanguage)) }
+        .sorted { lhs, rhs in
+            if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
+            return lhs.0.title.localizedStandardCompare(rhs.0.title) == .orderedAscending
+        }
+        .map(\.0)
+    }
+
+    /// The sections of the voices that match `query` and `scope`, in the prepared order.
+    func sections(matching query: String, scope: AzureVoiceScope) -> [Section] {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return prepared.compactMap { section in
+            let voices = section.entries.filter { Self.isIn(scope, $0) && Self.matches($0, query) }.map(\.voice)
+            return voices.isEmpty ? nil : Section(locale: section.locale, title: section.title, voices: voices)
+        }
+    }
+
+    /// The sections of `voices` in one go.
     static func sections(
         of voices: [AzureVoiceInfo], matching query: String, scope: AzureVoiceScope, appLanguage: String
     ) -> [Section] {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let shown = voices.filter { isIn(scope, $0) && matches($0, query, appLanguage: appLanguage) }
-        var byLocale: [String: [AzureVoiceInfo]] = [:]
-        var order: [String] = []
-        for voice in shown {
-            if byLocale[voice.locale] == nil { order.append(voice.locale) }
-            byLocale[voice.locale, default: []].append(voice)
-        }
-        let sections = order.map { locale in
-            let voices = byLocale[locale, default: []].sorted { lhs, rhs in
-                if lhs.isFixedSpeed != rhs.isFixedSpeed { return !lhs.isFixedSpeed }
-                return AzureSetupText.voiceName(lhs, appLanguage: appLanguage)
-                    .localizedStandardCompare(AzureSetupText.voiceName(rhs, appLanguage: appLanguage)) == .orderedAscending
-            }
-            return Section(locale: locale, title: title(of: locale, voices: voices), voices: voices)
-        }
-        return sections.sorted { lhs, rhs in
-            let (left, right) = (rank(lhs.locale, appLanguage: appLanguage), rank(rhs.locale, appLanguage: appLanguage))
-            if left != right { return left < right }
-            return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
-        }
+        AzureVoiceSections(voices: voices, appLanguage: appLanguage).sections(matching: query, scope: scope)
     }
 
     /// 0–2 for zh-CN, zh-TW, zh-HK; 3 for another Chinese locale; 4 for the app language's;
@@ -182,21 +218,17 @@ enum AzureVoiceSections {
     /// Chinese: Mandarin, Cantonese and Wu.
     static let chineseLanguages: Set<String> = ["zh", "yue", "wuu"]
 
-    private static func isIn(_ scope: AzureVoiceScope, _ voice: AzureVoiceInfo) -> Bool {
+    private static func isIn(_ scope: AzureVoiceScope, _ entry: Entry) -> Bool {
         switch scope {
         case .all: true
-        case .chinese: chineseLanguages.contains(languageCode(voice.locale))
-        case .multilingual: voice.isMultilingual
+        case .chinese: entry.isChinese
+        case .multilingual: entry.voice.isMultilingual
         }
     }
 
-    private static func matches(_ voice: AzureVoiceInfo, _ query: String, appLanguage: String) -> Bool {
-        guard !query.isEmpty else { return true }
-        let fields = [
-            voice.shortName, voice.displayName, voice.localName, voice.locale, voice.localeName,
-            AzureSetupText.languageName(voice.locale),
-        ]
-        return fields.contains { $0?.localizedStandardContains(query) == true }
+    /// The search text holds no line break, so a query never matches across two fields.
+    private static func matches(_ entry: Entry, _ query: String) -> Bool {
+        query.isEmpty || entry.searchText.localizedStandardContains(query)
     }
 
     private static func title(of locale: String, voices: [AzureVoiceInfo]) -> String {
@@ -205,5 +237,39 @@ enum AzureVoiceSections {
 
     private static func languageCode(_ identifier: String) -> String {
         identifier.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map { $0.lowercased() } ?? ""
+    }
+}
+
+extension AzureVoiceSections {
+    /// The picker's prepared sections, kept across evaluations of its body: made again for
+    /// another catalog (a Refresh) or language, filtered again for another search or scope.
+    /// Not observed: it changes only with what the body reads anyway.
+    final class Cache {
+        private var catalogKey: CatalogKey?
+        private var prepared: AzureVoiceSections?
+        private var lastSearch: (query: String, scope: AzureVoiceScope, sections: [Section])?
+
+        private struct CatalogKey: Equatable {
+            var host: String
+            var fetchedAt: Date
+            var count: Int
+            var appLanguage: String
+        }
+
+        func sections(
+            of catalog: AzureVoiceCatalog, matching query: String, scope: AzureVoiceScope, appLanguage: String
+        ) -> [Section] {
+            let key = CatalogKey(
+                host: catalog.host, fetchedAt: catalog.fetchedAt, count: catalog.voices.count, appLanguage: appLanguage)
+            if key != catalogKey || prepared == nil {
+                catalogKey = key
+                prepared = AzureVoiceSections(voices: catalog.voices, appLanguage: appLanguage)
+                lastSearch = nil
+            }
+            if let lastSearch, lastSearch.query == query, lastSearch.scope == scope { return lastSearch.sections }
+            let sections = prepared?.sections(matching: query, scope: scope) ?? []
+            lastSearch = (query, scope, sections)
+            return sections
+        }
     }
 }

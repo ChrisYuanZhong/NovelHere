@@ -11,7 +11,7 @@ struct PlayerPlayPauseButton: View {
     var font: Font = .title3
 
     var body: some View {
-        let isAudible = AppModel.isAudible(model.nowPlaying.state)
+        let isAudible = AppModel.isAudible(model.playing.state)
         Button {
             Task { await model.togglePlayPause() }
         } label: {

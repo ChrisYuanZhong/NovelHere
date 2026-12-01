@@ -10,20 +10,20 @@ struct MiniPlayerView: View {
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
     var body: some View {
-        let snapshot = model.nowPlaying
+        let playing = model.playing
         let isInline = placement == .inline
         HStack(spacing: 12) {
             Button {
                 model.showFullPlayer()
             } label: {
                 HStack(spacing: 10) {
-                    if !isInline, let book = snapshot.book {
+                    if !isInline, let book = playing.book {
                         BookCoverView(bookID: book.bookID, side: 30)
                     }
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(verbatim: snapshot.book?.title ?? "")
+                        Text(verbatim: playing.book?.title ?? "")
                             .font(.subheadline.weight(.semibold))
-                        if !isInline, let subtitle = PlayerStateText.subtitle(snapshot) {
+                        if !isInline, let subtitle = PlayerStateText.subtitle(state: playing.state, chapterTitle: playing.chapterTitle) {
                             Text(verbatim: subtitle)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)

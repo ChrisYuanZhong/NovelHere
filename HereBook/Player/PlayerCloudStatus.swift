@@ -18,8 +18,7 @@ struct PlayerCloudStatus: View {
     @State private var isShowingConsent = false
 
     var body: some View {
-        let snapshot = model.nowPlaying
-        let link = snapshot.link
+        let link = model.playing.link
         let awaitingConsent = model.needsCloudConsent
 
         if let text = link.attentionText(awaitingConsent: awaitingConsent, hasConfigs: !model.configs.isEmpty) {

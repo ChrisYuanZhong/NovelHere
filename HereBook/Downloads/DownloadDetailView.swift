@@ -152,19 +152,8 @@ struct DownloadDetailView: View {
     private func actions(_ record: DownloadRecord) -> some View {
         Section {
             if record.isUnfinished {
-                if record.state == .paused {
-                    Button {
-                        model.downloads.resume(record.id)
-                    } label: {
-                        Text("Resume Download", comment: "Resume a paused download; it goes to the back of the queue (design-3 §2, §8.3).")
-                    }
-                } else {
-                    Button {
-                        model.downloads.pause(record.id)
-                    } label: {
-                        Text("Pause Download", comment: "Pause a running or waiting download (design-3 §2, §8.3).")
-                    }
-                }
+                DownloadPauseResumeButton(record: record)
+                    .labelStyle(.titleOnly)
             }
             if record.offersKeepDownloadingInBackground {
                 KeepInBackgroundButton()

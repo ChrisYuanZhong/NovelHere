@@ -39,6 +39,7 @@ extension AppModel {
         }
         let waiting = pendingImports
         pendingImports = []
+        removeStrayInboxFiles(keeping: waiting)
         for url in waiting { await importBook(at: url) }
         #if DEBUG
             await runDebugLaunch(services)

@@ -14,11 +14,11 @@ struct ListenView: View {
     @State private var showsPlayFirst = false
 
     var body: some View {
-        let snapshot = model.nowPlaying
+        let playing = model.playing
         let notices = PlaybackNotices.shared
         NavigationStack {
             List {
-                if let book = snapshot.book {
+                if let book = playing.book {
                     Section {
                         PlayerNowPlayingCard(book: book)
                         Button {
@@ -29,7 +29,7 @@ struct ListenView: View {
                     }
                     if PlayerBufferBar.isShown(in: model) {
                         Section("Buffer") {
-                            PlayerBufferBar(level: snapshot.buffer)
+                            PlayerBufferBar()
                         }
                     }
                 } else {
@@ -46,9 +46,9 @@ struct ListenView: View {
                     }
                 }
 
-                if snapshot.book != nil || !model.configs.isEmpty {
+                if playing.book != nil || !model.configs.isEmpty {
                     Section {
-                        if let voice = snapshot.voice {
+                        if let voice = playing.voice {
                             NavigationLink {
                                 ConfigListView()
                             } label: {
@@ -94,8 +94,8 @@ struct ListenView: View {
         }
         // design-2 §2.6 F2: showing a book warms the connection its Play would use (a free,
         // keyless check; nothing without consent and a usable cloud voice).
-        .task(id: snapshot.book?.bookID) {
-            guard let bookID = snapshot.book?.bookID else { return }
+        .task(id: playing.book?.bookID) {
+            guard let bookID = playing.book?.bookID else { return }
             await model.prepareToPlay(bookID: bookID, from: "Listen")
         }
     }

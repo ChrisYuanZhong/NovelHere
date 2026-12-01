@@ -137,9 +137,14 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
     public var speedSupport: SpeedSupport
     /// Book time of the current chapter, played and in all: seconds of audio at 1x (real
     /// listening seconds times the speed of the audio that plays), so that `elapsed` moves
-    /// on at `rate` as the lock screen's does (design-2 §1.7).
+    /// on at `audibleSpeed` as the lock screen's does (design-2 §1.7). Published at
+    /// sentence boundaries: between them a clock moves it on by itself.
     public var chapterElapsedSeconds: TimeInterval
     public var chapterDurationSeconds: TimeInterval?
+    /// The speed of the audio heard (a download's or the buffer's own speed, the on-device
+    /// rate, 1x for a Fixed Speed voice), or of the voice in use while nothing plays: how
+    /// fast book time moves on while audio plays, the rate Now Playing publishes.
+    public var audibleSpeed: Double
     /// The buffer bar: `SchedulerEvent.buffer` as last received.
     public var buffer: BufferLevel
     /// The cloud side: `SchedulerEvent.link` as last received.
@@ -167,7 +172,8 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
         sentence: HighlightedSentence? = nil, state: PlayState = .idle, voice: VoiceInUse? = nil,
         rate: Double = PlaybackRate.normal, speedVoice: SpeedVoice? = nil, speeds: VoiceSpeeds = VoiceSpeeds(),
         speedSupport: SpeedSupport = .full, chapterElapsedSeconds: TimeInterval = 0,
-        chapterDurationSeconds: TimeInterval? = nil, buffer: BufferLevel = .empty, link: LinkStatus = .initial,
+        chapterDurationSeconds: TimeInterval? = nil, audibleSpeed: Double = PlaybackRate.normal,
+        buffer: BufferLevel = .empty, link: LinkStatus = .initial,
         sleepTimer: SleepTimerStatus? = nil, lastError: PlaybackError? = nil, source: PlayingSource? = nil,
         notice: SourceNotice? = nil, hasListeningPosition: Bool = false
     ) {
@@ -184,6 +190,7 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
         self.speedSupport = speedSupport
         self.chapterElapsedSeconds = chapterElapsedSeconds
         self.chapterDurationSeconds = chapterDurationSeconds
+        self.audibleSpeed = audibleSpeed
         self.buffer = buffer
         self.link = link
         self.sleepTimer = sleepTimer

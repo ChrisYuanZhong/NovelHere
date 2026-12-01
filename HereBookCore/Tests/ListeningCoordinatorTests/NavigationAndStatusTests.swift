@@ -76,27 +76,17 @@ import TTSPlanning
         await #expect(throws: PlaybackError.noBookOpen) { try await harness.coordinator.navigate(.goBack) }
     }
 
-    /// The lock screen's skip buttons are the 后退 / 前进 step when it is a time, 15 s when
-    /// it is not; a change of the steps that leaves them alone does not configure again.
-    @Test func theSkipIntervalFollowsTheGoBackStep() async {
+    /// Decision 59: the remote commands do not follow the steps (no skip interval is
+    /// shown), so a change of the steps configures nothing again.
+    @Test func aChangeOfTheStepsConfiguresNothingAgain() async {
         let harness = await Self.harness()
-        #expect(harness.remote.all.map(\.skipIntervalSeconds) == [30])
+        #expect(harness.remote.all == [RemoteCommandConfiguration()])
         var preferences = ListeningPreferences()
         preferences.steps.skip = SkipStep(amount: 2, unit: .minute)
-        await harness.coordinator.apply(preferences)
-        #expect(harness.remote.all.map(\.skipIntervalSeconds) == [30, 120])
         preferences.steps.bigSkip = SkipStep(amount: 10, unit: .minute)
         preferences.steps.track = .chapter
         await harness.coordinator.apply(preferences)
-        #expect(harness.remote.all.count == 2)
-        preferences.steps.skip = SkipStep(amount: 3, unit: .sentence)
-        await harness.coordinator.apply(preferences)
-        #expect(harness.remote.all.map(\.skipIntervalSeconds) == [30, 120, 15])
-        // The remote skip itself stays in true seconds (PLAN 6.9).
-        try? await harness.coordinator.open(bookID: Fixture.bookID)
-        await harness.coordinator.handle(.remoteCommand(.skipForward(seconds: 4)))
-        await harness.settle()
-        #expect(harness.highlighted == harness.sentence(0, 2))
+        #expect(harness.remote.all.count == 1)
     }
 
     @Test func theStepsOfANewSettingTakeEffect() async throws {

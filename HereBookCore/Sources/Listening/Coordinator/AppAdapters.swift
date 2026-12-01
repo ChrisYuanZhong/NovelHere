@@ -84,41 +84,39 @@ public protocol NowPlayingPublishing: Sendable {
     func clear() async
 }
 
-/// The remote commands HereBook handles (PLAN 6.9).
+/// The remote commands HereBook handles (PLAN 6.9). The system's skip commands (±N s) are
+/// not among them (decision 59): while they are enabled, the lock screen, Control Center,
+/// CarPlay and the Dynamic Island draw them in place of previous / next track.
 public enum RemoteCommandKind: String, Sendable, Hashable, CaseIterable {
     case play, pause, togglePlayPause, stop
     case nextTrack, previousTrack
-    case skipForward, skipBackward
+    /// Fast-forward and rewind, which cars often send from their physical buttons.
+    case seekForward, seekBackward
     case changePlaybackRate
 }
 
 /// Which commands are enabled and how they are presented.
 public struct RemoteCommandConfiguration: Sendable, Equatable {
     public var enabled: Set<RemoteCommandKind>
-    /// The skip buttons' interval in seconds (PLAN 6.9): the coordinator sets the 后退 / 前进
-    /// step here when it is a time (PLAN 8, 30 s by default) and leaves 15 s for a step in
-    /// sentences, paragraphs or characters, which the system's skip buttons cannot show.
-    public var skipIntervalSeconds: Double
     /// The speeds offered on the lock screen; by default the app's own steps, from the
     /// slowest to the fastest of `PlaybackRate.range` (0.5x–2x).
     public var supportedRates: [Double]
 
     public init(
-        enabled: Set<RemoteCommandKind> = Set(RemoteCommandKind.allCases), skipIntervalSeconds: Double = 15,
+        enabled: Set<RemoteCommandKind> = Set(RemoteCommandKind.allCases),
         supportedRates: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
     ) {
         self.enabled = enabled
-        self.skipIntervalSeconds = skipIntervalSeconds
         self.supportedRates = supportedRates
     }
 }
 
-/// `MPRemoteCommandCenter`. The app registers its handlers once at launch and forward
+/// `MPRemoteCommandCenter`. The app registers its handlers once at launch and forwards
 /// every command to `PlaybackCoordinator.handle(.remoteCommand(...))`; the coordinator only
 /// says which are enabled.
 ///
 /// Invariant: handlers are never removed, also not on pause (PLAN 7); `configure` changes
-/// what is enabled and the intervals and rates shown.
+/// what is enabled and the rates shown.
 public protocol RemoteCommandConfiguring: Sendable {
     func configure(_ configuration: RemoteCommandConfiguration) async
 }

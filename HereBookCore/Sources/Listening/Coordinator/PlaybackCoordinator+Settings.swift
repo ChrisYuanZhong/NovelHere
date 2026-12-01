@@ -67,9 +67,6 @@ extension PlaybackCoordinator {
         if old.playFirstOrder != newPreferences.playFirstOrder {
             await playFirstChanged()
         }
-        if hasStarted, Self.remoteCommands(for: old.steps) != Self.remoteCommands(for: newPreferences.steps) {
-            await dependencies.remoteCommands.configure(Self.remoteCommands(for: newPreferences.steps))
-        }
         if old.localVoiceGrace != newPreferences.localVoiceGrace, waitingSince != nil {
             await evaluateWaiting()
         }

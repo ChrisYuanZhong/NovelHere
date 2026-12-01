@@ -27,7 +27,7 @@ struct PlayerSpeedPopover: View {
 
     var body: some View {
         let display = PlayerSpeedDisplay(
-            support: model.nowPlaying.speedSupport, state: model.nowPlaying.state,
+            support: model.playing.speed.support, state: model.playing.state,
             cloudCannotPlay: Self.cloudCannotPlay(model))
         let range = display.range
         let shown = editor.pump.shown
@@ -126,12 +126,12 @@ struct PlayerSpeedPopover: View {
         case .cloud(let id)?:
             if let name = model.configs.first(where: { $0.id == id })?.name { return name }
         case .onDevice?:
-            if case .onDevice(_, let name)? = model.nowPlaying.voice { return name }
+            if case .onDevice(_, let name)? = model.playing.voice { return name }
             return String(localized: "On-device voice")
         case nil:
             break
         }
-        if case .cloud(_, let voice)? = model.nowPlaying.voice { return voice }
+        if case .cloud(_, let voice)? = model.playing.voice { return voice }
         return ""
     }
 
@@ -139,7 +139,7 @@ struct PlayerSpeedPopover: View {
     /// unreachable, rate-limited past the wait (C8: the offline footnote shows only then).
     static func cloudCannotPlay(_ model: AppModel) -> Bool {
         guard model.canUseCloudVoice else { return false }
-        let link = model.nowPlaying.link
+        let link = model.playing.link
         if case .unavailable(.onDeviceVoiceChosen) = link.outlook { return false }
         return !link.cloudCanPlay(hasConsent: true)
     }
@@ -202,8 +202,9 @@ struct PlayerSpeedDisplay: Equatable {
 }
 
 /// The popover's state, owned by the speed button so the button's label follows a drag:
-/// the commit pump, the detent haptic's trigger, and the voice the popover opened on
-/// (requests-6 decision 49: its commits set that voice's speed).
+/// the commit pump, the detent haptic's trigger, and the session: the voice the popover
+/// opened on (requests-6 decision 49: its commits set that voice's speed), its speed then,
+/// and every speed committed while it is open (decision 57).
 @Observable
 @MainActor
 final class PlayerSpeedEditor {
@@ -214,7 +215,7 @@ final class PlayerSpeedEditor {
     let pump: CommitPump<Double>
     /// Counts drags into the 1× detent (H4's trigger).
     private(set) var detentEntries = 0
-    /// The voice the popover opened on and its speed then; nil while it is closed.
+    /// The popover's opening under way; its `rateAtOpen` is nil while it is closed.
     @ObservationIgnored private let session: Session
 
     /// One opening of the popover.
@@ -222,6 +223,21 @@ final class PlayerSpeedEditor {
     final class Session {
         var voice: SpeedVoice?
         var rateAtOpen: Double?
+        var openedAt = Date.distantPast
+        /// Every speed committed while it is open.
+        var tried: Set<Double> = []
+    }
+
+    /// One opening of the popover, as it closed.
+    struct ClosedSession: Equatable {
+        /// The voice it opened on, whose speed it set.
+        var voice: SpeedVoice?
+        var rateAtOpen: Double
+        /// The speed committed when it closed.
+        var committed: Double
+        /// Every speed committed while it was open (the last one among them).
+        var tried: Set<Double>
+        var openedAt: Date
     }
 
     /// `commit` gets each value with the voice the popover opened on (nil before one opened).
@@ -231,7 +247,10 @@ final class PlayerSpeedEditor {
         self.session = session
         pump = CommitPump(
             committed: rate, releaseSettle: Self.releaseSettle, label: "speed", startTimer: startTimer,
-            commit: { value in commit(value, session.voice) })
+            commit: { value in
+                if session.rateAtOpen != nil { session.tried.insert(value) }
+                commit(value, session.voice)
+            })
     }
 
     /// For a commit that needs no voice (On-Device Voices, tests).
@@ -243,20 +262,34 @@ final class PlayerSpeedEditor {
     /// The voice the popover sets the speed of: the one current when it opened.
     var voice: SpeedVoice? { session.voice }
 
-    /// The popover opens on `voice`, whose speed is `rate`.
-    func opened(voice: SpeedVoice?, rate: Double) {
+    /// The popover opens on `voice`, whose speed is `rate`, at `date`.
+    func opened(voice: SpeedVoice?, rate: Double, at date: Date = .now) {
         pump.adopt(rate)
         session.voice = voice
         session.rateAtOpen = pump.committed
+        session.openedAt = date
+        session.tried = []
     }
 
-    /// The popover closed: the voice it was opened on, the speed then, and the speed
-    /// committed now. Nil when it was not open.
-    func closed() -> (voice: SpeedVoice?, rateAtOpen: Double, committed: Double)? {
+    /// The popover closed: the session it ends. Nil when it was not open.
+    func closed() -> ClosedSession? {
         guard let rateAtOpen = session.rateAtOpen else { return nil }
-        let result = (session.voice, rateAtOpen, pump.committed)
         session.rateAtOpen = nil
-        return result
+        return ClosedSession(
+            voice: session.voice, rateAtOpen: rateAtOpen, committed: pump.committed, tried: session.tried,
+            openedAt: session.openedAt)
+    }
+
+    /// The speeds changed elsewhere (Siri, the lock screen, a voice switch or a failover):
+    /// the button shows the speed of the voice in use; while the popover is open, the speed
+    /// of the voice it opened on, which its header names and its commits set, whatever voice
+    /// plays now.
+    func follow(_ speed: NowPlayingParts.Speed) {
+        if session.rateAtOpen != nil, let voice = session.voice, voice != speed.voice {
+            pump.adopt(speed.speeds.speed(of: voice))
+        } else {
+            pump.adopt(speed.rate)
+        }
     }
 
     func beginDrag() {

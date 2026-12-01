@@ -15,9 +15,8 @@ struct PlayerTransportControls: View {
     private static let skipSeconds = 15
 
     var body: some View {
-        let snapshot = model.nowPlaying
-        let chapter = snapshot.chapterIndex ?? 0
-        let chapterCount = snapshot.book?.chapterCount ?? 0
+        let chapter = model.playing.chapterIndex ?? 0
+        let chapterCount = model.playing.book?.chapterCount ?? 0
         VStack(spacing: 20) {
             HStack {
                 move("Previous Sentence", systemImage: "backward.fill", amount: 1, unit: .sentence, direction: .backward)

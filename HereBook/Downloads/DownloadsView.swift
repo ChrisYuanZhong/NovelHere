@@ -82,13 +82,13 @@ struct DownloadsView: View {
         }
         .swipeActions(edge: .leading) {
             if record.isUnfinished {
-                pauseOrResume(record)
+                DownloadPauseResumeButton(record: record)
                     .tint(record.state == .paused ? .accentColor : .orange)
             }
         }
         .contextMenu {
             if record.isUnfinished {
-                pauseOrResume(record)
+                DownloadPauseResumeButton(record: record)
                 if record.activity == .queued {
                     Button {
                         model.downloads.downloadNext(record.id)
@@ -118,31 +118,6 @@ struct DownloadsView: View {
                     } icon: {
                         Image(systemName: "trash")
                     }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func pauseOrResume(_ record: DownloadRecord) -> some View {
-        if record.state == .paused {
-            Button {
-                model.downloads.resume(record.id)
-            } label: {
-                Label {
-                    Text("Resume Download", comment: "Resume a paused download; it goes to the back of the queue (design-3 §2, §8.3).")
-                } icon: {
-                    Image(systemName: "arrow.clockwise.circle")
-                }
-            }
-        } else {
-            Button {
-                model.downloads.pause(record.id)
-            } label: {
-                Label {
-                    Text("Pause Download", comment: "Pause a running or waiting download (design-3 §2, §8.3).")
-                } icon: {
-                    Image(systemName: "pause.circle")
                 }
             }
         }

@@ -18,7 +18,8 @@ import SystemAdapters
 /// directly through `services`, except the helpers named here):
 ///
 /// - Every area: `services` (only in views shown once launched, which all area views are),
-///   `nowPlaying`, `settings`, `togglePlayPause()`, and from Shared the
+///   `nowPlaying` (the whole snapshot) or, for a view that shows only some of it, `playing`
+///   (its parts, each observed alone), `settings`, `togglePlayPause()`, and from Shared the
 ///   `message` / `attentionText` / `offersRetry` helpers for errors and the cloud's state and
 ///   `BookCoverView`.
 /// - Library (`LibraryView`, `ReaderView`): `books`, `latestActivity` (each book's latest
@@ -41,8 +42,8 @@ import SystemAdapters
 ///   font's state, Cancel, the failure), `downloadFont(_:)` and `availability(of:)`.
 /// - Downloads (`Downloads/`, 听书's Downloads section, Settings → Storage, the library
 ///   ring): `downloads` (records, totals, per-book shelf marks, and the download actions).
-/// - Player (`MiniPlayerView`, `FullPlayerView`, `ListenView`): `usage`, `configs`,
-///   `sleepTimerDeadline`, `needsCloudConsent`, `showFullPlayer()`;
+/// - Player (`MiniPlayerView`, `FullPlayerView`, `ListenView`): `playing`, `usage`, `configs`,
+///   `needsCloudConsent`, `showFullPlayer()`;
 ///   writes `isFullPlayerPresented`, `selectedTab`. `FullPlayerView` closes itself with
 ///   `dismiss`, as it may be the reader's sheet. `ListenView`'s voice row pushes Settings'
 ///   `ConfigListView` (语音配置) in its own stack.
@@ -78,6 +79,9 @@ final class AppModel {
     // MARK: What the facade publishes, as last received
 
     private(set) var books: [BookRecord] = []
+    /// Each book's import date by id, assigned only when one changes (an import, a delete,
+    /// "Replace"): a cover's key carries it, so a replaced book shows its new cover.
+    private(set) var importDates: [String: Date] = [:]
     /// Each book's latest activity by id, the latest of its import and its reading and
     /// listening saves (PLAN 10 "Library sort"). The facade publishes it only when the
     /// books' order by it changes, not at every sentence heard, so the shelf re-sorts then.
@@ -90,11 +94,11 @@ final class AppModel {
     let downloads = DownloadsModel()
     private(set) var configs: [ConfigSummary] = []
     private(set) var settings = ListeningSettingsValues()
+    /// The snapshot as last received: a view that reads it follows every snapshot (about one
+    /// a second while playing).
     private(set) var nowPlaying = NowPlayingSnapshot.idle
-    /// When a minutes sleep timer ends, on the wall clock: the snapshot's seconds left
-    /// counted from when it arrived. Snapshots come at changes only, so while paused the
-    /// figure in the last one can be long out of date; this stays right.
-    private(set) var sleepTimerDeadline: Date?
+    /// The snapshot's parts, each observed alone and assigned only when it changes.
+    let playing = NowPlayingParts()
     private(set) var usage: [UsageMeter] = []
     /// When the user agreed to the cloud voice; nil while they have not (PLAN 14).
     private(set) var cloudConsent: Date?
@@ -234,6 +238,7 @@ final class AppModel {
             Task { [weak self] in
                 for await books in services.books() {
                     self?.books = books
+                    self?.noteImportDates(of: books)
                     self?.booksChanged()
                 }
             },
@@ -271,7 +276,7 @@ final class AppModel {
             Task { [weak self] in
                 for await snapshot in services.nowPlaying() {
                     self?.nowPlaying = snapshot
-                    self?.sleepTimerDeadline = snapshot.sleepTimer?.secondsLeft.map { Date.now.addingTimeInterval($0) }
+                    self?.playing.update(snapshot)
                 }
             },
             Task { [weak self] in
@@ -281,6 +286,14 @@ final class AppModel {
                 for await event in events { await services.handle(event) }
             },
         ]
+    }
+}
+
+extension AppModel {
+    /// Assigns `importDates` when a book's date changed, so a cover reloads only then.
+    private func noteImportDates(of books: [BookRecord]) {
+        let dates = Dictionary(books.map { ($0.id, $0.importedAt) }, uniquingKeysWith: max)
+        if dates != importDates { importDates = dates }
     }
 }
 

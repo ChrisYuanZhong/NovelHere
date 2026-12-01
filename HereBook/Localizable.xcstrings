@@ -4577,23 +4577,6 @@
         }
       }
     },
-    "Headphone Previous / Next" : {
-      "comment" : "Section header: what the headphone and steering-wheel previous/next buttons do (PLAN 8).",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Headphone Previous / Next"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "耳机上一首 / 下一首"
-          }
-        }
-      }
-    },
     "Heiti SC" : {
       "comment" : "Font list: Apple's downloadable Chinese font family, shown until it is on the device; then the font's own localized name shows (design-2 §5.3; check against CTFontCopyLocalizedName after a download).",
       "localizations" : {
@@ -7647,6 +7630,23 @@
         }
       }
     },
+    "Previous / Next" : {
+      "comment" : "Section header: what the previous and next buttons of the lock screen, Control Center, CarPlay, headphones and the car do (PLAN 8, decision 59).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous / Next"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一首 / 下一首"
+          }
+        }
+      }
+    },
     "Previous Chapter" : {
       "localizations" : {
         "en" : {
@@ -8623,6 +8623,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "说“听书后退”或“听书大步前进”时，Siri 会使用这里的步长，所以不用说出数字。"
+          }
+        }
+      }
+    },
+    "Siri uses this step for Go Back and Go Forward." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siri uses this step for Go Back and Go Forward."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siri 的“后退”和“前进”使用这个步长。"
           }
         }
       }
@@ -9957,22 +9973,6 @@
         }
       }
     },
-    "The lock screen's skip buttons use this step when it is in seconds or minutes, and 15 seconds otherwise." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The lock screen's skip buttons use this step when it is in seconds or minutes, and 15 seconds otherwise."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "锁定屏幕上的快退、快进按钮在步长以秒或分钟为单位时使用这个步长，否则使用 15 秒。"
-          }
-        }
-      }
-    },
     "The log couldn't be written to a file." : {
       "localizations" : {
         "en" : {
@@ -10034,6 +10034,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法读取此图片。"
+          }
+        }
+      }
+    },
+    "The previous and next buttons on the lock screen, in Control Center and CarPlay, on headphones and in the car move by this." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The previous and next buttons on the lock screen, in Control Center and CarPlay, on headphones and in the car move by this."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "锁定屏幕、控制中心、CarPlay、耳机和车上的上一首、下一首按钮按这里跳转。"
           }
         }
       }

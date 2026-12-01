@@ -55,7 +55,10 @@ struct PlayerDownloadsSection: View {
             .accessibilityLabel(Text(verbatim: record.bookTitle))
             .accessibilityValue(Text(verbatim: DownloadText.stateLine(record, spoken: true)))
             Spacer(minLength: 0)
-            pauseOrResume(record)
+            DownloadPauseResumeButton(record: record)
+                .labelStyle(.iconOnly)
+                .font(.title2)
+                .buttonStyle(.borderless)
         }
         .contextMenu {
             if record.activity == .queued {
@@ -66,25 +69,6 @@ struct PlayerDownloadsSection: View {
             Button("Cancel Download…", systemImage: "xmark.circle", role: .destructive) {
                 canceling = record
             }
-        }
-    }
-
-    @ViewBuilder
-    private func pauseOrResume(_ record: DownloadRecord) -> some View {
-        if record.state == .paused {
-            Button("Resume Download", systemImage: "arrow.clockwise.circle") {
-                model.downloads.resume(record.id)
-            }
-            .labelStyle(.iconOnly)
-            .font(.title2)
-            .buttonStyle(.borderless)
-        } else {
-            Button("Pause Download", systemImage: "pause.circle") {
-                model.downloads.pause(record.id)
-            }
-            .labelStyle(.iconOnly)
-            .font(.title2)
-            .buttonStyle(.borderless)
         }
     }
 }

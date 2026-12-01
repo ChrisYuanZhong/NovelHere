@@ -55,7 +55,7 @@ import TTSPlanning
         let range = try #require(harness.coordinator.snapshot.sentence?.utf16Range)
         #expect(range == chapter.sentences[0].sentence.range.lowerBound..<chapter.sentences[5].sentence.range.upperBound)
 
-        await harness.coordinator.handle(.remoteCommand(.skipForward(seconds: 2)))
+        try await harness.coordinator.seek(SeekRequest(amount: 2, unit: .second, direction: .forward))
         await harness.settle()
         await harness.play(item: 0)
         let after = try #require(harness.highlighted)

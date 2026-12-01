@@ -9,7 +9,7 @@ struct PlayerNowPlayingCard: View {
     let book: OpenBook
 
     var body: some View {
-        let snapshot = model.nowPlaying
+        let playing = model.playing
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Button {
@@ -25,11 +25,11 @@ struct PlayerNowPlayingCard: View {
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
-                            if let chapter = snapshot.chapterTitle, !chapter.isEmpty {
+                            if let chapter = playing.chapterTitle, !chapter.isEmpty {
                                 Text(verbatim: chapter)
                                     .font(.subheadline)
                             }
-                            if let state = PlayerStateText.word(for: snapshot.state) {
+                            if let state = PlayerStateText.word(for: playing.state) {
                                 Text(verbatim: state)
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
@@ -46,8 +46,8 @@ struct PlayerNowPlayingCard: View {
 
                 PlayerPlayPauseButton(font: .title)
             }
-            PlayerChapterProgress(snapshot: snapshot)
-            if let error = snapshot.lastError {
+            PlayerChapterProgress()
+            if let error = playing.lastError {
                 Label(error.message, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
                     .foregroundStyle(.red)

@@ -40,6 +40,12 @@ extension AppModel {
         try? await services.coordinator.togglePlayPause()
     }
 
+    /// Pauses the book while it is heard (or on its way): before a sample or a preview, so
+    /// two voices never speak at once.
+    func pauseIfAudible() async {
+        if Self.isAudible(playing.state) { await services.coordinator.pause() }
+    }
+
     /// Audio is heard or on its way after a play command.
     static func isAudible(_ state: PlayState) -> Bool {
         switch state {

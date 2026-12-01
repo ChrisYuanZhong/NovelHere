@@ -1,0 +1,97 @@
+import Foundation
+import ListeningContracts
+import ListeningCoordinator
+import ListeningShared
+import Observation
+import Synchronization
+import Testing
+@testable import HereBook
+
+/// The snapshot's parts (`NowPlayingParts`): the chapter clock in book time at the speed of
+/// the audio heard (app-ui-1), each part observed alone (app-ui-2), and a sleep timer
+/// deadline that does not move with the delivery delay.
+@MainActor struct NowPlayingPartsTests {
+    private static let book = OpenBook(bookID: "b", title: "Book", author: nil, chapterCount: 3)
+    private static let start = Date(timeIntervalSince1970: 1_000)
+
+    private static func snapshot(
+        state: PlayState = .playing, elapsed: TimeInterval = 10, speed: Double = 1, buffer: TimeInterval = 0,
+        secondsLeft: TimeInterval? = nil
+    ) -> NowPlayingSnapshot {
+        NowPlayingSnapshot(
+            book: book, chapterIndex: 0, chapterTitle: "One", state: state, chapterElapsedSeconds: elapsed,
+            chapterDurationSeconds: 100, audibleSpeed: speed, buffer: BufferLevel(storedAheadSeconds: buffer),
+            sleepTimer: secondsLeft.map { SleepTimerStatus(setting: .minutes(15), secondsLeft: $0) })
+    }
+
+    /// Between boundaries the clock moves on at the speed of the audio heard: a sentence
+    /// heard for 6 s at 0.75x is 4.5 s of book time, at 2x 12 s (the lock screen's rate).
+    @Test(arguments: [(0.75, 14.5), (1, 16), (2, 22)])
+    func theClockMovesOnAtTheAudiosSpeed(speed: Double, expected: TimeInterval) {
+        let parts = NowPlayingParts()
+        parts.update(Self.snapshot(speed: speed), now: Self.start)
+        #expect(abs(parts.timing.elapsed(at: Self.start.addingTimeInterval(6)) - expected) < 1e-9)
+    }
+
+    /// The clock counts from when the snapshot arrived, not from when a view appeared;
+    /// paused, it stands; it never passes the chapter's end.
+    @Test func theClockCountsFromTheSnapshotAndStopsWhenPaused() {
+        let parts = NowPlayingParts()
+        parts.update(Self.snapshot(), now: Self.start)
+        // A snapshot of the buffer alone does not restart the count.
+        parts.update(Self.snapshot(buffer: 30), now: Self.start.addingTimeInterval(4))
+        #expect(parts.timing.elapsed(at: Self.start.addingTimeInterval(4)) == 14)
+        #expect(parts.timing.elapsed(at: Self.start.addingTimeInterval(500)) == 100)
+        parts.update(Self.snapshot(state: .paused, elapsed: 14), now: Self.start.addingTimeInterval(4))
+        #expect(parts.timing.elapsed(at: Self.start.addingTimeInterval(60)) == 14)
+    }
+
+    /// A view that reads the book and the state is not told of a buffer or clock snapshot,
+    /// only of a change of what it reads.
+    @Test func aPartChangesOnlyWithItsValue() {
+        let parts = NowPlayingParts()
+        parts.update(Self.snapshot(), now: Self.start)
+        let changes = ObservationCounter()
+        withObservationTracking {
+            _ = parts.book
+            _ = parts.state
+            _ = parts.chapterTitle
+        } onChange: {
+            changes.increment()
+        }
+        parts.update(Self.snapshot(elapsed: 12, buffer: 31), now: Self.start.addingTimeInterval(1))
+        #expect(changes.count == 0)
+        parts.update(Self.snapshot(state: .paused, elapsed: 12, buffer: 31), now: Self.start.addingTimeInterval(2))
+        #expect(changes.count == 1)
+        #expect(parts.state == .paused)
+    }
+
+    /// The deadline of a minutes timer stays put while snapshots only confirm it (late by
+    /// their delivery), and moves when the timer's end moves.
+    @Test func theSleepTimerDeadlineMovesOnlyWithTheTimer() throws {
+        let parts = NowPlayingParts()
+        parts.update(Self.snapshot(secondsLeft: 600), now: Self.start)
+        let deadline = try #require(parts.sleepTimerDeadline)
+        #expect(deadline == Self.start.addingTimeInterval(600))
+        // 10 s later, received 0.3 s late.
+        parts.update(Self.snapshot(secondsLeft: 590), now: Self.start.addingTimeInterval(10.3))
+        #expect(parts.sleepTimerDeadline == deadline)
+        #expect(parts.sleepTimer?.secondsLeft == nil)
+        // Set again to 15 minutes.
+        parts.update(Self.snapshot(secondsLeft: 900), now: Self.start.addingTimeInterval(20))
+        #expect(parts.sleepTimerDeadline == Self.start.addingTimeInterval(920))
+        parts.update(Self.snapshot(), now: Self.start.addingTimeInterval(30))
+        #expect(parts.sleepTimerDeadline == nil && parts.sleepTimer == nil)
+    }
+}
+
+/// Counts observation callbacks, which may come from any thread.
+nonisolated final class ObservationCounter: Sendable {
+    private let value = Mutex(0)
+
+    var count: Int { value.withLock { $0 } }
+
+    func increment() {
+        value.withLock { $0 += 1 }
+    }
+}

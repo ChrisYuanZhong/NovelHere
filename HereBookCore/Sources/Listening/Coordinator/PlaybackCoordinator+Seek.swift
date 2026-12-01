@@ -4,7 +4,7 @@ import ListeningContracts
 import ListeningShared
 import TTSPlanning
 
-// Seeks, taps and track steps (PLAN 6.9, 6.11), and the remote skip buttons they back.
+// Seeks, taps and track steps (PLAN 6.9, 6.11), and the remote previous / next they back.
 extension PlaybackCoordinator {
     /// `SeekUnits` gives a sentence start; audio is entered only where a unit begins (PLAN
     /// 6.4 rule 3), so the seek lands at the start of the unit that holds it, or for a seek
@@ -52,6 +52,8 @@ extension PlaybackCoordinator {
         await move(to: target, forward: false)
     }
 
+    /// One Previous / Next step (`StepSettings.track`): the remote previous / next track
+    /// and the end of a remote fast-forward or rewind (decision 59).
     func performTrack(forward: Bool) async throws(PlaybackError) {
         let direction: SeekDirection = forward ? .forward : .backward
         let request = switch preferences.steps.track {
@@ -61,15 +63,6 @@ extension PlaybackCoordinator {
         case .skipStep: preferences.steps.skip.request(direction)
         }
         try await performSeek(request)
-    }
-
-    /// What the lock screen's skip buttons say and do (PLAN 6.9, 8): the 后退 / 前进 step
-    /// when it is a time, else the 15 s the system shows by default
-    /// (`RemoteCommandConfiguration`).
-    static func remoteCommands(for steps: StepSettings) -> RemoteCommandConfiguration {
-        var configuration = RemoteCommandConfiguration()
-        if let seconds = steps.skip.seconds { configuration.skipIntervalSeconds = seconds }
-        return configuration
     }
 
     /// The request moves forward: a positive amount forward, a negative one backward. "The
@@ -82,12 +75,6 @@ extension PlaybackCoordinator {
     static func isPreviousSentence(_ request: SeekRequest) -> Bool {
         guard request.unit == .sentence, request.amount.magnitude == 1 else { return false }
         return (request.direction == .backward) == (request.amount > 0)
-    }
-
-    /// Seconds as `SeekRequest.amount`: at least one.
-    static func wholeSeconds(_ seconds: Double) -> Int {
-        guard seconds.isFinite else { return 1 }
-        return max(Int(seconds.rounded()), 1)
     }
 
     /// `SeekUnits` over the prepared chapters, loading each chapter it reaches that is not

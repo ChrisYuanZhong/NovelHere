@@ -133,6 +133,98 @@ import TTSPlanning
         #expect(try rig.storeProblems() == [])
     }
 
+    /// A rig with the test config and two books; the config's voice at a speed, another
+    /// voice, and a download of `book` holding chapter 2's first ten characters at 1.5×.
+    private static func speedSessionRig() async throws -> (
+        rig: ServicesRig, book: BookRecord, other: BookRecord, voice: (Double) -> VoiceFingerprint, yunxi: VoiceFingerprint
+    ) {
+        let rig = ServicesRig()
+        try await rig.launch()
+        try await rig.importConfig()
+        let book = try await rig.importBook()
+        let other = try await rig.importBook(TestContent.book + "又一本。")
+        let row = try #require(try await rig.database.cloudConfigs.config(id: TestContent.configID))
+        let azure = try #require(StoredConfigShape(row).azure)
+        var yunxi = azure
+        yunxi.voice = "zh-CN-YunxiNeural"
+        let download = StoredDownload(
+            bookID: book.id, requestedSeconds: nil, speed: 1.5, allowsCellular: true, speaksChapterTitles: true,
+            skipsFrontMatter: true, start: TextPosition(chapterIndex: 2, utf16Offset: 0), startTextHash: nil,
+            end: TextPosition(chapterIndex: 2, utf16Offset: 10), totalCharacters: 10, countedRatio: 2)
+        _ = try await rig.database.downloads.create(
+            download: download,
+            startingVoice: StoredDownloadVoice(
+                configID: TestContent.configID, displayName: "晓晓", synthesis: azure.atSpeed(1.5),
+                from: TextPosition(chapterIndex: 2, utf16Offset: 0), reason: .start))
+        return (rig, book, other, { azure.atSpeed($0).fingerprint }, yunxi.atSpeed(1.5).fingerprint)
+    }
+
+    /// Decision 57: 1× → 1.5× → 1× in one popover session clears, without a question, only
+    /// this book's 1.5× audio of the voice bought during the session; older 1.5× audio, the
+    /// 1× audio, another book's, another voice's and a download's stay.
+    @Test func aSessionBackAtItsSpeedClearsOnlyTheTriedSpeedsAudio() async throws {
+        let (rig, book, other, voice, yunxi) = try await Self.speedSessionRig()
+        defer { rig.removeFiles() }
+        let olderTried = try await Self.store(rig, book: book.id, chapter: 1, range: 0..<10, fingerprint: voice(1.5))
+        let olderCurrent = try await Self.store(rig, book: book.id, chapter: 1, range: 10..<20, fingerprint: voice(1))
+        rig.dates.advance(by: 60)
+        let opened = rig.dates.now()
+        rig.dates.advance(by: 1)
+        let tried = try await Self.store(rig, book: book.id, chapter: 0, range: 0..<10, fingerprint: voice(1.5))
+        let triedAhead = try await Self.store(rig, book: book.id, chapter: 3, range: 0..<10, fingerprint: voice(1.5))
+        let current = try await Self.store(rig, book: book.id, chapter: 0, range: 10..<20, fingerprint: voice(1))
+        let downloaded = try await Self.store(rig, book: book.id, chapter: 2, range: 0..<10, fingerprint: voice(1.5))
+        let otherBook = try await Self.store(rig, book: other.id, chapter: 0, range: 0..<10, fingerprint: voice(1.5))
+        let otherVoice = try await Self.store(rig, book: book.id, chapter: 0, range: 20..<30, fingerprint: yunxi)
+
+        let removed = await rig.services.clearTriedSpeedsAudio(
+            bookID: book.id, configID: TestContent.configID, triedSpeeds: [1.5, 1], currentSpeed: 1, since: opened)
+        #expect(Set(removed.pieceIDs) == [tried.id, triedAhead.id])
+        let left = Set(try rig.pieceRows().map(\.id))
+        #expect(left.isDisjoint(with: [tried.id, triedAhead.id]))
+        #expect(left.isSuperset(of: [
+            olderTried.id, olderCurrent.id, current.id, downloaded.id, otherBook.id, otherVoice.id,
+        ]))
+        #expect(try rig.storeProblems() == [])
+    }
+
+    /// Decision 57: 1× → 1.5× → 1.2× asks, and the question covers the session's 1.5× audio
+    /// as well as the older 1×: Clear removes both; the 1.2× audio and what a download holds
+    /// stay.
+    @Test func aSessionEndingElsewhereOffersTheTriedSpeedsToo() async throws {
+        let (rig, book, _, voice, _) = try await Self.speedSessionRig()
+        defer { rig.removeFiles() }
+        let older = try await Self.store(rig, book: book.id, chapter: 1, range: 0..<10, fingerprint: voice(1))
+        rig.dates.advance(by: 60)
+        let tried = try await Self.store(rig, book: book.id, chapter: 0, range: 0..<10, fingerprint: voice(1.5))
+        let final = try await Self.store(rig, book: book.id, chapter: 0, range: 10..<20, fingerprint: voice(1.2))
+        let downloaded = try await Self.store(rig, book: book.id, chapter: 2, range: 0..<10, fingerprint: voice(1.5))
+
+        let amount = await rig.services.bufferedAudioAtOtherSpeeds(
+            bookID: book.id, configID: TestContent.configID, newSpeed: 1.2)
+        #expect(Set(amount.pieceIDs) == [older.id, tried.id])
+        let removed = await rig.services.clearBufferedAudioAtOtherSpeeds(
+            bookID: book.id, configID: TestContent.configID, newSpeed: 1.2)
+        #expect(Set(removed.pieceIDs) == [older.id, tried.id])
+        let left = Set(try rig.pieceRows().map(\.id))
+        #expect(left.isDisjoint(with: [older.id, tried.id]))
+        #expect(left.isSuperset(of: [final.id, downloaded.id]))
+        #expect(try rig.storeProblems() == [])
+    }
+
+    /// Nothing tried, or only the speed it closed at: nothing is removed.
+    @Test func aSessionWithNothingTriedClearsNothing() async throws {
+        let (rig, book, _, voice, _) = try await Self.speedSessionRig()
+        defer { rig.removeFiles() }
+        let opened = rig.dates.now()
+        let current = try await Self.store(rig, book: book.id, chapter: 0, range: 0..<10, fingerprint: voice(1))
+        #expect(await rig.services.clearTriedSpeedsAudio(
+            bookID: book.id, configID: TestContent.configID, triedSpeeds: [], currentSpeed: 1, since: opened) == .nothing)
+        #expect(await rig.services.clearTriedSpeedsAudio(
+            bookID: book.id, configID: TestContent.configID, triedSpeeds: [1], currentSpeed: 1, since: opened) == .nothing)
+        #expect(Set(try rig.pieceRows().map(\.id)).contains(current.id))
+    }
+
     /// The scheduler hears of the removal: playback's view of the chapter no longer lists
     /// what was cleared.
     @Test func theSchedulerForgetsWhatWasCleared() async throws {

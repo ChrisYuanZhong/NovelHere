@@ -15,10 +15,14 @@ import SwiftUI
 /// otherwise the voice's speed as stored, which Siri and the lock screen change too.
 ///
 /// The popover sets the speed of the voice it opened on. When it closes (a tap outside, or
-/// the sheet dismissed) after a change, and this book has short-term audio of that voice at
-/// other speeds, a small question anchored to the button asks whether to clear it, ahead of
-/// and behind the place; downloads are never touched. The on-device voice keeps nothing, so
-/// it is never asked for.
+/// the sheet dismissed):
+/// - at the speed it opened with, after other speeds were tried, this book's short-term
+///   audio of that voice bought at the tried speeds while it was open goes without a
+///   question (decision 57);
+/// - at another speed, when this book has short-term audio of that voice at other speeds
+///   (the tried ones among them), a small question anchored to the button asks whether to
+///   clear it, ahead of and behind the place (decision 50).
+/// Downloads are never touched. The on-device voice keeps nothing, so it is never cleared.
 struct PlayerSpeedButton: View {
     @Environment(AppModel.self) private var model
     @State private var isPresented = false
@@ -35,10 +39,29 @@ struct PlayerSpeedButton: View {
         var bytes: Int64
     }
 
+    /// The audio a popover session bought at speeds it tried and gave up (decision 57).
+    struct TriedSpeeds: Equatable {
+        var bookID: String
+        var configID: String
+        var speeds: Set<Double>
+        /// The speed it closed at, which is kept.
+        var currentSpeed: Double
+        var since: Date
+    }
+
+    /// What follows the popover's close.
+    enum CloseAction: Equatable {
+        /// Back at the speed it opened with: the tried speeds' audio goes, unasked.
+        case clearTried(TriedSpeeds)
+        /// Another speed: the clear question, once the size is known.
+        case ask(ClearQuestion)
+    }
+
     var body: some View {
-        let shown = editor?.pump.shown ?? model.nowPlaying.rate
+        let speed = model.playing.speed
+        let shown = editor?.pump.shown ?? speed.rate
         Button {
-            editor?.opened(voice: model.nowPlaying.speedVoice, rate: model.nowPlaying.rate)
+            editor?.opened(voice: speed.voice, rate: speed.rate)
             isPresented = true
         } label: {
             Label {
@@ -76,8 +99,7 @@ struct PlayerSpeedButton: View {
             Text(Self.clearMessage(bytes: question.bytes))
         }
         .onAppear(perform: makeEditor)
-        .onChange(of: model.nowPlaying.rate) { _, rate in editor?.pump.adopt(rate) }
-        .onChange(of: model.nowPlaying.speedVoice) { _, _ in editor?.pump.adopt(model.nowPlaying.rate) }
+        .onChange(of: speed) { _, speed in editor?.follow(speed) }
     }
 
     /// One editor for the button's life: the commit goes to the coordinator for the voice
@@ -86,38 +108,49 @@ struct PlayerSpeedButton: View {
     private func makeEditor() {
         guard editor == nil else { return }
         let services = model.services
-        editor = PlayerSpeedEditor(rate: model.nowPlaying.rate) { rate, voice in
+        editor = PlayerSpeedEditor(rate: model.playing.speed.rate) { rate, voice in
             Task { await services.coordinator.setRate(rate, for: voice) }
         }
     }
 
-    /// The popover closed (its pending value committed first): the clear question, when
-    /// the speed of a cloud voice changed and this book has audio of it at other speeds.
-    /// Decided after the dismissal, so nothing is presented over a closing popover.
+    /// The popover closed (its pending value committed first): the tried speeds' audio
+    /// cleared, or the clear question when this book has audio of the voice at other
+    /// speeds. Decided after the dismissal, so nothing is presented over a closing popover.
     private func closed() {
+        guard let editor, let session = editor.closed() else { return }
+        // The button shows the speed of the voice in use again.
+        editor.follow(model.playing.speed)
+        let bookID = model.playing.book?.bookID
         #if DEBUG
-            if let bytes = UserDefaults.standard.string(forKey: "HBShowClearQuestion").flatMap(Int64.init),
-               let session = editor?.closed() {
+            if let bytes = UserDefaults.standard.string(forKey: "HBShowClearQuestion").flatMap(Int64.init) {
                 // `-HBShowClearQuestion bytes`: the question as if that much were buffered.
-                if case .cloud(let configID)? = session.voice, let bookID = model.nowPlaying.book?.bookID {
+                if case .cloud(let configID)? = session.voice, let bookID {
                     clearing = ClearQuestion(bookID: bookID, configID: configID, newSpeed: session.committed, bytes: bytes)
                     isAskingToClear = true
                 }
                 return
             }
         #endif
-        guard let editor, let session = editor.closed(), let question = Self.clearQuestionScope(
-            voice: session.voice, rateAtOpen: session.rateAtOpen, committed: session.committed,
-            bookID: model.nowPlaying.book?.bookID) else { return }
         let services = model.services
-        Task {
-            let amount = await services.bufferedAudioAtOtherSpeeds(
-                bookID: question.bookID, configID: question.configID, newSpeed: question.newSpeed)
-            guard amount.byteCount > 0 else { return }
-            var found = question
-            found.bytes = amount.byteCount
-            clearing = found
-            isAskingToClear = true
+        switch Self.closeAction(after: session, bookID: bookID) {
+        case .clearTried(let tried):
+            Task {
+                await services.clearTriedSpeedsAudio(
+                    bookID: tried.bookID, configID: tried.configID, triedSpeeds: tried.speeds,
+                    currentSpeed: tried.currentSpeed, since: tried.since)
+            }
+        case .ask(let question):
+            Task {
+                let amount = await services.bufferedAudioAtOtherSpeeds(
+                    bookID: question.bookID, configID: question.configID, newSpeed: question.newSpeed)
+                guard amount.byteCount > 0 else { return }
+                var found = question
+                found.bytes = amount.byteCount
+                clearing = found
+                isAskingToClear = true
+            }
+        case nil:
+            break
         }
     }
 
@@ -129,12 +162,17 @@ struct PlayerSpeedButton: View {
             comment: "Speed popover's clear question: the size of this book's audio buffered at other speeds of the voice, such as “12.3 MB”.")
     }
 
-    /// Whether to look for audio to clear (pure): a cloud voice, a book open, and a speed
-    /// other than the one the popover opened with.
-    static func clearQuestionScope(
-        voice: SpeedVoice?, rateAtOpen: Double, committed: Double, bookID: String?
-    ) -> ClearQuestion? {
-        guard case .cloud(let configID)? = voice, let bookID, committed != rateAtOpen else { return nil }
-        return ClearQuestion(bookID: bookID, configID: configID, newSpeed: committed, bytes: 0)
+    /// What the close of a popover session leads to (pure): nothing unless it set a cloud
+    /// voice's speed while a book is open; back at the speed it opened with, the tried
+    /// speeds' audio cleared when other speeds were committed; else the question.
+    static func closeAction(after session: PlayerSpeedEditor.ClosedSession, bookID: String?) -> CloseAction? {
+        guard case .cloud(let configID)? = session.voice, let bookID else { return nil }
+        guard session.committed == session.rateAtOpen else {
+            return .ask(ClearQuestion(bookID: bookID, configID: configID, newSpeed: session.committed, bytes: 0))
+        }
+        let tried = session.tried.subtracting([session.committed])
+        guard !tried.isEmpty else { return nil }
+        return .clearTried(TriedSpeeds(
+            bookID: bookID, configID: configID, speeds: tried, currentSpeed: session.committed, since: session.openedAt))
     }
 }

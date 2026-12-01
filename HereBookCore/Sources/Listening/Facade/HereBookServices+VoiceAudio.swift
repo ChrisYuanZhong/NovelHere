@@ -71,14 +71,17 @@ extension HereBookServices {
     /// - what a download holds (downloads are never affected; when the holds can't be read,
     ///   nothing counts);
     /// - what playback has queued now.
-    /// Pinned (Keep Everything) pieces count. Changes nothing.
+    /// Pinned (Keep Everything) pieces count, and so does the audio of every other speed
+    /// tried while the popover was open (decision 57). Changes nothing.
     public func bufferedAudioAtOtherSpeeds(
         bookID: String, configID: String, newSpeed: Double
     ) async -> StoredAudioAmount {
-        guard let scope = await otherSpeedsScope(configID: configID, newSpeed: newSpeed) else { return .nothing }
+        guard let scope = await speedScope(configID: configID) else { return .nothing }
+        let voice = scope.azure.atSpeed(newSpeed).fingerprint
         let queued = coordinator.queuedPieceIDs
         return (try? await audioStore.audioAtOtherSpeeds(
-            bookID: bookID, voice: scope.voice, keeping: scope.keeping, holds: scope.holds, excluding: queued)) ?? .nothing
+            bookID: bookID, voice: voice, keeping: scope.othersKept.union([voice]), holds: scope.holds,
+            excluding: queued)) ?? .nothing
     }
 
     /// Removes what `bufferedAudioAtOtherSpeeds` counts now ("Clear Buffered Audio") and
@@ -88,27 +91,59 @@ extension HereBookServices {
         bookID: String, configID: String, newSpeed: Double
     ) async -> StoredAudioAmount {
         let found = await bufferedAudioAtOtherSpeeds(bookID: bookID, configID: configID, newSpeed: newSpeed)
-        guard !found.pieceIDs.isEmpty, let removed = try? await audioStore.remove(ids: found.pieceIDs) else {
-            return .nothing
+        return await removePieces(found.pieceIDs, ofBook: bookID)
+    }
+
+    /// The speed popover closed at the speed it opened with (decision 57): removes, without a
+    /// question, this book's short-term audio of the config's voice at `triedSpeeds` (every
+    /// speed committed while the popover was open) that was bought since `since` (when it
+    /// opened, on the wall clock that stamps `PieceSummary.createdAt`). `.complete` pieces
+    /// only, and never
+    /// - the config at `currentSpeed` (the speed it closed at), nor another config at its
+    ///   own stored speed (a twin config's current audio);
+    /// - what a download holds (when the holds can't be read, nothing is removed);
+    /// - what playback has queued now;
+    /// - audio bought before `since`, another book's, or another voice's.
+    /// A response still arriving stays (as the Short-term Buffer, under normal retention).
+    /// Tells the scheduler; returns what was removed.
+    @discardableResult
+    public func clearTriedSpeedsAudio(
+        bookID: String, configID: String, triedSpeeds: Set<Double>, currentSpeed: Double, since: Date
+    ) async -> StoredAudioAmount {
+        guard !triedSpeeds.isEmpty, let scope = await speedScope(configID: configID) else { return .nothing }
+        let tried = Set(triedSpeeds.map { scope.azure.atSpeed($0).fingerprint })
+            .subtracting(scope.othersKept.union([scope.azure.atSpeed(currentSpeed).fingerprint]))
+        guard !tried.isEmpty, let pieces = try? await audioStore.retentionPieces(bookID: bookID) else { return .nothing }
+        let queued = coordinator.queuedPieceIDs
+        let found = pieces.filter { piece in
+            tried.contains(piece.fingerprint) && piece.createdAt >= since && !queued.contains(piece.id)
+                && !scope.holds.contains { $0.holds(piece) }
         }
+        return await removePieces(found.map(\.id), ofBook: bookID)
+    }
+
+    /// Removes pieces of one book and tells the scheduler; what was removed.
+    private func removePieces(_ ids: [UUID], ofBook bookID: String) async -> StoredAudioAmount {
+        guard !ids.isEmpty, let removed = try? await audioStore.remove(ids: ids) else { return .nothing }
         await scheduler.storedAudioRemoved(bookID: bookID)
         return removed
     }
 
-    /// The voice of `configID`, the fingerprints kept, and the downloads' holds; nil when the
-    /// config is no cloud voice or the holds can't be read.
-    private func otherSpeedsScope(
-        configID: String, newSpeed: Double
-    ) async -> (voice: VoiceFingerprint, keeping: Set<VoiceFingerprint>, holds: [DownloadHold])? {
+    /// The config's Azure settings, the fingerprints of the other configs at their own
+    /// stored speeds (kept), and the downloads' holds; nil when the config is no cloud voice
+    /// or the holds can't be read.
+    private func speedScope(
+        configID: String
+    ) async -> (azure: AzureVoiceConfig, othersKept: Set<VoiceFingerprint>, holds: [DownloadHold])? {
         guard let configs = try? await database.cloudConfigs.all(),
               let config = configs.first(where: { $0.id == configID }), let azure = StoredConfigShape(config).azure,
               let downloads = try? await database.downloads.all() else { return nil }
-        var keeping: Set<VoiceFingerprint> = [azure.atSpeed(newSpeed).fingerprint]
+        var othersKept: Set<VoiceFingerprint> = []
         for other in configs where other.id != configID {
             guard let otherAzure = StoredConfigShape(other).azure else { continue }
-            keeping.insert(otherAzure.atSpeed(other.speed ?? PlaybackRate.normal).fingerprint)
+            othersKept.insert(otherAzure.atSpeed(other.speed ?? PlaybackRate.normal).fingerprint)
         }
-        return (azure.atSpeed(newSpeed).fingerprint, keeping, downloads.map(\.hold))
+        return (azure, othersKept, downloads.map(\.hold))
     }
 
     /// The voices of `stored` configs that `importing` replaces with another voice and that

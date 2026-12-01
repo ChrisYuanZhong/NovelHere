@@ -2,31 +2,35 @@ import BookLibrary
 import SwiftUI
 
 /// The row at the top of the library while a book is imported or updated: which file or
-/// book, which stage, and the chapters converted once the count is known.
+/// book, which stage, and the chapters converted once the count is known. It reads the
+/// importer's status itself, so only the row follows the progress (once per chapter), not
+/// the library.
 struct ImportProgressRow: View {
-    let status: BookImporter.Status
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.subheadline)
-                .lineLimit(2)
-            if let fraction {
-                ProgressView(value: fraction)
-            } else {
-                ProgressView()
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        if let status = model.bookImporter.status {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Self.title(status))
+                    .font(.subheadline)
+                    .lineLimit(2)
+                if let fraction = Self.fraction(status) {
+                    ProgressView(value: fraction)
+                } else {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Text(Self.detail(status))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
             }
-            Text(detail)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
+            .padding(.vertical, 4)
+            .accessibilityElement(children: .combine)
         }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
     }
 
-    private var title: String {
+    private static func title(_ status: BookImporter.Status) -> String {
         if status.isReplacing {
             return String(localized: "Updating “\(status.fileName)”")
         }
@@ -36,7 +40,7 @@ struct ImportProgressRow: View {
         return String(localized: "Importing “\(status.fileName)”")
     }
 
-    private var detail: String {
+    private static func detail(_ status: BookImporter.Status) -> String {
         let progress = status.progress
         switch progress.stage {
         case .reading:
@@ -52,7 +56,7 @@ struct ImportProgressRow: View {
     }
 
     /// Converting is the long part; the bar fills with it.
-    private var fraction: Double? {
+    private static func fraction(_ status: BookImporter.Status) -> Double? {
         let progress = status.progress
         guard let count = progress.chapterCount, count > 0 else { return nil }
         switch progress.stage {

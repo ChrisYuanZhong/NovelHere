@@ -22,13 +22,17 @@ import Testing
         try await harness.coordinator.open(bookID: Fixture.bookID)
         await harness.coordinator.handle(.remoteCommand(.nextTrack))
         await harness.coordinator.handle(.remoteCommand(.previousTrack))
-        await harness.coordinator.handle(.remoteCommand(.skipForward(seconds: 30)))
-        await harness.coordinator.handle(.remoteCommand(.skipBackward(seconds: 15)))
+        await harness.coordinator.handle(.remoteCommand(.seekForward(.began)))
+        await harness.coordinator.handle(.remoteCommand(.seekForward(.ended)))
+        await harness.coordinator.handle(.remoteCommand(.seekBackward(.began)))
+        await harness.coordinator.handle(.remoteCommand(.seekBackward(.ended)))
         #expect(remoteEntries(harness) == [
             LifecycleDiagnostic(.remoteCommand, code: 5),
             LifecycleDiagnostic(.remoteCommand, code: 6),
-            LifecycleDiagnostic(.remoteCommand, code: 7, seconds: 30),
-            LifecycleDiagnostic(.remoteCommand, code: 8, seconds: 15),
+            LifecycleDiagnostic(.remoteCommand, code: 10),
+            LifecycleDiagnostic(.remoteCommand, code: 11),
+            LifecycleDiagnostic(.remoteCommand, code: 12),
+            LifecycleDiagnostic(.remoteCommand, code: 13),
         ])
     }
 
@@ -40,11 +44,12 @@ import Testing
         ])
     }
 
+    /// 7 and 8 were the skip commands before decision 59 and are not used again.
     @Test func theCodesAreFixedAndDistinct() {
         let commands: [RemoteCommand] = [
-            .play, .pause, .togglePlayPause, .stop, .nextTrack, .previousTrack, .skipForward(seconds: 15),
-            .skipBackward(seconds: 15), .changePlaybackRate(1),
+            .play, .pause, .togglePlayPause, .stop, .nextTrack, .previousTrack, .changePlaybackRate(1),
+            .seekForward(.began), .seekForward(.ended), .seekBackward(.began), .seekBackward(.ended),
         ]
-        #expect(commands.map(\.diagnosticCode) == Array(1...9))
+        #expect(commands.map(\.diagnosticCode) == [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13])
     }
 }

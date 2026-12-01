@@ -90,7 +90,7 @@ Debug builds read launch arguments for simulator runs; they are listed with thei
 | `-HBDownloadStates 1`, `-HBFakeProvisioningExpiry <days>`, `-HBShowNotice <kind>`, `-HBShowNoticeHold 1`, `-HBNoticeAXProbe list\|invoke` | UI previews: fake downloads in every state, the signing line, the Play First notice |
 | `-HBScrollBench 1`, `-HBScrollBenchScrub 1`, `-HBFontReport 1\|probe`, `-HBFontDownloadFail 1` | The scroll and scrub bench, the font report, a failing font download |
 
-DEBUG logs (subsystem `com.chrisyuanzhong.HereBook`) carry numbers, ids and states only, never book text or a key: categories `Startup` (the startup trace; `python3 -I <scripts>/startup-trace.py` makes a table of it), `Scrub`, `Haptics`, `Reader`, `Downloads`, `DebugListening`, `DebugVoices`, `DebugDownloads`, `NoticeDebug`, `ScrollBench`, `FontReport`.
+DEBUG logs (subsystem `com.chrisyuanzhong.HereBook`) carry numbers, ids and states only, never book text or a key: categories `Startup` (the startup trace; `python3 -I <scripts>/startup-trace.py` makes a table of it), `Scrub`, `Haptics`, `Reader`, `Downloads`, `RemoteCommands` (every lock screen, headphone and car command received), `DebugListening`, `DebugVoices`, `DebugDownloads`, `NoticeDebug`, `ScrollBench`, `FontReport`.
 
 A few tests read a large EPUB that is not part of the repository and are skipped when it cannot be found. Its location comes from the environment variable `HEREBOOK_TEST_EPUB=/path/to/book.epub`, or else from the key `testEPUB` in `TestFixtures/paths.local.json` (gitignored; copy `TestFixtures/paths.example.json` and edit it). Book files are never added to the repository.
 

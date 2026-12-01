@@ -263,7 +263,7 @@ private struct PlaybackNoticeFeed: ViewModifier {
 
     func body(content: Content) -> some View {
         let input = Input(
-            notice: model.nowPlaying.notice, source: model.nowPlaying.source,
+            notice: model.playing.notice, source: model.playing.source,
             holds: PlaybackNotices.holdsUntilDismissed(voiceOver: voiceOver, switchControl: switchControl))
         content
             .onChange(of: input, initial: true) { _, input in

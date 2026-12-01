@@ -22,7 +22,7 @@ struct FullPlayerView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let book = model.nowPlaying.book {
+                if let book = model.playing.book {
                     player(book)
                 } else {
                     ContentUnavailableView("Nothing Playing", systemImage: "headphones")
@@ -32,7 +32,7 @@ struct FullPlayerView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) { dismiss() }
                 }
-                if let book = model.nowPlaying.book {
+                if let book = model.playing.book {
                     ToolbarItem(placement: .primaryAction) {
                         Button("Open in Reader", systemImage: "book") {
                             readerBookID = book.bookID
@@ -51,8 +51,8 @@ struct FullPlayerView: View {
         }
         // design-2 §2.6 F2: showing a book warms the connection its Play would use (a free,
         // keyless check; nothing without consent and a usable cloud voice).
-        .task(id: model.nowPlaying.book?.bookID) {
-            guard let bookID = model.nowPlaying.book?.bookID else { return }
+        .task(id: model.playing.book?.bookID) {
+            guard let bookID = model.playing.book?.bookID else { return }
             await model.prepareToPlay(bookID: bookID, from: "Full player")
         }
         .onDisappear {
@@ -63,7 +63,7 @@ struct FullPlayerView: View {
     }
 
     private func player(_ book: OpenBook) -> some View {
-        let snapshot = model.nowPlaying
+        let playing = model.playing
         return ScrollView {
             VStack(spacing: 24) {
                 // At the medium detent the controls come first; the cover needs the room.
@@ -78,14 +78,14 @@ struct FullPlayerView: View {
                         Text(verbatim: author)
                             .foregroundStyle(.secondary)
                     }
-                    if let subtitle = PlayerStateText.subtitle(snapshot) {
+                    if let subtitle = PlayerStateText.subtitle(state: playing.state, chapterTitle: playing.chapterTitle) {
                         Text(verbatim: subtitle)
                             .foregroundStyle(.secondary)
                     }
                 }
                 .multilineTextAlignment(.center)
 
-                PlayerChapterProgress(snapshot: snapshot)
+                PlayerChapterProgress()
 
                 PlayerTransportControls()
 
@@ -109,7 +109,7 @@ struct FullPlayerView: View {
                 }
                 .buttonStyle(.bordered)
 
-                if let error = snapshot.lastError {
+                if let error = playing.lastError {
                     Label(error.message, systemImage: "exclamationmark.triangle")
                         .font(.footnote)
                         .foregroundStyle(.red)
@@ -118,12 +118,12 @@ struct FullPlayerView: View {
 
                 VStack(alignment: .leading, spacing: 16) {
                     Divider()
-                    if let voice = snapshot.voice {
+                    if let voice = playing.voice {
                         voiceLink(voice)
                     }
                     PlayerCloudStatus()
                     if PlayerBufferBar.isShown(in: model) {
-                        PlayerBufferBar(level: snapshot.buffer)
+                        PlayerBufferBar()
                     }
                 }
             }

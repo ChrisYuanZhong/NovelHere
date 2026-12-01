@@ -1,0 +1,111 @@
+import Foundation
+import ListeningContracts
+import ListeningCoordinator
+import ListeningShared
+import Observation
+
+/// The snapshot (`AppModel.nowPlaying`) in parts that are observed one by one, each assigned
+/// only when it changes. The coordinator publishes a snapshot after every scheduler event,
+/// about once a second while playing (the buffer moves), and at every sentence; a view that
+/// reads one part follows that part only: the root and the mini player follow the book and
+/// the state, not the buffer.
+@Observable
+final class NowPlayingParts {
+    /// The speed control's values (requests-6 decision 49): the speed of the voice playing
+    /// now or the current voice while paused, whose it is, every voice's own, and what the
+    /// voice in use can make.
+    struct Speed: Equatable {
+        var rate = PlaybackRate.normal
+        var voice: SpeedVoice?
+        var speeds = VoiceSpeeds()
+        var support = SpeedSupport.full
+    }
+
+    /// The chapter clock (PLAN 6.9 "Book time"): book time at 1x as the coordinator last
+    /// published it, the speed it moves on at while audio plays, and when it was received.
+    struct Timing: Equatable {
+        var elapsed: TimeInterval = 0
+        var duration: TimeInterval?
+        /// The speed of the audio heard (`NowPlayingSnapshot.audibleSpeed`).
+        var speed = PlaybackRate.normal
+        var isAdvancing = false
+        /// When the elapsed time, the speed or the state last changed.
+        var received = Date.distantPast
+
+        /// The elapsed time at `date`: moved on from `elapsed` at `speed` while audio plays
+        /// (the coordinator publishes it at sentence boundaries, seconds apart), at most the
+        /// duration.
+        func elapsed(at date: Date) -> TimeInterval {
+            var elapsed = elapsed
+            if isAdvancing { elapsed += max(date.timeIntervalSince(received), 0) * speed }
+            if let duration { elapsed = min(elapsed, duration) }
+            return elapsed
+        }
+    }
+
+    private(set) var book: OpenBook?
+    private(set) var chapterIndex: Int?
+    private(set) var chapterTitle: String?
+    private(set) var state = PlayState.idle
+    private(set) var voice: VoiceInUse?
+    private(set) var speed = Speed()
+    private(set) var timing = Timing()
+    private(set) var buffer = BufferLevel.empty
+    private(set) var link = LinkStatus.initial
+    /// The sleep timer's setting and the chapter ends left; the minutes' time left is
+    /// `sleepTimerDeadline` (`secondsLeft` is always nil here).
+    private(set) var sleepTimer: SleepTimerStatus?
+    /// When a minutes sleep timer ends, on the wall clock: the snapshot's seconds left counted
+    /// from when it arrived. Snapshots come at changes only, so while paused the figure in
+    /// the last one can be long out of date; this stays right. Moved only when the deadline
+    /// moves by more than a second, so the countdown is not rebuilt at every snapshot.
+    private(set) var sleepTimerDeadline: Date?
+    private(set) var lastError: PlaybackError?
+    private(set) var source: PlayingSource?
+    private(set) var notice: SourceNotice?
+
+    /// How far the deadline may drift (the snapshot's delivery delay) before it is moved.
+    static let deadlineTolerance: TimeInterval = 1
+
+    /// Takes a snapshot received at `now`.
+    func update(_ snapshot: NowPlayingSnapshot, now: Date = .now) {
+        set(\.book, snapshot.book)
+        set(\.chapterIndex, snapshot.chapterIndex)
+        set(\.chapterTitle, snapshot.chapterTitle)
+        set(\.state, snapshot.state)
+        set(\.voice, snapshot.voice)
+        set(\.speed, Speed(
+            rate: snapshot.rate, voice: snapshot.speedVoice, speeds: snapshot.speeds, support: snapshot.speedSupport))
+        var timing = timing
+        let isAdvancing = snapshot.state == .playing || snapshot.state == .onDeviceVoice
+        if snapshot.chapterElapsedSeconds != timing.elapsed || snapshot.audibleSpeed != timing.speed
+            || isAdvancing != timing.isAdvancing {
+            timing.elapsed = snapshot.chapterElapsedSeconds
+            timing.speed = snapshot.audibleSpeed
+            timing.isAdvancing = isAdvancing
+            timing.received = now
+        }
+        timing.duration = snapshot.chapterDurationSeconds
+        set(\.timing, timing)
+        set(\.buffer, snapshot.buffer)
+        set(\.link, snapshot.link)
+        set(\.sleepTimer, snapshot.sleepTimer.map {
+            SleepTimerStatus(setting: $0.setting, chapterEndsLeft: $0.chapterEndsLeft)
+        })
+        let deadline = snapshot.sleepTimer?.secondsLeft.map { now.addingTimeInterval($0) }
+        if let deadline, let current = sleepTimerDeadline,
+           abs(deadline.timeIntervalSince(current)) <= Self.deadlineTolerance {
+            // The same deadline, late by the delivery delay.
+        } else {
+            set(\.sleepTimerDeadline, deadline)
+        }
+        set(\.lastError, snapshot.lastError)
+        set(\.source, snapshot.source)
+        set(\.notice, snapshot.notice)
+    }
+
+    /// Assigns only a new value, so observers of an unchanged part are not told.
+    private func set<Value: Equatable>(_ keyPath: ReferenceWritableKeyPath<NowPlayingParts, Value>, _ value: Value) {
+        if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
+    }
+}

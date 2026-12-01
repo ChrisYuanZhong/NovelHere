@@ -7,18 +7,20 @@ public enum RemoteCommand: Sendable, Equatable {
     case pause
     case togglePlayPause
     case stop
-    /// Headphone and steering-wheel next / previous: `StepSettings.track`.
+    /// Previous / next track (the lock screen, Control Center, CarPlay, the Dynamic Island,
+    /// headphones, a steering wheel): the Previous / Next step, `StepSettings.track`.
     case nextTrack
     case previousTrack
-    /// The lock screen's skip buttons (PLAN 6.9): the interval they show
-    /// (`RemoteCommandConfiguration.skipIntervalSeconds`) in listening seconds, landing on
-    /// a sentence start.
-    case skipForward(seconds: Double)
-    case skipBackward(seconds: Double)
+    /// Fast-forward and rewind, which cars often send from their physical buttons
+    /// (decision 59): one Previous / Next step when the press or the hold ends; the start
+    /// does nothing (no fast-forward).
+    case seekForward(RemoteSeekPhase)
+    case seekBackward(RemoteSeekPhase)
     case changePlaybackRate(Double)
 
     /// Which command this is in the diagnostics log (`LifecycleDiagnostic.Event
-    /// .remoteCommand`): fixed numbers, so logs of different builds read the same.
+    /// .remoteCommand`): fixed numbers, so logs of different builds read the same. 7 and 8
+    /// were the skip commands (±N s) of builds before decision 59.
     var diagnosticCode: Int {
         switch self {
         case .play: 1
@@ -27,19 +29,20 @@ public enum RemoteCommand: Sendable, Equatable {
         case .stop: 4
         case .nextTrack: 5
         case .previousTrack: 6
-        case .skipForward: 7
-        case .skipBackward: 8
         case .changePlaybackRate: 9
+        case .seekForward(.began): 10
+        case .seekForward(.ended): 11
+        case .seekBackward(.began): 12
+        case .seekBackward(.ended): 13
         }
     }
+}
 
-    /// The interval of a skip; nil for the other commands.
-    var skipSeconds: Double? {
-        switch self {
-        case .skipForward(let seconds), .skipBackward(let seconds): seconds
-        default: nil
-        }
-    }
+/// Where a fast-forward or rewind is (`MPSeekCommandEvent.type`): a press is a begin and an
+/// end within about half a second, a hold the same with the button held in between.
+public enum RemoteSeekPhase: Sendable, Equatable {
+    case began
+    case ended
 }
 
 /// Why the audio route changed, as far as the coordinator cares.

@@ -345,7 +345,8 @@ public final class PlaybackCoordinator {
         try await command { () async throws(PlaybackError) in try await self.performSeek(to: position) }
     }
 
-    /// Headphone / steering-wheel next and previous (PLAN 6.9), by `StepSettings.track`.
+    /// Previous / Next (PLAN 6.9; the lock screen, CarPlay, headphones and a steering wheel),
+    /// by `StepSettings.track`.
     public func nextTrack() async throws(PlaybackError) {
         try await command { () async throws(PlaybackError) in try await self.performTrack(forward: true) }
     }

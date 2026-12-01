@@ -344,8 +344,7 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         case engineStartFailed
         case sleepTimerFired
         /// A remote command arrived (the lock screen, Control Center, headphones, CarPlay, a
-        /// steering wheel): `code` says which (`RemoteCommand.diagnosticCode`), `seconds`
-        /// the interval of a skip.
+        /// steering wheel): `code` says which (`RemoteCommand.diagnosticCode`).
         case remoteCommand
         /// The command could not be carried out; `code` as for `remoteCommand`.
         case remoteCommandFailed

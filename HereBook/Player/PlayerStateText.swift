@@ -20,8 +20,8 @@ enum PlayerStateText {
     }
 
     /// The chapter's title, after the state's word when there is one.
-    static func subtitle(_ snapshot: NowPlayingSnapshot) -> String? {
-        let parts = [word(for: snapshot.state), snapshot.chapterTitle].compactMap { $0 }.filter { !$0.isEmpty }
+    static func subtitle(state: PlayState, chapterTitle: String?) -> String? {
+        let parts = [word(for: state), chapterTitle].compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }

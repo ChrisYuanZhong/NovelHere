@@ -97,9 +97,7 @@ struct OnDeviceVoicesView: View {
     /// decision 49).
     private func preview(_ voice: LocalVoice) {
         Task {
-            if AppModel.isAudible(model.nowPlaying.state) {
-                await model.services.coordinator.pause()
-            }
+            await model.pauseIfAudible()
             previewer.toggle(voice, speed: speed?.pump.shown ?? model.settings.onDeviceSpeed)
         }
     }
