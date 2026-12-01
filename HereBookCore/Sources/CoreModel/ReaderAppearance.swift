@@ -6,8 +6,9 @@ import Foundation
 /// The defaults are chosen for Chinese text: 19 pt (the size the first reader used at the
 /// default text size), lines 0.45 em apart and paragraphs 0.75 em apart (the same reader's
 /// figures), 20 pt side margins, a first-line indent of 2 em and justified lines, as
-/// Chinese books are set; the screen may lock as usual; pages slide. Until the user picks
-/// a theme the reader follows the system: 纸张 in light mode, 深色 in dark mode.
+/// Chinese books are set; the screen may lock as usual; the text scrolls through the whole
+/// book (Scroll (Infinite), decision 33). Until the user picks a theme the reader follows
+/// the system: 纸张 in light mode, 深色 in dark mode.
 public struct ReaderAppearance: Sendable, Hashable, Codable {
     /// The theme the user picked; nil until they pick one (`resolvedTheme`).
     public var theme: ReaderTheme?
@@ -315,12 +316,13 @@ public enum ReaderFont: Sendable, Hashable, Codable {
     case imported(postScriptName: String)
 }
 
-/// How the reader moves through the text (PLAN 4.5): pages that slide (the default), curl or
-/// turn without animation, or text that scrolls vertically: `scroll` one chapter at a time,
-/// `infiniteScroll` through every chapter as one continuous scroll. There is no other switch
-/// for scrolling (the owner's decision of 2026-11-29), so these five are the whole choice, in
-/// the order the appearance sheet offers them. The raw values are stored
-/// (`Storage.ReaderSettings`): the "scroll" an earlier build wrote reads as `scroll`.
+/// How the reader moves through the text (PLAN 4.5): pages that slide, curl or turn without
+/// animation, or text that scrolls vertically: `scroll` one chapter at a time,
+/// `infiniteScroll` (the default, decision 33) through every chapter as one continuous
+/// scroll. There is no other switch for scrolling (the owner's decision of 2026-11-29), so
+/// these five are the whole choice, in the order the appearance sheet offers them. The raw
+/// values are stored (`Storage.ReaderSettings`): the "scroll" an earlier build wrote reads
+/// as `scroll`.
 public enum PageTurn: String, Sendable, Hashable, Codable, CaseIterable {
     case slide, curl, none, scroll, infiniteScroll
 

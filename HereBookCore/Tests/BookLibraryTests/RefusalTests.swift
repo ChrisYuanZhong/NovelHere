@@ -217,6 +217,15 @@ import Testing
         try fixture.expectEmpty()
     }
 
+    /// A file the writer cannot create fails with the code `open(2)` gave.
+    @Test func aFileThatCannotBeCreatedFailsWithItsCode() throws {
+        let fixture = try LibraryFixture()
+        let missing = fixture.root.appendingPathComponent("no such directory/text.utf8")
+        #expect(throws: BookImportFailure.fileSystem(code: Int(ENOENT))) { try SyncedFileWriter(creating: missing) }
+        let existing = try fixture.write(Data("x".utf8), named: "existing")
+        #expect(throws: BookImportFailure.fileSystem(code: Int(EEXIST))) { try SyncedFileWriter(creating: existing) }
+    }
+
     @Test func aDirectoryThatCannotBeWrittenFailsWithItsCode() async throws {
         let fixture = try LibraryFixture()
         let url = try fixture.write(try SampleText.data(SampleText.simplified, .utf8), named: "b.txt")
@@ -271,6 +280,27 @@ import Testing
         other.add("OEBPS/extra.txt", "x")
         _ = try await fixture.importNew(try fixture.write(try other.archiveData(), named: "b.epub"))
         #expect(try fixture.database.books.books().count == 2)
+    }
+
+    /// The sources' hashes are read once and then kept in step: a re-imported book's new
+    /// source is its own and the old one free again, a deleted book's is free, and a new
+    /// launch reads them again from the books' files.
+    @Test func theDuplicateCheckFollowsReimportsAndDeletes() async throws {
+        let fixture = try LibraryFixture()
+        let original = try SampleEPUB.builder().archiveData()
+        var edited = SampleEPUB.builder()
+        edited.add("OEBPS/extra.txt", "x")
+        let editedData = try edited.archiveData()
+        let book = try await fixture.importNew(try fixture.write(original, named: "a.epub"))
+        let replaced = try await fixture.library.reimport(bookID: book.id, from: try fixture.write(editedData, named: "b.epub"))
+        #expect(try await fixture.library.importBook(from: try fixture.write(editedData, named: "c.epub")) == .duplicate(of: replaced))
+        #expect(try await fixture.relaunched().importBook(from: fixture.write(editedData, named: "d.epub")) == .duplicate(of: replaced))
+        let again = try await fixture.importNew(try fixture.write(original, named: "e.epub"))
+        #expect(again.id != book.id)
+
+        try await fixture.library.deleteBook(id: book.id)
+        let afterDelete = try await fixture.importNew(try fixture.write(editedData, named: "f.epub"))
+        #expect(afterDelete.id != book.id)
     }
 
     @Test func progressIsReportedInOrderEndingWithFinished() async throws {

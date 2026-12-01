@@ -31,9 +31,14 @@ import TXTImport
 ///   rows of one version with the files of the other.
 /// - **Bounded memory.** Prepared chapters are cached least recently used first, up to
 ///   `cacheBudgetBytes` of text, sentences and TTS text together (`PreparedChapterCost`);
-///   the text files of the `mappedBookLimit` most recently read books are memory-mapped,
-///   not read into memory. A chapter is converted from the mapped file on every cache miss
-///   and checked against its hash (`ChapterRecord.content(inTextFile:)`).
+///   a chapter over the whole budget (a single-file EPUB's) is kept alone rather than made
+///   again for every request. The text files of the `mappedBookLimit` most recently read
+///   books are memory-mapped, not read into memory. A chapter is converted from the mapped
+///   file on every cache miss and checked against its hash
+///   (`ChapterRecord.content(inTextFile:)`).
+/// - **Outlines** of the `outlineLimit` most recently asked books are kept: a running
+///   download asks for them once per stored piece. Book and chapter rows change only here
+///   (import, re-import, delete), and each of those drops the book's.
 /// - **TTS text** is `PreparedChapter.pipeline(rules:bookID:)` over the user's rules from
 ///   `ReplacementRuleSource` (the frozen built-in rules, then the book's and the global
 ///   rules; "显示 + 朗读" rules apply to TTS text only, the display text being frozen). The
@@ -51,6 +56,8 @@ public actor BookLibrary: BookTextSource {
     static let mappedBookLimit = 4
     /// Books whose EPUB stays open for `resource(bookID:named:)`.
     static let openedEPUBLimit = 2
+    /// Books whose outline is kept.
+    static let outlineLimit = 8
 
     let root: URL
     let catalog: any BookCatalog
@@ -60,10 +67,12 @@ public actor BookLibrary: BookTextSource {
     let cacheBudgetBytes: Int
     let layout: LibraryLayout
     let broadcaster = StreamBroadcaster<BookTextChange>()
+    let sourceHashes = SourceHashIndex()
 
     var preparedChapters: RecentlyUsed<ChapterKey, PreparedChapter>
     var mappedTexts = RecentlyUsed<String, Data>(budget: BookLibrary.mappedBookLimit)
     var openedEPUBs = RecentlyUsed<String, EPUBBook>(budget: BookLibrary.openedEPUBLimit)
+    var outlines = RecentlyUsed<String, BookOutline>(budget: BookLibrary.outlineLimit)
     /// Every rule, as `ReplacementRuleSource` last returned them; nil until loaded and after
     /// `rulesChanged`.
     var loadedRules: [ReplacementRule]?
@@ -197,14 +206,14 @@ public actor BookLibrary: BookTextSource {
         let sourceURL = url ?? layout.directory(ofBook: bookID).appendingPathComponent(existing.sourceFileName)
         let facts = try SourceInspection.inspect(sourceURL, limits: options)
         try Self.checkCancellation()
-        let storedEncoding = url == nil ? existing.sourceEncoding.flatMap(EncodingName.encoding(ianaName:)) : nil
+        let storedEncoding = url == nil ? existing.sourceEncoding.flatMap(TextEncodings.encoding(ianaName:)) : nil
         let source = try OpenedSource.open(
             sourceURL, as: facts.format, title: options.title ?? existing.metadata.title,
             txtEncoding: options.txtEncoding ?? storedEncoding, chapterRules: options.chapterRules)
         let staged = try BookStaging(layout: layout, progress: progress)
             .stage(source, bookID: bookID, copying: sourceURL, sourceHash: facts.sha256)
         let book = record(of: source, staged: staged, bookID: bookID)
-        try await commitReplacement(of: book, chapters: staged.chapters, from: staged.directory)
+        try await commitReplacement(of: book, chapters: staged.chapters, from: staged.directory, sourceHash: facts.sha256)
         progress(ImportProgress(stage: .finished, convertedChapters: book.chapterCount, chapterCount: book.chapterCount))
         return book
     }
@@ -226,6 +235,7 @@ public actor BookLibrary: BookTextSource {
         } catch {
             throw .catalog
         }
+        sourceHashes.remove(bookID: id)
         if BookFiles.isPlainName(id) {
             LibraryFiles.remove(layout.directory(ofBook: id))
         }
@@ -265,8 +275,11 @@ public actor BookLibrary: BookTextSource {
     /// Bytes of a resource of the book (an EPUB image named by an attachment), read from
     /// the stored source. A resource the book does not have and a TXT book (which has none)
     /// are `.resourceNotFound`; a stored source that cannot be opened is `.textUnavailable`.
-    public func resource(bookID: String, named name: String) throws(BookTextError) -> Data {
-        let book = try openedEPUB(ofBook: bookID)
+    /// Only opening the book runs on the actor: the picture is inflated off it, so that
+    /// playback's chapter requests do not wait for it.
+    @concurrent
+    public nonisolated func resource(bookID: String, named name: String) async throws(BookTextError) -> Data {
+        let book = try await openedEPUB(ofBook: bookID)
         do {
             return try book.resource(named: name)
         } catch {
@@ -291,6 +304,7 @@ public actor BookLibrary: BookTextSource {
     // MARK: - BookTextSource
 
     public func outline(bookID: String) async throws(BookTextError) -> BookOutline {
+        if let kept = outlines.value(for: bookID) { return kept }
         let book: BookRecord?
         let chapters: [ChapterRecord]
         do {
@@ -300,11 +314,13 @@ public actor BookLibrary: BookTextSource {
             throw .storage
         }
         guard let book else { throw .unknownBook }
-        return BookOutline(book, chapters: chapters)
+        let outline = BookOutline(book, chapters: chapters)
+        outlines.insert(outline, for: bookID, cost: 1)
+        return outline
     }
 
     public func chapter(bookID: String, index: Int) async throws(BookTextError) -> PreparedChapter {
-        let key = ChapterKey(bookID: bookID, index: index)
+        let key = ChapterKey(bookID: bookID, chapterIndex: index)
         if let cached = preparedChapters.value(for: key) { return cached }
         let rules = try await currentRules()
         // Another request may have prepared it while the rules were loading.

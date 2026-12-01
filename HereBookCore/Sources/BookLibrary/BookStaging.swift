@@ -28,7 +28,7 @@ struct BookStaging {
             let sourceCopy = directory.appendingPathComponent(BookFiles.sourceFileName(for: source.format.rawValue))
             try LibraryFiles.copy(sourceURL, to: sourceCopy)
             let chapters = try writeText(of: source, bookID: bookID, to: BookFiles.textFile(in: directory))
-            // EPUB: entries with an anchor convert their chapter once more to find it.
+            // EPUB: the anchors of the entries were found while the chapters were converted.
             let toc = source.book.toc
             progress(ImportProgress(stage: .writing, convertedChapters: chapters.count, chapterCount: chapters.count))
             try storeCover(of: source, in: directory)
@@ -45,7 +45,7 @@ struct BookStaging {
     /// chapter's text is in memory at a time.
     private func writeText(of source: OpenedSource, bookID: String, to url: URL) throws(BookImportFailure) -> [ChapterRecord] {
         let count = source.book.chapterCount
-        let file = try TextFileWriter(creating: url)
+        let file = try SyncedFileWriter(creating: url)
         var chapters: [ChapterRecord] = []
         chapters.reserveCapacity(count)
         var byteOffset = 0
@@ -53,7 +53,7 @@ struct BookStaging {
         progress(ImportProgress(stage: .converting, convertedChapters: 0, chapterCount: count))
         do throws(BookImportFailure) {
             for index in 0..<count {
-                if Task.isCancelled { throw .canceled }
+                try BookLibrary.checkCancellation()
                 let content: ChapterContent
                 do {
                     content = try source.book.chapter(at: index)

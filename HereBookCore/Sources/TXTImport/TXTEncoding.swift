@@ -1,3 +1,4 @@
+import CoreModel
 import Foundation
 
 /// How the text encoding of a TXT file was decided.
@@ -28,19 +29,15 @@ public struct TXTEncodingDetection: Sendable, Equatable {
 
 /// Encoding detection and decoding for plain-text books.
 public enum TXTEncoding {
-    public static let gb18030 = encoding(.GB_18030_2000)
-    /// Big5 with the HKSCS extensions: a superset of plain Big5 that also decodes the
+    public static let gb18030 = TextEncodings.gb18030
+    /// Big5 with the HKSCS extensions (`TextEncodings.big5HKSCS`), which also decodes the
     /// vendor-extension characters common in Taiwanese and Hong Kong files.
-    public static let big5 = encoding(.big5_HKSCS_1999)
+    public static let big5 = TextEncodings.big5HKSCS
 
     /// Encodings worth offering in a manual-override picker.
     public static let manualChoices: [String.Encoding] = [
         .utf8, gb18030, big5, .utf16LittleEndian, .utf16BigEndian,
     ]
-
-    private static func encoding(_ cf: CFStringEncodings) -> String.Encoding {
-        String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(cf.rawValue)))
-    }
 
     // MARK: Detection
 
@@ -65,7 +62,8 @@ public enum TXTEncoding {
         if scan.invalid == 0 || (scan.multibyte > 0 && scan.multibyte >= 20 * scan.invalid) || cutAtTheEnd {
             return TXTEncodingDetection(encoding: .utf8, source: .heuristic)
         }
-        if let legacy = detectLegacy(data, firstNonASCII: scan.firstNonASCII ?? 0) {
+        // UTF-16 is suggested as the plan asks, although the detector does not pick it without a BOM.
+        if let legacy = TextEncodings.detectChinese(data, suggesting: [.utf16LittleEndian, .utf16BigEndian]) {
             return TXTEncodingDetection(encoding: legacy, source: .heuristic)
         }
         return TXTEncodingDetection(encoding: gb18030, source: .fallback)
@@ -86,7 +84,6 @@ public enum TXTEncoding {
         var invalid = 0
         var multibyte = 0
         var nulls = 0
-        var firstNonASCII: Int?
     }
 
     /// Strict UTF-8 validation (no overlongs, no surrogates, max U+10FFFF) that keeps counting
@@ -102,7 +99,6 @@ public enum TXTEncoding {
                 index += 1
                 continue
             }
-            if scan.firstNonASCII == nil { scan.firstNonASCII = index }
             let length: Int
             var secondRange: ClosedRange<UInt8> = 0x80...0xBF
             switch lead {
@@ -188,37 +184,6 @@ public enum TXTEncoding {
         // Too little evidence is no evidence.
         guard counted >= 8, counted * 20 >= unitCount else { return 0 }
         return Double(plausible) / Double(counted)
-    }
-
-    /// GB18030 or Big5, by Foundation's detector on a sample around the first non-ASCII byte.
-    static func detectLegacy(_ data: Data, firstNonASCII: Int) -> String.Encoding? {
-        let sample = data.withUnsafeBytes { raw -> Data in
-            // Start at the line holding the first non-ASCII byte and end on a line break, so the
-            // sample never begins or ends inside a multi-byte character (0x0A is never a trail byte).
-            var start = min(firstNonASCII, raw.count)
-            while start > 0 && raw[start - 1] != 0x0A { start -= 1 }
-            var end = min(start + sampleSize, raw.count)
-            if end < raw.count {
-                var cut = end
-                while cut > start && raw[cut - 1] != 0x0A { cut -= 1 }
-                if cut > start { end = cut }
-            }
-            return Data(raw[start..<end])
-        }
-        guard !sample.isEmpty else { return nil }
-        // UTF-16 is passed as the plan asks, although the detector does not pick it without a BOM.
-        let candidates = [gb18030, big5, String.Encoding.utf16LittleEndian, .utf16BigEndian]
-        let detected = NSString.stringEncoding(
-            for: sample,
-            encodingOptions: [
-                .suggestedEncodingsKey: candidates.map { NSNumber(value: $0.rawValue) },
-                .useOnlySuggestedEncodingsKey: true,
-                .allowLossyKey: true,
-            ],
-            convertedString: nil,
-            usedLossyConversion: nil
-        )
-        return [gb18030, big5].first { $0.rawValue == detected }
     }
 
     // MARK: Decoding

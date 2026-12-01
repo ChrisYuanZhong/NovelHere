@@ -185,19 +185,7 @@ public struct PreparedChapter: Sendable {
     /// `utf16Offset`; for an offset between sentences (a "\n") or past the last one, the
     /// next sentence or else the last. Nil for a chapter without sentences.
     public func sentenceIndex(containing utf16Offset: Int) -> Int? {
-        guard !sentences.isEmpty else { return nil }
-        var low = 0
-        var high = sentences.count
-        // The first sentence that ends after the offset.
-        while low < high {
-            let middle = (low + high) / 2
-            if sentences[middle].sentence.range.upperBound <= utf16Offset {
-                low = middle + 1
-            } else {
-                high = middle
-            }
-        }
-        return min(low, sentences.count - 1)
+        sentences.lazy.map(\.sentence).index(containing: utf16Offset)
     }
 
     private static func leadingHeading(_ sentences: [TTSSentence], styleRuns: [ChapterContent.StyleRun]) -> Range<Int> {

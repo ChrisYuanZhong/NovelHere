@@ -150,29 +150,29 @@ import Testing
         // A theme changes no page.
         let dark = Fixture.text(Self.longChapter, appearance: ReaderAppearance(theme: .dark))
         #expect(await engine.snapshots(of: dark, in: Fixture.phone, around: 0) == [laidOut])
-        #expect(await engine.cachedPagination(of: dark, in: Fixture.phone) == laidOut)
-        #expect(await engine.paginationsStarted == 1)
+        #expect(await engine.cachedLayout(of: dark, in: Fixture.phone) == laidOut)
+        #expect(await engine.layoutsStarted == 1)
         // Anything that moves a character is another layout.
         _ = await engine.pagination(of: text, in: Fixture.phoneLandscape)
         _ = await engine.pagination(of: Fixture.text(Self.longChapter, size: 20), in: Fixture.phone)
         var inset = Fixture.phone
         inset.insets.top += 1
-        #expect(await engine.cachedPagination(of: text, in: inset) == nil)
+        #expect(await engine.cachedLayout(of: text, in: inset) == nil)
         _ = await engine.pagination(of: text, in: inset)
-        #expect(await engine.paginationsStarted == 4)
+        #expect(await engine.layoutsStarted == 4)
     }
 
     @Test func theLeastRecentlyUsedPaginationIsDropped() async {
         let engine = PageLayoutEngine(cacheLimit: 2)
         let texts = [19.0, 20, 21].map { Fixture.text(size: $0) }
         for text in texts { _ = await engine.pagination(of: text, in: Fixture.phone) }
-        #expect(await engine.cachedPagination(of: texts[0], in: Fixture.phone) == nil)
-        #expect(await engine.cachedPagination(of: texts[1], in: Fixture.phone) != nil)
+        #expect(await engine.cachedLayout(of: texts[0], in: Fixture.phone) == nil)
+        #expect(await engine.cachedLayout(of: texts[1], in: Fixture.phone) != nil)
         // Used just now: the 21 pt one is dropped next.
         _ = await engine.pagination(of: texts[0], in: Fixture.phone)
-        #expect(await engine.cachedPagination(of: texts[2], in: Fixture.phone) == nil)
-        #expect(await engine.cachedPagination(of: texts[1], in: Fixture.phone) != nil)
-        #expect(await engine.paginationsStarted == 4)
+        #expect(await engine.cachedLayout(of: texts[2], in: Fixture.phone) == nil)
+        #expect(await engine.cachedLayout(of: texts[1], in: Fixture.phone) != nil)
+        #expect(await engine.layoutsStarted == 4)
     }
 
     /// A canceled pagination stops and has no result, so the engine keeps nothing of it.

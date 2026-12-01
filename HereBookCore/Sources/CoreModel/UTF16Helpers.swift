@@ -19,11 +19,4 @@ extension String {
     public func substring(utf16Range range: Range<Int>) -> Substring? {
         self.range(forUTF16Range: range).map { self[$0] }
     }
-
-    /// Moves a UTF-16 offset into bounds and off the second half of a surrogate pair,
-    /// e.g. for a stored position applied to text that may have changed.
-    public func clampedUTF16Offset(_ offset: Int) -> Int {
-        let clamped = Swift.min(Swift.max(offset, 0), utf16.count)
-        return index(atUTF16Offset: clamped) == nil ? clamped - 1 : clamped
-    }
 }

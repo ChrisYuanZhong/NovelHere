@@ -1,11 +1,12 @@
 /// Values kept within a budget of cost units, the least recently used going first.
 ///
-/// `BookLibrary` keeps three: prepared chapters (cost: estimated bytes, budget:
-/// `cacheBudgetBytes`), memory-mapped text files and opened EPUBs (cost 1 each, budget: how
-/// many books). A value inside the actor; not shared.
+/// `BookLibrary` keeps four: prepared chapters (cost: estimated bytes, budget:
+/// `cacheBudgetBytes`), and memory-mapped text files, opened EPUBs and outlines (cost 1
+/// each, budget: how many books). A value inside the actor; not shared.
 ///
-/// Invariant: `totalCost <= budget` after every call. A value that costs more than the whole
-/// budget is not kept.
+/// Invariant: `totalCost <= budget` after every call, unless the one value kept costs more
+/// than the whole budget: such a value is kept alone, as the most recently used, because
+/// making it again (a single-file EPUB's one chapter, say) costs far more than holding it.
 struct RecentlyUsed<Key: Hashable, Value> {
     fileprivate struct Entry {
         var value: Value
@@ -22,8 +23,10 @@ struct RecentlyUsed<Key: Hashable, Value> {
         self.budget = budget
     }
 
+    /// For tests.
     var count: Int { entries.count }
 
+    /// For tests.
     var keys: Set<Key> { Set(entries.keys) }
 
     /// The value, which becomes the most recently used.
@@ -35,10 +38,10 @@ struct RecentlyUsed<Key: Hashable, Value> {
     }
 
     /// Keeps the value as the most recently used, replacing one under the same key, and lets
-    /// the least recently used go until the budget holds.
+    /// the least recently used go until the budget holds (all of them, for a value over the
+    /// whole budget).
     mutating func insert(_ value: Value, for key: Key, cost: Int) {
         removeValue(for: key)
-        guard cost <= budget else { return }
         while totalCost + cost > budget, let oldest = entries.min(by: { $0.value.lastUse < $1.value.lastUse })?.key {
             removeValue(for: oldest)
         }

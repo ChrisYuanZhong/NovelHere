@@ -25,9 +25,7 @@ final class EPUBArchive: Sendable {
     /// Largest image or other resource handed out.
     static let maxResourceSize = 128 * 1024 * 1024
 
-    private static let legacyNameEncodings: [String.Encoding] = [
-        CFStringEncodings.GB_18030_2000, CFStringEncodings.big5,
-    ].map { String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding($0.rawValue))) }
+    private static let legacyNameEncodings = [TextEncodings.gb18030, TextEncodings.big5]
 
     init(url: URL) throws {
         guard FileManager.default.isReadableFile(atPath: url.path) else {

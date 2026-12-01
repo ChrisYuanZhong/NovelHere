@@ -583,7 +583,8 @@ import Testing
         #expect(planner.wantedPriority(coverage: coverage(storedSentences: 160), demand: demand(stayed: nil)) == nil)
         #expect(planner.wantedPriority(coverage: coverage(storedSentences: 400), demand: demand(stayed: nil)) == nil)
         // A cap on seconds ahead (a lower config standing in) is honored: nothing beyond 2 minutes.
-        let lower = PlanningCaps.lowerConfigWhileHigherIsRateLimited
+        let lower = PlanningCaps(
+            maxPieceCharacters: RetryDefaults.lowerConfigPieceCharacters, maxAheadSeconds: RetryDefaults.lowerConfigAheadSeconds)
         #expect(planner.wantedPriority(coverage: coverage(storedSentences: 20), demand: demand(stayed: nil), caps: lower) == .playback)
         #expect(planner.wantedPriority(coverage: coverage(storedSentences: 40), demand: demand(stayed: nil), caps: lower) == nil)
 
@@ -652,7 +653,8 @@ import Testing
     /// about 2 minutes ahead in pieces of at most 300 characters.
     @Test(arguments: [1.0, 1.5, 3.0])
     func theCapOnSecondsAheadIsHonored(speed: Double) {
-        let caps = PlanningCaps.lowerConfigWhileHigherIsRateLimited
+        let caps = PlanningCaps(
+            maxPieceCharacters: RetryDefaults.lowerConfigPieceCharacters, maxAheadSeconds: RetryDefaults.lowerConfigAheadSeconds)
         #expect(caps.maxAheadSeconds == 120)
         #expect(caps.maxPieceCharacters == 300)
         let sentences = novelSentences(count: 4000, seed: 5)

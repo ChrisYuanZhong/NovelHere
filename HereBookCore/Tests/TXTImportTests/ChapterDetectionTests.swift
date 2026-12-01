@@ -67,7 +67,7 @@ private func isHeading(_ line: String, rules: [ChapterRule] = ChapterRule.defaul
 
     @Test func findsExactlyTheRealHeadings() {
         #expect(titles(book.toc) == [
-            TXTBook.frontChapterTitle,
+            "",
             "楔子",
             "第一卷 少年初长成",
             "第一章 惊蛰",
@@ -107,7 +107,7 @@ private func isHeading(_ line: String, rules: [ChapterRule] = ChapterRule.defaul
     @Test func headingIsTheFirstParagraphWithAHeadingRun() throws {
         for index in 1..<book.chapterCount {
             let chapter = try book.chapter(at: index)
-            let level = try #require(book.chapterInfo(at: index)).level
+            let level = book.spans[index].level
             #expect(chapter.text.hasPrefix(chapter.title))
             #expect(chapter.styleRuns == [.init(range: 0..<chapter.title.utf16.count, kind: .heading(level: level + 1))])
             #expect(chapter.attachments.isEmpty)
@@ -121,11 +121,12 @@ private func isHeading(_ line: String, rules: [ChapterRule] = ChapterRule.defaul
 
     @Test func textBeforeTheFirstHeadingIsTheFrontChapter() throws {
         let front = try book.chapter(at: 0)
-        #expect(front.title == TXTBook.frontChapterTitle)
+        #expect(front.title == "")
         #expect(front.text == "《山海行》\n作者：青衫客\n内容简介：少年自小镇而出，行走山海之间。")
         #expect(front.styleRuns.isEmpty)
         #expect(front.isFrontMatter)
-        #expect(book.chapterInfo(at: 0) == .init(hasHeading: false, part: 1, partCount: 1, level: 0, utf16Length: front.text.utf16.count))
+        let span = book.spans[0]
+        #expect([span.part, span.partCount, span.level, span.utf16Length] as [Int] == [1, 1, 0, front.text.utf16.count])
     }
 
     @Test func metadataComesFromFileNameAndAuthorLine() {
@@ -144,7 +145,6 @@ private func isHeading(_ line: String, rules: [ChapterRule] = ChapterRule.defaul
     @Test func outOfRangeAccessThrows() {
         #expect(throws: BookImportError.chapterOutOfRange(-1)) { try book.chapter(at: -1) }
         #expect(throws: BookImportError.chapterOutOfRange(book.chapterCount)) { try book.chapter(at: book.chapterCount) }
-        #expect(book.chapterInfo(at: book.chapterCount) == nil)
         #expect(throws: BookImportError.resourceNotFound("cover.jpg")) { try book.resource(named: "cover.jpg") }
     }
 

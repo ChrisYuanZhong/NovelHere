@@ -1,12 +1,6 @@
 import ListeningShared
 import TTSPlanning
 
-/// Which chapter of which book: the key of `BookLibrary`'s prepared-chapter cache.
-struct ChapterKey: Hashable, Sendable {
-    let bookID: String
-    let index: Int
-}
-
 /// What a prepared chapter is taken to hold in memory, for `BookLibrary`'s cache budget:
 /// the UTF-8 bytes of its text and title, and per sentence the value itself, its TTS text
 /// and its hash. An estimate, not a measurement: a Swift string of more than 15 UTF-8 bytes

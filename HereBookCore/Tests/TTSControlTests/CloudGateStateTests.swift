@@ -619,7 +619,7 @@ import Testing
         #expect(permit.planningCaps.maxPieceCharacters == 300)
         #expect(permit.planningCaps.maxAheadSeconds == 120)
         #expect(permit.planningCaps.maxAheadSeconds == permit.aheadCapSeconds)
-        #expect(permit.planningCaps.maxPieceCharacters == PlanningCaps.lowerConfigWhileHigherIsRateLimited.maxPieceCharacters)
-        #expect(permit.planningCaps.maxAheadSeconds == PlanningCaps.lowerConfigWhileHigherIsRateLimited.maxAheadSeconds)
+        #expect(permit.planningCaps.maxPieceCharacters == RetryDefaults.lowerConfigPieceCharacters)
+        #expect(permit.planningCaps.maxAheadSeconds == RetryDefaults.lowerConfigAheadSeconds)
     }
 }

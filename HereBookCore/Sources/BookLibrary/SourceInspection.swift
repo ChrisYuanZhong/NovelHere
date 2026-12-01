@@ -1,3 +1,4 @@
+import CoreModel
 import CryptoKit
 import Foundation
 import ListeningContracts
@@ -73,13 +74,13 @@ enum SourceInspection {
             defer { try? handle.close() }
             while let chunk = try handle.read(upToCount: hashChunkBytes), !chunk.isEmpty {
                 hasher.update(data: chunk)
-                if Task.isCancelled { throw BookImportFailure.canceled }
+                try BookLibrary.checkCancellation()
             }
         } catch let failure as BookImportFailure {
             throw failure
         } catch {
             throw .unreadable
         }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return StableHash.hex(hasher.finalize())
     }
 }

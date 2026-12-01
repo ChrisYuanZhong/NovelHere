@@ -126,10 +126,12 @@ import Testing
         #expect(place.registeredFiles().isEmpty)
 
         let next = FontLibrary(root: place.root)
-        #expect(await next.registerAll() == faces)
+        await next.registerAll()
+        #expect(await next.fonts() == faces)
         #expect(place.registeredFiles() == Set(faces.map(\.fileName)))
         // Running it again changes nothing.
-        #expect(await next.registerAll() == faces)
+        await next.registerAll()
+        #expect(await next.fonts() == faces)
         try await next.remove(faces[0])
         #expect(place.registeredFiles().isEmpty)
     }
@@ -145,10 +147,65 @@ import Testing
         try FileManager.default.copyItem(at: Self.single, to: place.root.appendingPathComponent(".importing-x.ttf"))
         try Data().write(to: place.root.appendingPathComponent(".DS_Store"))
         let library = FontLibrary(root: place.root)
-        #expect(await library.registerAll().isEmpty)
+        await library.registerAll()
         #expect(place.registeredFiles().isEmpty)
         #expect(place.filesInRoot() == [".DS_Store"])
         #expect(await library.fonts().isEmpty)
+    }
+
+    /// A file CoreText refuses at launch stays for the next launch but is not listed: a
+    /// listed face must be found by its name, or picking it would give the system font.
+    @Test func aFileCoreTextRefusesIsNotListed() async throws {
+        let place = try Place()
+        try FileManager.default.createDirectory(at: place.root, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: Self.single, to: place.root.appendingPathComponent("refused.ttf"))
+        try FileManager.default.copyItem(at: Self.collection, to: place.root.appendingPathComponent("taken.ttc"))
+        let library = FontLibrary(root: place.root, registrar: FontRegistrar(
+            register: { urls in Set(urls.filter { $0.lastPathComponent == "refused.ttf" }) },
+            unregister: { _ in [] }))
+        await library.registerAll()
+        #expect(Set(await library.fonts().map(\.fileName)) == ["taken.ttc"])
+        #expect(place.filesInRoot() == ["refused.ttf", "taken.ttc"])
+    }
+
+    /// Two imports of one font at once (the actor runs the second while the first waits
+    /// for CoreText): one is imported, the other is a duplicate of it.
+    @Test func twoImportsOfOneFontAtOnceAddItOnce() async throws {
+        let place = try Place()
+        let gate = RegistrationGate()
+        let library = FontLibrary(root: place.root, registrar: FontRegistrar(
+            register: { _ in
+                await gate.pass()
+                return []
+            },
+            unregister: { _ in [] }))
+        let picked = try place.pick(Self.single)
+        let again = try place.pick(Self.single, as: "Geneva again.ttf")
+        let first = Task { try await library.importFont(from: picked) }
+        await gate.firstArrival()
+        await #expect(throws: FontImportFailure.duplicate(postScriptName: "Geneva")) {
+            try await library.importFont(from: again)
+        }
+        await gate.open()
+        let faces = try await first.value
+        #expect(place.filesInRoot() == faces.map(\.fileName))
+        #expect(await library.fonts() == faces)
+    }
+
+    /// A registration that fails takes the import back: nothing stays, nothing is listed,
+    /// and another try is not taken for a duplicate.
+    @Test func anImportCoreTextRefusesLeavesNothing() async throws {
+        let place = try Place()
+        let library = FontLibrary(root: place.root, registrar: FontRegistrar(
+            register: { urls in Set(urls) }, unregister: { _ in [] }))
+        await #expect(throws: FontImportFailure.registrationFailed) {
+            try await library.importFont(from: try place.pick(Self.single))
+        }
+        #expect(place.filesInRoot().isEmpty)
+        #expect(await library.fonts().isEmpty)
+        await #expect(throws: FontImportFailure.registrationFailed) {
+            try await library.importFont(from: try place.pick(Self.single, as: "Geneva again.ttf"))
+        }
     }
 
     @Test func removingAFontThatIsGoneRemovesNothing() async throws {
@@ -156,5 +213,34 @@ import Testing
         let library = FontLibrary(root: place.root)
         let ghost = ImportedFont(postScriptName: "Ghost", familyName: "Ghost", displayName: "Ghost", fileName: "ghost.ttf")
         #expect(try await library.remove(ghost).isEmpty)
+    }
+}
+
+/// Holds the first registration until `open()`, so that another import runs meanwhile;
+/// later registrations pass at once.
+actor RegistrationGate {
+    private var held: CheckedContinuation<Void, Never>?
+    private var arrival: CheckedContinuation<Void, Never>?
+    private var hasArrived = false
+    private var isOpen = false
+
+    func pass() async {
+        guard !hasArrived, !isOpen else { return }
+        hasArrived = true
+        arrival?.resume()
+        arrival = nil
+        await withCheckedContinuation { held = $0 }
+    }
+
+    /// Returns once the first registration is held.
+    func firstArrival() async {
+        guard !hasArrived else { return }
+        await withCheckedContinuation { arrival = $0 }
+    }
+
+    func open() {
+        isOpen = true
+        held?.resume()
+        held = nil
     }
 }

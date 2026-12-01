@@ -100,7 +100,7 @@ extension PageLayoutEngine {
     /// Every snapshot of one pagination, the last complete.
     func snapshots(of text: ChapterText, in spec: PageSpec, around anchor: Int) async -> [Pagination] {
         var result: [Pagination] = []
-        for await pagination in paginate(text, in: spec, around: anchor) { result.append(pagination) }
+        for await pagination in layout(text, in: spec, around: anchor) { result.append(pagination) }
         return result
     }
 

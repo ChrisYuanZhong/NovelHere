@@ -268,9 +268,21 @@ import CoreModel
         }
     }
 
-    @Test func isDeterministicAndPinnedForVersion1() {
-        // If this expectation has to change, bump SentenceSplitter.version.
-        #expect(SentenceSplitter.version == 1)
+    /// The sentence an offset belongs to: the one holding it; between sentences (a "\n") or
+    /// past the last, the next or else the last.
+    @Test func theSentenceAtAnOffset() {
+        let sentences = [
+            Sentence(range: 0..<4, paragraphIndex: 0), Sentence(range: 4..<9, paragraphIndex: 0),
+            Sentence(range: 10..<14, paragraphIndex: 1),
+        ]
+        #expect([0, 3, 4, 8, 9, 10, 13, 14, 99].map { sentences.index(containing: $0) } == [0, 0, 1, 1, 2, 2, 2, 2, 2])
+        #expect(sentences.lazy.map { $0 }.index(containing: 5) == 1)
+        #expect([Sentence]().index(containing: 0) == nil)
+    }
+
+    /// Stored audio and positions are found again by sentence: the same text must always
+    /// split the same way.
+    @Test func isDeterministicAndPinned() {
         let text = "第一章 初见\n“你是谁？”林弦警惕地问道……对方没有回答，只是笑了笑。过了很久，他才开口：“我叫赵英珺，来自3.5公里外的研究所。”\n\u{FFFC}\nIt was 9 a.m. on a Monday. Nobody came."
         // 第一章 初见 | “你是谁？”林弦警惕地问道…… | 对方没有回答，只是笑了笑。 | 过了很久，…研究所。” | ￼ | It was 9 a.m. on a Monday.␠ | Nobody came.
         let expected: [Range<Int>] = [0..<6, 7..<22, 22..<35, 35..<66, 67..<68, 69..<96, 96..<108]

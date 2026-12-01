@@ -392,19 +392,57 @@ enum EPUB3Fixture {
         #expect(try !EPUB3Fixture.builder(opf: reflowable).open().isFixedLayout)
     }
 
-    @Test func footnoteRangesAreExposedPerChapter() throws {
+    @Test func footnoteMarkersStayInTheText() throws {
         var builder = EPUB3Fixture.builder()
         builder.add("OEBPS/text/ch2.xhtml", xhtml(body: """
             <p>A claim<a epub:type="noteref" href="#n1">1</a> and another<sup><a href="#n2">[2]</a></sup>.</p>
             <aside epub:type="footnote" id="n1"><p>The first note.</p></aside>
             """))
         let book = try builder.open()
-        let chapter = try book.detailedChapter(at: 4)
-        let text = chapter.content.text
-        #expect(text == "A claim1 and another[2].\nThe first note.")
-        #expect(chapter.noteReferenceRanges.map { text.utf16Substring($0) } == ["1", "[2]"])
-        #expect(chapter.content == (try book.chapter(at: 4)))
-        #expect(try book.detailedChapter(at: 3).noteReferenceRanges.isEmpty)
+        #expect(try book.chapter(at: 4).text == "A claim1 and another[2].\nThe first note.")
+    }
+
+    /// An import converts every chapter and then asks for the contents, whose anchored
+    /// entries were found on the way; a book asked for its contents first converts the
+    /// anchored chapters for them. Either way the offsets are the same.
+    @Test func theContentsAreTheSameBeforeAndAfterTheChaptersAreConverted() throws {
+        let first = try EPUB3Fixture.builder().open()
+        let contentsFirst = first.toc
+        let after = try EPUB3Fixture.builder().open()
+        for index in 0..<after.chapterCount { _ = try after.chapter(at: index) }
+        #expect(after.toc == contentsFirst)
+        #expect(contentsFirst.contains { $0.utf16Offset > 0 })
+    }
+
+    /// Two items of a kind in the manifest (two navigation documents, two cover images):
+    /// the first in the document, on every import. The manifest is read by id into a
+    /// dictionary, whose order differs from process to process and from one set of ids to
+    /// another, so each round names the items afresh.
+    @Test func theFirstOfTwoManifestItemsOfAKindIsTaken() throws {
+        for round in 0..<8 {
+            let ids = (0..<3).map { "item-\(round)-\($0)" }
+            let opf = EPUB3Fixture.opf()
+                .replacingOccurrences(
+                    of: #"<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>"#,
+                    with: ids.enumerated().map { index, id in
+                        #"<item id="\#(id)" href="nav\#(index).xhtml" media-type="application/xhtml+xml" properties="nav"/>"#
+                    }.joined())
+                .replacingOccurrences(
+                    of: #"<item id="img" href="img/cover image.png" media-type="image/png" properties="cover-image"/>"#,
+                    with: ids.enumerated().map { index, id in
+                        #"<item id="\#(id)-img" href="img/cover\#(index).png" media-type="image/png" properties="cover-image"/>"#
+                    }.joined())
+            var builder = EPUB3Fixture.builder(opf: opf, nav: nil)
+            for index in ids.indices {
+                builder.add("OEBPS/nav\(index).xhtml", xhtml(body: """
+                    <nav epub:type="toc"><ol><li><a href="text/ch2.xhtml">Contents \(index)</a></li></ol></nav>
+                    """))
+                builder.add("OEBPS/img/cover\(index).png", data: Data([0x89, 0x50, 0x4E, 0x47, UInt8(index)]))
+            }
+            let book = try builder.open()
+            #expect(book.toc.map(\.title) == ["Contents 0"], "round \(round)")
+            #expect(book.metadata.coverResource == "OEBPS/img/cover0.png", "round \(round)")
+        }
     }
 }
 

@@ -57,7 +57,7 @@ import Testing
             var firstPage: Duration?
             var final: Pagination?
             var snapshots = 0
-            for await pagination in await engine.paginate(text, in: Fixture.phone, around: anchor) {
+            for await pagination in await engine.layout(text, in: Fixture.phone, around: anchor) {
                 if firstPage == nil { firstPage = clock.now - start }
                 snapshots += 1
                 final = pagination

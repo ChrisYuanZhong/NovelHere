@@ -166,7 +166,7 @@ import TXTImport
         _ = try await library.chapter(bookID: second.id, index: SampleEPUB.firstChapterIndex)
 
         await library.rulesChanged(bookID: first.id)
-        #expect(await library.preparedChapters.keys == [ChapterKey(bookID: second.id, index: SampleEPUB.firstChapterIndex)])
+        #expect(await library.preparedChapters.keys == [ChapterKey(bookID: second.id, chapterIndex: SampleEPUB.firstChapterIndex)])
         await library.rulesChanged(bookID: nil)
         #expect(await library.preparedChapters.count == 0)
 
@@ -243,7 +243,7 @@ import TXTImport
         _ = try await library.chapter(bookID: book.id, index: Self.a)
         _ = try await library.chapter(bookID: book.id, index: Self.c)
         let cache = await library.preparedChapters
-        #expect(cache.keys == [ChapterKey(bookID: book.id, index: Self.a), ChapterKey(bookID: book.id, index: Self.c)])
+        #expect(cache.keys == [ChapterKey(bookID: book.id, chapterIndex: Self.a), ChapterKey(bookID: book.id, chapterIndex: Self.c)])
         #expect(cache.totalCost == 2 * cost)
 
         // Every chapter of the book, twice: never over the budget.
@@ -253,14 +253,38 @@ import TXTImport
         }
     }
 
-    @Test func aChapterOverTheWholeBudgetIsServedAndNotKept() async throws {
+    /// A single-file EPUB's one chapter can cost more than the whole budget: it is kept
+    /// alone, not prepared again (split, its TTS text made, its hash checked) per request.
+    @Test func aChapterOverTheWholeBudgetIsKeptAlone() async throws {
         let sizing = try LibraryFixture()
         let book = try await importSample(sizing)
         let cost = try await cost(of: Self.a, in: sizing, bookID: book.id)
         let library = sizing.relaunched(cacheBudgetBytes: cost - 1)
+        _ = try await library.chapter(bookID: book.id, index: Self.b)
         let chapter = try await library.chapter(bookID: book.id, index: Self.a)
         #expect(!chapter.sentences.isEmpty)
-        #expect(await library.preparedChapters.count == 0)
+        #expect(await library.preparedChapters.keys == [ChapterKey(bookID: book.id, chapterIndex: Self.a)])
+        sizing.catalog.setFailing([.read])
+        #expect(try await library.chapter(bookID: book.id, index: Self.a).sentences == chapter.sentences)
+    }
+
+    /// A running download asks for the outline once per stored piece: it is kept, and
+    /// dropped when the rows change.
+    @Test func theOutlineIsKeptUntilTheBookChanges() async throws {
+        let fixture = try LibraryFixture()
+        let book = try await importSample(fixture)
+        let outline = try await fixture.library.outline(bookID: book.id)
+        fixture.catalog.setFailing([.read])
+        #expect(try await fixture.library.outline(bookID: book.id) == outline)
+        fixture.catalog.setFailing([])
+
+        let shorter = try fixture.write(try SampleEPUB.builder(chapterCount: 3).archiveData(), named: "b.epub")
+        let replaced = try await fixture.library.reimport(bookID: book.id, from: shorter)
+        #expect(replaced.chapterCount != book.chapterCount)
+        #expect(try await fixture.library.outline(bookID: book.id) == BookOutline(replaced, chapters: fixture.catalog.chapters(bookID: book.id)))
+
+        try await fixture.library.deleteBook(id: book.id)
+        await #expect(throws: BookTextError.unknownBook) { try await fixture.library.outline(bookID: book.id) }
     }
 
     @Test func aCachedChapterIsServedWithoutReadingTheRowsAgain() async throws {
@@ -305,14 +329,25 @@ import TXTImport
         #expect(cache.keys == ["a", "c"])
         #expect(cache.totalCost == 10)
         #expect(cache.value(for: "a") == 4)
-        // More than the whole budget is not kept, and takes nothing else with it.
-        cache.insert(5, for: "big", cost: 11)
-        #expect(cache.keys == ["a", "c"])
         cache.removeAll { $0 == "a" }
         #expect(cache.keys == ["c"])
         #expect(cache.totalCost == 4)
         cache.removeValue(for: "c")
         #expect(cache.count == 0)
         #expect(cache.totalCost == 0)
+    }
+
+    @Test func aValueOverTheWholeBudgetIsKeptAlone() {
+        var cache = RecentlyUsed<String, Int>(budget: 10)
+        cache.insert(1, for: "a", cost: 4)
+        cache.insert(2, for: "b", cost: 4)
+        cache.insert(3, for: "big", cost: 11)
+        #expect(cache.keys == ["big"])
+        #expect(cache.totalCost == 11)
+        #expect(cache.value(for: "big") == 3)
+        // The next value pushes it out.
+        cache.insert(4, for: "c", cost: 1)
+        #expect(cache.keys == ["c"])
+        #expect(cache.totalCost == 1)
     }
 }

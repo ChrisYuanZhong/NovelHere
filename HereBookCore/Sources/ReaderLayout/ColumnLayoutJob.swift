@@ -32,18 +32,16 @@ final class ColumnLayoutJob {
     static let stretch = 4_000
     /// Units laid out between two reports.
     static let reportInterval = 16_000
-    /// The height of the frames stretches are laid out in: taller than any stretch.
-    static let tallHeight: CGFloat = 1_000_000
 
     private let text: ChapterText
-    private let framesetter: CTFramesetter
-    private let tallPath: CGPath
+    /// Where stretches are laid out.
+    private let tall: TallFrame
 
     init(text: ChapterText, spec: PageSpec) {
         self.text = text
         let column = spec.textRect.size
-        framesetter = CTFramesetterCreateWithAttributedString(LayoutString(text: text, column: column).string)
-        tallPath = CGPath(rect: CGRect(x: 0, y: 0, width: column.width, height: Self.tallHeight), transform: nil)
+        let framesetter = CTFramesetterCreateWithAttributedString(LayoutString(text: text, column: column).string)
+        tall = TallFrame(framesetter: framesetter, width: column.width, lineSpacing: text.style.lineSpacing)
     }
 
     /// Lays out the whole column. `report` gets the column known so far: the lines around
@@ -64,7 +62,7 @@ final class ColumnLayoutJob {
         var end = paragraphs.end(containing: min(anchorOffset + Self.firstReach, length - 1))
         // The lines from the first stretch on, and those before it nearest first, so a
         // stretch above is added without moving the rest.
-        var lines = tallLines(start..<end)
+        var lines = tall.lines(from: start, to: end)
         var above: [ColumnLine] = []
         // y = 0 at the top of the anchor paragraph's first line.
         let anchorParagraph = paragraphs.start(containing: anchorOffset)
@@ -84,7 +82,7 @@ final class ColumnLayoutJob {
                 // From the last known paragraph, placed on its first line.
                 let edge = paragraphs.start(containing: end - 1)
                 let stretchEnd = paragraphs.end(containing: min(end + Self.stretch, length - 1))
-                let part = tallLines(edge..<stretchEnd)
+                let part = tall.lines(from: edge, to: stretchEnd)
                 if let known = lines.lastIndex(where: { $0.range.lowerBound == edge }), let first = part.first {
                     let shift = lines[known].baseline - first.baseline
                     lines += part.lazy.filter { $0.range.lowerBound >= end }.map { $0.shifted(by: shift) }
@@ -96,7 +94,7 @@ final class ColumnLayoutJob {
                 // Up to the end of the first known paragraph, placed on its first line.
                 let edgeEnd = paragraphs.end(containing: start)
                 let stretchStart = paragraphs.start(containing: max(start - Self.stretch, 0))
-                let part = tallLines(stretchStart..<edgeEnd)
+                let part = tall.lines(from: stretchStart, to: edgeEnd)
                 if let mine = part.firstIndex(where: { $0.range.lowerBound == start }),
                     let first = above.last ?? lines.first
                 {
@@ -117,48 +115,10 @@ final class ColumnLayoutJob {
         return complete
     }
 
-    /// The lines of `range` (which begins a paragraph) as one frame of any height breaks
-    /// them, with y = 0 at the frame's top. A range taller than the frame goes on in another
-    /// frame below it, a line spacing apart.
     /// Between two body paragraphs, from the descent's bottom to the next ascent's top: the
     /// line spacing and the paragraph spacing, as the paginator stacks stretches. CoreText
     /// sets them within a point of this (its line heights are not whole points).
     static func paragraphGap(_ style: TextStyle) -> CGFloat {
         style.lineSpacing + style.paragraphSpacing
-    }
-
-    private func tallLines(_ range: Range<Int>) -> [ColumnLine] {
-        var lines: [ColumnLine] = []
-        var location = range.lowerBound
-        var base: CGFloat = 0
-        while location < range.upperBound {
-            let frame = CTFramesetterCreateFrame(
-                framesetter, CFRange(location: location, length: range.upperBound - location), tallPath, nil)
-            let frameLines = CTFrameGetLines(frame) as? [CTLine] ?? []
-            guard !frameLines.isEmpty else { break }
-            var origins = [CGPoint](repeating: .zero, count: frameLines.count)
-            CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
-            for (line, origin) in zip(frameLines, origins) {
-                var ascent: CGFloat = 0
-                var descent: CGFloat = 0
-                CTLineGetTypographicBounds(line, &ascent, &descent, nil)
-                let lineRange = CTLineGetStringRange(line)
-                let baseline = base + Self.tallHeight - origin.y
-                lines.append(
-                    ColumnLine(
-                        range: lineRange.location..<(lineRange.location + lineRange.length), top: baseline - ascent,
-                        bottom: baseline + descent, baseline: baseline))
-            }
-            let visible = CTFrameGetVisibleStringRange(frame)
-            location = visible.location + visible.length
-            base = (lines.last?.bottom ?? base) + text.style.lineSpacing
-        }
-        return lines
-    }
-}
-
-extension ColumnLine {
-    func shifted(by distance: CGFloat) -> ColumnLine {
-        ColumnLine(range: range, top: top + distance, bottom: bottom + distance, baseline: baseline + distance)
     }
 }

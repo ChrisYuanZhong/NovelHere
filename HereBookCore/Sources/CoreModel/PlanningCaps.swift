@@ -8,8 +8,9 @@ import Foundation
 public struct PlanningCaps: Sendable, Hashable {
     /// Maximum characters for the next piece: 80 for the first text after trouble (rule 3),
     /// the recovery ladder, 150 / 80 in careful / strict mode (rule 6), 80 for a probe, 300
-    /// for a lower config (see `lowerConfigWhileHigherIsRateLimited`), otherwise the user's
-    /// request size. Nil = no cap. A single sentence longer than the cap is still sent whole.
+    /// for a lower config standing in for one that is only rate-limited
+    /// (`RetryDefaults.lowerConfigPieceCharacters`), otherwise the user's request size.
+    /// Nil = no cap. A single sentence longer than the cap is still sent whole.
     public var maxPieceCharacters: Int?
     /// The size ceiling of rule 4 while it is in force (max(80, S / 2) for 10 minutes after
     /// losing a piece of size S). No planned piece exceeds it. Nil = none.
@@ -49,13 +50,6 @@ public struct PlanningCaps: Sendable, Hashable {
 
     /// `healthy`, no ceiling: the user's settings decide.
     public static let none = PlanningCaps()
-
-    /// PLAN 6.7: while a lower config plays because a higher one is only rate-limited, it
-    /// buys at most about 2 minutes ahead in pieces of at most 300 characters.
-    public static let lowerConfigWhileHigherIsRateLimited = PlanningCaps(
-        maxPieceCharacters: RetryDefaults.lowerConfigPieceCharacters,
-        maxAheadSeconds: RetryDefaults.lowerConfigAheadSeconds
-    )
 
     /// `wanted` characters after `maxPieceCharacters`, `sizeCeiling` and
     /// `lastDeliveredCharacters`; at least 1, so that a piece is always one sentence or more.

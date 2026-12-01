@@ -42,7 +42,7 @@ final class ScrollChapter {
         task = Task { [weak self] in
             let start = ContinuousClock.now
             var reports = 0
-            for await column in await engine.column(text, in: spec, around: anchor) {
+            for await column in await engine.layout(text, in: spec, around: anchor) {
                 guard let self, !Task.isCancelled else { return }
                 reports += 1
                 if reports == 1 || column.isComplete {

@@ -111,7 +111,7 @@ import Testing
     /// about 2 minutes ahead.
     @Test func theCallersCapOnSecondsAheadIsNeverExceeded() {
         let policy = policy(ahead: 30)
-        let cap = PlanningCaps.lowerConfigWhileHigherIsRateLimited.maxAheadSeconds!
+        let cap = RetryDefaults.lowerConfigAheadSeconds
         #expect(cap == 120)
         #expect(abs(policy.wantedAheadSeconds(playbackRunSeconds: 0, maxAheadSeconds: cap) - 21.4) < 1e-9)
         #expect(policy.wantedAheadSeconds(playbackRunSeconds: 0, maxAheadSeconds: 10) == 10)

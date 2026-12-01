@@ -10,15 +10,18 @@ import Foundation
 ///
 /// Invariants:
 /// - A file is in the root only once CoreText has read at least one face from it and none
-///   of its faces is imported already (by PostScript name); a failed import leaves nothing
-///   behind.
-/// - Every file in the root is registered once `registerAll` has run; an import registers
-///   its file before it returns, and a removal unregisters before it deletes.
+///   of its faces is imported already (by PostScript name), counting an import still
+///   registering its file; a failed import leaves nothing behind.
+/// - Every file in the root is registered once `registerAll` has run, except those CoreText
+///   refused; an import registers its file before it returns, and a removal unregisters
+///   before it deletes.
+/// - Only the faces of registered files are listed: a listed face is found by its name.
 public actor FontLibrary {
     /// The file types a font may come in: TrueType and OpenType, single or collection.
     public static let fileExtensions: Set<String> = ["ttf", "otf", "ttc", "otc"]
 
     let root: URL
+    private let registrar: FontRegistrar
     /// Faces by file name, as last read from the root; nil until read.
     private var faces: [String: [ImportedFont]]?
     /// Files registered in this process.
@@ -27,26 +30,30 @@ public actor FontLibrary {
     /// - Parameter root: `Application Support/Fonts`, created when missing (backed up,
     ///   PLAN 11).
     public init(root: URL) {
-        self.root = root
+        self.init(root: root, registrar: .coreText)
     }
 
-    /// Every imported face, by family and then display name.
+    init(root: URL, registrar: FontRegistrar) {
+        self.root = root
+        self.registrar = registrar
+    }
+
+    /// Every imported face that can be used, by family and then display name: those of the
+    /// files registered (`registerAll`, `importFont`).
     public func fonts() -> [ImportedFont] {
-        Self.sorted(storedFaces().values.flatMap(\.self))
+        Self.sorted(storedFaces().filter { registered.contains($0.key) }.values.flatMap(\.self))
     }
 
     /// Registers every font file in the root for this process (called once at launch, off
-    /// the launch's path); returns the faces now available. A file CoreText refuses stays,
-    /// unlisted, and is tried again at the next launch. First the copies of imports that
-    /// never finished (the app was killed between copying and moving) are deleted: no import
-    /// runs yet, as the library is made at launch and an import waits for this.
-    @discardableResult
-    public func registerAll() async -> [ImportedFont] {
+    /// the launch's path). A file CoreText refuses stays, unlisted, and is tried again at
+    /// the next launch. First the copies of imports that never finished (the app was killed
+    /// between copying and moving) are deleted: no import runs yet, as the library is made
+    /// at launch and an import waits for this.
+    public func registerAll() async {
         removeStagedCopies()
         let files = storedFaces().keys.filter { !registered.contains($0) }.sorted()
-        let refused = await FontRegistration.register(files.map(url(of:)))
+        let refused = await registrar.register(files.map(url(of:)))
         for file in files where !refused.contains(url(of: file)) { registered.insert(file) }
-        return Self.sorted(storedFaces().filter { registered.contains($0.key) }.values.flatMap(\.self))
     }
 
     /// Copies a font file into the root and registers it; returns its faces. The picked
@@ -75,17 +82,20 @@ public actor FontLibrary {
             try? FileManager.default.removeItem(at: staged)
             throw .unreadableFile
         }
-        guard await FontRegistration.register([destination]).isEmpty else {
-            try? FileManager.default.removeItem(at: destination)
-            throw .registrationFailed
-        }
-        registered.insert(fileName)
         let imported = newFaces.map { face in
             var face = face
             face.fileName = fileName
             return face
         }
+        // Among the stored faces before registering, which suspends: an import of the same
+        // font meanwhile is a duplicate of this one. Listed only once registered.
         faces?[fileName] = imported
+        guard await registrar.register([destination]).isEmpty else {
+            faces?[fileName] = nil
+            try? FileManager.default.removeItem(at: destination)
+            throw .registrationFailed
+        }
+        registered.insert(fileName)
         return imported
     }
 
@@ -97,14 +107,14 @@ public actor FontLibrary {
         guard let removed = storedFaces()[font.fileName] else { return [] }
         let file = url(of: font.fileName)
         if registered.contains(font.fileName) {
-            _ = await FontRegistration.unregister([file])
+            _ = await registrar.unregister([file])
             registered.remove(font.fileName)
         }
         do {
             try FileManager.default.removeItem(at: file)
         } catch {
             // Still there: registered again so the reader keeps finding it.
-            if await FontRegistration.register([file]).isEmpty { registered.insert(font.fileName) }
+            if await registrar.register([file]).isEmpty { registered.insert(font.fileName) }
             throw .removalFailed
         }
         faces?[font.fileName] = nil

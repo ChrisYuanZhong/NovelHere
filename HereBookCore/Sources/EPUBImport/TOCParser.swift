@@ -42,9 +42,14 @@ enum TOCParser {
         return resolve(items, entryName: entryName, archive: archive, spineIndex: spineIndex)
     }
 
+    /// The root of an EPUB 3 navigation document, read by the XML parser or else the HTML
+    /// one; `parseNav` and `parseLandmarks` both read it.
+    static func navigationRoot(_ data: Data) -> LXNode? {
+        (LXDocument.parseXML(data) ?? LXDocument.parseHTML(data))?.root
+    }
+
     /// Parses the `toc` nav of an EPUB 3 navigation document: nested `ol`/`li` with `a` or `span` labels.
-    static func parseNav(_ data: Data, entryName: String, archive: EPUBArchive, spineIndex: [String: Int]) -> [RawTOCEntry] {
-        guard let root = (LXDocument.parseXML(data) ?? LXDocument.parseHTML(data))?.root else { return [] }
+    static func parseNav(_ root: LXNode, entryName: String, archive: EPUBArchive, spineIndex: [String: Int]) -> [RawTOCEntry] {
         let navs = root.descendants(named: "nav")
         guard let nav = navs.first(where: { epubTypes(of: $0).contains("toc") }) ?? navs.first,
               let list = firstList(in: nav)
@@ -74,8 +79,7 @@ enum TOCParser {
     }
 
     /// Spine entries marked as cover/title page/... in the navigation document's `landmarks` nav.
-    static func parseLandmarks(_ data: Data, entryName: String, archive: EPUBArchive) -> [OPFPackage.Reference] {
-        guard let root = (LXDocument.parseXML(data) ?? LXDocument.parseHTML(data))?.root else { return [] }
+    static func parseLandmarks(_ root: LXNode, entryName: String, archive: EPUBArchive) -> [OPFPackage.Reference] {
         var references: [OPFPackage.Reference] = []
         for nav in root.descendants(named: "nav") where epubTypes(of: nav).contains("landmarks") {
             for link in nav.descendants(named: "a") {

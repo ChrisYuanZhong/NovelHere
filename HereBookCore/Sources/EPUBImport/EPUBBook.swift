@@ -2,14 +2,6 @@ import Foundation
 import Synchronization
 import CoreModel
 
-/// A chapter together with the EPUB-specific details the shared model has no place for.
-public struct EPUBChapter: Sendable, Equatable {
-    public let content: ChapterContent
-    /// Footnote reference markers (`epub:type="noteref"`, superscript links), as UTF-16 ranges
-    /// in `content.text`, sorted. They stay in the text; a reader-aloud can skip them.
-    public let noteReferenceRanges: [Range<Int>]
-}
-
 /// An EPUB 2 or EPUB 3 book.
 ///
 /// Opening reads only the container, the package document and the table of contents.
@@ -18,7 +10,8 @@ public struct EPUBChapter: Sendable, Equatable {
 public final class EPUBBook: BookSource {
     public let metadata: BookMetadata
     public let chapterCount: Int
-    /// True for pre-paginated (fixed-layout) books, which are shown with simplified layout.
+    /// True for pre-paginated (fixed-layout) books. Not stored with the book: the notice
+    /// PLAN 4.3 asks for such books ("简化排版") is not built.
     public let isFixedLayout: Bool
 
     private let archive: EPUBArchive
@@ -28,6 +21,11 @@ public final class EPUBBook: BookSource {
     private let tocTitles: [Int: String]
     /// Guide and landmark types per spine item.
     private let declaredTypes: [Int: Set<String>]
+    /// The anchors TOC entries point at (`chapter.xhtml#id`), per spine item.
+    private let tocFragments: [Int: Set<String>]
+    /// Where those anchors are, in the chapters converted so far: an import converts every
+    /// chapter before it asks for `toc`, which then has none to convert again.
+    private let foundAnchors = Mutex<[Int: [String: Int]]>([:])
     private let resolvedTOC = Mutex<[TOCEntry]?>(nil)
 
     /// - Throws: `BookImportError.unreadable`, `.unsupportedFormat` (not a ZIP, or no EPUB container),
@@ -48,9 +46,9 @@ public final class EPUBBook: BookSource {
         // EPUB 3 navigation document first; the NCX if there is none or it lists nothing.
         var toc: [RawTOCEntry] = []
         var references = package.guide
-        if let nav = package.navEntry, let data = try? archive.data(named: nav) {
-            toc = TOCParser.parseNav(data, entryName: nav, archive: archive, spineIndex: spineIndex)
-            references += TOCParser.parseLandmarks(data, entryName: nav, archive: archive)
+        if let nav = package.navEntry, let data = try? archive.data(named: nav), let root = TOCParser.navigationRoot(data) {
+            toc = TOCParser.parseNav(root, entryName: nav, archive: archive, spineIndex: spineIndex)
+            references += TOCParser.parseLandmarks(root, entryName: nav, archive: archive)
         }
         if toc.isEmpty, let ncx = package.ncxEntry, let data = try? archive.data(named: ncx) {
             toc = TOCParser.parseNCX(data, entryName: ncx, archive: archive, spineIndex: spineIndex)
@@ -62,6 +60,10 @@ public final class EPUBBook: BookSource {
         for entry in toc.filter({ !$0.inheritsTarget }) + toc.filter(\.inheritsTarget)
         where titles[entry.chapterIndex] == nil && !entry.title.isEmpty {
             titles[entry.chapterIndex] = entry.title
+        }
+        var fragments: [Int: Set<String>] = [:]
+        for entry in toc {
+            if let fragment = entry.fragment { fragments[entry.chapterIndex, default: []].insert(fragment) }
         }
         var types: [Int: Set<String>] = [:]
         if let index = package.navEntry.flatMap({ spineIndex[$0] }) {
@@ -78,6 +80,7 @@ public final class EPUBBook: BookSource {
         rawTOC = toc
         tocTitles = titles
         declaredTypes = types
+        tocFragments = fragments
         chapterCount = package.spine.count
         isFixedLayout = package.isFixedLayout
         metadata = BookMetadata(
@@ -91,11 +94,11 @@ public final class EPUBBook: BookSource {
 
     /// The table of contents, with `level` taken from the nesting in the nav document or NCX.
     /// Entries that point at an anchor (`chapter.xhtml#id`) need that chapter parsed to find the
-    /// offset, so this is worked out on first use and then cached.
+    /// offset (`chapter(at:)` notes it), so this is worked out on first use and then cached.
     public var toc: [TOCEntry] {
         if let cached = resolvedTOC.withLock({ $0 }) { return cached }
 
-        var anchors: [Int: [String: Int]] = [:]
+        var anchors = foundAnchors.withLock { $0 }
         let entries = rawTOC.map { entry in
             var offset = 0
             if let fragment = entry.fragment {
@@ -111,12 +114,11 @@ public final class EPUBBook: BookSource {
     }
 
     public func chapter(at index: Int) throws -> ChapterContent {
-        try detailedChapter(at: index).content
-    }
-
-    /// Like `chapter(at:)`, with the footnote reference ranges.
-    public func detailedChapter(at index: Int) throws -> EPUBChapter {
         let document = try convert(at: index)
+        if let wanted = tocFragments[index] {
+            let found = document.anchors.filter { wanted.contains($0.key) }
+            foundAnchors.withLock { $0[index] = found }
+        }
         let item = spine[index]
         let titles = [tocTitles[index], document.headingTitle, document.documentTitle].compactMap { $0 }
         let cover = metadata.coverResource
@@ -129,14 +131,13 @@ public final class EPUBBook: BookSource {
             text: document.text,
             showsCoverImage: cover != nil && document.attachments.contains { $0.resourceName == cover }
         ))
-        let content = ChapterContent(
+        return ChapterContent(
             title: titles.first ?? "",
             text: document.text,
             styleRuns: document.styleRuns,
             attachments: document.attachments,
             isFrontMatter: isFrontMatter
         )
-        return EPUBChapter(content: content, noteReferenceRanges: document.noteReferences)
     }
 
     /// Raw bytes of an archive entry (image, stylesheet, font, ...), by exact entry name

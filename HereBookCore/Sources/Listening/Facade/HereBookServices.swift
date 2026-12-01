@@ -158,7 +158,7 @@ public final class HereBookServices {
     /// (`fontRegistration`).
     let fonts: FontLibrary
     /// `FontLibrary.registerAll` of launch step 7; `importedFonts()` waits for it.
-    let fontRegistration: Task<[ImportedFont], Never>
+    let fontRegistration: Task<Void, Never>
     /// The reader's theme pictures.
     let themeImages: ThemeImageStore
 
@@ -210,7 +210,7 @@ public final class HereBookServices {
     init(
         environment: Environment, database: StorageDatabase, audioStore: AudioStore, library: BookLibrary,
         scheduler: SynthesisScheduler, coordinator: PlaybackCoordinator, salvage: Task<LeftoverSalvageReport, Never>,
-        fonts: FontLibrary, fontRegistration: Task<[ImportedFont], Never>, themeImages: ThemeImageStore,
+        fonts: FontLibrary, fontRegistration: Task<Void, Never>, themeImages: ThemeImageStore,
         storedConfigs: [StoredCloudConfig], settings: ListeningSettingsValues, rules: [ReplacementRule],
         hasCloudConsent: Bool, downloads: [StoredDownload] = []
     ) {

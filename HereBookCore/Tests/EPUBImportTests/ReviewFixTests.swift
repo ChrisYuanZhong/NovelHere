@@ -131,10 +131,7 @@ private extension URL {
 }
 
 @Suite struct ArchiveNameTests {
-    static let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
-    static let big5 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.big5.rawValue)))
-
-    @Test(arguments: [gb18030, big5])
+    @Test(arguments: [TextEncodings.gb18030, TextEncodings.big5])
     func entryNamesInALegacyChineseEncodingAreFound(encoding: String.Encoding) throws {
         // Packed by a tool that wrote the name in the system code page; the OPF is UTF-8.
         let name = "第一章"
@@ -187,7 +184,7 @@ enum DRMFixture {
 }
 
 @Suite struct ContentEncodingAndEntityTests {
-    static let gbk = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GBK_95.rawValue)))
+    static let gbk = TextEncodings.encoding(.GBK_95)
 
     private func convert(_ data: Data) throws -> ConvertedDocument {
         try #require(ContentConverter.convert(data) { "res:" + $0 })
@@ -211,6 +208,22 @@ enum DRMFixture {
     @Test func legacyBytesWithNoDeclarationAtAll() throws {
         let page = "<html><body><p>夜色深沉，少年站在山巅之上。</p></body></html>"
         #expect(try convert(try #require(page.data(using: Self.gbk))).text == "夜色深沉，少年站在山巅之上。")
+    }
+
+    /// Every Big5 byte pair is also a GB18030 one: Big5 that declares nothing is told from
+    /// GB18030 by what its characters are, as a TXT book's encoding is, not read as GB18030.
+    @Test func big5WithNoDeclarationIsNotReadAsGB18030() throws {
+        let text = "這是一本用繁體中文寫的小說。從前有一座山，山裡有一座廟，廟裡有個老和尚在給小和尚講故事。他們說話的聲音很輕，像風吹過樹葉。"
+        let page = "<html><body><p>\(text)</p></body></html>"
+        #expect(try convert(try #require(page.data(using: TextEncodings.big5))).text == text)
+        // Characters only Big5-HKSCS has.
+        let hongKong = "佢哋喺度傾偈，講咗好耐都未講完。今日天氣好好，我哋一齊去飲茶啦。"
+        let hkscs = "<html><body><p>\(hongKong)</p></body></html>"
+        #expect(try convert(try #require(hkscs.data(using: TextEncodings.big5HKSCS))).text == hongKong)
+        // Simplified Chinese in GB18030 stays GB18030.
+        let simplified = "这是一本用简体中文写的小说。从前有一座山，山里有一座庙，庙里有个老和尚在给小和尚讲故事。"
+        let gb = "<html><body><p>\(simplified)</p></body></html>"
+        #expect(try convert(try #require(gb.data(using: TextEncodings.gb18030))).text == simplified)
     }
 
     @Test func declaredAndUTF8DocumentsAreLeftAlone() throws {

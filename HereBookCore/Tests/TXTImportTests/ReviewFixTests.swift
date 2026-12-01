@@ -15,11 +15,11 @@ private func isHeading(_ line: String) -> Bool {
         let directory = try TemporaryDirectory()
         let book = try TXTBook(url: directory.write("书名\n目录\n" + listed.joined(separator: "\n") + "\n\n" + chapters.joined()))
 
-        #expect(book.toc.map(\.title) == [TXTBook.frontChapterTitle] + listed)
+        #expect(book.toc.map(\.title) == [""] + listed)
         #expect(book.chapterCount == 6)
         let front = try book.chapter(at: 0)
         #expect(front.isFrontMatter)
-        #expect(front.title == TXTBook.frontChapterTitle)
+        #expect(front.title == "")
         #expect(front.text == "书名\n目录\n" + listed.joined(separator: "\n"))
         #expect(front.styleRuns.isEmpty)
         for index in 1...5 {
@@ -29,7 +29,7 @@ private func isHeading(_ line: String) -> Bool {
         }
         // Nothing is lost or reordered.
         #expect(try book.fullText() == "书名\n目录\n" + listed.joined(separator: "\n") + "\n" + (1...5).map { "第\($0)章 标题\($0)\n这是第\($0)章的正文，写了一些话。" }.joined(separator: "\n"))
-        #expect(book.chapterInfo(at: 0)?.utf16Length == front.text.utf16.count)
+        #expect(book.spans[0].utf16Length == front.text.utf16.count)
     }
 
     @Test func aLongContentsListIsStillFrontMatter() throws {
@@ -58,17 +58,6 @@ private func isHeading(_ line: String) -> Bool {
         #expect(try book.chapter(at: 1).isFrontMatter)
         #expect(try book.chapter(at: 1).text == "第二章\n第三章\n第四章")
         #expect(try !book.chapter(at: 2).isFrontMatter)
-    }
-
-    @Test func theIndexSurvivesTheCache() throws {
-        let directory = try TemporaryDirectory()
-        let file = try directory.write("目录\n第一章\n第二章\n第三章\n第一章\n正文。\n")
-        let options = TXTBook.Options(cacheDirectory: directory.url.appendingPathComponent("cache"))
-        let first = try TXTBook(url: file, options: options)
-        let second = try TXTBook(url: file, options: options)
-        #expect(second.wasLoadedFromCache)
-        #expect(try second.chapter(at: 0).isFrontMatter)
-        #expect(try second.allChapters() == first.allChapters())
     }
 }
 
@@ -150,10 +139,5 @@ private func isHeading(_ line: String) -> Bool {
         }
         #expect(try book.chapter(at: 0).text == "第一章 开始\n这里有一个对象替换符。")
         #expect(book.toc.map(\.title) == ["第一章 开始", "第二章 继续"])
-        // The cached text is clean as well.
-        let cached = TXTBook.Options(cacheDirectory: directory.url.appendingPathComponent("cache"))
-        let file = try directory.write("正文\u{FFFC}一。\n", named: "c.txt")
-        _ = try TXTBook(url: file, options: cached)
-        #expect(try TXTBook(url: file, options: cached).fullText() == "正文一。")
     }
 }

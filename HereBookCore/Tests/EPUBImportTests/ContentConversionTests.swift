@@ -106,16 +106,15 @@ import CoreModel
         #expect(document.text == "東京へ")
     }
 
-    @Test func footnoteReferencesAreKeptInTextAndRecorded() throws {
+    @Test func footnoteReferencesAndLinksKeepTheirText() throws {
         let document = try convert(Self.sample)
-        #expect(document.noteReferences == [try #require(document.text.utf16Range(of: "[1]"))])
+        #expect(document.text.utf16Range(of: "[1]") != nil)
 
         let variants = try convert(xhtml(body: """
             <p>One<a href="#n1"><sup>1</sup></a> two<a class="duokan-footnote" href="#n2">②</a>
                three<a role="doc-noteref" href="#n3">3</a> E=mc<sup>2</sup> and a <a href="x.xhtml">plain link</a>.</p>
             """))
         #expect(variants.text == "One1 two② three3 E=mc2 and a plain link.")
-        #expect(variants.noteReferences.map { variants.text.utf16Substring($0) } == ["1", "②", "3"])
     }
 
     @Test func anchorsMapToTheNextCharacterOfNormalizedText() throws {

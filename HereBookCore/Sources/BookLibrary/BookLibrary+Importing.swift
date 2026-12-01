@@ -10,18 +10,31 @@ extension BookLibrary {
         if Task.isCancelled { throw .canceled }
     }
 
-    /// The book whose `source.sha256` holds this hash, if any.
+    /// The book whose `source.sha256` holds this hash, if any (`SourceHashIndex`).
     nonisolated func book(withSourceHash hash: String) throws(BookImportFailure) -> BookRecord? {
+        let bookID = try sourceHashes.bookID(withHash: hash) { () throws(BookImportFailure) in try storedSourceHashes() }
+        guard let bookID else { return nil }
+        do {
+            return try catalog.book(id: bookID)
+        } catch {
+            throw .storage
+        }
+    }
+
+    /// The `source.sha256` of every book with rows, by book id.
+    private nonisolated func storedSourceHashes() throws(BookImportFailure) -> [String: String] {
         let books: [BookRecord]
         do {
             books = try catalog.books()
         } catch {
             throw .storage
         }
-        return books.first { book in
+        var hashes: [String: String] = [:]
+        for book in books {
             let file = BookFiles.sourceHashFile(in: layout.directory(ofBook: book.id))
-            return (try? String(contentsOf: file, encoding: .utf8)) == hash
+            hashes[book.id] = try? String(contentsOf: file, encoding: .utf8)
         }
+        return hashes
     }
 
     nonisolated func record(of source: OpenedSource, staged: BookStaging.Staged, bookID: String) -> BookRecord {
@@ -62,6 +75,8 @@ extension BookLibrary {
             LibraryFiles.remove(directory)
             throw .storage
         }
+        sourceHashes.set(sourceHash, ofBook: book.id)
+        dropCaches(ofBook: book.id)
         return nil
     }
 
@@ -73,20 +88,23 @@ extension BookLibrary {
     /// 2. the staged directory -> `<bookID>/`
     /// 3. `BookCatalog.replaceContents`, with the chapters that moved (`ChapterMoves`,
     ///    from the rows before)
-    /// 4. `importing/<bookID>.previous` removed, caches dropped, `.bookReplaced` sent.
+    /// 4. `importing/<bookID>.previous` removed, the source hash and caches updated,
+    ///    `.bookReplaced` sent.
     ///
     /// A failure undoes steps 1 and 2; it is `.unknownBook` when the book has no row any
     /// more (deleted while its re-import was converting). A process killed between 1 and 3
     /// leaves the old rows and the old files apart; `removeOrphanedDirectories()` puts the
     /// old files back.
     func commitReplacement(
-        of book: BookRecord, chapters: [ChapterRecord], from staged: URL
+        of book: BookRecord, chapters: [ChapterRecord], from staged: URL, sourceHash: String
     ) throws(BookImportFailure) {
         let current = layout.directory(ofBook: book.id)
         let previous = layout.setAsideDirectory(ofBook: book.id)
-        guard !Task.isCancelled else {
+        do {
+            try Self.checkCancellation()
+        } catch {
             LibraryFiles.remove(staged)
-            throw .canceled
+            throw error
         }
         let moves: [Int: Int]
         do {
@@ -118,6 +136,7 @@ extension BookLibrary {
             throw hasNoRow(bookID: book.id) ? .unknownBook : .storage
         }
         LibraryFiles.remove(previous)
+        sourceHashes.set(sourceHash, ofBook: book.id)
         dropCaches(ofBook: book.id)
         broadcaster.yield(.bookReplaced(bookID: book.id))
     }

@@ -20,7 +20,10 @@ private func map(_ sentences: [TTSSentence], _ pieces: [StoredPiece] = []) -> Co
         let free = planner.nextBufferingPiece(coverage: coverage, range: 0..<400, isAudioPlaying: true, caps: .none)
         #expect(free.piece != nil)
         let capped = planner.nextBufferingPiece(
-            coverage: coverage, range: 0..<400, isAudioPlaying: true, caps: .lowerConfigWhileHigherIsRateLimited)
+            coverage: coverage, range: 0..<400, isAudioPlaying: true,
+            caps: PlanningCaps(
+                maxPieceCharacters: RetryDefaults.lowerConfigPieceCharacters,
+                maxAheadSeconds: RetryDefaults.lowerConfigAheadSeconds))
         #expect(capped == .wait(.aheadCapReached))
         // With nothing playing as well.
         #expect(planner.nextBufferingPiece(

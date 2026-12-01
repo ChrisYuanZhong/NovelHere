@@ -23,16 +23,14 @@ final class PaginationJob {
     /// How far past an offset a paragraph is laid out to find the line that holds it: more
     /// than any line is long.
     static let lineLookahead = 4096
-    /// The height of the column paragraphs are laid out in to find their lines: taller than
-    /// any chapter's paragraph.
-    static let tallHeight: CGFloat = 1_000_000
 
     private let text: ChapterText
     private let layout: LayoutString
     private let framesetter: CTFramesetter
     private let column: CGSize
     private let pagePath: CGPath
-    private let tallPath: CGPath
+    /// Where paragraphs are laid out to find their lines.
+    private let tall: TallFrame
     /// The anchor page's length, to size the stretches laid out backward.
     private var charactersPerPage = 256
 
@@ -42,7 +40,7 @@ final class PaginationJob {
         layout = LayoutString(text: text, column: column)
         framesetter = CTFramesetterCreateWithAttributedString(layout.string)
         pagePath = CGPath(rect: CGRect(origin: .zero, size: column), transform: nil)
-        tallPath = CGPath(rect: CGRect(x: 0, y: 0, width: column.width, height: Self.tallHeight), transform: nil)
+        tall = TallFrame(framesetter: framesetter, width: column.width, lineSpacing: text.style.lineSpacing)
     }
 
     /// Lays out every page, the anchor's first. `report` gets the pages known so far: the
@@ -112,8 +110,8 @@ final class PaginationJob {
         guard !segment.isImage else { return Page(range: segment.range, isImagePage: true) }
         let end = visibleEnd(from: start, in: segment)
         if end > start { return Page(range: start..<end) }
-        let line = tallLines(from: start, to: min(segment.range.upperBound, start + Self.lineLookahead)).first
-        return Page(range: start..<(line?.end ?? segment.range.upperBound))
+        let line = tall.lines(from: start, to: min(segment.range.upperBound, start + Self.lineLookahead)).first
+        return Page(range: start..<(line?.range.upperBound ?? segment.range.upperBound))
     }
 
     /// The page that ends at `end`: it begins at the earliest line from which the lines up
@@ -128,19 +126,19 @@ final class PaginationJob {
         var fitting: Int?
         var overflowing: Int?
         while true {
-            let start = lines.lines[index].start
+            let start = lines.lines[index].range.lowerBound
             let visible = visibleEnd(from: start, in: segment)
             if visible >= end {
                 if visible == end { return lines.takePage(from: index) }
                 if index == 0, lines.start > segment.range.lowerBound { index += prependLines(to: &lines, in: segment) }
                 if index == 0 { return lines.takePage(from: 0) }
-                if overflowing == lines.lines[index - 1].start { return lines.takePage(from: index) }
+                if overflowing == lines.lines[index - 1].range.lowerBound { return lines.takePage(from: index) }
                 fitting = start
                 index -= 1
             } else {
                 // The last line alone is taller than the page: it gets a page, cut off.
                 if index == lines.lines.count - 1 { return lines.takePage(from: index) }
-                if fitting == lines.lines[index + 1].start { return lines.takePage(from: index + 1) }
+                if fitting == lines.lines[index + 1].range.lowerBound { return lines.takePage(from: index + 1) }
                 overflowing = start
                 index += 1
             }
@@ -154,7 +152,7 @@ final class PaginationJob {
         let paragraph = text.paragraphs.start(containing: offset)
         guard paragraph < offset else { return paragraph }
         let end = min(segment.range.upperBound, text.paragraphs.end(containing: offset), offset + Self.lineLookahead)
-        return tallLines(from: paragraph, to: end).last { $0.start <= offset }?.start ?? paragraph
+        return tall.lines(from: paragraph, to: end).last { $0.range.lowerBound <= offset }?.range.lowerBound ?? paragraph
     }
 
     /// Lays out the stretch before `lines` (whole paragraphs, about two pages' worth) and
@@ -164,7 +162,7 @@ final class PaginationJob {
         let end = lines.start
         let from = max(segment.range.lowerBound, end - max(charactersPerPage * 2, 512))
         let start = text.paragraphs.start(containing: from)
-        var added = tallLines(from: max(start, segment.range.lowerBound), to: end)
+        var added = tall.lines(from: max(start, segment.range.lowerBound), to: end)
         // Where the earlier stretch sits above the later one: a paragraph's spacing apart.
         if let top = lines.lines.first?.top, let bottom = added.last?.bottom {
             let shift = top - text.style.lineSpacing - text.style.paragraphSpacing - bottom
@@ -172,37 +170,6 @@ final class PaginationJob {
         }
         lines.lines.insert(contentsOf: added, at: 0)
         return added.count
-    }
-
-    /// The lines of `start..<end` (which begins a paragraph or a line) as a column of any
-    /// height breaks them, with their vertical extent.
-    private func tallLines(from start: Int, to end: Int) -> [LineExtent] {
-        var lines: [LineExtent] = []
-        var location = start
-        var base: CGFloat = 0
-        while location < end {
-            let frame = CTFramesetterCreateFrame(
-                framesetter, CFRange(location: location, length: end - location), tallPath, nil)
-            let frameLines = CTFrameGetLines(frame) as? [CTLine] ?? []
-            guard !frameLines.isEmpty else { break }
-            var origins = [CGPoint](repeating: .zero, count: frameLines.count)
-            CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
-            for (line, origin) in zip(frameLines, origins) {
-                var ascent: CGFloat = 0
-                var descent: CGFloat = 0
-                CTLineGetTypographicBounds(line, &ascent, &descent, nil)
-                let range = CTLineGetStringRange(line)
-                lines.append(
-                    LineExtent(
-                        start: range.location, end: range.location + range.length,
-                        top: base + Self.tallHeight - (origin.y + ascent),
-                        bottom: base + Self.tallHeight - (origin.y - descent)))
-            }
-            let visible = CTFrameGetVisibleStringRange(frame)
-            location = visible.location + visible.length
-            base = (lines.last?.bottom ?? base) + text.style.lineSpacing
-        }
-        return lines
     }
 
     /// Where a page that begins at `start` ends.
@@ -214,22 +181,10 @@ final class PaginationJob {
     }
 }
 
-/// A line's string range and vertical extent, y downward.
-struct LineExtent {
-    let start: Int
-    let end: Int
-    let top: CGFloat
-    let bottom: CGFloat
-
-    func shifted(by distance: CGFloat) -> LineExtent {
-        LineExtent(start: start, end: end, top: top + distance, bottom: bottom + distance)
-    }
-}
-
 /// The lines before the earliest page laid out so far, in text order, ending where that
 /// page begins.
 struct BackwardLines {
-    var lines: [LineExtent] = []
+    var lines: [ColumnLine] = []
     /// Where they end: the start of the earliest page laid out.
     private(set) var end: Int
 
@@ -237,7 +192,7 @@ struct BackwardLines {
         self.end = end
     }
 
-    var start: Int { lines.first?.start ?? end }
+    var start: Int { lines.first?.range.lowerBound ?? end }
 
     var height: CGFloat {
         guard let first = lines.first, let last = lines.last else { return 0 }
@@ -254,8 +209,8 @@ struct BackwardLines {
 
     /// The page from line `index` to the end; the lines left end where it begins.
     mutating func takePage(from index: Int) -> Page {
-        let page = Page(range: lines[index].start..<end)
-        end = lines[index].start
+        let page = Page(range: lines[index].range.lowerBound..<end)
+        end = lines[index].range.lowerBound
         lines.removeSubrange(index...)
         return page
     }

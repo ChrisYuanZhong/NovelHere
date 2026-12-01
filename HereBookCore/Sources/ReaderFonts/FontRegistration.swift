@@ -2,6 +2,17 @@ import CoreText
 import Foundation
 import Synchronization
 
+/// How `FontLibrary` makes font files available to the process: CoreText's font manager
+/// (`FontRegistration`), or what a test puts in its place.
+struct FontRegistrar: Sendable {
+    /// Registers the files; returns those refused.
+    var register: @Sendable ([URL]) async -> Set<URL>
+    /// Takes the files' fonts back; returns those that could not be.
+    var unregister: @Sendable ([URL]) async -> Set<URL>
+
+    static let coreText = FontRegistrar(register: FontRegistration.register, unregister: FontRegistration.unregister)
+}
+
 /// CoreText's font manager for this process only (`CTFontManagerScope.process`): a font
 /// registered here is found by name (`UIFont(name:size:)`, CoreText matching) until the
 /// process ends or it is unregistered, and no other app sees it.

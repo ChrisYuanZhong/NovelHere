@@ -50,8 +50,7 @@ enum SampleText {
     static let gb18030 = TXTEncoding.gb18030
     static let big5 = TXTEncoding.big5
     /// Plain Big5, as most Taiwanese files are; decoded as Big5-HKSCS (a superset).
-    static let plainBig5 = String.Encoding(
-        rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.big5.rawValue)))
+    static let plainBig5 = TextEncodings.big5
 }
 
 // MARK: - EPUB

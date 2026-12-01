@@ -120,10 +120,10 @@ import TXTImport
 
     @Test func theEncodingNamesRoundTrip() throws {
         for encoding in TXTEncoding.manualChoices {
-            let name = try #require(EncodingName.ianaName(of: encoding))
-            #expect(EncodingName.encoding(ianaName: name) == encoding)
+            let name = try #require(TextEncodings.ianaName(of: encoding))
+            #expect(TextEncodings.encoding(ianaName: name) == encoding)
         }
-        #expect(EncodingName.encoding(ianaName: "no-such-charset") == nil)
+        #expect(TextEncodings.encoding(ianaName: "no-such-charset") == nil)
     }
 
     @Test func theSourceIsKeptAsItWas() async throws {

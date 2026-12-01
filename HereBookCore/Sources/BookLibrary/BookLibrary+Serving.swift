@@ -89,5 +89,6 @@ extension BookLibrary {
         preparedChapters.removeAll { $0.bookID == bookID }
         mappedTexts.removeValue(for: bookID)
         openedEPUBs.removeValue(for: bookID)
+        outlines.removeValue(for: bookID)
     }
 }

@@ -24,10 +24,11 @@ public struct PageLine: Hashable, Sendable {
 /// on the thread that uses it (the main actor in the app): it holds CoreText layout objects,
 /// which are used on one thread at a time.
 ///
-/// It lays out only the page's own text, with one character before it when the page begins
-/// inside a paragraph (so its first line is not taken for a paragraph's first) and a little
-/// after it (so its last line is justified as a line inside a paragraph is): the same lines
-/// the paginator found, at a fraction of the cost of the whole chapter's layout.
+/// It lays out only the page's own text, with up to `leadingContext` characters before it
+/// when the page begins inside a paragraph (so its first line is not taken for a
+/// paragraph's first) and a little after it (so its last line is justified as a line
+/// inside a paragraph is): the same lines the paginator found, at a fraction of the cost
+/// of the whole chapter's layout.
 ///
 /// Justification is capped: a line CoreText would spread by more than
 /// `maximumJustification` em between each two characters, because what follows cannot

@@ -25,14 +25,6 @@ import CoreModel
         #expect("".substring(utf16Range: 0..<1) == nil)
     }
 
-    @Test func clampsOffsets() {
-        #expect(text.clampedUTF16Offset(-5) == 0)
-        #expect(text.clampedUTF16Offset(1) == 1)
-        #expect(text.clampedUTF16Offset(2) == 1)
-        #expect(text.clampedUTF16Offset(99) == 4)
-        #expect("".clampedUTF16Offset(3) == 0)
-    }
-
     @Test func worksOnBridgedStrings() {
         let bridged = NSString(string: "é😀x") as String
         #expect(bridged.substring(utf16Range: 1..<3) == "😀")

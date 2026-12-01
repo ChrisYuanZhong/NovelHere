@@ -49,7 +49,7 @@ struct OpenedSource: Sendable {
             }
             return OpenedSource(
                 book: book, format: .txt, metadata: book.metadata,
-                sourceEncoding: EncodingName.ianaName(of: book.encoding),
+                sourceEncoding: TextEncodings.ianaName(of: book.encoding),
                 txtDecoding: TXTDecoding(detection: book.encodingDetection, hadInvalidBytes: book.hadInvalidBytes))
         }
     }

@@ -63,7 +63,7 @@ struct TextLanguageTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent("故乡.txt")
-        let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+        let gb18030 = TextEncodings.gb18030
         try #require(("第一章 故乡\n" + Self.simplified).data(using: gb18030)).write(to: file)
         let book = try TXTBook(url: file)
         #expect(book.encoding == gb18030)

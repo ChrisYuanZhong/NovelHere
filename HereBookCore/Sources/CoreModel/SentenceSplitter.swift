@@ -11,6 +11,26 @@ public struct Sentence: Hashable, Sendable {
     }
 }
 
+extension RandomAccessCollection where Element == Sentence, Index == Int {
+    /// The sentence a position in the text belongs to: the one whose range holds
+    /// `utf16Offset`; for an offset between sentences (a "\n") or past the last one, the
+    /// next sentence or else the last. Nil when there is none. The reader's selection
+    /// (`ChapterText.sentenceRange(containing:)`) and listening
+    /// (`PreparedChapter.sentenceIndex(containing:)`) both go by it, so that 从这里朗读 on a
+    /// selected sentence reads exactly that sentence first.
+    public func index(containing utf16Offset: Int) -> Int? {
+        guard !isEmpty else { return nil }
+        var low = startIndex
+        var high = endIndex
+        // The first sentence that ends after the offset.
+        while low < high {
+            let middle = low + (high - low) / 2
+            if self[middle].range.upperBound <= utf16Offset { low = middle + 1 } else { high = middle }
+        }
+        return Swift.min(low, endIndex - 1)
+    }
+}
+
 /// Deterministic punctuation-based sentence splitter (PLAN 4.1).
 ///
 /// Guarantees, for any input:
@@ -20,9 +40,6 @@ public struct Sentence: Hashable, Sendable {
 /// - no sentence is longer than `maxSentenceLength` UTF-16 units;
 /// - no boundary falls inside a surrogate pair.
 public struct SentenceSplitter: Sendable {
-    /// Bump whenever the same text could split differently than before.
-    public static let version: Int = 1
-
     public let maxSentenceLength: Int
     public let minFragmentLength: Int
 

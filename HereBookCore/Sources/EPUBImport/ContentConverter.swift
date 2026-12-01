@@ -8,8 +8,6 @@ struct ConvertedDocument: Sendable {
     var attachments: [ChapterContent.Attachment] = []
     /// Element id -> UTF-16 offset in `text` of the first character at or after the element.
     var anchors: [String: Int] = [:]
-    /// Footnote reference markers, as UTF-16 ranges in `text`.
-    var noteReferences: [Range<Int>] = []
     /// Text of the first heading (or its `title` attribute if the heading is empty).
     var headingTitle: String?
     /// `<head><title>`.
@@ -40,15 +38,12 @@ struct ContentConverter {
     private var runs: [(range: Range<Int>, kind: ChapterContent.StyleRun.Kind)] = []
     private var images: [(offset: Int, resource: String, alt: String?)] = []
     private var anchors: [(id: String, offset: Int)] = []
-    private var notes: [Range<Int>] = []
     private var headings: [(range: Range<Int>, titleAttribute: String?)] = []
     private var leadingTypes: Set<String> = []
 
     private var headingDepth = 0
     private var emphasisDepth = 0
     private var strongDepth = 0
-    private var noteDepth = 0
-    private var linkDepth = 0
     private var preformattedDepth = 0
 
     init(resolveResource: @escaping (String) -> String?) {
@@ -98,15 +93,14 @@ struct ContentConverter {
 
     // MARK: Undeclared encodings
 
-    private static func encoding(_ encoding: CFStringEncodings) -> String.Encoding {
-        String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(encoding.rawValue)))
-    }
-
     /// Makes sure the parsers get bytes they will read correctly.
     ///
     /// - Older Chinese books are GBK or Big5 and say so only in `<meta ... charset=...>`, or
     ///   nowhere, while the XML parser reads a document without an encoding declaration as
-    ///   UTF-8. Such bytes are turned into UTF-8 here.
+    ///   UTF-8. Such bytes are turned into UTF-8 here: in the encoding the meta element
+    ///   names, else in GB18030 or Big5 as `TextEncodings.detectChinese` tells them apart
+    ///   (every Big5 byte pair is also a GB18030 one, so whichever decodes first proves
+    ///   nothing).
     /// - UTF-8 with a damaged byte is repaired (U+FFFD in its place); the XML parser would
     ///   otherwise read everything after it as Latin-1.
     ///
@@ -130,32 +124,47 @@ struct ContentConverter {
         }
         if damaged * 20 <= nonASCII - damaged { return Data(lossy.utf8) }
 
-        let gb18030 = encoding(.GB_18030_2000)
-        var declared: String.Encoding?
-        if let match = start.range(of: #"<meta\b[^>]*\bcharset\s*=\s*["']?\s*[A-Za-z0-9_.:\-]+"#, options: [.regularExpression, .caseInsensitive]) {
-            let name = String(start[match].split(whereSeparator: { "=\"' ".contains($0) }).last ?? "").lowercased()
-            if ["gb2312", "gbk", "gb18030", "x-gbk", "cp936", "gb_2312-80"].contains(name) {
-                declared = gb18030   // a superset of the other two, which real files overflow
-            } else if name != "utf-8", name != "utf8" {
-                let known = CFStringConvertIANACharSetNameToEncoding(name as CFString)
-                if known != kCFStringEncodingInvalidId {
-                    declared = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(known))
-                }
+        if let declared = metaCharset(in: start) {
+            for candidate in [declared, TextEncodings.gb18030, TextEncodings.big5] {
+                if let text = String(data: data, encoding: candidate) { return Data(text.utf8) }
             }
+            // Damaged bytes in the declared encoding: keep what can be read.
+            return lossyText(data, in: declared).map { Data($0.utf8) } ?? data
         }
-        for candidate in [declared, gb18030, encoding(.big5)].compactMap({ $0 }) {
+        // Nothing declared: Big5 first when the detector takes it for Big5, as plain Big5
+        // where it can be (Big5-HKSCS reads some of its punctuation as other characters);
+        // else GB18030 first. Bytes neither reads go to the parsers as they are.
+        let candidates = TextEncodings.detectChinese(data) == TextEncodings.big5HKSCS
+            ? [TextEncodings.big5, TextEncodings.big5HKSCS, TextEncodings.gb18030]
+            : [TextEncodings.gb18030, TextEncodings.big5]
+        for candidate in candidates {
             if let text = String(data: data, encoding: candidate) { return Data(text.utf8) }
         }
-        // Damaged bytes in the declared encoding: keep what can be read.
-        if let declared {
-            var converted: NSString?
-            let found = NSString.stringEncoding(
-                for: data,
-                encodingOptions: [.suggestedEncodingsKey: [declared.rawValue], .useOnlySuggestedEncodingsKey: true, .allowLossyKey: true],
-                convertedString: &converted, usedLossyConversion: nil)
-            if found != 0, let converted { return Data((converted as String).utf8) }
-        }
         return data
+    }
+
+    /// The legacy encoding a `<meta ... charset=...>` in the document's start names; nil for
+    /// none, UTF-8 or a name Foundation does not know.
+    private static func metaCharset(in start: String) -> String.Encoding? {
+        guard let match = start.range(
+            of: #"<meta\b[^>]*\bcharset\s*=\s*["']?\s*[A-Za-z0-9_.:\-]+"#, options: [.regularExpression, .caseInsensitive])
+        else { return nil }
+        let name = String(start[match].split(whereSeparator: { "=\"' ".contains($0) }).last ?? "").lowercased()
+        if ["gb2312", "gbk", "gb18030", "x-gbk", "cp936", "gb_2312-80"].contains(name) {
+            return TextEncodings.gb18030   // a superset of the other two, which real files overflow
+        }
+        guard name != "utf-8", name != "utf8" else { return nil }
+        return TextEncodings.encoding(ianaName: name)
+    }
+
+    /// The text in `encoding` with damaged bytes replaced; nil when it cannot be read so.
+    private static func lossyText(_ data: Data, in encoding: String.Encoding) -> String? {
+        var converted: NSString?
+        let found = NSString.stringEncoding(
+            for: data,
+            encodingOptions: [.suggestedEncodingsKey: [encoding.rawValue], .useOnlySuggestedEncodingsKey: true, .allowLossyKey: true],
+            convertedString: &converted, usedLossyConversion: nil)
+        return found != 0 ? converted as String? : nil
     }
 
     private static func findBody(_ root: LXNode) -> LXNode? {
@@ -165,7 +174,7 @@ struct ContentConverter {
     // MARK: Tree walk
 
     private enum Role {
-        case skip, block, heading(Int), emphasis, strong, lineBreak, image, svg, link, superscript, preformatted, inline
+        case skip, block, heading(Int), emphasis, strong, lineBreak, image, svg, preformatted, inline
     }
 
     private static func role(of name: String) -> Role {
@@ -190,10 +199,6 @@ struct ContentConverter {
             return .image
         case "svg":
             return .svg
-        case "a":
-            return .link
-        case "sup":
-            return .superscript
         default:
             return .inline
         }
@@ -288,41 +293,12 @@ struct ContentConverter {
                 breakBlock()
             }
 
-        case .link:
-            recordAnchor(node)
-            let isLink = node.attribute("href") != nil
-            let isNote = isLink && Self.isNoteReference(node)
-            if isLink { linkDepth += 1 }
-            visitNote(node, depth: depth, isNote: isNote)
-            if isLink { linkDepth -= 1 }
-
-        case .superscript:
-            recordAnchor(node)
-            // A superscript link, written as <sup><a/></sup> or <a><sup/></a>, is a footnote marker.
-            let isNote = linkDepth > 0 || node.descendants(named: "a").contains { $0.attribute("href") != nil }
-            visitNote(node, depth: depth, isNote: isNote)
-
+        // Links, footnote markers among them, and other inline elements keep their text;
+        // the built-in TTS rules (`BuiltInTTSRules`) leave the markers out of the audio.
         case .inline:
             recordAnchor(node)
             visitChildren(of: node, depth: depth)
         }
-    }
-
-    private mutating func visitNote(_ node: LXNode, depth: Int, isNote: Bool) {
-        let start = rawLength
-        if isNote { noteDepth += 1 }
-        visitChildren(of: node, depth: depth)
-        if isNote {
-            noteDepth -= 1
-            if noteDepth == 0 { notes.append(start..<rawLength) }
-        }
-    }
-
-    private static func isNoteReference(_ link: LXNode) -> Bool {
-        if TOCParser.epubTypes(of: link).contains("noteref") { return true }
-        if link.tokens("role").contains("doc-noteref") { return true }
-        // Class names used by common producers, e.g. "duokan-footnote".
-        return link.tokens("class").contains { $0.contains("footnote") || $0.contains("noteref") }
     }
 
     // MARK: Raw text
@@ -396,11 +372,6 @@ struct ContentConverter {
         for anchor in anchors where document.anchors[anchor.id] == nil {
             document.anchors[anchor.id] = normalized.offset(forSourceOffset: anchor.offset)
         }
-
-        document.noteReferences = notes
-            .map { normalized.range(forSourceRange: $0) }
-            .filter { !$0.isEmpty }
-            .sorted { $0.lowerBound < $1.lowerBound }
 
         for heading in headings {
             let range = normalized.range(forSourceRange: heading.range)

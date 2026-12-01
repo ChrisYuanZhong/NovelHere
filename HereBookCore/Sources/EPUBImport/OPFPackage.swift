@@ -65,15 +65,20 @@ struct OPFPackage: Sendable {
             href.flatMap { archive.resolve(href: $0, relativeTo: entryName)?.entryName }
         }
 
-        // Manifest.
+        // Manifest: by id (the first item with an id), and in document order, so that a book
+        // with two items of a kind (two navigation documents, say) gets the first on every
+        // import, never whichever a dictionary yields first.
         var manifest: [String: ManifestItem] = [:]
-        for item in root.child(named: "manifest")?.children(named: "item") ?? [] {
-            guard let id = item.attribute("id"), manifest[id] == nil else { continue }
-            manifest[id] = ManifestItem(
-                entryName: resolve(item.attribute("href")),
-                mediaType: (item.attribute("media-type") ?? "").lowercased(),
-                properties: item.tokens("properties")
+        var items: [ManifestItem] = []
+        for element in root.child(named: "manifest")?.children(named: "item") ?? [] {
+            guard let id = element.attribute("id"), manifest[id] == nil else { continue }
+            let item = ManifestItem(
+                entryName: resolve(element.attribute("href")),
+                mediaType: (element.attribute("media-type") ?? "").lowercased(),
+                properties: element.tokens("properties")
             )
+            manifest[id] = item
+            items.append(item)
         }
 
         // Metadata. OPF 1 nests the Dublin Core elements one level deeper, so search descendants.
@@ -116,9 +121,9 @@ struct OPFPackage: Sendable {
         }
 
         // Table of contents documents.
-        package.navEntry = manifest.values.first { $0.properties.contains("nav") }?.entryName
+        package.navEntry = items.first { $0.properties.contains("nav") }?.entryName
         package.ncxEntry = spine?.attribute("toc").flatMap { manifest[$0]?.entryName }
-            ?? manifest.values.first { $0.mediaType == "application/x-dtbncx+xml" }?.entryName
+            ?? items.first { $0.mediaType == "application/x-dtbncx+xml" }?.entryName
 
         // Guide.
         for reference in root.child(named: "guide")?.children(named: "reference") ?? [] {
@@ -130,11 +135,11 @@ struct OPFPackage: Sendable {
         // but sometimes holds the href), then a guide reference that points straight at an image.
         func isImage(_ item: ManifestItem) -> Bool { item.mediaType.hasPrefix("image/") }
         package.coverImageEntry =
-            manifest.values.first { $0.properties.contains("cover-image") && $0.entryName != nil }?.entryName
+            items.first { $0.properties.contains("cover-image") && $0.entryName != nil }?.entryName
             ?? coverID.flatMap { manifest[$0] }.flatMap { isImage($0) ? $0.entryName : nil }
-            ?? resolve(coverID).flatMap { name in manifest.values.contains { $0.entryName == name && isImage($0) } ? name : nil }
+            ?? resolve(coverID).flatMap { name in items.contains { $0.entryName == name && isImage($0) } ? name : nil }
             ?? package.guide.first { ref in
-                ref.type == "cover" && manifest.values.contains { $0.entryName == ref.entryName && isImage($0) }
+                ref.type == "cover" && items.contains { $0.entryName == ref.entryName && isImage($0) }
             }?.entryName
 
         return package

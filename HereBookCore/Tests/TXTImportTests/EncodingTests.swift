@@ -3,10 +3,6 @@ import Testing
 import CoreModel
 @testable import TXTImport
 
-private func cfEncoding(_ encoding: CFStringEncodings) -> String.Encoding {
-    String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(encoding.rawValue)))
-}
-
 private let utf8BOM = Data([0xEF, 0xBB, 0xBF])
 private let utf16LEBOM = Data([0xFF, 0xFE])
 private let utf16BEBOM = Data([0xFE, 0xFF])
@@ -81,11 +77,11 @@ private func expectRoundTrip(
 
     @Test func gbkAndGB2312FilesOpenAsGB18030() throws {
         // 镕 and 喆 exist in GBK but not in GB2312.
-        let gbk = try #require(Sample.simplified.data(using: cfEncoding(.GBK_95)))
+        let gbk = try #require(Sample.simplified.data(using: TextEncodings.encoding(.GBK_95)))
         try expectRoundTrip(gbk, of: Sample.simplified, encoding: TXTEncoding.gb18030, source: .heuristic)
 
         let plain = Sample.simplified.replacingOccurrences(of: "朱镕和陶喆", with: "他们")
-        let gb2312 = try #require(plain.data(using: cfEncoding(.EUC_CN)))
+        let gb2312 = try #require(plain.data(using: TextEncodings.encoding(.EUC_CN)))
         try expectRoundTrip(gb2312, of: plain, encoding: TXTEncoding.gb18030, source: .heuristic)
     }
 
@@ -95,7 +91,7 @@ private func expectRoundTrip(
     }
 
     @Test func big5Traditional() throws {
-        let plainBig5 = try #require(Sample.traditional.data(using: cfEncoding(.big5)))
+        let plainBig5 = try #require(Sample.traditional.data(using: TextEncodings.big5))
         try expectRoundTrip(plainBig5, of: Sample.traditional, encoding: TXTEncoding.big5, source: .heuristic)
 
         // Characters from the vendor extensions (not in plain Big5) still decode.
@@ -283,7 +279,6 @@ private func expectRoundTrip(
         let result = scan(Array("aé中😀".utf8))
         #expect(result.invalid == 0)
         #expect(result.multibyte == 3)
-        #expect(result.firstNonASCII == 1)
     }
 
     @Test func rejectsOverlongSurrogateAndOutOfRangeForms() {

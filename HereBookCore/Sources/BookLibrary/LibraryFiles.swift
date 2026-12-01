@@ -37,7 +37,7 @@ enum LibraryFiles {
 
     /// Writes a new file and syncs it.
     static func write(_ data: Data, to url: URL) throws(BookImportFailure) {
-        let file = try TextFileWriter(creating: url)
+        let file = try SyncedFileWriter(creating: url)
         try file.append(data)
         try file.finish()
     }
@@ -87,19 +87,16 @@ enum LibraryFiles {
 }
 
 /// A new file written front to back and synced: `text.utf8` chapter by chapter, and the
-/// small files of a book directory.
-struct TextFileWriter {
+/// small files of a book directory (the cover, the source hash).
+struct SyncedFileWriter {
     private let handle: FileHandle
 
+    /// Creates the file, which must not exist yet (it is in a new staging directory). A
+    /// failure is the `errno` of `open(2)`.
     init(creating url: URL) throws(BookImportFailure) {
-        guard FileManager.default.createFile(atPath: url.path, contents: nil) else {
-            throw .fileSystem(code: Int(errno))
-        }
-        do {
-            handle = try FileHandle(forWritingTo: url)
-        } catch {
-            throw .fileSystem(code: LibraryFiles.code(of: error))
-        }
+        let descriptor = Darwin.open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)
+        guard descriptor >= 0 else { throw .fileSystem(code: Int(errno)) }
+        handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 
     func append(_ data: Data) throws(BookImportFailure) {

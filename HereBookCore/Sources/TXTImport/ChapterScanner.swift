@@ -1,8 +1,8 @@
 import Foundation
 import CoreModel
 
-/// One chapter as a byte range of the book's normalized UTF-8 text.
-struct ChapterRecord: Codable, Sendable, Equatable {
+/// One chapter of a TXT book as a byte range of its normalized UTF-8 text.
+struct TXTChapterSpan: Sendable, Equatable {
     var start: Int
     /// Exclusive; the "\n" that separates chapters is in neither.
     var end: Int
@@ -19,7 +19,7 @@ struct ChapterRecord: Codable, Sendable, Equatable {
     var isContentsList = false
 }
 
-struct ChapterSettings: Codable, Sendable, Equatable {
+struct ChapterSettings: Sendable, Equatable {
     var rules: [ChapterRule]
     var maxTitleLength: Int
     var splitLength: Int
@@ -58,7 +58,7 @@ struct ChapterIndexBuilder {
     private let maxChapterLength: Int
 
     private var stretch: Stretch?
-    private var records: [ChapterRecord] = []
+    private var spans: [TXTChapterSpan] = []
     private var kinds: [ChapterRule.Kind?] = []
 
     init(settings: ChapterSettings) {
@@ -107,26 +107,26 @@ struct ChapterIndexBuilder {
     /// would appear twice in the TOC and be read out as an empty chapter. Such a run becomes
     /// one untitled, flagged stretch, joined to the untitled front text when it follows it.
     private mutating func foldContentsLists() {
-        var folded: [ChapterRecord] = []
+        var folded: [TXTChapterSpan] = []
         var foldedKinds: [ChapterRule.Kind?] = []
         var index = 0
-        while index < records.count {
+        while index < spans.count {
             var end = index
-            while end < records.count, kinds[end] != nil, records[end].partCount == 1,
-                  records[end].utf16Length == records[end].headingLength {
+            while end < spans.count, kinds[end] != nil, spans[end].partCount == 1,
+                  spans[end].utf16Length == spans[end].headingLength {
                 end += 1
             }
             guard end - index >= Self.contentsListMinimum else {
                 let stop = max(end, index + 1)
-                folded += records[index..<stop]
+                folded += spans[index..<stop]
                 foldedKinds += kinds[index..<stop]
                 index = stop
                 continue
             }
-            var list = ChapterRecord(
-                start: records[index].start, end: records[end - 1].end, title: "", level: 0, part: 1, partCount: 1,
+            var list = TXTChapterSpan(
+                start: spans[index].start, end: spans[end - 1].end, title: "", level: 0, part: 1, partCount: 1,
                 headingLength: 0,
-                utf16Length: records[index..<end].reduce(0) { $0 + $1.utf16Length } + (end - index - 1),
+                utf16Length: spans[index..<end].reduce(0) { $0 + $1.utf16Length } + (end - index - 1),
                 isContentsList: true)
             if let front = folded.last, front.title.isEmpty, front.partCount == 1 {
                 list.start = front.start
@@ -138,21 +138,21 @@ struct ChapterIndexBuilder {
             foldedKinds.append(nil)
             index = end
         }
-        records = folded
+        spans = folded
         kinds = foldedKinds
     }
 
-    mutating func finish() -> [ChapterRecord] {
+    mutating func finish() -> [TXTChapterSpan] {
         closeStretch()
         foldContentsLists()
         // Two levels only when both kinds of heading exist; a chapter is nested once a volume has opened.
         let nested = kinds.contains(.volume) && kinds.contains(.chapter)
         var insideVolume = false
-        for index in records.indices {
+        for index in spans.indices {
             if kinds[index] == .volume { insideVolume = true }
-            records[index].level = nested && insideVolume && kinds[index] == .chapter ? 1 : 0
+            spans[index].level = nested && insideVolume && kinds[index] == .chapter ? 1 : 0
         }
-        return records
+        return spans
     }
 
     private func headingKind(of paragraph: UnsafeBufferPointer<UInt8>, length: Int) -> ChapterRule.Kind? {
@@ -177,7 +177,7 @@ struct ChapterIndexBuilder {
         }
         for (index, part) in parts.enumerated() {
             let end = index + 1 < parts.count ? parts[index + 1].start - 1 : stretch.end
-            records.append(ChapterRecord(
+            spans.append(TXTChapterSpan(
                 start: part.start,
                 end: end,
                 title: stretch.title,
@@ -197,11 +197,12 @@ protocol ByteSink {
     mutating func write(_ bytes: UnsafeBufferPointer<UInt8>)
 }
 
-/// Discards the text; used when only the chapter index is wanted.
+/// Discards the text; used when only the chapter index is wanted (`TXTBook.previewTOC`).
 struct NullSink: ByteSink {
     mutating func write(_ bytes: UnsafeBufferPointer<UInt8>) {}
 }
 
+/// Keeps the text: the book's buffer (`TXTBook`).
 struct MemorySink: ByteSink {
     var data: Data
 
@@ -211,31 +212,6 @@ struct MemorySink: ByteSink {
     }
 
     mutating func write(_ bytes: UnsafeBufferPointer<UInt8>) { data.append(bytes) }
-}
-
-/// Buffered file writer. A write error is remembered, not thrown, so the scan can finish.
-struct FileSink: ByteSink {
-    private let handle: FileHandle
-    private var buffer = Data()
-    private(set) var failed = false
-
-    init(handle: FileHandle) {
-        self.handle = handle
-        buffer.reserveCapacity(1 << 18)
-    }
-
-    mutating func write(_ bytes: UnsafeBufferPointer<UInt8>) {
-        buffer.append(bytes)
-        if buffer.count >= 1 << 18 { flush() }
-    }
-
-    mutating func flush() {
-        guard !buffer.isEmpty else { return }
-        if !failed {
-            do { try handle.write(contentsOf: buffer) } catch { failed = true }
-        }
-        buffer.removeAll(keepingCapacity: true)
-    }
 }
 
 /// Turns decoded text into the book's storage form and its chapter index in one pass:
@@ -289,7 +265,7 @@ struct ChapterScanner<Sink: ByteSink> {
         }
     }
 
-    mutating func finish() -> [ChapterRecord] {
+    mutating func finish() -> [TXTChapterSpan] {
         builder.finish()
     }
 

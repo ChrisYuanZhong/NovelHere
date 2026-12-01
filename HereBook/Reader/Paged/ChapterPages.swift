@@ -24,7 +24,7 @@ final class ChapterPages {
         layout?.cancel()
         let text = chapter.text
         layout = Task { [weak self] in
-            for await pagination in await engine.paginate(text, in: spec, around: anchor) {
+            for await pagination in await engine.layout(text, in: spec, around: anchor) {
                 guard let self, !Task.isCancelled else { return }
                 self.pagination = pagination
                 changed(self)

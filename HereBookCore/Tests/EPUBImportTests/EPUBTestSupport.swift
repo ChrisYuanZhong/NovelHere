@@ -90,8 +90,4 @@ extension String {
         let range = (self as NSString).range(of: needle)
         return range.location == NSNotFound ? nil : range.location..<(range.location + range.length)
     }
-
-    func utf16Substring(_ range: Range<Int>) -> String {
-        (self as NSString).substring(with: NSRange(location: range.lowerBound, length: range.count))
-    }
 }
