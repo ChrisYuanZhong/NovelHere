@@ -3,6 +3,7 @@ import CoreModel
 import Foundation
 import ListeningContracts
 import ListeningShared
+import ListeningTestSupport
 import Storage
 import Synchronization
 import Testing
@@ -100,10 +101,13 @@ final class SchedulerHarness: Sendable {
     ///   this one takes over, as a relaunched app would.
     /// - Parameter audioRoot: where the store keeps its files; a temporary directory when nil.
     /// - Parameter files: the store's file system steps, for a test that makes some fail.
+    /// - Parameter index: the store's index, made from the database's (to count or refuse
+    ///   what the store asks of it).
     init(
         chapters: [ChapterContent] = TestBook.chapters(), path: NetworkPathReport? = .wifi,
         sharing earlier: SchedulerHarness? = nil, audioRoot: URL? = nil, files: PosixFiles = PosixFiles(),
-        gatePolicy: CloudGate<String>.Policy = CloudGate<String>.Policy()
+        gatePolicy: CloudGate<String>.Policy = CloudGate<String>.Policy(),
+        index: (any AudioPieceIndex) -> any AudioPieceIndex = { $0 }
     ) throws {
         clock = earlier?.clock ?? ManualListeningClock(start: 1_000)
         dates = earlier?.dates ?? ManualDateSource(Date(timeIntervalSince1970: 1_800_000_000))
@@ -111,7 +115,8 @@ final class SchedulerHarness: Sendable {
             .appendingPathComponent("hb-scheduler-\(UUID().uuidString)", isDirectory: true)
         database = try earlier?.database ?? StorageDatabase(inMemoryWith: dates)
         text = earlier?.text ?? InMemoryBookText()
-        store = AudioStore(root: root, index: database.audioPieces, diagnostics: diagnostics, dates: dates, files: files)
+        store = AudioStore(
+            root: root, index: index(database.audioPieces), diagnostics: diagnostics, dates: dates, files: files)
         provider = ScriptedProvider(clock: clock)
         probe = ScriptedProbe(clock: clock)
         monitor = ScriptedPathMonitor(path)
@@ -450,5 +455,74 @@ final class FreeSpace: Sendable {
     var bytes: Int64? {
         get { value.withLock { $0 } }
         set { value.withLock { $0 = newValue } }
+    }
+}
+
+/// The database's piece index with what a test needs besides: it counts the chapter reads
+/// the store makes, and refuses every change of a row while `refusesChanges` is set (an
+/// index that fails the way `PieceWriteError.index` reports).
+final class InstrumentedIndex: AudioPieceIndex {
+    struct Counts: Sendable {
+        /// `records(bookID:chapterIndex:)`.
+        var chapterRecords = 0
+        /// `summaries(bookID:chapterIndex:)`.
+        var chapterSummaries = 0
+        /// `summaries(bookID:)`, a book's or the library's.
+        var bookSummaries = 0
+    }
+
+    private struct Refused: Error {}
+
+    private let base: any AudioPieceIndex
+    private let state = Mutex((counts: Counts(), refusesChanges: false))
+
+    init(_ base: any AudioPieceIndex) {
+        self.base = base
+    }
+
+    var counts: Counts { state.withLock { $0.counts } }
+
+    var refusesChanges: Bool {
+        get { state.withLock { $0.refusesChanges } }
+        set { state.withLock { $0.refusesChanges = newValue } }
+    }
+
+    private func change() throws {
+        if refusesChanges { throw Refused() }
+    }
+
+    func insert(_ record: PieceRecord) throws { try base.insert(record) }
+    func update(_ record: PieceRecord) throws {
+        try change()
+        try base.update(record)
+    }
+    func remove(ids: [UUID]) throws {
+        try change()
+        try base.remove(ids: ids)
+    }
+    func record(id: UUID) throws -> PieceRecord? { try base.record(id: id) }
+    func records(bookID: String, chapterIndex: Int) throws -> [PieceRecord] {
+        state.withLock { $0.counts.chapterRecords += 1 }
+        return try base.records(bookID: bookID, chapterIndex: chapterIndex)
+    }
+    func summaries(bookID: String?) throws -> [PieceSummary] {
+        state.withLock { $0.counts.bookSummaries += 1 }
+        return try base.summaries(bookID: bookID)
+    }
+    func summaries(bookID: String, chapterIndex: Int) throws -> [PieceSummary] {
+        state.withLock { $0.counts.chapterSummaries += 1 }
+        return try base.summaries(bookID: bookID, chapterIndex: chapterIndex)
+    }
+    func summaries(bookID: String, fingerprints: Set<VoiceFingerprint>) throws -> [PieceSummary] {
+        try base.summaries(bookID: bookID, fingerprints: fingerprints)
+    }
+    func summaries(ids: [UUID]) throws -> [PieceSummary] { try base.summaries(ids: ids) }
+    func setPinned(_ isPinned: Bool, ids: [UUID]) throws {
+        try change()
+        try base.setPinned(isPinned, ids: ids)
+    }
+    func markPlayed(ids: [UUID], at date: Date) throws {
+        try change()
+        try base.markPlayed(ids: ids, at: date)
     }
 }

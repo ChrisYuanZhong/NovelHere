@@ -6,47 +6,6 @@ import TTSConfig
 import TTSControl
 import TTSPlanning
 
-/// Numbers of the scheduler's own that no plan section names.
-enum SchedulerTuning {
-    /// Text requests one pass may start before it looks at the world again.
-    static let textsPerRound = 4
-    /// Chapters a pass reads ahead of the playhead's when the ones before are covered.
-    static let chaptersAhead = 3
-    /// While the store is held (a sink could not be opened, written or ended), it is
-    /// checked this often, and at once after a play command or the retry tap
-    /// (`SynthesisScheduler.checkHeldStore`).
-    static let storeRetrySeconds: TimeInterval = 60
-    /// Retention runs at most this often, after pieces are stored.
-    static let retentionIntervalSeconds: TimeInterval = 60
-    /// Azure's default format: 48 kbit/s, constant bit rate (docs/spikes/azure-measurements.md).
-    /// Only the fallback of `bytesPerSecond(of:)` for a format name it cannot read.
-    static let audioBytesPerSecond = 6000
-    /// A voice's own seconds per character are used once its complete pieces hold this
-    /// many characters; the seed before.
-    static let measuredCharactersBeforeUse = 200
-    /// The measured pace is kept inside this range (design-2 §1.7): seconds of audio per
-    /// character at the speed the audio was made, so 2× speech (about 0.1) and 0.5× speech
-    /// (about 0.4) both fit; at 2× the 1× seed of 0.2 is exactly build 1's floor.
-    static let secondsPerCharacterRange = 0.05...0.8
-    /// The first-byte fit's estimate is the p90 of a config's last this many 2xx answers ...
-    static let firstByteSamples = 20
-    /// ... once it has this many; the seed before.
-    static let firstByteSamplesBeforeUse = 3
-    /// After a path monitor is (re-)created, nothing is checked or sent until it reports,
-    /// for at most this long (rule 1). A Play is no longer held by the seek debounce (F1),
-    /// so without this its first pass would run on the `.unknown` path of a monitor that
-    /// is about to report none. NWPathMonitor reports its current path at once.
-    static let pathReportWaitSeconds: TimeInterval = 0.6
-
-    /// Bytes per second of audio in a config's output format (design-2 §7.6): 6,000 at
-    /// Standard (48 kbit/s), 12,000 at High, 4,000 at Data Saver. Provisional offsets of an
-    /// arriving response are refreshed after one second of it, and the store's check
-    /// writes as many bytes as the largest piece takes.
-    static func bytesPerSecond(of azure: AzureVoiceConfig) -> Int {
-        MP3StreamFormat(azureOutputFormat: azure.outputFormat)?.bytesPerSecond ?? audioBytesPerSecond
-    }
-}
-
 // The planning pass: what is loaded before a decision, the decision, and acting on it with
 // no suspension point between the gate's answer and `synthesize`.
 extension SynthesisScheduler {
@@ -56,9 +15,8 @@ extension SynthesisScheduler {
         let key: ChapterKey
         let sentences: [TTSSentence]
         let audio: [VoiceFingerprint: ChapterPlans.VoiceAudio]
-        let unsettled: RangeSet<Int>
-        /// `unsettled` per fingerprint of the voices loaded.
-        var unsettledByFingerprint: [VoiceFingerprint: RangeSet<Int>] = [:]
+        /// The store's unsettled sinks per fingerprint of the voices loaded.
+        let unsettledByFingerprint: [VoiceFingerprint: RangeSet<Int>]
         /// What a source ranked above Current covers (requests-6 decision 51); empty under
         /// the default order.
         var playsFromAbove = RangeSet<Int>()
@@ -104,12 +62,31 @@ extension SynthesisScheduler {
     private func planRound() async {
         gateWakeAt = nil
         limiterRetryAt = nil
+        await measureBufferIfStale()
         selectActiveConfig()
         noteVoiceOrder()
         let holdFarAhead = download?.isTaskAttached == true && downloadTurn
         let held = await planPlayback(holdingFarAhead: holdFarAhead)
         let started = await planDownload()
         if held, !started { _ = await planPlayback(holdingFarAhead: false) }
+    }
+
+    /// The buffer level at a new place (another book, a seek), before a config is chosen
+    /// with it (`selectActiveConfig`, `LinkStatus.rateLimitOutlastsBuffer`): also while
+    /// paused, when no playback pass measures it.
+    private func measureBufferIfStale() async {
+        guard bufferIsStale else { return }
+        bufferIsStale = false
+        guard let bookID = demand.bookID, !forgottenBooks.contains(bookID),
+              let chain = await loadChain(bookID: bookID) else { return }
+        publishLevel(of: chain)
+    }
+
+    /// Sends the buffer level of the config in use over `chain`.
+    private func publishLevel(of chain: [LoadedChapter]) {
+        guard let active = activeConfigID.flatMap(roster.usable), let pass = pass(for: active, handedOn: false, chain: chain)
+        else { return }
+        publishBuffer(pass.bufferLevel(maxAheadSeconds: gate.lowerConfigCap(for: active.id)?.aheadSeconds))
     }
 
     /// Playback's passes, up to `SchedulerTuning.textsPerRound` requests. True when a
@@ -124,9 +101,7 @@ extension SynthesisScheduler {
                 guard let fresh = await loadChain(bookID: bookID) else { return false }
                 chain = fresh
             }
-            if let active = activeConfigID.flatMap(roster.usable), let pass = pass(for: active, handedOn: false, chain: chain) {
-                publishBuffer(pass.bufferLevel(maxAheadSeconds: gate.lowerConfigCap(for: active.id)?.aheadSeconds))
-            }
+            publishLevel(of: chain)
             guard mayPlan() else { return false }
             switch act(on: chain, holdingFarAhead: holdingFarAhead) {
             case .sent(let id): await finishSending(id)
@@ -240,41 +215,19 @@ extension SynthesisScheduler {
         return target
     }
 
-    /// Takes the limiter slot and the gate's token and hands the piece to the provider.
-    /// Nil when the limiter or the gate refused; nothing was sent then.
+    /// Starts playback's piece. Nil when the limiter or the gate refused; nothing was sent
+    /// then.
     private func startText(_ plan: PlanningPass.TextPlan, pass: PlanningPass) -> UInt64? {
-        let config = pass.config
-        guard let resources = keys[config.keyFingerprint] else { return nil }
+        let start = RequestStart(
+            piece: plan.piece, config: pass.config, priority: plan.priority, chapter: plan.chapter.chapter,
+            sentences: plan.chapter.sentences, network: plan.network, isPlaying: plan.isPlaying,
+            bufferedSeconds: plan.bufferedSeconds, deficitSeconds: plan.deficitSeconds, handoff: plan.handoff)
+        guard let (id, request, receiver) = beginRequest(start, permit: plan.permit) else { return nil }
         let now = self.now
-        let acquired = resources.limiter.tryAcquire(
-            plan.requestClass, isPlaying: plan.isPlaying, bufferedSeconds: plan.bufferedSeconds,
-            deficitSeconds: plan.deficitSeconds)
-        guard case .granted(let slot) = acquired else {
-            if case .refused(let at?) = acquired { limiterRetryAt = min(limiterRetryAt ?? at, at) }
-            return nil
-        }
-        let counted = BillableCounter.count(text: plan.piece.ttsText, config: config.azure)
-        guard let token = gate.beginText(
-            plan.permit, characters: plan.piece.characterCount, isSingleSentence: plan.piece.sentences.count == 1,
-            counted: counted, ticket: slot.ticket, now: now
-        ) else {
-            slot.refund()
-            return nil
-        }
-        lastFlightID += 1
-        let request = SynthesisRequest(
-            token: token, text: plan.piece.ttsText, config: config.azure, secret: SecretReference(configID: config.id),
-            network: plan.network)
-        let receiver = FlightReceiver(work: work)
-        flights[lastFlightID] = RequestFlight(
-            id: lastFlightID, token: token, requestID: request.id, config: config, keys: resources, slot: slot,
-            piece: plan.piece, priority: plan.priority, purpose: plan.permit.purpose, chapter: plan.chapter.chapter,
-            sentences: plan.chapter.sentences, secondsPerCharacter: pass.planner.policy.secondsPerCharacter,
-            handoff: plan.handoff, receiver: receiver)
         recordTrace(.permitGranted)
         if trace.wants(.requestSent, now: now) {
-            trace.noteRequest(lastFlightID)
-            recordTrace(.requestSent, flight: lastFlightID, characters: plan.piece.characterCount)
+            trace.noteRequest(id)
+            recordTrace(.requestSent, flight: id, characters: plan.piece.characterCount)
         }
         dependencies.provider.synthesize(request, to: receiver)
         _ = debouncer.start(
@@ -282,7 +235,46 @@ extension SynthesisScheduler {
             countsTowardBudget: plan.isLadderStep && (currentRamp?.isRetune ?? false))
         if let handoff = plan.handoff { handoffTarget = (plan.chapter.chapter, handoff) }
         if plan.priority == .download, download?.isTaskAttached == true { downloadTurn = true }
-        return lastFlightID
+        return id
+    }
+
+    /// Takes the limiter slot and the gate's token and records the flight, for playback's
+    /// requests and the download's alike. The caller hands the request to the provider at
+    /// once, with no suspension point in between. Nil when the limiter or the gate refused;
+    /// nothing was sent then.
+    func beginRequest(
+        _ start: RequestStart, permit: TextPermit<String>
+    ) -> (id: UInt64, request: SynthesisRequest, receiver: FlightReceiver)? {
+        let config = start.config
+        guard let resources = keys[config.keyFingerprint] else { return nil }
+        let now = self.now
+        let acquired = resources.limiter.tryAcquire(
+            start.requestClass, isPlaying: start.isPlaying, bufferedSeconds: start.bufferedSeconds,
+            deficitSeconds: start.deficitSeconds)
+        guard case .granted(let slot) = acquired else {
+            if case .refused(let at?) = acquired { limiterRetryAt = min(limiterRetryAt ?? at, at) }
+            return nil
+        }
+        let piece = start.piece
+        let counted = BillableCounter.count(text: piece.ttsText, config: config.azure)
+        guard let token = gate.beginText(
+            permit, characters: piece.characterCount, isSingleSentence: piece.sentences.count == 1, counted: counted,
+            ticket: slot.ticket, now: now
+        ) else {
+            slot.refund()
+            return nil
+        }
+        lastFlightID += 1
+        let request = SynthesisRequest(
+            token: token, text: piece.ttsText, config: config.azure, secret: SecretReference(configID: config.id),
+            network: start.network)
+        let receiver = FlightReceiver(work: work)
+        flights[lastFlightID] = RequestFlight(
+            id: lastFlightID, token: token, requestID: request.id, config: config, keys: resources, slot: slot,
+            piece: piece, priority: start.priority, purpose: permit.purpose, chapter: start.chapter,
+            sentences: start.sentences, secondsPerCharacter: secondsPerCharacter(for: config.fingerprint),
+            handoff: start.handoff, receiver: receiver, downloadID: start.downloadID)
+        return (lastFlightID, request, receiver)
     }
 
     /// The reservation, then the request's pump: its events are handled from now on.
@@ -334,7 +326,8 @@ extension SynthesisScheduler {
         let aheadOverride: TimeInterval? = nil
         #endif
         return BufferPolicy(
-            settings: settings.buffer, speed: 1, secondsPerCharacter: secondsPerCharacter(for: fingerprint),
+            settings: settings.buffer, synthesisSpeed: Self.speed(of: fingerprint),
+            secondsPerCharacter: secondsPerCharacter(for: fingerprint),
             isLowDataMode: latestReport?.isConstrained ?? false, firstRequestCharacters: firstRequestSize,
             aheadTargetOverrideSeconds: aheadOverride)
     }
@@ -408,24 +401,19 @@ extension SynthesisScheduler {
     }
 
     func loadChapter(_ key: ChapterKey, voices: [ConfigRoster.Usable]) async -> LoadedChapter? {
-        guard let sentences = await sentences(of: key) else { return nil }
-        var audio: [VoiceFingerprint: ChapterPlans.VoiceAudio] = [:]
-        var unsettled = RangeSet<Int>()
+        guard let sentences = await sentences(of: key),
+              let audio = await voiceAudio(key, fingerprints: voices.map(\.fingerprint), sentences: sentences)
+        else { return nil }
         var unsettledByFingerprint: [VoiceFingerprint: RangeSet<Int>] = [:]
-        for voice in voices where audio[voice.fingerprint] == nil {
-            guard let voiceAudio = await voiceAudio(key, fingerprint: voice.fingerprint, sentences: sentences) else {
-                return nil
-            }
-            audio[voice.fingerprint] = voiceAudio
+        for fingerprint in audio.keys {
             let open = await dependencies.audioStore.unsettledSentenceRanges(
-                bookID: key.bookID, chapterIndex: key.chapterIndex, fingerprint: voice.fingerprint, sentences: sentences)
+                bookID: key.bookID, chapterIndex: key.chapterIndex, fingerprint: fingerprint, sentences: sentences)
             var own = RangeSet<Int>()
             for range in open { own.insert(contentsOf: range) }
-            unsettled.formUnion(own)
-            unsettledByFingerprint[voice.fingerprint] = own
+            unsettledByFingerprint[fingerprint] = own
         }
-        var loaded = LoadedChapter(key: key, sentences: sentences, audio: audio, unsettled: unsettled)
-        loaded.unsettledByFingerprint = unsettledByFingerprint
+        var loaded = LoadedChapter(
+            key: key, sentences: sentences, audio: audio, unsettledByFingerprint: unsettledByFingerprint)
         let above = Set(settings.playFirstOrder.above(.current))
         if !above.isEmpty {
             let fallbacks = await fallbacks(for: key, sentences: sentences, current: voices.first?.fingerprint)
@@ -451,7 +439,7 @@ extension SynthesisScheduler {
                         configID: voice.id, fingerprint: voice.fingerprint, coverage: $0.coverage, excluded: $0.excluded)
                 }
             },
-            unsettled: loaded.unsettled, unsettledByFingerprint: loaded.unsettledByFingerprint,
+            unsettledByFingerprint: loaded.unsettledByFingerprint,
             inFlightByFingerprint: byFingerprint, nothingToSay: plans.nothingToSay[loaded.key] ?? RangeSet(),
             isLocalOnly: demand.voice == .onDevice || activeConfigID == nil, playsFromAbove: loaded.playsFromAbove)
     }
@@ -473,31 +461,88 @@ extension SynthesisScheduler {
         return sentences
     }
 
+    /// The stored audio and exclusions of `fingerprints` in a chapter: what `plans` keeps
+    /// until that chapter's audio changes, and one store read for the rest. Nil when the
+    /// store can't be read.
     private func voiceAudio(
-        _ chapter: ChapterKey, fingerprint: VoiceFingerprint, sentences: [TTSSentence]
-    ) async -> ChapterPlans.VoiceAudio? {
-        let key = ChapterPlans.AudioKey(
-            text: ChapterPlans.TextKey(chapter: chapter, speaksTitle: demand.speaksChapterTitles), fingerprint: fingerprint)
-        if let audio = plans.audio(for: key) { return audio }
+        _ chapter: ChapterKey, fingerprints: [VoiceFingerprint], sentences: [TTSSentence]
+    ) async -> [VoiceFingerprint: ChapterPlans.VoiceAudio]? {
+        let text = ChapterPlans.TextKey(chapter: chapter, speaksTitle: demand.speaksChapterTitles)
+        var result: [VoiceFingerprint: ChapterPlans.VoiceAudio] = [:]
+        var missing: [VoiceFingerprint] = []
+        for fingerprint in fingerprints where result[fingerprint] == nil && !missing.contains(fingerprint) {
+            if let kept = plans.audio(for: ChapterPlans.AudioKey(text: text, fingerprint: fingerprint)) {
+                result[fingerprint] = kept
+            } else {
+                missing.append(fingerprint)
+            }
+        }
         let revision = audioRevision
-        let store = dependencies.audioStore
-        do {
-            let stored = try await store.storedAudio(
-                bookID: chapter.bookID, chapterIndex: chapter.chapterIndex, fingerprints: [fingerprint], sentences: sentences)
-            guard let voice = stored[fingerprint] else { return nil }
-            let audio = ChapterPlans.VoiceAudio(
-                coverage: voice.coverage,
-                excluded: RangeSet(voice.excluded).union(plans.unrecordedExclusions(chapter, fingerprint)))
-            if revision == audioRevision { plans.store(audio, for: key) }
-            return audio
-        } catch {
-            return nil
+        guard let read = await readVoiceAudio(chapter, fingerprints: missing, sentences: sentences) else { return nil }
+        for (fingerprint, audio) in read {
+            result[fingerprint] = audio
+            if revision == audioRevision { plans.store(audio, for: ChapterPlans.AudioKey(text: text, fingerprint: fingerprint)) }
+        }
+        return result
+    }
+
+    /// What `fingerprints` stored in a chapter, from one read of the store: each voice's
+    /// coverage, and its exclusions with those the store could not record. Nil when the
+    /// store can't be read.
+    func readVoiceAudio(
+        _ chapter: ChapterKey, fingerprints: [VoiceFingerprint], sentences: [TTSSentence]
+    ) async -> [VoiceFingerprint: ChapterPlans.VoiceAudio]? {
+        guard !fingerprints.isEmpty else { return [:] }
+        guard let stored = try? await dependencies.audioStore.storedAudio(
+            bookID: chapter.bookID, chapterIndex: chapter.chapterIndex, fingerprints: fingerprints, sentences: sentences)
+        else { return nil }
+        return stored.reduce(into: [:]) { result, entry in
+            result[entry.key] = ChapterPlans.VoiceAudio(
+                coverage: entry.value.coverage,
+                excluded: RangeSet(entry.value.excluded).union(plans.unrecordedExclusions(chapter, entry.key)))
         }
     }
 
-    /// Stored audio or exclusions of a chapter changed.
+    /// Stored audio or exclusions of a chapter changed: what was read about it is read
+    /// again.
     func audioChanged(in chapter: ChapterKey) {
         plans.forgetAudio(of: chapter)
+        downloadChapters.forgetAudio(of: chapter)
+        forgetFallbacks { $0.text.chapter == chapter }
         audioRevision += 1
+    }
+
+    /// Stored audio of a book (nil: of every book) may have changed in any chapter.
+    func audioChanged(inBook bookID: String?) {
+        plans.forgetAudio(ofBook: bookID)
+        downloadChapters.forgetAudio(ofBook: bookID)
+        forgetFallbacks { bookID == nil || $0.text.chapter.bookID == bookID }
+        audioRevision += 1
+    }
+}
+
+/// A text request about to start (`SynthesisScheduler.beginRequest`): the piece, who it is
+/// for and what the limiter is told.
+struct RequestStart {
+    let piece: PlannedPiece
+    let config: ConfigRoster.Usable
+    let priority: PlanningPriority
+    let chapter: ChapterKey
+    /// The chapter's sentences the piece was planned from.
+    let sentences: [TTSSentence]
+    let network: NetworkAllowance
+    let isPlaying: Bool
+    var bufferedSeconds: TimeInterval = .infinity
+    var deficitSeconds: TimeInterval = 0
+    var handoff: HandoffPlanner.Target?
+    /// Set for a request of the running download.
+    var downloadID: DownloadID?
+
+    var requestClass: RequestClass {
+        switch priority {
+        case .interactive: .interactive
+        case .playback: .playback
+        case .download: .download
+        }
     }
 }

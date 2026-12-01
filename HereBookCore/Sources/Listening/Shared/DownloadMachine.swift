@@ -206,7 +206,6 @@ public struct DownloadMachine: Sendable, Equatable {
     public private(set) var isAudioPlaying: Bool
     /// A submission returned `unavailable` in this process.
     public private(set) var backgroundUnavailable: Bool
-    public private(set) var isStopFlagRaised: Bool
     private var isSubmitting = false
 
     public init(
@@ -218,7 +217,6 @@ public struct DownloadMachine: Sendable, Equatable {
         self.isForeground = isForeground
         self.isAudioPlaying = isAudioPlaying
         self.backgroundUnavailable = backgroundUnavailable
-        self.isStopFlagRaised = false
     }
 
     // MARK: Derived
@@ -338,7 +336,6 @@ public struct DownloadMachine: Sendable, Equatable {
             isForeground = false
             isAudioPlaying = false
             isSubmitting = false
-            isStopFlagRaised = false
             let active = queue.map(\.id)
             for id in active {
                 update(id) {
@@ -529,7 +526,6 @@ public struct DownloadMachine: Sendable, Equatable {
     /// the stop flag first).
     private mutating func start(wasRunning: DownloadID?) -> [Effect] {
         guard let running, running != wasRunning else { return [] }
-        isStopFlagRaised = false
         var effects: [Effect] = [.clearStopFlag, .pushDemand]
         if task == .attached { effects.append(.updateTaskTitle(.downloading(running))) }
         return effects
@@ -574,7 +570,6 @@ public struct DownloadMachine: Sendable, Equatable {
 
     /// beginUIKitTask, raiseStopFlag, write, [the task], settle, endUIKitTask.
     private mutating func orderedStop(write: Effect, task ending: Effect?) -> [Effect] {
-        isStopFlagRaised = true
         var effects: [Effect] = [.beginUIKitTask, .raiseStopFlag, write]
         if let ending { effects.append(ending) }
         effects += [.settle, .endUIKitTask]
@@ -585,7 +580,6 @@ public struct DownloadMachine: Sendable, Equatable {
     /// none runs.
     private mutating func next() -> [Effect] {
         guard let running else { return [.pushDemand] }
-        isStopFlagRaised = false
         var effects: [Effect] = [.clearStopFlag, .pushDemand]
         if task == .attached { effects.append(.updateTaskTitle(.downloading(running))) }
         return effects

@@ -18,7 +18,8 @@ public struct DownloadVoice: Sendable, Hashable, Codable {
     public var displayName: String
     /// The frozen `AzureVoiceConfig` as the JSON `downloadVoice.synthesis` stores (no key),
     /// with `serverRate` set for the job speed. Every request of this voice uses it; the
-    /// scheduler decodes it (`ConfigRoster.usable(configID)?.withFrozenVoice(_:)`).
+    /// scheduler decodes it once (`SynthesisScheduler.frozenSettings(of:)`) and applies it to
+    /// the config (`ConfigRoster.Usable.withFrozenVoice(_:)`).
     public var synthesis: String
     /// What every piece of this voice is stored under.
     public var fingerprint: VoiceFingerprint
@@ -189,7 +190,8 @@ public enum DownloadEvent: Sendable, Hashable {
     case running(DownloadID)
     /// Its current voice can't go on (`reason` is `.quota`, `.rejected` or `.busy`): the
     /// runner picks the next voice (`DownloadFailover`), writes its row, then pushes the
-    /// new demand. The scheduler plans nothing for the download until then.
+    /// new demand. Until then the scheduler goes on asking the gate for the current voice,
+    /// which sends only what its state allows (a probe on its schedule).
     case needsVoice(DownloadID, configID: String, reason: DownloadVoiceReason)
 }
 

@@ -1,0 +1,50 @@
+import Foundation
+import ListeningContracts
+import TTSConfig
+
+/// Numbers of the scheduler's own that no plan section names.
+enum SchedulerTuning {
+    /// Text requests one pass may start before it looks at the world again.
+    static let textsPerRound = 4
+    /// Chapters a pass loads, the playhead's included: the next is loaded while the ones
+    /// before are covered to their end and the ahead target lies beyond them.
+    static let chaptersAhead = 3
+    /// While the store is held (a sink could not be opened, written or ended), it is
+    /// checked this often, and at once after a play command or the retry tap
+    /// (`SynthesisScheduler.checkHeldStore`).
+    static let storeRetrySeconds: TimeInterval = 60
+    /// Retention runs at most this often, after pieces are stored.
+    static let retentionIntervalSeconds: TimeInterval = 60
+    /// Azure's default format: 48 kbit/s, constant bit rate (docs/spikes/azure-measurements.md).
+    /// Only the fallback of `bytesPerSecond(of:)` for a format name it cannot read.
+    static let audioBytesPerSecond = 6000
+    /// A voice's own seconds per character are used once its complete pieces hold this
+    /// many characters; the seed before.
+    static let measuredCharactersBeforeUse = 200
+    /// The measured pace is kept inside this range (design-2 §1.7): seconds of audio per
+    /// character at the speed the audio was made, so 2× speech (about 0.1) and 0.5× speech
+    /// (about 0.4) both fit; at 2× the 1× seed of 0.2 is exactly build 1's floor.
+    static let secondsPerCharacterRange = 0.05...0.8
+    /// The first-byte fit's estimate is the p90 of a config's last this many 2xx answers ...
+    static let firstByteSamples = 20
+    /// ... once it has this many; the seed before.
+    static let firstByteSamplesBeforeUse = 3
+    /// After a path monitor is (re-)created, nothing is checked or sent until it reports,
+    /// for at most this long (rule 1). A Play is no longer held by the seek debounce (F1),
+    /// so without this its first pass would run on the `.unknown` path of a monitor that
+    /// is about to report none. NWPathMonitor reports its current path at once.
+    static let pathReportWaitSeconds: TimeInterval = 0.6
+
+    /// An arriving response's provisional offsets, and the `.audio` event that tells
+    /// playback of them, are refreshed at most this often (and once more when it settles):
+    /// responses arrive many times faster than they play.
+    static let arrivingRefreshSeconds: TimeInterval = 0.5
+
+    /// Bytes per second of audio in a config's output format (design-2 §7.6): 6,000 at
+    /// Standard (48 kbit/s), 12,000 at High, 4,000 at Data Saver. Provisional offsets of an
+    /// arriving response are refreshed after one second of it, and the store's check
+    /// writes as many bytes as the largest piece takes.
+    static func bytesPerSecond(of azure: AzureVoiceConfig) -> Int {
+        MP3StreamFormat(azureOutputFormat: azure.outputFormat)?.bytesPerSecond ?? audioBytesPerSecond
+    }
+}

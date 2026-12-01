@@ -93,27 +93,6 @@ final class ListeningSimulation {
         await sendDemand()
     }
 
-    /// A speed commit while playing, as the coordinator makes it (design-2 §1.4): the
-    /// retune ladder anchored at `anchor`, the cut not yet made. Nothing played changes.
-    func release(rate: Double, anchor: SentencePosition) async {
-        self.rate = rate
-        ramp = .retune(anchor: anchor, cutDone: false)
-        await sendDemand()
-    }
-
-    /// The coordinator's cut to the new audio: the ramp's cut is done and the stay starts
-    /// again.
-    func cut() async {
-        ramp = ramp?.afterCut
-        stayed = 0
-        await sendDemand()
-    }
-
-    /// The playhead, as the coordinator would anchor a retune: the next sentence.
-    var nextSentence: SentencePosition {
-        SentencePosition(chapterIndex: playhead.chapterIndex, sentenceIndex: playhead.sentenceIndex + 1)
-    }
-
     /// A seek or skip to `target`: a playback command for the gate, a new seek generation.
     func seek(to target: SentencePosition) async {
         playhead = target

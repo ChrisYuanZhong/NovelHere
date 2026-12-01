@@ -87,15 +87,6 @@ public enum PlayFirstSource: Sendable {
     /// current audio came).
     case missing(afterGrace: FallbackPlacement?)
 
-    /// Whether this starts a grace wait, given what played before: `missing` does, except
-    /// while the on-device voice already speaks (`previous == .onDevice`), where the hand-off
-    /// goes on and nothing waits again (design-3 §7.3 rule 5). So a stretch a fallback covers
-    /// waits at most once, and the end of a fallback's range waits once more.
-    public func startsGraceWait(after previous: PlayedSource?) -> Bool {
-        guard case .missing = self else { return false }
-        return previous != .onDevice
-    }
-
     /// The source to record as `previous` once this plays; nil while nothing plays.
     public var played: PlayedSource? {
         switch self {
@@ -109,8 +100,7 @@ public enum PlayFirstSource: Sendable {
 
 /// What decides whether the cloud can play now (FINAL v4: "When the cloud cannot play
 /// (offline, out of quota, unreachable, rate-limited past the wait)"). A pure input: the
-/// coordinator fills it from `LinkStatus`, the path report, the gate's failed check and the
-/// buffer, so this mapping needs no new `LinkStatus` field in stage 1.
+/// coordinator fills it from the scheduler's `LinkStatus` (`init(link:hasConsent:)`).
 public struct CloudPlayability: Sendable, Hashable {
     /// The network path as the path monitor reports it.
     public enum Path: Sendable, Hashable {
@@ -138,18 +128,15 @@ public struct CloudPlayability: Sendable, Hashable {
     public var activeState: LinkState?
     /// A reachability check failed in the current `degraded` stretch.
     public var failedCheckInDegraded: Bool
-    /// `rateLimited`: seconds until the next probe may go (`ConfigLinkStatus.retryInSeconds`
-    /// of the active config); nil when unknown.
-    public var rateLimitRetrySeconds: TimeInterval?
-    /// Contiguous audio ahead of the playhead, in listening seconds.
-    public var bufferedSeconds: TimeInterval
+    /// `rateLimited`: its wait outlasts the audio stored ahead of the playhead, or is of an
+    /// unknown length (`LinkStatus.rateLimitOutlastsBuffer`).
+    public var rateLimitOutlastsBuffer: Bool
     /// The state of every config in the user's order (`LinkStatus.configs`).
     public var configStates: [LinkState]
 
     public init(
         path: Path, hasConsent: Bool, hasUsableConfig: Bool, storeAvailable: Bool = true, activeState: LinkState?,
-        failedCheckInDegraded: Bool = false, rateLimitRetrySeconds: TimeInterval? = nil, bufferedSeconds: TimeInterval = 0,
-        configStates: [LinkState] = []
+        failedCheckInDegraded: Bool = false, rateLimitOutlastsBuffer: Bool = false, configStates: [LinkState] = []
     ) {
         self.path = path
         self.hasConsent = hasConsent
@@ -157,30 +144,8 @@ public struct CloudPlayability: Sendable, Hashable {
         self.storeAvailable = storeAvailable
         self.activeState = activeState
         self.failedCheckInDegraded = failedCheckInDegraded
-        self.rateLimitRetrySeconds = rateLimitRetrySeconds
-        self.bufferedSeconds = max(bufferedSeconds, 0)
+        self.rateLimitOutlastsBuffer = rateLimitOutlastsBuffer
         self.configStates = configStates
-    }
-
-    /// From the scheduler's `LinkStatus` and what the coordinator knows besides it.
-    public init(
-        link: LinkStatus, path: Path, hasConsent: Bool, failedCheckInDegraded: Bool, bufferedSeconds: TimeInterval
-    ) {
-        var hasUsableConfig = true
-        var storeAvailable = true
-        if case .unavailable(let reason) = link.outlook {
-            switch reason {
-            case .noConfig, .noUsableConfig: hasUsableConfig = false
-            case .audioStoreUnavailable: storeAvailable = false
-            case .onDeviceVoiceChosen: break
-            }
-        }
-        let active = link.activeConfigID.flatMap { id in link.configs.first { $0.configID == id } }
-        self.init(
-            path: path, hasConsent: hasConsent, hasUsableConfig: hasUsableConfig, storeAvailable: storeAvailable,
-            activeState: link.state, failedCheckInDegraded: failedCheckInDegraded,
-            rateLimitRetrySeconds: active?.retryInSeconds, bufferedSeconds: bufferedSeconds,
-            configStates: link.configs.map(\.state))
     }
 
     /// States in which a config can't make audio until something outside the network
@@ -199,7 +164,7 @@ public struct CloudPlayability: Sendable, Hashable {
     /// - False: no consent; no usable config; the store can't take audio; no path; a
     ///   satellite-only path; every config out (quota, auth, config); the active config
     ///   offline, `degraded` after a failed check, `serverTrouble`, rate-limited for longer
-    ///   than what is buffered (or for an unknown time), or out.
+    ///   than what is stored ahead (or for an unknown time), or out.
     /// - True: `healthy`, `recovering`, `degraded` with no failed check, and no state yet on
     ///   a path not proven, with no failed check.
     public var cloudCanPlay: Bool {
@@ -218,8 +183,7 @@ public struct CloudPlayability: Sendable, Hashable {
         case .offline, .serverTrouble:
             return false
         case .rateLimited:
-            guard let retry = rateLimitRetrySeconds, retry.isFinite else { return false }
-            return retry <= bufferedSeconds
+            return !rateLimitOutlastsBuffer
         case .quotaSuspected, .quotaExhausted, .authFailed, .configError, .secretsUnavailable, .missingKey, .unusable:
             return false
         }
@@ -266,9 +230,7 @@ extension ChapterAudio {
         }
         if onDeviceVoiceChosen { return .localOnly }
         if let current = currentSource(forSentence: index) { return .current(current) }
-        let lower = order.below(.current).lazy.compactMap {
-            self.fallbackPlacement(forSentence: index, preferredVoice: preferred, source: $0)
-        }.first
+        let lower = lowerPlacement(forSentence: index, order: order, preferredVoice: preferred)
         if localOnly.contains(where: { $0.contains(index) }) {
             return lower.map(PlayFirstSource.fallback) ?? .localOnly
         }
@@ -316,8 +278,4 @@ extension ChapterAudio {
         }.first
     }
 
-    /// The best download covering sentence `index` (`fallbackPlacement` of Downloads).
-    public func downloadPlacement(forSentence index: Int, preferredVoice: VoiceFingerprint?) -> FallbackPlacement? {
-        fallbackPlacement(forSentence: index, preferredVoice: preferredVoice, source: .downloads)
-    }
 }

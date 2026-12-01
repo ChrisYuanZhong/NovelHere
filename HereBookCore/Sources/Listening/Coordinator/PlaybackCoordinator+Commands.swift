@@ -75,7 +75,7 @@ extension PlaybackCoordinator {
         // speed resumes), the paused sentence starts again at the new settings with 20,
         // first, later (§1.6). The planner skips a ladder whose anchor is stored.
         let retunes = await dropQueueIfStale()
-        ramp = retunes ? .retune(anchor: playhead, cutDone: true) : .start(anchor: playhead)
+        ramp = retunes ? .retune(anchor: playhead) : .start(anchor: playhead)
         // F3 (design-2 §2.6): when the playhead needs cloud audio, the scheduler hears of the
         // play before the session and the engine start, so the request goes out while they
         // do. A play that then fails sends the paused demand after it.

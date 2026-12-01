@@ -57,7 +57,7 @@ extension SynthesisScheduler {
         recordTrace(.responseStarted, flight: id)
         guard (200..<300).contains(head.status), head.isAudio else { return }
         do {
-            let sink = try await dependencies.audioStore.openSink(for: flight.plannedPiece(createdAt: dependencies.dates.now()))
+            let sink = try await dependencies.audioStore.openSink(for: flight.plannedPiece)
             let analyzer = PieceAnalyzer(
                 bytes: sink.bytes, sentences: AlignmentSentence.spoken(in: flight.piece, of: flight.sentences),
                 secondsPerCharacter: flight.secondsPerCharacter, speed: flight.speed)
@@ -84,12 +84,38 @@ extension SynthesisScheduler {
             return
         }
         flights[id]?.bytesSinceOffsets += data.count
-        guard let analyzer = flight.analyzer, (flights[id]?.bytesSinceOffsets ?? 0) >= flight.bytesPerSecond
-        else { return }
+        await refreshArriving(id)
+    }
+
+    /// Refreshes an arriving response's provisional offsets and tells playback, once a
+    /// second of its audio has arrived since the last refresh, and at most every
+    /// `SchedulerTuning.arrivingRefreshSeconds`: a refresh held back by that is due then
+    /// (`refreshDueArrivals`). Nothing for a response playback does not hear of.
+    private func refreshArriving(_ id: UInt64) async {
+        guard let flight = flights[id], flight.isArriving, let analyzer = flight.analyzer, publishesAudio(of: flight),
+              flight.bytesSinceOffsets >= flight.bytesPerSecond else { return }
+        let now = self.now
+        if let last = flight.offsetsRefreshedAt, now - last < SchedulerTuning.arrivingRefreshSeconds {
+            guard flight.offsetsDueAt == nil else { return }
+            flights[id]?.offsetsDueAt = last + SchedulerTuning.arrivingRefreshSeconds
+            armTimer()
+            return
+        }
         flights[id]?.bytesSinceOffsets = 0
+        flights[id]?.offsetsRefreshedAt = now
         let offsets = await analyzer.provisionalOffsets()
         flights[id]?.provisionalOffsets = offsets
-        if publishesAudio(of: flight) { await publishAudio(flight.chapter) }
+        await publishAudio(flight.chapter)
+    }
+
+    /// The refreshes of arriving responses that `refreshArriving` held back and that are
+    /// due now.
+    func refreshDueArrivals() async {
+        let now = self.now
+        for id in flights.keys.sorted() where (flights[id]?.offsetsDueAt ?? .infinity) <= now {
+            flights[id]?.offsetsDueAt = nil
+            await refreshArriving(id)
+        }
     }
 
     /// Playback hears of a request's audio while it arrives and when it settles, unless it
@@ -135,7 +161,7 @@ extension SynthesisScheduler {
         }
         guard let flight = flights[id] else { return }
         let ending = await end(flight, completion: completion, analysis: analysis)
-        if let firstByte = completion.timing.firstByteSeconds, flight.isArriving || flight.sink != nil {
+        if let firstByte = completion.timing.firstByteSeconds, flight.sink != nil {
             noteFirstByte(firstByte, configID: flight.config.id)
         }
 
@@ -216,25 +242,25 @@ extension SynthesisScheduler {
                 let stored = try await finishSink(sink, timing: analysis.wholeTiming())
                 return Ending(
                     result: result, stored: stored, wholeAudio: analysis, storedCharacters: flight.piece.characterCount)
-            } catch PieceWriteError.invalidSalvage, PieceWriteError.io {
+            } catch PieceWriteError.closed {
+                // The book is gone: the store has removed everything already.
+                return Ending(result: result, wholeAudio: analysis)
+            } catch {
+                // `invalidSalvage`, `io`, or an index that refused twice: the store failed.
                 holdStore()
                 var failed = flight
                 failed.storeLoss = .storeFailed
                 return await endLocally(failed, completion: completion, analysis: analysis)
-            } catch {
-                // The book is gone (`closed`), or the index refused twice: the sink stays as
-                // it is and the next launch hands it back as a leftover.
-                return Ending(result: result, wholeAudio: analysis)
             }
         case .startedThenDropped:
             return await salvage(flight, analysis: analysis)
         case .silentAudio:
-            if let sink = flight.sink, (try? await sink.failAsUnusable()) == nil, (try? await sink.failAsUnusable()) == nil {
+            if let sink = flight.sink, await !endSink(sink, .unusable, in: flight.chapter) {
                 plans.addUnrecordedExclusion(flight.piece.sentenceRange, in: flight.chapter, fingerprint: flight.config.fingerprint)
             }
             return Ending(result: .silentAudio)
         case .neverSent, .notFullySent, .httpStatus, .possiblySent:
-            if let sink = flight.sink { _ = try? await sink.fail(keeping: nil) }
+            if let sink = flight.sink { await endSink(sink, .discarded, in: flight.chapter) }
             return Ending(result: TextResult(
                 outcome: outcome, hints: completion.hints,
                 canceledBecauseNetworkWentAway: flight.canceledBecauseNetworkWentAway))
@@ -262,6 +288,40 @@ extension SynthesisScheduler {
         } catch PieceWriteError.index {
             return try await sink.finish(timing)
         }
+    }
+
+    /// How `endSink` ends a sink.
+    enum SinkEnding {
+        /// `fail(keeping: nil)`: nothing is kept.
+        case discarded
+        /// `failAsUnusable`: nothing is kept, and the voice is not asked for the range again.
+        case unusable
+    }
+
+    /// Ends a sink with nothing kept, repeated once when the index refused (the call may be
+    /// repeated). True when it ended so. A sink the store still refuses to end stays open in
+    /// the store, its range on its way for every planner: it is ended with nothing kept
+    /// before a store check may end the hold (`checkHeldStore`), and the store is held
+    /// until then.
+    @discardableResult
+    func endSink(_ sink: any PieceSink, _ ending: SinkEnding, in chapter: ChapterKey) async -> Bool {
+        for attempt in 1...2 {
+            do {
+                switch ending {
+                case .discarded: _ = try await sink.fail(keeping: nil)
+                case .unusable: try await sink.failAsUnusable()
+                }
+                return true
+            } catch PieceWriteError.index {
+                guard attempt == 2 else { continue }
+                unendedSinks.append(UnendedSink(sink: sink, chapter: chapter))
+                holdStore()
+            } catch {
+                // `closed`: the sink has ended, or its book is gone.
+                return false
+            }
+        }
+        return false
     }
 
     /// Rule 5 after a cut: the received part is kept up to its last sure sentence end, and
@@ -295,7 +355,7 @@ extension SynthesisScheduler {
         do {
             stored = try await sink.fail(keeping: kept)
         } catch {
-            _ = try? await sink.fail(keeping: nil)
+            await endSink(sink, .discarded, in: flight.chapter)
             stored = nil
         }
         guard stored != nil else { return (nil, 0, 0) }
@@ -312,7 +372,7 @@ extension SynthesisScheduler {
         rejections[key, default: 0] += 1
         guard PieceErrorPolicy.decision(rejections: rejections[key] ?? 1) == .handToNextConfig else { return }
         do {
-            try await dependencies.audioStore.recordUnusable(flight.plannedPiece(createdAt: dependencies.dates.now()))
+            try await dependencies.audioStore.recordUnusable(flight.plannedPiece)
         } catch {
             plans.addUnrecordedExclusion(flight.piece.sentenceRange, in: flight.chapter, fingerprint: flight.config.fingerprint)
         }

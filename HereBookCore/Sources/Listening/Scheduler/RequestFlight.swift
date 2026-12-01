@@ -46,6 +46,10 @@ struct RequestFlight: Sendable {
     var bytesReceived = 0
     var bytesSinceOffsets = 0
     var provisionalOffsets: [StoredPiece.SentenceOffset]?
+    /// When `provisionalOffsets` were last refreshed, and when a refresh held back by
+    /// `SchedulerTuning.arrivingRefreshSeconds` is due.
+    var offsetsRefreshedAt: TimeInterval?
+    var offsetsDueAt: TimeInterval?
     /// `provider.cancel` was called on `CancellationAdvice.mayCancel` (rule 5).
     var canceledBecauseNetworkWentAway = false
     /// When to ask `CloudGate.cancellationAdvice` again (`.recheck(at:)`).
@@ -65,12 +69,13 @@ struct RequestFlight: Sendable {
     /// Whether the response has started to arrive as audio that playback may read.
     var isArriving: Bool { sink != nil && storeLoss == nil }
 
-    /// The piece as planned, for `AudioStore.openSink` and `recordUnusable`.
-    func plannedPiece(createdAt: Date) -> StoredPiece {
+    /// The piece as planned, for `AudioStore.openSink` and `recordUnusable`, which stamp
+    /// its `createdAt` with the store's clock.
+    var plannedPiece: StoredPiece {
         StoredPiece(
             bookID: chapter.bookID, chapterIndex: chapter.chapterIndex, utf16Range: piece.utf16Range,
             sentences: piece.sentences, fingerprint: config.fingerprint, duration: 0, byteCount: 0,
-            createdAt: createdAt)
+            createdAt: .distantPast)
     }
 
     /// `ChapterAudio.arriving` for this response, while it arrives.

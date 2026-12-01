@@ -148,15 +148,24 @@ public struct LinkStatus: Sendable, Equatable {
 }
 
 extension CloudPlayability {
-    /// Play First's input from the scheduler's `LinkStatus` alone (design-3 §7.3): its path,
-    /// its failed check in `degraded`, and its verdict on a rate-limit wait against the
-    /// audio stored ahead (`rateLimitOutlastsBuffer`). Consent withdrawn reaches the
-    /// scheduler as an empty roster (`.unavailable(.noConfig)`), so `hasConsent` is true
-    /// unless the caller knows better.
+    /// Play First's input from the scheduler's `LinkStatus` alone (design-3 §7.3): its
+    /// outlook, states, path, failed check in `degraded`, and its verdict on a rate-limit
+    /// wait against the audio stored ahead (`rateLimitOutlastsBuffer`). Consent withdrawn
+    /// reaches the scheduler as an empty roster (`.unavailable(.noConfig)`), so `hasConsent`
+    /// is true unless the caller knows better.
     public init(link: LinkStatus, hasConsent: Bool = true) {
+        var hasUsableConfig = true
+        var storeAvailable = true
+        if case .unavailable(let reason) = link.outlook {
+            switch reason {
+            case .noConfig, .noUsableConfig: hasUsableConfig = false
+            case .audioStoreUnavailable: storeAvailable = false
+            case .onDeviceVoiceChosen: break
+            }
+        }
         self.init(
-            link: link, path: link.path, hasConsent: hasConsent, failedCheckInDegraded: link.failedCheckInDegraded,
-            bufferedSeconds: 0)
-        if activeState == .rateLimited { rateLimitRetrySeconds = link.rateLimitOutlastsBuffer ? nil : 0 }
+            path: link.path, hasConsent: hasConsent, hasUsableConfig: hasUsableConfig, storeAvailable: storeAvailable,
+            activeState: link.state, failedCheckInDegraded: link.failedCheckInDegraded,
+            rateLimitOutlastsBuffer: link.rateLimitOutlastsBuffer, configStates: link.configs.map(\.state))
     }
 }

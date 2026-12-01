@@ -273,10 +273,10 @@ import TTSPlanning
         #expect(Self.choose(Self.audio(fallbacks: all + [mine]), 3, Self.downloadsFirst, cloud: true) == .download("mine"))
         // Ranked against an explicit voice when the list has none.
         let none = Self.audio(voices: [], fallbacks: all, localOnly: [0..<24])
-        let placement = none.downloadPlacement(forSentence: 3, preferredVoice: Self.otherVoiceOtherSpeed)
+        let placement = none.fallbackPlacement(forSentence: 3, preferredVoice: Self.otherVoiceOtherSpeed, source: .downloads)
         #expect(placement.map { Self.name(none.fallbacks[$0.fallbackIndex]) } == "otherVoiceOtherSpeed")
-        #expect(none.downloadPlacement(forSentence: 2, preferredVoice: nil) == nil)
-        #expect(none.downloadPlacement(forSentence: 30, preferredVoice: nil) == nil)
+        #expect(none.fallbackPlacement(forSentence: 2, preferredVoice: nil, source: .downloads) == nil)
+        #expect(none.fallbackPlacement(forSentence: 30, preferredVoice: nil, source: .downloads) == nil)
         // The same within the buffer, which a download never stands in for.
         let buffers = [
             Self.buffer(Self.otherVoiceOtherSpeed, [0..<10], madeAt: 50), Self.buffer(Self.sameVoiceOtherSpeed, [0..<10], madeAt: 1),
@@ -308,8 +308,9 @@ import TTSPlanning
     // MARK: No re-wait (design-3 §7.3 rule 5)
 
     /// Plays the sentences a fallback covers with `cloudCanPlay` flipping as `cloud` says,
-    /// and returns how many grace waits happened. A wait ends with the grace (nothing
-    /// current arrives), and its `afterGrace` plays.
+    /// and returns how many grace waits happened. `missing` starts a wait, except while the
+    /// on-device voice already speaks, where the hand-off goes on and nothing waits again.
+    /// A wait ends with the grace (nothing current arrives), and its `afterGrace` plays.
     static func waits(
         _ audio: ChapterAudio, sentences: Range<Int>, cloud: (Int) -> Bool, previous start: PlayedSource? = nil,
         order: PlayFirstOrder = .default
@@ -320,7 +321,7 @@ import TTSPlanning
         for index in sentences {
             var source = audio.source(forSentence: index, order: order, cloudCanPlay: cloud(index), previous: previous)
             if case .missing(let after) = source {
-                if source.startsGraceWait(after: previous) { waits += 1 }
+                if previous != .onDevice { waits += 1 }
                 source = after.map(PlayFirstSource.fallback) ?? .localOnly
             }
             if let next = source.played {
@@ -370,7 +371,7 @@ import TTSPlanning
         let audio = Self.audio(fallbacks: [
             Self.download("d", Self.sameVoiceOtherSpeed, [0..<10]), Self.buffer(Self.otherVoiceSameSpeed, [0..<10]),
         ])
-        let placement = try #require(audio.downloadPlacement(forSentence: 3, preferredVoice: Self.current))
+        let placement = try #require(audio.fallbackPlacement(forSentence: 3, preferredVoice: Self.current, source: .downloads))
         #expect(placement.fallbackIndex == 0 && placement.source == .downloads)
         let buffered = try #require(audio.fallbackPlacement(forSentence: 3, preferredVoice: Self.current, source: .buffer))
         #expect(buffered.fallbackIndex == 1 && buffered.source == .buffer)
@@ -379,10 +380,6 @@ import TTSPlanning
         #expect(PlayFirstSource.localOnly.played == .onDevice)
         #expect(PlayFirstSource.skipped.played == nil)
         #expect(PlayFirstSource.missing(afterGrace: placement).played == nil)
-        #expect(PlayFirstSource.missing(afterGrace: nil).startsGraceWait(after: nil))
-        #expect(PlayFirstSource.missing(afterGrace: placement).startsGraceWait(after: .download))
-        #expect(!PlayFirstSource.missing(afterGrace: nil).startsGraceWait(after: .onDevice))
-        #expect(!PlayFirstSource.fallback(placement).startsGraceWait(after: nil))
         #expect(!PlayedSource.current.isLowerSource(in: .default))
         #expect(PlayedSource.download.isLowerSource(in: .default) && PlayedSource.onDevice.isLowerSource(in: .default))
         #expect(PlayedSource.buffer.isLowerSource(in: .default) && !PlayedSource.buffer.isLowerSource(in: Self.bufferFirst))
@@ -396,13 +393,11 @@ import TTSPlanning
 @Suite struct CloudPlayabilityTests {
     private func playability(
         path: CloudPlayability.Path = .usable, consent: Bool = true, usable: Bool = true, store: Bool = true,
-        state: LinkState? = .healthy, failedCheck: Bool = false, retry: TimeInterval? = nil, buffered: TimeInterval = 0,
-        configs: [LinkState] = []
+        state: LinkState? = .healthy, failedCheck: Bool = false, outlastsBuffer: Bool = false, configs: [LinkState] = []
     ) -> Bool {
         CloudPlayability(
             path: path, hasConsent: consent, hasUsableConfig: usable, storeAvailable: store, activeState: state,
-            failedCheckInDegraded: failedCheck, rateLimitRetrySeconds: retry, bufferedSeconds: buffered,
-            configStates: configs
+            failedCheckInDegraded: failedCheck, rateLimitOutlastsBuffer: outlastsBuffer, configStates: configs
         ).cloudCanPlay
     }
 
@@ -411,7 +406,7 @@ import TTSPlanning
         #expect(playability(state: .recovering))
         #expect(playability(path: .unproven, state: nil))
         #expect(playability(path: .unproven, state: .degraded))
-        #expect(playability(state: .rateLimited, retry: 20, buffered: 30))
+        #expect(playability(state: .rateLimited, outlastsBuffer: false))
         // One config out, another fine.
         #expect(playability(configs: [.quotaExhausted, .healthy]))
     }
@@ -424,8 +419,7 @@ import TTSPlanning
         #expect(!playability(state: .degraded, failedCheck: true))
         #expect(!playability(state: .offline))
         #expect(!playability(state: .serverTrouble))
-        #expect(!playability(state: .rateLimited, retry: 40, buffered: 30))
-        #expect(!playability(state: .rateLimited, retry: nil, buffered: 300))
+        #expect(!playability(state: .rateLimited, outlastsBuffer: true))
         #expect(!playability(configs: [.quotaSuspected, .quotaExhausted, .authFailed, .configError]))
         #expect(!playability(configs: [.quotaExhausted, .unusable]))
         for state: LinkState in [.quotaSuspected, .quotaExhausted, .authFailed, .configError, .secretsUnavailable, .missingKey, .unusable] {
@@ -438,28 +432,26 @@ import TTSPlanning
     }
 
     @Test func fromTheLinkStatus() {
-        let link = LinkStatus(
-            activeConfigID: "a", state: .rateLimited,
-            configs: [ConfigLinkStatus(configID: "a", state: .rateLimited, retryInSeconds: 12), ConfigLinkStatus(configID: "b", state: .healthy)],
-            outlook: .expected)
-        let short = CloudPlayability(link: link, path: .usable, hasConsent: true, failedCheckInDegraded: false, bufferedSeconds: 20)
-        #expect(short.rateLimitRetrySeconds == 12)
+        let configs = [
+            ConfigLinkStatus(configID: "a", state: .rateLimited, retryInSeconds: 12), ConfigLinkStatus(configID: "b", state: .healthy),
+        ]
+        let short = CloudPlayability(link: LinkStatus(
+            activeConfigID: "a", state: .rateLimited, configs: configs, outlook: .expected, path: .usable))
+        #expect(!short.rateLimitOutlastsBuffer)
         #expect(short.configStates == [.rateLimited, .healthy])
         #expect(short.cloudCanPlay)
-        #expect(!CloudPlayability(link: link, path: .usable, hasConsent: true, failedCheckInDegraded: false, bufferedSeconds: 5).cloudCanPlay)
-        #expect(!CloudPlayability(link: link, path: .satelliteOnly, hasConsent: true, failedCheckInDegraded: false, bufferedSeconds: 20).cloudCanPlay)
+        #expect(!CloudPlayability(link: LinkStatus(
+            activeConfigID: "a", state: .rateLimited, configs: configs, outlook: .expected, path: .usable,
+            rateLimitOutlastsBuffer: true)).cloudCanPlay)
+        #expect(!CloudPlayability(link: LinkStatus(
+            activeConfigID: "a", state: .rateLimited, configs: configs, outlook: .expected, path: .satelliteOnly)).cloudCanPlay)
 
-        let none = CloudPlayability(
-            link: LinkStatus(outlook: .unavailable(.noUsableConfig)), path: .usable, hasConsent: true,
-            failedCheckInDegraded: false, bufferedSeconds: 0)
+        let none = CloudPlayability(link: LinkStatus(outlook: .unavailable(.noUsableConfig), path: .usable))
         #expect(!none.hasUsableConfig && !none.cloudCanPlay)
-        let full = CloudPlayability(
-            link: LinkStatus(state: .healthy, outlook: .unavailable(.audioStoreUnavailable)), path: .usable, hasConsent: true,
-            failedCheckInDegraded: false, bufferedSeconds: 0)
+        let full = CloudPlayability(link: LinkStatus(state: .healthy, outlook: .unavailable(.audioStoreUnavailable), path: .usable))
         #expect(!full.storeAvailable && !full.cloudCanPlay)
-        let chosen = CloudPlayability(
-            link: LinkStatus(state: .healthy, outlook: .unavailable(.onDeviceVoiceChosen)), path: .usable, hasConsent: true,
-            failedCheckInDegraded: false, bufferedSeconds: 0)
+        let chosen = CloudPlayability(link: LinkStatus(state: .healthy, outlook: .unavailable(.onDeviceVoiceChosen), path: .usable))
         #expect(chosen.cloudCanPlay)
+        #expect(!CloudPlayability(link: LinkStatus(state: .healthy, outlook: .expected, path: .usable), hasConsent: false).cloudCanPlay)
     }
 }

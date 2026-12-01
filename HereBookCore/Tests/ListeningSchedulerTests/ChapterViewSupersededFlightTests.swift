@@ -27,10 +27,10 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
                 configID: "a", fingerprint: current,
                 coverage: CoverageMap(chapterIndex: 0, fingerprint: current, sentences: sentences, pieces: []),
                 excluded: RangeSet())],
-            unsettled: RangeSet(20..<21),
+            unsettledByFingerprint: [current: RangeSet(20..<21), old: RangeSet(30..<31)],
             inFlightByFingerprint: [old: RangeSet(0..<5), current: RangeSet(10..<12)])
-        #expect(view.inFlight == RangeSet(10..<12).union(RangeSet(20..<21)))
-        #expect(!view.inFlight.contains(0))
+        #expect(view.inFlight(forVoiceAt: 0) == RangeSet(10..<12).union(RangeSet(20..<21)))
+        #expect(!view.inFlight(forVoiceAt: 0).contains(0))
         // Per fingerprint, the superseded one is still there for whoever needs it.
         #expect(view.inFlightByFingerprint[old] == RangeSet(0..<5))
     }
@@ -51,7 +51,7 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         await harness.scheduler.update(ListeningDemand(
             bookID: TestBook.id, playhead: SentencePosition(chapterIndex: 0, sentenceIndex: 0),
             activity: .waitingForNetwork(since: harness.clock.now()), rate: 1.5, seekGeneration: 1,
-            ramp: .retune(anchor: SentencePosition(chapterIndex: 0, sentenceIndex: 0), cutDone: true)))
+            ramp: .retune(anchor: SentencePosition(chapterIndex: 0, sentenceIndex: 0))))
         await harness.settle()
         let flight = try #require(await harness.scheduler.flights.values.first)
         #expect(flight.classSlotYielded)

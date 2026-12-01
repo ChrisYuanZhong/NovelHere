@@ -212,6 +212,75 @@ import TTSPlanning
         #expect(next.map(\.configID) == ["multi", "b"])
     }
 
+    /// A move to another voice scans the download from its start again: what the old voice
+    /// gave nothing usable for (a silent answer) was settled for that voice only, so the new
+    /// one buys it, though the scan and the runner's cursor had passed it, and buys nothing
+    /// else. Also when the moved download runs again after a relaunch, its new voice having
+    /// stored nothing yet (audit scheduler-1).
+    @Test(arguments: [false, true])
+    func aMoveToAnotherVoiceBuysWhatTheOldOneCouldNotMake(afterARelaunch: Bool) async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        let recorder = DownloadEventRecorder()
+        await harness.start([Configs.a, Configs.b])
+        await recorder.start(harness.scheduler)
+        let end = try await harness.position(after: 5, chapter: 1)
+        let demand = harness.downloadDemand(end: end)
+        await harness.setDownload(demand)
+        var first = 0
+        // Voice A's first piece is a silent answer: its sentences are never asked of A again.
+        await harness.answerDownloads(from: &first, until: harness.clock.now() + 900) { index, request in
+            index == 0
+                ? Responses.whole(Fixture.silence, chunks: 1)
+                : Responses.whole(SchedulerHarness.audio(for: request), chunks: 3)
+        }
+        let silent = try #require(harness.piecesByRequest[0])
+        try #require(silent.chapter == 0 && silent.range.lowerBound == 0)
+        try #require(recorder.coveredCount == 1)
+
+        // The runner moves the download to voice B, the cursor where voice A left it.
+        if afterARelaunch { await harness.setDownload(nil) }
+        let sentByA = harness.requests.count
+        let moved = Configs.downloadVoice(Configs.b, from: end, reason: .quota)
+        await harness.setDownload(harness.downloadDemand(
+            voice: moved, end: end, cursor: end, fingerprints: [demand.voice.fingerprint]))
+        var next = sentByA
+        await harness.answerDownloads(from: &next, until: harness.clock.now() + 900)
+        let byB = harness.requests.indices.dropFirst(sentByA).compactMap { harness.piecesByRequest[$0] }
+        #expect(!byB.isEmpty)
+        #expect(byB.allSatisfy {
+            $0.chapter == 0 && $0.range.lowerBound >= silent.range.lowerBound && $0.range.upperBound <= silent.range.upperBound
+        }, "\(byB)")
+        #expect(try await DownloadSchedulingTests.stored(
+            harness, through: silent.range.upperBound - 1, fingerprint: moved.fingerprint))
+        #expect(recorder.coveredCount == 2)
+    }
+
+    /// A download whose range is stored already is covered at once, also on a voice that
+    /// can't go on (its key rejected): it asks for no other voice (audit scheduler-7).
+    @Test func aStoredRangeAsksForNoOtherVoice() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        let recorder = DownloadEventRecorder()
+        await harness.start([Configs.a, Configs.b])
+        await recorder.start(harness.scheduler)
+        let stored = try await harness.position(after: 10)
+        await harness.setDownload(harness.downloadDemand(end: stored))
+        var first = 0
+        await harness.answerDownloads(from: &first, until: harness.clock.now() + 900)
+        try #require(recorder.coveredCount == 1)
+        // Voice A's key is rejected on the next download's text.
+        await harness.setDownload(harness.downloadDemand(
+            id: DownloadID(rawValue: "download-2"), start: stored, end: try await harness.position(after: 40)))
+        await Self.answerAll(harness, from: &first, for: 30, with: Responses.status(401))
+        try #require(recorder.needsVoice.map(\.reason) == [.rejected])
+
+        // A download of what is stored, on voice A.
+        await harness.setDownload(harness.downloadDemand(id: DownloadID(rawValue: "download-3"), end: stored))
+        #expect(recorder.coveredCount == 2)
+        #expect(recorder.needsVoice.count == 1, "\(recorder.events)")
+    }
+
     #if DEBUG
     /// `-HBInjectDownloadFault 429:<n>`: the next n download requests settle as a 429
     /// without reaching the provider.

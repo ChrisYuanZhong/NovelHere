@@ -35,7 +35,7 @@ import TTSPlanning
         await harness.advance(by: 2)
         await harness.listen(
             .waitingForNetwork(since: harness.clock.now()), at: 1, speeds: ["a": 1.5],
-            ramp: .retune(anchor: SentencePosition(chapterIndex: 0, sentenceIndex: 1), cutDone: true))
+            ramp: .retune(anchor: SentencePosition(chapterIndex: 0, sentenceIndex: 1)))
         await harness.trigger(.playbackCommand(startsPlayback: false))
         await harness.advance(by: 2)
         await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 1, speeds: ["a": 1.5], voice: .nextCloud)

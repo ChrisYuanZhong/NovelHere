@@ -38,6 +38,35 @@ import TTSControl
         #expect(sim.violations.isEmpty, "\(sim.violations)")
     }
 
+    /// A rate-limit wait is weighed against the audio stored ahead of where the listener is
+    /// now: after a seek while paused into text with nothing stored, at once, not against
+    /// what was stored ahead of the old place (audit scheduler-6).
+    @Test func aSeekWhilePausedWeighsTheRateLimitAtTheNewPlace() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.start()
+        let sim = ListeningSimulation(harness: harness)
+        let start = sim.now
+        await sim.press()
+        await sim.run(until: start + 90)
+        try #require(await sim.bufferedSeconds() > 60)
+        // The next request is answered 429: a wait of about 30 s, shorter than the buffer.
+        sim.answer = { _, _, _ in .status(429) }
+        for _ in 0..<120 where await harness.link().state != .rateLimited { await sim.run(for: 1) }
+        var link = await harness.link()
+        try #require(link.state == .rateLimited)
+        let wait = try #require(link.configs.first?.retryInSeconds)
+        try #require(await sim.bufferedSeconds() > wait)
+        #expect(!link.rateLimitOutlastsBuffer)
+
+        // Paused, then a seek to the last chapter, where nothing is stored.
+        await harness.listen(.paused, at: 0, chapter: 3, generation: sim.generation + 1)
+        link = await harness.link()
+        #expect(link.state == .rateLimited)
+        #expect(link.rateLimitOutlastsBuffer)
+        #expect(await sim.bufferedSeconds() < 1)
+    }
+
     /// A 401 on a text request is `authFailed`: the list is walked, and the config is not
     /// asked again until it is edited or the retry tap.
     @Test func aRejectedKeyMovesToTheNextConfigForGood() async throws {

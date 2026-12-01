@@ -134,6 +134,29 @@ private func coldStartOnTheFixturesParagraph(_ harness: SchedulerHarness, config
         #expect(stored[Configs.azureA.fingerprint]?.excluded == [0..<2])
         #expect(harness.requests.dropFirst(2).allSatisfy { $0.request.text != harness.requests[0].request.text })
     }
+
+    /// A 400 is about the text as it was: after the book's text changes, the same range
+    /// gets its retry again instead of being handed on at its next 400 (audit
+    /// scheduler-21).
+    @Test func aTextChangeForgetsTheRejections() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await coldStartOnTheFixturesParagraph(harness)
+        await harness.answer(0, with: Responses.status(400))
+        await harness.advance(by: 4)
+        try #require(harness.requests.count == 2)
+        try #require(harness.requests[1].request.text == harness.requests[0].request.text)
+        // The rules change (none of them touches this text) while the retry is on its way.
+        harness.text.setRules([], bookID: TestBook.id)
+        await harness.settle()
+        await harness.answer(1, with: Responses.status(400))
+        await harness.advance(by: 4)
+        #expect(harness.requests.dropFirst(2).first?.request.text == harness.requests[0].request.text)
+        let sentences = try await harness.sentences()
+        let stored = try await harness.store.storedAudio(
+            bookID: TestBook.id, chapterIndex: 0, fingerprints: [Configs.azureA.fingerprint], sentences: sentences)
+        #expect(stored[Configs.azureA.fingerprint]?.excluded == [])
+    }
 }
 
 @Suite struct LocalFailureTests {

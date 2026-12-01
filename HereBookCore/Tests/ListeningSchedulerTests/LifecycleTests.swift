@@ -169,7 +169,8 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
     /// Since requests-6 §3.2 what the lower voice stored is the Short-term Buffer, not
     /// Current: under the default order the higher voice buys from the playhead (it is
     /// heard at once); with the buffer ranked above Current its first piece is aimed after
-    /// what the lower one stored, as PLAN 6.7 had it.
+    /// what the lower one stored, as PLAN 6.7 had it (a piece of the lower one still on its
+    /// way at the change does not count: it is not stored yet).
     @Test(arguments: [false, true])
     func thePrimaryVoiceIsTheTopAgain(bufferFirst: Bool) async throws {
         let harness = try SchedulerHarness()
@@ -183,13 +184,17 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         await sim.run(until: start + 40)
         let lower = sim.sent.filter { $0.configID == "b" }
         #expect(!lower.isEmpty && lower.count == sim.sent.count)
+        // What the lower voice has stored when the choice changes (a piece still on its way
+        // is not in the buffer yet).
+        let arriving = Set(await harness.scheduler.flights.values.map(\.requestID))
+        let stored = lower.filter { !arriving.contains(harness.requests[$0.index].request.id) }
 
         sim.voice = .primaryCloud
         await sim.run(for: 40)
         #expect(await harness.link().activeConfigID == "a")
         let higher = sim.sent.filter { $0.configID == "a" }
         #expect(!higher.isEmpty)
-        let bought = Set(lower.flatMap { record in record.range.map { Array($0) } ?? [] })
+        let bought = Set(stored.flatMap { record in record.range.map { Array($0) } ?? [] })
         let disjoint = higher.allSatisfy { record in
             record.chapter != 0 || record.range.map { bought.isDisjoint(with: $0) } == true
         }

@@ -10,22 +10,20 @@ import Testing
     @Test func stepSizesByKind() {
         #expect(Ramp.start(anchor: anchor).stepCharacters(firstRequestSize: 100, laterRequestSize: 1_000) == [100, 1_000])
         #expect(Ramp.seek(anchor: anchor).stepCharacters(firstRequestSize: 100, laterRequestSize: 1_000) == [100])
-        #expect(Ramp.retune(anchor: anchor, cutDone: false).stepCharacters(firstRequestSize: 100, laterRequestSize: 1_000)
+        #expect(Ramp.retune(anchor: anchor).stepCharacters(firstRequestSize: 100, laterRequestSize: 1_000)
             == [RetuneDefaults.firstStepCharacters, 100, 1_000])
         // The first size never exceeds the later size.
         #expect(Ramp.start(anchor: anchor).stepCharacters(firstRequestSize: 500, laterRequestSize: 300) == [300, 300])
-        #expect(Ramp.retune(anchor: anchor, cutDone: true).stepCharacters(firstRequestSize: 10, laterRequestSize: 50) == [10, 10, 50])
+        #expect(Ramp.retune(anchor: anchor).stepCharacters(firstRequestSize: 10, laterRequestSize: 50) == [10, 10, 50])
         #expect(Ramp.seek(anchor: anchor).stepCharacters(firstRequestSize: 0, laterRequestSize: -5) == [1])
     }
 
-    @Test func theCut() {
-        let pending = Ramp.retune(anchor: anchor, cutDone: false)
-        #expect(pending.isRetune && !pending.cutDone)
-        #expect(pending.afterCut == Ramp.retune(anchor: anchor, cutDone: true))
-        #expect(pending.afterCut.cutDone)
-        #expect(Ramp.start(anchor: anchor).cutDone && !Ramp.start(anchor: anchor).isRetune)
-        #expect(Ramp.seek(anchor: anchor).afterCut == Ramp.seek(anchor: anchor))
-        #expect(pending.anchor == anchor)
+    @Test func onlyARetuneIsARetune() {
+        let retune = Ramp.retune(anchor: anchor)
+        #expect(retune.isRetune)
+        #expect(retune.anchor == anchor)
+        #expect(!Ramp.start(anchor: anchor).isRetune)
+        #expect(!Ramp.seek(anchor: anchor).isRetune)
     }
 
     @Test func theDemandCarriesTheRampTheTraceAndTheRevision() {
@@ -33,9 +31,9 @@ import Testing
         #expect(plain.ramp == nil && plain.trace == nil && plain.configRevision == 0)
         let trace = DemandTrace(id: 7, startedAt: 12.5)
         let demand = ListeningDemand(
-            bookID: "b", playhead: anchor, activity: .playing, rate: 1.5, ramp: .retune(anchor: anchor, cutDone: false),
+            bookID: "b", playhead: anchor, activity: .playing, rate: 1.5, ramp: .retune(anchor: anchor),
             trace: trace, configRevision: 3)
-        #expect(demand.ramp?.kind == .retune(cutDone: false))
+        #expect(demand.ramp?.kind == .retune)
         #expect(demand.trace == trace)
         #expect(demand.configRevision == 3)
         #expect(demand != plain)

@@ -12,7 +12,7 @@ struct ChapterView: Sendable {
         let configID: String
         let fingerprint: VoiceFingerprint
         let coverage: CoverageMap
-        /// What this voice gave nothing usable for (`AudioStore.excludedSentenceRanges`).
+        /// What this voice gave nothing usable for (`StoredVoiceAudio.excluded`).
         let excluded: RangeSet<Int>
     }
 
@@ -20,11 +20,8 @@ struct ChapterView: Sendable {
     let sentences: [TTSSentence]
     /// In `ChapterAudio.voices` order.
     let voices: [Voice]
-    /// Sinks of these voices that are open or were left unsettled
-    /// (`AudioStore.unsettledSentenceRanges`).
-    let unsettled: RangeSet<Int>
-    /// `unsettled` per fingerprint; empty when only the union is known (then every voice
-    /// counts the union).
+    /// Sinks that are open or were left unsettled (`AudioStore.unsettledSentenceRanges`),
+    /// per fingerprint of `voices`.
     let unsettledByFingerprint: [VoiceFingerprint: RangeSet<Int>]
     /// Requests sent and not settled, per fingerprint, the superseded ones included
     /// (design-2 §1.5; design-3 reads in flight per fingerprint too).
@@ -40,7 +37,7 @@ struct ChapterView: Sendable {
     let playsFromAbove: RangeSet<Int>
 
     init(
-        chapter: ChapterKey, sentences: [TTSSentence], voices: [Voice], unsettled: RangeSet<Int> = RangeSet(),
+        chapter: ChapterKey, sentences: [TTSSentence], voices: [Voice],
         unsettledByFingerprint: [VoiceFingerprint: RangeSet<Int>] = [:],
         inFlightByFingerprint: [VoiceFingerprint: RangeSet<Int>] = [:], nothingToSay: RangeSet<Int> = RangeSet(),
         isLocalOnly: Bool = false, playsFromAbove: RangeSet<Int> = RangeSet()
@@ -48,7 +45,6 @@ struct ChapterView: Sendable {
         self.chapter = chapter
         self.sentences = sentences
         self.voices = voices
-        self.unsettled = unsettled
         self.unsettledByFingerprint = unsettledByFingerprint
         self.inFlightByFingerprint = inFlightByFingerprint
         self.nothingToSay = nothingToSay
@@ -56,36 +52,19 @@ struct ChapterView: Sendable {
         self.playsFromAbove = playsFromAbove
     }
 
-    /// On its way for the current voices (`voices`): their unsettled sinks and their
-    /// requests in flight. Counts as covered for every planner (PLAN 6.7 rule 5). A
-    /// request of a superseded speed or voice settings does not (design-2 §1.5): the new
-    /// settings' first piece is planned at once, and the old request finishes and is
-    /// stored under its own fingerprint.
-    var inFlight: RangeSet<Int> {
-        var result = unsettled
-        for voice in voices {
-            if let ranges = inFlightByFingerprint[voice.fingerprint] { result.formUnion(ranges) }
-        }
-        return result
-    }
-
-    /// On its way for voice `index` alone: its unsettled sinks and its requests in flight
-    /// (requests-6 §3.2: another voice's request is not Current audio for this one, so it
-    /// leaves the text a hole here; it finishes and is stored as the Short-term Buffer).
+    /// On its way for voice `index` alone: its unsettled sinks and its requests in flight,
+    /// which count as covered for every planner (PLAN 6.7 rule 5). Another voice's request,
+    /// or one of a superseded speed or voice settings (design-2 §1.5), is not Current audio
+    /// for this one (requests-6 §3.2), so it leaves the text a hole here; it finishes and is
+    /// stored under its own fingerprint, as the Short-term Buffer.
     func inFlight(forVoiceAt index: Int) -> RangeSet<Int> {
         let fingerprint = voices[index].fingerprint
-        var result = unsettledByFingerprint.isEmpty ? unsettled : unsettledByFingerprint[fingerprint] ?? RangeSet()
+        var result = unsettledByFingerprint[fingerprint] ?? RangeSet()
         if let ranges = inFlightByFingerprint[fingerprint] { result.formUnion(ranges) }
         return result
     }
 
     var everything: RangeSet<Int> { RangeSet(0..<sentences.count) }
-
-    /// Sentences voice `index` has stored audio for.
-    func covered(byVoiceAt index: Int) -> RangeSet<Int> {
-        let coverage = voices[index].coverage
-        return RangeSet(sentences.indices.filter { coverage.isCovered($0) }, within: sentences)
-    }
 
     /// What the config of voice `index` must not be asked for (`AheadPlanner.Demand.excluded`):
     /// its own exclusions, the nothing-to-say ranges, and what a source ranked above Current

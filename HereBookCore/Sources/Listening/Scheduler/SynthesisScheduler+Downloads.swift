@@ -23,7 +23,8 @@ enum DownloadTuning {
 }
 
 // Downloads (design-3 §6, §7; FINAL v4): the pass after playback's, its chapters, its
-// waits and events, the failover trigger, the holds and playback's fallbacks.
+// waits and events, the failover trigger and the holds. Playback's fallbacks, which the
+// downloads feed, are built in `SynthesisScheduler+Audio.swift`.
 //
 // The pass plans the running download only (`setDownload`), one at a time, with the voice
 // frozen when the download started or moved (`ConfigRoster.Usable.withFrozenVoice`), never
@@ -36,13 +37,22 @@ extension SynthesisScheduler {
     public func setDownload(_ demand: DownloadDemand?) async {
         let previous = download
         download = demand
-        if demand?.id != previous?.id || previous == nil {
-            downloadChapters.reset(for: demand?.id)
+        noteFrozenVoices()
+        if let demand, let previous, demand.id == previous.id {
+            if demand.voice.fingerprint != previous.voice.fingerprint || demand.fingerprints != previous.fingerprints {
+                downloadChapters.voiceChanged(start: demand.start)
+            } else if demand.voice != previous.voice || demand.end != previous.end || demand.start != previous.start {
+                downloadChapters.demandChanged()
+            }
+        } else {
+            downloadChapters = DownloadChapters()
             downloadTurn = false
-        } else if let demand, let previous,
-                  demand.voice != previous.voice || demand.end != previous.end || demand.fingerprints != previous.fingerprints
-                  || demand.start != previous.start {
-            downloadChapters.demandChanged()
+            // A download that runs again with the voice it moved to, which has stored
+            // nothing since (its cursor is still where it took over): the cursor was found
+            // under the old voice's exclusions.
+            if let demand, demand.fingerprints.count > 1, demand.voice.from == demand.cursor {
+                downloadChapters.voiceChanged(start: demand.start)
+            }
         }
         await runPass()
     }
@@ -50,7 +60,8 @@ extension SynthesisScheduler {
     public func setDownloadHolds(_ holds: [DownloadHold]) async {
         downloadHolds = holds
         downloadSources = downloadSources.filter { holds.contains($0.hold) }
-        fallbackCache = [:]
+        noteFrozenVoices()
+        forgetFallbacks()
         announcedChapters = []
         await runPass()
     }
@@ -58,10 +69,9 @@ extension SynthesisScheduler {
     public func setDownloadSources(_ sources: [DownloadSource]) async {
         downloadSources = sources
         downloadHolds = sources.map(\.hold)
-        fallbackCache = [:]
+        noteFrozenVoices()
         // What playback may play (and, under Downloads, buys) changed in every chapter.
-        plans.forgetAudio(ofBook: nil)
-        audioRevision += 1
+        audioChanged(inBook: nil)
         announcedChapters = []
         await runPass()
     }
@@ -86,6 +96,34 @@ extension SynthesisScheduler {
     var allDownloadHolds: [DownloadHold] {
         guard let hold = download?.hold, !downloadHolds.contains(hold) else { return downloadHolds }
         return downloadHolds + [hold]
+    }
+
+    // MARK: - Frozen voices
+
+    /// The settings a download voice was frozen with (`DownloadVoice.synthesis`), decoded
+    /// once per voice; nil when they can't be read. The config supplies the rest
+    /// (`ConfigRoster.Usable.withFrozenVoice`).
+    func frozenSettings(of voice: DownloadVoice) -> AzureVoiceConfig? {
+        if let decoded = frozenVoices[voice.synthesis] { return decoded }
+        guard let decoded = try? JSONDecoder().decode(AzureVoiceConfig.self, from: Data(voice.synthesis.utf8)) else {
+            return nil
+        }
+        frozenVoices[voice.synthesis] = decoded
+        return decoded
+    }
+
+    /// The download's voice on its config (`ConfigRoster.Usable.withFrozenVoice`); nil when
+    /// the config is not usable or the frozen settings can't be read.
+    private func downloadConfig(_ job: DownloadDemand) -> ConfigRoster.Usable? {
+        guard let live = roster.usable(job.voice.configID), let frozen = frozenSettings(of: job.voice) else { return nil }
+        return live.withFrozenVoice(frozen)
+    }
+
+    /// Keeps the decoded settings of the voices still known (the running download's and
+    /// every download source's) and drops the others.
+    private func noteFrozenVoices() {
+        let known = Set(downloadSources.flatMap(\.voices).map(\.synthesis) + [download?.voice.synthesis].compactMap { $0 })
+        frozenVoices = frozenVoices.filter { known.contains($0.key) }
     }
 
     // MARK: - The pass
@@ -146,7 +184,8 @@ extension SynthesisScheduler {
         guard let live = roster.usable(job.voice.configID) else {
             return .waiting(roster.all.isEmpty ? .consentWithdrawn : .voiceRemoved, wakeAt: nil)
         }
-        guard let config = live.withFrozenVoice(job.voice.synthesis) else { return .waiting(.voiceRemoved, wakeAt: nil) }
+        guard let frozen = frozenSettings(of: job.voice) else { return .waiting(.voiceRemoved, wakeAt: nil) }
+        let config = live.withFrozenVoice(frozen)
         if heldForSecrets.contains(config.id) { return .waiting(.locked, wakeAt: nil) }
         if awaitsPathReport { return .idle }
         if let wait = pathWait(for: job) { return .waiting(wait, wakeAt: nil) }
@@ -155,15 +194,17 @@ extension SynthesisScheduler {
             downloadWakeAt = min(downloadWakeAt ?? recheck, recheck)
             return .waiting(.storage, wakeAt: nil)
         }
-        noteFailoverTrigger(config: config, job: job)
-
-        let target = await downloadTarget(job, config: config)
         let view: DownloadChapterView
-        switch target {
-        case .hole(let found): view = found
-        case .inFlight: return .running
+        switch await downloadTarget(job, config: config) {
         case .covered: return .covered
         case .unreadable: return .idle
+        case .inFlight:
+            noteFailoverTrigger(config: config, job: job)
+            return .running
+        case .hole(let found):
+            // Only a download with something left to buy moves to another voice.
+            noteFailoverTrigger(config: config, job: job)
+            view = found
         }
 
         await checkHeldStore(bookID: job.bookID, chapterIndex: view.chapter.chapterIndex, config: config)
@@ -186,7 +227,8 @@ extension SynthesisScheduler {
                 downloadRequestsInFlight: flights.values.count { $0.config.id == config.id && $0.priority == .download },
                 otherRequestsInFlight: flights.values.count { $0.config.id == config.id && $0.priority != .download },
                 isAudioPlaying: demand.activity.isAudible, caps: permit.planningCaps)
-            guard case .request(let piece, _) = decision,
+            // The ordered stop is read again right before the request starts (design-3 §5.3).
+            guard case .request(let piece, _) = decision, !dependencies.downloadStopFlag.isRaised,
                   let id = startDownloadText(piece, permit: permit, config: config, view: view, job: job) else {
                 return .running
             }
@@ -274,38 +316,17 @@ extension SynthesisScheduler {
             firstByteSeconds: firstByteEstimate(of: config.id))
     }
 
-    /// Takes the limiter slot and the gate's token and hands the piece to the provider,
-    /// with the download's own network allowance (design-3 §6.1). Nil when the stop flag,
-    /// the limiter or the gate refused; nothing was sent then.
+    /// Starts the piece on the download's frozen voice, with the download's own network
+    /// allowance (design-3 §6.1). Nil when the limiter or the gate refused; nothing was
+    /// sent then.
     private func startDownloadText(
         _ piece: PlannedPiece, permit: TextPermit<String>, config: ConfigRoster.Usable, view: DownloadChapterView,
         job: DownloadDemand
     ) -> UInt64? {
-        guard !dependencies.downloadStopFlag.isRaised, let resources = keys[config.keyFingerprint] else { return nil }
-        let now = self.now
-        let acquired = resources.limiter.tryAcquire(.download, isPlaying: demand.activity.isAudible)
-        guard case .granted(let slot) = acquired else {
-            if case .refused(let at?) = acquired { limiterRetryAt = min(limiterRetryAt ?? at, at) }
-            return nil
-        }
-        let counted = BillableCounter.count(text: piece.ttsText, config: config.azure)
-        guard let token = gate.beginText(
-            permit, characters: piece.characterCount, isSingleSentence: piece.sentences.count == 1, counted: counted,
-            ticket: slot.ticket, now: now
-        ) else {
-            slot.refund()
-            return nil
-        }
-        lastFlightID += 1
-        let request = SynthesisRequest(
-            token: token, text: piece.ttsText, config: config.azure, secret: SecretReference(configID: config.id),
-            network: job.networkAllowance)
-        let receiver = FlightReceiver(work: work)
-        flights[lastFlightID] = RequestFlight(
-            id: lastFlightID, token: token, requestID: request.id, config: config, keys: resources, slot: slot,
-            piece: piece, priority: .download, purpose: .buffering, chapter: view.chapter, sentences: view.sentences,
-            secondsPerCharacter: secondsPerCharacter(for: config.fingerprint), handoff: nil, receiver: receiver,
-            downloadID: job.id)
+        let start = RequestStart(
+            piece: piece, config: config, priority: .download, chapter: view.chapter, sentences: view.sentences,
+            network: job.networkAllowance, isPlaying: demand.activity.isAudible, downloadID: job.id)
+        guard let (id, request, receiver) = beginRequest(start, permit: permit) else { return nil }
         #if DEBUG
         if downloadFaultsLeft > 0 {
             downloadFaultsLeft -= 1
@@ -317,7 +338,7 @@ extension SynthesisScheduler {
         dependencies.provider.synthesize(request, to: receiver)
         #endif
         downloadTurn = false
-        return lastFlightID
+        return id
     }
 
     #if DEBUG
@@ -409,14 +430,14 @@ extension SynthesisScheduler {
     /// their way does not, but the next ones are looked at, so two requests may be in
     /// flight across a chapter boundary.
     private func downloadTarget(_ job: DownloadDemand, config: ConfigRoster.Usable) async -> Target {
-        var chapter = max(downloadChapters.scanChapter ?? job.cursor.chapterIndex, job.cursor.chapterIndex)
+        var chapter: Int? = downloadChapters.scanStart(cursor: job.cursor)
         var movesScan = true
         var looked = 0
-        while chapter <= job.end.chapterIndex {
-            guard let view = await downloadChapterView(chapter, job: job, config: config) else { return .unreadable }
+        while let index = chapter, index <= job.end.chapterIndex {
+            guard let view = await downloadChapterView(index, job: job, config: config) else { return .unreadable }
             if view.hasHole { return .hole(view) }
             if view.isSettled {
-                if movesScan { downloadChapters.scanChapter = chapter }
+                if movesScan { downloadChapters.scanChapter = index }
             } else {
                 movesScan = false
             }
@@ -424,11 +445,8 @@ extension SynthesisScheduler {
                 looked += 1
                 if looked > DownloadTuning.chaptersAhead { return .inFlight }
             }
-            guard let outline = await downloadOutline(job.bookID),
-                  let next = outline.chapterToListen(after: chapter, skippingFrontMatter: job.skipsFrontMatter),
-                  next <= job.end.chapterIndex else { break }
-            if movesScan { downloadChapters.scanChapter = next }
-            chapter = next
+            chapter = await downloadChapter(after: index, of: job)
+            if movesScan, let next = chapter { downloadChapters.scanChapter = next }
         }
         return movesScan ? .covered : .inFlight
     }
@@ -437,19 +455,23 @@ extension SynthesisScheduler {
     /// range, from the scan on, that is not stored (in flight counts as not stored, so the
     /// cursor never passes a hole); the end of the range when everything is stored.
     private func downloadCursor(_ job: DownloadDemand) async -> TextPosition? {
-        guard let live = roster.usable(job.voice.configID), let config = live.withFrozenVoice(job.voice.synthesis) else {
-            return nil
-        }
-        var chapter = max(downloadChapters.scanChapter ?? job.cursor.chapterIndex, job.cursor.chapterIndex)
-        while chapter <= job.end.chapterIndex {
-            guard let view = await downloadChapterView(chapter, job: job, config: config) else { return nil }
+        guard let config = downloadConfig(job) else { return nil }
+        var chapter: Int? = downloadChapters.scanStart(cursor: job.cursor)
+        while let index = chapter, index <= job.end.chapterIndex {
+            guard let view = await downloadChapterView(index, job: job, config: config) else { return nil }
             if let first = view.firstUnsettled { return view.position(ofSentence: first, notBefore: job.start) }
-            guard let outline = await downloadOutline(job.bookID),
-                  let next = outline.chapterToListen(after: chapter, skippingFrontMatter: job.skipsFrontMatter),
-                  next <= job.end.chapterIndex else { break }
-            chapter = next
+            chapter = await downloadChapter(after: index, of: job)
         }
         return job.end
+    }
+
+    /// The chapter the download goes on with after `chapter`, in listening order with its
+    /// frozen front-matter choice; nil past its end or when the outline can't be read.
+    private func downloadChapter(after chapter: Int, of job: DownloadDemand) async -> Int? {
+        guard let outline = await downloadOutline(job.bookID),
+              let next = outline.chapterToListen(after: chapter, skippingFrontMatter: job.skipsFrontMatter),
+              next <= job.end.chapterIndex else { return nil }
+        return next
     }
 
     private func downloadOutline(_ bookID: String) async -> BookOutline? {
@@ -478,15 +500,14 @@ extension SynthesisScheduler {
             downloadChapters.store(sentences, for: key)
         }
         let range = DownloadChapters.sentenceRange(sentences, chapter: chapterIndex, from: job.start, to: job.end)
-        guard let current = await downloadVoiceAudio(chapter, fingerprint: config.fingerprint, sentences: sentences) else {
-            return nil
-        }
+        let fingerprints = job.fingerprints.union([config.fingerprint])
+        guard let audio = await downloadVoiceAudio(chapter, fingerprints: fingerprints, sentences: sentences),
+              let current = audio[config.fingerprint] else { return nil }
         var settled = current.excluded.union(plans.nothingToSay[chapter] ?? RangeSet())
         var inFlight = RangeSet<Int>()
         let store = dependencies.audioStore
-        for fingerprint in job.fingerprints.union([config.fingerprint]) {
-            if fingerprint != config.fingerprint,
-               let other = await downloadVoiceAudio(chapter, fingerprint: fingerprint, sentences: sentences) {
+        for fingerprint in fingerprints {
+            if fingerprint != config.fingerprint, let other = audio[fingerprint] {
                 for index in range where other.coverage.isCovered(index) { settled.insert(contentsOf: index..<index + 1) }
             }
             for open in await store.unsettledSentenceRanges(
@@ -494,7 +515,6 @@ extension SynthesisScheduler {
                 inFlight.insert(contentsOf: open)
             }
         }
-        let fingerprints = job.fingerprints.union([config.fingerprint])
         for flight in flights.values where flight.chapter == chapter && fingerprints.contains(flight.config.fingerprint) {
             inFlight.insert(contentsOf: flight.piece.sentenceRange)
         }
@@ -503,28 +523,28 @@ extension SynthesisScheduler {
             settledElsewhere: Array(settled.ranges), inFlight: Array(inFlight.ranges))
     }
 
-    /// A fingerprint's stored audio and exclusions in a chapter, kept for the audio
-    /// revision it was read at.
+    /// The download's fingerprints' stored audio and exclusions in a chapter: what the
+    /// download's chapters keep until that chapter's audio changes, and one store read for
+    /// the rest. Nil when the store can't be read.
     private func downloadVoiceAudio(
-        _ chapter: ChapterKey, fingerprint: VoiceFingerprint, sentences: [TTSSentence]
-    ) async -> ChapterPlans.VoiceAudio? {
-        let revision = audioRevision
-        if let kept = downloadChapters.audio(of: chapter, fingerprint: fingerprint, revision: revision) { return kept }
-        let store = dependencies.audioStore
-        do {
-            let stored = try await store.storedAudio(
-                bookID: chapter.bookID, chapterIndex: chapter.chapterIndex, fingerprints: [fingerprint], sentences: sentences)
-            guard let voice = stored[fingerprint] else { return nil }
-            let audio = ChapterPlans.VoiceAudio(
-                coverage: voice.coverage,
-                excluded: RangeSet(voice.excluded).union(plans.unrecordedExclusions(chapter, fingerprint)))
-            if revision == audioRevision {
-                downloadChapters.store(audio, of: chapter, fingerprint: fingerprint, revision: revision)
+        _ chapter: ChapterKey, fingerprints: Set<VoiceFingerprint>, sentences: [TTSSentence]
+    ) async -> [VoiceFingerprint: ChapterPlans.VoiceAudio]? {
+        var result: [VoiceFingerprint: ChapterPlans.VoiceAudio] = [:]
+        var missing: [VoiceFingerprint] = []
+        for fingerprint in fingerprints {
+            if let kept = downloadChapters.audio(of: chapter, fingerprint: fingerprint) {
+                result[fingerprint] = kept
+            } else {
+                missing.append(fingerprint)
             }
-            return audio
-        } catch {
-            return nil
         }
+        let revision = audioRevision
+        guard let read = await readVoiceAudio(chapter, fingerprints: missing, sentences: sentences) else { return nil }
+        for (fingerprint, audio) in read {
+            result[fingerprint] = audio
+            if revision == audioRevision { downloadChapters.store(audio, of: chapter, fingerprint: fingerprint) }
+        }
+        return result
     }
 
     // MARK: - Settling a download's request
@@ -550,88 +570,6 @@ extension SynthesisScheduler {
     func downloadTextChanged(bookID: String?) {
         guard let job = download, bookID == nil || bookID == job.bookID else { return }
         downloadChapters.textChanged()
-    }
-
-    // MARK: - Playback's fallbacks (requests-6 decision 51 Play First)
-
-    /// The fallback coverage of a chapter (`ChapterAudio.fallbacks`, design-3 §7.3 as
-    /// adapted by C2 and requests-6 decision 51): one entry per download and voice that
-    /// holds stored audio here, built from the pieces its hold holds; then one Short-term
-    /// Buffer entry per other stored fingerprint of the chapter than `current` (the current
-    /// voice at its speed), built from the pieces no download holds. Kept for the audio
-    /// revision and current fingerprint it was built at.
-    func fallbacks(
-        for chapter: ChapterKey, sentences: [TTSSentence], current: VoiceFingerprint?
-    ) async -> [SourcedCoverage] {
-        let key = ChapterPlans.TextKey(chapter: chapter, speaksTitle: demand.speaksChapterTitles)
-        let revision = audioRevision
-        if let kept = fallbackCache[key], kept.revision == revision, kept.current == current { return kept.fallbacks }
-        guard let stored = try? await dependencies.audioStore.storedFingerprints(
-            bookID: chapter.bookID, chapterIndex: chapter.chapterIndex) else { return [] }
-        let present = Set(stored)
-        var result: [SourcedCoverage] = []
-        var coverageOf: [VoiceFingerprint: CoverageMap] = [:]
-        let sources = downloadSources.filter { Self.hold($0.hold, overlaps: chapter) }
-        for source in sources {
-            var seen: Set<VoiceFingerprint> = []
-            for voice in source.voices where present.contains(voice.fingerprint) && seen.insert(voice.fingerprint).inserted {
-                guard let coverage = await storedCoverage(voice.fingerprint, of: chapter, sentences, cache: &coverageOf)
-                else { continue }
-                let held = coverage.pieces.filter { source.hold.holds($0) }
-                guard !held.isEmpty else { continue }
-                result.append(SourcedCoverage(
-                    origin: .download(source.id), configID: voice.configID, fingerprint: voice.fingerprint,
-                    voiceName: voice.displayName, speed: Self.speed(of: voice.fingerprint), madeAt: source.madeAt,
-                    coverage: CoverageMap(
-                        chapterIndex: chapter.chapterIndex, fingerprint: voice.fingerprint, sentences: sentences,
-                        pieces: held)))
-            }
-        }
-        // The Short-term Buffer: other voices and speeds, what no download holds.
-        let holds = sources.map(\.hold)
-        for fingerprint in stored where fingerprint != current {
-            guard let coverage = await storedCoverage(fingerprint, of: chapter, sentences, cache: &coverageOf) else { continue }
-            let free = coverage.pieces.filter { piece in !holds.contains { $0.holds(piece) } }
-            guard let newest = free.map(\.createdAt).max() else { continue }
-            let config = roster.all.first { $0.azure?.voice == fingerprint.voice }
-            result.append(SourcedCoverage(
-                origin: .buffer, configID: config?.id ?? "", fingerprint: fingerprint, voiceName: fingerprint.voice,
-                speed: Self.speed(of: fingerprint), madeAt: newest,
-                coverage: CoverageMap(
-                    chapterIndex: chapter.chapterIndex, fingerprint: fingerprint, sentences: sentences, pieces: free)))
-        }
-        if revision == audioRevision { fallbackCache[key] = (revision, current, result) }
-        return result
-    }
-
-    /// A fingerprint's stored coverage of a chapter, read once per `cache`.
-    private func storedCoverage(
-        _ fingerprint: VoiceFingerprint, of chapter: ChapterKey, _ sentences: [TTSSentence],
-        cache: inout [VoiceFingerprint: CoverageMap]
-    ) async -> CoverageMap? {
-        if let known = cache[fingerprint] { return known }
-        guard let read = try? await dependencies.audioStore.storedAudio(
-            bookID: chapter.bookID, chapterIndex: chapter.chapterIndex, fingerprints: [fingerprint], sentences: sentences
-        )[fingerprint]?.coverage
-        else { return nil }
-        cache[fingerprint] = read
-        return read
-    }
-
-    /// Sentences some fallback covers in a chapter: what playback leaves unbought when that
-    /// source ranks above Current.
-    static func covered(by fallbacks: [SourcedCoverage], sentences: [TTSSentence]) -> RangeSet<Int> {
-        var result = RangeSet<Int>()
-        for index in sentences.indices where fallbacks.contains(where: { $0.coverage.isCovered(index) }) {
-            result.insert(contentsOf: index..<index + 1)
-        }
-        return result
-    }
-
-    /// The hold's range reaches into the chapter.
-    static func hold(_ hold: DownloadHold, overlaps chapter: ChapterKey) -> Bool {
-        guard hold.bookID == chapter.bookID, hold.start.chapterIndex <= chapter.chapterIndex else { return false }
-        return hold.end > TextPosition(chapterIndex: chapter.chapterIndex, utf16Offset: 0)
     }
 }
 

@@ -26,7 +26,7 @@ extension PlaybackCoordinator {
                 if resumes {
                     // What was queued with settings changed during the interruption
                     // (design-2 §1.6, by fingerprint) is dropped: the sentence starts again.
-                    if await dropQueueIfStale(), ramp?.isRetune != true { ramp = .retune(anchor: playhead, cutDone: true) }
+                    if await dropQueueIfStale(), ramp?.isRetune != true { ramp = .retune(anchor: playhead) }
                     await resumeAudio()
                 }
             } catch {

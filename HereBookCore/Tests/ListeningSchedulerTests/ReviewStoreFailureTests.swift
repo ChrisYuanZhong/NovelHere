@@ -67,6 +67,37 @@ import TTSControl
         try await Self.expectLocalLoss(harness)
     }
 
+    /// An index that refuses to end a sink (`PieceWriteError.index`, twice in a row): the
+    /// store is held and the ledger books nothing as received. Once the index takes changes
+    /// again, the store check ends the sink with nothing kept, lifts the hold, and the text
+    /// is bought again (audit scheduler-5). The open sink used to keep its range "on its
+    /// way" for the rest of the process.
+    @Test func aSinkTheIndexWillNotEndIsEndedByTheStoreCheck() async throws {
+        var instrumented: InstrumentedIndex?
+        let harness = try SchedulerHarness { base in
+            let index = InstrumentedIndex(base)
+            instrumented = index
+            return index
+        }
+        defer { harness.removeFiles() }
+        let index = try #require(instrumented)
+        await harness.start()
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
+        await harness.advance(by: 0.6)
+        try #require(harness.requests.count == 1)
+        index.refusesChanges = true
+        await harness.answer(0, with: Responses.whole(Fixture.audio, chunks: 4))
+        #expect(await harness.scheduler.storeBlockedUntil != nil)
+        let totals = try #require(await harness.scheduler.ledger(forKey: "fp-a")?.totals())
+        #expect(totals.committed == 0 && totals.lost > 0, "\(totals)")
+        #expect(await harness.scheduler.ledger(forKey: "fp-a")?.recentLosses().isEmpty == true)
+
+        index.refusesChanges = false
+        await harness.advance(by: SchedulerTuning.storeRetrySeconds + 1)
+        #expect(await harness.scheduler.storeBlockedUntil == nil)
+        #expect(harness.requests.dropFirst().contains { $0.request.text == harness.requests[0].request.text })
+    }
+
     /// Every byte was written, and the file cannot be renamed to its final name (`finish`
     /// throws `io`, and so does a salvage).
     @Test func aWholeResponseTheStoreCannotEndIsNoNetworkLoss() async throws {

@@ -57,7 +57,8 @@ import TTSPlanning
 /// - With no path nothing is sent, checked or timed (rule 1): no timer is armed for the
 ///   gate while `CloudGate.isOffline`.
 /// - Timers: at most one wake-up per pending wake time (gate `wakeAt`, check schedule,
-///   debounce `readyTime`, rule 5 re-check); nothing polls.
+///   debounce `readyTime`, rule 5 re-check); planning never polls (only `oneOffSlot`'s
+///   wait for a busy key does, every `OneOffSlot.pollSeconds`).
 public actor SynthesisScheduler: SynthesisScheduling {
     /// Everything the scheduler is built from. All of it is injected so tests run it
     /// against scripted providers, a scripted path monitor and a manual clock.
@@ -142,7 +143,8 @@ public actor SynthesisScheduler: SynthesisScheduling {
     var heldNextConfigID: String?
     /// Configs whose secrets could not be read (`LocalRequestFailure.secretStoreUnavailable`).
     var heldForSecrets: Set<String> = []
-    /// 400 / 415 answers per piece and voice (`PieceErrorPolicy`).
+    /// 400 / 415 answers per piece and voice (`PieceErrorPolicy`), until the book's text
+    /// changes or the book is forgotten.
     var rejections: [RejectionKey: Int] = [:]
     var succeededConfigs: Set<String> = []
     /// Audio of complete pieces per voice: seconds, characters and pieces.
@@ -186,9 +188,17 @@ public actor SynthesisScheduler: SynthesisScheduling {
 
     var lastLink = LinkStatus.initial
     var lastBuffer = BufferLevel.empty
+    /// The demand moved to another book or seek target since `lastBuffer` was measured:
+    /// the next pass measures it at the new place before it chooses a config with it.
+    var bufferIsStale = false
     var lastStates: [String: CloudState] = [:]
     let hub = SchedulerEventHub()
     let work = WorkTracker()
+
+    /// Sinks the store refused to end (`PieceWriteError.index`): their ranges stay unsettled
+    /// in the store, so they are ended again, with nothing kept, before a store check may
+    /// end the hold (`checkHeldStore`).
+    var unendedSinks: [UnendedSink] = []
 
     /// The facade's revision of the configs last pushed (design-2 §8.3). No new text is
     /// planned while it differs from `demand.configRevision`.
@@ -209,7 +219,10 @@ public actor SynthesisScheduler: SynthesisScheduling {
     var downloadSources: [DownloadSource] = []
     /// The running download's chapters, its scan and what the runner was last told.
     var downloadChapters = DownloadChapters()
-    let downloadHub = DownloadEventHub()
+    /// `DownloadEvent`s for every reader of `downloadEvents()` (C14: a stream of its own, so
+    /// `SchedulerEvent`'s exhaustive switches stay): every event after the stream was made,
+    /// in order, none dropped; nothing is replayed.
+    let downloadHub = StreamBroadcaster<DownloadEvent>()
     /// When the download pass looks again by itself (the free-space recheck).
     var downloadWakeAt: TimeInterval?
     /// The last free-space reading (`Dependencies.freeSpace`) and when it was taken.
@@ -222,9 +235,13 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// attached, the download and the playing book's far-ahead buffer take turns (design-3
     /// §6.2, §5.4).
     var downloadTurn = false
-    /// `ChapterAudio.fallbacks` per chapter, for the audio revision and the current
-    /// fingerprint it was built at.
-    var fallbackCache: [ChapterPlans.TextKey: (revision: UInt64, current: VoiceFingerprint?, fallbacks: [SourcedCoverage])] = [:]
+    /// `ChapterAudio.fallbacks` per chapter and current fingerprint, until that chapter's
+    /// stored audio changes (`audioChanged(in:)`) or a book-wide change drops them all.
+    var fallbackCache: [FallbackKey: [SourcedCoverage]] = [:]
+    /// Which of `fallbackCache` were used last: no more than `ChapterPlans.capacity` are kept.
+    var fallbackUses = RecentlyUsed<FallbackKey>(capacity: ChapterPlans.capacity)
+    /// The settings of the download voices, decoded once per voice (`frozenSettings(of:)`).
+    var frozenVoices: [String: AzureVoiceConfig] = [:]
 
     public init(_ dependencies: Dependencies) {
         self.dependencies = dependencies
@@ -269,9 +286,8 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// ledgers and limiters per key fingerprint (the smallest `requestsPerMinute` among a
     /// key's configs), and sends `.link`.
     public func setConfigs(_ configs: [SchedulerConfig]) async {
-        let before = roster.fingerprints
         apply(configs)
-        supersedeFlights(previous: before)
+        supersedeFlights()
         await updateKeys()
         await runPass()
     }
@@ -296,7 +312,7 @@ public actor SynthesisScheduler: SynthesisScheduling {
         if settings.playFirstOrder != self.settings.playFirstOrder {
             // What playback buys around the buffer and downloads changed (decision 51).
             announcedChapters = []
-            fallbackCache = [:]
+            forgetFallbacks()
         }
         self.settings = settings
         await runPass()
@@ -356,7 +372,10 @@ public actor SynthesisScheduler: SynthesisScheduling {
         // have (design-3 §6.1).
         for downloadVoice in downloadSources.flatMap(\.voices) + (download.map { [$0.voice] } ?? [])
         where downloadVoice.fingerprint == voice {
-            guard let frozen = roster.usable(downloadVoice.configID)?.withFrozenVoice(downloadVoice.synthesis) else { continue }
+            guard let live = roster.usable(downloadVoice.configID), let settings = frozenSettings(of: downloadVoice) else {
+                continue
+            }
+            let frozen = live.withFrozenVoice(settings)
             configs.append((frozen.azure, frozen.keyFingerprint))
         }
         guard let first = configs.first else { return }
@@ -373,6 +392,7 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// `ManualListeningClock`.
     public func runDueWork() async {
         recheckCancellations()
+        await refreshDueArrivals()
         await runPass()
     }
 
@@ -405,9 +425,7 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// clear question, Settings → Storage, the voice editor's Delete): everything read
     /// about its audio is forgotten, playback is told again, and planning looks again.
     public func storedAudioRemoved(bookID: String?) async {
-        plans.forgetAudio(ofBook: bookID)
-        fallbackCache = [:]
-        audioRevision += 1
+        audioChanged(inBook: bookID)
         announcedChapters = []
         await runPass()
     }
@@ -416,10 +434,10 @@ public actor SynthesisScheduler: SynthesisScheduling {
         forgottenBooks.insert(bookID)
         checkHeldStoreSoon()
         plans.forgetBook(bookID)
+        rejections = rejections.filter { $0.key.chapter.bookID != bookID }
         downloadTextChanged(bookID: bookID)
-        fallbackCache = [:]
         announcedChapters = announcedChapters.filter { $0.bookID != bookID }
-        audioRevision += 1
+        audioChanged(inBook: bookID)
         if demand.bookID == bookID {
             debouncer.clear()
             debouncedSeek = nil
@@ -435,12 +453,6 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// allowance into hours with it.
     public func measuredSecondsPerCharacter(of fingerprint: VoiceFingerprint) -> Double? {
         measuredPace(fingerprint)
-    }
-
-    /// The pace the scheduler plans with for a fingerprint: `measuredSecondsPerCharacter`,
-    /// else the seed (0.200 s per character at 1×) ÷ the fingerprint's speed.
-    public func secondsPerCharacterEstimate(of fingerprint: VoiceFingerprint) -> Double {
-        secondsPerCharacter(for: fingerprint)
     }
 
     /// A slot of the key's limiter for one call outside the scheduler (design-2 §7.4: the
@@ -506,94 +518,25 @@ struct RejectionKey: Hashable, Sendable {
     let sentenceRange: Range<Int>
 }
 
+/// The key of `SynthesisScheduler.fallbackCache`: a chapter with its title setting, and
+/// the current voice the Short-term Buffer is told apart from.
+struct FallbackKey: Hashable, Sendable {
+    let text: ChapterPlans.TextKey
+    let current: VoiceFingerprint?
+}
+
+/// A sink the store refused to end (`PieceWriteError.index`) after the response settled:
+/// its piece is still open in the store, so its range counts as on its way for planning
+/// (`AudioStore.unsettledSentenceRanges`) until it is ended with nothing kept.
+struct UnendedSink: Sendable {
+    let sink: any PieceSink
+    let chapter: ChapterKey
+}
+
 /// What complete pieces of one voice measured: the voice's seconds per character
 /// (`PieceAnalyzer`, `BufferPolicy`), once enough of it was heard.
 struct MeasuredAudio: Sendable {
     var seconds: TimeInterval = 0
     var characters = 0
     var pieces = 0
-}
-
-/// The scheduler's part of the startup trace (design-2 §2.4): the stages between the
-/// coordinator's demand and the first audio, measured from the trace's t0 on the same
-/// clock and recorded as `DiagnosticEvent.startup` (numbers and enums only). One trace is
-/// open at a time: the one the demand carries. Each stage is recorded once; the request,
-/// response and arrival stages belong to the first request sent while the trace is open.
-/// The coordinator closes a trace (`audioStarted`, `retuneCut`, `gaveUp`); the recorder
-/// stops with the first demand that carries another trace or none, and 30 s after t0.
-struct StartupTraceRecorder: Sendable {
-    /// Seconds after t0 at which the scheduler stops recording a trace (the coordinator
-    /// gives up then).
-    static let giveUpSeconds: TimeInterval = 30
-
-    struct Open: Sendable {
-        let trace: DemandTrace
-        let kind: StartupDiagnostic.Kind
-        var recorded: Set<StartupDiagnostic.Stage> = []
-        /// The gate's reasons for holding text back since the trace opened, in order, each
-        /// once (`permitGranted.waitedFor`).
-        var waitedFor: [StartupDiagnostic.WaitReason] = []
-        /// The flight of the trace's first request.
-        var flight: UInt64?
-    }
-
-    private(set) var open: Open?
-
-    /// The trace kind a ramp says: a start, a seek or a retune; a start without one.
-    static func kind(of ramp: Ramp?) -> StartupDiagnostic.Kind {
-        switch ramp?.kind {
-        case .seek: .seek
-        case .retune: .retune
-        case .start, nil: .start
-        }
-    }
-
-    /// A demand arrived: true when it opened a trace.
-    mutating func noteDemand(_ demand: ListeningDemand) -> Bool {
-        guard let trace = demand.trace else {
-            open = nil
-            return false
-        }
-        guard open?.trace != trace else { return false }
-        open = Open(trace: trace, kind: trace.kind ?? Self.kind(of: demand.ramp))
-        return true
-    }
-
-    /// Whether `stage` is still to be recorded for the open trace (of `flight`, for the
-    /// stages of a request).
-    func wants(_ stage: StartupDiagnostic.Stage, flight: UInt64? = nil, now: TimeInterval) -> Bool {
-        guard let open, !open.recorded.contains(stage), now - open.trace.startedAt <= Self.giveUpSeconds else {
-            return false
-        }
-        if let flight { return open.flight == flight }
-        return true
-    }
-
-    /// Records `stage` once, `characters` as the stage says (`StartupDiagnostic.characters`).
-    mutating func record(
-        _ stage: StartupDiagnostic.Stage, flight: UInt64? = nil, characters: Int? = nil, now: TimeInterval,
-        to diagnostics: any DiagnosticsSink
-    ) {
-        guard wants(stage, flight: flight, now: now), var open else { return }
-        open.recorded.insert(stage)
-        diagnostics.record(.startup(StartupDiagnostic(
-            trace: open.trace.id, kind: open.kind, stage: stage, seconds: now - open.trace.startedAt,
-            characters: characters, waitedFor: stage == .permitGranted ? open.waitedFor : [])))
-        self.open = open
-    }
-
-    /// The gate held text back while the trace was open.
-    mutating func noteHold(_ reason: HoldReason) {
-        guard var open, !open.recorded.contains(.permitGranted) else { return }
-        let reason = StartupDiagnostic.WaitReason(reason)
-        if !open.waitedFor.contains(reason) { open.waitedFor.append(reason) }
-        self.open = open
-    }
-
-    /// The trace's first request: its response stages are recorded for this flight.
-    mutating func noteRequest(_ flight: UInt64) {
-        guard var open, open.flight == nil else { return }
-        open.flight = flight
-        self.open = open
-    }
 }

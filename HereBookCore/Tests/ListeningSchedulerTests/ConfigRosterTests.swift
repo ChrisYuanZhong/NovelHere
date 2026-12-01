@@ -45,7 +45,7 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
     @Test func eachConfigIsAskedAtItsOwnSpeed() {
         let roster = ConfigRoster([Configs.a, Configs.b, Self.fixed], speeds: ["a": 1.25, "b": 0.8, "hd": 1.5])
         #expect(roster.usable.map(\.azure.serverRate) == ["1.25", "0.80", nil])
-        #expect(roster.speed(of: "a") == 1.25 && roster.speed(of: "b") == 0.8 && roster.speed(of: "x") == 1)
+        #expect(roster.speeds == ["a": 1.25, "b": 0.8, "hd": 1.5] && roster.synthesisRate == 1)
         #expect(roster.asks(at: 1, speeds: ["a": 1.25, "b": 0.8, "hd": 1.5]))
         #expect(!roster.asks(at: 1, speeds: ["a": 1.25]))
         let partly = ConfigRoster([Configs.a, Configs.b], synthesisRate: 1.5, speeds: ["a": 1])
@@ -112,16 +112,36 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         #expect(harness.requests.last?.request.config.serverRate == nil)
     }
 
-    /// An idle demand (no book) does not move the roster's speed: the flights of the speed
-    /// the listener left are not superseded by a closed book.
-    @Test func anIdleDemandKeepsTheSpeed() async throws {
+    /// A demand with no book carries the speeds too (the coordinator's does): the roster
+    /// asks at them, so the link names the voice at its speed and retention keeps that
+    /// speed's audio as current. The flights of the speed the listener left are not
+    /// superseded by a closed book.
+    @Test func aDemandWithNoBookSetsTheSpeedsAndSupersedesNothing() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
         await harness.start()
-        await harness.listen(.paused, at: 0, rate: 1.5)
-        #expect(await harness.scheduler.roster.synthesisRate == 1.5)
-        await harness.scheduler.update(.idle)
-        #expect(await harness.scheduler.roster.synthesisRate == 1.5)
+        let noBook = ListeningDemand(
+            bookID: nil, playhead: SentencePosition(chapterIndex: 0, sentenceIndex: 0), activity: .idle,
+            speeds: ["a": 1.5])
+        await harness.scheduler.update(noBook)
+        await harness.settle()
+        let fast = ConfigRoster.voice(Configs.azureA, at: 1.5).fingerprint
+        #expect(await harness.link().activeVoice == fast)
+        #expect(await harness.scheduler.retentionFingerprints() == [fast])
+
+        // A flight at 1.5× while a book plays; the book closes and the speed changes.
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0, speeds: ["a": 1.5])
+        await harness.advance(by: 0.6)
+        try #require(harness.requests.count == 1)
+        var closed = noBook
+        closed.speeds = ["a": 2]
+        await harness.scheduler.update(closed)
+        await harness.settle()
+        #expect(await harness.link().activeVoice?.serverRate == "2.00")
+        #expect(await harness.scheduler.flights.values.allSatisfy { !$0.classSlotYielded })
+        // A book open again at the new speed supersedes it.
+        await harness.listen(.paused, at: 0, speeds: ["a": 2])
+        #expect(await harness.scheduler.flights.values.allSatisfy(\.classSlotYielded))
     }
 }
 
@@ -137,25 +157,28 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         let fast = ConfigRoster.voice(Configs.azureA, at: 2).fingerprint
         let slow = ConfigRoster.voice(Configs.azureA, at: 0.5).fingerprint
         // Nothing measured: the seed ÷ the speed.
-        #expect(await scheduler.secondsPerCharacterEstimate(of: normal) == 0.2)
-        #expect(await scheduler.secondsPerCharacterEstimate(of: fast) == 0.1)
-        #expect(await scheduler.secondsPerCharacterEstimate(of: slow) == 0.4)
+        #expect(await scheduler.secondsPerCharacter(for: normal) == 0.2)
+        #expect(await scheduler.secondsPerCharacter(for: fast) == 0.1)
+        #expect(await scheduler.secondsPerCharacter(for: slow) == 0.4)
         #expect(await scheduler.measuredSecondsPerCharacter(of: fast) == nil)
         // The voice measured at 1×: its pace ÷ the speed for the other speeds.
         await scheduler.setMeasured(normal, seconds: 300 * 0.24 + 0.84, characters: 300, pieces: 1)
         #expect(abs((await scheduler.measuredSecondsPerCharacter(of: normal) ?? 0) - 0.24) < 1e-9)
         #expect(abs((await scheduler.measuredSecondsPerCharacter(of: fast) ?? 0) - 0.12) < 1e-9)
-        #expect(abs(await scheduler.secondsPerCharacterEstimate(of: slow) - 0.48) < 1e-9)
+        #expect(abs(await scheduler.secondsPerCharacter(for: slow) - 0.48) < 1e-9)
         // Measured at the speed itself: that wins.
         await scheduler.setMeasured(fast, seconds: 400 * 0.11 + 0.84, characters: 400, pieces: 1)
-        #expect(abs(await scheduler.secondsPerCharacterEstimate(of: fast) - 0.11) < 1e-9)
+        #expect(abs(await scheduler.secondsPerCharacter(for: fast) - 0.11) < 1e-9)
         // The clamp: 0.05-0.8.
         let fastest = ConfigRoster.voice(Configs.azureB, at: 2).fingerprint
         await scheduler.setMeasured(Configs.azureB.fingerprint, seconds: 300 * 0.06 + 0.84, characters: 300, pieces: 1)
-        #expect(await scheduler.secondsPerCharacterEstimate(of: fastest) == 0.05)
-        // The planning policy is at speed 1 with that pace (the audio is already at the speed).
+        #expect(await scheduler.secondsPerCharacter(for: fastest) == 0.05)
+        // The planning policy has that pace (the audio is already at the speed); the speed
+        // itself only sizes the second piece after a seek (PLAN 6.2: 300 at 2x).
         let policy = await scheduler.policy(for: fast)
-        #expect(policy.speed == 1)
+        #expect(policy.synthesisSpeed == 2)
+        #expect(policy.secondPieceMaxCharacters == 300)
+        #expect(await scheduler.policy(for: normal).secondPieceMaxCharacters == 150)
         #expect(abs(policy.secondsPerCharacter - 0.11) < 1e-9)
     }
 }

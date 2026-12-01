@@ -77,7 +77,7 @@ public enum SchedulerTrigger: Sendable, Hashable {
 /// - `update` and `trigger` return without waiting for any network work.
 /// - `events()` returns a new stream on every call. The stream first gets the latest
 ///   `.link` and `.buffer` values, then every event after the call returned, none
-///   dropped (`StreamBroadcaster`, `.unbounded`). It ends only when its reader stops.
+///   dropped (unbounded buffering). It ends only when its reader stops.
 /// - `chapterAudio(for:)` answers from what is stored and arriving at the moment of the
 ///   call (it may read `AudioStore`); nil when the book or chapter is unknown. A chapter
 ///   the scheduler is not planning in still gets an answer.

@@ -4,12 +4,14 @@ import ListeningShared
 import TTSPlanning
 
 /// The running download's own chapters (design-3 §6.1): their sentences under the
-/// download's frozen title setting, kept apart from `ChapterPlans` so that a download never
-/// evicts playback's chapters, the scan position, and what the runner was last told.
-/// `SynthesisScheduler` keeps one and resets it whenever another download starts running.
+/// download's frozen title setting and their stored audio, kept apart from `ChapterPlans`
+/// so that a download never evicts playback's chapters; the scan position; and what the
+/// runner was last told. `SynthesisScheduler` keeps one and starts a new one whenever
+/// another download starts running.
 struct DownloadChapters: Sendable {
-    /// Chapters whose sentences are kept (the scan's and the one after it).
-    static let capacity = 2
+    /// Chapters whose sentences and audio are kept: as many as one step of the pass reads
+    /// (`downloadTarget`: the first with requests on their way and the ones after it).
+    static let capacity = DownloadTuning.chaptersAhead + 1
 
     struct Key: Hashable, Sendable {
         let chapter: ChapterKey
@@ -22,19 +24,19 @@ struct DownloadChapters: Sendable {
         case waiting(DownloadWait, wakeAt: TimeInterval?)
     }
 
-    /// The download these belong to.
-    private(set) var downloadID: DownloadID?
     private var sentences: [Key: [TTSSentence]] = [:]
-    private var lastUse: [Key: UInt64] = [:]
-    private var uses: UInt64 = 0
-    /// The coverage of a fingerprint in a chapter, for the audio revision it was read at.
-    private var audio: [AudioKey: (revision: UInt64, value: ChapterPlans.VoiceAudio)] = [:]
+    private var recent = RecentlyUsed<Key>(capacity: Self.capacity)
+    /// A fingerprint's stored audio and exclusions in a chapter, until that chapter's audio
+    /// changes (`forgetAudio`).
+    private var audio: [AudioKey: ChapterPlans.VoiceAudio] = [:]
     /// The outline of the download's book.
     var outline: BookOutline?
     /// The first chapter that may still have a hole: chapters before it were settled (every
-    /// sentence of the range stored or excluded). Nil until the first scan, which starts at
-    /// the demand's cursor.
+    /// sentence of the range stored or excluded). Nil until the first scan.
     var scanChapter: Int?
+    /// Set when the download moved to another voice: the scan starts over here (the
+    /// download's start), not at the runner's cursor (`scanStart`).
+    private var restartChapter: Int?
     /// Nil until the runner has been told anything.
     var reported: Reported?
     /// `DownloadEvent.covered` was sent for the range as it stands.
@@ -55,20 +57,19 @@ struct DownloadChapters: Sendable {
         let fingerprint: VoiceFingerprint
     }
 
-    init(downloadID: DownloadID? = nil) {
-        self.downloadID = downloadID
+    /// The chapter a scan starts at: the scan position, or the runner's cursor when that
+    /// is further on (or no scan ran yet). After a move to another voice, the scan position
+    /// alone: the cursor was found under the old voice's exclusions.
+    func scanStart(cursor: TextPosition) -> Int {
+        if let restartChapter { return scanChapter ?? restartChapter }
+        return max(scanChapter ?? cursor.chapterIndex, cursor.chapterIndex)
     }
 
-    /// Another download runs now (or none): everything is dropped.
-    mutating func reset(for id: DownloadID?) {
-        self = DownloadChapters(downloadID: id)
-    }
-
-    /// The text of the download's book changed: the scan starts over from the cursor and
-    /// the text is read again.
+    /// The text of the download's book changed: the scan starts over from the cursor (from
+    /// the download's start after a move to another voice) and the text is read again.
     mutating func textChanged() {
         sentences = [:]
-        lastUse = [:]
+        recent = RecentlyUsed(capacity: Self.capacity)
         audio = [:]
         outline = nil
         scanChapter = nil
@@ -83,6 +84,15 @@ struct DownloadChapters: Sendable {
         reported = nil
     }
 
+    /// The download moved to a voice with another fingerprint. What the old voice gave
+    /// nothing usable for was settled for it, so the scan and the runner's cursor passed
+    /// it; the new voice may make it. The scan starts over at the download's start.
+    mutating func voiceChanged(start: TextPosition) {
+        demandChanged()
+        scanChapter = nil
+        restartChapter = start.chapterIndex
+    }
+
     mutating func sentences(for key: Key) -> [TTSSentence]? {
         guard let value = sentences[key] else { return nil }
         use(key)
@@ -94,27 +104,28 @@ struct DownloadChapters: Sendable {
         use(key)
     }
 
-    func audio(of chapter: ChapterKey, fingerprint: VoiceFingerprint, revision: UInt64) -> ChapterPlans.VoiceAudio? {
-        guard let entry = audio[AudioKey(chapter: chapter, fingerprint: fingerprint)], entry.revision == revision else {
-            return nil
-        }
-        return entry.value
+    func audio(of chapter: ChapterKey, fingerprint: VoiceFingerprint) -> ChapterPlans.VoiceAudio? {
+        audio[AudioKey(chapter: chapter, fingerprint: fingerprint)]
     }
 
-    mutating func store(
-        _ value: ChapterPlans.VoiceAudio, of chapter: ChapterKey, fingerprint: VoiceFingerprint, revision: UInt64
-    ) {
-        audio = audio.filter { $0.value.revision == revision }
-        audio[AudioKey(chapter: chapter, fingerprint: fingerprint)] = (revision, value)
+    mutating func store(_ value: ChapterPlans.VoiceAudio, of chapter: ChapterKey, fingerprint: VoiceFingerprint) {
+        audio[AudioKey(chapter: chapter, fingerprint: fingerprint)] = value
+    }
+
+    /// Stored audio or exclusions of a chapter changed.
+    mutating func forgetAudio(of chapter: ChapterKey) {
+        audio = audio.filter { $0.key.chapter != chapter }
+    }
+
+    /// Stored audio of a book, or of every book, may have changed in any chapter.
+    mutating func forgetAudio(ofBook bookID: String?) {
+        audio = audio.filter { bookID != nil && $0.key.chapter.bookID != bookID }
     }
 
     private mutating func use(_ key: Key) {
-        uses += 1
-        lastUse[key] = uses
-        guard lastUse.count > Self.capacity, let oldest = lastUse.min(by: { $0.value < $1.value })?.key else { return }
-        lastUse[oldest] = nil
-        sentences[oldest] = nil
-        audio = audio.filter { $0.key.chapter != oldest.chapter }
+        guard let dropped = recent.use(key) else { return }
+        sentences[dropped] = nil
+        audio = audio.filter { $0.key.chapter != dropped.chapter }
     }
 
     /// The sentences of chapter `chapter` that lie in the download's range `start..<end`:

@@ -2,6 +2,7 @@ import CoreModel
 import Foundation
 import ListeningContracts
 import ListeningShared
+import Synchronization
 import Testing
 import TTSControl
 import TTSPlanning
@@ -62,6 +63,46 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         #expect(stored.arriving.isEmpty)
         #expect(stored.voices.first?.coverage.location(covering: 0)?.pieceID == piece.pieceID)
         #expect(stored.revision > arriving.revision)
+    }
+
+    /// An arriving response tells playback of its audio at most every
+    /// `SchedulerTuning.arrivingRefreshSeconds`, however fast its bytes come (responses
+    /// arrive many times faster than they play); a refresh held back has a timer and goes
+    /// out when it is due (audit scheduler-11).
+    @Test func anArrivingResponseIsAnnouncedAtMostTwiceASecond() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.start()
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
+        await harness.advance(by: 0.6)
+        try #require(harness.requests.count == 1)
+        let announced = Mutex(0)
+        let stream = await harness.scheduler.events()
+        let reader = Task {
+            for await event in stream {
+                if case .audio = event { announced.withLock { $0 += 1 } }
+            }
+        }
+        defer { reader.cancel() }
+        func count() async -> Int {
+            for _ in 0..<100 { await Task.yield() }
+            return announced.withLock { $0 }
+        }
+        let before = await count()
+        // About 97 s of audio in 60 chunks of more than a second each, all at one moment.
+        let events = Responses.whole(Fixture.audio(copies: 6), chunks: 60)
+        await harness.answer(0, with: Array(events.dropLast()))
+        let arriving = await count() - before
+        #expect(arriving == 2, "\(arriving)")          // the head, then the first second
+        let flight = try #require(await harness.scheduler.flights.values.first)
+        let due = try #require(flight.offsetsDueAt)
+        #expect(try #require(await harness.scheduler.timerDeadline) <= due)
+
+        await harness.advance(to: due)
+        #expect(await count() - before >= arriving + 1)
+        #expect(await harness.scheduler.flights.values.first?.offsetsDueAt == nil)
+        await harness.answer(0, with: Array(events.suffix(1)))
+        #expect(await harness.scheduler.flights.isEmpty)
     }
 }
 
@@ -215,8 +256,9 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         harness.probe.answer { _ in .timedOut }
         await harness.start()
         let t0 = harness.clock.now()
-        let anchor = SentencePosition(chapterIndex: 0, sentenceIndex: 5)
-        var playing = demand(harness, ramp: .retune(anchor: anchor, cutDone: false), trace: DemandTrace(id: 9, startedAt: t0), at: 4)
+        // The release restarts the sentence playing (decision 50): the ramp is anchored there.
+        let anchor = SentencePosition(chapterIndex: 0, sentenceIndex: 4)
+        var playing = demand(harness, ramp: .retune(anchor: anchor), trace: DemandTrace(id: 9, startedAt: t0), at: 4)
         playing.activity = .playing
         playing.rate = 1.5
         await harness.scheduler.update(playing)

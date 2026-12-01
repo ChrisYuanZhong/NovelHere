@@ -1,18 +1,23 @@
+import AudioStore
 import CoreModel
 import Foundation
 import ListeningContracts
 import ListeningShared
 import TTSPlanning
 
-// What playback is told about audio (`ChapterAudio`, `BufferLevel`), and retention.
+// What playback is told about audio (`ChapterAudio` with its Play First fallbacks,
+// `BufferLevel`), and retention.
 extension SynthesisScheduler {
     /// `ChapterAudio` of one chapter as it is now; nil when the book or chapter is unknown
-    /// or its stored audio cannot be read.
+    /// or its stored audio cannot be read. Its revision is taken before anything is read,
+    /// so a snapshot begun after a change always outranks one begun before it, whichever
+    /// finishes loading first (the coordinator keeps the highest).
     func chapterAudioSnapshot(_ chapter: ChapterKey) async -> ChapterAudio? {
+        chapterAudioRevision += 1
+        let revision = chapterAudioRevision
         let voices = playbackVoices
         guard let loaded = await loadChapter(chapter, voices: voices) else { return nil }
         let view = view(of: loaded, voices: voices)
-        chapterAudioRevision += 1
         let arriving = flights.values
             .filter { $0.chapter == chapter }
             .compactMap(\.arriving)
@@ -28,7 +33,7 @@ extension SynthesisScheduler {
                     configID: voice.configID, fingerprint: voice.fingerprint, coverage: voice.coverage,
                     servesOnly: view.servesOnly(forVoiceAt: index))
             },
-            arriving: arriving, localOnly: Array(view.localOnly.ranges), revision: chapterAudioRevision,
+            arriving: arriving, localOnly: Array(view.localOnly.ranges), revision: revision,
             fallbacks: fallbacks)
     }
 
@@ -102,8 +107,107 @@ extension SynthesisScheduler {
         guard let evicted = try? await dependencies.audioStore.applyRetention(
             policy, resumePositions: positions, playingBookID: demand.bookID,
             currentFingerprints: retentionFingerprints(), holds: allDownloadHolds), !evicted.pieceIDs.isEmpty else { return }
-        plans.forgetAudio(ofBook: nil)
-        audioRevision += 1
+        audioChanged(inBook: nil)
         announcedChapters = []
+    }
+
+    // MARK: - Play First's fallbacks (requests-6 decision 51)
+
+    /// The fallback coverage of a chapter (`ChapterAudio.fallbacks`, design-3 §7.3 as
+    /// adapted by C2 and requests-6 decision 51): one entry per download and voice that
+    /// holds stored audio here, built from the pieces its hold holds; then one Short-term
+    /// Buffer entry per other stored fingerprint of the chapter than `current` (the current
+    /// voice at its speed), built from the pieces no download holds. Kept per chapter and
+    /// current fingerprint until that chapter's audio changes (`audioChanged(in:)`); at
+    /// most two reads of the store otherwise.
+    func fallbacks(
+        for chapter: ChapterKey, sentences: [TTSSentence], current: VoiceFingerprint?
+    ) async -> [SourcedCoverage] {
+        let key = FallbackKey(
+            text: ChapterPlans.TextKey(chapter: chapter, speaksTitle: demand.speaksChapterTitles), current: current)
+        if let kept = fallbackCache[key] {
+            useFallbacks(key)
+            return kept
+        }
+        let revision = audioRevision
+        let store = dependencies.audioStore
+        guard let stored = try? await store.storedFingerprints(bookID: chapter.bookID, chapterIndex: chapter.chapterIndex)
+        else { return [] }
+        let present = Set(stored)
+        let sources = downloadSources.filter { Self.hold($0.hold, overlaps: chapter) }
+        // The fingerprints some entry is built from: the download voices that have audio
+        // here, and every stored one but the current voice.
+        var wanted = stored.filter { $0 != current }
+        for voice in sources.flatMap(\.voices) where present.contains(voice.fingerprint) && !wanted.contains(voice.fingerprint) {
+            wanted.append(voice.fingerprint)
+        }
+        var audio: [VoiceFingerprint: StoredVoiceAudio] = [:]
+        if !wanted.isEmpty {
+            guard let read = try? await store.storedAudio(
+                bookID: chapter.bookID, chapterIndex: chapter.chapterIndex, fingerprints: wanted, sentences: sentences)
+            else { return [] }
+            audio = read
+        }
+        var result: [SourcedCoverage] = []
+        for source in sources {
+            var seen: Set<VoiceFingerprint> = []
+            for voice in source.voices where seen.insert(voice.fingerprint).inserted {
+                guard let coverage = audio[voice.fingerprint]?.coverage else { continue }
+                let held = coverage.pieces.filter { source.hold.holds($0) }
+                guard !held.isEmpty else { continue }
+                result.append(SourcedCoverage(
+                    origin: .download(source.id), configID: voice.configID, fingerprint: voice.fingerprint,
+                    voiceName: voice.displayName, speed: Self.speed(of: voice.fingerprint), madeAt: source.madeAt,
+                    coverage: CoverageMap(
+                        chapterIndex: chapter.chapterIndex, fingerprint: voice.fingerprint, sentences: sentences,
+                        pieces: held)))
+            }
+        }
+        // The Short-term Buffer: other voices and speeds, what no download holds.
+        let holds = sources.map(\.hold)
+        for fingerprint in stored where fingerprint != current {
+            guard let coverage = audio[fingerprint]?.coverage else { continue }
+            let free = coverage.pieces.filter { piece in !holds.contains { $0.holds(piece) } }
+            guard let newest = free.map(\.createdAt).max() else { continue }
+            let config = roster.all.first { $0.azure?.voice == fingerprint.voice }
+            result.append(SourcedCoverage(
+                origin: .buffer, configID: config?.id ?? "", fingerprint: fingerprint, voiceName: fingerprint.voice,
+                speed: Self.speed(of: fingerprint), madeAt: newest,
+                coverage: CoverageMap(
+                    chapterIndex: chapter.chapterIndex, fingerprint: fingerprint, sentences: sentences, pieces: free)))
+        }
+        if revision == audioRevision {
+            fallbackCache[key] = result
+            useFallbacks(key)
+        }
+        return result
+    }
+
+    /// Marks the fallbacks of `key` used, and drops those used longest ago beyond
+    /// `ChapterPlans.capacity`.
+    private func useFallbacks(_ key: FallbackKey) {
+        if let dropped = fallbackUses.use(key) { fallbackCache[dropped] = nil }
+    }
+
+    /// Drops the fallbacks `shouldForget` names, every one by default.
+    func forgetFallbacks(where shouldForget: (FallbackKey) -> Bool = { _ in true }) {
+        fallbackCache = fallbackCache.filter { !shouldForget($0.key) }
+        fallbackUses.forget(where: shouldForget)
+    }
+
+    /// Sentences some fallback covers in a chapter: what playback leaves unbought when that
+    /// source ranks above Current.
+    static func covered(by fallbacks: [SourcedCoverage], sentences: [TTSSentence]) -> RangeSet<Int> {
+        var result = RangeSet<Int>()
+        for index in sentences.indices where fallbacks.contains(where: { $0.coverage.isCovered(index) }) {
+            result.insert(contentsOf: index..<index + 1)
+        }
+        return result
+    }
+
+    /// The hold's range reaches into the chapter.
+    static func hold(_ hold: DownloadHold, overlaps chapter: ChapterKey) -> Bool {
+        guard hold.bookID == chapter.bookID, hold.start.chapterIndex <= chapter.chapterIndex else { return false }
+        return hold.end > TextPosition(chapterIndex: chapter.chapterIndex, utf16Offset: 0)
     }
 }

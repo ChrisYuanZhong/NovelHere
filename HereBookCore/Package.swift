@@ -107,7 +107,8 @@ let layerModules = [
     Module(
         name: "ListeningShared",
         uses: ["ListeningContracts", "CoreModel", "TTSControl", "TTSPlanning"],
-        path: "Sources/Listening/Shared"
+        path: "Sources/Listening/Shared",
+        testUses: ["ListeningTestSupport"]
     ),
     // Importing a file into the library and serving chapter text.
     Module(
@@ -125,13 +126,14 @@ let layerModules = [
             "AudioCodec", "AudioStore",
         ],
         path: "Sources/Listening/Scheduler",
-        testUses: ["Storage"]
+        testUses: ["Storage", "ListeningTestSupport"]
     ),
     // `PlaybackCoordinator`: commands, render items, highlight, hand-off, lifecycle.
     Module(
         name: "ListeningCoordinator",
         uses: ["ListeningShared", "ListeningContracts", "CoreModel", "TTSControl", "TTSPlanning", "AudioCodec"],
-        path: "Sources/Listening/Coordinator"
+        path: "Sources/Listening/Coordinator",
+        testUses: ["ListeningTestSupport"]
     ),
     // `HereBookServices`: builds everything at launch and is what the app talks to.
     Module(
@@ -142,7 +144,7 @@ let layerModules = [
             "Storage", "AzureTTS", "AudioCodec", "AudioStore", "ReaderFonts",
         ],
         path: "Sources/Listening/Facade",
-        testUses: ["Playback"]
+        testUses: ["Playback", "ListeningTestSupport"]
     ),
 ]
 
@@ -181,6 +183,13 @@ let package = Package(
         .package(url: "https://github.com/groue/GRDB.swift", from: "7.12.0"),
     ],
     targets: modules.map(\.target) + modules.map(\.testTarget) + [
+        // The listening layer's test doubles (a clock that moves when a test moves it, book
+        // text held in memory): built for the tests only, never into the app.
+        .target(
+            name: "ListeningTestSupport",
+            dependencies: ["ListeningShared", "ListeningContracts", "CoreModel", "TTSPlanning"],
+            path: "Tests/ListeningTestSupport"
+        ),
         // Cross-module contracts of the logic modules: what one hands to the next, and the
         // scripted-network simulations of PLAN 6.7.
         .testTarget(name: "IntegrationTests", dependencies: logicModules.map { .target(name: $0.name) }),

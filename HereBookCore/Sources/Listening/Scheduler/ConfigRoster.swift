@@ -34,18 +34,10 @@ struct ConfigRoster: Sendable {
 
         /// A download's voice on this config (design-3 §6.1): the config's key, host,
         /// health, limiter, ledger and live request size, with every audio-affecting field
-        /// replaced by the frozen copy (`DownloadVoice.synthesis`), whose `serverRate` was set
-        /// for the job speed. The roster's speed is not applied: it follows playback. Nil
-        /// when the frozen settings can't be read.
-        func withFrozenVoice(_ synthesis: String) -> Usable? {
-            guard let frozen = try? JSONDecoder().decode(AzureVoiceConfig.self, from: Data(synthesis.utf8)) else {
-                return nil
-            }
-            return withFrozenVoice(frozen)
-        }
-
-        /// `withFrozenVoice(_:)` with the settings already read. Region and host stay the
-        /// config's: they can't be edited, so the frozen voice is valid for its key.
+        /// replaced by the frozen copy (`DownloadVoice.synthesis`, decoded), whose
+        /// `serverRate` was set for the job speed. The roster's speed is not applied: it
+        /// follows playback. Region and host stay the config's: they can't be edited, so the
+        /// frozen voice is valid for its key.
         func withFrozenVoice(_ frozen: AzureVoiceConfig) -> Usable {
             var voice = frozen
             voice.host = azure.host
@@ -74,19 +66,9 @@ struct ConfigRoster: Sendable {
         }
     }
 
-    /// The same configs asked at another speed, each (`speeds` names none).
-    func at(rate: Double) -> ConfigRoster {
-        ConfigRoster(all, synthesisRate: rate)
-    }
-
     /// The same configs asked at these speeds.
-    func at(rate: Double, speeds: [String: Double]) -> ConfigRoster {
+    func at(rate: Double, speeds: [String: Double] = [:]) -> ConfigRoster {
         ConfigRoster(all, synthesisRate: rate, speeds: speeds)
-    }
-
-    /// The speed config `id` is asked at.
-    func speed(of id: String) -> Double {
-        speeds[id] ?? synthesisRate
     }
 
     /// Whether the roster asks at these speeds already.

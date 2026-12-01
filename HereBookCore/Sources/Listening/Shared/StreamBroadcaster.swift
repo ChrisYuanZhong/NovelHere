@@ -3,9 +3,11 @@ import Synchronization
 
 /// Hands every value it is given to any number of `AsyncStream` subscribers.
 ///
-/// Used wherever one producer has several readers: the scheduler's `SchedulerEvent`s (the
-/// coordinator, the facade), the coordinator's `NowPlayingSnapshot`s (the app's model, the
-/// intents), the facade's observation streams.
+/// Used wherever one producer has several readers: the scheduler's `DownloadEvent`s (the
+/// download runner), the coordinator's `NowPlayingSnapshot`s (the app's model, the
+/// intents), the facade's observation streams. The scheduler's `SchedulerEvent`s replay two
+/// values, the latest `.link` and `.buffer`, so they have a hub of their own
+/// (`SchedulerEventHub`).
 ///
 /// Invariants:
 /// - Each `subscribe()` returns a new stream that gets every value yielded after the call

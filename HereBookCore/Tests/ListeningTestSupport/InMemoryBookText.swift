@@ -1,13 +1,13 @@
 import CoreModel
 import Foundation
 import ListeningContracts
+import ListeningShared
 import Synchronization
 import TTSPlanning
 
 /// A `BookTextSource` over chapters held in memory, for the tests of the scheduler, the
-/// coordinator and the facade, and for previews. Chapters are prepared the way
-/// `BookLibrary` prepares them (`PreparedChapter.init`), so a test sees the same sentences
-/// the app would.
+/// coordinator and the facade. Chapters are prepared the way `BookLibrary` prepares them
+/// (`PreparedChapter.init`), so a test sees the same sentences the app would.
 public final class InMemoryBookText: BookTextSource {
     private struct Book {
         var outline: BookOutline

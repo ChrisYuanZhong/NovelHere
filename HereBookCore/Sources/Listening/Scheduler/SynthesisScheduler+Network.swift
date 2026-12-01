@@ -141,7 +141,8 @@ extension SynthesisScheduler {
 
     /// What a new demand changes besides itself: the seek debouncer (on a new seek
     /// generation or a new book), a book named again after `forgetBook`, the held choice of
-    /// `VoicePreference.nextCloud`, the chapters announced.
+    /// `VoicePreference.nextCloud`, the chapters announced, and whether the buffer level
+    /// the configs are chosen with is still about the demand's place.
     func noteDemand(previous: ListeningDemand) {
         if let bookID = demand.bookID {
             forgottenBooks.remove(bookID)
@@ -155,6 +156,9 @@ extension SynthesisScheduler {
         }
         if demand.bookID != previous.bookID || demand.speaksChapterTitles != previous.speaksChapterTitles {
             announcedChapters = []
+        }
+        if demand.bookID != previous.bookID || demand.seekGeneration != previous.seekGeneration {
+            bufferIsStale = true
         }
         if demand.voice == .nextCloud {
             if previous.voice != .nextCloud { heldNextConfigID = nextConfigBelowActive() }
@@ -248,9 +252,10 @@ extension SynthesisScheduler {
         case .bookReplaced(let bookID), .bookRemoved(let bookID): bookID
         }
         plans.forgetBook(bookID)
+        // A 400 or 415 is about the text as it was: the new text is tried afresh.
+        rejections = rejections.filter { bookID != nil && $0.key.chapter.bookID != bookID }
         announcedChapters = announcedChapters.filter { bookID != nil && $0.bookID != bookID }
-        audioRevision += 1
-        fallbackCache = [:]
+        audioChanged(inBook: bookID)
         downloadTextChanged(bookID: bookID)
         await runPass()
     }
@@ -258,9 +263,9 @@ extension SynthesisScheduler {
     // MARK: - The timer
 
     /// Arms one wake-up for the earliest pending time: the gate's wake time, the end of the
-    /// seek debounce, a limiter retry, a rule-5 re-check, the next check of a held store.
-    /// None for the gate, the debounce or the store while the gate is offline (rule 1: no
-    /// timers).
+    /// seek debounce, a limiter retry, a rule-5 re-check, the next check of a held store, an
+    /// arriving response's held-back refresh. None for the gate, the debounce or the store
+    /// while the gate is offline (rule 1: no timers).
     func armTimer() {
         let now = self.now
         var deadlines: [TimeInterval] = []
@@ -278,7 +283,7 @@ extension SynthesisScheduler {
             if demand.activity.wantsAudio || download != nil, let due = pathReportDue { deadlines.append(due) }
             if let wake = downloadWakeAt { deadlines.append(wake) }
         }
-        deadlines += flights.values.compactMap(\.recheckAt)
+        deadlines += flights.values.compactMap(\.recheckAt) + flights.values.compactMap(\.offsetsDueAt)
         let next = deadlines.filter { $0 > now }.min()
         guard next != timerDeadline else { return }
         timerTask?.cancel()

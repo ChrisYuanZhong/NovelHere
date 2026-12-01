@@ -16,7 +16,8 @@ extension SynthesisScheduler {
     func apply(_ configs: [SchedulerConfig]) {
         let previous = roster
         roster = ConfigRoster(configs, synthesisRate: previous.synthesisRate, speeds: previous.speeds)
-        fallbackCache = [:]
+        // The Short-term Buffer names a config by its voice.
+        forgetFallbacks()
         for config in roster.usable {
             let before = previous.usable(config.id)
             let credentialsChanged = before.map { $0.keyFingerprint != config.keyFingerprint || $0.host != config.host }
@@ -30,30 +31,31 @@ extension SynthesisScheduler {
         for gone in previous.usable where roster.usable(gone.id) == nil {
             gate.remove(gone.id)
             heldForSecrets.remove(gone.id)
+            lastStates[gone.id] = nil
+            firstBytes[gone.id] = nil
         }
         gate.setOrder(roster.usable.map(\.id))
         if let held = heldNextConfigID, roster.usable(held) == nil { heldNextConfigID = nil }
     }
 
     /// The speeds travel in the demand (design-2 §1.3, requests-6 decision 49): each config
-    /// is asked at its own speed (`demand.speeds`, else `demand.rate`). Not while no book is
-    /// open, so that an idle demand does not supersede the flights of the speed the
-    /// listener left.
+    /// is asked at its own speed (`demand.speeds`, else `demand.rate`), also while no book is
+    /// open (the coordinator's demand without a book carries the speeds too). The flights of
+    /// another speed are superseded only once a book is open, so that an idle demand does
+    /// not take their slots from the speed the listener left.
     func noteSpeeds() {
-        guard demand.bookID != nil, !roster.asks(at: demand.rate, speeds: demand.speeds) else { return }
-        let before = roster.fingerprints
-        roster = roster.at(rate: demand.rate, speeds: demand.speeds)
-        fallbackCache = [:]
-        supersedeFlights(previous: before)
+        if !roster.asks(at: demand.rate, speeds: demand.speeds) {
+            roster = roster.at(rate: demand.rate, speeds: demand.speeds)
+        }
+        if demand.bookID != nil { supersedeFlights() }
     }
 
     /// The roster's fingerprints changed (a speed, an audio-affecting edit, a config gone):
     /// each flight of a fingerprint that is no longer current gives up its limiter class
     /// slot (design-2 §1.5). It is never canceled: it finishes and is stored under its own
     /// fingerprint, as the Short-term Buffer.
-    func supersedeFlights(previous: Set<VoiceFingerprint>) {
+    func supersedeFlights() {
         let current = roster.fingerprints
-        guard previous != current else { return }
         // A download's request is of its frozen voice: playback's settings never supersede it.
         for (id, flight) in flights
         where flight.downloadID == nil && !flight.classSlotYielded && !current.contains(flight.config.fingerprint) {
@@ -83,6 +85,8 @@ extension SynthesisScheduler {
     /// it (`CloudGate.selection`); a config held for its secrets is passed over like one
     /// whose failure is its own.
     func selectActiveConfig() {
+        // Measured at the demand's place: a pass after a move to another book or seek
+        // target measures it first (`measureBufferIfStale`).
         let buffered = lastBuffer.storedAheadSeconds
         switch demand.voice {
         case .onDevice:

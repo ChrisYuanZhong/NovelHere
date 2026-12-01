@@ -33,9 +33,6 @@ final class KeyResources: Sendable {
     }
 }
 
-/// The terms `SynthesisScheduler.oneOffSlot` makes an unseen key's resources with.
-public typealias OneOffKeyTerms = KeyTerms
-
 /// What the configs of one key say about it together; for a key no config has yet (the
 /// setup's unsaved key), what the call asking for a slot says (`oneOffSlot`).
 public struct KeyTerms: Sendable, Equatable {

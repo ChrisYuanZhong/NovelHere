@@ -107,7 +107,7 @@ extension PlaybackCoordinator {
         resetPlayback(at: playhead)
         clearWaiting()
         hasEnded = false
-        if case .cloud = speedVoice { ramp = .retune(anchor: playhead, cutDone: true) }
+        if case .cloud = speedVoice { ramp = .retune(anchor: playhead) }
         lastRestart = mark
         stayed.reset(now: now)
         // The trace closes when the new audio starts (`retuneCut` in `itemStarted`).

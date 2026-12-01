@@ -106,11 +106,10 @@ public struct Ramp: Sendable, Hashable {
         /// A seek while listening, or the return from the on-device voice: first, then the
         /// grow-with-time ramp of PLAN 6.2.
         case seek
-        /// A speed commit, a voice switch or an audio-affecting voice edit: 20, first, then
-        /// later. `cutDone`: the coordinator plays the new audio (since decision 50 it
-        /// always sends true: the sentence restarts at once). The later-size step waits for
-        /// it.
-        case retune(cutDone: Bool)
+        /// A speed commit, a voice switch or an audio-affecting voice edit, each restarting
+        /// the current sentence at once (decision 50): 20, first, then later after 3 s heard
+        /// since the restart.
+        case retune
     }
 
     public var kind: Kind
@@ -124,26 +123,9 @@ public struct Ramp: Sendable, Hashable {
 
     public static func start(anchor: SentencePosition) -> Ramp { Ramp(kind: .start, anchor: anchor) }
     public static func seek(anchor: SentencePosition) -> Ramp { Ramp(kind: .seek, anchor: anchor) }
-    public static func retune(anchor: SentencePosition, cutDone: Bool) -> Ramp {
-        Ramp(kind: .retune(cutDone: cutDone), anchor: anchor)
-    }
+    public static func retune(anchor: SentencePosition) -> Ramp { Ramp(kind: .retune, anchor: anchor) }
 
-    public var isRetune: Bool {
-        if case .retune = kind { return true }
-        return false
-    }
-
-    /// False only for a `.retune` before its cut.
-    public var cutDone: Bool {
-        if case .retune(let done) = kind { return done }
-        return true
-    }
-
-    /// The same ramp after the cut (`cutDone` true); other kinds are returned unchanged.
-    public var afterCut: Ramp {
-        guard isRetune else { return self }
-        return Ramp(kind: .retune(cutDone: true), anchor: anchor)
-    }
+    public var isRetune: Bool { kind == .retune }
 
     /// The step sizes in characters, by kind (design-2 §2.3): `.start` = [first, later],
     /// `.retune` = [20, first, later], `.seek` = [first] (then the grow-with-time ramp).

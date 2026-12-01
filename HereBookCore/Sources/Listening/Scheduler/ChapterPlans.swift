@@ -44,10 +44,9 @@ struct ChapterPlans: Sendable {
     /// write: kept for the process so they are not sent to that voice again meanwhile.
     private var unrecorded: [AudioKeyOfAnyTitle: RangeSet<Int>] = [:]
 
-    /// When each chapter's sentences or coverage were last used: every entry of
-    /// `sentences` and `audio` has its text key here, and no more than `capacity` are.
-    private var lastUse: [TextKey: UInt64] = [:]
-    private var uses: UInt64 = 0
+    /// The chapters whose sentences or coverage were used last: every entry of `sentences`
+    /// and `audio` has its text key here, and no more than `capacity` are.
+    private var recent = RecentlyUsed<TextKey>(capacity: Self.capacity)
 
     private struct AudioKeyOfAnyTitle: Hashable, Sendable {
         let chapter: ChapterKey
@@ -84,12 +83,9 @@ struct ChapterPlans: Sendable {
 
     /// Marks a chapter used and drops the one used longest ago beyond `capacity`.
     private mutating func use(_ key: TextKey) {
-        uses += 1
-        lastUse[key] = uses
-        guard lastUse.count > Self.capacity, let oldest = lastUse.min(by: { $0.value < $1.value })?.key else { return }
-        lastUse[oldest] = nil
-        sentences[oldest] = nil
-        audio = audio.filter { $0.key.text != oldest }
+        guard let dropped = recent.use(key) else { return }
+        sentences[dropped] = nil
+        audio = audio.filter { $0.key.text != dropped }
     }
 
     mutating func addNothingToSay(_ range: Range<Int>, in chapter: ChapterKey) {
@@ -123,7 +119,7 @@ struct ChapterPlans: Sendable {
             return
         }
         outlines[bookID] = nil
-        lastUse = lastUse.filter { $0.key.chapter.bookID != bookID }
+        recent.forget { $0.chapter.bookID == bookID }
         sentences = sentences.filter { $0.key.chapter.bookID != bookID }
         audio = audio.filter { $0.key.text.chapter.bookID != bookID }
         nothingToSay = nothingToSay.filter { $0.key.bookID != bookID }
