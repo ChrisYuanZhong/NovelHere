@@ -4,13 +4,16 @@ import ListeningCoordinator
 import SwiftUI
 
 /// The full player's speed button (design.md §2.2): the gauge and the speed ("1.35×"). It
-/// opens `PlayerSpeedPopover` as a popover, never a second sheet over the full player's
-/// sheet. While a drag or a run of VoiceOver steps is under way it shows the value not
+/// opens `PlayerSpeedPopover` as a popover, not a second sheet over the full player's sheet,
+/// except at accessibility text sizes, where a popover beside the button has too little
+/// room for the slider and its text (review, 2026-11-30): there it is a sheet. While a drag
+/// or a run of VoiceOver steps is under way it shows the value not
 /// committed yet; otherwise the speed as stored, which Siri and the lock screen change too.
 struct PlayerSpeedButton: View {
     @Environment(AppModel.self) private var model
     @State private var isPresented = false
     @State private var editor: PlayerSpeedEditor?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let shown = editor?.pump.shown ?? model.nowPlaying.rate
@@ -29,7 +32,9 @@ struct PlayerSpeedButton: View {
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             if let editor {
                 PlayerSpeedPopover(editor: editor)
-                    .presentationCompactAdaptation(.popover)
+                    .presentationCompactAdaptation(dynamicTypeSize.isAccessibilitySize ? .sheet : .popover)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
             }
         }
         .onAppear(perform: makeEditor)
