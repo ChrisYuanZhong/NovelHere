@@ -18,7 +18,7 @@ import UIKit
 /// A change of color alone keeps the pages. Turning and
 /// gestures are in `PagedReaderController+Turning`, what the reader's model asks of it in
 /// `PagedReaderController+Surface`.
-final class PagedReaderController: UIViewController {
+final class PagedReaderController: UIViewController, ReaderSurfaceController {
     /// Held strongly: the model holds its surface weakly, and a chapter read late must still
     /// find it.
     let reader: ReaderModel
@@ -56,8 +56,8 @@ final class PagedReaderController: UIViewController {
     var isUserTurning = false
     /// A turn of the reader's own (a tap, following the voice) is animating.
     var isAnimatingTurn = false
-    /// A layout asked for while a finger was turning a page, done when it is let go.
-    var needsLayout = false
+    /// The layouts asked for while a finger was turning a page, done when it is let go.
+    var deferredLayout = DeferredLayout()
     /// A VoiceOver turn: the next page shown says its number.
     var announcesPage = false
     /// A tap's turn asked for during a turn's animation, made when it ends (forward or
@@ -65,7 +65,7 @@ final class PagedReaderController: UIViewController {
     var queuedTurn: Bool?
     /// An explicit reveal (回到朗读位置, Play, Read from Here) asked for while a page turned:
     /// made, to the sentence read aloud then, as soon as the turn ends (requests-6 decision 53).
-    var owesReveal = false
+    var owedReveal: Reveal?
     /// What lies over the text (`ReaderChrome`).
     private(set) var chrome = ReaderChrome()
     /// Swipes that turn the page when pages turn without animation, which has no dragging.
@@ -87,13 +87,12 @@ final class PagedReaderController: UIViewController {
         var pagedBench: PagedScrubBench?
     #endif
 
-    /// Holds the page view. A scroll view that never scrolls. It once gave the system's
-    /// bottom bar its edge effect; the reader's bottom bar is now its own glass bar floating
-    /// with no edge effect (design.md §1.2), and this stays because the page view's
-    /// hierarchy is built on it. Its top edge effect is hidden: the top bar has no
-    /// background, blur or edge effect, its glass buttons floating over the page as in
-    /// Photos (PLAN 10, 2026-11-29).
-    private let barEdge = UIScrollView()
+    /// Holds the page view: a scroll view that never scrolls, with its top edge effect
+    /// hidden (the top bar has no background, blur or edge effect, its glass buttons floating
+    /// over the page as in Photos, PLAN 10, 2026-11-29). It once gave the system's bottom bar
+    /// its edge effect; the reader's bottom bar is now its own glass bar with none (design.md
+    /// §1.2), and it stays because the page view's hierarchy is built on it.
+    private let pageContainer = UIScrollView()
 
     static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Reader")
 
@@ -118,9 +117,6 @@ final class PagedReaderController: UIViewController {
         pageController.viewControllers?.first as? PageViewController
     }
 
-    /// The model drives this surface while it is the one on screen.
-    var isAttached: Bool { reader.surface === self }
-
     /// The footers' color: the text's, faded only as far as WCAG AA allows, and not at all
     /// under Increase Contrast (`ReaderPalette.footerText`).
     var footerColor: UIColor {
@@ -128,17 +124,14 @@ final class PagedReaderController: UIViewController {
         return palette.footerText(increasedContrast: traitCollection.accessibilityContrast == .high).uiColor
     }
 
-    /// The colors of the sentence read aloud, a search hit and a selection on this theme.
-    var markColors: ReaderMarkColors? { style.map { ReaderMarkColors($0.palette) } }
-
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = pageColor
-        barEdge.isScrollEnabled = false
-        barEdge.contentInsetAdjustmentBehavior = .never
-        barEdge.showsVerticalScrollIndicator = false
-        barEdge.topEdgeEffect.isHidden = true
-        view.addSubview(barEdge)
+        pageContainer.isScrollEnabled = false
+        pageContainer.contentInsetAdjustmentBehavior = .never
+        pageContainer.showsVerticalScrollIndicator = false
+        pageContainer.topEdgeEffect.isHidden = true
+        view.addSubview(pageContainer)
         installGestures()
         install(pageController)
         // The fingers on the pages, for auto-follow (requests-6 decision 48).
@@ -149,9 +142,9 @@ final class PagedReaderController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        barEdge.frame = view.bounds
-        barEdge.contentSize = view.bounds.size
-        pageController.view.frame = barEdge.bounds
+        pageContainer.frame = view.bounds
+        pageContainer.contentSize = view.bounds.size
+        pageController.view.frame = pageContainer.bounds
         updateGeometry()
     }
 
@@ -183,8 +176,8 @@ final class PagedReaderController: UIViewController {
         controller.dataSource = turn == .none ? nil : self
         controller.delegate = self
         addChild(controller)
-        controller.view.frame = barEdge.bounds
-        barEdge.addSubview(controller.view)
+        controller.view.frame = pageContainer.bounds
+        pageContainer.addSubview(controller.view)
         controller.didMove(toParent: self)
         // The reader's own tap turns pages at the edges and shows the controls in the
         // middle; the curl's tap would turn a page on every tap.
@@ -234,19 +227,6 @@ final class PagedReaderController: UIViewController {
         return true
     }
 
-    /// The window's safe area, which the text stays inside whether the bars show or not
-    /// (showing them never moves the text); while they stay shown (VoiceOver), the view's
-    /// own, which leaves the top bar out too, and the bottom bar's measured height (it
-    /// floats over this view and leaves its safe area alone).
-    private func textInsets(in window: UIWindow) -> UIEdgeInsets {
-        guard chrome.barsPinned else { return window.safeAreaInsets }
-        let own = view.safeAreaInsets
-        let windows = window.safeAreaInsets
-        return UIEdgeInsets(
-            top: max(own.top, windows.top), left: max(own.left, windows.left),
-            bottom: max(own.bottom, windows.bottom, chrome.pinnedBottomInset), right: max(own.right, windows.right))
-    }
-
     /// Sets and lays out the chapters anew (another style or geometry) and shows the
     /// reader's place on a page of the new layout, which begins with its line; the page
     /// before stays on screen until that page can be drawn. The first layout, as the book
@@ -257,10 +237,10 @@ final class PagedReaderController: UIViewController {
         // A scrub ends first, saved, before its pages go.
         interruptScrub()
         guard !isUserTurning else {
-            needsLayout = true
+            deferredLayout.ask(keepingPages: keepingPages)
             return
         }
-        needsLayout = false
+        deferredLayout = DeferredLayout()
         let isFirst = current?.shown == nil
         layoutCount += 1
         if !keepingPages { engine = PageLayoutEngine() }
@@ -345,6 +325,12 @@ final class PagedReaderController: UIViewController {
         }
     }
 
+    /// The layout asked for while a finger turned a page, now that it is let go.
+    func layOutDeferred() {
+        guard let keepingPages = deferredLayout.keepsPages else { return }
+        layOutAgain(keepingPages: keepingPages)
+    }
+
     // MARK: - Pages
 
     /// A page for `target`, drawn now if its chapter is laid out that far, with the
@@ -412,5 +398,17 @@ final class PagedReaderController: UIViewController {
     func memoryReturned() {
         guard let chapter = current?.shown?.chapter.index else { return }
         keepChapters(around: chapter)
+    }
+}
+
+/// The layouts a paged reader puts off while a finger turns a page, done as one when it is let
+/// go: it keeps the pages (`layOutAgain(keepingPages:)`, only the colors changed) when every
+/// one of them did, so a theme changed mid-turn does not cut the chapter's pages anew.
+struct DeferredLayout: Equatable {
+    /// Nil while none is put off.
+    private(set) var keepsPages: Bool?
+
+    mutating func ask(keepingPages: Bool) {
+        keepsPages = (keepsPages ?? true) && keepingPages
     }
 }

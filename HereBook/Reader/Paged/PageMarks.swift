@@ -27,6 +27,23 @@ struct PageMarks: Equatable {
 
     init() {}
 
+    /// The marks as a page or a slice showing `shown` (a range of its chapter's text) draws
+    /// them: each cut to it, none where it falls outside. A sentence read aloud on another
+    /// page of the chapter is no mark here, so the pages it is not on compare equal as it
+    /// moves on, and are not drawn again.
+    func clipped(to shown: Range<Int>) -> PageMarks {
+        var marks = PageMarks()
+        marks.listening = listening.flatMap { Self.clip($0, to: shown) }
+        marks.listeningIsPaused = marks.listening != nil && listeningIsPaused
+        marks.mark = mark.flatMap { Self.clip($0, to: shown) }
+        marks.selection = selection.flatMap { Self.clip($0, to: shown) }
+        return marks
+    }
+
+    private static func clip(_ range: Range<Int>, to shown: Range<Int>) -> Range<Int>? {
+        range.overlaps(shown) ? range.clamped(to: shown) : nil
+    }
+
     /// The marks in the theme's colors: the listening sentence under a search hit, both
     /// under a selection; the listening sentence underlined too where color alone is not
     /// enough (`ReaderMarkColors.underlinesListening(in:)`).

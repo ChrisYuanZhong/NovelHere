@@ -33,7 +33,7 @@ struct ReaderAppearanceSheet: View {
             Form {
                 Section {
                     themeSwatches
-                    CustomColorPicker()
+                    PageColorPicker()
                     ThemePicturePicker()
                     TextColorPicker()
                 } header: {
@@ -109,7 +109,7 @@ struct ReaderAppearanceSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-        .readerSheetColorScheme(reader)
+        .readerSheetColorScheme()
     }
 
     // MARK: - Themes

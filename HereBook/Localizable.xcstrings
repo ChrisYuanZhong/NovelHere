@@ -3608,7 +3608,7 @@
       }
     },
     "Downloading %@…" : {
-      "comment" : "Font list: under a font while iOS downloads it; the download's size (正在下载 59 MB…). iOS reports no progress until the font's file is done, so the ring turns meanwhile (decision 32).",
+      "comment" : "Font list: under a font while iOS downloads it; the download's size (正在下载 59 MB…). iOS reports no progress until the font's file is done, so this line says meanwhile that it is on its way (decision 32).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -10624,18 +10624,18 @@
         }
       }
     },
-    "TrueType or OpenType font files (TTF, OTF, TTC). Swipe left on a font to delete it." : {
+    "TrueType or OpenType font files (TTF, OTF, TTC, OTC). Swipe left on a font to delete it." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TrueType or OpenType font files (TTF, OTF, TTC). Swipe left on a font to delete it."
+            "value" : "TrueType or OpenType font files (TTF, OTF, TTC, OTC). Swipe left on a font to delete it."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TrueType 或 OpenType 字体文件（TTF、OTF、TTC）。向左轻扫字体即可将其删除。"
+            "value" : "TrueType 或 OpenType 字体文件（TTF、OTF、TTC、OTC）。向左轻扫字体即可将其删除。"
           }
         }
       }

@@ -31,12 +31,11 @@ struct ReaderSelection: Equatable {
         return ReaderSelection(chapterIndex: chapter.index, range: sentence, extent: .sentence)
     }
 
-    /// The selected characters as text: a picture's placeholder left out.
+    /// The selected characters as text (`ChapterText.spokenText`: a picture's placeholder
+    /// left out), trimmed; nil when nothing is left (a picture alone).
     func text(in chapter: ReaderChapter) -> String? {
-        let units = chapter.text.string.string as NSString
-        guard chapter.index == chapterIndex, range.lowerBound >= 0, range.upperBound <= units.length else { return nil }
-        let selected = units.substring(with: NSRange(range)).replacingOccurrences(of: "\u{FFFC}", with: "")
-        let trimmed = selected.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard chapter.index == chapterIndex, range.lowerBound >= 0, range.upperBound <= chapter.text.length else { return nil }
+        let trimmed = chapter.text.spokenText(range).trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
 

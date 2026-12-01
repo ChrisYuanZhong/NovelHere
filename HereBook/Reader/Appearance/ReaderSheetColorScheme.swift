@@ -9,22 +9,21 @@ extension View {
     ///
     /// `preferredColorScheme` applies to the nearest presentation, the sheet. The reader's
     /// cover asks for the page's scheme too, so inside it `colorScheme` is the page's: the
-    /// theme is resolved against the system's (`systemColorScheme`, passed in from outside
-    /// the cover), and while no theme is picked the scheme asked for is the system's.
-    func readerSheetColorScheme(_ reader: any ReaderNavigating) -> some View {
-        modifier(ReaderSheetColorScheme(reader: reader))
+    /// theme in effect (`AppModel.themeInEffect`) is resolved against the system's
+    /// (`systemColorScheme`, passed in from outside the cover), and while no theme is picked
+    /// the scheme asked for is the system's.
+    func readerSheetColorScheme() -> some View {
+        modifier(ReaderSheetColorScheme())
     }
 }
 
 private struct ReaderSheetColorScheme: ViewModifier {
-    let reader: any ReaderNavigating
     @Environment(AppModel.self) private var model
     @Environment(\.systemColorScheme) private var systemColorScheme
 
     func body(content: Content) -> some View {
         // A theme being made is on the page too (design-2 §4.4), so the sheets follow it.
-        let palette = (model.themeDraft.map { ReaderTheme.user($0.theme) }
-            ?? reader.appearance.resolvedTheme(systemIsDark: systemColorScheme == .dark)).palette
+        let palette = model.themeInEffect(systemIsDark: systemColorScheme == .dark).palette
         content.preferredColorScheme(palette.isDark ? .dark : .light)
     }
 }

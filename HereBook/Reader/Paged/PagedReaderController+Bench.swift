@@ -185,9 +185,9 @@
         private func isAtSlidersPage(_ controller: PagedReaderController) -> Bool {
             guard !controller.isAnimatingTurn, controller.pendingScrubPage == nil,
                 let slider = controller.reader.scrubSession?.tracker?.page, let shown = controller.current?.shown,
-                let pages = shown.chapter.pagination?.pages
+                let pagination = shown.chapter.pagination
             else { return false }
-            return pages.firstIndex(where: { $0.range == shown.page.range }) == slider
+            return pagination.index(of: shown.page.range) == slider
         }
 
         // MARK: - Measures

@@ -73,10 +73,4 @@ struct ScrubGlide: Equatable {
         }
         return shown
     }
-
-    /// The scrub ends: the text goes to the slider's place at once.
-    mutating func finish() -> CGFloat {
-        shown = target
-        return shown
-    }
 }

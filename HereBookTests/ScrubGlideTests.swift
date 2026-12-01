@@ -96,11 +96,4 @@ struct ScrubGlideTests {
         let shown = glide.retarget(1_160, now: 1 + 10 * Self.frame, frame: Self.frame)
         #expect(glide.advance(now: 1 + 10 * Self.frame, frame: Self.frame) == shown)
     }
-
-    @Test func finishingGoesToTheSlidersPlace() {
-        var glide = Self.settled()
-        _ = glide.retarget(2_000, now: 1.05, frame: Self.frame)
-        #expect(glide.finish() == 2_000)
-        #expect(glide.isSettled)
-    }
 }

@@ -22,8 +22,14 @@ final class PageCanvasView: UIView {
         }
     }
 
+    /// What is marked in the page's chapter; the page is drawn again only when what it
+    /// shows of them changes (`PageMarks.clipped(to:)`): each sentence read aloud would
+    /// otherwise redraw every live page of its chapter.
     var marks = PageMarks() {
-        didSet { if marks != oldValue { setNeedsDisplay() } }
+        didSet {
+            guard let shown = page?.frame.page.range, marks.clipped(to: shown) != oldValue.clipped(to: shown) else { return }
+            setNeedsDisplay()
+        }
     }
 
     /// The theme's colors for the marks (`ReaderMarkColors`).
@@ -103,20 +109,10 @@ final class PageCanvasView: UIView {
         return marks.highlights(colors, underlinesListening: ReaderMarkColors.underlinesListening(in: traitCollection))
     }
 
-    /// The characters of a range, as read aloud by VoiceOver: a picture's placeholder left
-    /// out.
-    private func spoken(_ range: Range<Int>) -> String? {
-        guard let page else { return nil }
-        let units = page.text.string.string as NSString
-        let lower = min(max(range.lowerBound, 0), units.length)
-        let upper = min(max(range.upperBound, lower), units.length)
-        return units.substring(with: NSRange(lower..<upper)).replacingOccurrences(of: "\u{FFFC}", with: "")
-    }
-
     // MARK: - VoiceOver
 
     override var accessibilityLabel: String? {
-        get { page.flatMap { spoken($0.frame.visibleRange) } }
+        get { page.map { $0.text.spokenText($0.frame.visibleRange) } }
         set {}
     }
 
@@ -158,7 +154,7 @@ extension PageCanvasView: UIAccessibilityReadingContent {
     func accessibilityContent(forLineNumber lineNumber: Int) -> String? {
         guard let lines = page?.frame.lines, lines.indices.contains(lineNumber) else { return nil }
         lastReadLine = lineNumber
-        return spoken(lines[lineNumber].range)
+        return page?.text.spokenText(lines[lineNumber].range)
     }
 
     func accessibilityFrame(forLineNumber lineNumber: Int) -> CGRect {

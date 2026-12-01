@@ -44,16 +44,8 @@ final class PageViewController: UIViewController {
     private var unmarking: Task<Void, Never>?
     private var picturesLoad: Task<Void, Never>?
 
-    // The selection and its menu (PageViewController+Selection).
-    var selection: ReaderSelection?
-    var closedSelection: ClosedSelection?
-    lazy var sentenceMenu = UIEditMenuInteraction(delegate: self)
-    /// Counts the menus presented: only the latest one's going clears the selection.
-    var menuCount = 0
-    /// The menu is up and was not closed by the reader itself (a turn, a jump).
-    var isMenuUp = false
-    /// Where a long-press that made a selection is, until its menu comes up.
-    var pressPoint: CGPoint?
+    /// The long-pressed selection and its menu (`PageViewController+Selection`).
+    lazy var sentenceMenu = makeSentenceMenu()
 
     /// How long a search hit stays marked.
     private static let markDuration = Duration.seconds(2)
@@ -77,7 +69,7 @@ final class PageViewController: UIViewController {
     override func loadView() {
         view = canvas
         canvas.addSubview(footer)
-        canvas.addInteraction(sentenceMenu)
+        canvas.addInteraction(sentenceMenu.interaction)
         canvas.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(longPressed)))
         canvas.turn = { [weak self] forward in self?.host?.accessibilityTurn(forward: forward) ?? false }
         canvas.perform = { [weak self] action, offset in self?.performForVoiceOver(action, at: offset) ?? false }
@@ -116,17 +108,10 @@ final class PageViewController: UIViewController {
     /// (`ChapterTextLoader.decodedPixels`) and drawn as each comes.
     private func loadPictures(of frame: PageFrame) {
         guard !frame.pictures.isEmpty, let host, let limit = host.style?.imageMaxPixels else { return }
-        let scale = view.traitCollection.displayScale
-        let sizes = Dictionary(
-            frame.pictures.map { ($0.name, ChapterTextLoader.decodedPixels(drawing: $0.rect.size, scale: scale, limit: limit)) },
-            uniquingKeysWith: max)
-        let texts = host.reader.texts
-        picturesLoad = Task { [weak self] in
-            for (name, maxPixels) in sizes.sorted(by: { $0.key < $1.key }) {
-                guard let image = await texts.picture(named: name, maxPixels: maxPixels) else { continue }
-                guard let self, !Task.isCancelled else { return }
-                canvas.pictures[name] = image
-            }
+        picturesLoad = host.reader.texts.loadPictures(
+            frame.pictures.map { ($0.name, $0.rect.size) }, scale: view.traitCollection.displayScale, limit: limit
+        ) { [weak self] name, image in
+            self?.canvas.pictures[name] = image
         }
     }
 
@@ -134,7 +119,7 @@ final class PageViewController: UIViewController {
     /// all are.
     private func updateFooter() {
         guard let shown, let host, let pagination = shown.chapter.pagination else { return }
-        let index = pagination.pages.firstIndex { $0.range == shown.page.range }
+        let index = pagination.index(of: shown.page.range)
         let number = pagination.pages.first?.range.lowerBound == 0 ? index.map { $0 + 1 } : nil
         footer.show(
             title: shown.chapter.chapter.title, page: number, of: pagination.isComplete ? pagination.pages.count : nil,
@@ -164,7 +149,7 @@ final class PageViewController: UIViewController {
     /// "Page n of N", for VoiceOver as the page turns; nil while the number is not known.
     var pageAnnouncement: String? {
         guard let shown, let pagination = shown.chapter.pagination, pagination.pages.first?.range.lowerBound == 0,
-            let index = pagination.pages.firstIndex(where: { $0.range == shown.page.range })
+            let index = pagination.index(of: shown.page.range)
         else { return nil }
         guard pagination.isComplete else { return String(localized: "Page \(index + 1)") }
         return String(localized: "Page \(index + 1) of \(pagination.pages.count)")

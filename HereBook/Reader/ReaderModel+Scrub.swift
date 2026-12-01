@@ -9,8 +9,8 @@ import QuartzCore
 // the screen (requests-6 decision 47), and auto-follow leaves the text alone while it lasts
 // and for a second after (decision 48).
 extension ReaderModel {
-    private static let scrubLogger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Scrub")
     #if DEBUG
+    private static let scrubLogger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Scrub")
     private static let signposter = OSSignposter(subsystem: "com.chrisyuanzhong.HereBook", category: "Reader")
     #endif
 

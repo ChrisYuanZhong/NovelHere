@@ -21,6 +21,12 @@ enum SentenceAction: CaseIterable {
         }
     }
 
+    /// Acts on the selection's text (拷贝, 查询): not offered for a selection that has none
+    /// (a picture alone, `ReaderSelection.text(in:)`).
+    var needsText: Bool {
+        self == .copy || self == .lookUp
+    }
+
     var symbolName: String {
         switch self {
         case .readFromHere: "play"
@@ -32,11 +38,19 @@ enum SentenceAction: CaseIterable {
 }
 
 enum SentenceMenu {
-    /// The edit menu's contents; `perform` gets the action chosen. The caller binds it to
-    /// the text the menu was made over.
-    static func menu(_ perform: @escaping (SentenceAction) -> Void) -> UIMenu {
+    /// The actions offered for a selection, in the menu's order: all but those on its text
+    /// when it has none.
+    static func actions(hasText: Bool) -> [SentenceAction] {
+        SentenceAction.allCases.filter { hasText || !$0.needsText }
+    }
+
+    /// The edit menu's contents for `selection` in `chapter`; `perform` gets the action
+    /// chosen. The caller binds it to the text the menu was made over.
+    static func menu(
+        for selection: ReaderSelection, in chapter: ReaderChapter, perform: @escaping (SentenceAction) -> Void
+    ) -> UIMenu {
         UIMenu(
-            children: SentenceAction.allCases.map { action in
+            children: actions(hasText: selection.text(in: chapter) != nil).map { action in
                 UIAction(title: action.title, image: UIImage(systemName: action.symbolName)) { _ in perform(action) }
             })
     }

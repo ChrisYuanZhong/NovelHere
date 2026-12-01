@@ -44,8 +44,4 @@ struct ListeningMark: Equatable {
     var start: TextPosition {
         TextPosition(chapterIndex: chapterIndex, utf16Offset: utf16Range.lowerBound)
     }
-
-    var range: NSRange {
-        NSRange(location: utf16Range.lowerBound, length: utf16Range.count)
-    }
 }

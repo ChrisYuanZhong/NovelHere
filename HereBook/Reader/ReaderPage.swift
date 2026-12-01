@@ -22,10 +22,10 @@ import UIKit
 /// paused there and marked lighter) and no part of it is on screen, 回到朗读位置 brings the text
 /// back (requests-5 decisions 40, 41, requests-6 decision 47); it sits in the page's footer band, below
 /// the text, or above the bottom bar while that shows, and goes while a sheet is up. The
-/// Play First notice (design-3 §8.9, FINAL v4) takes the same place for its few seconds,
+/// Play First notice (design-3 §8.9; decision 51, PLAN 6.11) takes the same place for its few seconds,
 /// unless 回到朗读位置 is there, and its button opens Play First. A theme being made in the
-/// appearance sheet (`AppModel.themeDraft`) shows on the page before it is named, and a font
-/// that becomes usable sets the page again (`AppModel.fontGeneration`). Opening the book warms
+/// appearance sheet (`AppModel.themeDraft`) shows on the page before it is named, and the
+/// reader's font becoming usable sets the page again (`ReaderTextStyle.FontUse`). Opening the book warms
 /// the connection its Play would use. The screen stays on while the appearance says so. In
 /// the background, and when memory runs short, the reader lets go of what it can make again.
 struct ReaderPage: View {
@@ -284,7 +284,7 @@ struct ReaderPage: View {
         }
     }
 
-    /// The Play First notice (design-3 §8.9, FINAL v4): opaque, for its few seconds (until
+    /// The Play First notice (design-3 §8.9; decision 51, PLAN 6.11): opaque, for its few seconds (until
     /// dismissed under VoiceOver or Switch Control), in the footer band; 回到朗读位置 wins
     /// that place, and neither shows while a sheet is up. Not while a finger scrubs.
     @ViewBuilder
@@ -412,18 +412,19 @@ struct ReaderPage: View {
 
     /// What the chapters' text is set from: a change sets them again.
     private var textStyle: ReaderTextStyle {
-        ReaderTextStyle(
+        let app = reader.app
+        let font = ReaderTextStyle.FontUse(
+            reader.appearance.font, imported: app.importedFonts, isUsable: { app.fontDownloads.isUsable($0) })
+        return ReaderTextStyle(
             appearance: reader.appearance, palette: theme.palette, language: reader.book?.metadata.language,
-            displayScale: displayScale, longerSide: longerSide, importedFonts: reader.app.importedFonts,
-            boldText: legibilityWeight == .bold, fontGeneration: reader.app.fontGeneration)
+            displayScale: displayScale, longerSide: longerSide, font: font, boldText: legibilityWeight == .bold)
     }
 
     /// The theme being made in the appearance sheet, shown before it is named (design-2
     /// §4.4); else the appearance's theme, or the system's appearance's while none is picked
     /// (the system's as read outside the cover, which asks for the page's own; §9).
     private var theme: ReaderTheme {
-        reader.app.themeDraft.map { .user($0.theme) }
-            ?? reader.appearance.resolvedTheme(systemIsDark: systemColorScheme == .dark)
+        reader.app.themeInEffect(systemIsDark: systemColorScheme == .dark)
     }
 
     /// Not while the book opens (a moment), so that the cover comes up without them; when

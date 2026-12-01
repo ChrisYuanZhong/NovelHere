@@ -15,12 +15,6 @@ extension ReaderModel {
         app.nowPlaying.book?.bookID == bookID && AppModel.isAudible(app.nowPlaying.state)
     }
 
-    /// 回到朗读位置, not counting sheets: the book has a listening sentence (read aloud or
-    /// paused) and no part of it is on screen (requests-5 decision 41, requests-6 decision 47).
-    var showsReturnToListening: Bool {
-        ReturnToListening.isShown(listening: listening, isOnScreen: listeningOnScreen, isShowingSheet: false)
-    }
-
     /// Pauses this book, or starts it (requests-5 decisions 38, 39, `ReaderPlay`): a book with
     /// a listening position resumes it wherever the reader is, and the text goes there; a
     /// book never listened to starts at the reader's place (the top line, or the
@@ -67,7 +61,7 @@ extension ReaderModel {
         do throws(PlaybackError) {
             try await commands(coordinator)
             if let playing = ListeningMark.shown(in: coordinator.snapshot, bookID: bookID, stored: storedListening) {
-                surface?.reveal(playing, explicit: true)
+                surface?.reveal(playing, as: .explicit)
             }
         } catch {
             playbackError = error
@@ -96,29 +90,33 @@ extension ReaderModel {
             let move = AutoFollow.move(
                 from: previous, to: mark, previousOnScreen: previousOnScreen, menuIsUp: surface.isMenuUp, touch: touch,
                 now: now)
-            if let move { surface.reveal(mark, explicit: move == .reveal) }
-            if mark.isActive, previous != mark {
-                logTransition(to: mark, move: move, previousOnScreen: previousOnScreen, quiet: touch.isQuiet(at: now))
-            }
+            if let move { surface.reveal(mark, as: move == .reveal ? .explicit : .follow) }
+            #if DEBUG
+                if mark.isActive, previous != mark {
+                    logTransition(to: mark, move: move, previousOnScreen: previousOnScreen, quiet: touch.isQuiet(at: now))
+                }
+            #endif
         }
         surface?.paintListening(mark)
         updateListeningOnScreen()
     }
 
-    /// What a sentence read aloud did to the text, by offsets only (no book text), for the
-    /// simulator checks of decision 48.
-    private func logTransition(to mark: ListeningMark, move: AutoFollow.Move?, previousOnScreen: Bool, quiet: Bool) {
-        let what = switch move {
-        case .reveal: "revealed"
-        case .follow: "followed"
-        case nil: "left alone"
+    #if DEBUG
+        /// What a sentence read aloud did to the text, by offsets only (no book text), for the
+        /// simulator checks of decision 48.
+        private func logTransition(to mark: ListeningMark, move: AutoFollow.Move?, previousOnScreen: Bool, quiet: Bool) {
+            let what = switch move {
+            case .reveal: "revealed"
+            case .follow: "followed"
+            case nil: "left alone"
+            }
+            Self.logger.info(
+                """
+                Listening sentence \(mark.chapterIndex):\(mark.utf16Range.lowerBound): text \(what, privacy: .public) \
+                (previous on screen \(previousOnScreen), quiet \(quiet), menu \(self.surface?.isMenuUp == true))
+                """)
         }
-        Self.logger.info(
-            """
-            Listening sentence \(mark.chapterIndex):\(mark.utf16Range.lowerBound): text \(what, privacy: .public) \
-            (previous on screen \(previousOnScreen), quiet \(quiet), menu \(self.surface?.isMenuUp == true))
-            """)
-    }
+    #endif
 
     /// The reader opened the book (design-2 §2.6 F2): if its Play would ask a cloud voice,
     /// the connection is warmed with a free, keyless check, so the first request does not
@@ -130,11 +128,12 @@ extension ReaderModel {
     }
 
     /// 回到朗读位置: the sentence comes into view at once, even while the text is still
-    /// moving from a fling (requests-6 decision 53); the button goes once it is on screen.
+    /// moving from a fling (requests-6 decision 53), always animated however far it is
+    /// (decision 58, `Reveal.back`); the button goes once it is on screen.
     func returnToListening() {
         guard let listening else { return }
         Self.logger.info("Back to Listening Position: to \(listening.chapterIndex):\(listening.utf16Range.lowerBound)")
-        surface?.reveal(listening, explicit: true)
+        surface?.reveal(listening, as: .back)
     }
 
     /// The user moved the text (a drag, a turn, a jump, a scrub's step), or a move of theirs

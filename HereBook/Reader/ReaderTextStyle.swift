@@ -6,14 +6,40 @@ import UIKit
 /// (`ReaderLayout.ChapterText`'s inputs, PLAN 4.5 "Appearance"): the appearance, the colors
 /// of the theme in effect, the book's language (the system font's Chinese glyph forms and
 /// line breaking), the system's Bold Text, and the screen, since images are decoded no
-/// larger than it can show them. The imported fonts are part of it: a face that registers
-/// after the reader opened is found only when the text is set again.
+/// larger than it can show them. The font's use in this process is part of it (`FontUse`):
+/// a face that registers after the reader opened is found only when the text is set again.
+///
+/// It holds only what changes the text, so an equal style is the same text: keeping the
+/// screen on and the page turn are left out of the appearance (as `ChapterText` leaves them
+/// out of its layout), and of the fonts only the one the appearance names counts.
 ///
 /// Made on the main actor (`ReaderPage`) and handed to `ChapterTextLoader`, which builds the
 /// text off it. The reading text keeps the appearance's size; Dynamic Type sizes the
 /// reader's controls.
 nonisolated struct ReaderTextStyle: Sendable, Hashable {
-    var appearance: ReaderAppearance
+    /// The font the appearance names, as far as this process can use it now.
+    enum FontUse: Hashable, Sendable {
+        case system
+        /// A family the system has, or will once downloaded or activated (Apple's fonts,
+        /// design-2 §5.4): set again when it becomes usable.
+        case family(String, usable: Bool)
+        /// An imported face, once it is imported and registered (nil before, or once it is
+        /// deleted): set again when that changes, not when another font is imported.
+        case imported(ImportedFont?)
+
+        /// What `font` comes to in this process: `imported` the imported fonts, `isUsable`
+        /// whether a family can be used now.
+        init(_ font: ReaderFont, imported: [ImportedFont], isUsable: (String) -> Bool) {
+            switch font {
+            case .system: self = .system
+            case .family(let family): self = .family(family, usable: isUsable(family))
+            case .imported(let name): self = .imported(imported.first { $0.postScriptName == name })
+            }
+        }
+    }
+
+    /// The appearance, without what does not change the text (`pageTurn`, `keepsScreenOn`).
+    private(set) var appearance: ReaderAppearance
     var palette: ReaderPalette
     /// BCP 47 (`BookMetadata.language`); nil leaves it to the system.
     var language: String?
@@ -22,37 +48,38 @@ nonisolated struct ReaderTextStyle: Sendable, Hashable {
     /// picture is decoded larger; each is decoded at the size it is drawn
     /// (`ChapterTextLoader.decodedPixels`).
     var imageMaxPixels: CGFloat
-    var importedFonts: [ImportedFont]
+    var font: FontUse
     /// Bold Text is on (Settings, Accessibility): the body is set one weight heavier.
     var boldText: Bool
-    /// `AppModel.fontGeneration`: it grows when a family becomes usable in this process
-    /// (an Apple font downloaded or activated, design-2 §5.4), so a page set in the system
-    /// font while the family was missing is set again in it.
-    var fontGeneration: Int
 
     init(
         appearance: ReaderAppearance, palette: ReaderPalette, language: String?, displayScale: CGFloat,
-        longerSide: CGFloat, importedFonts: [ImportedFont], boldText: Bool, fontGeneration: Int = 0
+        longerSide: CGFloat, font: FontUse, boldText: Bool
     ) {
-        self.appearance = appearance
+        self.appearance = Self.textAppearance(appearance)
         self.palette = palette
         self.language = language
         imageMaxPixels = (longerSide * displayScale).rounded(.up)
-        self.importedFonts = importedFonts
+        self.font = font
         self.boldText = boldText
-        self.fontGeneration = fontGeneration
     }
 
-    /// The other style sets every character where this one does: it differs only in what
-    /// `ChapterText.LayoutKey` leaves out (the theme's colors, keeping the screen on, the
-    /// page turn), so the pages laid out for one are the other's (a color dragged across
-    /// the picker).
+    /// The appearance as far as it sets the text: the page turn and keeping the screen on
+    /// fixed, as `ChapterText`'s layout key has them.
+    static func textAppearance(_ appearance: ReaderAppearance) -> ReaderAppearance {
+        var text = appearance
+        text.pageTurn = .slide
+        text.keepsScreenOn = false
+        return text
+    }
+
+    /// The other style sets every character where this one does: it differs only in the
+    /// theme's colors (`ChapterText.LayoutKey` leaves them out), so the pages laid out for
+    /// one are the other's (a color dragged across the picker).
     func laysOutLike(_ other: ReaderTextStyle) -> Bool {
         var same = other
         same.palette = palette
         same.appearance.theme = appearance.theme
-        same.appearance.keepsScreenOn = appearance.keepsScreenOn
-        same.appearance.pageTurn = appearance.pageTurn
         return same == self
     }
 

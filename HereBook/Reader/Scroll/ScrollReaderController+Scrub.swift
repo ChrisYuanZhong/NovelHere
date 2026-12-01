@@ -47,8 +47,8 @@ extension ScrollReaderController {
         scrubChapter = chapter
         scrubTarget = nil
         closeMenu()
-        // Our own animation (following, the chapter's start), then a fling's momentum.
-        stopFollowAnimation()
+        // Our own animation (following, the chapter's start, a return), then a fling's momentum.
+        stopOwnScrollAnimation()
         scrollView.setContentOffset(scrollView.contentOffset, animated: false)
         // A second finger cannot pan the text the scrub moves.
         scrollView.panGestureRecognizer.isEnabled = false
@@ -195,48 +195,11 @@ extension ScrollReaderController {
             scrubLink.isPaused = false
             return
         }
-        let link = CADisplayLink(target: ScrollScrubLinkProxy(self), selector: #selector(ScrollScrubLinkProxy.tick))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-        link.add(to: .main, forMode: .common)
-        scrubLink = link
+        scrubLink = ScrollDisplayLink.make(for: self, name: "Scrub") { controller, _ in controller.showScrubGlide() }
     }
 
     func stopScrubLink() {
         scrubLink?.invalidate()
         scrubLink = nil
     }
-
-    /// One display frame while the text is on its way to the slider's place; the link rests
-    /// once it is there.
-    fileprivate func scrubFrame() {
-        showScrubGlide()
-    }
-}
-
-/// The display link's target, holding the reader weakly: a `CADisplayLink` retains its
-/// target, which would keep a closed reader alive until the link is invalidated.
-private final class ScrollScrubLinkProxy: NSObject {
-    private weak var controller: ScrollReaderController?
-
-    init(_ controller: ScrollReaderController) {
-        self.controller = controller
-        super.init()
-        #if DEBUG
-            Self.logger.debug("Scrub link proxy made (scroll)")
-        #endif
-    }
-
-    isolated deinit {
-        #if DEBUG
-            Self.logger.debug("Scrub link proxy released (scroll)")
-        #endif
-    }
-
-    @objc func tick(_ link: CADisplayLink) {
-        controller?.scrubFrame()
-    }
-
-    #if DEBUG
-        private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Reader")
-    #endif
 }

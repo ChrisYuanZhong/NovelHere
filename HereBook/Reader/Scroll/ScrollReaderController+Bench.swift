@@ -66,7 +66,7 @@
         }
 
         /// Where a frame the scrub applies begins: what the bench reads before the offset
-        /// moves (`ScrollReaderController.applyScrub`).
+        /// moves (`ScrollReaderController.showScrubGlide`).
         struct FrameStart {
             let time: CFTimeInterval
             let offset: CGFloat
@@ -220,21 +220,12 @@
             parts.append(((offsetSet - start.time) * 1000, (laidOut - offsetSet) * 1000, (end - laidOut) * 1000, made))
             mostSlices = max(mostSlices, made)
             drawnNow.append(ScrollSliceView.rendersNow - start.drawnNow)
-            if hasBlankSlice(controller) { blankFrames += 1 }
+            if controller.hasBlankSlice { blankFrames += 1 }
             mostBlocks = max(mostBlocks, controller.strip.blocks.count)
             // What the scroll itself moved: the offset's change (UIScrollView keeps it on the
             // pixel grid) less the shifts that came with it.
             checkProbe(controller, moved: scrollView.contentOffset.y - start.offset - (controller.shiftTotal - start.shifted))
             if frames.count % 30 == 0 { footprintPeak = max(footprintPeak, Self.footprint()) }
-        }
-
-        /// A slice view meeting the screen shows nothing although its slice is set: its
-        /// render has not come back.
-        private func hasBlankSlice(_ controller: ScrollReaderController) -> Bool {
-            let bounds = controller.scrollView.bounds
-            return controller.scrollView.live.values.contains { view in
-                view.content != nil && view.layer.contents == nil && view.frame.intersects(bounds)
-            }
         }
 
         private func isFinished(_ controller: ScrollReaderController) -> Bool {

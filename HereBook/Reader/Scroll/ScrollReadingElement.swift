@@ -32,6 +32,10 @@ final class ScrollReadingElement: UIAccessibilityElement {
     weak var source: (any ScrollReadingSource)?
     /// The line VoiceOver last asked for (`accessibilityContent(forLineNumber:)`).
     private var lastRead: TextPosition?
+    /// The band's lines as last read from the source, until the text moves
+    /// (`linesMoved`): VoiceOver asks for them once per line it reads, and each read takes
+    /// a substring of every line in the band.
+    private var readLines: [Line]?
 
     override init() {
         // The scroll view sets itself as the container once made.
@@ -39,7 +43,12 @@ final class ScrollReadingElement: UIAccessibilityElement {
         accessibilityTraits = [.staticText, .causesPageTurn]
     }
 
-    private var lines: [Line] { source?.readingLines() ?? [] }
+    private var lines: [Line] {
+        if let readLines { return readLines }
+        let lines = source?.readingLines() ?? []
+        readLines = lines
+        return lines
+    }
 
     override var accessibilityFrame: CGRect {
         get { source?.readingFrame ?? .zero }
@@ -77,9 +86,15 @@ final class ScrollReadingElement: UIAccessibilityElement {
         set {}
     }
 
-    /// The scroll view moved: the line read last is no longer on screen.
+    /// A VoiceOver scroll moved the text: the line read last is no longer on screen.
     func textMoved() {
         lastRead = nil
+        readLines = nil
+    }
+
+    /// The text moved or the strip changed: the band's lines are read again when asked for.
+    func linesMoved() {
+        readLines = nil
     }
 }
 

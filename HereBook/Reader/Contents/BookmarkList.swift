@@ -14,6 +14,8 @@ struct BookmarkList: View {
     @Environment(AppModel.self) private var model
     /// Nil until the first list arrives.
     @State private var bookmarks: [Bookmark]?
+    /// The chapters the rows read, shared among them.
+    @State private var chapters = BookmarkChapters()
 
     var body: some View {
         Group {
@@ -23,7 +25,7 @@ struct BookmarkList: View {
                         Button {
                             onChoose(bookmark.position, nil)
                         } label: {
-                            BookmarkRow(bookmark: bookmark)
+                            BookmarkRow(bookmark: bookmark, chapters: chapters)
                         }
                         .tint(.primary)
                     }

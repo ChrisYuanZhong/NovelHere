@@ -9,6 +9,8 @@ import UIKit
 // ends; the status bar's tap goes to the chapter's start (`+ChapterStart`).
 extension ScrollReaderController: UIScrollViewDelegate {
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        // Other lines are in the band now, shifted or scrolled.
+        self.scrollView.readingElement.linesMoved()
         guard !isShifting else { return }
         applyWindow()
         if isAttached { reader.surfaceVisibleTextChanged() }
@@ -20,6 +22,7 @@ extension ScrollReaderController: UIScrollViewDelegate {
         keepsAnchor = false
         isAnimatingFollow = false
         isAnimatingToStart = false
+        endReturnGlide()
         closeMenu()
         reader.surfaceBeganMoving()
     }
@@ -62,13 +65,14 @@ extension ScrollReaderController: UIScrollViewDelegate {
 
     /// Sets the offset at once (a jump, a VoiceOver scroll, a long follow).
     func setOffset(_ offset: CGFloat) {
-        stopFollowAnimation()
+        stopOwnScrollAnimation()
         scrollView.contentOffset = CGPoint(x: 0, y: offset)
     }
 
-    /// Stops our own animated scroll (following the voice, or to a chapter's start) where
-    /// it is.
-    func stopFollowAnimation() {
+    /// Stops our own animated scroll (following the voice, to a chapter's start, or Back to
+    /// Listening Position's glide) where it is.
+    func stopOwnScrollAnimation() {
+        endReturnGlide()
         guard isAnimatingFollow || isAnimatingToStart else { return }
         isAnimatingFollow = false
         isAnimatingToStart = false
@@ -94,6 +98,70 @@ extension ScrollReaderController: UIScrollViewDelegate {
             settle()
         }
         return true
+    }
+
+    // MARK: - Back to Listening Position (requests-7 decision 58)
+
+    /// Glides the text to `offset` (`ReturnGlide`): in the same time however far, from where
+    /// it is, or, from farther than the glide's reach, from a screen short of it, set at once.
+    /// The place is live after it, and its end is a rest. While it lasts, changes above the
+    /// screen wait (`canShiftNow`), so the offsets stay those of the strip it began in. At once
+    /// under Reduce Motion.
+    func glide(to offset: CGFloat) {
+        guard let geometry else { return }
+        stopOwnScrollAnimation()
+        keepsAnchor = false
+        guard !UIAccessibility.isReduceMotionEnabled, view.window != nil else {
+            setOffset(offset)
+            settle()
+            return
+        }
+        isGliding = true
+        let current = scrollView.contentOffset.y
+        let start = geometry.clamped(ReturnGlide.startOffset(from: current, to: offset, screen: geometry.screen), in: strip)
+        // Drawn before the screen is next drawn (`ReadingScrollView.tile`).
+        if abs(start - current) >= 0.5 { scrollView.contentOffset = CGPoint(x: 0, y: start) }
+        returnGlide = ReturnGlide(from: start, to: offset, start: CACurrentMediaTime())
+        #if DEBUG
+            glideTrace = GlideTrace(distance: offset - current, jumped: start - current)
+        #endif
+        glideLink?.invalidate()
+        glideLink = ScrollDisplayLink.make(for: self, name: "Glide") { controller, link in controller.glideFrame(link) }
+    }
+
+    /// One display frame of the glide: the offset for when the frame shows, on the pixel
+    /// grid; the last frame comes to rest.
+    private func glideFrame(_ link: CADisplayLink) {
+        guard let glide = returnGlide else {
+            endReturnGlide()
+            return
+        }
+        let scale = max(scrollView.traitCollection.displayScale, 1)
+        let offset = (glide.offset(at: link.targetTimestamp) * scale).rounded() / scale
+        if abs(offset - scrollView.contentOffset.y) >= 0.5 / scale { scrollView.contentOffset = CGPoint(x: 0, y: offset) }
+        #if DEBUG
+            // Tiled now, as it would be before this frame's commit, so a slice left blank
+            // on screen shows.
+            scrollView.layoutIfNeeded()
+            glideTrace?.frame(link, blank: hasBlankSlice)
+        #endif
+        guard glide.isFinished(at: link.targetTimestamp) else { return }
+        #if DEBUG
+            if let glideTrace { Self.logger.info("\(glideTrace.summary, privacy: .public)") }
+        #endif
+        endReturnGlide()
+        settle()
+    }
+
+    /// The glide stops where the text is (a finger took it, or another move of ours began).
+    func endReturnGlide() {
+        glideLink?.invalidate()
+        glideLink = nil
+        returnGlide = nil
+        isGliding = false
+        #if DEBUG
+            glideTrace = nil
+        #endif
     }
 
     // MARK: - Rest
@@ -122,8 +190,8 @@ extension ScrollReaderController: UIScrollViewDelegate {
         let onScreen = live?.chapterIndex == anchor.chapterIndex
             ? geometry.visibleOffsets(in: strip, columns: blockColumns, offset: scrollView.contentOffset.y) : nil
         announceScroll(at: anchor, visible: onScreen)
-        logRest(anchor)
         #if DEBUG
+            logRest(anchor)
             startBenchIfAsked()
         #endif
         guard isAttached else { return }
@@ -131,16 +199,65 @@ extension ScrollReaderController: UIScrollViewDelegate {
         reader.surfaceSettled(at: anchor, title: title, visible: onScreen ?? anchor.utf16Offset...anchor.utf16Offset)
     }
 
-    /// Where the text came to rest, by offsets only (no book text), for integration: the
-    /// chapters resident and the slices alive.
-    private func logRest(_ anchor: TextPosition) {
-        let shown = strip.chapters.map { "\($0.lowerBound)…\($0.upperBound)" } ?? "none"
-        let extents = strip.blocks.map { "\($0.chapter)@\(Int($0.top))-\(Int($0.bottom))" }.joined(separator: " ")
-        Self.logger.info(
-            """
-            Strip at rest: chapters \(shown, privacy: .public), live slices \(self.scrollView.live.count), \
-            prepared \(self.chapters.count), place \(anchor.chapterIndex):\(anchor.utf16Offset), kept \(self.keepsAnchor), \
-            offset \(Int(self.scrollView.contentOffset.y)), blocks \(extents, privacy: .public)
-            """)
-    }
+    #if DEBUG
+        /// Where the text came to rest, by offsets only (no book text), for the simulator
+        /// checks: the chapters resident and the slices alive.
+        private func logRest(_ anchor: TextPosition) {
+            let shown = strip.chapters.map { "\($0.lowerBound)…\($0.upperBound)" } ?? "none"
+            let extents = strip.blocks.map { "\($0.chapter)@\(Int($0.top))-\(Int($0.bottom))" }.joined(separator: " ")
+            Self.logger.info(
+                """
+                Strip at rest: chapters \(shown, privacy: .public), live slices \(self.scrollView.live.count), \
+                prepared \(self.chapters.count), place \(anchor.chapterIndex):\(anchor.utf16Offset), kept \(self.keepsAnchor), \
+                offset \(Int(self.scrollView.contentOffset.y)), blocks \(extents, privacy: .public)
+                """)
+        }
+
+        /// A slice view meeting the screen shows nothing although its slice is set: its
+        /// render has not come back.
+        var hasBlankSlice: Bool {
+            let bounds = scrollView.bounds
+            return scrollView.live.values.contains { view in
+                view.content != nil && view.layer.contents == nil && view.frame.intersects(bounds)
+            }
+        }
+    #endif
 }
+
+#if DEBUG
+    /// What one glide did, for the simulator check of decision 58: its distance, the part set
+    /// at once, its frames, those dropped (a display frame the link missed) and those with a
+    /// slice on screen still blank.
+    struct GlideTrace {
+        let distance: CGFloat
+        let jumped: CGFloat
+        private var frames = 0
+        private var dropped = 0
+        private var blank = 0
+        private var first: CFTimeInterval?
+        private var last: CFTimeInterval?
+
+        init(distance: CGFloat, jumped: CGFloat) {
+            self.distance = distance
+            self.jumped = jumped
+        }
+
+        mutating func frame(_ link: CADisplayLink, blank isBlank: Bool) {
+            let interval = link.targetTimestamp - link.timestamp
+            if let last, interval > 0 {
+                dropped += max(Int(((link.timestamp - last) / interval).rounded()) - 1, 0)
+            }
+            if first == nil { first = link.timestamp }
+            last = link.timestamp
+            frames += 1
+            if isBlank { blank += 1 }
+        }
+
+        var summary: String {
+            let milliseconds = ((last ?? 0) - (first ?? 0)) * 1000
+            return String(
+                format: "Return glide: %.0f pt (%.0f set at once), %d frames over %.0f ms, %d dropped, %d with a blank slice",
+                distance, jumped, frames, milliseconds, dropped, blank)
+        }
+    }
+#endif

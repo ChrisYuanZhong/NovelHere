@@ -30,7 +30,7 @@ struct ScrubSpan: Equatable {
     static func pages(chapter: Int, pagination: Pagination, shown: Range<Int>) -> ScrubSpan {
         let pages = pagination.pages
         let startsAtZero = pages.first?.range.lowerBound == 0
-        let index = pages.firstIndex { $0.range == shown }
+        let index = pagination.index(of: shown)
         guard startsAtZero, let index else {
             // The pages run around an anchor (a new layout): the page's number is not known.
             return ScrubSpan(

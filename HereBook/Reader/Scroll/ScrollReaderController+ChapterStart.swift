@@ -56,7 +56,7 @@ extension ScrollReaderController {
     private func beginOwnMove() {
         keepsAnchor = false
         closeMenu()
-        stopFollowAnimation()
+        stopOwnScrollAnimation()
         scrollView.setContentOffset(scrollView.contentOffset, animated: false)
         reader.surfaceBeganMoving()
     }

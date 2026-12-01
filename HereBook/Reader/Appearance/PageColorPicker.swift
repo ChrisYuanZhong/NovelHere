@@ -6,7 +6,7 @@ import SwiftUI
 /// theme in place; while a built-in is in effect it starts a draft based on it
 /// (`AppModel.editTheme`). The text keeps its automatic contrast unless a text color is
 /// set.
-struct CustomColorPicker: View {
+struct PageColorPicker: View {
     var body: some View {
         ThemeColorWell(
             title: Text("Page Color", comment: "Appearance sheet: the color picker for the page of the theme on the page (页面颜色)."),
@@ -37,6 +37,14 @@ struct ThemeColorWell: View {
 
     var body: some View {
         ColorPicker(selection: color, supportsOpacity: false) { title }
+            // The sheet went (closed from outside, by Open in or another book's reader): a
+            // pick still waiting is dropped, or it would start a draft after the sheet has
+            // discarded its own, one that no sheet could name or discard.
+            .onDisappear {
+                applying?.cancel()
+                applying = nil
+                picked = nil
+            }
     }
 
     private var color: Binding<Color> {
@@ -50,6 +58,7 @@ struct ThemeColorWell: View {
                 guard applying == nil else { return }
                 applying = Task {
                     try? await Task.sleep(for: Self.applyInterval)
+                    guard !Task.isCancelled else { return }
                     applying = nil
                     apply()
                 }

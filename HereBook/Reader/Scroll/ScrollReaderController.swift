@@ -23,7 +23,7 @@ import UIKit
 /// `+Surface`, the long-press menu in `+Selection`, VoiceOver in `+Accessibility`, the bottom
 /// bar's chapter scrubber in `+Scrub`, and the status bar's tap (to the chapter's start) in
 /// `+ChapterStart`.
-final class ScrollReaderController: UIViewController {
+final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     /// What a chapter not shown yet is awaited for, and where its text goes once it comes.
     enum TargetKind: Equatable {
         /// A jump: the chapter's top, or the line at the band's top (`jumpOffset`).
@@ -39,6 +39,9 @@ final class ScrollReaderController: UIViewController {
     struct Target: Equatable {
         var position: TextPosition
         var kind: TargetKind
+        /// Back to Listening Position (decision 58): once the chapter is shown, the text
+        /// glides to the target from a screen short of it on the side it comes from.
+        var glide: ReturnGlide.Travel?
     }
 
     /// A chapter's text being read for a layout.
@@ -76,8 +79,9 @@ final class ScrollReaderController: UIViewController {
     /// Chapters' texts being read for the current layout.
     var reading: [Int: Reading] = [:]
     var readCount = 0
-    /// Chapters that could not be read in this layout: not asked for again.
-    var failed: Set<Int> = []
+    /// Chapters that could not be read in this layout: the window does not ask for them
+    /// again, a target does.
+    var failed = FailedChapters()
     /// Counts the layouts: a chapter read for an older one is dropped.
     var layoutCount = 0
     /// The reader's place (`ReaderSurface.place`).
@@ -103,6 +107,12 @@ final class ScrollReaderController: UIViewController {
     /// An explicit reveal is stopping a fling where it is (requests-6 decision 53): the end
     /// of the momentum that this reports is not a rest, since the reveal moves on at once.
     var isStoppingMomentum = false
+    /// Back to Listening Position's glide (decision 58, `+Scrolling`) is under way: changes
+    /// above the screen wait for its end, as for following.
+    var isGliding = false
+    var returnGlide: ReturnGlide?
+    /// Moves the text each display frame of the glide; its target is a weak proxy.
+    var glideLink: CADisplayLink?
 
     // The bottom bar's scrub (`+Scrub`, design.md §1.8 "Scroll").
     /// A finger scrubs the chapter on screen: only the scrub moves the text, nothing is
@@ -137,19 +147,12 @@ final class ScrollReaderController: UIViewController {
     /// last listed (`refreshJoins`).
     private(set) var joins = ChapterJoins(nil)
 
-    // The selection and its menu (+Selection).
-    var selection: ReaderSelection?
-    var selectionLayout = 0
-    var closedSelection: ClosedSelection?
-    lazy var sentenceMenu = UIEditMenuInteraction(delegate: self)
-    /// Counts the menus presented: only the latest one's going clears the selection.
-    var menuCount = 0
-    /// The menu is up and was not closed by the reader itself (a scroll, a jump).
-    var isMenuUp = false
-    /// Where a long-press that made a selection is (root view), until its menu comes up.
-    var pressPoint: CGPoint?
+    /// The long-pressed selection and its menu (`+Selection`), on the root view.
+    lazy var sentenceMenu = makeSentenceMenu()
 
     #if DEBUG
+        /// The glide under way, measured (`GlideTrace`).
+        var glideTrace: GlideTrace?
         /// The scripted scroll of `-HBScrollBench 1` (`+Bench`).
         var bench: ScrollBench?
         /// Strip changes that moved the offset, and their sum, for the bench.
@@ -174,13 +177,8 @@ final class ScrollReaderController: UIViewController {
         for read in reading.values { read.task.cancel() }
         unmarking?.cancel()
         scrubLink?.invalidate()
+        glideLink?.invalidate()
     }
-
-    /// The model drives this surface while it is the one on screen.
-    var isAttached: Bool { reader.surface === self }
-
-    /// The colors of the sentence read aloud, a search hit and a selection on this theme.
-    var markColors: ReaderMarkColors? { style.map { ReaderMarkColors($0.palette) } }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -227,11 +225,13 @@ final class ScrollReaderController: UIViewController {
         if isAttached { reader.surfaceVisibleTextChanged() }
     }
 
-    /// A scrub cannot outlive the screen: it ends, saved, and its display link goes.
+    /// A scrub cannot outlive the screen: it ends, saved, and its display link goes; so does
+    /// a glide's.
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if isScrubbing { interruptScrub() }
         stopScrubLink()
+        endReturnGlide()
     }
 
     // MARK: - Layout
@@ -268,19 +268,6 @@ final class ScrollReaderController: UIViewController {
         return true
     }
 
-    /// The window's safe area, as the pages have it (showing the bars never moves the
-    /// text); while the bars stay shown (VoiceOver), the view's own, which leaves the top bar
-    /// out, and the bottom bar's band (`ReaderChrome.pinnedBottomInset`: it floats over this
-    /// view and leaves its safe area alone).
-    private func textInsets(in window: UIWindow) -> UIEdgeInsets {
-        guard chrome.barsPinned else { return window.safeAreaInsets }
-        let own = view.safeAreaInsets
-        let windows = window.safeAreaInsets
-        return UIEdgeInsets(
-            top: max(own.top, windows.top), left: max(own.left, windows.left),
-            bottom: max(own.bottom, windows.bottom, chrome.pinnedBottomInset), right: max(own.right, windows.right))
-    }
-
     /// Lays the text out anew (another style or geometry) around the place: the old strip
     /// stays on screen until the place's chapter comes, which then shows the place's line
     /// at the band's top. With `keepingColumns` (only the colors changed) every chapter is
@@ -298,7 +285,7 @@ final class ScrollReaderController: UIViewController {
         chapters = [:]
         for read in reading.values { read.task.cancel() }
         reading = [:]
-        failed = []
+        failed = FailedChapters()
         closeMenu()
         guard geometry != nil, style != nil else { return }
         if target == nil, let anchor { target = Target(position: anchor, kind: strip.blocks.isEmpty ? .jump : .layout) }
@@ -402,7 +389,7 @@ final class ScrollReaderController: UIViewController {
             if bench?.isMoving == true { return false }
         #endif
         return !scrollView.isTracking && !scrollView.isDragging && !scrollView.isDecelerating && !isAnimatingFollow
-            && !isAnimatingToStart && !isScrubbing
+            && !isAnimatingToStart && !isGliding && !isScrubbing
     }
 
     /// The place's chapter, which the title capsule, the scrubber and the status bar's tap
@@ -413,7 +400,8 @@ final class ScrollReaderController: UIViewController {
 
     /// What is marked in a chapter: the sentence read aloud, a search hit, the selection.
     func marks(for chapter: Int) -> PageMarks {
-        PageMarks(
+        let selection = sentenceMenu.selection
+        return PageMarks(
             listening: listening, chapter: chapter, mark: flashing?.chapter == chapter ? flashing?.range : nil,
             selection: selection?.chapterIndex == chapter ? selection?.range : nil)
     }
@@ -508,18 +496,11 @@ extension ScrollReaderController: ScrollTileSource {
         let end = column.lines[min(range.lines.upperBound, column.lines.count - 1)].range.upperBound
         let pictures = text.pictures.filter { (start..<end).contains($0.key) }.map(\.value)
         guard !pictures.isEmpty, let limit = style?.imageMaxPixels else { return }
-        let scale = view.traitCollection.displayScale
-        let sizes = Dictionary(
-            pictures.map {
-                ($0.name, ChapterTextLoader.decodedPixels(drawing: text.displaySize(of: $0, in: spec), scale: scale, limit: limit))
-            }, uniquingKeysWith: max)
-        let texts = reader.texts
-        view.picturesLoad = Task { [weak view] in
-            for (name, maxPixels) in sizes.sorted(by: { $0.key < $1.key }) {
-                guard let image = await texts.picture(named: name, maxPixels: maxPixels) else { continue }
-                guard let view, !Task.isCancelled else { return }
-                view.addPicture(image, named: name)
-            }
+        view.picturesLoad = reader.texts.loadPictures(
+            pictures.map { ($0.name, text.displaySize(of: $0, in: spec)) }, scale: view.traitCollection.displayScale,
+            limit: limit
+        ) { [weak view] name, image in
+            view?.addPicture(image, named: name)
         }
     }
 }

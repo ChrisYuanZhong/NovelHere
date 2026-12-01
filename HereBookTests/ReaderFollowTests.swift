@@ -225,3 +225,20 @@ struct ReaderFollowTests {
         #expect(!readable(2_000..<2_000, on: lines, page: 1_000..<2_000, holdsStart: false))
     }
 }
+
+/// reader-ui-2: in the pages, auto-follow leaves a jump that waits for its page alone (a
+/// bookmark or search hit deep in a long chapter, laid out from its start): following would
+/// throw it away. The menu stops it too; explicit reveals do not ask.
+struct PagedFollowTests {
+    @Test func aJumpWaitingForItsPageIsLeftAlone() {
+        #expect(PagedFollow.allows(isMenuUp: false, isAwaitingPage: false))
+        #expect(!PagedFollow.allows(isMenuUp: false, isAwaitingPage: true))
+        #expect(!PagedFollow.allows(isMenuUp: true, isAwaitingPage: false))
+    }
+
+    @Test func onlyAutoFollowIsNotExplicit() {
+        #expect(!Reveal.follow.isExplicit)
+        #expect(Reveal.explicit.isExplicit)
+        #expect(Reveal.back.isExplicit)
+    }
+}

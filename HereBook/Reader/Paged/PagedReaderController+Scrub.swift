@@ -76,7 +76,7 @@ extension PagedReaderController {
         }
         if moved { current.keepsAnchor = false }
         settle(current)
-        if needsLayout { layOutAgain() }
+        layOutDeferred()
     }
 
     /// Something is about to lay the text out again or jump: the scrub ends now, where it is,

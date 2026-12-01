@@ -59,7 +59,7 @@ struct ReaderContentsSheet: View {
             }
         }
         .presentationDetents([.medium, .large], selection: $detent)
-        .readerSheetColorScheme(reader)
+        .readerSheetColorScheme()
         .onChange(of: segment) { _, segment in
             if segment == .search { detent = .large }
         }

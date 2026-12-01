@@ -49,7 +49,7 @@ extension PagedReaderController {
             guard animated else { return false }
             queuedTurn = forward
             // The later ask wins: this tap's turn, not a reveal asked for before it.
-            owesReveal = false
+            owedReveal = nil
             return true
         }
         guard let target = forward ? target(after: current) : target(before: current) else { return false }
@@ -169,7 +169,7 @@ extension PagedReaderController {
             // set again above, which would otherwise put this page back over it).
             if isScrubbing { DispatchQueue.main.async { [weak self] in self?.scrubTurnEnded() } }
             DispatchQueue.main.async { [weak self] in self?.turnQueued() }
-            if owesReveal { DispatchQueue.main.async { [weak self] in self?.revealOwed() } }
+            if owedReveal != nil { DispatchQueue.main.async { [weak self] in self?.revealOwed() } }
         }
         if !animates { settle(page) }
     }
@@ -193,26 +193,28 @@ extension PagedReaderController {
             UIAccessibility.post(notification: .pageScrolled, argument: page.pageAnnouncement)
         }
         guard isAttached, !isScrubbing, let anchor else { return }
-        logSettled(shown, anchor: anchor)
         #if DEBUG
+            logSettled(shown, anchor: anchor)
             startPagedBenchIfAsked()
         #endif
         reader.surfaceSettled(at: anchor, title: shown.chapter.chapter.title, visible: shown.visibleOffsets)
     }
 
-    /// Where the page came to rest, by offsets only (no book text): the check that a new
-    /// layout keeps the sentence at the top (PLAN 12 M4) reads it.
-    private func logSettled(_ shown: PageViewController.ShownPage, anchor: TextPosition) {
-        let text = shown.chapter.chapter.text
-        let top = text.sentenceRange(containing: shown.page.range.lowerBound)
-        let anchored = text.sentenceRange(containing: anchor.utf16Offset)
-        Self.logger.debug(
-            """
-            Page shown: chapter \(shown.chapter.index), page \(shown.page.range.lowerBound)..<\(shown.page.range.upperBound), \
-            anchor \(anchor.utf16Offset), first character's sentence \(top?.lowerBound ?? -1)..<\(top?.upperBound ?? -1), \
-            anchor's sentence \(anchored?.lowerBound ?? -1)..<\(anchored?.upperBound ?? -1)
-            """)
-    }
+    #if DEBUG
+        /// Where the page came to rest, by offsets only (no book text): the check that a new
+        /// layout keeps the sentence at the top (PLAN 12 M4) reads it.
+        private func logSettled(_ shown: PageViewController.ShownPage, anchor: TextPosition) {
+            let text = shown.chapter.chapter.text
+            let top = text.sentenceRange(containing: shown.page.range.lowerBound)
+            let anchored = text.sentenceRange(containing: anchor.utf16Offset)
+            Self.logger.debug(
+                """
+                Page shown: chapter \(shown.chapter.index), page \(shown.page.range.lowerBound)..<\(shown.page.range.upperBound), \
+                anchor \(anchor.utf16Offset), first character's sentence \(top?.lowerBound ?? -1)..<\(top?.upperBound ?? -1), \
+                anchor's sentence \(anchored?.lowerBound ?? -1)..<\(anchored?.upperBound ?? -1)
+                """)
+        }
+    #endif
 
     /// The page on screen was shown before it could be drawn (a turn into a chapter not
     /// laid out yet) and is drawn now: the page view asks for its neighbors again.
@@ -267,7 +269,7 @@ extension PagedReaderController: UIPageViewControllerDelegate {
         // neighbor of the next): its kept anchor would now name another page.
         if completed { current?.keepsAnchor = false }
         if let current { settle(current) }
-        if needsLayout { layOutAgain() }
-        if owesReveal { DispatchQueue.main.async { [weak self] in self?.revealOwed() } }
+        layOutDeferred()
+        if owedReveal != nil { DispatchQueue.main.async { [weak self] in self?.revealOwed() } }
     }
 }

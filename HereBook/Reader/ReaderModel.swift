@@ -102,9 +102,11 @@ final class ReaderModel {
     /// Where the text is in the chapter on screen, as of the last rest or report: the value
     /// of VoiceOver's "Position in Chapter" item.
     var chapterSpan: ScrubSpan?
-    /// When the controls were last asked to show, until the bottom bar is laid out (the
-    /// DEBUG "Bottom bar shown" measure).
-    @ObservationIgnored var controlsShowRequested: ContinuousClock.Instant?
+    #if DEBUG
+        /// When the controls were last asked to show, until the bottom bar is laid out (the
+        /// "Bottom bar shown" measure).
+        @ObservationIgnored var controlsShowRequested: ContinuousClock.Instant?
+    #endif
 
     static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Reader")
 
@@ -192,12 +194,12 @@ final class ReaderModel {
         if let surface { showPlace(on: surface) }
     }
 
-    /// The stored listening position's sentence, from its chapter as set for the reader (the
-    /// listening side's own sentences, `ChapterText.sentenceRange`), marked paused. Not over
-    /// a sentence the coordinator showed meanwhile.
+    /// The stored listening position's sentence (the listening side's own sentences, found
+    /// in the chapter's text whatever the style it is set in), marked paused. Not over a
+    /// sentence the coordinator showed meanwhile. A chapter that cannot be read marks none.
     private func markStoredListening(at position: TextPosition) async {
-        guard let style, let chapter = try? await texts.chapter(position.chapterIndex, style: style),
-            let range = chapter.text.sentenceRange(containing: position.utf16Offset), storedListening == nil
+        guard let range = try? await texts.sentenceRange(chapter: position.chapterIndex, containing: position.utf16Offset),
+            storedListening == nil
         else { return }
         storedListening = ListeningMark(chapterIndex: position.chapterIndex, utf16Range: range, isActive: false)
     }
@@ -241,7 +243,7 @@ final class ReaderModel {
         let reveals = revealNext
         revealNext = false
         if reveals, let listening {
-            surface.reveal(listening, explicit: true)
+            surface.reveal(listening, as: .explicit)
         } else if let place {
             surface.show(place, mark: nil)
         }
@@ -403,7 +405,17 @@ extension ReaderModel: ReaderNavigating {
             for bookmark in onScreen { await app.services.removeBookmark(id: bookmark.id) }
             return
         }
-        _ = try? await app.services.addBookmark(at: currentPosition, bookID: bookID)
+        await addBookmark(at: currentPosition)
+    }
+
+    /// A bookmark at `position`. A failure stays off the screen, as other writes' do (PLAN
+    /// 11), and goes to the log.
+    func addBookmark(at position: TextPosition) async {
+        do throws(StorageError) {
+            _ = try await app.services.addBookmark(at: position, bookID: bookID)
+        } catch {
+            Self.logger.error("Add Bookmark failed: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// The bookmarks between the first and the last character on screen.

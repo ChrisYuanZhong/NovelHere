@@ -68,11 +68,11 @@ extension ReaderModel {
         case .readFromHere:
             Task { await listen(from: selection.start) }
         case .copy:
-            UIPasteboard.general.string = selection.text(in: chapter)
+            // A selection with no text (a picture alone) leaves the clipboard as it is: the
+            // menu does not offer Copy for one, but VoiceOver's actions do.
+            if let text = selection.text(in: chapter) { UIPasteboard.general.string = text }
         case .bookmark:
-            let services = app.services
-            let bookID = bookID
-            Task { _ = try? await services.addBookmark(at: selection.start, bookID: bookID) }
+            Task { await addBookmark(at: selection.start) }
         case .lookUp:
             if let text = selection.text(in: chapter) { lookUpTerm = LookUpTerm(text: text) }
         }

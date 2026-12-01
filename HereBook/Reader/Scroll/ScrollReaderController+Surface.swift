@@ -19,15 +19,17 @@ extension ScrollReaderController: ReaderSurface {
     }
 
     /// Scrolls the sentence a fifth of the way down the band, unless it is where following
-    /// leaves it. Auto-follow does nothing while the finger, momentum, a scrub or the menu
-    /// has the text; an explicit reveal (requests-6 decisions 48, 53) closes the menu and
-    /// stops a fling or our own animation where it is, then moves, so the first tap on
-    /// 回到朗读位置 works while the text still glides. In another chapter: scrolled to when
-    /// in the strip, else shown as a jump is.
-    func reveal(_ sentence: ListeningMark, explicit: Bool) {
+    /// leaves it. Auto-follow does nothing while the finger, momentum, a scrub, the menu or
+    /// our own animation (other than following) has the text; an explicit reveal
+    /// (requests-6 decisions 48, 53) closes the menu and stops a fling or our own animation
+    /// where it is, then moves, so the first tap on 回到朗读位置 works while the text still
+    /// glides. In another chapter: scrolled to when in the strip, else shown as a jump is.
+    /// Back to Listening Position always glides there (decision 58, `glide(to:)`); from a
+    /// chapter not in the strip, from a screen short of it on the side the text comes from.
+    func reveal(_ sentence: ListeningMark, as kind: Reveal) {
         guard !isScrubbing else { return }
         let position = TextPosition(chapterIndex: sentence.chapterIndex, utf16Offset: sentence.utf16Range.lowerBound)
-        let following = Target(position: position, kind: .follow(sentence))
+        var following = Target(position: position, kind: .follow(sentence))
         // Nothing is shown yet: the book opens at the sentence.
         if strip.blocks.isEmpty {
             anchor = position
@@ -35,13 +37,18 @@ extension ScrollReaderController: ReaderSurface {
             go(to: following)
             return
         }
-        if let target, target.position.chapterIndex == sentence.chapterIndex, case .follow = target.kind {
+        if kind == .back { following.glide = travel(to: position) }
+        // Already on its way to the chapter: it goes to this sentence instead (a chapter that
+        // could not be read is read again below).
+        if let target, target.position.chapterIndex == sentence.chapterIndex, case .follow = target.kind,
+            !failed.refuses(sentence.chapterIndex)
+        {
             self.target = following
             return
         }
         guard !isShowing(sentence, entirely: true) else { return }
         var stopped = false
-        if explicit {
+        if kind.isExplicit {
             closeMenu()
             stopped = stopMoving()
             if stopped { Self.logger.info("Reveal stopped the moving text at offset \(Int(self.scrollView.contentOffset.y))") }
@@ -50,14 +57,25 @@ extension ScrollReaderController: ReaderSurface {
         }
         // A neighbor ready to join joins first.
         applyWindow()
-        if blocks[sentence.chapterIndex]?.layout == layoutCount, stripLayout == layoutCount,
-            geometry?.followOffset(for: sentence, in: strip, columns: blockColumns) != nil
-        {
-            // Already there once stopped: the stopped fling comes to rest here.
-            if !follow(sentence), stopped { settle() }
-        } else {
+        guard blocks[sentence.chapterIndex]?.layout == layoutCount, stripLayout == layoutCount, let geometry,
+            let offset = geometry.followOffset(for: sentence, in: strip, columns: blockColumns)
+        else {
             go(to: following)
+            return
         }
+        if kind == .back, abs(offset - scrollView.contentOffset.y) >= 0.5 {
+            glide(to: offset)
+        } else if !follow(sentence), stopped {
+            // Already there once stopped: the stopped fling comes to rest here.
+            settle()
+        }
+    }
+
+    /// Which way the text moves through the book to `position` from the place.
+    private func travel(to position: TextPosition) -> ReturnGlide.Travel {
+        guard let here = livePlace ?? anchor else { return .down }
+        let isAfter = (position.chapterIndex, position.utf16Offset) >= (here.chapterIndex, here.utf16Offset)
+        return isAfter ? .down : .up
     }
 
     /// Stops a fling's momentum, a drag's hold on the offset, and our own animation, where
@@ -66,7 +84,7 @@ extension ScrollReaderController: ReaderSurface {
     /// moving.
     private func stopMoving() -> Bool {
         let wasMoving = !isAtRest
-        stopFollowAnimation()
+        stopOwnScrollAnimation()
         if scrollView.isDecelerating || scrollView.isDragging {
             isStoppingMomentum = true
             scrollView.setContentOffset(scrollView.contentOffset, animated: false)
@@ -79,7 +97,7 @@ extension ScrollReaderController: ReaderSurface {
         setListening(sentence)
     }
 
-    // `isMenuUp` is the controller's stored property, set by `+Selection`.
+    // `isMenuUp` is `+Selection`'s.
 
     /// Partly: some of its lines in the readable band (requests-6 decision 54), not only
     /// under the Dynamic Island, the home indicator or the bars shown. Entirely: where
@@ -88,13 +106,6 @@ extension ScrollReaderController: ReaderSurface {
         geometry?.isShowing(
             sentence, entirely: entirely, in: strip, columns: blockColumns, offset: scrollView.contentOffset.y,
             readable: readableBand) ?? false
-    }
-
-    /// Where text counts as on screen now (`ReadableBand`), in screen y.
-    var readableBand: Range<CGFloat> {
-        ReadableBand.of(
-            height: view.bounds.height, viewInsets: view.safeAreaInsets,
-            windowInsets: view.window?.safeAreaInsets ?? view.safeAreaInsets, bottomBarInset: chrome.bottomBarInset)
     }
 
     var place: TextPosition? {

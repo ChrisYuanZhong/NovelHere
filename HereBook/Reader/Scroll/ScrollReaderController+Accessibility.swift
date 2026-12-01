@@ -12,17 +12,13 @@ import UIKit
 extension ScrollReaderController: ScrollReadingSource {
     func readingLines() -> [ScrollReadingElement.Line] {
         guard let geometry else { return [] }
-        var texts: [Int: NSString] = [:]
         return geometry.readingLines(in: strip, columns: blockColumns, offset: scrollView.contentOffset.y).compactMap { chapter, index in
             guard let block = strip.block(chapter: chapter), let line = blockColumns[chapter]?.lines[index],
                 let text = blocks[chapter]?.chapter.text
             else { return nil }
-            let units = texts[chapter] ?? (text.string.string as NSString)
-            texts[chapter] = units
-            let range = NSRange(line.range).intersection(NSRange(location: 0, length: units.length)) ?? NSRange()
             return ScrollReadingElement.Line(
                 position: TextPosition(chapterIndex: chapter, utf16Offset: line.range.lowerBound),
-                text: units.substring(with: range).replacingOccurrences(of: "\u{FFFC}", with: ""),
+                text: text.spokenText(line.range),
                 frame: CGRect(
                     x: geometry.band.minX, y: block.stripY(line.top), width: geometry.band.width, height: line.bottom - line.top))
         }

@@ -40,11 +40,20 @@ final class ChapterTextLoader {
     /// A build's outcome; nil when a build for another style of the chapter replaced it.
     private typealias Build = Task<Result<ReaderChapter, BookTextError>?, Never>
 
-    /// The chapter on screen, one on either side, and the same three in the style before a
-    /// change (a change of theme sets the text again, and a turn back finds it).
-    static let keptTexts = 6
-    /// The chapter on screen and one on either side.
-    static let keptContents = 3
+    /// A picture's size as read from its header: nil for one the book does not have, or
+    /// that is not a picture (it takes no room). Not `isFinal` when the book could not be
+    /// read: that failure may pass, and the next chapter set with the picture reads it again.
+    private struct SizeRead: Sendable {
+        let size: CGSize?
+        let isFinal: Bool
+    }
+
+    /// The chapters a scrolling window holds and one beyond either end
+    /// (`ScrollWindow.maximumBlocks`), so a change of colors, which sets every chapter of
+    /// the window again, finds the chapters it read and the texts the change before set; the
+    /// pages need three.
+    static let keptTexts = ScrollWindow.maximumBlocks + 2
+    static let keptContents = ScrollWindow.maximumBlocks + 2
     /// Decoded pictures kept: at least five filling the column (a full-page picture is up to
     /// 9.6 MB on an iPhone 17 at 3x).
     static let keptPictureBytes = 64 << 20
@@ -59,7 +68,7 @@ final class ChapterTextLoader {
     private var contents: [Int: Task<Result<ChapterContent, BookTextError>, Never>] = [:]
     private var contentOrder: [Int] = []
     /// Pictures' sizes, kept for the reader's life: a few bytes each.
-    private var sizes: [ImageKey: Task<CGSize?, Never>] = [:]
+    private var sizes: [ImageKey: Task<SizeRead, Never>] = [:]
     private var pictures: [ImageKey: Task<CGImage?, Never>] = [:]
     private var pictureOrder: [ImageKey] = []
     /// The bytes of each decoded picture kept.
@@ -82,12 +91,26 @@ final class ChapterTextLoader {
             return chapter
         case .failure(let error):
             if texts[key] == task { forget(key) }
-            contents[index] = nil
-            contentOrder.removeAll { $0 == index }
+            forgetContent(index)
             throw error
         case nil:
             if texts[key] == task { forget(key) }
             return nil
+        }
+    }
+
+    /// The listening side's sentence that holds `offset` in the chapter (`SentenceSplitter`
+    /// over its display text, as `ChapterText.sentenceRange` finds it), from the chapter as
+    /// read, whatever the style: a change of style meanwhile does not lose it. Nil for a
+    /// chapter without sentences. A failure is not kept, as for `chapter`.
+    func sentenceRange(chapter index: Int, containing offset: Int) async throws(BookTextError) -> Range<Int>? {
+        let read = contentRead(index)
+        switch await read.value {
+        case .success(let content):
+            return await Self.sentenceRange(in: content.text, containing: offset)
+        case .failure(let error):
+            if contents[index] == read { forgetContent(index) }
+            throw error
         }
     }
 
@@ -106,14 +129,17 @@ final class ChapterTextLoader {
             guard let self else { return nil }
             // Every picture's header is read before the first is awaited.
             let reading = Set(content.attachments.map(\.resourceName)).map { name in
-                (name, size(ImageKey(name: name, maxPixels: key.style.imageMaxPixels)))
+                let sizeKey = ImageKey(name: name, maxPixels: key.style.imageMaxPixels)
+                return (sizeKey, size(sizeKey))
             }
-            var sizes: [String: CGSize] = [:]
-            for (name, task) in reading {
-                if let size = await task.value { sizes[name] = size }
+            var pictureSizes: [String: CGSize] = [:]
+            for (sizeKey, task) in reading {
+                let read = await task.value
+                if let size = read.size { pictureSizes[sizeKey.name] = size }
+                if !read.isFinal, sizes[sizeKey] == task { sizes[sizeKey] = nil }
             }
             guard !Task.isCancelled else { return nil }
-            let chapter = await Self.set(content, pictureSizes: sizes, chapter: key.chapter, style: key.style)
+            let chapter = await Self.set(content, pictureSizes: pictureSizes, chapter: key.chapter, style: key.style)
             building.remove(key)
             return .success(chapter)
         }
@@ -128,6 +154,11 @@ final class ChapterTextLoader {
         texts[key] = nil
         building.remove(key)
         textOrder.removeAll { $0 == key }
+    }
+
+    private func forgetContent(_ index: Int) {
+        contents[index] = nil
+        contentOrder.removeAll { $0 == index }
     }
 
     private func contentRead(_ index: Int) -> Task<Result<ChapterContent, BookTextError>, Never> {
@@ -189,7 +220,25 @@ final class ChapterTextLoader {
         return image
     }
 
-    private func size(_ key: ImageKey) -> Task<CGSize?, Never> {
+    /// Decodes the pictures a page or a slice draws (by name, at the size each is drawn in
+    /// points) at `scale`, none larger than `limit` (`decodedPixels`), one by one in name
+    /// order, and hands each to `show` as it comes. The caller keeps the task and cancels it
+    /// once the pictures are no longer wanted (another page or slice, or none).
+    func loadPictures(
+        _ drawn: [(name: String, size: CGSize)], scale: CGFloat, limit: CGFloat, show: @escaping (String, CGImage) -> Void
+    ) -> Task<Void, Never> {
+        let sizes = Dictionary(
+            drawn.map { ($0.name, Self.decodedPixels(drawing: $0.size, scale: scale, limit: limit)) }, uniquingKeysWith: max)
+        return Task {
+            for (name, maxPixels) in sizes.sorted(by: { $0.key < $1.key }) {
+                guard let image = await picture(named: name, maxPixels: maxPixels) else { continue }
+                guard !Task.isCancelled else { return }
+                show(name, image)
+            }
+        }
+    }
+
+    private func size(_ key: ImageKey) -> Task<SizeRead, Never> {
         if let kept = sizes[key] { return kept }
         let library = library
         let bookID = bookID
@@ -231,14 +280,23 @@ final class ChapterTextLoader {
         return ChapterText.decodeImage(data, maxPixelSize: maxPixels)
     }
 
-    /// The size the picture is decoded at, from its header; nil for one the book does not
-    /// have, or that is not a picture: it takes no room.
+    /// The size the picture is decoded at, from its header (`SizeRead`).
     @concurrent
     private nonisolated static func readSize(
         _ name: String, bookID: String, library: BookLibrary, maxPixels: CGFloat
-    ) async -> CGSize? {
-        guard let data = try? await library.resource(bookID: bookID, named: name) else { return nil }
-        return ChapterText.imagePixelSize(data, maxPixelSize: maxPixels)
+    ) async -> SizeRead {
+        do throws(BookTextError) {
+            let data = try await library.resource(bookID: bookID, named: name)
+            return SizeRead(size: ChapterText.imagePixelSize(data, maxPixelSize: maxPixels), isFinal: true)
+        } catch {
+            return SizeRead(size: nil, isFinal: error == .resourceNotFound)
+        }
+    }
+
+    @concurrent
+    private nonisolated static func sentenceRange(in text: String, containing offset: Int) async -> Range<Int>? {
+        let sentences = SentenceSplitter().sentences(in: text)
+        return sentences.index(containing: offset).map { sentences[$0].range }
     }
 
     @concurrent

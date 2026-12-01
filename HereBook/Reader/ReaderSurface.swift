@@ -23,15 +23,10 @@ protocol ReaderSurface: AnyObject {
     /// marked for a moment.
     func show(_ position: TextPosition, mark: Range<Int>?)
 
-    /// Brings the sentence read aloud into view, in its own chapter: nothing moves while it
-    /// is where following leaves it (`isShowing(_:entirely: true)`); a short move is
-    /// animated. Auto-follow (`explicit` false, requests-6 decision 48) never fights the
-    /// user: nothing moves while a finger, momentum, a turn's animation, a scrub or the menu
-    /// has the text, and a move refused is not made later. `explicit` (Back to Listening
-    /// Position, Play, Read from Here, the book opening at the sentence) closes the menu and
-    /// stops a fling or the surface's own animation to move at once, or, while a page turns,
-    /// as soon as the turn ends; only a scrub refuses it.
-    func reveal(_ sentence: ListeningMark, explicit: Bool)
+    /// Brings the sentence read aloud into view, in its own chapter, as `kind` says
+    /// (`Reveal`): nothing moves while it is where following leaves it
+    /// (`isShowing(_:entirely: true)`).
+    func reveal(_ sentence: ListeningMark, as kind: Reveal)
 
     /// The sentence read aloud, highlighted wherever it is shown; nil removes it.
     func paintListening(_ sentence: ListeningMark?)
@@ -89,10 +84,23 @@ protocol ReaderSurface: AnyObject {
     func endScrub(moved: Bool)
 }
 
-/// A surface that cannot scrub yet: the hold opens nothing.
-extension ReaderSurface {
-    func scrubSpan() -> ScrubSpan? { nil }
-    func beginScrub() {}
-    func scrub(to position: Double) {}
-    func endScrub(moved: Bool) {}
+/// How a reveal brings the listening sentence into view (`ReaderSurface.reveal`).
+enum Reveal: Equatable {
+    /// Auto-follow (requests-6 decision 48): never fights the user. Nothing moves while a
+    /// finger, momentum, a turn's animation, a scrub, the menu or a jump still waiting for
+    /// its page has the text, and a move refused is not made later; a short move is
+    /// animated.
+    case follow
+    /// Play, Read from Here, the book opening at the sentence (decisions 39, 53): the menu
+    /// closes and a fling or the surface's own animation stops, to move at once, or, while a
+    /// page turns, as soon as the turn ends; only a scrub refuses it. A short move is
+    /// animated, a longer one is not.
+    case explicit
+    /// Back to Listening Position (decisions 53, 58): explicit, and always animated however
+    /// far the sentence is. The scrolling text glides there in a fixed time
+    /// (`ReturnGlide`); the pages play one turn toward the sentence's page.
+    case back
+
+    /// Moves whatever the user is doing (all but auto-follow).
+    var isExplicit: Bool { self != .follow }
 }

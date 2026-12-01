@@ -28,6 +28,15 @@ final class BookSearch {
         case capped(limit: Int)
         /// Worded for the screen.
         case failed(String)
+
+        /// Submitting the query searched again leaves the search as it is: under way, or
+        /// over with its hits. With no query, or after a failure, Search searches.
+        var keepsOnSubmit: Bool {
+            switch self {
+            case .searching, .finished, .capped: true
+            case .idle, .failed: false
+            }
+        }
     }
 
     /// One chapter's hits, in the order of the text.
@@ -68,8 +77,9 @@ final class BookSearch {
             status = .idle
             return
         }
-        // Submitting what is already searched (or being searched) does not start again.
-        if now, query == searchedQuery, status != .idle { return }
+        // Submitting what is already searched (or being searched) does not start again; a
+        // search that failed does.
+        if now, query == searchedQuery, status.keepsOnSubmit { return }
         stop()
         running = Task { [weak self] in
             if !now {

@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 ///   Chinese, and Apple's downloadable families not on the device yet, which download on a
 ///   tap (a ring that cancels) and are chosen when they arrive;
 /// - any other installed family through the system's font picker;
-/// - the user's imported fonts, with 导入字体 (TTF, OTF, TTC from Files) and a swipe to
+/// - the user's imported fonts, with 导入字体 (TTF, OTF, TTC, OTC from Files) and a swipe to
 ///   delete one.
 ///
 /// Each name on the device is shown in its own face, and choosing one sets it at once on the
@@ -79,7 +79,7 @@ struct ReaderFontList: View {
             } header: {
                 Text("Imported Fonts")
             } footer: {
-                Text("TrueType or OpenType font files (TTF, OTF, TTC). Swipe left on a font to delete it.")
+                Text("TrueType or OpenType font files (TTF, OTF, TTC, OTC). Swipe left on a font to delete it.")
             }
         }
         .navigationTitle("Font")
@@ -294,10 +294,11 @@ private struct FontSections: Equatable {
 
 /// One of Apple's fonts not on the device: its catalog name in the body font and a download
 /// icon; a tap starts the download, and a ring shows its progress and cancels it (design-2
-/// §5.3). While an asset downloads the ring turns (CoreText counts no bytes until the asset
-/// is done) and the row gives the size; when the network keeps iOS from downloading, the
-/// row says what it waits for and the ring dims (decision 32). When the download finishes
-/// the font is chosen, unless another font was chosen meanwhile (`AppModel.downloadFont`).
+/// §5.3). While an asset downloads the row gives its size (CoreText counts no bytes until
+/// the asset is done, so the ring's fill waits for it); when the network keeps iOS from
+/// downloading, the row says what it waits for and the ring dims (decision 32). When the
+/// download finishes the font is chosen, unless another font was chosen meanwhile
+/// (`AppModel.downloadFont`).
 private struct DownloadableFontRow: View {
     let family: String
     let displayName: String
@@ -368,7 +369,7 @@ private struct DownloadableFontRow: View {
         let size = ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
         return String(
             localized: "Downloading \(size)…",
-            comment: "Font list: under a font while iOS downloads it; the download's size (正在下载 59 MB…). iOS reports no progress until the font's file is done, so the ring turns meanwhile (decision 32).")
+            comment: "Font list: under a font while iOS downloads it; the download's size (正在下载 59 MB…). iOS reports no progress until the font's file is done, so this line says meanwhile that it is on its way (decision 32).")
     }
 
     /// What a download that makes no progress waits for, in plain words (decision 32).

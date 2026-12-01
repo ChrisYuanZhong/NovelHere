@@ -17,12 +17,14 @@ extension PagedReaderController: ReaderSurface {
     }
 
     /// Turns to the page where the sentence starts, unless that page is shown; a turn to
-    /// the page next to it is animated, a longer move is not. Never while a finger scrubs.
-    /// Auto-follow does not turn while a finger turns a page, a menu is up, or a turn
-    /// animates: that transition is let go (requests-6 decision 48). An explicit reveal
-    /// (requests-6 decision 53) asked for during a turn is made as soon as the turn ends
-    /// (`revealOwed`), to the sentence read aloud then.
-    func reveal(_ sentence: ListeningMark, explicit: Bool) {
+    /// the page next to it is animated, a longer move is not, but Back to Listening Position
+    /// always plays one turn toward the sentence's page (decision 58). Never while a finger
+    /// scrubs. Auto-follow does not turn while a finger turns a page, a menu is up, a turn
+    /// animates or a jump waits for its page (`PagedFollow`): that transition is let go
+    /// (requests-6 decision 48). An explicit reveal (requests-6 decision 53) asked for
+    /// during a turn is made as soon as the turn ends (`revealOwed`), to the sentence read
+    /// aloud then.
+    func reveal(_ sentence: ListeningMark, as kind: Reveal) {
         guard !isScrubbing else { return }
         let target = PageTarget.containing(chapter: sentence.chapterIndex, offset: sentence.utf16Range.lowerBound)
         // Nothing is shown yet: the book opens at the sentence.
@@ -30,25 +32,29 @@ extension PagedReaderController: ReaderSurface {
             anchor = TextPosition(chapterIndex: sentence.chapterIndex, utf16Offset: sentence.utf16Range.lowerBound)
         }
         guard !isUserTurning, !isAnimatingTurn else {
-            if explicit {
-                owesReveal = true
+            if kind.isExplicit {
+                owedReveal = kind
                 queuedTurn = nil
                 Self.logger.info("Reveal asked for during a turn: made when the turn ends")
             }
             return
         }
-        if explicit { owesReveal = false }
-        if !explicit, isMenuUp { return }
+        if kind.isExplicit {
+            owedReveal = nil
+        } else if !PagedFollow.allows(isMenuUp: isMenuUp, isAwaitingPage: waiting != nil) {
+            return
+        }
         if let current, current.shows(target, in: chapters) { return }
         if let waiting, waiting.page.target == target { return }
-        go(to: target, direction: direction(to: target), animated: isNextOrPrevious(target), keepsAnchor: false)
+        let animated = kind == .back || isNextOrPrevious(target)
+        go(to: target, direction: direction(to: target), animated: animated, keepsAnchor: false)
     }
 
     /// The explicit reveal asked for during a turn, now that no page turns.
     func revealOwed() {
-        guard owesReveal, !isUserTurning, !isAnimatingTurn else { return }
-        owesReveal = false
-        if let listening { reveal(listening, explicit: true) }
+        guard let kind = owedReveal, !isUserTurning, !isAnimatingTurn else { return }
+        owedReveal = nil
+        if let listening { reveal(listening, as: kind) }
     }
 
     func paintListening(_ sentence: ListeningMark?) {
@@ -67,16 +73,19 @@ extension PagedReaderController: ReaderSurface {
             holdsStart: holdsStart, readable: readableBand)
     }
 
-    /// Where text counts as on screen now (`ReadableBand`), in page y.
-    var readableBand: Range<CGFloat> {
-        ReadableBand.of(
-            height: view.bounds.height, viewInsets: view.safeAreaInsets,
-            windowInsets: view.window?.safeAreaInsets ?? view.safeAreaInsets, bottomBarInset: chrome.bottomBarInset)
-    }
-
     var isMenuUp: Bool { current?.isMenuUp == true }
 
     var place: TextPosition? { anchor }
+}
+
+/// When auto-follow may turn the pages (requests-6 decision 48), once no finger turns a page
+/// and no turn animates: not under the sentence menu, nor while a jump or a new layout waits
+/// for its page (`PagedReaderController.waiting`): that is the user's own move, which a
+/// following turn would throw away, its bookmark or search hit never shown.
+enum PagedFollow {
+    static func allows(isMenuUp: Bool, isAwaitingPage: Bool) -> Bool {
+        !isMenuUp && !isAwaitingPage
+    }
 }
 
 /// Whether a sentence is on the page shown, in its chapter's offsets and the page's y.

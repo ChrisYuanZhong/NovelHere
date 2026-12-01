@@ -6,9 +6,11 @@ import SwiftUI
 
 /// One bookmark: its chapter's title and the first words at the mark, read from the
 /// chapter's display text when the row comes on screen (a book may have bookmarks in
-/// hundreds of chapters; only the rows shown read theirs).
+/// hundreds of chapters; only the rows shown read theirs, and rows in one chapter share its
+/// read, `BookmarkChapters`).
 struct BookmarkRow: View {
     let bookmark: Bookmark
+    let chapters: BookmarkChapters
     @Environment(AppModel.self) private var model
     @State private var chapter: (title: String, snippet: String)?
 
@@ -29,8 +31,7 @@ struct BookmarkRow: View {
         }
         .accessibilityElement(children: .combine)
         .task(id: bookmark.position) {
-            let library = model.services.library
-            guard let content = try? await library.displayChapter(bookID: bookmark.bookID, index: bookmark.position.chapterIndex)
+            guard let content = await chapters.chapter(bookmark.position.chapterIndex, of: bookmark.bookID, in: model.services.library)
             else { return }
             chapter = (content.title, Self.snippet(of: content.text, at: bookmark.position.utf16Offset))
         }
@@ -41,11 +42,12 @@ struct BookmarkRow: View {
 
     /// The text from `offset` on, on one line: line breaks folded into spaces, image
     /// placeholders left out, never half a surrogate pair at the end, "…" when it goes on.
+    /// Only the snippet's units are read, not the chapter's.
     static func snippet(of text: String, at offset: Int) -> String {
-        let units = Array(text.utf16)
-        let lower = min(max(offset, 0), units.count)
-        var upper = min(lower + snippetUnits, units.count)
-        if upper < units.count, UTF16.isTrailSurrogate(units[upper]) { upper += 1 }
+        let units = text.utf16
+        let lower = units.index(units.startIndex, offsetBy: max(offset, 0), limitedBy: units.endIndex) ?? units.endIndex
+        var upper = units.index(lower, offsetBy: snippetUnits, limitedBy: units.endIndex) ?? units.endIndex
+        if upper < units.endIndex, UTF16.isTrailSurrogate(units[upper]) { upper = units.index(after: upper) }
         var output: [UInt16] = []
         for unit in units[lower..<upper] {
             switch unit {
@@ -55,6 +57,36 @@ struct BookmarkRow: View {
             }
         }
         let snippet = String(decoding: output, as: UTF16.self).trimmingCharacters(in: .whitespaces)
-        return upper < units.count ? snippet + "…" : snippet
+        return upper < units.endIndex ? snippet + "…" : snippet
+    }
+}
+
+/// The chapters a bookmark list's rows read their titles and snippets from, shared by the
+/// rows of one list, so bookmarks in one chapter read it once. The rows are in reading order,
+/// so the rows on screen need a few chapters at a time: the last `kept` stay. A chapter that
+/// cannot be read is not kept.
+final class BookmarkChapters {
+    typealias Chapter = (title: String, text: String)
+
+    static let kept = 4
+    private var reads: [Int: Task<Chapter?, Never>] = [:]
+    /// Least recently used first.
+    private var order: [Int] = []
+
+    func chapter(_ index: Int, of bookID: String, in library: BookLibrary) async -> Chapter? {
+        let read = reads[index] ?? Task {
+            guard let content = try? await library.displayChapter(bookID: bookID, index: index) else { return nil }
+            return (content.title, content.text)
+        }
+        reads[index] = read
+        order.removeAll { $0 == index }
+        order.append(index)
+        while order.count > Self.kept { reads[order.removeFirst()] = nil }
+        let chapter = await read.value
+        if chapter == nil, reads[index] == read {
+            reads[index] = nil
+            order.removeAll { $0 == index }
+        }
+        return chapter
     }
 }

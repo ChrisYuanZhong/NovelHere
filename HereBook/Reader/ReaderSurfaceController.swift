@@ -1,0 +1,60 @@
+import ReaderLayout
+import UIKit
+
+/// What the two surfaces' view controllers (`PagedReaderController`, `ScrollReaderController`)
+/// share: whether the model drives them, the marks' colors, where the text goes on the
+/// screen, and where text counts as on screen.
+protocol ReaderSurfaceController: UIViewController {
+    var reader: ReaderModel { get }
+    var style: ReaderTextStyle? { get }
+    var chrome: ReaderChrome { get }
+}
+
+extension ReaderSurfaceController {
+    /// The model drives this surface while it is the one on screen.
+    var isAttached: Bool { reader.surface === self }
+
+    /// The colors of the sentence read aloud, a search hit and a selection on this theme.
+    var markColors: ReaderMarkColors? { style.map { ReaderMarkColors($0.palette) } }
+
+    /// The window's safe area, which the text stays inside whether the bars show or not
+    /// (showing them never moves the text); while they stay shown (VoiceOver), the view's
+    /// own, which leaves the top bar out too, and the bottom bar's band
+    /// (`ReaderChrome.pinnedBottomInset`: it floats over this view and leaves its safe area
+    /// alone).
+    func textInsets(in window: UIWindow) -> UIEdgeInsets {
+        guard chrome.barsPinned else { return window.safeAreaInsets }
+        let own = view.safeAreaInsets
+        let windows = window.safeAreaInsets
+        return UIEdgeInsets(
+            top: max(own.top, windows.top), left: max(own.left, windows.left),
+            bottom: max(own.bottom, windows.bottom, chrome.pinnedBottomInset), right: max(own.right, windows.right))
+    }
+
+    /// Where text counts as on screen now (`ReadableBand`), in the view's y.
+    var readableBand: Range<CGFloat> {
+        ReadableBand.of(
+            height: view.bounds.height, viewInsets: view.safeAreaInsets,
+            windowInsets: view.window?.safeAreaInsets ?? view.safeAreaInsets, bottomBarInset: chrome.bottomBarInset)
+    }
+}
+
+extension ChapterText {
+    /// The characters of `range` as VoiceOver reads them and Copy copies them: a picture's
+    /// placeholder (U+FFFC) left out. The range is kept inside the text.
+    func spokenText(_ range: Range<Int>) -> String {
+        let units = string.string as NSString
+        let lower = min(max(range.lowerBound, 0), units.length)
+        let upper = min(max(range.upperBound, lower), units.length)
+        return units.substring(with: NSRange(lower..<upper)).replacingOccurrences(of: "\u{FFFC}", with: "")
+    }
+}
+
+extension Pagination {
+    /// The index of the page with this range, found by its first character
+    /// (`pageIndex(containing:)`, a binary search); nil when no page here has it.
+    func index(of range: Range<Int>) -> Int? {
+        guard let index = pageIndex(containing: range.lowerBound), pages[index].range == range else { return nil }
+        return index
+    }
+}

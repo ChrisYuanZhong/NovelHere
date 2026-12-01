@@ -22,7 +22,7 @@ extension ScrollReaderController {
     /// chapter count is not known: the chapter is read anyway, and one past the end fails
     /// unseen.
     func prepare(_ index: Int, around anchor: Int) {
-        guard chapters[index] == nil, reading[index] == nil, !failed.contains(index), let style,
+        guard chapters[index] == nil, reading[index] == nil, !failed.refuses(index), let style,
             let spec = geometry?.page.spec, index >= 0, reader.chapterCount == 0 || index < reader.chapterCount
         else { return }
         readCount += 1
@@ -49,7 +49,7 @@ extension ScrollReaderController {
         reading[index] = nil
         switch result {
         case nil:
-            return
+            break
         case .success(let text):
             let chapter = ScrollChapter(text, layout: layout)
             chapters[index] = chapter
@@ -57,9 +57,12 @@ extension ScrollReaderController {
                 self?.columnChanged(chapter)
             }
         case .failure(let error):
-            failed.insert(index)
+            failed.add(index)
             if target?.position.chapterIndex == index, isAttached { reader.failed(error) }
         }
+        // A glide's neighbor that cannot be read is not waited for (one read is, until its
+        // first report).
+        if let target, glideNeighbor(of: target) == index { showTargetIfReady() }
     }
 
     /// Where a target's chapter is laid out around.
@@ -67,20 +70,31 @@ extension ScrollReaderController {
         target.kind == .chapterEnd ? Int.max : target.position.utf16Offset
     }
 
-    /// A chapter's column grew: its block follows, a target waiting for it is shown, and
-    /// the window may join it.
+    /// A chapter's column grew: its block follows, a target waiting for it (or for it as
+    /// its glide's neighbor) is shown, and the window may join it.
     private func columnChanged(_ chapter: ScrollChapter) {
         let index = chapter.index
-        guard chapters[index] === chapter || blocks[index] === chapter, let column = chapter.column else { return }
+        guard chapters[index] === chapter || blocks[index] === chapter, chapter.column != nil else { return }
         if blocks[index] === chapter { updateBlock(chapter) }
-        if let target, target.position.chapterIndex == index, chapter.layout == layoutCount, covers(column, target) {
-            if blocks[index] === chapter, stripLayout == layoutCount {
-                moveTo(target)
-            } else {
-                resetStrip(to: chapter, for: target)
-            }
+        if let target, chapter.layout == layoutCount,
+            target.position.chapterIndex == index || glideNeighbor(of: target) == index
+        {
+            showTargetIfReady()
         }
         applyWindow()
+    }
+
+    /// The target, once its chapter's column has its line: moved to in the strip, or shown
+    /// in a strip of its own (with its glide's neighbor, once that is read or failed).
+    private func showTargetIfReady() {
+        guard let target, let chapter = chapters[target.position.chapterIndex] ?? blocks[target.position.chapterIndex],
+            chapter.layout == layoutCount, let column = chapter.column, covers(column, target)
+        else { return }
+        if blocks[chapter.index] === chapter, stripLayout == layoutCount {
+            moveTo(target)
+        } else if !isAwaitingGlideNeighbor(target) {
+            resetStrip(to: chapter, for: target)
+        }
     }
 
     /// The column has the target's line (its end, for a chapter's end); a chapter without
@@ -94,15 +108,19 @@ extension ScrollReaderController {
 
     /// Shows a target: at once when its chapter is in the strip that far, else once its
     /// chapter's first report has it (the strip on screen stays meanwhile). A chapter
-    /// warmed or prepared from elsewhere is laid out again around the target.
+    /// warmed or prepared from elsewhere is laid out again around the target; one that could
+    /// not be read is read again, and a second failure is shown again.
     func go(to target: Target) {
         let index = target.position.chapterIndex
-        stopFollowAnimation()
+        stopOwnScrollAnimation()
         if let chapter = blocks[index], chapter.layout == layoutCount, stripLayout == layoutCount, offset(for: target) != nil {
             moveTo(target)
             return
         }
         self.target = target
+        failed.retry(index)
+        // The chapter a glide comes from is read beside it, from the edge it joins at.
+        if let neighbor = glideNeighbor(of: target) { prepare(neighbor, around: target.glide == .down ? Int.max : 0) }
         guard let chapter = chapters[index], let spec = chapter.spec else {
             prepare(index, around: anchorOffset(of: target))
             return
@@ -116,7 +134,26 @@ extension ScrollReaderController {
             }
             return
         }
+        guard !isAwaitingGlideNeighbor(target) else { return }
         resetStrip(to: chapter, for: target)
+    }
+
+    /// The chapter a glide to a target not in the strip comes from (decision 58): in Scroll
+    /// (Infinite), the one before it when the text moves down the book, the one after when it
+    /// moves up. Shown beside the target's chapter, the last screen glides across their join
+    /// as one text. Nil for other targets, in Scroll, and past the book's ends.
+    func glideNeighbor(of target: Target) -> Int? {
+        guard isContinuous, let travel = target.glide else { return nil }
+        let neighbor = target.position.chapterIndex + (travel == .down ? -1 : 1)
+        guard neighbor >= 0, reader.chapterCount == 0 || neighbor < reader.chapterCount else { return nil }
+        return neighbor
+    }
+
+    /// The glide's neighbor is being read, or has no column yet: its first report, from the
+    /// edge it joins at, comes in a moment.
+    private func isAwaitingGlideNeighbor(_ target: Target) -> Bool {
+        guard let neighbor = glideNeighbor(of: target), !failed.refuses(neighbor) else { return false }
+        return reading[neighbor] != nil || (chapters[neighbor].map { $0.column == nil } ?? false)
     }
 
     /// Where a target puts the offset in the strip as it is; nil while its line is not in it.
@@ -135,43 +172,87 @@ extension ScrollReaderController {
         }
     }
 
-    /// The target's chapter is in the strip that far: the offset moves there at once.
+    /// The target's chapter is in the strip that far: the offset moves there at once, or
+    /// glides there (Back to Listening Position).
     private func moveTo(_ target: Target) {
         guard let offset = offset(for: target) else { return }
         self.target = nil
-        setOffset(offset)
         placeAfter(target)
+        if target.glide != nil {
+            glide(to: offset)
+            return
+        }
+        setOffset(offset)
         settle()
     }
 
     /// The target's chapter alone in the strip, the target where it goes, then the window
     /// fills around it. The slices it shows are drawn before the screen is next drawn
-    /// (`ReadingScrollView.tile`), so a jump never shows the page without its text.
+    /// (`ReadingScrollView.tile`), so a jump never shows the page without its text. Back to
+    /// Listening Position shows the chapter a screen short of the target, on the side the
+    /// text comes from, and glides from there (decision 58).
     func resetStrip(to chapter: ScrollChapter, for target: Target) {
         guard let geometry, let column = chapter.column else { return }
         let start = CACurrentMediaTime()
         let index = chapter.index
-        stopFollowAnimation()
+        stopOwnScrollAnimation()
         strip.reset(chapter: index, geometry.extent(of: column))
         stripLayout = chapter.layout
         blocks = [index: chapter]
         blockColumns = [index: column]
+        joinGlideNeighbor(of: target, in: geometry)
+        scrollView.readingElement.linesMoved()
         needsStripSync = false
         self.target = nil
         logAttached(index, since: start)
         let drawing = CACurrentMediaTime()
         let drawn = scrollView.drawnAtOnce
+        let offset = offset(for: target) ?? 0
+        let shown = target.glide.map { travel in
+            let range = geometry.clamped(0, in: strip)...geometry.clamped(strip.height, in: strip)
+            return ReturnGlide.startOffset(to: offset, travel: travel, screen: geometry.screen, within: range)
+        } ?? offset
         isShifting = true
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         scrollView.contentSize = CGSize(width: view.bounds.width, height: strip.height)
-        scrollView.contentOffset = CGPoint(x: 0, y: offset(for: target) ?? 0)
+        scrollView.contentOffset = CGPoint(x: 0, y: shown)
         CATransaction.commit()
         isShifting = false
         scrollView.tile()
         logDrawn(scrollView.drawnAtOnce - drawn, since: drawing)
         placeAfter(target)
-        settle()
+        if abs(shown - offset) >= 0.5 {
+            glide(to: offset)
+        } else {
+            settle()
+        }
+    }
+
+    /// The glide's neighbor joins the strip just reset to its target's chapter, when it is
+    /// laid out to the edge they meet at (and the target's chapter to its own edge there):
+    /// nothing is on screen from this strip yet, so nothing shifts.
+    private func joinGlideNeighbor(of target: Target, in geometry: ScrollGeometry) {
+        let index = target.position.chapterIndex
+        guard let neighbor = glideNeighbor(of: target), let chapter = chapters[neighbor], chapter.layout == stripLayout,
+            let column = chapter.column, neighbor < index ? column.reachesEnd : column.reachesStart
+        else { return }
+        let shown = min(index, neighbor)...max(index, neighbor)
+        _ = refreshEdge(of: index, shown: shown, in: geometry)
+        let extent = extent(of: column, chapter: neighbor, shown: shown, in: geometry)
+        if neighbor < index {
+            _ = strip.prepend(chapter: neighbor, extent)
+        } else {
+            strip.append(chapter: neighbor, extent)
+        }
+        if strip.block(chapter: neighbor) != nil {
+            blocks[neighbor] = chapter
+            blockColumns[neighbor] = column
+        } else {
+            // It could not join (the target's chapter does not reach that edge yet): the
+            // target's block takes its own room back.
+            _ = refreshEdge(of: index, shown: index...index, in: geometry)
+        }
     }
 
     /// The place after a target is shown: kept for a jump or a layout, live after following.
@@ -223,7 +304,7 @@ extension ScrollReaderController {
     /// Chapters the window waits for: being read, or prepared without reaching the edge they
     /// join at.
     private var preparing: Set<Int> {
-        var chapters = Set(reading.keys).union(failed)
+        var chapters = Set(reading.keys).union(failed.chapters)
         let shown = strip.chapters
         for (index, chapter) in self.chapters where blocks[index] !== chapter {
             guard let column = chapter.column else {
@@ -335,6 +416,7 @@ extension ScrollReaderController {
     /// back in (seen when a chapter above went in the background), which would undo the
     /// shift's arithmetic.
     func stripChanged(shift: CGFloat) {
+        scrollView.readingElement.linesMoved()
         isShifting = true
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -353,11 +435,12 @@ extension ScrollReaderController {
     }
 
     /// The offset may move with the strip now: not during our own animated scroll
-    /// (following, or to a chapter's start), nor while the text is pulled past its ends
-    /// (bouncing).
+    /// (following, to a chapter's start, or a return's glide), nor while the text is pulled
+    /// past its ends (bouncing).
     var canShiftNow: Bool {
         let y = scrollView.contentOffset.y
-        return !isAnimatingFollow && !isAnimatingToStart && y >= 0 && y <= max(strip.height - scrollView.bounds.height, 0)
+        return !isAnimatingFollow && !isAnimatingToStart && !isGliding && y >= 0
+            && y <= max(strip.height - scrollView.bounds.height, 0)
     }
 
     /// A block's size from its column (`ScrollGeometry.extent`), joined to the chapter above

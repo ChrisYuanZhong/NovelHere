@@ -28,7 +28,9 @@ struct ThemeSwatchRow: View {
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: columnWidth), spacing: 4, alignment: .top)], spacing: 12) {
-            ForEach(themes, id: \.self) { theme in
+            // By the theme, not its value: the selected user theme's colors change in place
+            // while a color is dragged, and its swatch stays (its picture is not read again).
+            ForEach(themes, id: \.swatchID) { theme in
                 let isSelected = draft == nil && Self.isSame(theme, inEffect)
                 let swatch = ThemeSwatch(theme: theme, name: Text(verbatim: Self.title(of: theme)), isSelected: isSelected, isDraft: false)
                 Group {
@@ -99,6 +101,19 @@ struct ThemeSwatchRow: View {
         case .dark: String(localized: "Dark")
         case .black: String(localized: "Black")
         }
+    }
+}
+
+/// A swatch's identity in a row: a built-in by its value, a user theme by its id whatever
+/// its colors.
+enum ThemeSwatchID: Hashable {
+    case builtIn(ReaderTheme)
+    case user(UUID)
+}
+
+extension ReaderTheme {
+    var swatchID: ThemeSwatchID {
+        userTheme.map { .user($0.id) } ?? .builtIn(self)
     }
 }
 
