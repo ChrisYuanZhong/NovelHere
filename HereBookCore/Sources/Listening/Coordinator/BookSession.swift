@@ -13,6 +13,12 @@ struct BookSession {
     /// Where the book was opened to resume (`OpenPosition.resume`), as it would be stored:
     /// until the playhead moves from there, the book has nothing new to write.
     var resumedAt: StoredListeningPosition?
+    /// The book has a listening position (requests-5 decisions 38, 39): it was opened at a
+    /// stored one, or at a place the listener chose (a chapter, a place in the text, the
+    /// start), or a position has been written since. False for a book opened to resume
+    /// that has never been listened to: its play starts where the reader is
+    /// (`PlaybackCoordinator.setReadingPlace`).
+    var hasListeningPosition = false
 
     var bookID: String { outline.bookID }
 

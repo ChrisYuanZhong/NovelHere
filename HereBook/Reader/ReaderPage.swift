@@ -18,8 +18,9 @@ import UIKit
 /// scrubs, nothing else on the screen takes a touch. The cover asks for its page's light or
 /// dark, so the status bar, the bars and the sheets read on the page; the theme is resolved
 /// against the system's (`systemColorScheme`). With VoiceOver on the bars stay shown, and
-/// the text is laid out between them. While the book is read aloud and the user has turned
-/// away from it, 回到朗读位置 brings the text back; it sits in the page's footer band, below
+/// the text is laid out between them. While the book has a listening sentence (read aloud, or
+/// paused there and marked lighter) and the text is away from it, 回到朗读位置 brings the text
+/// back (requests-5 decisions 40, 41); it sits in the page's footer band, below
 /// the text, or above the bottom bar while that shows, and goes while a sheet is up. The
 /// Play First notice (design-3 §8.9, FINAL v4) takes the same place for its few seconds,
 /// unless 回到朗读位置 is there, and its button opens Play First. A theme being made in the
@@ -391,10 +392,11 @@ struct ReaderPage: View {
 
     private var isReading: Bool { reader.phase == .reading }
 
-    /// 回到朗读位置 is for the page: not while a sheet covers it, where it could not be
-    /// used and its color shows through the sheet's glass like a selected row.
+    /// 回到朗读位置 (requests-5 decision 41), playing or paused, is for the page: not while a
+    /// sheet covers it, where it could not be used and its color shows through the sheet's
+    /// glass like a selected row.
     private var showsReturnButton: Bool {
-        reader.showsReturnToListening && !isShowingSheet
+        ReturnToListening.isShown(listening: reader.listening, isFollowing: reader.isFollowing, isShowingSheet: isShowingSheet)
     }
 
     private var isShowingSheet: Bool {
@@ -436,7 +438,7 @@ struct ReaderPage: View {
     }
 
     private var listeningMark: ListeningMark? {
-        ListeningMark(reader.app.nowPlaying, bookID: reader.bookID)
+        ListeningMark.shown(in: reader.app.nowPlaying, bookID: reader.bookID, stored: reader.storedListening)
     }
 
     private var isShowingContents: Binding<Bool> {

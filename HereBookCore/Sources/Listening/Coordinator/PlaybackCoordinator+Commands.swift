@@ -76,6 +76,7 @@ extension PlaybackCoordinator {
         }
         var session = BookSession(outline: outline)
         session.chapters[chapter.index] = chapter
+        session.hasListeningPosition = place.isListeningPosition
         book = session
         let sentence = place.offset.flatMap { chapter.sentenceIndex(containing: $0) } ?? 0
         resetPlayback(at: SentencePosition(chapterIndex: chapter.index, sentenceIndex: sentence))
@@ -104,28 +105,32 @@ extension PlaybackCoordinator {
     }
 
     /// The chapter `start` names and, for a place inside it, the display-text offset (nil:
-    /// the chapter's start).
-    private func startPlace(for start: OpenPosition, in outline: BookOutline) async throws(PlaybackError) -> (chapter: Int, offset: Int?) {
+    /// the chapter's start); and whether that is a listening position (`BookSession
+    /// .hasListeningPosition`): every start but a resume with nothing stored.
+    private func startPlace(
+        for start: OpenPosition, in outline: BookOutline
+    ) async throws(PlaybackError) -> (chapter: Int, offset: Int?, isListeningPosition: Bool) {
         guard !outline.chapters.isEmpty else { throw .bookUnavailable(.chapterOutOfRange(0)) }
         let chapters = outline.chapters.indices
         let first = outline.firstChapterToListen(skippingFrontMatter: preferences.skipsFrontMatter) ?? 0
         switch start {
         case .resume:
-            guard let stored = try await storedPosition(bookID: outline.bookID) else { return (first, nil) }
-            return Self.resumePlace(of: stored, in: outline) ?? (first, nil)
+            guard let stored = try await storedPosition(bookID: outline.bookID) else { return (first, nil, false) }
+            let place = Self.resumePlace(of: stored, in: outline) ?? (first, nil)
+            return (place.chapter, place.offset, true)
         case .chapterStart:
             let stored = try await storedPosition(bookID: outline.bookID)
-            return (stored.flatMap { Self.resumePlace(of: $0, in: outline)?.chapter } ?? first, nil)
+            return (stored.flatMap { Self.resumePlace(of: $0, in: outline)?.chapter } ?? first, nil, true)
         case .bookStart:
-            return (first, nil)
+            return (first, nil, true)
         case .chapter(let index):
             guard chapters.contains(index) else { throw .bookUnavailable(.chapterOutOfRange(index)) }
-            return (index, nil)
+            return (index, nil, true)
         case .text(let position):
             guard chapters.contains(position.chapterIndex) else {
                 throw .bookUnavailable(.chapterOutOfRange(position.chapterIndex))
             }
-            return (position.chapterIndex, position.utf16Offset)
+            return (position.chapterIndex, position.utf16Offset, true)
         }
     }
 
@@ -168,6 +173,13 @@ extension PlaybackCoordinator {
         record(.playRequested)
         await cancelFade()
         guard lifecycle.phase != .playing else { return playStart }
+        // Never listened to: playback starts where the reader is (requests-5 decision 38),
+        // as the reader's own play does, from any play (the lock screen, the players, Siri).
+        // A place that cannot be read (its chapter gone) leaves the playhead where it is.
+        if let start = unheardStart(), let target = try? await sentence(at: start, passingOverFrontMatter: false) {
+            previousSentenceRequested = false
+            await move(to: target, forward: false)
+        }
         openTrace(.start)
         if hasEnded {
             hasEnded = false
@@ -206,6 +218,15 @@ extension PlaybackCoordinator {
         await sendDemand(force: true)
         if !asksEarly { await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: true)) }
         return playStart
+    }
+
+    /// The reader's place (`setReadingPlace`) when the open book is that one and has no
+    /// listening position; else nil.
+    private func unheardStart() -> TextPosition? {
+        guard let book, !book.hasListeningPosition, let readingPlace, readingPlace.bookID == book.bookID else {
+            return nil
+        }
+        return readingPlace.position
     }
 
     /// Nothing is queued and the first sentence to say from the playhead on has no audio
@@ -628,6 +649,7 @@ extension PlaybackCoordinator {
     func submitPosition() {
         guard let book, let stored = book.storedPosition(of: playhead) else { return }
         positionWriter.submit(stored, bookID: book.bookID)
+        self.book?.hasListeningPosition = true
     }
 
     /// Hands the playhead to the position writer when it differs from the last one handed

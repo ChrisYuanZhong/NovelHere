@@ -23,6 +23,25 @@ extension HereBookServices {
         return try await Self.resolve(saved, books: database.books)
     }
 
+    /// Where listening stopped in the book, found again as `readingPosition` finds the
+    /// reading position; nil when the book has none, or its chapter is gone and no chapter
+    /// has its text. What the reader marks for a book not open for listening (requests-5
+    /// decision 40). As stored: a position the coordinator has still to write is not in it.
+    public func listeningPosition(bookID: String) async throws(StorageError) -> TextPosition? {
+        guard let saved = try await database.positions.position(bookID: bookID, kind: .listening) else { return nil }
+        return try await Self.resolve(saved, books: database.books)
+    }
+
+    /// The book's reading and listening positions as stored, with when each was saved, after
+    /// the reading positions handed in so far are written: the reader opens at the later one
+    /// (requests-5 decision 40). Not resolved; `readingPosition` and `listeningPosition` are.
+    public func savedPositions(bookID: String) async throws(StorageError) -> BookPositions {
+        await readingPositions.flushed()
+        let reading = try await database.positions.position(bookID: bookID, kind: .reading)
+        let listening = try await database.positions.position(bookID: bookID, kind: .listening)
+        return BookPositions(reading: reading, listening: listening)
+    }
+
     /// Keeps the reader's position with its chapter's text hash. Returns at once: the write
     /// runs after, and positions handed in faster than they are written replace each other
     /// (`ReadingPositionWriter`), so it can be called at every scroll.

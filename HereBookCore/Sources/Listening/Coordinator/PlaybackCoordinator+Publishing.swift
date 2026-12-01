@@ -224,7 +224,7 @@ extension PlaybackCoordinator {
                 SleepTimerStatus(
                     setting: $0.setting, secondsLeft: $0.deadline.map { max($0 - now, 0) }, chapterEndsLeft: $0.chapterEndsLeft)
             },
-            lastError: lastError, source: playingSource, notice: notice)
+            lastError: lastError, source: playingSource, notice: notice, hasListeningPosition: book.hasListeningPosition)
     }
 
     // MARK: - Play First: the status line and the notice (design-3 §8.9, C7)

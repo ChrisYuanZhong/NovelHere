@@ -27,6 +27,39 @@ struct ReaderPaletteMarkTests {
         }
     }
 
+    /// requests-5 decision 40: where listening is paused, the sentence keeps a lighter mark of
+    /// the same hue: halfway between the page and the playing mark on every theme, the text
+    /// still at AA on it, and still apart from the page. A yellow tint hardly changes a light
+    /// page's luminance, so how far it stands apart is measured per component.
+    @Test func thePausedMarkIsTheListeningMarkAtHalfStrength() {
+        func distance(_ first: ReaderColor, _ second: ReaderColor) -> Double {
+            max(abs(first.red - second.red), abs(first.green - second.green), abs(first.blue - second.blue))
+        }
+        for palette in Self.palettes {
+            let playing = palette.listeningHighlight
+            let paused = palette.pausedListeningHighlight
+            #expect(ReaderPalette.contrast(palette.text, paused) >= ReaderPalette.markedTextContrast, "\(palette)")
+            // The same hue, lighter: on the line from the page to the playing mark, halfway.
+            for (page, mark, mid) in [
+                (palette.background.red, playing.red, paused.red), (palette.background.green, playing.green, paused.green),
+                (palette.background.blue, playing.blue, paused.blue),
+            ] {
+                #expect(abs(mid - (page + (mark - page) * 0.5)) < 0.0001, "\(palette)")
+            }
+        }
+        // Seen on every named theme: the paused mark stands apart from the page and from the
+        // playing one (by more than 25 of 255 in some component).
+        for theme in ReaderTheme.named {
+            let palette = theme.palette
+            #expect(distance(palette.pausedListeningHighlight, palette.background) > 0.1, "\(theme)")
+            #expect(distance(palette.pausedListeningHighlight, palette.listeningHighlight) > 0.1, "\(theme)")
+        }
+        // 纸张: the system's yellow at 17.5 % instead of 35 %.
+        let paper = ReaderTheme.paper.palette
+        let expected = paper.background.mixed(with: ReaderColor(hex: 0xFFCC00), share: 0.175)
+        #expect(distance(paper.pausedListeningHighlight, expected) < 0.0001)
+    }
+
     /// The dark themes used to draw the system's yellow at 35 %, which left 纯黑's text at
     /// 3.56:1 under it (measured): the tint is weaker there, but still stands out.
     @Test func theDarkThemesGetAWeakerTintThatStillShows() {

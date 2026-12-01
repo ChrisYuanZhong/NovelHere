@@ -30,6 +30,25 @@ extension ReaderPalette {
         ])
     }
 
+    /// How much of `listeningHighlight` the paused sentence's mark keeps over the page.
+    public static let pausedListeningShare = 0.5
+
+    /// Behind the sentence where listening is paused or stopped (requests-5 decision 40):
+    /// `listeningHighlight` at half its strength over the page, which is the same tint at
+    /// half its share, so the same hue, lighter on the light themes and less bright on the
+    /// dark and picture ones. Halfway between the page and the playing mark, it keeps the
+    /// text at least as legible as that mark does; in the rare colors where it would not
+    /// (`markedTextContrast`), it fades further toward the page.
+    public var pausedListeningHighlight: ReaderColor {
+        let playing = listeningHighlight
+        let steps = Int((Self.pausedListeningShare * 100).rounded())
+        for step in stride(from: steps, through: 1, by: -1) {
+            let color = background.mixed(with: playing, share: Double(step) / 100)
+            if Self.contrast(text, color) >= Self.markedTextContrast { return color }
+        }
+        return background
+    }
+
     /// Behind a search hit for a moment after a jump to it: orange, chosen the same way.
     public var searchHighlight: ReaderColor {
         mark([

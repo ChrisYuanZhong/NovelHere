@@ -13,40 +13,37 @@ extension ReaderModel {
         app.nowPlaying.book?.bookID == bookID && AppModel.isAudible(app.nowPlaying.state)
     }
 
-    /// The user moved away from the sentence being read aloud.
+    /// 回到朗读位置, not counting sheets: the book has a listening sentence (read aloud or
+    /// paused) and the user moved the text away from it (requests-5 decision 41).
     var showsReturnToListening: Bool {
-        listening != nil && !isFollowing
+        ReturnToListening.isShown(listening: listening, isFollowing: isFollowing, isShowingSheet: false)
     }
 
-    /// Pauses this book, or starts it: where listening stopped when that sentence is on
-    /// screen, else at the reader's place (the top line, or the page's first line). When
-    /// another book, or none, is open for listening, this one is opened first, at its own
-    /// listening position.
+    /// Pauses this book, or starts it (requests-5 decisions 38, 39, `ReaderPlay`): a book with
+    /// a listening position resumes it wherever the reader is, and the text goes there and
+    /// follows; a book never listened to starts at the reader's place (the top line, or the
+    /// page's first line). When another book, or none, is open for listening, this one is
+    /// opened first, at its own listening position.
     func playOrPause() async {
-        if isPlayingHere {
+        if ReaderPlay.choice(snapshot: app.services.coordinator.snapshot, bookID: bookID) == .pause {
             await app.services.coordinator.pause()
             return
         }
         let bookID = bookID
+        let place = currentPosition
         await play { coordinator async throws(PlaybackError) in
             if coordinator.snapshot.book?.bookID != bookID {
                 try await coordinator.open(bookID: bookID, at: .resume)
             }
-            if !isOnScreen(coordinator.snapshot.sentence) {
-                try await coordinator.seek(to: currentPosition)
+            if ReaderPlay.choice(snapshot: coordinator.snapshot, bookID: bookID) == .fromReadingPlace {
+                try await coordinator.seek(to: place)
             }
             try await coordinator.play()
         }
     }
 
-    /// The sentence is at least partly on screen.
-    private func isOnScreen(_ sentence: HighlightedSentence?) -> Bool {
-        guard let sentence, let surface else { return false }
-        return surface.isShowing(ListeningMark(sentence), entirely: false)
-    }
-
-    /// 从这里朗读, the play button away from where listening stopped: the sentence that holds
-    /// `position`, then play.
+    /// 从这里朗读: the sentence that holds `position`, then play. The only way to move the
+    /// listening position from the reader (requests-5 decision 39).
     func listen(from position: TextPosition) async {
         let bookID = bookID
         await play { coordinator async throws(PlaybackError) in
@@ -72,12 +69,15 @@ extension ReaderModel {
 
     // MARK: - Following
 
-    /// The sentence being read aloud changed (`ListeningMark`): it is highlighted, and the
-    /// text keeps it in view while following, into the next chapter too. Playback starting
-    /// starts following; playback ending stops it.
+    /// The sentence where listening is changed (`ListeningMark.shown`): it is highlighted,
+    /// lighter while paused (requests-5 decision 40), and the text keeps it in view while
+    /// following, into the next chapter too. Playback starting, from any control, starts
+    /// following, so the text goes to where it resumed (decision 39); pausing keeps the
+    /// text where it is; a book with no listening position has nothing to follow.
     func listeningChanged(to mark: ListeningMark?) {
-        let started = listening == nil && mark != nil
+        let started = listening?.isActive != true && mark?.isActive == true
         listening = mark
+        rememberListening(mark)
         if mark == nil {
             isFollowing = false
         } else if started {
@@ -85,6 +85,9 @@ extension ReaderModel {
         }
         if isFollowing, let mark { surface?.reveal(mark) }
         surface?.paintListening(mark)
+        // A paused sentence that came (read from storage) or moved (a skip in the player)
+        // onto the screen hides 回到朗读位置 at once, not at the next move of the text.
+        if mark?.isActive == false { followAgainIfShown() }
     }
 
     /// The reader opened the book (design-2 §2.6 F2): if its Play would ask a cloud voice,

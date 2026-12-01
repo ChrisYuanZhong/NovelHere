@@ -33,10 +33,15 @@ final class ReaderModel {
     private(set) var chapterIndex = 0
     private(set) var chapterTitle = ""
     var isChromeVisible = false
-    /// The text keeps the sentence being read aloud in view.
+    /// The text keeps the sentence where listening is in view.
     var isFollowing = false
-    /// The sentence being read aloud in this book, as last received.
+    /// The sentence where listening is in this book, as last received: read aloud, or where
+    /// it resumes (`ListeningMark.shown`).
     var listening: ListeningMark?
+    /// Where listening stopped in this book while another book, or none, is open for
+    /// listening: read from storage when the reader opened, then the last sentence the
+    /// coordinator showed here (`ListeningMark.shown`'s `stored`).
+    private(set) var storedListening: ListeningMark?
     var playbackError: PlaybackError?
     /// A selection to look up (查询), presented by the page.
     var lookUpTerm: LookUpTerm?
@@ -133,27 +138,65 @@ final class ReaderModel {
         if isFirst { Task { await open() } }
     }
 
-    /// At the sentence being read aloud when this book is playing (the reader follows it),
-    /// else at the stored reading position, else at the start. The bookmarks are followed
-    /// from here until the reader closes.
+    /// At the sentence being read aloud when this book is playing (the reader follows it);
+    /// else at its last progress, the later of its reading and listening positions
+    /// (requests-5 decision 40, `ReaderOpening`): at the listening sentence, marked and
+    /// followed, or at the reading position, with 回到朗读位置 while the sentence is away;
+    /// else at the start. The bookmarks are followed from here until the reader closes.
     private func open() async {
         followBookmarks()
-        listening = ListeningMark(app.nowPlaying, bookID: bookID)
-        if let listening {
+        let snapshot = app.nowPlaying
+        let isOpenHere = snapshot.book?.bookID == bookID
+        let mark = ListeningMark.shown(in: snapshot, bookID: bookID, stored: nil)
+        if let mark, mark.isActive {
+            listening = mark
             isFollowing = true
-            place = TextPosition(chapterIndex: listening.chapterIndex, utf16Offset: listening.utf16Range.lowerBound)
+            place = mark.start
         } else {
+            let reading: TextPosition?
             do throws(StorageError) {
                 // Not read, the stored position stays: the reader does not start at the
                 // beginning and write that over it.
-                let saved = try await app.services.readingPosition(bookID: bookID)
-                place = saved ?? TextPosition(chapterIndex: 0)
+                reading = try await app.services.readingPosition(bookID: bookID)
             } catch {
                 phase = .failed(error.message)
                 return
             }
+            // Where listening stopped: the open book's sentence, or the stored position of a
+            // book not open for listening (unreadable counts as none: the reader still opens).
+            var listeningPlace = mark?.start
+            if !isOpenHere { listeningPlace = try? await app.services.listeningPosition(bookID: bookID) }
+            let saved = (try? await app.services.savedPositions(bookID: bookID)) ?? BookPositions()
+            let opening = ReaderOpening.choose(positions: saved, hasListeningPosition: listeningPlace != nil, isPlaying: false)
+            if opening == .listening, let listeningPlace {
+                isFollowing = true
+                place = listeningPlace
+            } else {
+                place = reading ?? TextPosition(chapterIndex: 0)
+            }
+            if !isOpenHere, let listeningPlace { Task { await markStoredListening(at: listeningPlace) } }
+            // As it is now: the coordinator may have opened the book meanwhile.
+            listening = ListeningMark.shown(in: app.nowPlaying, bookID: bookID, stored: storedListening)
         }
+        rememberListening(listening)
         if let surface { showPlace(on: surface) }
+    }
+
+    /// The stored listening position's sentence, from its chapter as set for the reader (the
+    /// listening side's own sentences, `ChapterText.sentenceRange`), marked paused. Not over
+    /// a sentence the coordinator showed meanwhile.
+    private func markStoredListening(at position: TextPosition) async {
+        guard let style, let chapter = try? await texts.chapter(position.chapterIndex, style: style),
+            let range = chapter.text.sentenceRange(containing: position.utf16Offset), storedListening == nil
+        else { return }
+        storedListening = ListeningMark(chapterIndex: position.chapterIndex, utf16Range: range, isActive: false)
+    }
+
+    /// Keeps the last sentence the coordinator showed in this book, for when another book
+    /// is opened for listening (`ListeningMark.shown`).
+    func rememberListening(_ mark: ListeningMark?) {
+        guard let mark, app.nowPlaying.book?.bookID == bookID, storedListening != mark.paused else { return }
+        storedListening = mark.paused
     }
 
     private func followBookmarks() {
@@ -265,6 +308,9 @@ final class ReaderModel {
         chapterTitle = title
         visibleOffsets = visible
         saveReadingPosition(place)
+        // Where a play starts while the book has no listening position, from any control
+        // (requests-5 decision 38).
+        app.services.coordinator.setReadingPlace(place, bookID: bookID)
     }
 
     /// A chapter on its way to the screen could not be read.
