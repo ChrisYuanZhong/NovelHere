@@ -8,7 +8,8 @@ public enum RemoteCommand: Sendable, Equatable {
     case togglePlayPause
     case stop
     /// Previous / next track (the lock screen, Control Center, CarPlay, the Dynamic Island,
-    /// headphones, a steering wheel): the Previous / Next step, `StepSettings.track`.
+    /// headphones, a steering wheel): the buttons' Go Back / Go Forward step
+    /// (`StepSettings.skip`, requests-9).
     case nextTrack
     case previousTrack
     /// Fast-forward and rewind, which cars often send from their physical buttons

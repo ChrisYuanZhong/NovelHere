@@ -23,7 +23,8 @@ import TTSPlanning
         await rig.settle()
         #expect(rig.services.coordinator.preferences.steps == StepSettings())
 
-        let steps = StepSettings(skip: SkipStep(amount: 2, unit: .sentence), track: .skipStep)
+        // Siri's step moves Siri (`navigate`); the buttons' 30 s stays theirs (requests-9).
+        let steps = StepSettings(siriSkip: SkipStep(amount: 2, unit: .sentence))
         try await rig.services.update(ListeningSettings.steps, to: steps)
         #expect(rig.services.coordinator.preferences.steps == steps)
         var values = rig.services.settings().makeAsyncIterator()

@@ -74,6 +74,12 @@ extension HereBookServices {
 
     // MARK: - Diagnostics and lifecycle
 
+    /// Records that an App Intent ran (requests-9): which one, its option, how it ended and
+    /// how long it took, so a device report shows whether Siri ran it at all.
+    public func recordIntent(_ diagnostic: IntentDiagnostic) {
+        database.diagnostics.record(.intent(diagnostic))
+    }
+
     /// The diagnostics log as UTF-8 text, one event per line, oldest first (PLAN 12; no book
     /// text, no key).
     public func exportDiagnostics() async throws(StorageError) -> Data {

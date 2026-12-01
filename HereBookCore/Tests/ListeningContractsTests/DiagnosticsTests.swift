@@ -121,6 +121,10 @@ import TTSControl
             return .startup(StartupDiagnostic(
                 trace: 42, kind: .retune, stage: .permitGranted, milliseconds: 1_234, characters: 20,
                 waitedFor: [.waitingForCheck, .textInFlight]))
+        case .intent:
+            return .intent(IntentDiagnostic(
+                .continueListening, option: .lastParagraph, outcome: .failed, failure: .sessionActivationFailed,
+                code: 561_015_905, milliseconds: 5_000, inForeground: true))
         }
     }
 
@@ -342,6 +346,24 @@ import TTSControl
         let decoded = try JSONDecoder().decode(PathDiagnostic.self, from: Data(older.utf8))
         #expect(decoded.isUltraConstrained == nil)
         #expect(decoded.status == .none)
+    }
+
+    // MARK: App Intents (requests-9)
+
+    /// An intent line names the intent and option by fixed names, as the export shows them:
+    /// a renamed case would make two builds' logs disagree.
+    @Test func intentLinesAreFixedNamesAndNumbers() throws {
+        let event = DiagnosticEvent.intent(IntentDiagnostic(.navigate, option: .lastParagraph, outcome: .done, milliseconds: 38))
+        #expect(event.kind == .intent)
+        #expect(stringFields(in: event) == [])
+        let json = String(decoding: try JSONEncoder().encode(event), as: UTF8.self)
+        #expect(json.contains(#""navigate""#))
+        #expect(json.contains(#""lastParagraph""#))
+        #expect(try JSONDecoder().decode(DiagnosticEvent.self, from: Data(json.utf8)) == event)
+        #expect(IntentDiagnostic(.seek, outcome: .overdue, milliseconds: -3).milliseconds == 0)
+        #expect(IntentDiagnostic.Intent.allCases.count == 16)
+        #expect(IntentDiagnostic.Outcome.allCases.map(\.rawValue) == ["done", "failed", "overdue"])
+        #expect(IntentDiagnostic.Option.allCases.count == 11 + 9 + 4 + 5)
     }
 
     // MARK: Startup trace (design-2 §2.4)

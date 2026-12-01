@@ -1,5 +1,6 @@
 import AppIntents
 import Listening
+import ListeningContracts
 import ListeningCoordinator
 
 /// PLAN 8 `SetSleepTimer`: App Shortcut 4, "Audiobook sleep timer" / "听书定时关闭", and
@@ -31,7 +32,7 @@ struct SetSleepTimerIntent: AudioPlaybackIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let setting = SleepTimerOption.setting(for: timer, length: SiriSleepTimerLength())
-        try await provider.perform("SetSleepTimer") { services throws(IntentFailure) in
+        try await provider.perform(.setSleepTimer, option: timer?.diagnosticOption) { services throws(IntentFailure) in
             await services.coordinator.setSleepTimer(setting)
         }
         return .result(dialog: IntentDialog(SleepTimerOption.reply(to: setting, in: systemContext.locale)))

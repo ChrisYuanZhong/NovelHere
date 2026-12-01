@@ -23,7 +23,7 @@ struct ContinueListeningIntent: AudioPlaybackIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        try await startingAudio(provider, name: "ContinueListening") { services throws(IntentFailure) in
+        try await startingAudio(provider, intent: .continueListening) { services throws(IntentFailure) in
             let plan = try await Self.plan(services)
             return try await plan.run(services)
         }

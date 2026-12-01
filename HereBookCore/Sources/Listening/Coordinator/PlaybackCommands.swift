@@ -54,24 +54,29 @@ public enum PlaybackError: Error, Equatable, Sendable {
 
 /// The options of PLAN 8's `Navigate` shortcut ("Audiobook go back", "听书上一章"): short
 /// named moves, the step sizes coming from the settings (`StepSettings`), never from what
-/// is said.
+/// is said. The full player's go-back and go-forward buttons make the same moves with the
+/// buttons' steps (requests-9).
 public enum NavigateAction: String, Sendable, Hashable, CaseIterable {
-    /// 后退 / 前进: the `StepSettings.skip` step.
+    /// 后退 / 前进 (Go Back / Go Forward): the source's Go Back / Go Forward step
+    /// (`StepSettings.goStep(_:)`).
     case goBack, goForward
-    /// 大步后退 / 大步前进: the `StepSettings.bigSkip` step.
+    /// 跳回 / 跳过 (Jump Back / Jump Forward; the raw values keep the old "Big Step" name, so
+    /// shortcuts saved earlier keep working): the source's Jump step
+    /// (`StepSettings.jumpStep(_:)`).
     case bigStepBack, bigStepForward
     /// 上一句 / 下一句; 重听本句 is the start of the sentence playing.
     case lastSentence, nextSentence, repeatSentence
     case lastParagraph, nextParagraph
     case lastChapter, nextChapter
 
-    /// The seek the action makes with `steps`.
-    public func request(with steps: StepSettings) -> SeekRequest {
+    /// The seek the action makes with `source`'s steps (the buttons' or Siri's); the moves
+    /// by one sentence, paragraph or chapter are the same from every source.
+    public func request(with steps: StepSettings, from source: StepSource) -> SeekRequest {
         switch self {
-        case .goBack: steps.skip.request(.backward)
-        case .goForward: steps.skip.request(.forward)
-        case .bigStepBack: steps.bigSkip.request(.backward)
-        case .bigStepForward: steps.bigSkip.request(.forward)
+        case .goBack: steps.goStep(source).request(.backward)
+        case .goForward: steps.goStep(source).request(.forward)
+        case .bigStepBack: steps.jumpStep(source).request(.backward)
+        case .bigStepForward: steps.jumpStep(source).request(.forward)
         case .lastSentence: SeekRequest(amount: 1, unit: .sentence, direction: .backward)
         case .nextSentence: SeekRequest(amount: 1, unit: .sentence, direction: .forward)
         case .repeatSentence: SeekRequest(amount: 0, unit: .sentence, direction: .backward)
@@ -116,7 +121,7 @@ public struct ListeningPreferences: Sendable, Equatable {
     public var localVoiceID: String?
     public var speaksChapterTitles: Bool
     public var skipsFrontMatter: Bool
-    /// 跳转步长 (PLAN 8): 后退 / 前进, 大步后退 / 大步前进, headphone next / previous.
+    /// 跳转步长 (PLAN 8): the buttons' and Siri's 后退 / 前进 and 跳回 / 跳过 (requests-9).
     public var steps: StepSettings
     /// "向后保留": with `.keepAll` what was heard is pinned (`PieceAudioSource.markPlayed`).
     public var behind: BufferSettings.Behind

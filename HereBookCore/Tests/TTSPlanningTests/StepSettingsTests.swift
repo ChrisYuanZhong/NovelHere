@@ -93,6 +93,46 @@ import TTSPlanning
         #expect(SkipUnit.paragraph.stepperStep == 1)
     }
 
+    /// A stepper tap lands on whole multiples of its step, never below 1 (requests-9).
+    @Test func theStepperLandsOnItsGrid() {
+        var seconds: [Int] = [1]
+        for _ in 0..<3 { seconds.append(SkipUnit.second.steppedAmount(from: seconds.last!, up: true)) }
+        #expect(seconds == [1, 5, 10, 15])
+        #expect(SkipUnit.second.steppedAmount(from: 7, up: true) == 10)
+        #expect(SkipUnit.second.steppedAmount(from: 7, up: false) == 5)
+        #expect(SkipUnit.second.steppedAmount(from: 5, up: false) == 1)
+        #expect(SkipUnit.second.steppedAmount(from: 1, up: false) == 1)
+        #expect(SkipUnit.character.steppedAmount(from: 1, up: true) == 10)
+        #expect(SkipUnit.character.steppedAmount(from: 995, up: true) == 1_000)
+        #expect(SkipUnit.character.steppedAmount(from: 1_000, up: true) == 1_000)
+        #expect(SkipUnit.sentence.steppedAmount(from: 3, up: true) == 4)
+        #expect(SkipUnit.sentence.steppedAmount(from: 3, up: false) == 2)
+        #expect(SkipUnit.minute.steppedAmount(from: 1, up: false) == 1)
+    }
+
+    /// requests-9: Siri's steps start at the buttons' defaults, of the same kinds.
+    @Test func siriStepsStartAtTheButtonsDefaults() {
+        let steps = StepSettings()
+        #expect(steps.siriSkip == StepSettings.defaultSkip)
+        #expect(steps.siriBigSkip == StepSettings.defaultBigSkip)
+        #expect(steps.siriSkip.kind == .skip)
+        #expect(steps.siriBigSkip.kind == .bigSkip)
+        #expect(steps.siriSkip.amounts.isEmpty)
+        #expect(steps.siriBigSkip.amounts.isEmpty)
+    }
+
+    /// The buttons and Siri each read their own Go Back / Go Forward and Jump steps.
+    @Test func eachSourceReadsItsOwnSteps() {
+        let steps = StepSettings(
+            skip: SkipStep(amount: 2, unit: .sentence), bigSkip: SkipStep(amount: 3, unit: .paragraph, kind: .bigSkip),
+            siriSkip: SkipStep(amount: 45, unit: .second), siriBigSkip: SkipStep(amount: 10, unit: .minute, kind: .bigSkip))
+        #expect(steps.goStep(.buttons) == SkipStep(amount: 2, unit: .sentence))
+        #expect(steps.jumpStep(.buttons) == SkipStep(amount: 3, unit: .paragraph, kind: .bigSkip))
+        #expect(steps.goStep(.siri) == SkipStep(amount: 45, unit: .second))
+        #expect(steps.jumpStep(.siri) == SkipStep(amount: 10, unit: .minute, kind: .bigSkip))
+        #expect(StepSource.allCases == [.buttons, .siri])
+    }
+
     @Test func theSeekIsInTheCurrentUnit() {
         var step = SkipStep(.bigSkip)
         step.unit = .character

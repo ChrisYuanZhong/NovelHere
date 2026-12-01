@@ -39,6 +39,7 @@ import TTSControl
             .storage(StorageDiagnostic(.evicted, count: 2, bytes: 57_888)),
             .startup(StartupDiagnostic(
                 trace: 9, kind: .start, stage: .permitGranted, milliseconds: 640, waitedFor: [.waitingForCheck])),
+            .intent(IntentDiagnostic(.navigate, option: .bigStepBack, outcome: .done, milliseconds: 41)),
         ]
     }
 

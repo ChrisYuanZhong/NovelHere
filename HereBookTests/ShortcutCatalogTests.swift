@@ -95,6 +95,133 @@ struct ShortcutCatalogTests {
         let phrases = (shortcut["phraseTemplates"] as? [Any] ?? []).compactMap(key)
         #expect(phrases.contains("${applicationName} sleep timer"))
         #expect(phrases.contains("${applicationName} sleep timer ${timer}"))
+        // "Audiobook timer off", "Audiobook 30 minutes" (requests-9).
+        #expect(phrases.contains("${applicationName} ${timer}"))
+    }
+
+    // MARK: - The phrase index (requests-9)
+
+    /// What Siri matches against: the build's `Metadata.appintents/root.ssu.yaml`, read as
+    /// far as these tests need it (the option values per parameter and language, and the
+    /// phrase templates per language).
+    private struct PhraseIndex {
+        /// Parameter name → locale → values ("NavigateOption" → "en" → ["Go Back", …]).
+        var values: [String: [String: [String]]] = [:]
+        /// Locale → every phrase template, without the optional "{${+prefix} }".
+        var utterances: [String: [String]] = [:]
+    }
+
+    /// The index as YAML; nil when this build has none. An incremental build of Xcode 27.1
+    /// can extract `Metadata.appintents` again without training the phrases again, which
+    /// leaves the folder without `root.ssu.yaml` while the compiled index
+    /// (`compiledPhrases(_:)`) stays; a clean build always writes it.
+    private func phraseIndex() throws -> PhraseIndex? {
+        guard let url = Bundle.main.url(forResource: "root.ssu", withExtension: "yaml", subdirectory: "Metadata.appintents")
+        else { return nil }
+        var index = PhraseIndex()
+        var variable: String?
+        var isParameter = false
+        var locale = ""
+        func unquoted(_ text: Substring) -> String {
+            text.trimmingCharacters(in: CharacterSet(charactersIn: "'\""))
+        }
+        for line in try String(contentsOf: url, encoding: .utf8).components(separatedBy: .newlines) {
+            if line.hasPrefix("- name: ") {
+                variable = String(line.dropFirst("- name: ".count))
+                isParameter = false
+            } else if line.contains("type: ssu/parameter") {
+                isParameter = true
+            } else if let range = line.range(of: "- locale: ") {
+                locale = String(line[range.upperBound...])
+            } else if let variable, isParameter, line.hasPrefix("    - ") {
+                index.values[variable, default: [:]][locale, default: []].append(unquoted(line.dropFirst(6)))
+            } else if variable == nil, line.hasPrefix("          - ") {
+                let phrase = unquoted(line.dropFirst(12)).replacingOccurrences(of: "{${+prefix} }", with: "")
+                index.utterances[locale, default: []].append(phrase)
+            }
+        }
+        return index
+    }
+
+    /// The compiled index of one language (`<language>.lproj/nlu.appintents/nlu.lzfse`),
+    /// decompressed: binary, with every phrase Siri stores in UTF-8 ("Audiobook Last
+    /// Paragraph", "听书上一段").
+    private func compiledPhrases(_ language: String) throws -> Data {
+        let url = try #require(
+            Bundle.main.url(forResource: "nlu", withExtension: "lzfse", subdirectory: "nlu.appintents", localization: language))
+        return try (Data(contentsOf: url) as NSData).decompressed(using: .lzfse) as Data
+    }
+
+    /// The app's own words in Chinese, as the zh-Hans build has them.
+    private func chinese(_ key: String) throws -> String {
+        let path = try #require(Bundle.main.path(forResource: "zh-Hans", ofType: "lproj"))
+        let bundle = try #require(Bundle(path: path))
+        return bundle.localizedString(forKey: key, value: nil, table: nil)
+    }
+
+    private static let appNames = ["Audiobook", "HereBook", "听书"]
+
+    /// Siri hears an option by its title alone: the build expands "${applicationName} ${move}"
+    /// with each case's title, never its synonyms (Metadata.appintents/root.ssu.yaml), so no
+    /// option value may begin with an app name in either language (requests-9: "Audiobook
+    /// Last Paragraph" was indexed as "Audiobook Audiobook Last Paragraph").
+    @Test func optionTitlesAreTheWordsSaidAfterTheAppName() throws {
+        guard let index = try phraseIndex() else {
+            // The compiled index: no app name followed by another, and the owner's phrase.
+            let english = try compiledPhrases("en")
+            let chineseIndex = try compiledPhrases("zh-Hans")
+            #expect(english.range(of: Data("Audiobook Last Paragraph".utf8)) != nil)
+            #expect(chineseIndex.range(of: Data("听书上一段".utf8)) != nil)
+            for first in Self.appNames {
+                for second in Self.appNames {
+                    for doubled in ["\(first) \(second)", first + second] {
+                        #expect(english.range(of: Data(doubled.utf8)) == nil, "\(doubled)")
+                        #expect(chineseIndex.range(of: Data(doubled.utf8)) == nil, "\(doubled)")
+                    }
+                }
+            }
+            return
+        }
+        let values = index.values.values.flatMap { $0.values.flatMap { $0 } }
+        #expect(values.count >= 2 * (11 + 5 + 9 + 4))
+        #expect(values.contains("Last Paragraph"))
+        #expect(values.contains("上一段"))
+        for value in values {
+            for name in Self.appNames {
+                #expect(!value.hasPrefix(name), "\(value)")
+            }
+        }
+    }
+
+    /// Every Audiobook Move sub-item on the Siri Shortcuts page says "Audiobook" (听书) and the
+    /// option's title, and that is a phrase of the index in both languages: the title is a
+    /// value of the option, and "${applicationName} ${move}" (zh "${applicationName}${move}",
+    /// no space) is a template.
+    @Test func everyMovePhraseOnTheSiriPageIsIndexed() throws {
+        #expect(try chinese("“Hey Siri, Audiobook %@”") == "“嘿 Siri，听书%@”")
+        let titles = try NavigateOption.allCases.map { option in
+            let title = try #require(NavigateOption.caseDisplayRepresentations[option]).title.key
+            return (option, english: title, chinese: try chinese(title))
+        }
+        #expect(titles.map(\.chinese).contains("跳回"))
+        #expect(titles.map(\.chinese).contains("跳过"))
+        guard let index = try phraseIndex() else {
+            let english = try compiledPhrases("en")
+            let chineseIndex = try compiledPhrases("zh-Hans")
+            for (option, title, chineseTitle) in titles {
+                #expect(english.range(of: Data("Audiobook \(title)".utf8)) != nil, "\(option)")
+                #expect(chineseIndex.range(of: Data("听书\(chineseTitle)".utf8)) != nil, "\(option)")
+            }
+            return
+        }
+        let english = try #require(index.values["NavigateOption"]?["en"])
+        let chineseValues = try #require(index.values["NavigateOption"]?["zh-Hans"])
+        #expect(index.utterances["en"]?.contains("${+applicationName} ${NavigateOption}") == true)
+        #expect(index.utterances["zh-Hans"]?.contains("${+applicationName}${NavigateOption}") == true)
+        for (option, title, chineseTitle) in titles {
+            #expect(english.contains(title), "\(option)")
+            #expect(chineseValues.contains(chineseTitle), "\(option)")
+        }
     }
 
     /// "Audiobook Play Book" stays a Shortcuts-app action with its book and start, not an

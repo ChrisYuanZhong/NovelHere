@@ -52,17 +52,12 @@ extension PlaybackCoordinator {
         await move(to: target, forward: false)
     }
 
-    /// One Previous / Next step (`StepSettings.track`): the remote previous / next track
-    /// and the end of a remote fast-forward or rewind (decision 59).
+    /// One Previous / Next step: the remote previous / next track and the end of a remote
+    /// fast-forward or rewind (decision 59). Previous / Next does the buttons' Go Back / Go
+    /// Forward step (requests-9), never Siri's.
     func performTrack(forward: Bool) async throws(PlaybackError) {
-        let direction: SeekDirection = forward ? .forward : .backward
-        let request = switch preferences.steps.track {
-        case .sentence: SeekRequest(amount: 1, unit: .sentence, direction: direction)
-        case .paragraph: SeekRequest(amount: 1, unit: .paragraph, direction: direction)
-        case .chapter: SeekRequest(amount: 1, unit: .chapter, direction: direction)
-        case .skipStep: preferences.steps.skip.request(direction)
-        }
-        try await performSeek(request)
+        let action: NavigateAction = forward ? .goForward : .goBack
+        try await performSeek(action.request(with: preferences.steps, from: .buttons))
     }
 
     /// The request moves forward: a positive amount forward, a negative one backward. "The

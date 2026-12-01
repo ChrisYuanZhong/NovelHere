@@ -1,5 +1,6 @@
 import AppIntents
 import Listening
+import ListeningContracts
 import ListeningCoordinator
 
 /// PLAN 8 `SetRate`: App Shortcut 5, "Audiobook faster" / "听书加快". It sets the speed of
@@ -30,7 +31,7 @@ struct SetRateIntent: AudioPlaybackIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let speed = speed
-        let rate = try await provider.perform("SetRate") { services throws(IntentFailure) in
+        let rate = try await provider.perform(.setRate, option: speed.diagnosticOption) { services throws(IntentFailure) in
             let rate = speed.rate(from: services.coordinator.snapshot.rate)
             await services.coordinator.setRate(rate)
             return services.coordinator.snapshot.rate

@@ -1,5 +1,6 @@
 import AppIntents
 import Listening
+import ListeningContracts
 import ListeningCoordinator
 
 /// PLAN 8 `GetReadingStatus`: App Shortcut 6, "Audiobook where am I" / "听书读到哪了". Says
@@ -15,7 +16,7 @@ struct GetReadingStatusIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let summary = try await provider.perform("GetReadingStatus") { services throws(IntentFailure) in
+        let summary = try await provider.perform(.getReadingStatus) { services throws(IntentFailure) in
             guard let status = await services.readingStatus() else { throw .playback(.noBookOpen) }
             return StatusSummary(status)
         }

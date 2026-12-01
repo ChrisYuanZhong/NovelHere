@@ -6,9 +6,9 @@ import Testing
 import TTSPlanning
 @testable import ListeningCoordinator
 
-/// PLAN 8: `Navigate` by the step settings (跳转步长), the lock screen's skip interval from
-/// the 后退 / 前进 step, `GetStatus` and `GetCurrentSentence`, and the voice the player
-/// names before anything has played.
+/// PLAN 8: `Navigate` by the step settings (跳转步长; Siri's and the buttons' each their own,
+/// requests-9), `GetStatus` and `GetCurrentSentence`, and the voice the player names
+/// before anything has played.
 @MainActor @Suite struct NavigationAndStatusTests {
     /// Chapter 0: paragraphs of 3 and 3 sentences, chapter 1: 2 sentences; every sentence
     /// stored, 2 s each.
@@ -23,13 +23,17 @@ import TTSPlanning
         return harness
     }
 
-    func navigate(_ harness: Harness, _ action: NavigateAction) async throws {
-        try await harness.coordinator.navigate(action)
+    func navigate(_ harness: Harness, _ action: NavigateAction, from source: StepSource = .siri) async throws {
+        try await harness.coordinator.navigate(action, from: source)
         await harness.settle()
     }
 
+    /// Siri's moves by Siri's steps; the buttons' steps are set otherwise, so a move by the
+    /// wrong one shows.
     @Test func everyActionMovesAsItsNameAndTheStepsSay() async throws {
-        let steps = StepSettings(skip: SkipStep(amount: 2, unit: .sentence), bigSkip: SkipStep(amount: 1, unit: .paragraph))
+        let steps = StepSettings(
+            skip: SkipStep(amount: 1, unit: .paragraph), bigSkip: SkipStep(amount: 4, unit: .sentence, kind: .bigSkip),
+            siriSkip: SkipStep(amount: 2, unit: .sentence), siriBigSkip: SkipStep(amount: 1, unit: .paragraph))
         let harness = await Self.harness(preferences: ListeningPreferences(steps: steps))
         try await harness.coordinator.open(bookID: Fixture.bookID)
 
@@ -61,7 +65,7 @@ import TTSPlanning
     }
 
     @Test func timeStepsAreListeningTime() async throws {
-        let steps = StepSettings(skip: SkipStep(amount: 4, unit: .second), bigSkip: SkipStep(amount: 1, unit: .minute))
+        let steps = StepSettings(siriSkip: SkipStep(amount: 4, unit: .second), siriBigSkip: SkipStep(amount: 1, unit: .minute))
         let harness = await Self.harness(preferences: ListeningPreferences(steps: steps))
         try await harness.coordinator.open(bookID: Fixture.bookID)
         try await navigate(harness, .goForward)
@@ -73,7 +77,42 @@ import TTSPlanning
 
     @Test func withoutABookNavigatingFails() async {
         let harness = await Self.harness()
-        await #expect(throws: PlaybackError.noBookOpen) { try await harness.coordinator.navigate(.goBack) }
+        await #expect(throws: PlaybackError.noBookOpen) { try await harness.coordinator.navigate(.goBack, from: .siri) }
+        await #expect(throws: PlaybackError.noBookOpen) { try await harness.coordinator.navigate(.goBack, from: .buttons) }
+    }
+
+    /// requests-9: the same move from the full player's buttons and from Siri lands by each
+    /// one's own step, for Go Back / Go Forward and for Jump.
+    @Test func theButtonsAndSiriEachUseTheirOwnSteps() async throws {
+        let steps = StepSettings(
+            skip: SkipStep(amount: 1, unit: .sentence), bigSkip: SkipStep(amount: 1, unit: .paragraph, kind: .bigSkip),
+            siriSkip: SkipStep(amount: 2, unit: .sentence), siriBigSkip: SkipStep(amount: 5, unit: .sentence, kind: .bigSkip))
+        let harness = await Self.harness(preferences: ListeningPreferences(steps: steps))
+        try await harness.coordinator.open(bookID: Fixture.bookID)
+
+        try await navigate(harness, .goForward, from: .buttons)
+        #expect(harness.highlighted == harness.sentence(0, 1))
+        try await navigate(harness, .goForward, from: .siri)
+        #expect(harness.highlighted == harness.sentence(0, 3))
+        try await navigate(harness, .goBack, from: .buttons)
+        #expect(harness.highlighted == harness.sentence(0, 2))
+        try await navigate(harness, .goBack, from: .siri)
+        #expect(harness.highlighted == harness.sentence(0, 0))
+
+        try await navigate(harness, .bigStepForward, from: .buttons)
+        #expect(harness.highlighted == harness.sentence(0, 3))
+        try await navigate(harness, .bigStepBack, from: .buttons)
+        #expect(harness.highlighted == harness.sentence(0, 0))
+        try await navigate(harness, .bigStepForward, from: .siri)
+        #expect(harness.highlighted == harness.sentence(0, 5))
+        try await navigate(harness, .bigStepBack, from: .siri)
+        #expect(harness.highlighted == harness.sentence(0, 0))
+
+        // The fixed moves are the same from both.
+        try await navigate(harness, .nextParagraph, from: .buttons)
+        #expect(harness.highlighted == harness.sentence(0, 3))
+        try await navigate(harness, .lastParagraph, from: .siri)
+        #expect(harness.highlighted == harness.sentence(0, 0))
     }
 
     /// Decision 59: the remote commands do not follow the steps (no skip interval is
@@ -84,7 +123,8 @@ import TTSPlanning
         var preferences = ListeningPreferences()
         preferences.steps.skip = SkipStep(amount: 2, unit: .minute)
         preferences.steps.bigSkip = SkipStep(amount: 10, unit: .minute)
-        preferences.steps.track = .chapter
+        preferences.steps.siriSkip = SkipStep(amount: 3, unit: .sentence)
+        preferences.steps.siriBigSkip = SkipStep(amount: 2, unit: .paragraph)
         await harness.coordinator.apply(preferences)
         #expect(harness.remote.all.count == 1)
     }
@@ -93,10 +133,13 @@ import TTSPlanning
         let harness = await Self.harness()
         try await harness.coordinator.open(bookID: Fixture.bookID)
         var preferences = ListeningPreferences()
-        preferences.steps.skip = SkipStep(amount: 3, unit: .sentence)
+        preferences.steps.skip = SkipStep(amount: 1, unit: .sentence)
+        preferences.steps.siriSkip = SkipStep(amount: 3, unit: .sentence)
         await harness.coordinator.apply(preferences)
         try await navigate(harness, .goForward)
         #expect(harness.highlighted == harness.sentence(0, 3))
+        try await navigate(harness, .goForward, from: .buttons)
+        #expect(harness.highlighted == harness.sentence(0, 4))
     }
 
     // MARK: - Status

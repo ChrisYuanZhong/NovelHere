@@ -1,5 +1,6 @@
 import AppIntents
 import Listening
+import ListeningContracts
 import ListeningCoordinator
 
 /// PLAN 8 `PausePlayback`: App Shortcut 2, "Audiobook pause" / "听书暂停". A pause leaves
@@ -15,7 +16,7 @@ struct PausePlaybackIntent: AudioPlaybackIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        try await provider.perform("PausePlayback") { services throws(IntentFailure) in
+        try await provider.perform(.pausePlayback) { services throws(IntentFailure) in
             await services.coordinator.pause()
         }
         return .result()

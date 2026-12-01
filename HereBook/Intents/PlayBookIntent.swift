@@ -1,5 +1,6 @@
 import AppIntents
 import Listening
+import ListeningContracts
 import ListeningCoordinator
 
 /// PLAN 8 `PlayBook`, "Audiobook Play Book" / "听书播放图书": the Shortcuts app's action
@@ -30,7 +31,7 @@ struct PlayBookIntent: AudioPlaybackIntent {
     func perform() async throws -> some IntentResult {
         let bookID = book?.id
         let start = start
-        try await startingAudio(provider, name: "PlayBook") { services throws(IntentFailure) in
+        try await startingAudio(provider, intent: .playBook) { services throws(IntentFailure) in
             let plan = try PlayPlan(book: bookID, start: start, openBookID: services.coordinator.snapshot.book?.bookID)
             return try await plan.run(services)
         }

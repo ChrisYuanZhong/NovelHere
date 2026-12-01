@@ -1,6 +1,7 @@
 import AppIntents
 import BookLibrary
 import Listening
+import ListeningContracts
 import ListeningCoordinator
 
 /// PLAN 8 `GetStatus` (Shortcuts app): the listening status as values for automations. Only
@@ -16,7 +17,7 @@ struct GetStatusIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<ListeningStatusEntity> {
         let locale = systemContext.locale
-        let status = try await provider.perform("GetStatus") { services throws(IntentFailure) in
+        let status = try await provider.perform(.getStatus) { services throws(IntentFailure) in
             guard let status = await services.readingStatus() else { throw .playback(.noBookOpen) }
             let book = BookEntity(
                 id: status.bookID, title: status.bookTitle, author: status.author,

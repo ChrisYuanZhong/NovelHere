@@ -71,8 +71,8 @@ public enum ListeningSettings {
     /// the user is told, nil for none, "off by default".
     public static let usageReminderPercent = SettingKey<Int?>("usage.reminderPercent", default: nil)
 
-    /// 跳转步长 (PLAN 8): 后退 / 前进 (default 30 秒), 大步后退 / 大步前进 (5 分钟) and
-    /// headphone next / previous (段). One row in the form of `StoredStepSettings`.
+    /// 跳转步长 (PLAN 8): the buttons' and Siri's 后退 / 前进 (default 30 秒) and 跳回 / 跳过
+    /// (5 分钟) (requests-9). One row in the form of `StoredStepSettings`.
     public static let steps = SettingKey(
         "listening.steps", default: StepSettings(), stored: StoredStepSettings.init, value: \.settings)
 }
@@ -105,13 +105,19 @@ struct StoredPlayFirstOrder: Codable, Equatable {
 }
 
 /// How `StepSettings` is kept in its row of `settings`: Storage's own shape (a test pins
-/// the stored text), each step and the track step read by themselves, so one this version
-/// cannot read is its default and takes nothing else with it.
+/// the stored text), each step read by itself, so one this version cannot read is its
+/// default and takes nothing else with it.
+///
+/// Siri's steps (`siriSkip`, `siriBigSkip`, requests-9) are new members. A row without
+/// them (or with one this version cannot read) gives Siri the buttons' steps as read: Siri
+/// used those before, so it moves as it did, and the first write keeps that copy. The
+/// `track` member of earlier builds (the Previous / Next step) is ignored and never
+/// written again; its name is not reused.
 struct StoredStepSettings: Codable, Equatable {
     var skip: StoredStep?
     var bigSkip: StoredStep?
-    /// `TrackStep.rawValue`.
-    var track: String?
+    var siriSkip: StoredStep?
+    var siriBigSkip: StoredStep?
 
     /// One step: `{"amount":1,"unit":"sentence","amounts":{"second":45}}` (design-2 §3).
     ///
@@ -202,21 +208,25 @@ struct StoredStepSettings: Codable, Equatable {
     init(_ settings: StepSettings) {
         skip = StoredStep(settings.skip)
         bigSkip = StoredStep(settings.bigSkip)
-        track = settings.track.rawValue
+        siriSkip = StoredStep(settings.siriSkip)
+        siriBigSkip = StoredStep(settings.siriBigSkip)
     }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         skip = try? container.decodeIfPresent(StoredStep.self, forKey: .skip)
         bigSkip = try? container.decodeIfPresent(StoredStep.self, forKey: .bigSkip)
-        track = try? container.decodeIfPresent(String.self, forKey: .track)
+        siriSkip = try? container.decodeIfPresent(StoredStep.self, forKey: .siriSkip)
+        siriBigSkip = try? container.decodeIfPresent(StoredStep.self, forKey: .siriBigSkip)
     }
 
     var settings: StepSettings {
-        StepSettings(
-            skip: skip?.step(.skip) ?? StepSettings.defaultSkip,
-            bigSkip: bigSkip?.step(.bigSkip) ?? StepSettings.defaultBigSkip,
-            track: track.flatMap(TrackStep.init(rawValue:)) ?? StepSettings.defaultTrack)
+        let skip = skip?.step(.skip) ?? StepSettings.defaultSkip
+        let bigSkip = bigSkip?.step(.bigSkip) ?? StepSettings.defaultBigSkip
+        return StepSettings(
+            skip: skip, bigSkip: bigSkip,
+            siriSkip: siriSkip?.step(.skip) ?? skip,
+            siriBigSkip: siriBigSkip?.step(.bigSkip) ?? bigSkip)
     }
 }
 

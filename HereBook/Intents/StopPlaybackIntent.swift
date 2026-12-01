@@ -1,5 +1,6 @@
 import AppIntents
 import Listening
+import ListeningContracts
 import ListeningCoordinator
 
 /// PLAN 8 `StopPlayback` (Shortcuts app): stops and lets go of the audio session and Now
@@ -15,7 +16,7 @@ struct StopPlaybackIntent: AudioPlaybackIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        try await provider.perform("StopPlayback") { services throws(IntentFailure) in
+        try await provider.perform(.stopPlayback) { services throws(IntentFailure) in
             await services.coordinator.stop()
         }
         return .result()

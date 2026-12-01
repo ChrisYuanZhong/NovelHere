@@ -2,14 +2,17 @@ import AppIntents
 import ListeningCoordinator
 
 /// The options of PLAN 8's `Navigate` shortcut ("Audiobook go back", "听书上一章"): named
-/// moves only; how far 后退 / 前进 and 大步后退 / 大步前进 go is set in 跳转步长, never
-/// spoken.
+/// moves only; how far 后退 / 前进 and 跳回 / 跳过 go is set in 跳转步长 (Siri's own steps,
+/// requests-9), never spoken.
 ///
-/// Each title carries the "Audiobook" / 听书 prefix (requests-4 decision 22), because the
-/// Shortcuts app and Spotlight title an option's tile with the option's title alone
-/// ("Audiobook Last Paragraph"). The plain name is the synonym, which is what Siri
-/// listens for inside the phrases ("Audiobook last paragraph" is the app name and the
-/// synonym), and what the Siri Shortcuts page lists (`SiriShortcutsView`).
+/// A title is the words said after the app name: the phrases ("\(.applicationName)
+/// \(\.$move)") are expanded with each case's title only, never its synonyms (see
+/// Metadata.appintents/root.ssu.yaml in a build), so no title may begin with an app name
+/// (requests-9: "Audiobook Last Paragraph" was indexed as "Audiobook Audiobook Last
+/// Paragraph", and Siri never matched what the owner said). The Shortcuts app titles each
+/// option's tile with the same words, and the Siri Shortcuts page builds each option's
+/// phrase from them (`SiriShortcutsView.phrase(_:)`). Raw values never change: personal
+/// shortcuts store them (`bigStepBack` is Jump Back, "Big Step" before requests-9).
 enum NavigateOption: String, AppEnum {
     case goBack, goForward, bigStepBack, bigStepForward
     case lastSentence, nextSentence, repeatSentence
@@ -19,17 +22,17 @@ enum NavigateOption: String, AppEnum {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Move"
 
     static let caseDisplayRepresentations: [NavigateOption: DisplayRepresentation] = [
-        .goBack: DisplayRepresentation(title: "Audiobook Go Back", synonyms: ["Go Back"]),
-        .goForward: DisplayRepresentation(title: "Audiobook Go Forward", synonyms: ["Go Forward"]),
-        .bigStepBack: DisplayRepresentation(title: "Audiobook Big Step Back", synonyms: ["Big Step Back"]),
-        .bigStepForward: DisplayRepresentation(title: "Audiobook Big Step Forward", synonyms: ["Big Step Forward"]),
-        .lastSentence: DisplayRepresentation(title: "Audiobook Last Sentence", synonyms: ["Last Sentence"]),
-        .nextSentence: DisplayRepresentation(title: "Audiobook Next Sentence", synonyms: ["Next Sentence"]),
-        .repeatSentence: DisplayRepresentation(title: "Audiobook Repeat Sentence", synonyms: ["Repeat Sentence"]),
-        .lastParagraph: DisplayRepresentation(title: "Audiobook Last Paragraph", synonyms: ["Last Paragraph"]),
-        .nextParagraph: DisplayRepresentation(title: "Audiobook Next Paragraph", synonyms: ["Next Paragraph"]),
-        .lastChapter: DisplayRepresentation(title: "Audiobook Last Chapter", synonyms: ["Last Chapter"]),
-        .nextChapter: DisplayRepresentation(title: "Audiobook Next Chapter", synonyms: ["Next Chapter"]),
+        .goBack: "Go Back",
+        .goForward: "Go Forward",
+        .bigStepBack: "Jump Back",
+        .bigStepForward: "Jump Forward",
+        .lastSentence: "Last Sentence",
+        .nextSentence: "Next Sentence",
+        .repeatSentence: "Repeat Sentence",
+        .lastParagraph: "Last Paragraph",
+        .nextParagraph: "Next Paragraph",
+        .lastChapter: "Last Chapter",
+        .nextChapter: "Next Chapter",
     ]
 
     /// The coordinator's action of the same name.

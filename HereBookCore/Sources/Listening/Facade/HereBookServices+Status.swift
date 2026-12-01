@@ -55,9 +55,10 @@ public struct ReadingStatus: Sendable, Equatable {
 // PLAN 8's intents that are not plain coordinator commands: `Navigate` by the step
 // settings, `GetStatus`, `GetCurrentSentence`.
 extension HereBookServices {
-    /// `PlaybackCoordinator.navigate`: the move by the stored step settings (跳转步长).
+    /// Siri's moves (`NavigateIntent`, from Siri, the Shortcuts app or the Action button):
+    /// `PlaybackCoordinator.navigate` by Siri's steps (跳转步长 → Siri Only, requests-9).
     public func navigate(_ action: NavigateAction) async throws(PlaybackError) {
-        try await coordinator.navigate(action)
+        try await coordinator.navigate(action, from: .siri)
     }
 
     /// Where listening is in the open book; nil when no book is open.

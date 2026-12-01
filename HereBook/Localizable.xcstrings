@@ -279,6 +279,35 @@
         }
       }
     },
+    "%lld minutes" : {
+      "comment" : "A skip step's distance: N minutes of listening (分钟).",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minute"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minutes"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 分钟"
+          }
+        }
+      }
+    },
     "%lld more waiting" : {
       "comment" : "The background task card (BGContinuedProcessingTask, design-3 §5.4): added to its subtitle after \" · \" when other downloads wait in the queue.",
       "localizations" : {
@@ -310,6 +339,93 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld paragraphs" : {
+      "comment" : "A skip step's distance: N paragraphs (段).",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld paragraph"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld paragraphs"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 段"
+          }
+        }
+      }
+    },
+    "%lld seconds" : {
+      "comment" : "A skip step's distance: N seconds of listening (秒).",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld second"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld seconds"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 秒"
+          }
+        }
+      }
+    },
+    "%lld sentences" : {
+      "comment" : "A skip step's distance: N sentences (句).",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sentence"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sentences"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 句"
           }
         }
       }
@@ -914,138 +1030,6 @@
         }
       }
     },
-    "Audiobook 0.5×" : {
-      "comment" : "Tile and option title (Speed preset).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书 0.5 倍速"
-          }
-        }
-      }
-    },
-    "Audiobook 0.75×" : {
-      "comment" : "Tile and option title (Speed preset).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书 0.75 倍速"
-          }
-        }
-      }
-    },
-    "Audiobook 1.25×" : {
-      "comment" : "Tile and option title (Speed preset).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书 1.25 倍速"
-          }
-        }
-      }
-    },
-    "Audiobook 1.5×" : {
-      "comment" : "Tile and option title (Speed preset).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书 1.5 倍速"
-          }
-        }
-      }
-    },
-    "Audiobook 1.75×" : {
-      "comment" : "Tile and option title (Speed preset).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书 1.75 倍速"
-          }
-        }
-      }
-    },
-    "Audiobook 15 Minutes" : {
-      "comment" : "Tile and option title (Sleep Timer); kept short so the tile shows it whole. The synonym “15 Minutes” (15 分钟后) is what Siri hears in “听书15 分钟后停止”.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书 15 分钟"
-          }
-        }
-      }
-    },
-    "Audiobook 2×" : {
-      "comment" : "Tile and option title (Speed preset).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书 2 倍速"
-          }
-        }
-      }
-    },
-    "Audiobook 30 Minutes" : {
-      "comment" : "Tile and option title (Sleep Timer).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书 30 分钟"
-          }
-        }
-      }
-    },
-    "Audiobook 60 Minutes" : {
-      "comment" : "Tile and option title (Sleep Timer).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书 60 分钟"
-          }
-        }
-      }
-    },
-    "Audiobook Automatic Voice" : {
-      "comment" : "Tile and option title (Switch Voice, automatic).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书自动选择语音"
-          }
-        }
-      }
-    },
-    "Audiobook Big Step Back" : {
-      "comment" : "Tile and option title (Move).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书大步后退"
-          }
-        }
-      }
-    },
-    "Audiobook Big Step Forward" : {
-      "comment" : "Tile and option title (Move).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书大步前进"
-          }
-        }
-      }
-    },
     "Audiobook Continue" : {
       "comment" : "Title and short title of the Continue App Shortcut (requests-4 decision 21); also its row on Settings → Siri Shortcuts.",
       "localizations" : {
@@ -1053,28 +1037,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "听书继续"
-          }
-        }
-      }
-    },
-    "Audiobook End of Chapter" : {
-      "comment" : "Tile and option title (Sleep Timer).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书本章结束"
-          }
-        }
-      }
-    },
-    "Audiobook Faster" : {
-      "comment" : "Tile and option title (Speed).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书加快"
           }
         }
       }
@@ -1101,28 +1063,6 @@
         }
       }
     },
-    "Audiobook Go Back" : {
-      "comment" : "Tile and option title: Move by the Go Back step. The synonym “Go Back” (后退) is what Siri hears inside “听书后退”.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书后退"
-          }
-        }
-      }
-    },
-    "Audiobook Go Forward" : {
-      "comment" : "Tile and option title (Move).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书前进"
-          }
-        }
-      }
-    },
     "Audiobook Go to Chapter" : {
       "comment" : "Shortcuts-app action: go to a chapter by name or number.",
       "localizations" : {
@@ -1134,39 +1074,6 @@
         }
       }
     },
-    "Audiobook Last Chapter" : {
-      "comment" : "Tile and option title (Move).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书上一章"
-          }
-        }
-      }
-    },
-    "Audiobook Last Paragraph" : {
-      "comment" : "Tile and option title (Move); the owner's example (requests-4).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书上一段"
-          }
-        }
-      }
-    },
-    "Audiobook Last Sentence" : {
-      "comment" : "Tile and option title (Move).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书上一句"
-          }
-        }
-      }
-    },
     "Audiobook Move" : {
       "comment" : "Title and short title of the Move App Shortcut (go back, last paragraph, next chapter …).",
       "localizations" : {
@@ -1174,50 +1081,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "听书跳转"
-          }
-        }
-      }
-    },
-    "Audiobook Next Chapter" : {
-      "comment" : "Tile and option title (Move).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书下一章"
-          }
-        }
-      }
-    },
-    "Audiobook Next Paragraph" : {
-      "comment" : "Tile and option title (Move).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书下一段"
-          }
-        }
-      }
-    },
-    "Audiobook Next Sentence" : {
-      "comment" : "Tile and option title (Move).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书下一句"
-          }
-        }
-      }
-    },
-    "Audiobook Normal Speed" : {
-      "comment" : "Tile and option title (Speed).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书正常速度"
           }
         }
       }
@@ -1266,17 +1129,6 @@
         }
       }
     },
-    "Audiobook Repeat Sentence" : {
-      "comment" : "Tile and option title (Move).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书重听本句"
-          }
-        }
-      }
-    },
     "Audiobook Set Speed" : {
       "comment" : "Shortcuts-app action: set the speed to a number.",
       "localizations" : {
@@ -1310,17 +1162,6 @@
         }
       }
     },
-    "Audiobook Slower" : {
-      "comment" : "Tile and option title (Speed).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书减慢"
-          }
-        }
-      }
-    },
     "Audiobook Speed" : {
       "comment" : "Title and short title of the Speed App Shortcut (faster, slower, presets).",
       "localizations" : {
@@ -1350,50 +1191,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "听书切换语音"
-          }
-        }
-      }
-    },
-    "Audiobook Timer Off" : {
-      "comment" : "Tile and option title (Sleep Timer off).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书关闭定时"
-          }
-        }
-      }
-    },
-    "Audiobook Use Next Cloud Voice" : {
-      "comment" : "Tile and option title (Switch Voice).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书用下一个云端语音"
-          }
-        }
-      }
-    },
-    "Audiobook Use On-device Voice" : {
-      "comment" : "Tile and option title (Switch Voice).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书用本地语音"
-          }
-        }
-      }
-    },
-    "Audiobook Use Primary Cloud Voice" : {
-      "comment" : "Tile and option title (Switch Voice).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听书用首选云端语音"
           }
         }
       }
@@ -1448,6 +1245,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自动"
+          }
+        }
+      }
+    },
+    "Automatic Voice" : {
+      "comment" : "Siri option title: the words said after 听书 (requests-9); also the option's tile in the Shortcuts app. Switch Voice: choose the voice automatically (“听书用自动选择语音”).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动选择语音"
           }
         }
       }
@@ -1518,17 +1326,6 @@
         }
       }
     },
-    "Back %lld Seconds" : {
-      "comment" : "VoiceOver label of the skip-back button.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "后退 %lld 秒"
-          }
-        }
-      }
-    },
     "Back to Listening Position" : {
       "comment" : "Reader button shown after scrolling away from the sentence being read aloud (回到朗读位置).",
       "localizations" : {
@@ -1575,54 +1372,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "报隶-繁"
-          }
-        }
-      }
-    },
-    "Big Step Back" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Big Step Back"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大步后退"
-          }
-        }
-      }
-    },
-    "Big Step Back / Big Step Forward" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Big Step Back / Big Step Forward"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大步后退 / 大步前进"
-          }
-        }
-      }
-    },
-    "Big Step Forward" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Big Step Forward"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大步前进"
           }
         }
       }
@@ -1772,6 +1521,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仅在 Wi-Fi 下缓冲"
+          }
+        }
+      }
+    },
+    "Buttons" : {
+      "comment" : "Skip Steps section header: the steps of the player's Go Back / Go Forward buttons and of Previous / Next (requests-9).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按钮"
           }
         }
       }
@@ -3754,6 +3514,17 @@
         }
       }
     },
+    "Each unit keeps its own amount." : {
+      "comment" : "Step editor, under the units: switching the unit shows that unit's own amount (design-2 §3).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每种单位分别记住自己的数量。"
+          }
+        }
+      }
+    },
     "East Asia" : {
       "comment" : "Azure Speech region name in the Add Voice region list (AzureRegion.name, shown through LocalizedStringKey, with the region id as secondary text). zh-Hans is a research suggestion in the Azure portal's style.",
       "localizations" : {
@@ -4143,17 +3914,6 @@
         }
       }
     },
-    "Forward %lld Seconds" : {
-      "comment" : "VoiceOver label of the skip-forward button.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前进 %lld 秒"
-          }
-        }
-      }
-    },
     "France Central" : {
       "comment" : "Azure Speech region name in the Add Voice region list (AzureRegion.name, shown through LocalizedStringKey, with the region id as secondary text). zh-Hans is a research suggestion in the Azure portal's style.",
       "localizations" : {
@@ -4404,6 +4164,17 @@
         }
       }
     },
+    "Go Back %@" : {
+      "comment" : "Full player: VoiceOver label of the go-back button, with the step (“Go Back 30 seconds”).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后退 %@"
+          }
+        }
+      }
+    },
     "Go Back / Go Forward" : {
       "localizations" : {
         "en" : {
@@ -4420,19 +4191,13 @@
         }
       }
     },
-    "Go Back / Go Forward Step" : {
-      "comment" : "An option of 'Moves By': use the 后退 / 前进 step.",
+    "Go Back and Go Forward" : {
+      "comment" : "VoiceOver label of the Go Back / Go Forward step row (no slash).",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Go Back / Go Forward Step"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "后退 / 前进的步长"
+            "value" : "后退和前进"
           }
         }
       }
@@ -4449,6 +4214,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前进"
+          }
+        }
+      }
+    },
+    "Go Forward %@" : {
+      "comment" : "Full player: VoiceOver label of the go-forward button, with the step (“Go Forward 30 seconds”).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前进 %@"
           }
         }
       }
@@ -4497,22 +4273,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "按一定数量的句、段、字、词、秒、分钟或章后退或前进。"
-          }
-        }
-      }
-    },
-    "Goes back or forward by the steps set in HereBook, or to the last or next sentence, paragraph or chapter." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Goes back or forward by the steps set in HereBook, or to the last or next sentence, paragraph or chapter."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按 HereBook 中设置的步长后退或前进，或跳到上一句、下一句、上一段、下一段、上一章或下一章。"
           }
         }
       }
@@ -5112,6 +4872,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "日本西部"
+          }
+        }
+      }
+    },
+    "Jump Back" : {
+      "comment" : "Siri option title: the words said after 听书 (requests-9); also the option's tile in the Shortcuts app. Was Big Step Back.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳回"
+          }
+        }
+      }
+    },
+    "Jump Back %@" : {
+      "comment" : "Full player: the go-back button's touch-and-hold menu item and VoiceOver action (“Jump Back 5 minutes”).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳回 %@"
+          }
+        }
+      }
+    },
+    "Jump Back / Jump Forward" : {
+      "comment" : "Skip Steps: the row and editor of the bigger step (跳回 / 跳过; was Big Step Back / Big Step Forward, requests-9).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳回 / 跳过"
+          }
+        }
+      }
+    },
+    "Jump Back and Jump Forward" : {
+      "comment" : "VoiceOver label of the Jump Back / Jump Forward step row (no slash).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳回和跳过"
+          }
+        }
+      }
+    },
+    "Jump Forward" : {
+      "comment" : "Siri option title: the words said after 听书 (requests-9); also the option's tile in the Shortcuts app. Was Big Step Forward.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳过"
+          }
+        }
+      }
+    },
+    "Jump Forward %@" : {
+      "comment" : "Full player: the go-forward button's touch-and-hold menu item and VoiceOver action (“Jump Forward 5 minutes”).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳过 %@"
           }
         }
       }
@@ -5924,29 +5750,24 @@
         }
       }
     },
-    "Moves By" : {
+    "Moves back or forward by Siri’s steps, or to the last or next sentence, paragraph or chapter." : {
+      "comment" : "Siri Shortcuts page: what Audiobook Move does; its options follow as sub-items (requests-9).",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moves By"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "跳转单位"
+            "value" : "按 Siri 步长后退或前进，或跳到上一句、下一句、上一段、下一段、上一章或下一章。"
           }
         }
       }
     },
-    "Moves by the steps set in Skip Steps, or to the last or next sentence, paragraph or chapter." : {
-      "comment" : "Siri Shortcuts page: what Audiobook Move does. Skip Steps is the settings page 跳转步长.",
+    "Moves back or forward by the steps set for Siri in HereBook, or to the last or next sentence, paragraph or chapter." : {
+      "comment" : "NavigateIntent's description in the Shortcuts app (requests-9: Siri's own steps).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按“跳转步长”中设定的步长前后跳转，或跳到上一句、下一句、上一段、下一段、上一章或下一章。"
+            "value" : "按 HereBook 中为 Siri 设定的步长后退或前进，或跳到上一句、下一句、上一段、下一段、上一章或下一章。"
           }
         }
       }
@@ -6844,6 +6665,28 @@
         }
       }
     },
+    "Only Siri uses this: “Audiobook Go Back” and “Audiobook Go Forward” move this far." : {
+      "comment" : "Step editor footer: Siri's Go Back / Go Forward step. The phrases are registered App Shortcut phrases (听书后退, 听书前进).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅用于 Siri：“听书后退”和“听书前进”按这个步长跳转。"
+          }
+        }
+      }
+    },
+    "Only Siri uses this: “Audiobook Jump Back” and “Audiobook Jump Forward” move this far." : {
+      "comment" : "Step editor footer: Siri's Jump Back / Jump Forward step. The phrases are registered App Shortcut phrases (听书跳回, 听书跳过).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅用于 Siri：“听书跳回”和“听书跳过”按这个步长跳转。"
+          }
+        }
+      }
+    },
     "Only secure (https) addresses are supported." : {
       "localizations" : {
         "en" : {
@@ -7107,23 +6950,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "纸张"
-          }
-        }
-      }
-    },
-    "Paragraph" : {
-      "comment" : "An option of 'Moves By': one paragraph (段).",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paragraph"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "段"
           }
         }
       }
@@ -7626,23 +7452,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "试听“%@”"
-          }
-        }
-      }
-    },
-    "Previous / Next" : {
-      "comment" : "Section header: what the previous and next buttons of the lock screen, Control Center, CarPlay, headphones and the car do (PLAN 8, decision 59).",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Previous / Next"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上一首 / 下一首"
           }
         }
       }
@@ -8400,23 +8209,6 @@
         }
       }
     },
-    "Sentence" : {
-      "comment" : "An option of 'Moves By' for headphone previous / next: move by one sentence (PLAN 8: 句).",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sentence"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "句"
-          }
-        }
-      }
-    },
     "Sentences" : {
       "comment" : "The unit of a skip step: N sentences (句). PLAN 8 wording.",
       "localizations" : {
@@ -8616,6 +8408,17 @@
         }
       }
     },
+    "Siri Only" : {
+      "comment" : "Skip Steps section header: Siri's own steps, used by Siri and the Shortcuts app only (requests-9).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅用于 Siri"
+          }
+        }
+      }
+    },
     "Siri Shortcuts" : {
       "comment" : "Settings row and page title (requests-4 decision 24).",
       "localizations" : {
@@ -8627,34 +8430,46 @@
         }
       }
     },
-    "Siri uses these steps when you say “Audiobook go back” or “Audiobook big step forward”, so you never say a number." : {
+    "Siri’s Step" : {
+      "comment" : "Siri Shortcuts page: the row under a pair of moves that opens Siri's own step (requests-9).",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Siri uses these steps when you say “Audiobook go back” or “Audiobook big step forward”, so you never say a number."
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "说“听书后退”或“听书大步前进”时，Siri 会使用这里的步长，所以不用说出数字。"
+            "value" : "Siri 步长"
           }
         }
       }
     },
-    "Siri uses this step for Go Back and Go Forward." : {
+    "Siri’s step for Go Back and Go Forward" : {
+      "comment" : "VoiceOver label of the Siri's Step row under Go Back / Go Forward.",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Siri uses this step for Go Back and Go Forward."
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Siri 的“后退”和“前进”使用这个步长。"
+            "value" : "Siri 后退和前进的步长"
+          }
+        }
+      }
+    },
+    "Siri’s step for Jump Back and Jump Forward" : {
+      "comment" : "VoiceOver label of the Siri's Step row under Jump Back / Jump Forward.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siri 跳回和跳过的步长"
+          }
+        }
+      }
+    },
+    "Siri’s steps are for Siri only. The player’s buttons, and Previous and Next, have their own in Settings → Reading Aloud → Skip Steps." : {
+      "comment" : "Siri Shortcuts page: footer of the Audiobook Move section (requests-9).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siri 步长仅用于 Siri。播放器按钮以及上一首、下一首的步长在“设置 → 朗读 → 跳转步长”中另行设定。"
           }
         }
       }
@@ -10054,18 +9869,24 @@
         }
       }
     },
-    "The previous and next buttons on the lock screen, in Control Center and CarPlay, on headphones and in the car move by this." : {
+    "The player’s Go Back and Go Forward buttons move this far, and so do Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car." : {
+      "comment" : "Step editor footer: the buttons' Go Back / Go Forward step (requests-9).",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The previous and next buttons on the lock screen, in Control Center and CarPlay, on headphones and in the car move by this."
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "锁定屏幕、控制中心、CarPlay、耳机和车上的上一首、下一首按钮按这里跳转。"
+            "value" : "播放器的“后退”和“前进”按钮按这个步长跳转，锁定屏幕、控制中心、CarPlay、耳机和车上的上一首、下一首按钮也是如此。"
+          }
+        }
+      }
+    },
+    "The player’s Go Back and Go Forward buttons use these; touch and hold one to jump. Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car move like Go Back and Go Forward." : {
+      "comment" : "Skip Steps, footer of the Buttons section (requests-9).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放器的“后退”和“前进”按钮使用这些步长，按住其中一个即可跳回或跳过。锁定屏幕、控制中心、CarPlay、耳机和车上的上一首、下一首按钮与“后退”“前进”相同。"
           }
         }
       }
@@ -10568,6 +10389,17 @@
         }
       }
     },
+    "Timer Off" : {
+      "comment" : "Siri option title: the words said after 听书 (requests-9); also the option's tile in the Shortcuts app. Sleep Timer: turn the timer off (“听书取消定时”). Never 关闭: “听书定时关闭” is the phrase that starts the timer.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消定时"
+          }
+        }
+      }
+    },
     "Title" : {
       "comment" : "Library sort order by book title, and the title row in a book's details.",
       "localizations" : {
@@ -10619,6 +10451,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要在没有网络时收听，请在书架中长按一本书，选择“离线下载”。"
+          }
+        }
+      }
+    },
+    "Touch and hold the player’s Go Back or Go Forward button to jump this far." : {
+      "comment" : "Step editor footer: the buttons' Jump Back / Jump Forward step (the hold menu of the full player's buttons).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在播放器中按住“后退”或“前进”按钮，即可按这个步长跳回或跳过。"
           }
         }
       }
@@ -11403,6 +11246,17 @@
         }
       }
     },
+    "When you say “Audiobook Go Back” or “Audiobook Jump Forward”, Siri moves this far, so you never say a number. The same actions in the Shortcuts app do too." : {
+      "comment" : "Skip Steps, footer of the Siri Only section. The phrases are registered App Shortcut phrases (听书后退, 听书跳过).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "说“听书后退”或“听书跳过”时，Siri 按这里的步长跳转，所以不用说出数字。“快捷指令”App 中的相同操作也是如此。"
+          }
+        }
+      }
+    },
     "Where I Left Off" : {
       "comment" : "PlayBook start option 继续 (PLAN 8): play from the listening position. Shown after 播放${book}：.",
       "localizations" : {
@@ -12116,6 +11970,17 @@
         }
       }
     },
+    "“Hey Siri, Audiobook %@”" : {
+      "comment" : "Siri Shortcuts page: what to say for one Audiobook Move option; %@ is the option's name as Siri hears it (“Last Paragraph” / “上一段”). zh: 听书 and the name with no space, the registered phrase “${applicationName}${move}”.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“嘿 Siri，听书%@”"
+          }
+        }
+      }
+    },
     "“Hey Siri, Audiobook Continue”" : {
       "comment" : "Siri Shortcuts page: what to say. Must match a registered App Shortcut phrase in AppShortcuts.xcstrings.",
       "localizations" : {
@@ -12134,17 +11999,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“嘿 Siri，听书加快”"
-          }
-        }
-      }
-    },
-    "“Hey Siri, Audiobook Last Paragraph”" : {
-      "comment" : "Siri Shortcuts page: what to say (Move with Last Paragraph).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“嘿 Siri，听书上一段”"
           }
         }
       }

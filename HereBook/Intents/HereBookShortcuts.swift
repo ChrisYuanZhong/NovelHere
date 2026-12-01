@@ -9,10 +9,13 @@ import AppIntents
 /// the sleep timer's own length on the Siri Shortcuts page. English is primary; the Chinese
 /// phrases are the translations in AppShortcuts.xcstrings.
 ///
-/// The Shortcuts app and Spotlight show a shortcut with an option as one tile per option,
-/// titled by the option's title alone (a parameter presentation's summary does not change
-/// it, measured on iOS 27.1), so the options' titles carry the prefix ("Audiobook Last
-/// Paragraph") and their plain names are synonyms, which the phrases use (`NavigateOption`).
+/// An option's title is the words said after the app name ("Last Paragraph" / 上一段): the
+/// build expands a phrase with each option's title only, never its synonyms, so a title
+/// starting with "Audiobook" made "Audiobook Audiobook Last Paragraph" and Siri never
+/// matched "Audiobook last paragraph" (requests-9). The Shortcuts app and Spotlight title
+/// an option's tile with the same words (a parameter presentation's summary does not change
+/// it, measured on iOS 27.1): the one exception to decision 22. Intent titles and short
+/// titles keep the prefix.
 struct HereBookShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -50,6 +53,7 @@ struct HereBookShortcuts: AppShortcutsProvider {
                 "\(.applicationName) sleep timer \(\.$timer)",
                 "\(.applicationName) set sleep timer to \(\.$timer)",
                 "\(.applicationName) set a sleep timer",
+                "\(.applicationName) \(\.$timer)",
             ],
             shortTitle: "Audiobook Sleep Timer", systemImageName: "moon.zzz")
         AppShortcut(

@@ -1,66 +1,68 @@
 import Listening
-import Storage
 import SwiftUI
 import TTSPlanning
 
-/// 跳转步长 (PLAN 8): how far 后退 / 前进 and 大步后退 / 大步前进 move (N × 秒 / 分钟 / 句 / 段 / 字),
-/// and what Previous / Next does (the lock screen, Control Center, CarPlay, headphones and
-/// the car's buttons, decision 59): the three rows of PLAN 8's step table, each saved as part
-/// of `ListeningSettings.steps` through the facade. Siri's "Go Back" (`NavigateIntent`) uses
-/// these steps; no number is ever spoken.
+/// 跳转步长 (PLAN 8, requests-9): how far each move goes, as summary rows that open one
+/// step's editor (`StepEditorView`), like the Podcasts app's Skip Buttons.
+///
+/// - Buttons: the full player's go-back and go-forward buttons (a tap goes back or forward,
+///   a touch and hold offers Jump), and Previous / Next everywhere else (the lock screen,
+///   Control Center, CarPlay, headphones, the car's buttons, decision 59), which always
+///   moves like Go Back / Go Forward.
+/// - Siri Only: what "Audiobook Go Back" and "Audiobook Jump Back" move by
+///   (`NavigateIntent`), so no number is ever spoken. The Siri Shortcuts page opens the same
+///   two editors.
+///
+/// The page only reads `model.settings.steps`; the editors write.
 struct StepSettingsView: View {
     @Environment(AppModel.self) private var model
-    @State private var pending = PendingChanges()
 
     var body: some View {
-        let steps = pending.setting(ListeningSettings.steps, in: model) { $0.steps }
+        let steps = model.settings.steps
         Form {
             Section {
-                stepRows(steps.skip)
+                StepSummaryRow(slot: .buttonsGo, steps: steps)
+                StepSummaryRow(slot: .buttonsJump, steps: steps)
             } header: {
-                Text("Go Back / Go Forward")
+                Text("Buttons", comment: "Skip Steps section header: the steps of the player's Go Back / Go Forward buttons and of Previous / Next (requests-9).")
             } footer: {
-                Text("Siri uses this step for Go Back and Go Forward.")
+                Text("The player’s Go Back and Go Forward buttons use these; touch and hold one to jump. Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car move like Go Back and Go Forward.", comment: "Skip Steps, footer of the Buttons section (requests-9).")
             }
             Section {
-                stepRows(steps.bigSkip)
+                StepSummaryRow(slot: .siriGo, steps: steps)
+                StepSummaryRow(slot: .siriJump, steps: steps)
             } header: {
-                Text("Big Step Back / Big Step Forward")
+                Text("Siri Only", comment: "Skip Steps section header: Siri's own steps, used by Siri and the Shortcuts app only (requests-9).")
             } footer: {
-                Text("Siri uses these steps when you say “Audiobook go back” or “Audiobook big step forward”, so you never say a number.")
-            }
-            Section {
-                Picker("Moves By", selection: steps.track) {
-                    Text("Sentence").tag(TrackStep.sentence)
-                    Text("Paragraph").tag(TrackStep.paragraph)
-                    Text("Chapter").tag(TrackStep.chapter)
-                    Text("Go Back / Go Forward Step").tag(TrackStep.skipStep)
-                }
-            } header: {
-                Text("Previous / Next", comment: "Section header: what the previous and next buttons of the lock screen, Control Center, CarPlay, headphones and the car do (PLAN 8, decision 59).")
-            } footer: {
-                Text("The previous and next buttons on the lock screen, in Control Center and CarPlay, on headphones and in the car move by this.")
+                Text("When you say “Audiobook Go Back” or “Audiobook Jump Forward”, Siri moves this far, so you never say a number. The same actions in the Shortcuts app do too.", comment: "Skip Steps, footer of the Siri Only section. The phrases are registered App Shortcut phrases (听书后退, 听书跳过).")
             }
         }
         .navigationTitle("Skip Steps")
-        .saveFailureAlert($pending.failure)
     }
+}
 
-    /// The amount and its unit. Each unit keeps its own amount (design-2 §3): switching
-    /// from 30 seconds to Sentences shows the sentences' own amount (1, or 10 for Big Step),
-    /// and switching back shows 30 seconds again. The stepper moves 5 seconds, 10
-    /// characters, or 1 of anything else.
-    @ViewBuilder
-    private func stepRows(_ step: Binding<SkipStep>) -> some View {
-        StepperRow(
-            title: Text("Amount"), value: step.amount, in: SkipStep.amountRange,
-            step: step.wrappedValue.unit.stepperStep, shown: step.wrappedValue.amount.formatted())
-        Picker("Unit", selection: step.unit) {
-            Text("Seconds").tag(SkipUnit.second)
-            Text("Minutes").tag(SkipUnit.minute)
-            Text("Sentences").tag(SkipUnit.sentence)
-            Text("Paragraphs").tag(SkipUnit.paragraph)
-            Text("Characters").tag(SkipUnit.character)
+/// A step's name and distance ("Go Back / Go Forward  30 seconds ›"), opening its editor.
+/// VoiceOver reads it as one element: "Go Back and Go Forward, 30 seconds, button".
+struct StepSummaryRow: View {
+    let slot: StepSlot
+    let steps: StepSettings
+    /// The row's name; the pair's name unless a page says otherwise (Siri's Step).
+    var title: LocalizedStringResource?
+    var spokenTitle: LocalizedStringResource?
+
+    var body: some View {
+        let distance = steps[keyPath: slot.keyPath].distance
+        NavigationLink {
+            StepEditorView(slot: slot)
+        } label: {
+            LabeledContent {
+                Text(distance)
+            } label: {
+                Text(title ?? slot.title)
+            }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(spokenTitle ?? slot.spokenTitle))
+        .accessibilityValue(Text(distance))
     }
 }

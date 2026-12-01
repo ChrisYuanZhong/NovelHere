@@ -1,5 +1,6 @@
 import AppIntents
 import Listening
+import ListeningContracts
 import ListeningCoordinator
 import ListeningShared
 
@@ -32,7 +33,7 @@ struct SwitchVoiceIntent: AudioPlaybackIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let voice = voice
-        let outlook = try await provider.perform("SwitchVoice") { services throws(IntentFailure) in
+        let outlook = try await provider.perform(.switchVoice, option: voice.diagnosticOption) { services throws(IntentFailure) in
             let outlook = services.coordinator.snapshot.link.outlook
             await services.coordinator.setVoicePreference(voice.preference)
             return outlook

@@ -200,6 +200,7 @@ enum StoredDiagnostic {
         case .playback(let payload): try StoredJSON.text(payload)
         case .storage(let payload): try StoredJSON.text(payload)
         case .startup(let payload): try StoredJSON.text(payload)
+        case .intent(let payload): try StoredJSON.text(payload)
         }
     }
 
@@ -213,6 +214,7 @@ enum StoredDiagnostic {
         case .playback: .playback(try StoredJSON.value(PlaybackDiagnostic.self, from: payload))
         case .storage: .storage(try StoredJSON.value(StorageDiagnostic.self, from: payload))
         case .startup: .startup(try StoredJSON.value(StartupDiagnostic.self, from: payload))
+        case .intent: .intent(try StoredJSON.value(IntentDiagnostic.self, from: payload))
         }
     }
 }

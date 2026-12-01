@@ -1,3 +1,4 @@
+import ListeningContracts
 import ListeningCoordinator
 import ListeningShared
 import Testing
@@ -11,6 +12,32 @@ struct OptionMappingTests {
             #expect(option.action.rawValue == option.rawValue)
         }
         #expect(Set(NavigateOption.allCases.map(\.action)) == Set(NavigateAction.allCases))
+    }
+
+    /// Jump Back / Jump Forward keep the raw values of "Big Step" (requests-9), so personal
+    /// shortcuts saved earlier keep working.
+    @Test func theJumpOptionsKeepTheirRawValues() {
+        #expect(NavigateOption.bigStepBack.rawValue == "bigStepBack")
+        #expect(NavigateOption.bigStepForward.rawValue == "bigStepForward")
+        #expect(NavigateOption(rawValue: "bigStepBack")?.action == .bigStepBack)
+        #expect(SleepTimerOption.off.rawValue == "off")
+        #expect(VoiceOption.automatic.rawValue == "automatic")
+    }
+
+    /// The diagnostics log names each option by its raw value (Off as `timerOff`), each one
+    /// once (requests-9).
+    @Test func everyOptionHasItsDiagnosticName() {
+        let navigate = NavigateOption.allCases.map(\.diagnosticOption)
+        #expect(navigate.map(\.rawValue) == NavigateOption.allCases.map(\.rawValue))
+        let speed = SpeedOption.allCases.map(\.diagnosticOption)
+        #expect(speed.map(\.rawValue) == SpeedOption.allCases.map(\.rawValue))
+        let voice = VoiceOption.allCases.map(\.diagnosticOption)
+        #expect(voice.map(\.rawValue) == VoiceOption.allCases.map(\.rawValue))
+        let timer = SleepTimerOption.allCases.map(\.diagnosticOption)
+        #expect(timer == [.fifteenMinutes, .thirtyMinutes, .sixtyMinutes, .endOfChapter, .timerOff])
+        let all = navigate + speed + voice + timer
+        #expect(Set(all).count == all.count)
+        #expect(Set(all) == Set(IntentDiagnostic.Option.allCases))
     }
 
     // The steps end at 2x, the end of `PlaybackRate.range` (they went to 3x). Free values

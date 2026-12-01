@@ -1,5 +1,6 @@
 import AppIntents
 import Listening
+import ListeningContracts
 import ListeningCoordinator
 
 /// PLAN 8 `TogglePlayPause` (Shortcuts app, the Action button): pauses while audio plays,
@@ -14,7 +15,7 @@ struct TogglePlayPauseIntent: AudioPlaybackIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        try await startingAudio(provider, name: "TogglePlayPause") { services throws(IntentFailure) in
+        try await startingAudio(provider, intent: .togglePlayPause) { services throws(IntentFailure) in
             try await IntentFailure.command { () async throws(PlaybackError) in
                 try await services.coordinator.togglePlayPause()
             }

@@ -2,7 +2,7 @@
   "sourceLanguage" : "en",
   "strings" : {
     "${applicationName} ${move}" : {
-      "comment" : "Navigate: ${move} is 后退, 前进, 大步后退, 大步前进, 上一句, 下一句, 重听本句, 上一段, 下一段, 上一章 or 下一章 (\"听书上一章\").",
+      "comment" : "Navigate: ${move} is 后退, 前进, 跳回, 跳过, 上一句, 下一句, 重听本句, 上一段, 下一段, 上一章 or 下一章 (“听书上一章”). The first phrase, 听书 and the option with no space, is what the Siri Shortcuts page shows (“嘿 Siri，听书%@”).",
       "localizations" : {
         "zh-Hans" : {
           "stringSet" : {
@@ -65,7 +65,7 @@
       }
     },
     "${applicationName} stop at ${timer}" : {
-      "comment" : "Audiobook Sleep Timer: ${timer} is 15 分钟后, 30 分钟后, 60 分钟后, 本章结束后 or 关闭 (“听书本章结束后停止”). The phrases without ${timer} (“听书定时关闭”) use the length set on Settings → Siri Shortcuts (requests-4 decision 23).",
+      "comment" : "Audiobook Sleep Timer: ${timer} is 15 分钟后, 30 分钟后, 60 分钟后, 本章结束后 or 取消定时 (“听书本章结束后停止”, “听书取消定时”). The phrases without ${timer} (“听书定时关闭”) use the length set on Settings → Siri Shortcuts (requests-4 decision 23).",
       "localizations" : {
         "zh-Hans" : {
           "stringSet" : {
@@ -75,14 +75,15 @@
               "${applicationName}定时关闭",
               "${applicationName}睡眠定时",
               "${applicationName}定时${timer}",
-              "${applicationName}睡眠定时${timer}"
+              "${applicationName}睡眠定时${timer}",
+              "${applicationName}${timer}"
             ]
           }
         }
       }
     },
     "${applicationName} use ${voice}" : {
-      "comment" : "Voice: ${voice} is 首选云端语音, 下一个云端语音, 本地语音 or 自动 (\"听书用本地语音\").",
+      "comment" : "Voice: ${voice} is 首选云端语音, 下一个云端语音, 本地语音 or 自动选择语音 (\"听书用本地语音\").",
       "localizations" : {
         "zh-Hans" : {
           "stringSet" : {

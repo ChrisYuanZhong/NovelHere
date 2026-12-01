@@ -24,7 +24,7 @@ struct SetRateValueIntent: AudioPlaybackIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         let rate = Self.rate(for: speed)
-        try await provider.perform("SetRateValue") { services throws(IntentFailure) in
+        try await provider.perform(.setRateValue) { services throws(IntentFailure) in
             await services.coordinator.setRate(rate)
         }
         return .result()

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The units a 后退 / 前进 step is set in (PLAN 8 跳转步长: N × 秒 / 分钟 / 句 / 段 / 字).
+/// The units a step is set in (PLAN 8 跳转步长: N × 秒 / 分钟 / 句 / 段 / 字).
 public enum SkipUnit: String, Sendable, Hashable, Codable, CaseIterable {
     case second, minute, sentence, paragraph, character
 
@@ -16,7 +16,7 @@ public enum SkipUnit: String, Sendable, Hashable, Codable, CaseIterable {
     }
 }
 
-/// One 后退 / 前进 or 大步后退 / 大步前进 step: N of a unit (PLAN 8). Seconds and minutes are
+/// One 后退 / 前进 or 跳回 / 跳过 step: N of a unit (PLAN 8). Seconds and minutes are
 /// listening time at the current speed, as every seek by time is (PLAN 6.11).
 ///
 /// Each unit keeps its own amount (design-2 §3): switching the unit shows that unit's
@@ -27,11 +27,11 @@ public enum SkipUnit: String, Sendable, Hashable, Codable, CaseIterable {
 /// every unit. Whether an amount was set or is a default does not count, nor does the kind
 /// beyond the defaults it gives.
 public struct SkipStep: Sendable, Hashable, Codable {
-    /// Which pair of buttons the step is for; it decides the defaults.
+    /// Which pair of moves the step is for, the buttons' or Siri's; it decides the defaults.
     public enum Kind: String, Sendable, Hashable, Codable, CaseIterable {
         /// 后退 / 前进 ("Go Back", "Go Forward").
         case skip
-        /// 大步后退 / 大步前进 ("Big Step Back", "Big Step Forward").
+        /// 跳回 / 跳过 ("Jump Back", "Jump Forward"; "Big Step" before requests-9).
         case bigSkip
 
         /// The unit a step of this kind starts in.
@@ -44,7 +44,7 @@ public struct SkipStep: Sendable, Hashable, Codable {
     }
 
     /// What N may be: at least one, and no more than a stepper can offer. 1,000 since
-    /// design-2 §3, whose Big Step default in characters is 1,000.
+    /// design-2 §3, whose Jump default in characters is 1,000.
     public static let amountRange = 1...1000
 
     public let kind: Kind
@@ -98,8 +98,8 @@ public struct SkipStep: Sendable, Hashable, Codable {
         SeekRequest(amount: amount, unit: unit.seekUnit, direction: direction)
     }
 
-    /// The step in listening seconds when it is a time (the lock screen's skip interval);
-    /// nil for sentences, paragraphs and characters.
+    /// The step in listening seconds when it is a time (the number the full player's
+    /// go-back and go-forward symbols show); nil for sentences, paragraphs and characters.
     public var seconds: TimeInterval? {
         switch unit {
         case .second: TimeInterval(amount)
@@ -131,36 +131,75 @@ extension SkipUnit {
         case .minute, .sentence, .paragraph: 1
         }
     }
+
+    /// The amount one stepper tap up or down from `amount` gives: the next whole multiple of
+    /// `stepperStep` in that direction, at least 1 and within `SkipStep.amountRange`. So
+    /// seconds go 1, 5, 10, 15 (never 1, 6, 11) and back 7, 5, 1.
+    public func steppedAmount(from amount: Int, up: Bool) -> Int {
+        let step = stepperStep
+        let next = up ? (amount / step + 1) * step : ((amount - 1) / step) * step
+        return SkipStep.clamped(next)
+    }
 }
 
-/// What headphone and steering-wheel next / previous do (PLAN 8, 跳转步长; default 段).
-public enum TrackStep: String, Sendable, Hashable, Codable, CaseIterable {
-    case sentence
-    case paragraph
-    case chapter
-    /// The 后退 / 前进 step (`StepSettings.skip`).
-    case skipStep
+/// Whose steps a move uses (requests-9): the buttons' or Siri's.
+public enum StepSource: Sendable, Hashable, CaseIterable {
+    /// The full player's go-back and go-forward buttons (a tap goes back or forward, a
+    /// touch and hold offers Jump), and Previous / Next everywhere else: the lock screen,
+    /// Control Center, CarPlay, the Dynamic Island, headphones, a steering wheel and a car's
+    /// fast-forward / rewind.
+    case buttons
+    /// "Audiobook Go Back", "Audiobook Jump Back" and the same moves run from the
+    /// Shortcuts app (`NavigateIntent`).
+    case siri
 }
 
-/// The step settings of PLAN 8 (设置 → 朗读 → 跳转步长), with the plan's defaults:
-/// 后退 / 前进 30 秒, 大步后退 / 大步前进 5 分钟, headphone next / previous 段.
+/// The step settings of PLAN 8 (设置 → 朗读 → 跳转步长), with the plan's defaults: the
+/// buttons and Siri each have a 后退 / 前进 (Go Back / Go Forward) step, 30 seconds by
+/// default, and a 跳回 / 跳过 (Jump Back / Jump Forward) step, 5 minutes by default
+/// (requests-9). Previous / Next always moves by the buttons' Go Back / Go Forward step.
 public struct StepSettings: Sendable, Hashable, Codable {
-    /// 后退 / 前进 ("Go Back", "Go Forward").
+    /// The buttons' 后退 / 前进 (Go Back / Go Forward): a tap on the full player's go-back
+    /// and go-forward buttons, and Previous / Next (the lock screen, Control Center, CarPlay,
+    /// the Dynamic Island, headphones, a steering wheel, a car's fast-forward / rewind).
     public var skip: SkipStep
-    /// 大步后退 / 大步前进 ("Big Step Back", "Big Step Forward").
+    /// The buttons' 跳回 / 跳过 (Jump Back / Jump Forward; "Big Step" / 大步 before
+    /// requests-9): a touch and hold on the full player's go-back and go-forward buttons.
     public var bigSkip: SkipStep
-    /// Headphone / steering-wheel next and previous.
-    public var track: TrackStep
+    /// Siri's Go Back / Go Forward ("Audiobook Go Back"), a setting of its own (requests-9).
+    public var siriSkip: SkipStep
+    /// Siri's Jump Back / Jump Forward ("Audiobook Jump Back").
+    public var siriBigSkip: SkipStep
 
     /// 30 seconds, and each other unit at its default (design-2 §3).
     public static let defaultSkip = SkipStep(.skip)
     /// 5 minutes, and each other unit at its default (design-2 §3).
     public static let defaultBigSkip = SkipStep(.bigSkip)
-    public static let defaultTrack = TrackStep.paragraph
 
-    public init(skip: SkipStep = defaultSkip, bigSkip: SkipStep = defaultBigSkip, track: TrackStep = defaultTrack) {
+    /// Siri's steps start as the buttons' defaults: the same per-unit amounts.
+    public init(
+        skip: SkipStep = defaultSkip, bigSkip: SkipStep = defaultBigSkip,
+        siriSkip: SkipStep = defaultSkip, siriBigSkip: SkipStep = defaultBigSkip
+    ) {
         self.skip = skip
         self.bigSkip = bigSkip
-        self.track = track
+        self.siriSkip = siriSkip
+        self.siriBigSkip = siriBigSkip
+    }
+
+    /// The Go Back / Go Forward step of `source`.
+    public func goStep(_ source: StepSource) -> SkipStep {
+        switch source {
+        case .buttons: skip
+        case .siri: siriSkip
+        }
+    }
+
+    /// The Jump Back / Jump Forward step of `source`.
+    public func jumpStep(_ source: StepSource) -> SkipStep {
+        switch source {
+        case .buttons: bigSkip
+        case .siri: siriBigSkip
+        }
     }
 }

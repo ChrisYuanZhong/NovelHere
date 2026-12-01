@@ -200,12 +200,19 @@ import TTSPlanning
 
     // MARK: - Steps
 
+    /// The buttons' steps with Siri's a copy of them: what a row without Siri's steps reads as.
+    static func copied(skip: SkipStep = StepSettings.defaultSkip, bigSkip: SkipStep = StepSettings.defaultBigSkip)
+        -> StepSettings
+    {
+        StepSettings(skip: skip, bigSkip: bigSkip, siriSkip: skip, siriBigSkip: bigSkip)
+    }
+
     @Test func theStoredShapeOfTheStepsIsFrozen() async throws {
         let (database, _) = try makeDatabase()
         #expect(try await database.settings.value(for: ListeningSettings.steps) == StepSettings())
         try await database.settings.set(StepSettings(), for: ListeningSettings.steps)
         #expect(try database.strings(Self.stepsRow) == [
-            #"{"bigSkip":{"amount":5,"amounts":{},"unit":"minute"},"skip":{"amount":30,"amounts":{},"unit":"second"},"track":"paragraph"}"#,
+            #"{"bigSkip":{"amount":5,"amounts":{},"unit":"minute"},"siriBigSkip":{"amount":5,"amounts":{},"unit":"minute"},"siriSkip":{"amount":30,"amounts":{},"unit":"second"},"skip":{"amount":30,"amounts":{},"unit":"second"}}"#,
         ])
         var skip = StepSettings.defaultSkip
         skip.amount = 45
@@ -214,21 +221,97 @@ import TTSPlanning
         var bigSkip = StepSettings.defaultBigSkip
         bigSkip.unit = .paragraph
         bigSkip.amount = 2
-        let mine = StepSettings(skip: skip, bigSkip: bigSkip, track: .skipStep)
+        // Siri differs from the buttons (requests-9).
+        let siriSkip = SkipStep(amount: 1, unit: .paragraph)
+        var siriBigSkip = StepSettings.defaultBigSkip
+        siriBigSkip.amount = 10
+        let mine = StepSettings(skip: skip, bigSkip: bigSkip, siriSkip: siriSkip, siriBigSkip: siriBigSkip)
         try await database.settings.set(mine, for: ListeningSettings.steps)
         #expect(try database.strings(Self.stepsRow) == [
-            #"{"bigSkip":{"amount":2,"amounts":{"paragraph":2},"unit":"paragraph"},"skip":{"amount":3,"amounts":{"second":45,"sentence":3},"unit":"sentence"},"track":"skipStep"}"#,
+            #"{"bigSkip":{"amount":2,"amounts":{"paragraph":2},"unit":"paragraph"},"siriBigSkip":{"amount":10,"amounts":{"minute":10},"unit":"minute"},"siriSkip":{"amount":1,"amounts":{"paragraph":1},"unit":"paragraph"},"skip":{"amount":3,"amounts":{"second":45,"sentence":3},"unit":"sentence"}}"#,
         ])
         let read = try await database.settings.value(for: ListeningSettings.steps)
         #expect(read == mine)
         #expect(read.skip.amounts == [.second: 45, .sentence: 3])
         #expect(read.bigSkip.kind == .bigSkip)
         #expect(read.bigSkip.amount(in: .sentence) == 10)
+        #expect(read.siriSkip.kind == .skip)
+        #expect(read.siriBigSkip.kind == .bigSkip)
+        #expect(read.siriBigSkip.amount(in: .paragraph) == 3)
+    }
+
+    struct EarlierSteps: Sendable, CustomTestStringConvertible {
+        var testDescription: String
+        var text: String
+        var skip: SkipStep
+        var bigSkip: SkipStep
+    }
+
+    /// Rows of builds before requests-9 (with `track`, without Siri's steps), one per line of
+    /// design §2.6's table.
+    static let earlierStepRows: [EarlierSteps] = [
+        EarlierSteps(
+            testDescription: "the defaults with a paragraph for Previous / Next",
+            text: #"{"bigSkip":{"amount":5,"amounts":{},"unit":"minute"},"skip":{"amount":30,"amounts":{},"unit":"second"},"track":"paragraph"}"#,
+            skip: StepSettings.defaultSkip, bigSkip: StepSettings.defaultBigSkip),
+        EarlierSteps(
+            testDescription: "chosen steps with a chapter for Previous / Next",
+            text: #"{"bigSkip":{"amount":3,"amounts":{"paragraph":3},"unit":"paragraph"},"skip":{"amount":2,"amounts":{"sentence":2},"unit":"sentence"},"track":"chapter"}"#,
+            skip: SkipStep(amount: 2, unit: .sentence), bigSkip: SkipStep(amount: 3, unit: .paragraph, kind: .bigSkip)),
+        EarlierSteps(
+            testDescription: "build 1's row",
+            text: #"{"skip":{"amount":30,"unit":"sentence"}}"#,
+            skip: SkipStep(.skip, unit: .sentence), bigSkip: StepSettings.defaultBigSkip),
+    ]
+
+    /// requests-9: a row without Siri's steps gives Siri the buttons' steps as read, so
+    /// Siri moves as it did; `track` is ignored. Writing the value back stores all four
+    /// steps, and no `track`.
+    @Test(arguments: earlierStepRows)
+    func aRowWithoutSiriStepsGivesSiriTheButtonsSteps(_ row: EarlierSteps) async throws {
+        let (database, _) = try makeDatabase()
+        try database.execute("INSERT INTO settings (key, value) VALUES ('listening.steps', '\(row.text)')")
+        let read = try await database.settings.value(for: ListeningSettings.steps)
+        #expect(read.skip == row.skip)
+        #expect(read.bigSkip == row.bigSkip)
+        #expect(read.siriSkip == row.skip)
+        #expect(read.siriBigSkip == row.bigSkip)
+        #expect(read.siriSkip.kind == .skip)
+        #expect(read.siriBigSkip.kind == .bigSkip)
+
+        // The copy is frozen by the first write: a later change of the buttons leaves Siri.
+        var changed = read
+        changed.skip = SkipStep(amount: 4, unit: .paragraph)
+        try await database.settings.set(changed, for: ListeningSettings.steps)
+        let text = try #require(try database.strings(Self.stepsRow).first ?? nil)
+        #expect(!text.contains("track"))
+        for member in ["\"skip\"", "\"bigSkip\"", "\"siriSkip\"", "\"siriBigSkip\""] {
+            #expect(text.contains(member), "\(member)")
+        }
+        let again = try await database.settings.value(for: ListeningSettings.steps)
+        #expect(again == changed)
+        #expect(again.siriSkip == row.skip)
+    }
+
+    /// A Siri step this version cannot read is the buttons' step, and takes nothing else
+    /// with it.
+    @Test(arguments: [
+        #"{"skip":{"amount":2,"unit":"sentence"},"siriSkip":[1],"siriBigSkip":{"amount":9,"unit":"minute"}}"#,
+        #"{"skip":{"amount":2,"unit":"sentence"},"siriSkip":{"amount":2,"unit":"word"},"siriBigSkip":{"amount":9,"unit":"minute"}}"#,
+    ])
+    func anUnreadableSiriStepIsTheButtonsStep(_ text: String) async throws {
+        let (database, _) = try makeDatabase()
+        try database.execute("INSERT INTO settings (key, value) VALUES ('listening.steps', '\(text)')")
+        let read = try await database.settings.value(for: ListeningSettings.steps)
+        #expect(read.skip == SkipStep(amount: 2, unit: .sentence))
+        #expect(read.siriSkip == SkipStep(amount: 2, unit: .sentence))
+        #expect(read.bigSkip == StepSettings.defaultBigSkip)
+        #expect(read.siriBigSkip == SkipStep(amount: 9, unit: .minute, kind: .bigSkip))
     }
 
     /// The shape build 1 wrote (amount and unit only) is read with design-2 §3's
     /// migration: an amount equal to the old default under another unit was carried over by
-    /// the bug, so that unit shows its default.
+    /// the bug, so that unit shows its default. Siri's step is a copy of the migrated one.
     @Test(arguments: [
         ("skip", #"{"amount":30,"unit":"sentence"}"#, SkipUnit.sentence, 1, [SkipUnit: Int]()),
         ("skip", #"{"amount":30,"unit":"minute"}"#, .minute, 1, [:]),
@@ -254,6 +337,9 @@ import TTSPlanning
         #expect(step.amount(in: .second) == (member == "skip" ? (amounts[.second] ?? 30) : (amounts[.second] ?? 120)))
         // The other step is its default.
         #expect((member == "skip" ? settings.bigSkip : settings.skip) == (member == "skip" ? StepSettings.defaultBigSkip : StepSettings.defaultSkip))
+        // Siri's steps are the buttons' as read.
+        #expect(settings.siriSkip == settings.skip)
+        #expect(settings.siriBigSkip == settings.bigSkip)
     }
 
     struct ForeignSteps: Sendable, CustomTestStringConvertible {
@@ -266,31 +352,35 @@ import TTSPlanning
         ForeignSteps(
             testDescription: "a unit this version does not know",
             text: #"{"skip":{"amount":2,"unit":"word"},"bigSkip":{"amount":10,"unit":"minute"},"track":"chapter"}"#,
-            expected: StepSettings(bigSkip: SkipStep(amount: 10, unit: .minute, kind: .bigSkip), track: .chapter)),
+            expected: copied(bigSkip: SkipStep(amount: 10, unit: .minute, kind: .bigSkip))),
         ForeignSteps(
             testDescription: "an amount without its unit",
-            text: #"{"skip":{"amount":2},"track":"sentence"}"#, expected: StepSettings(track: .sentence)),
+            text: #"{"skip":{"amount":2},"track":"sentence"}"#, expected: StepSettings()),
         ForeignSteps(
             testDescription: "an amount out of range",
             text: #"{"skip":{"amount":0,"unit":"character"}}"#,
-            expected: StepSettings(skip: SkipStep(amount: 1, unit: .character))),
+            expected: copied(skip: SkipStep(amount: 1, unit: .character))),
         ForeignSteps(
-            testDescription: "a track step this version does not know",
+            testDescription: "a track step, which this version ignores",
             text: #"{"track":"volume","skip":{"amount":45,"unit":"second"}}"#,
-            expected: StepSettings(skip: SkipStep(amount: 45, unit: .second))),
+            expected: copied(skip: SkipStep(amount: 45, unit: .second))),
         ForeignSteps(testDescription: "not an object", text: "[30]", expected: StepSettings()),
         ForeignSteps(
             testDescription: "amounts with a unit this version does not know and a value that is no number",
             text: #"{"skip":{"amount":4,"unit":"sentence","amounts":{"sentence":4,"word":9,"second":"lots","character":5000}}}"#,
-            expected: StepSettings(skip: SkipStep(.skip, unit: .sentence, amounts: [.sentence: 4, .character: 1_000]))),
+            expected: copied(skip: SkipStep(.skip, unit: .sentence, amounts: [.sentence: 4, .character: 1_000]))),
         ForeignSteps(
             testDescription: "amounts with a unit this version does not know as the current one",
             text: #"{"bigSkip":{"amount":4,"unit":"word","amounts":{"sentence":4}}}"#,
-            expected: StepSettings(bigSkip: SkipStep(.bigSkip, unit: .minute, amounts: [.sentence: 4]))),
+            expected: copied(bigSkip: SkipStep(.bigSkip, unit: .minute, amounts: [.sentence: 4]))),
         ForeignSteps(
             testDescription: "amounts that are not an object",
             text: #"{"skip":{"amount":30,"unit":"sentence","amounts":[1,2]}}"#,
-            expected: StepSettings(skip: SkipStep(.skip, unit: .sentence))),
+            expected: copied(skip: SkipStep(.skip, unit: .sentence))),
+        ForeignSteps(
+            testDescription: "a Siri member of a later version beside the four",
+            text: #"{"skip":{"amount":3,"unit":"sentence"},"siriSkip":{"amount":1,"unit":"paragraph"},"siriJump":{"amount":9}}"#,
+            expected: StepSettings(skip: SkipStep(amount: 3, unit: .sentence), siriSkip: SkipStep(amount: 1, unit: .paragraph))),
     ]
 
     @Test(arguments: foreignStepRows)

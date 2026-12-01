@@ -1,5 +1,6 @@
 import AppIntents
 import Listening
+import ListeningContracts
 import ListeningCoordinator
 
 /// PLAN 8 `GetCurrentSentence` (Shortcuts app): the text of the sentence being read, or
@@ -14,7 +15,7 @@ struct GetCurrentSentenceIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        let text = try await provider.perform("GetCurrentSentence") { services throws(IntentFailure) in
+        let text = try await provider.perform(.getCurrentSentence) { services throws(IntentFailure) in
             guard let text = await services.currentSentenceText() else { throw .playback(.noBookOpen) }
             return text
         }

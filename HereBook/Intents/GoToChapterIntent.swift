@@ -1,5 +1,6 @@
 import AppIntents
 import Listening
+import ListeningContracts
 import ListeningCoordinator
 
 /// PLAN 8 `GoToChapter` (Shortcuts app): a chapter picked from the open book, or a chapter
@@ -31,7 +32,7 @@ struct GoToChapterIntent: AudioPlaybackIntent {
     func perform() async throws -> some IntentResult {
         let chapter = chapter.map { (bookID: $0.bookID, index: $0.index) }
         let number = number
-        let target = try await provider.perform("GoToChapter") { services throws(IntentFailure) -> ChapterTarget? in
+        let target = try await provider.perform(.goToChapter) { services throws(IntentFailure) -> ChapterTarget? in
             // The titles are read only for a number: an entity names its chapter itself.
             var titles: [String] = []
             if chapter == nil, number != nil { titles = try await ChapterTarget.titles(ofOpenBookIn: services) }

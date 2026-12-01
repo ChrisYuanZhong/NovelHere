@@ -1,4 +1,5 @@
 import Listening
+import ListeningContracts
 
 /// How code without a view reaches the launched facade: App Intents, which run in the app's
 /// process, possibly on a cold launch into the background with no window (PLAN 8). Made
@@ -20,6 +21,17 @@ final class ServicesProvider {
     /// The facade, once launched; throws the launch's failure (the app shows it in its window).
     func ready() async throws(LaunchError) -> HereBookServices {
         try await model.ready()
+    }
+
+    /// Puts an intent's line in the diagnostics log (requests-9): at once when the facade is
+    /// launched, else once the launch under way finishes, without holding up the intent. A
+    /// failed launch has no log to write to.
+    func record(_ diagnostic: IntentDiagnostic) {
+        if let services = model.launchedServices {
+            services.recordIntent(diagnostic)
+        } else {
+            Task { (try? await model.ready())?.recordIntent(diagnostic) }
+        }
     }
 
     /// Shows the book in the reader once launched (the reader needs the facade): PLAN 8

@@ -3,29 +3,32 @@ import ListeningCoordinator
 import SwiftUI
 import TTSPlanning
 
-/// The full player's moves: previous / next sentence, 15 s back and forward, play/pause,
-/// previous / next chapter. Every move is a `SeekRequest` to the coordinator, which lands it
-/// on a sentence start (PLAN 6.11: seconds are listening time at the current speed) and
-/// keeps playing if it was; a move that fails shows as the snapshot's `lastError`.
+/// The full player's moves: previous / next sentence, go back and go forward, play/pause,
+/// previous / next chapter. Every move goes to the coordinator, which lands it on a sentence
+/// start (PLAN 6.11: seconds are listening time at the current speed) and keeps playing if
+/// it was; a move that fails shows as the snapshot's `lastError`.
+///
+/// Go back and go forward move by the buttons' Go Back / Go Forward step (Skip Steps →
+/// Buttons, 30 s by default; the same step Previous / Next does on the lock screen,
+/// requests-9), with the step's number in the symbol when SF Symbols draws it. A touch and
+/// hold opens a menu with Jump Back / Jump Forward, the buttons' Jump step; VoiceOver has it
+/// as an action of the button.
 struct PlayerTransportControls: View {
     @Environment(AppModel.self) private var model
-
-    /// The full player's own skip interval (PLAN 6.9: ±15 s; the lock screen shows previous /
-    /// next track instead, decision 59); the symbols say 15.
-    private static let skipSeconds = 15
 
     var body: some View {
         let chapter = model.playing.chapterIndex ?? 0
         let chapterCount = model.playing.book?.chapterCount ?? 0
+        let steps = model.settings.steps
         VStack(spacing: 20) {
             HStack {
                 move("Previous Sentence", systemImage: "backward.fill", amount: 1, unit: .sentence, direction: .backward)
                 Spacer(minLength: 0)
-                move("Back \(Self.skipSeconds) Seconds", systemImage: "gobackward.15", amount: Self.skipSeconds, unit: .second, direction: .backward)
+                stepButton(.backward, go: steps.goStep(.buttons), jump: steps.jumpStep(.buttons))
                 Spacer(minLength: 0)
                 PlayerPlayPauseButton(font: .system(.largeTitle))
                 Spacer(minLength: 0)
-                move("Forward \(Self.skipSeconds) Seconds", systemImage: "goforward.15", amount: Self.skipSeconds, unit: .second, direction: .forward)
+                stepButton(.forward, go: steps.goStep(.buttons), jump: steps.jumpStep(.buttons))
                 Spacer(minLength: 0)
                 move("Next Sentence", systemImage: "forward.fill", amount: 1, unit: .sentence, direction: .forward)
             }
@@ -77,6 +80,36 @@ struct PlayerTransportControls: View {
                 .contentShape(.rect)
         }
         .accessibilityLabel(Text(title))
+    }
+
+    /// Go back or go forward by the buttons' step; a touch and hold offers the Jump.
+    private func stepButton(_ direction: SeekDirection, go: SkipStep, jump: SkipStep) -> some View {
+        let back = direction == .backward
+        let goLabel = back
+            ? String(localized: "Go Back \(go.distance)", comment: "Full player: VoiceOver label of the go-back button, with the step (“Go Back 30 seconds”).")
+            : String(localized: "Go Forward \(go.distance)", comment: "Full player: VoiceOver label of the go-forward button, with the step (“Go Forward 30 seconds”).")
+        let jumpLabel = back
+            ? String(localized: "Jump Back \(jump.distance)", comment: "Full player: the go-back button's touch-and-hold menu item and VoiceOver action (“Jump Back 5 minutes”).")
+            : String(localized: "Jump Forward \(jump.distance)", comment: "Full player: the go-forward button's touch-and-hold menu item and VoiceOver action (“Jump Forward 5 minutes”).")
+        let goAction: NavigateAction = back ? .goBack : .goForward
+        let jumpAction: NavigateAction = back ? .bigStepBack : .bigStepForward
+        return Menu {
+            Button(jumpLabel, systemImage: jump.symbol(direction)) { navigate(jumpAction) }
+        } label: {
+            Image(systemName: go.symbol(direction))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+        } primaryAction: {
+            navigate(goAction)
+        }
+        .menuIndicator(.hidden)
+        .tint(.primary)
+        .accessibilityLabel(Text(verbatim: goLabel))
+        .accessibilityAction(named: Text(verbatim: jumpLabel)) { navigate(jumpAction) }
+    }
+
+    private func navigate(_ action: NavigateAction) {
+        Task { try? await model.services.coordinator.navigate(action, from: .buttons) }
     }
 
     private func seek(amount: Int, unit: SeekUnit, direction: SeekDirection) {

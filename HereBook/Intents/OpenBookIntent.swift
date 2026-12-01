@@ -1,5 +1,6 @@
 import AppIntents
 import Listening
+import ListeningContracts
 
 /// PLAN 8 `OpenBook` (Shortcuts app): brings HereBook forward with the book in the reader.
 /// Reading does not change what plays (PLAN 6.11): the book is opened for listening only
@@ -19,7 +20,7 @@ struct OpenBookIntent: OpenIntent {
     func perform() async throws -> some IntentResult {
         let bookID = target.id
         let provider = provider
-        try await provider.perform("OpenBook") { _ throws(IntentFailure) in
+        try await provider.perform(.openBook) { _ throws(IntentFailure) in
             do throws(LaunchError) {
                 try await provider.openReader(bookID: bookID)
             } catch {

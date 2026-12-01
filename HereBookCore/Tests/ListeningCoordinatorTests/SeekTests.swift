@@ -85,22 +85,31 @@ import TTSPlanning
         #expect(harness.scheduler.lastDemand?.previousSentenceRequested == false)
     }
 
-    @Test func trackStepsFollowTheSetting() async throws {
-        let nineSeconds = SkipStep(amount: 9, unit: .second)
-        for (step, expected) in [(TrackStep.sentence, 1), (.paragraph, 3), (.chapter, 0), (.skipStep, 4)] {
-            let harness = await Self.harness(
-                preferences: ListeningPreferences(steps: StepSettings(skip: nineSeconds, track: step)))
-            try await harness.coordinator.open(bookID: Fixture.bookID)
-            try await harness.coordinator.nextTrack()
-            let chapter = step == .chapter ? 1 : 0
-            #expect(harness.highlighted == harness.sentence(chapter, expected), "\(step)")
-            try await harness.coordinator.previousTrack()
-            #expect(harness.highlighted == harness.sentence(0, 0), "\(step)")
-        }
+    /// The buttons' steps with Siri's set apart, so a move by the wrong one shows.
+    static let buttonsParagraphSiriSentence = ListeningPreferences(steps: StepSettings(
+        skip: SkipStep(amount: 1, unit: .paragraph), bigSkip: SkipStep(amount: 2, unit: .paragraph, kind: .bigSkip),
+        siriSkip: SkipStep(amount: 1, unit: .sentence), siriBigSkip: SkipStep(amount: 2, unit: .sentence, kind: .bigSkip)))
+
+    /// requests-9: Previous / Next moves by the buttons' Go Back / Go Forward step, never
+    /// by Siri's.
+    @Test func previousAndNextMoveByTheButtonsGoBackStep() async throws {
+        let steps = StepSettings(skip: SkipStep(amount: 2, unit: .sentence), siriSkip: SkipStep(amount: 1, unit: .paragraph))
+        let harness = await Self.harness(preferences: ListeningPreferences(steps: steps))
+        try await harness.coordinator.open(bookID: Fixture.bookID)
+        try await harness.coordinator.nextTrack()
+        #expect(harness.highlighted == harness.sentence(0, 2))
+        try await harness.coordinator.previousTrack()
+        #expect(harness.highlighted == harness.sentence(0, 0))
+        // By time too: 9 seconds of 2 s sentences.
+        let seconds = await Self.harness(
+            preferences: ListeningPreferences(steps: StepSettings(skip: SkipStep(amount: 9, unit: .second))))
+        try await seconds.coordinator.open(bookID: Fixture.bookID)
+        try await seconds.coordinator.nextTrack()
+        #expect(seconds.highlighted == seconds.sentence(0, 4))
     }
 
     @Test func remoteTracksAreTrackSteps() async throws {
-        let harness = await Self.harness()
+        let harness = await Self.harness(preferences: Self.buttonsParagraphSiriSentence)
         try await harness.coordinator.open(bookID: Fixture.bookID)
         await harness.coordinator.handle(.remoteCommand(.nextTrack))
         #expect(harness.highlighted == harness.sentence(0, 3))
@@ -111,9 +120,9 @@ import TTSPlanning
     }
 
     /// A car's fast-forward and rewind (decision 59): nothing at the start of a press or a
-    /// hold, one Previous / Next step at its end.
+    /// hold, one Previous / Next step (the buttons' Go Back / Go Forward) at its end.
     @Test func remoteSeeksStepOnceWhenTheyEnd() async throws {
-        let harness = await Self.harness()
+        let harness = await Self.harness(preferences: Self.buttonsParagraphSiriSentence)
         try await harness.coordinator.open(bookID: Fixture.bookID)
         await harness.coordinator.handle(.remoteCommand(.seekForward(.began)))
         #expect(harness.highlighted == harness.sentence(0, 0))

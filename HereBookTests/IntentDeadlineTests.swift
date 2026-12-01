@@ -1,4 +1,7 @@
+import Listening
+import ListeningContracts
 import ListeningCoordinator
+import ListeningShared
 import Testing
 @testable import HereBook
 
@@ -74,5 +77,47 @@ final class Gate {
     /// Lets the tasks resumed by `open()` run to their end.
     func settle() async {
         for _ in 0..<10 { await Task.yield() }
+    }
+}
+
+/// The diagnostics log's line for an intent's outcome (requests-9).
+struct IntentDiagnosticLineTests {
+    @Test func eachOutcomeHasItsLine() {
+        let done = IntentDeadline.Outcome<Int>.done(1).diagnostic(.navigate, option: .lastParagraph, milliseconds: 40, inForeground: false)
+        #expect(done == IntentDiagnostic(.navigate, option: .lastParagraph, outcome: .done, milliseconds: 40))
+        let overdue = IntentDeadline.Outcome<Int>.overdue.diagnostic(.continueListening, option: nil, milliseconds: 5_001, inForeground: false)
+        #expect(overdue.outcome == .overdue)
+        #expect(overdue.failure == nil)
+        let refused = IntentDeadline.Outcome<Int>.failed(.playback(.sessionActivationFailed(code: 561_015_905)))
+            .diagnostic(.playBook, option: nil, milliseconds: 300, inForeground: true)
+        #expect(refused == IntentDiagnostic(
+            .playBook, outcome: .failed, failure: .sessionActivationFailed, code: 561_015_905, milliseconds: 300,
+            inForeground: true))
+        let late = IntentDeadline.Outcome<Int>.failed(.overdue).diagnostic(.seek, option: nil, milliseconds: 5_000, inForeground: false)
+        #expect(late.outcome == .overdue)
+    }
+
+    @Test func eachFailureHasItsName() {
+        let failures: [(IntentFailure, IntentDiagnostic.Failure, Int?)] = [
+            (.launch(.fileSystem(code: 13)), .launch, nil),
+            (.chapterNotFound, .chapterNotFound, nil),
+            (.playback(.noBookOpen), .noBookOpen, nil),
+            (.playback(.bookUnavailable(.unknownBook)), .unknownBook, nil),
+            (.playback(.bookUnavailable(.chapterOutOfRange(3))), .chapterOutOfRange, nil),
+            (.playback(.bookUnavailable(.textUnavailable)), .textUnavailable, nil),
+            (.playback(.bookUnavailable(.storage)), .storage, nil),
+            (.playback(.bookUnavailable(.resourceNotFound)), .resourceNotFound, nil),
+            (.playback(.sessionActivationFailed(code: 7)), .sessionActivationFailed, 7),
+            (.playback(.renderer(.graphUnavailable(code: 8))), .graphUnavailable, 8),
+            (.playback(.renderer(.engineStartFailed(code: 9))), .engineStartFailed, 9),
+            (.playback(.noVoiceAvailable), .noVoiceAvailable, nil),
+        ]
+        for (failure, name, code) in failures {
+            let reason = failure.diagnosticReason
+            #expect(reason?.0 == name)
+            #expect(reason?.code == code)
+        }
+        #expect(IntentFailure.overdue.diagnosticReason == nil)
+        #expect(Set(failures.map(\.1)) == Set(IntentDiagnostic.Failure.allCases))
     }
 }

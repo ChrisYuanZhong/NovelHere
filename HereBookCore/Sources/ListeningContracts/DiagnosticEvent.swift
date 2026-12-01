@@ -15,7 +15,7 @@ import TTSControl
 public enum DiagnosticEvent: Sendable, Equatable, Codable {
     /// The cases without their payloads: the column a log is filtered by.
     public enum Kind: String, Sendable, Hashable, Codable, CaseIterable {
-        case request, check, cloudState, networkPath, lifecycle, playback, storage, startup
+        case request, check, cloudState, networkPath, lifecycle, playback, storage, startup, intent
     }
 
     /// A text request ended.
@@ -35,6 +35,9 @@ public enum DiagnosticEvent: Sendable, Equatable, Codable {
     /// One stage of a start, a seek or a speed change, from the command to the first audio
     /// (design-2 §2.4: the startup trace).
     case startup(StartupDiagnostic)
+    /// An App Intent ran: from Siri, the Shortcuts app, Spotlight or the Action button
+    /// (requests-9).
+    case intent(IntentDiagnostic)
 
     public var kind: Kind {
         switch self {
@@ -46,6 +49,7 @@ public enum DiagnosticEvent: Sendable, Equatable, Codable {
         case .playback: .playback
         case .storage: .storage
         case .startup: .startup
+        case .intent: .intent
         }
     }
 }
@@ -54,8 +58,8 @@ public enum DiagnosticEvent: Sendable, Equatable, Codable {
 ///
 /// Implemented by `Storage` (the `diagnostic` table, stamped with the wall-clock time of
 /// the call, pruned to a bounded size) and by `InMemoryDiagnostics` in tests. Called by
-/// `Listening` (requests, checks, states, paths, lifecycle, playback) and `AudioStore`
-/// (storage).
+/// `Listening` (requests, checks, states, paths, lifecycle, playback), `AudioStore`
+/// (storage) and the app's App Intents through the facade (intents).
 ///
 /// Invariants: `record` returns at once, never throws and never blocks on the database; a
 /// failure to write a diagnostic is dropped silently. Events are kept in call order.
@@ -573,4 +577,82 @@ public struct StartupDiagnostic: Sendable, Equatable, Codable {
 
     /// This stage ends its trace.
     public var closesTrace: Bool { stage == .gaveUp || stage == Self.closingStage(of: kind) }
+}
+
+// MARK: - App Intents
+
+/// One App Intent that ran (requests-9): which, with which option, how it ended and how
+/// long it took, from the call to the outcome (the launch included on a cold start). The
+/// app records it (`ServicesProvider.perform`), so a device report shows whether Siri ran
+/// an intent at all, not only what the intent moved. Enums and numbers only.
+public struct IntentDiagnostic: Sendable, Equatable, Codable {
+    /// The intent, named after its type (`NavigateIntent` is `navigate`). Stored by name: a
+    /// new intent is a new case, never a renamed one.
+    public enum Intent: String, Sendable, Hashable, Codable, CaseIterable {
+        case continueListening, pausePlayback, navigate, setSleepTimer, setRate, getReadingStatus, switchVoice
+        case playBook, togglePlayPause, stopPlayback, seek, goToChapter, setRateValue, openBook
+        case getStatus, getCurrentSentence
+    }
+
+    /// The option the intent ran with: Audiobook Move's, Speed's, Switch Voice's and Sleep
+    /// Timer's, by the option's raw value (`bigStepBack` is Jump Back; `timerOff` is the
+    /// timer's Off). Nil for an intent without one, and for the sleep timer with no length
+    /// (the stored Siri length).
+    public enum Option: String, Sendable, Hashable, Codable, CaseIterable {
+        case goBack, goForward, bigStepBack, bigStepForward, lastSentence, nextSentence, repeatSentence
+        case lastParagraph, nextParagraph, lastChapter, nextChapter
+        case faster, slower, normal, x0_5, x0_75, x1_25, x1_5, x1_75, x2
+        case primaryCloud, nextCloud, onDevice, automatic
+        case fifteenMinutes, thirtyMinutes, sixtyMinutes, endOfChapter, timerOff
+    }
+
+    public enum Outcome: String, Sendable, Hashable, Codable, CaseIterable {
+        /// Carried out (for a play: committed) within the deadline.
+        case done
+        /// It failed; `failure` says why.
+        case failed
+        /// PLAN 8's 5 s deadline passed first; the command still finishes in the background.
+        case overdue
+    }
+
+    /// Why it failed: the app's `IntentFailure`, flattened.
+    public enum Failure: String, Sendable, Hashable, Codable, CaseIterable {
+        /// The facade did not launch.
+        case launch
+        case noBookOpen
+        /// `BookTextError`.
+        case unknownBook, chapterOutOfRange, textUnavailable, storage, resourceNotFound
+        /// The audio session refused to activate; `code` is its `OSStatus`.
+        case sessionActivationFailed
+        /// `RendererError`; `code` is its `OSStatus` or error code.
+        case graphUnavailable, engineStartFailed
+        case noVoiceAvailable
+        /// The chapter asked for is not in the book.
+        case chapterNotFound
+    }
+
+    public var intent: Intent
+    public var option: Option?
+    public var outcome: Outcome
+    public var failure: Failure?
+    /// A code that belongs to the failure (an `OSStatus`).
+    public var code: Int?
+    /// From the call to the outcome, on the app's clock.
+    public var milliseconds: Int
+    /// The second try of an intent that starts audio, in the foreground after the session
+    /// refused to start in the background (PLAN 8).
+    public var inForeground: Bool
+
+    public init(
+        _ intent: Intent, option: Option? = nil, outcome: Outcome, failure: Failure? = nil, code: Int? = nil,
+        milliseconds: Int, inForeground: Bool = false
+    ) {
+        self.intent = intent
+        self.option = option
+        self.outcome = outcome
+        self.failure = failure
+        self.code = code
+        self.milliseconds = max(0, milliseconds)
+        self.inForeground = inForeground
+    }
 }

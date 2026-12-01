@@ -32,11 +32,12 @@ public struct ListeningProgress: Sendable, Equatable {
 // What App Intents ask besides the commands (PLAN 8 `Navigate`, `GetStatus`,
 // `GetCurrentSentence`), and the on-device voice the player names before anything plays.
 extension PlaybackCoordinator {
-    /// PLAN 8 `Navigate`: the move by the step settings (`NavigateAction.request(with:)`),
-    /// as `seek` makes it. Keeps playing if it was.
-    public func navigate(_ action: NavigateAction) async throws(PlaybackError) {
+    /// A named move by `source`'s steps (`NavigateAction.request(with:from:)`), as `seek`
+    /// makes it: Siri's for PLAN 8 `Navigate`, the buttons' for the full player's go-back
+    /// and go-forward buttons (requests-9). Keeps playing if it was.
+    public func navigate(_ action: NavigateAction, from source: StepSource) async throws(PlaybackError) {
         try await command { () async throws(PlaybackError) in
-            try await self.performSeek(action.request(with: self.preferences.steps))
+            try await self.performSeek(action.request(with: self.preferences.steps, from: source))
         }
     }
 
