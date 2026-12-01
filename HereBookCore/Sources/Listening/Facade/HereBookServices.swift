@@ -201,6 +201,17 @@ public final class HereBookServices {
     let readingPositions: ReadingPositionWriter
     /// The observations of launch step 6; they end with the object.
     var observers: [Task<Void, Never>] = []
+    /// Every listening setting as last read: one observation of the rows (launch step 6)
+    /// for every reader of `settings()`.
+    let settingsValues = StreamBroadcaster<ListeningSettingsValues>(replay: .latest, buffering: .newest)
+    /// The settings as last read or saved here: what a save (`update`) changes one member of.
+    var latestSettings: ListeningSettingsValues
+    /// Every book's reading and listening positions, newest first, as last read: one
+    /// observation of each kind (launch step 6) for every reader (`positions()`,
+    /// `latestActivity()`, the resume reserve), not one per reader; the listening position
+    /// is saved at every sentence.
+    let readingPositionRows = StreamBroadcaster<[SavedPosition]>(replay: .latest, buffering: .newest)
+    let listeningPositionRows = StreamBroadcaster<[SavedPosition]>(replay: .latest, buffering: .newest)
     /// Downloads for offline listening (design-3 §4–§7): the state machine, the queue, the
     /// background task and the notifications.
     let downloadRunner: DownloadRunner
@@ -212,7 +223,7 @@ public final class HereBookServices {
         scheduler: SynthesisScheduler, coordinator: PlaybackCoordinator, salvage: Task<LeftoverSalvageReport, Never>,
         fonts: FontLibrary, fontRegistration: Task<Void, Never>, themeImages: ThemeImageStore,
         storedConfigs: [StoredCloudConfig], settings: ListeningSettingsValues, rules: [ReplacementRule],
-        hasCloudConsent: Bool, downloads: [StoredDownload] = []
+        hasCloudConsent: Bool, downloads: [StoredDownload]?
     ) {
         self.environment = environment
         let link = FacadeLink()
@@ -242,6 +253,7 @@ public final class HereBookServices {
             ?? AzureOneOffCalls(AzureOneOffClient(secrets: transientSecrets))
         pushedConfigs = Self.schedulerConfigs(storedConfigs, hasCloudConsent: hasCloudConsent)
         pushedSettings = settings
+        latestSettings = settings
         let preferences = settings.preferences(configs: storedConfigs)
         pushedPreferences = preferences
         appliedSpeeds = AppliedSpeeds(settled: preferences.speeds)

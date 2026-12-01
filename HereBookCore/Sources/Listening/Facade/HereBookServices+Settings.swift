@@ -8,8 +8,14 @@ import Storage
 
 // Settings (PLAN 6): the screens' view, saving, and the push to whoever a setting steers.
 extension HereBookServices {
-    /// Every listening setting: now and after every change.
+    /// Every listening setting: now and after every change. Every reader shares one
+    /// observation of the rows (launch step 6, `settingsValues`).
     public func settings() -> AsyncStream<ListeningSettingsValues> {
+        settingsValues.subscribe()
+    }
+
+    /// The observation of every setting's row that `settingsValues` hands on.
+    func observeSettings() -> AsyncStream<ListeningSettingsValues> {
         let sources = ListeningSettingsValues.sources(database.settings, storage: storage)
         return CombinedStream.make(SettingsFold(expected: sources.count), sources: sources, output: { $0.output })
     }
@@ -20,7 +26,8 @@ extension HereBookServices {
     /// and the download notifications to the download runner.
     public func update<Value>(_ key: SettingKey<Value>, to value: Value) async throws(StorageError) {
         try await database.settings.set(value, for: key)
-        await push(try await ListeningSettingsValues.load(from: database.settings))
+        latestSettings = latestSettings.setting(key, to: value)
+        await push(latestSettings)
     }
 
     /// A speed the coordinator took from a command (the player's speed control, a remote

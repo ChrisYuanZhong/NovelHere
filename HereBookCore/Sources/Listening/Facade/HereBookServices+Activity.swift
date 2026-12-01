@@ -18,9 +18,8 @@ extension HereBookServices {
     /// another (its first sentence saves the listening position) moves it first and yields.
     public func latestActivity() -> AsyncStream<[String: Date]> {
         let books = storage.lasting { [books = database.books] in books.observeBooks() }
-        let repository = database.positions
-        let reading = storage.lasting { repository.observeRecent(.reading, limit: Self.everyBook) }
-        let listening = storage.lasting { repository.observeRecent(.listening, limit: Self.everyBook) }
+        let reading = readingPositionRows.subscribe()
+        let listening = listeningPositionRows.subscribe()
         return CombinedStream.make(
             LatestActivityFold(),
             sources: [
@@ -60,14 +59,18 @@ struct LatestActivityFold: Sendable {
     var listening: [SavedPosition]?
     /// What the stream yields; nil until every source has delivered.
     private(set) var shown: [String: Date]?
+    /// `shown`'s order, kept so that each refresh sorts the books once.
+    private var shownOrder: [String] = []
 
     /// Takes the dates the rows give now when they order the books otherwise than `shown`
     /// does, or are of other books; else keeps `shown`, so an equal output is not yielded.
     mutating func refresh() {
         guard let books, let reading, let listening else { return }
         let fresh = Self.latest(books: books, reading: reading, listening: listening)
-        if let shown, Self.order(shown) == Self.order(fresh) { return }
+        let order = Self.order(fresh)
+        if shown != nil, order == shownOrder { return }
         shown = fresh
+        shownOrder = order
     }
 
     /// The latest of each book's import and its positions' saves. A position of a book that

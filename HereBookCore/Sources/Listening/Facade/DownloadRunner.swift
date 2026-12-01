@@ -231,6 +231,11 @@ actor DownloadRunner {
     private(set) var machine: DownloadMachine
     /// The rows as last read, in the repository's order.
     private(set) var rows: [StoredDownload] = []
+    /// False while the rows have never been read: the launch could not read them, so the
+    /// machine is empty until a read works (`takeRows`).
+    private var hasRows: Bool
+    /// Whether audio playing keeps the process alive, as the coordinator last said.
+    private var isAudioAlive = false
     /// The sources (holds, voices) last pushed to the scheduler.
     private var pushedSources: [DownloadSource]?
     /// The demand last pushed (nil: none runs).
@@ -267,15 +272,24 @@ actor DownloadRunner {
     private var followers: [Task<Void, Never>] = []
     private var publisher: Task<Void, Never>?
     private var publishAgain = false
+    /// The rows and the machine the latest assembly was made from: a change of the table
+    /// that only echoes the runner's own write (each stored piece's checkpoint) assembles
+    /// nothing again.
+    private var assembledFrom: (rows: [StoredDownload], machine: DownloadMachine)?
+    /// Assemblies of the records so far (tests).
+    private(set) var assemblies = 0
     private let records = StreamBroadcaster<[DownloadRecord]>(replay: .latest, buffering: .newest)
     /// Tails of ordered stops still waiting for responses to settle (tests wait for them).
     private(set) var pendingTails = 0
 
-    init(_ dependencies: Dependencies, rows: [StoredDownload], notificationsOn: Bool = true) {
+    /// - Parameter rows: the downloads table as the launch read it (every active download
+    ///   written paused before); nil when it could not be read.
+    init(_ dependencies: Dependencies, rows: [StoredDownload]?, notificationsOn: Bool = true) {
         self.dependencies = dependencies
-        self.rows = rows
+        self.rows = rows ?? []
+        hasRows = rows != nil
         self.notificationsOn = notificationsOn
-        machine = DownloadMachine(entries: rows.map(Self.entry))
+        machine = DownloadMachine(entries: self.rows.map(Self.entry))
     }
 
     static func entry(_ row: StoredDownload) -> DownloadMachine.Entry {
@@ -286,22 +300,26 @@ actor DownloadRunner {
 
     // MARK: - Start
 
-    /// Follows the scheduler's download events, the downloads table and whether playback
-    /// keeps the process alive, and handles the launch (every active download was written
-    /// `paused(appClosed)` before).
-    func start(keepAlive: AsyncStream<PlaybackKeepAlive>) async {
+    /// Follows the scheduler's download events, the downloads table (`rowChanges`, which a
+    /// read failure does not end: `StorageWatch.lasting`) and whether playback keeps the
+    /// process alive, and handles the launch: every active download is paused(appClosed),
+    /// written again here in case the launch's own write failed.
+    func start(keepAlive: AsyncStream<PlaybackKeepAlive>, rowChanges: AsyncStream<[StoredDownload]>) async {
         await serially {
-            _ = machine.handle(.launch)
+            if hasRows {
+                await perform(machine.handle(.launch), for: .launch)
+            } else {
+                await takeRows()
+            }
             await pushSources()
         }
         let events = await dependencies.scheduler.downloadEvents()
-        let observed = dependencies.store.observe()
         followers = [
             Task { [weak self] in
                 for await event in events { await self?.schedulerEvent(event) }
             },
             Task { [weak self] in
-                for await _ in observed { await self?.reconcile() }
+                for await _ in rowChanges { await self?.reconcile() }
             },
             Task { [weak self] in
                 var alive = false
@@ -309,13 +327,36 @@ actor DownloadRunner {
                     let now = value != .none
                     guard now != alive else { continue }
                     alive = now
-                    // The pause-grace end (or a stop) while in the background stops a download
-                    // that nothing else keeps running (design-3 §5.2).
-                    await self?.handle(now ? .audioPlaying(true) : .audioStoppedInBackground)
+                    await self?.keepAliveChanged(now)
                 }
             },
         ]
         publish()
+    }
+
+    /// Whether audio playing keeps the process alive changed. The pause-grace end (or a
+    /// stop) while in the background stops a download that nothing else keeps running
+    /// (design-3 §5.2).
+    private func keepAliveChanged(_ alive: Bool) async {
+        await serially {
+            isAudioAlive = alive
+            await apply(alive ? .audioPlaying(true) : .audioStoppedInBackground)
+        }
+    }
+
+    /// The rows the launch could not read, read now: the machine starts from them as at a
+    /// launch, then takes the scene and the audio as they are. Nothing when the read fails
+    /// again (the next change of the table tries once more).
+    private func takeRows() async {
+        guard let fresh = try? await dependencies.store.all() else { return }
+        rows = fresh
+        hasRows = true
+        machine = DownloadMachine(entries: rows.map(Self.entry))
+        await perform(machine.handle(.launch), for: .launch)
+        if !isInBackground { await apply(.foregroundEntered) }
+        if isAudioAlive { await apply(.audioPlaying(true)) }
+        await pushDemand()
+        Self.logger.info("rows read after the launch: \(fresh.count, privacy: .public)")
     }
 
     func stop() {
@@ -433,8 +474,7 @@ actor DownloadRunner {
     private func covered(_ id: DownloadID) async {
         guard machine.entry(id)?.state == .active, var row = row(id) else { return }
         row = await countCovered(row)
-        let pieces = (try? await dependencies.audioStore.storedPieces(bookID: row.bookID, fingerprints: row.hold.fingerprints)) ?? []
-        let seconds = pieces.filter { row.hold.holds(Self.storedPiece($0)) }.reduce(0) { $0 + $1.duration }
+        let seconds = await held(by: row).seconds
         if let extended = await dependencies.hooks.topUp(row, seconds), extended.end > row.end {
             pendingEnd[id] = extended
             Self.logger.info("top-up \(id.rawValue, privacy: .public) to \(extended.totalCharacters, privacy: .public) characters")
@@ -470,12 +510,19 @@ actor DownloadRunner {
     /// the ordered stop; its audio went with the book); holds and records follow.
     private func reconcile() async {
         await serially {
+            guard hasRows else {
+                await takeRows()
+                await pushSources()
+                publish()
+                return
+            }
             await refreshRows()
             let present = Set(rows.map(\.id))
             for gone in machine.entries where !present.contains(gone.id) {
                 await apply(.delete(gone.id))
             }
             await pushSources()
+            if let assembledFrom, assembledFrom.rows == rows, assembledFrom.machine == machine { return }
             publish()
         }
     }
@@ -588,11 +635,16 @@ actor DownloadRunner {
             await refreshRows()
             await pushSources()
         case .releaseAudio(let id):
-            removedRows[id] = nil
-            if let ids = pendingRelease.removeValue(forKey: id), !ids.isEmpty {
-                let removed = try? await dependencies.audioStore.remove(ids: ids)
-                Self.logger.info("released \(removed?.pieceIDs.count ?? 0, privacy: .public) pieces of \(id.rawValue, privacy: .public)")
-            }
+            // Decided again now, among what the delete found: a download started since may
+            // hold some of it, and listening may have reserved it.
+            let row = removedRows.removeValue(forKey: id)
+            guard let candidates = pendingRelease.removeValue(forKey: id), !candidates.isEmpty, let row else { return }
+            await refreshRows()
+            let still = Set(await removable(row))
+            let ids = candidates.filter(still.contains)
+            guard !ids.isEmpty else { return }
+            let removed = try? await dependencies.audioStore.remove(ids: ids)
+            Self.logger.info("released \(removed?.pieceIDs.count ?? 0, privacy: .public) pieces of \(id.rawValue, privacy: .public)")
         case .raiseStopFlag:
             dependencies.stopFlag.raise()
         case .clearStopFlag:
@@ -741,8 +793,7 @@ actor DownloadRunner {
     /// stored piece of its fingerprints within the range, after responses settled.
     private func writeKeptEnd(_ id: DownloadID) async {
         guard let row = row(id) else { return }
-        let pieces = (try? await dependencies.audioStore.storedPieces(bookID: row.bookID, fingerprints: row.hold.fingerprints)) ?? []
-        let ends = pieces.filter { row.hold.holds(Self.storedPiece($0)) }.map {
+        let ends = await held(by: row).pieces.map {
             TextPosition(chapterIndex: $0.chapterIndex, utf16Offset: $0.utf16Range.upperBound)
         }
         let end = DownloadMachine.keptEnd(start: row.start, end: row.end, storedPieceEnds: ends)
@@ -795,10 +846,6 @@ actor DownloadRunner {
 
     private func row(_ id: DownloadID) -> StoredDownload? {
         rows.first { $0.id == id }
-    }
-
-    static func storedPiece(_ summary: PieceSummary) -> StoredPiece {
-        summary.retentionPiece
     }
 
     // MARK: - The scheduler
@@ -900,12 +947,8 @@ actor DownloadRunner {
             lastProgressAt = dependencies.clock.now()
             await endGraceTask()
             Self.logger.info("task attached")
-            let effects = machine.handle(.taskAttached)
-            if machine.task != .attached {
-                // Nothing to run: the machine finished it at once.
-                task = attached
-            }
-            await perform(effects, for: .taskAttached)
+            // With nothing to run the machine finishes it at once (`.completeTask`).
+            await perform(machine.handle(.taskAttached), for: .taskAttached)
             await pushDemand()
             armTimer()
             publish()
@@ -953,7 +996,7 @@ actor DownloadRunner {
         case .downloaded(let id):
             guard let row = row(id) else { return (wording.downloadedTitle(book: ""), "") }
             let book = await dependencies.hooks.bookTitle(row.bookID)
-            let stored = await storedFigures(row)
+            let stored = await held(by: row)
             return (wording.downloadedTitle(book: book), wording.downloadedSubtitle(duration: stored.seconds, bytes: stored.bytes))
         }
     }
@@ -961,7 +1004,7 @@ actor DownloadRunner {
     /// Listening seconds stored, and of the whole range at the pace they had (the request
     /// when nothing is stored yet).
     private func listeningTimes(_ row: StoredDownload) async -> (done: TimeInterval, total: TimeInterval) {
-        let stored = await storedFigures(row)
+        let stored = await held(by: row)
         let total: TimeInterval
         if row.doneCharacters > 0, stored.seconds > 0 {
             total = stored.seconds * Double(max(row.totalCharacters, row.doneCharacters)) / Double(row.doneCharacters)
@@ -971,10 +1014,10 @@ actor DownloadRunner {
         return (stored.seconds, max(total, stored.seconds))
     }
 
-    private func storedFigures(_ row: StoredDownload) async -> (seconds: TimeInterval, bytes: Int64) {
+    /// The stored pieces `row`'s hold holds now.
+    private func held(by row: StoredDownload) async -> HeldAudio {
         let pieces = (try? await dependencies.audioStore.storedPieces(bookID: row.bookID, fingerprints: row.hold.fingerprints)) ?? []
-        let held = pieces.filter { row.hold.holds(Self.storedPiece($0)) }
-        return (held.reduce(0) { $0 + $1.duration }, held.reduce(0) { $0 + Int64($1.byteCount) })
+        return row.hold.held(in: pieces)
     }
 
     // MARK: - Notifications (design-3 §5.7)
@@ -994,7 +1037,7 @@ actor DownloadRunner {
         guard notificationsOn, let row = row(id),
               await dependencies.notifier.authorization().allowsNotifications else { return }
         let book = await dependencies.hooks.bookTitle(row.bookID)
-        let stored = await storedFigures(row)
+        let stored = await held(by: row)
         let words = wording.downloadedNotification(book: book, duration: stored.seconds, bytes: stored.bytes)
         await dependencies.notifier.post(
             DownloadNotification(
@@ -1097,6 +1140,8 @@ actor DownloadRunner {
     private func publishLoop() async {
         repeat {
             publishAgain = false
+            assembledFrom = (rows, machine)
+            assemblies += 1
             let records = await dependencies.hooks.records(rows, machine)
             self.records.yield(records)
         } while publishAgain

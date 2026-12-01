@@ -5,8 +5,8 @@ import ListeningShared
 import TTSConfig
 import TTSPlanning
 
-// The public types of the downloads API (design-3 §9), early, so the stage-3 lanes share
-// them. `HereBookServices+Downloads` (stage 3) returns and takes these.
+// The public types of the downloads API (design-3 §9), which `HereBookServices+Downloads`
+// returns and takes.
 //
 // Defined below the facade, where the pure code and the database rows need them too:
 // - `DownloadID`, `DownloadState`, `DownloadPauseReason`, `DownloadVoiceReason`,
@@ -30,7 +30,8 @@ public enum DownloadUnavailable: Sendable, Hashable {
 
 /// Everything the Download sheet shows and computes from, read once when it opens
 /// (design-3 §3, §9). The estimate is recomputed from it as the value changes
-/// (`DownloadEstimate`, `DownloadRange`), off the main actor.
+/// (`DownloadEstimate`, `DownloadRange`) with no read of the book or the volume: the fast
+/// path is the walk alone.
 public struct DownloadPlan: Sendable, Equatable {
     /// Where a download may start (design-3 §3.3).
     public struct Start: Sendable, Hashable {
@@ -103,7 +104,8 @@ public struct DownloadPlan: Sendable, Equatable {
     public var voice: Voice
     /// The voices a quota failover would use, in order (`DownloadFailover.candidates`).
     public var failoverCandidates: [DownloadFailover.Candidate]
-    /// The job speed: the quantized speed setting, 1 for a Fixed Speed voice.
+    /// The job speed: the voice's own speed (requests-6 decision 49) on the 0.05 grid, 1 for
+    /// a Fixed Speed voice.
     public var speed: Double
     /// The book as the walk sees it, with the sampled TTS-to-display ratio.
     public var book: DownloadBook
@@ -129,13 +131,18 @@ public struct DownloadPlan: Sendable, Equatable {
     public var playFirstOrder: PlayFirstOrder
     /// The book's language tag, for the failover candidates' language filter.
     public var bookLanguage: String?
+    /// Every chapter's title by index: the estimate names its end chapter.
+    public var chapterTitles: [Int: String]
+    /// Free space on the audio's volume when the sheet opened; nil when unknown.
+    public var freeBytes: Int64?
 
     public init(
         bookID: String, bookTitle: String, starts: [Start], defaultStart: Start.Kind, voice: Voice,
         failoverCandidates: [DownloadFailover.Candidate], speed: Double, book: DownloadBook, pace: DownloadPace,
         countedRatio: Double, markupPerRequest: Int, requestSize: Int, monthlyAllowance: Int?, usedThisMonth: Int,
         bytesPerSecond: Int, background: BackgroundAvailability, downloadsAhead: Int, isOnDeviceVoiceChosen: Bool,
-        playFirstOrder: PlayFirstOrder = .default, bookLanguage: String? = nil
+        playFirstOrder: PlayFirstOrder = .default, bookLanguage: String? = nil, chapterTitles: [Int: String] = [:],
+        freeBytes: Int64? = nil
     ) {
         self.bookID = bookID
         self.bookTitle = bookTitle
@@ -157,6 +164,8 @@ public struct DownloadPlan: Sendable, Equatable {
         self.isOnDeviceVoiceChosen = isOnDeviceVoiceChosen
         self.playFirstOrder = playFirstOrder
         self.bookLanguage = bookLanguage
+        self.chapterTitles = chapterTitles
+        self.freeBytes = freeBytes
     }
 
     public func start(_ kind: Start.Kind) -> Start? {

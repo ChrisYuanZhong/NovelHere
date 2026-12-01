@@ -53,9 +53,8 @@ extension HereBookServices {
     /// now and after every change of a position (the listening one changes at every sentence
     /// while playing). As stored, not resolved; `readingPosition` resolves.
     public func positions() -> AsyncStream<[String: BookPositions]> {
-        let repository = database.positions
-        let reading = storage.lasting { repository.observeRecent(.reading, limit: Self.everyBook) }
-        let listening = storage.lasting { repository.observeRecent(.listening, limit: Self.everyBook) }
+        let reading = readingPositionRows.subscribe()
+        let listening = listeningPositionRows.subscribe()
         return CombinedStream.make(
             PositionsFold(),
             sources: [

@@ -23,8 +23,8 @@ extension HereBookServices {
     }
 
     /// One meter per key fingerprint in use, in the order of the configs: now and after
-    /// every change of the configs, of a key's usage or of the listening speed (the hours
-    /// left are hours of listening at it, design-2 §1.7).
+    /// every change of the configs or of a key's usage. The hours left are hours of
+    /// listening at the speed of the key's voice (`UsageKey.speed`, design-2 §1.7).
     public func usage() -> AsyncStream<[UsageMeter]> {
         let configs = storage.lasting { [repository = database.cloudConfigs] in repository.observe() }
         let usage = database.usage
@@ -49,16 +49,8 @@ extension HereBookServices {
                                 }
                                 // The speed of the key's voice is its config's own (requests-6
                                 // decision 49): part of the key, so a new speed follows anew.
-                                let rates = AsyncStream<Double> { continuation in
-                                    continuation.yield(key.speed)
-                                    continuation.finish()
-                                }
-                                await UsageKey.follow(totals: totals, rates: rates) { totals, rate in
-                                    var pace: Double?
-                                    if let voice = key.voice {
-                                        pace = await UsageKey.pace(of: voice, rate: rate, scheduler: scheduler)
-                                    }
-                                    let figures = UsageFold.Figures(totals: totals, secondsPerCharacter: pace)
+                                for await totals in totals {
+                                    let figures = await UsageFold.Figures(key, totals: totals, scheduler: scheduler)
                                     update { $0.figures[key] = figures }
                                 }
                             }
@@ -141,32 +133,17 @@ struct UsageKey: Hashable, Sendable {
         return await scheduler.measuredSecondsPerCharacter(of: voice).map { $0 / speed }
     }
 
-    /// Calls `apply` with the latest totals and speed, after each change of either once both
-    /// have arrived, one call after another, until the calling task is canceled.
-    static func follow(
-        totals: AsyncStream<UsageTotals>, rates: AsyncStream<Double>,
-        apply: @Sendable (UsageTotals, Double) async -> Void
-    ) async {
-        enum Input: Sendable {
-            case totals(UsageTotals)
-            case rate(Double)
-        }
-        let (inputs, feed) = AsyncStream.makeStream(of: Input.self)
-        let feeders = [
-            Task { for await value in totals { feed.yield(.totals(value)) } },
-            Task { for await value in rates { feed.yield(.rate(value)) } },
-        ]
-        var latestTotals: UsageTotals?
-        var latestRate: Double?
-        for await input in inputs {
-            switch input {
-            case .totals(let value): latestTotals = value
-            case .rate(let value): latestRate = value
-            }
-            guard let latestTotals, let latestRate else { continue }
-            await apply(latestTotals, latestRate)
-        }
-        for feeder in feeders { feeder.cancel() }
+    /// This period's totals of a key, read off the main actor; nil when none are stored or
+    /// they can't be read.
+    @concurrent
+    static func totals(_ key: UsageRecordKey, usage: UsageRepository) async -> UsageTotals? {
+        (try? usage.loadTotals(for: key)) ?? nil
+    }
+
+    /// The day a key's usage period starts: that of the first of its configs in the user's
+    /// order that sets one (as `SchedulerConfig.usageResetDay` says), else 1.
+    static func resetDay(of fingerprint: String, in configs: [StoredCloudConfig]) -> Int {
+        configs.lazy.filter { $0.keyFingerprint == fingerprint }.compactMap(\.usageResetDay).first ?? 1
     }
 
     /// The keys of `configs`, in the order of their first config.
@@ -180,11 +157,10 @@ struct UsageKey: Hashable, Sendable {
         }
         return order.map { fingerprint in
             let configs = members[fingerprint] ?? []
-            let voiced = configs.first { StoredConfigShape($0).azure != nil }
+            let voiced = configs.lazy.compactMap { config in StoredConfigShape(config).azure.map { (config, $0) } }.first
             return UsageKey(
-                fingerprint: fingerprint, resetDay: configs.lazy.compactMap(\.usageResetDay).first ?? 1,
-                voice: voiced.flatMap { StoredConfigShape($0).azure?.fingerprint },
-                speed: PlaybackRate.normalized(voiced?.speed ?? PlaybackRate.normal))
+                fingerprint: fingerprint, resetDay: resetDay(of: fingerprint, in: configs),
+                voice: voiced?.1.fingerprint, speed: PlaybackRate.normalized(voiced?.0.speed ?? PlaybackRate.normal))
         }
     }
 }
@@ -195,6 +171,18 @@ struct UsageFold: Sendable {
     struct Figures: Sendable {
         var totals: UsageTotals
         var secondsPerCharacter: Double?
+
+        init(totals: UsageTotals, secondsPerCharacter: Double?) {
+            self.totals = totals
+            self.secondsPerCharacter = secondsPerCharacter
+        }
+
+        /// `key`'s totals with the pace of its voice at its speed (`UsageKey.pace`).
+        init(_ key: UsageKey, totals: UsageTotals, scheduler: SynthesisScheduler) async {
+            var pace: Double?
+            if let voice = key.voice { pace = await UsageKey.pace(of: voice, rate: key.speed, scheduler: scheduler) }
+            self.init(totals: totals, secondsPerCharacter: pace)
+        }
     }
 
     /// Counted characters per character of text in the books HereBook is made for: a Han

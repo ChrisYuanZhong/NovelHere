@@ -154,7 +154,7 @@ final class BookImporter {
             case .duplicate(let book) where job.opensDuplicate:
                 await model.openReader(bookID: book.id)
             case .imported(let book, _) where replacementQuestion == nil:
-                if let older = model.services.earlierVersion(of: book) {
+                if let older = await model.services.earlierVersion(of: book) {
                     replacementQuestion = ReplacementQuestion(older: older, newer: book, encoding: job.encoding)
                 }
             default:

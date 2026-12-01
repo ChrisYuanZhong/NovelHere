@@ -195,22 +195,6 @@ enum DownloadPlanner {
         return chapter.sentences[chapter.titleSentences.upperBound - 1].sentence.range.upperBound
     }
 
-    /// TTS characters of the pieces in `pieces` that `hold` holds, and their listening
-    /// seconds: "Already Downloaded" and what is not a hole.
-    static func stored(_ pieces: [PieceSummary], in hold: DownloadHold) -> (seconds: TimeInterval, bytes: Int64, displayUnits: Int) {
-        var seconds: TimeInterval = 0
-        var bytes: Int64 = 0
-        var units = 0
-        for piece in pieces where hold.holds(
-            bookID: piece.bookID, chapterIndex: piece.chapterIndex, utf16Range: piece.utf16Range,
-            fingerprint: piece.fingerprint) {
-            seconds += piece.duration
-            bytes += Int64(piece.byteCount)
-            units += piece.utf16Range.count
-        }
-        return (seconds, bytes, units)
-    }
-
     /// The text of `hold`'s range that `pieces` hold, and the range's own text, in UTF-16
     /// units of the chapters' lengths; a piece crossing an edge of the range counts inside
     /// it only.
@@ -227,9 +211,7 @@ enum DownloadPlanner {
             rangeUnits += clipped(index, 0..<max(length, 0))
         }
         var heldUnits = 0
-        for piece in pieces where hold.holds(
-            bookID: piece.bookID, chapterIndex: piece.chapterIndex, utf16Range: piece.utf16Range,
-            fingerprint: piece.fingerprint) {
+        for piece in hold.held(in: pieces).pieces {
             heldUnits += clipped(piece.chapterIndex, piece.utf16Range)
         }
         return (heldUnits, rangeUnits)
@@ -319,15 +301,18 @@ extension HereBookServices {
         let failover = DownloadPlanner.failoverCandidates(
             candidates, jobSpeed: speed, failedConfigIDs: [chosen.configID], tried: [chosen.configID],
             bookLanguage: outline.metadata.language)
+        let titles = Dictionary(outline.chapters.map { ($0.index, $0.title) }, uniquingKeysWith: { first, _ in first })
+        let freeBytes = await freeSpace()
+        let used = await usedThisMonth(keyFingerprint: chosen.keyFingerprint)
         return .ready(DownloadPlan(
             bookID: bookID, bookTitle: outline.metadata.title, starts: starts, defaultStart: defaultStart, voice: voice,
             failoverCandidates: failover, speed: speed, book: book, pace: pace,
             countedRatio: DownloadPlanner.countedRatio(sample), markupPerRequest: DownloadPlanner.markupPerRequest(voice.synthesis),
             requestSize: chosen.requestSize, monthlyAllowance: chosen.hasMonthlyAllowance ? chosen.monthlyAllowance : nil,
-            usedThisMonth: usedThisMonth(keyFingerprint: chosen.keyFingerprint), bytesPerSecond: DownloadPlanner.bytesPerSecond(voice.synthesis),
+            usedThisMonth: used, bytesPerSecond: DownloadPlanner.bytesPerSecond(voice.synthesis),
             background: background, downloadsAhead: max(downloadsAhead, 0),
             isOnDeviceVoiceChosen: link.outlook == .unavailable(.onDeviceVoiceChosen), playFirstOrder: settings.playFirstOrder,
-            bookLanguage: outline.metadata.language))
+            bookLanguage: outline.metadata.language, chapterTitles: titles, freeBytes: freeBytes))
     }
 
     // MARK: - The estimate and the range
@@ -350,7 +335,7 @@ extension HereBookServices {
             }
             let hold = DownloadHold(bookID: plan.bookID, fingerprints: [plan.voice.fingerprint], start: range.start, end: range.end)
             let pieces = (try? await audioStore.storedPieces(bookID: plan.bookID, fingerprints: [plan.voice.fingerprint])) ?? []
-            let stored = DownloadPlanner.stored(pieces, in: hold)
+            let stored = hold.held(in: pieces)
             already = stored.seconds
             let storedCharacters = Int((Double(stored.displayUnits) * plan.book.ttsPerDisplayUnit).rounded())
             holes = max(range.ttsCharacters - storedCharacters, 0)
@@ -442,9 +427,18 @@ extension HereBookServices {
     ) async -> [DownloadFailover.Candidate] {
         guard hasCloudConsent else { return [] }
         let language = (try? await library.outline(bookID: bookID))?.metadata.language
+        return downloadFailoverCandidates(
+            bookLanguage: language, jobSpeed: jobSpeed, failedConfigIDs: failedConfigIDs, tried: tried)
+    }
+
+    /// The same for a book whose language is known.
+    func downloadFailoverCandidates(
+        bookLanguage: String?, jobSpeed: Double, failedConfigIDs: Set<String>, tried: Set<String>
+    ) -> [DownloadFailover.Candidate] {
+        guard hasCloudConsent else { return [] }
         return DownloadPlanner.failoverCandidates(
             downloadVoiceCandidates(), jobSpeed: jobSpeed, failedConfigIDs: failedConfigIDs, tried: tried,
-            bookLanguage: language)
+            bookLanguage: bookLanguage)
     }
 
     /// `configID`'s voice frozen at a download's `speed`; nil when the config is gone, off,
@@ -475,17 +469,22 @@ extension HereBookServices {
         }
     }
 
-    /// Counted characters used this period on a key: committed + lost + pending.
-    func usedThisMonth(keyFingerprint: String) -> Int {
+    /// Counted characters used this period on a key: committed + lost + pending, in the
+    /// period the usage meter counts (`UsageKey.resetDay`).
+    func usedThisMonth(keyFingerprint: String) async -> Int {
         guard !keyFingerprint.isEmpty else { return 0 }
-        let resetDay = storedConfigs.first { $0.keyFingerprint == keyFingerprint }?.usageResetDay ?? 1
+        let resetDay = UsageKey.resetDay(of: keyFingerprint, in: storedConfigs)
         let period = UsagePeriod.containing(environment.dates.now(), resetDay: resetDay)
-        let totals = (try? database.usage.loadTotals(for: UsageRecordKey(keyFingerprint: keyFingerprint, period: period))) ?? nil
-        guard let totals else { return 0 }
+        guard let totals = await UsageKey.totals(
+            UsageRecordKey(keyFingerprint: keyFingerprint, period: period), usage: database.usage)
+        else { return 0 }
         return totals.committed + totals.lost + totals.pending
     }
 
+    /// The title of chapter `index`: from the plan (it holds every chapter's), the outline
+    /// read only for a plan made without them.
     private func chapterTitle(_ index: Int, of plan: DownloadPlan) async -> String {
+        if let title = plan.chapterTitles[index] { return title }
         if let title = plan.starts.first(where: { $0.position.chapterIndex == index })?.chapterTitle { return title }
         return (try? await library.outline(bookID: plan.bookID))?.chapters.first { $0.index == index }?.title ?? ""
     }

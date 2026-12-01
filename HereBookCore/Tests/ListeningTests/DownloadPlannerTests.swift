@@ -212,6 +212,63 @@ import TTSPlanning
         #expect(capped.startTextHash == (try await rig.chapter(capped.range.start.chapterIndex, of: book.id)).textHash)
     }
 
+    /// The sheet's estimate runs at every slider stop: it takes the free space and the
+    /// chapter titles from the plan, read when the sheet opened, not from the volume and the
+    /// outline again.
+    @Test func theEstimateReadsNothingThePlanHolds() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        try await rig.importConfig()
+        let book = try await rig.importBook()
+        rig.freeSpace.set(123_456_789)
+        guard case .ready(var plan) = await rig.services.downloadPlan(bookID: book.id) else {
+            Issue.record("a plan")
+            return
+        }
+        let outline = try await rig.services.library.outline(bookID: book.id)
+        #expect(plan.freeBytes == 123_456_789)
+        #expect(plan.chapterTitles.count == outline.chapters.count)
+        let reads = rig.freeSpace.reads
+        let hours = 100 * plan.pace.secondsPerCharacter / 3600
+        let first = try #require(await rig.services.downloadEstimate(plan, hours: hours, exact: false))
+        plan.chapterTitles[first.range.end.chapterIndex] = "From the plan"
+        for _ in 0..<5 {
+            let estimate = try #require(await rig.services.downloadEstimate(plan, hours: hours, exact: false))
+            #expect(estimate.endChapterTitle == "From the plan")
+        }
+        #expect(rig.freeSpace.reads == reads)
+    }
+
+    /// The sheet's "used this month" counts the period the usage meter counts: a key's reset
+    /// day is that of the first of its configs that sets one, here only the second.
+    @Test func usedThisMonthCountsTheMetersPeriod() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        try await rig.importConfig()
+        let sameKey = try String(contentsOf: TestContent.configFile, encoding: .utf8)
+            .replacingOccurrences(of: TestContent.configID, with: "same-key")
+        try await rig.services.commitConfigImport(try rig.services.previewConfigImport(json: Data(sameKey.utf8)))
+        let now = rig.dates.now()
+        let day = try #require((2...28).first {
+            UsagePeriod.containing(now, resetDay: $0) != UsagePeriod.containing(now, resetDay: 1)
+        })
+        var second = try #require(try await rig.database.cloudConfigs.config(id: "same-key"))
+        second.usageResetDay = day
+        try await rig.database.cloudConfigs.update(second)
+        await rig.settle()
+        let key = try #require(second.keyFingerprint)
+        try rig.database.usage.saveTotals(
+            UsageTotals(committed: 1_000), for: UsageRecordKey(keyFingerprint: key, period: UsagePeriod.containing(now, resetDay: day)))
+
+        #expect(await rig.services.usedThisMonth(keyFingerprint: key) == 1_000)
+        let meters = rig.services.usage()
+        var iterator = meters.makeAsyncIterator()
+        let meter = try #require(await ConfigImportTests.next(of: &iterator) { $0.first?.totals.committed == 1_000 }?.first)
+        #expect(meter.period == UsagePeriod.containing(now, resetDay: day))
+    }
+
     @Test func noConfigOrNoConsentHasNothingToOffer() async throws {
         let rig = ServicesRig()
         defer { rig.removeFiles() }

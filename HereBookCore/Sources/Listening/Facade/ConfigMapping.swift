@@ -1,5 +1,6 @@
 import CoreModel
 import Foundation
+import Synchronization
 import ListeningContracts
 import ListeningScheduler
 import ListeningShared
@@ -73,14 +74,29 @@ extension ConfigImportCandidate {
     }
 }
 
-/// What a stored config's JSON is, worked out once per use.
-struct StoredConfigShape {
+/// What a stored config's JSON is (`TTSConfigImporter.classify`). Worked out once per
+/// config and JSON in the process: the lists, meters, records and the Download sheet read
+/// every config's shape at every change, and a config's JSON changes only when it is saved.
+struct StoredConfigShape: Sendable {
     let azure: AzureVoiceConfig?
     let unsupportedReason: UnsupportedReason?
     /// The host of the first request step, as the import screen showed it.
     let host: String?
 
+    /// The shapes worked out so far, by config id, with the JSON each was worked out from.
+    private static let known = Mutex<[String: (json: JSONValue, shape: StoredConfigShape)]>([:])
+
     init(_ stored: StoredCloudConfig) {
+        if let known = Self.known.withLock({ $0[stored.id] }), known.json == stored.storedJSON {
+            self = known.shape
+            return
+        }
+        self.init(classifying: stored)
+        let shape = self
+        Self.known.withLock { $0[stored.id] = (stored.storedJSON, shape) }
+    }
+
+    private init(classifying stored: StoredCloudConfig) {
         switch TTSConfigImporter.classify(stored.storedJSON) {
         case .azure(let config):
             azure = config

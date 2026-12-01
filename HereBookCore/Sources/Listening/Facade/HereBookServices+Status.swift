@@ -87,11 +87,9 @@ extension HereBookServices {
         fold.configs = configs
         for key in keys {
             let period = UsagePeriod.containing(now, resetDay: key.resetDay)
-            let totals = (try? database.usage.loadTotals(for: UsageRecordKey(keyFingerprint: key.fingerprint, period: period)))
-                ?? nil
-            var pace: Double?
-            if let voice = key.voice { pace = await scheduler.measuredSecondsPerCharacter(of: voice) }
-            fold.figures[key] = UsageFold.Figures(totals: totals ?? UsageTotals(), secondsPerCharacter: pace)
+            let totals = await UsageKey.totals(
+                UsageRecordKey(keyFingerprint: key.fingerprint, period: period), usage: database.usage)
+            fold.figures[key] = await UsageFold.Figures(key, totals: totals ?? UsageTotals(), scheduler: scheduler)
         }
         let meters = fold.meters(now: now) ?? []
         return meters.first { meter in activeConfigID.map(meter.configIDs.contains) ?? false } ?? meters.first

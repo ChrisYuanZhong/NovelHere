@@ -51,20 +51,25 @@ enum DownloadRecords {
         return .missing
     }
 
+    /// What the records of one book share, read once per assembly.
+    struct Book: Sendable {
+        var title = ""
+        var language: String?
+        /// Each chapter's title, and the hash of its text, by index.
+        var chapterTitles: [Int: String] = [:]
+        var chapterHashes: [Int: String] = [:]
+        /// The book's stored pieces of every fingerprint its downloads use.
+        var pieces: [PieceSummary] = []
+    }
+
     /// One record.
     static func record(
         _ row: StoredDownload, bookTitle: String, chapterTitles: [Int: String], startChapterHash: String?,
         pieces: [PieceSummary], machine: DownloadMachine, current: Current, continueCandidate: DownloadFailover.Candidate?
     ) -> DownloadRecord {
-        let hold = row.hold
+        let held = row.hold.held(in: pieces)
         var secondsByFingerprint: [VoiceFingerprint: TimeInterval] = [:]
-        var seconds: TimeInterval = 0
-        var bytes: Int64 = 0
-        for piece in pieces where hold.holds(
-            bookID: piece.bookID, chapterIndex: piece.chapterIndex, utf16Range: piece.utf16Range,
-            fingerprint: piece.fingerprint) {
-            seconds += piece.duration
-            bytes += Int64(piece.byteCount)
+        for piece in held.pieces {
             secondsByFingerprint[piece.fingerprint, default: 0] += piece.duration
         }
         let voices = row.voices.map { voice in
@@ -85,7 +90,7 @@ enum DownloadRecords {
             startChapterTitle: chapterTitles[row.start.chapterIndex] ?? "",
             endChapterTitle: chapterTitles[row.end.chapterIndex] ?? "", voices: voices,
             totalCharacters: row.totalCharacters, doneCharacters: row.doneCharacters,
-            countedCharacters: row.countedCharacters, listeningSeconds: seconds, byteCount: bytes,
+            countedCharacters: row.countedCharacters, listeningSeconds: held.seconds, byteCount: held.bytes,
             holes: holes(
                 state: row.state, doneCharacters: row.doneCharacters, totalCharacters: row.totalCharacters,
                 startTextHash: row.startTextHash, startChapterHash: startChapterHash),
@@ -98,29 +103,46 @@ enum DownloadRecords {
 
 extension HereBookServices {
     /// The records of `stored` with their live state from the runner's `machine`, in the
-    /// rows' order.
+    /// rows' order. Each book's outline and stored pieces are read once; the records are
+    /// put together off the main actor.
     func makeDownloadRecords(_ stored: [StoredDownload], machine: DownloadMachine) async -> [DownloadRecord] {
         guard !stored.isEmpty else { return [] }
         let current = downloadRecordsCurrent()
-        var outlines: [String: BookOutline?] = [:]
-        var pieces: [String: [PieceSummary]] = [:]
-        var records: [DownloadRecord] = []
-        for row in stored {
-            if outlines[row.bookID] == nil { outlines[row.bookID] = .some(try? await library.outline(bookID: row.bookID)) }
-            let outline = outlines[row.bookID] ?? nil
-            if pieces[row.bookID] == nil {
-                let fingerprints = Set(stored.filter { $0.bookID == row.bookID }.flatMap { $0.voices.map(\.fingerprint) })
-                pieces[row.bookID] = (try? await audioStore.storedPieces(bookID: row.bookID, fingerprints: fingerprints)) ?? []
-            }
-            let titles = Dictionary(
-                (outline?.chapters ?? []).map { ($0.index, $0.title) }, uniquingKeysWith: { first, _ in first })
-            let startHash = outline?.chapters.first { $0.index == row.start.chapterIndex }?.textHash
-            records.append(DownloadRecords.record(
-                row, bookTitle: outline?.metadata.title ?? "", chapterTitles: titles, startChapterHash: startHash,
-                pieces: pieces[row.bookID] ?? [], machine: machine, current: current,
-                continueCandidate: await continueCandidate(for: row, current: current)))
+        var books: [String: DownloadRecords.Book] = [:]
+        for bookID in Set(stored.map(\.bookID)) {
+            books[bookID] = await recordBook(bookID, fingerprints: Set(
+                stored.filter { $0.bookID == bookID }.flatMap { $0.voices.map(\.fingerprint) }))
         }
-        return records
+        let candidates = stored.map { continueCandidate(for: $0, language: books[$0.bookID]?.language, current: current) }
+        return await Self.records(stored, books: books, candidates: candidates, machine: machine, current: current)
+    }
+
+    private func recordBook(_ bookID: String, fingerprints: Set<VoiceFingerprint>) async -> DownloadRecords.Book {
+        var book = DownloadRecords.Book()
+        if let outline = try? await library.outline(bookID: bookID) {
+            book.title = outline.metadata.title
+            book.language = outline.metadata.language
+            for chapter in outline.chapters where book.chapterTitles[chapter.index] == nil {
+                book.chapterTitles[chapter.index] = chapter.title
+                book.chapterHashes[chapter.index] = chapter.textHash
+            }
+        }
+        book.pieces = (try? await audioStore.storedPieces(bookID: bookID, fingerprints: fingerprints)) ?? []
+        return book
+    }
+
+    @concurrent
+    private nonisolated static func records(
+        _ stored: [StoredDownload], books: [String: DownloadRecords.Book], candidates: [DownloadFailover.Candidate?],
+        machine: DownloadMachine, current: DownloadRecords.Current
+    ) async -> [DownloadRecord] {
+        zip(stored, candidates).map { row, candidate in
+            let book = books[row.bookID] ?? DownloadRecords.Book()
+            return DownloadRecords.record(
+                row, bookTitle: book.title, chapterTitles: book.chapterTitles,
+                startChapterHash: book.chapterHashes[row.start.chapterIndex], pieces: book.pieces, machine: machine,
+                current: current, continueCandidate: candidate)
+        }
     }
 
     /// The book bar of a download (design-3 §8.5): the gray book with the parts its voices
@@ -129,9 +151,7 @@ extension HereBookServices {
         guard let outline = try? await library.outline(bookID: download.bookID) else { return .empty }
         let hold = download.hold
         let pieces = (try? await audioStore.storedPieces(bookID: download.bookID, fingerprints: hold.fingerprints)) ?? []
-        let held = pieces.filter {
-            hold.holds(bookID: $0.bookID, chapterIndex: $0.chapterIndex, utf16Range: $0.utf16Range, fingerprint: $0.fingerprint)
-        }
+        let held = hold.held(in: pieces).pieces
         let listening = try? await database.positions.position(bookID: download.bookID, kind: .listening)
         return DownloadBar.make(
             chapters: outline.chapters.map { DownloadBar.Chapter(index: $0.index, utf16Length: $0.utf16Length) },
@@ -160,12 +180,14 @@ extension HereBookServices {
 
     /// "Continue with %@" (design-3 §6.6): when the voice an unfinished download uses now
     /// is gone or off, the first voice it could move to.
-    private func continueCandidate(for row: StoredDownload, current: DownloadRecords.Current) async -> DownloadFailover.Candidate? {
+    private func continueCandidate(
+        for row: StoredDownload, language: String?, current: DownloadRecords.Current
+    ) -> DownloadFailover.Candidate? {
         guard row.state != .finished, let last = row.voices.last, current.configs[last.configID]?.isAvailable != true else {
             return nil
         }
-        return await downloadFailoverCandidates(
-            bookID: row.bookID, jobSpeed: row.speed, failedConfigIDs: [last.configID],
+        return downloadFailoverCandidates(
+            bookLanguage: language, jobSpeed: row.speed, failedConfigIDs: [last.configID],
             tried: Set(row.voices.map(\.configID))).first
     }
 }

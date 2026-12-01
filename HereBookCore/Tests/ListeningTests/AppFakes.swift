@@ -191,12 +191,19 @@ final class FakeContinuedTask: ContinuedTask {
 /// Free space the test sets.
 final class FakeFreeSpace: FreeSpaceReading {
     private let bytes = Mutex<Int64?>(10_000_000_000)
+    private let readCount = Mutex(0)
 
     func set(_ value: Int64?) {
         bytes.withLock { $0 = value }
     }
 
-    func availableForImportantUsage() -> Int64? { bytes.withLock { $0 } }
+    /// How many times the space was read.
+    var reads: Int { readCount.withLock { $0 } }
+
+    func availableForImportantUsage() -> Int64? {
+        readCount.withLock { $0 += 1 }
+        return bytes.withLock { $0 }
+    }
 }
 
 /// Local notifications as a test sees them.

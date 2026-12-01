@@ -23,8 +23,14 @@ extension HereBookServices {
     /// "re-import of an updated file keeps position and audio"): another book of the same
     /// format, title and author, the most recently imported first. Nil when there is none or
     /// the list cannot be read. A file byte for byte the same is `.duplicate` already.
-    public func earlierVersion(of book: BookRecord) -> BookRecord? {
-        guard let books = try? database.books.books() else { return nil }
+    public func earlierVersion(of book: BookRecord) async -> BookRecord? {
+        await Self.earlierVersion(of: book, books: database.books)
+    }
+
+    /// Off the main actor: the whole shelf is read.
+    @concurrent
+    nonisolated static func earlierVersion(of book: BookRecord, books repository: BookRepository) async -> BookRecord? {
+        guard let books = try? repository.books() else { return nil }
         return books
             .filter {
                 $0.id != book.id && $0.format == book.format && $0.metadata.title == book.metadata.title

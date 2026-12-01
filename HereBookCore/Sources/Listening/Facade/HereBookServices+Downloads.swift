@@ -35,12 +35,13 @@ extension HereBookServices {
 
     /// The estimate of `hours` (nil: the rest of the book) from `start` (nil: the plan's
     /// default): the fast path while the value moves, the exact one (`exact`) after it
-    /// settles. Nil when nothing is left from that start.
+    /// settles. Nil when nothing is left from that start. The free space is the plan's,
+    /// read when the sheet opened.
     public func downloadEstimate(
         _ plan: DownloadPlan, start: DownloadPlan.Start.Kind? = nil, hours: Double?, exact: Bool
     ) async -> DownloadPlanEstimate? {
         await makeDownloadEstimate(
-            plan, start: start ?? plan.defaultStart, hours: hours, exact: exact, freeBytes: freeSpace())
+            plan, start: start ?? plan.defaultStart, hours: hours, exact: exact, freeBytes: plan.freeBytes)
     }
 
     /// Download (design-3 §3.7): fixes the range at a sentence end, writes the download with
@@ -169,9 +170,15 @@ extension HereBookServices {
         return await makeDownloadBar(row)
     }
 
-    /// Free space on the audio's volume; nil when unknown.
-    public func freeSpace() -> Int64? {
-        environment.freeSpace.availableForImportantUsage()
+    /// Free space on the audio's volume; nil when unknown. Read off the main actor: the
+    /// system's read takes tens of milliseconds.
+    public func freeSpace() async -> Int64? {
+        await Self.freeSpace(of: environment.freeSpace)
+    }
+
+    @concurrent
+    nonisolated static func freeSpace(of reader: any FreeSpaceReading) async -> Int64? {
+        reader.availableForImportantUsage()
     }
 
     /// Low Power Mode, Background App Refresh, Low Data Mode, and whether the background task
@@ -191,7 +198,7 @@ extension HereBookServices {
         let totals = (try? await audioStore.storedAudioTotals(holds: rows.map(\.hold))) ?? [:]
         return StorageSummary(
             downloads: totals[.downloads] ?? .zero, kept: totals[.kept] ?? .zero, other: totals[.other] ?? .zero,
-            downloadCount: rows.count, freeBytes: freeSpace())
+            downloadCount: rows.count, freeBytes: await freeSpace())
     }
 
     /// Delete… of kept or other stored audio. Holds are always respected; each book's resume
@@ -251,8 +258,13 @@ extension HereBookServices {
         return DownloadPlanner.heldText(pieces, in: hold, chapterLengths: lengths)
     }
 
-    func downloadBookTitle(_ bookID: String) -> String {
-        ((try? database.books.book(id: bookID)) ?? nil)?.metadata.title ?? ""
+    func downloadBookTitle(_ bookID: String) async -> String {
+        await Self.bookTitle(bookID, books: database.books)
+    }
+
+    @concurrent
+    nonisolated static func bookTitle(_ bookID: String, books: BookRepository) async -> String {
+        ((try? books.book(id: bookID)) ?? nil)?.metadata.title ?? ""
     }
 
     /// The next voice in the user's order after `failedConfigID` (design-3 §6.5), frozen at

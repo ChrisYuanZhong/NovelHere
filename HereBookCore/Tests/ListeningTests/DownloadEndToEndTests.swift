@@ -339,4 +339,45 @@ struct DownloadEndToEndTests {
         await rig.run(for: 20, step: 1)
         #expect(rig.cloud.requests.count == requests)
     }
+
+    /// A stored piece assembles the records once: the change of the table its checkpoint
+    /// makes echoes the runner's own write, which the assembly after the piece already saw.
+    @Test func aStoredPieceAssemblesTheRecordsOnce() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book)
+        let before = await rig.services.downloadRunner.assemblies
+        #expect(await rig.runUntilFinished(id, limit: 300))
+        await rig.run(for: 2)
+        await rig.services.downloadRunner.idle()
+        let pieces = try await rig.heldPieces(id).count
+        let assemblies = await rig.services.downloadRunner.assemblies - before
+        #expect(pieces >= 4)
+        #expect(assemblies <= pieces + 6)
+    }
+
+    /// Deleting a running download releases its audio only once the responses in flight
+    /// settled; a download of the same range started meanwhile holds that audio by then, and
+    /// keeps it.
+    @Test func aDownloadStartedWhileADeleteSettlesKeepsTheAudioItHolds() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let first = try await rig.startDownload(book)
+        await rig.run(until: { ((try? await rig.heldPieces(first).count) ?? 0) >= 2 }, limit: 120)
+        rig.cloud.holdAnswers(true)
+        await rig.run(until: { await !rig.services.scheduler.downloadInFlightProgress().isEmpty }, limit: 30)
+        let boughtByFirst = Set(try await rig.heldPieces(first).map(\.id))
+        #expect(boughtByFirst.count >= 2)
+
+        await rig.services.deleteDownload(first)
+        #expect(await rig.services.downloadRunner.pendingTails == 1)
+        let second = try await rig.startDownload(book)
+        let heldBySecond = Set(try await rig.heldPieces(second).map(\.id))
+        #expect(!heldBySecond.intersection(boughtByFirst).isEmpty)
+
+        rig.cloud.holdAnswers(false)
+        await rig.run(until: { await rig.services.downloadRunner.pendingTails == 0 }, limit: 40)
+        let remaining = Set(try rig.pieceRows(bookID: book.id).filter { $0.state == .complete }.map(\.id))
+        #expect(heldBySecond.intersection(boughtByFirst).subtracting(remaining).isEmpty)
+    }
 }

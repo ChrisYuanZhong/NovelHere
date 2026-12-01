@@ -10,20 +10,64 @@ import TTSPlanning
 // `ListeningSettingsValues` as Storage keeps it (one row per `ListeningSettings` key) and
 // as the scheduler and the coordinator take it.
 extension ListeningSettingsValues {
+    /// One stored setting and the member it fills.
+    struct Field: Sendable {
+        let name: String
+        /// Reads the row into its member.
+        let load: @Sendable (SettingsRepository, inout ListeningSettingsValues) async throws(StorageError) -> Void
+        /// The row's observation (through `storage`) as a source of `SettingsFold`.
+        let source: @Sendable (SettingsRepository, StorageWatch) -> CombinedStream.Source<SettingsFold>
+        /// Sets the member to a value of its type (a value of another type changes nothing).
+        let assign: @Sendable (inout ListeningSettingsValues, any Sendable) -> Void
+
+        init<Value>(_ key: SettingKey<Value>, _ member: WritableKeyPath<ListeningSettingsValues, Value> & Sendable) {
+            name = key.name
+            load = { (settings, values) throws(StorageError) in values[keyPath: member] = try await settings.value(for: key) }
+            assign = { values, value in
+                if let value = value as? Value { values[keyPath: member] = value }
+            }
+            source = { settings, storage in
+                { update in
+                    for await value in storage.lasting({ settings.observe(key) }) {
+                        update { fold in
+                            fold.values[keyPath: member] = value
+                            fold.delivered.insert(key.name)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every member and its row: the one list `load` and `sources` follow.
+    static let fields: [Field] = [
+        Field(ListeningSettings.buffer, \.buffer),
+        Field(ListeningSettings.localVoiceGrace, \.localVoiceGrace),
+        Field(ListeningSettings.onDeviceSpeed, \.onDeviceSpeed),
+        Field(ListeningSettings.localVoiceID, \.localVoiceID),
+        Field(ListeningSettings.downloadsOnWiFiOnly, \.downloadsOnWiFiOnly),
+        Field(ListeningSettings.speaksChapterTitles, \.speaksChapterTitles),
+        Field(ListeningSettings.skipsFrontMatter, \.skipsFrontMatter),
+        Field(ListeningSettings.steps, \.steps),
+        Field(ListeningSettings.playFirstOrder, \.playFirstOrder),
+        Field(ListeningSettings.downloadNotifications, \.downloadNotifications),
+    ]
+
+    /// These values with `key`'s member set to `value`; the same values for a key that is
+    /// not one of `fields`.
+    func setting<Value>(_ key: SettingKey<Value>, to value: Value) -> ListeningSettingsValues {
+        var values = self
+        Self.fields.first { $0.name == key.name }?.assign(&values, value)
+        return values
+    }
+
     /// Every setting as stored now (a missing or unreadable row reads as its default).
     static func load(from settings: SettingsRepository) async throws(StorageError) -> ListeningSettingsValues {
-        ListeningSettingsValues(
-            buffer: try await settings.value(for: ListeningSettings.buffer),
-            localVoiceGrace: try await settings.value(for: ListeningSettings.localVoiceGrace),
-            onDeviceSpeed: try await settings.value(for: ListeningSettings.onDeviceSpeed),
-            localVoiceID: try await settings.value(for: ListeningSettings.localVoiceID),
-            downloadsOnWiFiOnly: try await settings.value(for: ListeningSettings.downloadsOnWiFiOnly),
-            speaksChapterTitles: try await settings.value(for: ListeningSettings.speaksChapterTitles),
-            skipsFrontMatter: try await settings.value(for: ListeningSettings.skipsFrontMatter),
-            usageReminderPercent: try await settings.value(for: ListeningSettings.usageReminderPercent),
-            steps: try await settings.value(for: ListeningSettings.steps),
-            playFirstOrder: try await settings.value(for: ListeningSettings.playFirstOrder),
-            downloadNotifications: try await settings.value(for: ListeningSettings.downloadNotifications))
+        var values = ListeningSettingsValues()
+        for field in fields {
+            try await field.load(settings, &values)
+        }
+        return values
     }
 
     /// What the scheduler plans with (PLAN 6.3).
@@ -45,33 +89,7 @@ extension ListeningSettingsValues {
     /// One `CombinedStream` source per stored setting, each observed through `storage`; the
     /// output is complete once every one has delivered.
     static func sources(_ settings: SettingsRepository, storage: StorageWatch) -> [CombinedStream.Source<SettingsFold>] {
-        [
-            follow(ListeningSettings.buffer, in: settings, storage) { $0.buffer = $1 },
-            follow(ListeningSettings.localVoiceGrace, in: settings, storage) { $0.localVoiceGrace = $1 },
-            follow(ListeningSettings.onDeviceSpeed, in: settings, storage) { $0.onDeviceSpeed = $1 },
-            follow(ListeningSettings.localVoiceID, in: settings, storage) { $0.localVoiceID = $1 },
-            follow(ListeningSettings.downloadsOnWiFiOnly, in: settings, storage) { $0.downloadsOnWiFiOnly = $1 },
-            follow(ListeningSettings.speaksChapterTitles, in: settings, storage) { $0.speaksChapterTitles = $1 },
-            follow(ListeningSettings.skipsFrontMatter, in: settings, storage) { $0.skipsFrontMatter = $1 },
-            follow(ListeningSettings.usageReminderPercent, in: settings, storage) { $0.usageReminderPercent = $1 },
-            follow(ListeningSettings.steps, in: settings, storage) { $0.steps = $1 },
-            follow(ListeningSettings.playFirstOrder, in: settings, storage) { $0.playFirstOrder = $1 },
-            follow(ListeningSettings.downloadNotifications, in: settings, storage) { $0.downloadNotifications = $1 },
-        ]
-    }
-
-    private static func follow<Value>(
-        _ key: SettingKey<Value>, in settings: SettingsRepository, _ storage: StorageWatch,
-        _ assign: @escaping @Sendable (inout ListeningSettingsValues, Value) -> Void
-    ) -> CombinedStream.Source<SettingsFold> {
-        { update in
-            for await value in storage.lasting({ settings.observe(key) }) {
-                update { fold in
-                    assign(&fold.values, value)
-                    fold.delivered.insert(key.name)
-                }
-            }
-        }
+        fields.map { $0.source(settings, storage) }
     }
 }
 

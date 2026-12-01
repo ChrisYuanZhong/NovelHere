@@ -222,8 +222,10 @@ public struct UsageMeter: Sendable, Equatable, Identifiable {
     }
 }
 
-/// Every listening setting of `Storage.ListeningSettings`, as one value for the settings
-/// screens.
+/// Every listening setting of `Storage.ListeningSettings` that something reads, as one
+/// value for the settings screens (`ListeningSettingsValues.fields` maps each to its row).
+/// The usage reminder's (`usageReminderPercent`) is left out until the reminder is built
+/// (PLAN 6.6).
 public struct ListeningSettingsValues: Sendable, Equatable {
     public var buffer: BufferSettings
     public var localVoiceGrace: LocalVoiceGrace
@@ -234,7 +236,6 @@ public struct ListeningSettingsValues: Sendable, Equatable {
     public var downloadsOnWiFiOnly: Bool
     public var speaksChapterTitles: Bool
     public var skipsFrontMatter: Bool
-    public var usageReminderPercent: Int?
     /// 跳转步长 (PLAN 8).
     public var steps: StepSettings
     /// Play First / 优先播放 (requests-6 decision 51): the order of Current, Short-term Buffer
@@ -251,7 +252,6 @@ public struct ListeningSettingsValues: Sendable, Equatable {
         downloadsOnWiFiOnly: Bool = ListeningSettings.downloadsOnWiFiOnly.defaultValue,
         speaksChapterTitles: Bool = ListeningSettings.speaksChapterTitles.defaultValue,
         skipsFrontMatter: Bool = ListeningSettings.skipsFrontMatter.defaultValue,
-        usageReminderPercent: Int? = ListeningSettings.usageReminderPercent.defaultValue,
         steps: StepSettings = ListeningSettings.steps.defaultValue,
         playFirstOrder: PlayFirstOrder = ListeningSettings.playFirstOrder.defaultValue,
         downloadNotifications: Bool = ListeningSettings.downloadNotifications.defaultValue
@@ -263,7 +263,6 @@ public struct ListeningSettingsValues: Sendable, Equatable {
         self.downloadsOnWiFiOnly = downloadsOnWiFiOnly
         self.speaksChapterTitles = speaksChapterTitles
         self.skipsFrontMatter = skipsFrontMatter
-        self.usageReminderPercent = usageReminderPercent
         self.steps = steps
         self.playFirstOrder = playFirstOrder
         self.downloadNotifications = downloadNotifications

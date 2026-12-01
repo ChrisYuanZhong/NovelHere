@@ -7,13 +7,24 @@ import UIKit
 /// the book's cover, elapsed time, duration, rate and playback state, and while the
 /// on-device voice speaks the app's label for it (`NowPlayingDictionary`). The cover is
 /// read off the main actor, once per book, and kept, small, while that book is published.
+/// A publication never waits for it (the coordinator awaits `publish` while it opens a
+/// book): what is known is shown at once, and the cover is added once it is decoded.
 @MainActor
 public final class SystemNowPlaying: NowPlayingPublishing {
+    /// The published book's cover: one decode per file, which every publication of the
+    /// book shares.
+    private struct Cover {
+        let url: URL
+        let decoding: Task<UIImage?, Never>
+        /// The artwork once decoded; `.some(nil)` for a file that is not an image.
+        var artwork: MPMediaItemArtwork??
+    }
+
     private let center: MPNowPlayingInfoCenter
     private let onDeviceVoiceLabel: String?
-    private var cover: (url: URL, artwork: MPMediaItemArtwork?)?
-    /// Counts publications and clears: one that waited for its cover while a later one
-    /// came does not overwrite it.
+    private var cover: Cover?
+    /// Counts publications and clears: a cover decoded after a later one came is not added
+    /// to an earlier one's values.
     private var generation: UInt64 = 0
 
     /// - Parameter onDeviceVoiceLabel: the app's localized words for the on-device voice.
@@ -25,12 +36,35 @@ public final class SystemNowPlaying: NowPlayingPublishing {
     public func publish(_ info: NowPlayingInfo) async {
         generation &+= 1
         let mine = generation
-        var values = NowPlayingDictionary.make(info, onDeviceVoiceLabel: onDeviceVoiceLabel)
-        let artwork = await artwork(for: info.coverImageURL)
-        guard mine == generation else { return }
-        if let artwork { values[MPMediaItemPropertyArtwork] = artwork }
-        center.nowPlayingInfo = values
-        center.playbackState = NowPlayingDictionary.playbackState(info.state)
+        guard let url = info.coverImageURL else {
+            cover = nil
+            show(info, artwork: nil)
+            return
+        }
+        if cover?.url != url {
+            cover = Cover(url: url, decoding: Task { await Self.loadImage(url) })
+        }
+        guard let current = cover else { return }
+        if let known = current.artwork {
+            show(info, artwork: known)
+            return
+        }
+        show(info, artwork: nil)
+        let shownAt = ContinuousClock.now
+        Task {
+            let image = await current.decoding.value
+            guard cover?.url == url else { return }
+            let artwork = cover?.artwork ?? image.map(Self.artwork)
+            cover?.artwork = .some(artwork)
+            guard let artwork, mine == generation else { return }
+            // The system runs the elapsed time on from when it was set: set again as it was,
+            // it would go back by the time the decode took.
+            var shown = info
+            let waited = ContinuousClock.now - shownAt
+            shown.elapsedSeconds += (Double(waited.components.seconds) + Double(waited.components.attoseconds) / 1e18)
+                * max(info.rate, 0)
+            show(shown, artwork: artwork)
+        }
     }
 
     public func clear() async {
@@ -40,15 +74,11 @@ public final class SystemNowPlaying: NowPlayingPublishing {
         cover = nil
     }
 
-    private func artwork(for url: URL?) async -> MPMediaItemArtwork? {
-        guard let url else {
-            cover = nil
-            return nil
-        }
-        if let cover, cover.url == url { return cover.artwork }
-        let artwork = await Self.loadImage(url).map(Self.artwork)
-        cover = (url, artwork)
-        return artwork
+    private func show(_ info: NowPlayingInfo, artwork: MPMediaItemArtwork?) {
+        var values = NowPlayingDictionary.make(info, onDeviceVoiceLabel: onDeviceVoiceLabel)
+        if let artwork { values[MPMediaItemPropertyArtwork] = artwork }
+        center.nowPlayingInfo = values
+        center.playbackState = NowPlayingDictionary.playbackState(info.state)
     }
 
     /// The cover file read and decoded off the main actor, at the lock screen's size

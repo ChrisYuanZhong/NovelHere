@@ -110,9 +110,10 @@ extension HereBookServices {
             environment: environment, database: database, audioStore: audioStore, library: library,
             scheduler: scheduler, coordinator: coordinator, salvage: salvage, fonts: fonts,
             fontRegistration: fontRegistration, themeImages: ThemeImageStore(root: layout.themes), storedConfigs: configs,
-            settings: settings, rules: rules, hasCloudConsent: consent != nil, downloads: downloads ?? [])
+            settings: settings, rules: rules, hasCloudConsent: consent != nil, downloads: downloads)
         services.observeStores()
-        await services.downloadRunner.start(keepAlive: coordinator.keepAliveChanges())
+        let rowChanges = services.storage.lasting { [downloads = database.downloads] in downloads.observe() }
+        await services.downloadRunner.start(keepAlive: coordinator.keepAliveChanges(), rowChanges: rowChanges)
         return services
     }
 
@@ -176,25 +177,32 @@ extension HereBookServices {
 
     /// Follows the tables whose changes steer the listening layer: settings and configs
     /// (pushed, see `push`), replacement rules (the library prepares TTS text again) and
-    /// recent listening positions (retention's resume reserve); and the coordinator's speeds,
-    /// which the player and a remote command can change (`keepSpeeds`). Each table through `storage`, so a
-    /// read failure does not end the following.
+    /// positions (retention's resume reserve, and the rows `positions()` and
+    /// `latestActivity()` share); and the coordinator's speeds, which the player and a remote
+    /// command can change (`keepSpeeds`). Each table through `storage`, so a read failure
+    /// does not end the following.
     ///
     /// The cloud consent is not followed: only `giveCloudConsent` and `withdrawCloudConsent`
     /// write it, and they push the configs themselves. Following it as well let a value read
     /// before one of them (the launch's nil, arriving late) take the configs away again
     /// after `giveCloudConsent` had returned.
     private func observeStores() {
-        let settings = settings()
+        let settings = observeSettings()
         let repositories = (configs: database.cloudConfigs, rules: database.replacementRules, positions: database.positions)
-        let recentBooks = Self.resumeReserveBooks
         let configs = storage.lasting { repositories.configs.observe() }
         let rules = storage.lasting { repositories.rules.observe() }
-        let positions = storage.lasting { repositories.positions.observeRecent(.listening, limit: recentBooks) }
+        let reading = storage.lasting { repositories.positions.observeRecent(.reading, limit: Self.everyBook) }
+        let listening = storage.lasting { repositories.positions.observeRecent(.listening, limit: Self.everyBook) }
+        let (readingRows, listeningRows) = (readingPositionRows, listeningPositionRows)
         let snapshots = coordinator.snapshots()
         observers = [
             Task { [weak self] in
-                for await values in settings { await self?.push(values) }
+                for await values in settings {
+                    guard let self else { return }
+                    latestSettings = values
+                    settingsValues.yield(values)
+                    await push(values)
+                }
             },
             Task { [weak self] in
                 for await list in configs { await self?.push(list) }
@@ -202,9 +210,13 @@ extension HereBookServices {
             Task { [weak self] in
                 for await list in rules { await self?.push(list) }
             },
+            Task {
+                for await rows in reading { readingRows.yield(rows) }
+            },
             Task { [weak self] in
-                for await recent in positions {
-                    await self?.scheduler.setResumePositions(Self.resumePositions(recent))
+                for await rows in listening {
+                    listeningRows.yield(rows)
+                    await self?.scheduler.setResumePositions(Self.resumePositions(Array(rows.prefix(Self.resumeReserveBooks))))
                 }
             },
             Task { [weak self] in

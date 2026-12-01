@@ -264,6 +264,19 @@ import TTSPlanning
         }?.first)
         let atDouble = try #require(meter.hoursLeft)
         #expect(abs(atDouble - hours / 2) < 0.01)
+
+        // "Where am I" reads the same meter, at the voice's own speed too.
+        await rig.settle()
+        let status = try #require(await rig.services.readingStatus()?.usage)
+        #expect(status.hoursLeft.map { abs($0 - atDouble) < 0.01 } == true)
+    }
+
+    /// Every member of `ListeningSettingsValues` has its row, once, in the one list that the
+    /// load and the observation follow.
+    @Test func everySettingHasItsRow() {
+        let names = ListeningSettingsValues.fields.map(\.name)
+        #expect(Set(names).count == names.count)
+        #expect(names.count == Mirror(reflecting: ListeningSettingsValues()).children.count)
     }
 
     /// design-2 §3: a step keeps an amount per unit. Saved as the setting, the amounts of

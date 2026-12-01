@@ -120,6 +120,17 @@ import ListeningScheduler
         #expect(ConfigSummary(unsupported, link: nil).defaultRequestSize == RequestSize.defaultCharacters)
     }
 
+    /// A config's shape is worked out once per JSON, and again when its JSON changes.
+    @Test func aConfigsShapeFollowsItsJSON() {
+        let id = "shape-\(UUID().uuidString)"
+        let azure = StoredCloudConfig(id: id, name: "a", storedJSON: Self.azureJSON)
+        #expect(StoredConfigShape(azure).azure != nil)
+        let other = StoredCloudConfig(id: id, name: "a", storedJSON: ["x": 1])
+        #expect(StoredConfigShape(other).azure == nil)
+        #expect(StoredConfigShape(other).unsupportedReason != nil)
+        #expect(StoredConfigShape(azure).azure != nil)
+    }
+
     /// design-2 §2.1, §8.1: where the later size comes from (the owner's build-1 voice says
     /// 700 in its file), the first size (100 unless set, never above the later one in
     /// use) and the non-secret key ID.

@@ -29,12 +29,12 @@ import Testing
         let other = try await rig.services.importBook(from: try Self.file(named: "社戏", TestContent.book + "\n尾声\n")).book
         let newer = try await rig.services.importBook(from: try Self.file(named: "故乡", Self.updatedBook)).book
 
-        #expect(rig.services.earlierVersion(of: newer)?.id == older.id)
-        #expect(rig.services.earlierVersion(of: older)?.id == newer.id)
+        #expect(await rig.services.earlierVersion(of: newer)?.id == older.id)
+        #expect(await rig.services.earlierVersion(of: older)?.id == newer.id)
         // Another title, or no other book of that title: none.
-        #expect(rig.services.earlierVersion(of: other) == nil)
+        #expect(await rig.services.earlierVersion(of: other) == nil)
         try await rig.services.deleteBook(id: older.id)
-        #expect(rig.services.earlierVersion(of: newer) == nil)
+        #expect(await rig.services.earlierVersion(of: newer) == nil)
     }
 
     /// The earlier book takes the new file: its id, its reading position, one more

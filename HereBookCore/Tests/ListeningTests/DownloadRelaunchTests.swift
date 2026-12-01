@@ -280,6 +280,82 @@ struct DownloadRelaunchTests {
         #expect(log.last == "endUIKitTask")
     }
 
+    // MARK: - The table and the launch's writes
+
+    /// A read of the downloads table fails (a voice row that cannot be read), which ends
+    /// Storage's observation: the runner takes it up again once the row reads, so the
+    /// download of a book deleted afterward leaves the queue.
+    @Test func theRunnerFollowsTheTableAgainAfterAReadFails() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book, end: TextPosition(chapterIndex: 1, utf16Offset: 0))
+        await rig.services.pauseDownload(id)
+        await rig.run(until: { await rig.services.downloadRunner.pendingTails == 0 }, limit: 30)
+        let format = try ObservationTests.value("SELECT voiceFormat FROM downloadVoice", in: rig)
+        try ObservationTests.execute("UPDATE downloadVoice SET voiceFormat = NULL", in: rig)
+        // A write of the observation's own connection makes it read the damaged row.
+        try await rig.database.downloads.moveToBack(id: id)
+        await rig.run(for: 1)
+        try ObservationTests.execute("UPDATE downloadVoice SET voiceFormat = '\(format)'", in: rig)
+        await rig.run(for: StorageWatch.firstPause + 1)
+
+        try await rig.services.deleteBook(id: book.id)
+        await rig.run(for: 2)
+        #expect(try await rig.download(id) == nil)
+        #expect(await rig.services.downloadRunner.current.entry(id) == nil)
+    }
+
+    /// The launch writes every active download paused(appClosed) before the runner starts;
+    /// when that write failed, the runner writes it, so the rows say what the machine does.
+    @Test func theRunnerWritesThePauseOfTheLaunch() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book)
+        #expect(try await state(rig, id).0 == .active)
+        await rig.services.downloadRunner.stop()
+
+        let runner = DownloadRunner(dependencies(rig, store: rig.database.downloads), rows: try await rig.database.downloads.all())
+        await runner.start(keepAlive: AsyncStream { $0.finish() }, rowChanges: AsyncStream { $0.finish() })
+        #expect(await runner.current.entry(id)?.state == .paused)
+        #expect(try await state(rig, id) == (.paused, .appClosed))
+        await runner.stop()
+    }
+
+    /// The launch could not read the downloads: the runner takes them at the first read
+    /// that works, paused as at a launch, and continues them as the scene is active.
+    @Test func rowsTheLaunchCouldNotReadAreTakenAtTheNextRead() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book, end: TextPosition(chapterIndex: 1, utf16Offset: 0))
+        await rig.services.downloadRunner.stop()
+
+        let store = UnreadableDownloadStore(rig.database.downloads)
+        let runner = DownloadRunner(dependencies(rig, store: store), rows: nil)
+        let (changes, change) = AsyncStream.makeStream(of: [StoredDownload].self)
+        await runner.start(keepAlive: AsyncStream { $0.finish() }, rowChanges: changes)
+        #expect(await runner.current.entries.isEmpty)
+
+        store.readable = true
+        change.yield([])
+        await rig.run(until: { await runner.current.entry(id) != nil }, limit: 5)
+        await runner.idle()
+        #expect(await runner.current.entry(id)?.state == .paused)
+        #expect(try await state(rig, id) == (.paused, .appClosed))
+
+        await runner.enteredForeground()
+        #expect(await runner.current.running == id)
+        change.finish()
+        await runner.stop()
+    }
+
+    /// What a second runner over the rig's parts depends on.
+    private func dependencies(_ rig: ServicesRig, store: any DownloadStoring) -> DownloadRunner.Dependencies {
+        DownloadRunner.Dependencies(
+            store: store, scheduler: rig.services.scheduler, audioStore: rig.services.audioStore,
+            continuedProcessing: rig.continued, backgroundTasks: rig.backgroundTasks, notifier: rig.notifier,
+            stopFlag: rig.stopFlag, clock: rig.clock, hooks: HereBookServices.downloadHooks(rig.services.downloadLink))
+    }
+
     // MARK: - Failed checkpoints (design-3 §4.4 rule 6)
 
     @Test(arguments: [(StorageError.database(code: 13), DownloadPauseReason.storage), (.database(code: 1), .failed)])
@@ -392,6 +468,57 @@ final class RefusingDownloadStore: DownloadStoring {
     func checkpoint(id: DownloadID, cursor: TextPosition, doneCharacters: Int, countedDelta: Int) async throws(StorageError) {
         count.withLock { $0 += 1 }
         throw error
+    }
+
+    func addVoice(_ voice: StoredDownloadVoice, to id: DownloadID) async throws(StorageError) -> StoredDownloadVoice {
+        try await inner.addVoice(voice, to: id)
+    }
+
+    func setState(id: DownloadID, state: DownloadState, reason: DownloadPauseReason?, detail: String?) async throws(StorageError) {
+        try await inner.setState(id: id, state: state, reason: reason, detail: detail)
+    }
+
+    func setEnd(id: DownloadID, end: TextPosition, totalCharacters: Int, isTopUp: Bool) async throws(StorageError) {
+        try await inner.setEnd(id: id, end: end, totalCharacters: totalCharacters, isTopUp: isTopUp)
+    }
+
+    func moveToBack(id: DownloadID) async throws(StorageError) { try await inner.moveToBack(id: id) }
+
+    func moveNext(id: DownloadID, after running: DownloadID?) async throws(StorageError) {
+        try await inner.moveNext(id: id, after: running)
+    }
+
+    func remove(id: DownloadID) async throws(StorageError) { try await inner.remove(id: id) }
+}
+
+/// The downloads table with reads that fail until `readable` is set: a launch that could not
+/// read it.
+final class UnreadableDownloadStore: DownloadStoring {
+    private let inner: DownloadRepository
+    private let isReadable = Mutex(false)
+
+    init(_ inner: DownloadRepository) {
+        self.inner = inner
+    }
+
+    var readable: Bool {
+        get { isReadable.withLock { $0 } }
+        set { isReadable.withLock { $0 = newValue } }
+    }
+
+    func all() async throws(StorageError) -> [StoredDownload] {
+        guard readable else { throw .database(code: 1) }
+        return try await inner.all()
+    }
+
+    func observe() -> AsyncStream<[StoredDownload]> { inner.observe() }
+
+    func create(download: StoredDownload, startingVoice: StoredDownloadVoice) async throws(StorageError) -> StoredDownload {
+        try await inner.create(download: download, startingVoice: startingVoice)
+    }
+
+    func checkpoint(id: DownloadID, cursor: TextPosition, doneCharacters: Int, countedDelta: Int) async throws(StorageError) {
+        try await inner.checkpoint(id: id, cursor: cursor, doneCharacters: doneCharacters, countedDelta: countedDelta)
     }
 
     func addVoice(_ voice: StoredDownloadVoice, to id: DownloadID) async throws(StorageError) -> StoredDownloadVoice {
