@@ -10,8 +10,8 @@ import TTSPlanning
 struct PlayerTransportControls: View {
     @Environment(AppModel.self) private var model
 
-    /// PLAN 6.9's skip interval, as on the lock screen (`RemoteCommandConfiguration`); the
-    /// symbols say 15.
+    /// The full player's own skip interval (PLAN 6.9: ±15 s; the lock screen shows previous /
+    /// next track instead, decision 59); the symbols say 15.
     private static let skipSeconds = 15
 
     var body: some View {

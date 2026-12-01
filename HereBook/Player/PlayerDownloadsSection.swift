@@ -1,3 +1,4 @@
+import CoreModel
 import Listening
 import ListeningShared
 import SwiftUI
@@ -28,7 +29,7 @@ struct PlayerDownloadsSection: View {
                 NavigationLink {
                     DownloadsView()
                 } label: {
-                    LabeledContent("All Downloads", value: StorageText.size(downloads.totalBytes))
+                    LabeledContent("All Downloads", value: ByteCountText.string(downloads.totalBytes))
                 }
             } header: {
                 Text("Downloads")

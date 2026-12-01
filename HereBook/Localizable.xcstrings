@@ -5046,7 +5046,7 @@
       }
     },
     "It plays first, whatever voice and speed you use." : {
-      "comment" : "Download sheet: added to the Voice footer when Play First is Downloads (FINAL v4).",
+      "comment" : "Download sheet: added to the Voice footer when Play First ranks Downloads above Current (decision 51).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -5057,7 +5057,7 @@
       }
     },
     "It plays with this voice and speed, and whenever the cloud can't play." : {
-      "comment" : "Download sheet: added to the Voice footer when Play First is Current (FINAL v4).",
+      "comment" : "Download sheet: added to the Voice footer when Play First ranks Current above Downloads (decision 51).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -7554,7 +7554,7 @@
       }
     },
     "Plays first, whatever voice and speed you use." : {
-      "comment" : "A download's note when Play First is Downloads: its audio plays first (FINAL v4; replaces design-3's Playback Order note).",
+      "comment" : "A download's note when Play First ranks Downloads above Current: its audio plays first (decision 51).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -7576,7 +7576,7 @@
       }
     },
     "Plays when your voice and speed match, and whenever the cloud can't play." : {
-      "comment" : "A download's note when Play First is Current: when its audio plays (FINAL v4; replaces design-3's Playback Order note).",
+      "comment" : "A download's note when Play First ranks Current above Downloads: when its audio plays (decision 51).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -10839,7 +10839,7 @@
       }
     },
     "Use Cellular Data" : {
-      "comment" : "Download sheet: the download may use cellular data; the last choice, off the first time (design-3 §3.6).",
+      "comment" : "Download sheet: the download may use cellular data; the last choice, on the first time (decision 35).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -11590,7 +11590,7 @@
       }
     },
     "You're using the on-device voice; this download plays when you switch to %@." : {
-      "comment" : "Download sheet: added to the Voice footer when the listener chose the on-device voice and Play First is Current; the cloud voice's name (design-3 §3.4).",
+      "comment" : "Download sheet: added to the Voice footer when the listener chose the on-device voice and Play First ranks Current above Downloads; the cloud voice's name (design-3 §3.4).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -11623,7 +11623,7 @@
       }
     },
     "Your download (%@ %@) plays only offline now. Online uses your new speed." : {
-      "comment" : "Notice after a speed change online under Play First Current, when a download made with the earlier settings covers what's next: the download's voice and speed, such as “Xiaoxiao 1.2×”.",
+      "comment" : "Notice after a speed change online while Play First ranks Current above Downloads, when a download made with the earlier settings covers what's next: the download's voice and speed, such as “Xiaoxiao 1.2×”.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -11634,7 +11634,7 @@
       }
     },
     "Your download (%@ %@) plays only offline now. Online uses your new voice." : {
-      "comment" : "Notice after a voice change online under Play First Current, when a download made with the earlier settings covers what's next: the download's voice and speed, such as “Xiaoxiao 1.2×”.",
+      "comment" : "Notice after a voice change online while Play First ranks Current above Downloads, when a download made with the earlier settings covers what's next: the download's voice and speed, such as “Xiaoxiao 1.2×”.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -11645,7 +11645,7 @@
       }
     },
     "Your new speed starts after the downloaded part." : {
-      "comment" : "Notice after a speed change while Play First is Downloads and a download covers what's next.",
+      "comment" : "Notice after a speed change while Play First ranks Downloads above Current and a download covers what's next.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -11667,7 +11667,7 @@
       }
     },
     "Your new voice starts after the downloaded part." : {
-      "comment" : "Notice after a voice change while Play First is Downloads and a download covers what's next.",
+      "comment" : "Notice after a voice change while Play First ranks Downloads above Current and a download covers what's next.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {

@@ -138,7 +138,8 @@ struct DownloadSheetValueTests {
     @Test func downloadReadsTheTypedText() {
         let sheet = model()
         #expect(sheet.hoursText == "5")
-        let request = sheet.request(text: "15")
+        sheet.hoursText = "15"
+        let request = sheet.request()
         #expect(request?.hours == 15)
         #expect(request?.start == .listening)
     }
@@ -160,7 +161,8 @@ struct DownloadSheetValueTests {
         #expect(model(defaults: defaults).hoursText == "12")
         #expect(model(Self.plan(rest: 6.2), defaults: defaults).hoursText == "6.5")
         let sheet = model(defaults: defaults)
-        _ = sheet.request(text: "7.5")
+        sheet.hoursText = "7.5"
+        _ = sheet.request()
         #expect(defaults.double(forKey: DownloadSheetModel.lastHoursKey) == 7.5)
         #expect(model(defaults: defaults).hoursText == "7.5")
     }
@@ -184,12 +186,13 @@ struct DownloadSheetValueTests {
     }
 
     /// Test build 3 saved its untouched default (off) on every Download, under the old key:
-    /// that is no choice, so it is dropped and the sheet starts on (decision 35).
+    /// that is no choice, so the sheet never reads it and starts on (decision 35), and the
+    /// launch drops it (`forgetBuildThreeChoice`).
     @Test func testBuildThreesSavedDefaultIsNotAChoice() {
         let defaults = freshDefaults()
         defaults.set(false, forKey: "downloads.lastAllowsCellular")
-        let sheet = model(defaults: defaults)
-        #expect(sheet.allowsCellular)
+        #expect(model(defaults: defaults).allowsCellular)
+        DownloadSheetModel.forgetBuildThreeChoice(in: defaults)
         #expect(defaults.object(forKey: "downloads.lastAllowsCellular") == nil)
         #expect(model(defaults: defaults).allowsCellular)
     }

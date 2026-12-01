@@ -5,16 +5,16 @@ import ListeningCoordinator
 import ListeningShared
 import TTSPlanning
 
-/// The Downloads UI's words (design-3 §10, worded for FINAL v4's Play First), in the app's
-/// language. Durations and sizes come from the system's formatters; VoiceOver gets the wide
-/// units ("15 hours", "15小时"), never "h". Every function takes a `locale` so the tests can
-/// read both languages; the app passes none.
+/// The Downloads UI's words (design-3 §10, worded for Play First's order, decision 51), in
+/// the app's language. Durations and sizes come from the system's formatters; VoiceOver gets
+/// the wide units ("15 hours", "15小时"), never "h". Every function takes a `locale` so the
+/// tests can read both languages; the app passes none.
 enum DownloadText {
     // MARK: - Numbers
 
     /// "3 hr, 10 min" (abbreviated) or "3 hours, 10 minutes" (wide); under a minute counts
     /// as "0 min".
-    static func duration(_ seconds: TimeInterval, wide: Bool = false, locale: Locale = .current) -> String {
+    nonisolated static func duration(_ seconds: TimeInterval, wide: Bool = false, locale: Locale = .current) -> String {
         let clamped = max(seconds.isFinite ? seconds : 0, 0)
         let minutes = (clamped / 60).rounded()
         let width: Duration.UnitsFormatStyle.UnitWidth = wide ? .wide : .abbreviated
@@ -27,13 +27,8 @@ enum DownloadText {
 
     /// The size as every screen shows it (`ByteCountText`: "0 KB", never "Zero KB"). Sizes
     /// read alike in both languages, so the locale changes nothing.
-    static func bytes(_ count: Int64, locale: Locale = .current) -> String {
+    nonisolated static func bytes(_ count: Int64, locale: Locale = .current) -> String {
         ByteCountText.string(count)
-    }
-
-    /// "1.2×", as the speed control writes it.
-    static func speed(_ speed: Double, locale: Locale = .current) -> String {
-        speed.formatted(.number.precision(.fractionLength(0...2)).locale(locale)) + "×"
     }
 
     static func count(_ value: Int, locale: Locale = .current) -> String {
@@ -106,7 +101,7 @@ enum DownloadText {
             let fixed = string("1× (this voice has a fixed speed)", locale, "Download sheet, Voice row: a Fixed Speed voice (MAI, Dragon) is made at 1× whatever the speed setting (design-3 §3.4).")
             return name + " · " + fixed
         }
-        return name + " · " + Self.speed(speed, locale: locale)
+        return name + " · " + PlayerFormat.rate(speed, locale: locale)
     }
 
     /// The footer under Starts At, Ends Near and Voice (design-3 §3.4, worded for Play First:
@@ -119,12 +114,12 @@ enum DownloadText {
         ]
         switch downloadsFirst {
         case false:
-            lines.append(string("It plays with this voice and speed, and whenever the cloud can't play.", locale, "Download sheet: footer under the Voice row when Play First is Current (FINAL v4)."))
+            lines.append(string("It plays with this voice and speed, and whenever the cloud can't play.", locale, "Download sheet: added to the Voice footer when Play First ranks Current above Downloads (decision 51)."))
             if isOnDeviceVoiceChosen {
-                lines.append(string("You're using the on-device voice; this download plays when you switch to \(voiceName).", locale, "Download sheet: added to the Voice footer when the listener chose the on-device voice and Play First is Current; the cloud voice's name (design-3 §3.4)."))
+                lines.append(string("You're using the on-device voice; this download plays when you switch to \(voiceName).", locale, "Download sheet: added to the Voice footer when the listener chose the on-device voice and Play First ranks Current above Downloads; the cloud voice's name (design-3 §3.4)."))
             }
         case true:
-            lines.append(string("It plays first, whatever voice and speed you use.", locale, "Download sheet: footer under the Voice row when Play First is Downloads (FINAL v4)."))
+            lines.append(string("It plays first, whatever voice and speed you use.", locale, "Download sheet: added to the Voice footer when Play First ranks Downloads above Current (decision 51)."))
         }
         return sentences(lines)
     }
@@ -269,7 +264,7 @@ enum DownloadText {
 
     /// The short reasons of a background stop (design-3 §6.6), the same words as the
     /// background task card's subtitle.
-    static func shortReason(_ reason: DownloadShortReason, locale: Locale = .current) -> String {
+    nonisolated static func shortReason(_ reason: DownloadShortReason, locale: Locale = .current) -> String {
         switch reason {
         case .noInternet: string("No internet", locale, "Short reason a download paused, on the background task card (design-3 §6.6).")
         case .waitingForWiFi: string("Waiting for Wi-Fi", locale, "A download's state, and the background task card's short reason: the network is cellular and the download may not use it (design-3 §6.6).")
@@ -336,7 +331,8 @@ enum DownloadText {
     /// duration and the speed in words, comma-separated.
     static func summaryLine(_ record: DownloadRecord, spoken: Bool = false, locale: Locale = .current) -> String {
         let names = record.voices.map(\.displayName).joined(separator: " + ")
-        let rate = spoken ? spokenSpeed(record.speed, locale: locale) : speed(record.speed, locale: locale)
+        let rate = spoken
+            ? PlayerFormat.spokenSpeed(record.speed, locale: locale) : PlayerFormat.rate(record.speed, locale: locale)
         // Nothing stored yet: no "0 min · Zero KB".
         let stored = record.byteCount > 0 || record.listeningSeconds > 0
         let length = stored ? duration(record.listeningSeconds, wide: spoken, locale: locale) : ""
@@ -346,17 +342,11 @@ enum DownloadText {
             .joined(separator: spoken ? ", " : " · ")
     }
 
-    /// A speed as VoiceOver says it: "1.2 times" ("1.2 倍速").
-    static func spokenSpeed(_ speed: Double, locale: Locale = .current) -> String {
-        let number = speed.formatted(.number.precision(.fractionLength(0...2)).locale(locale))
-        return string("\(number) times", locale, "VoiceOver: a playback speed other than normal, such as “1.35 times”.")
-    }
-
-    /// The record's one-line note by Play First (design-3 §7.3, FINAL v4), shown only when its
-    /// voice or speed differs from the current ones.
+    /// The record's one-line note by Play First's order (design-3 §7.3, decision 51), shown
+    /// only when its voice or speed differs from the current ones.
     static func note(_ record: DownloadRecord, locale: Locale = .current) -> String? {
         guard let note = record.playbackNote, let first = record.voices.first else { return nil }
-        let speed = speed(record.speed, locale: locale)
+        let speed = PlayerFormat.rate(record.speed, locale: locale)
         let others = record.voices.dropFirst().map(\.displayName).joined(separator: ", ")
         let made: String
         if others.isEmpty {
@@ -369,13 +359,13 @@ enum DownloadText {
         return sentences([made, playbackNote(note, locale: locale)])
     }
 
-    /// When a download plays, by Play First (FINAL v4).
+    /// When a download plays, by Play First's order (decision 51).
     static func playbackNote(_ note: DownloadRecord.PlaybackNote, locale: Locale = .current) -> String {
         switch note {
         case .whenSettingsMatchOrCloudCannotPlay:
-            string("Plays when your voice and speed match, and whenever the cloud can't play.", locale, "A download's note when Play First is Current: when its audio plays (FINAL v4).")
+            string("Plays when your voice and speed match, and whenever the cloud can't play.", locale, "A download's note when Play First ranks Current above Downloads: when its audio plays (decision 51).")
         case .playsFirst:
-            string("Plays first, whatever voice and speed you use.", locale, "A download's note when Play First is Downloads: its audio plays first (FINAL v4).")
+            string("Plays first, whatever voice and speed you use.", locale, "A download's note when Play First ranks Downloads above Current: its audio plays first (decision 51).")
         }
     }
 
@@ -528,7 +518,7 @@ enum DownloadText {
 
     /// The catalog's text for `resource` in `locale`'s language. `comment` is the
     /// translator's note; the lane's strings file carries it into the catalog.
-    static func string(_ resource: LocalizedStringResource, _ locale: Locale, _ comment: StaticString) -> String {
+    nonisolated static func string(_ resource: LocalizedStringResource, _ locale: Locale, _ comment: StaticString) -> String {
         var resource = resource
         resource.locale = locale
         return String(localized: resource)

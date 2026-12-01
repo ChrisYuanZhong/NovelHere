@@ -49,7 +49,7 @@ struct FirstRunView: View {
     private var choices: some View {
         VStack(spacing: 12) {
             Button {
-                setup = AzureSetupModel(presentation: .pushed, finish: model.dismissFirstRun)
+                setup = AzureSetupModel(finish: model.dismissFirstRun)
                 isAddingVoice = true
             } label: {
                 Text("Add an Azure Voice")

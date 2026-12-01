@@ -130,7 +130,7 @@ struct DownloadSheet: View {
     private func cellularSection(_ sheet: DownloadSheetModel) -> some View {
         Section {
             Toggle(isOn: Binding(get: { sheet.allowsCellular }, set: { sheet.allowsCellular = $0 })) {
-                Text("Use Cellular Data", comment: "Download sheet: the download may use cellular data; the last choice, off the first time (design-3 §3.6).")
+                Text("Use Cellular Data", comment: "Download sheet: the download may use cellular data; the last choice, on the first time (decision 35).")
             }
         } footer: {
             Text(cellularFooter)

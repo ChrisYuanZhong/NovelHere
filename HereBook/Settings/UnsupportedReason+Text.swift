@@ -1,8 +1,8 @@
 import Foundation
 import TTSConfig
 
-// Why a config is saved but marked "暂不支持" (PLAN 5.2), in a few words for the config's row,
-// its detail and the import confirmation. The associated strings are diagnostics, not shown.
+// Why a config is saved but marked "暂不支持" (PLAN 5.2), in a few words for the config's row
+// and the voice editor's status. The associated strings are diagnostics, not shown.
 extension UnsupportedReason {
     var text: String {
         switch self {

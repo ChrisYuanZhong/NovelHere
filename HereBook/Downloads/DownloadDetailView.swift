@@ -114,7 +114,7 @@ struct DownloadDetailView: View {
         Section {
             ForEach(Array(record.voices.enumerated()), id: \.offset) { index, voice in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(voice.displayName + " · " + DownloadText.speed(record.speed))
+                    Text(voice.displayName + " · " + PlayerFormat.rate(record.speed))
                     Text(DownloadText.duration(voice.listeningSeconds))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)

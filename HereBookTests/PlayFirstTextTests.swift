@@ -167,7 +167,7 @@ struct PlayFirstTextTests {
     // MARK: - Settings → Storage
 
     @Test func theStorageConfirmationsNameTheSizeAndWhatStays() {
-        let size = StorageText.size(300_000_000)
+        let size = ByteCountText.string(300_000_000)
         #expect(english(StorageText.confirmation(.kept, byteCount: 300_000_000))
             == "Delete \(size) of kept audio? Downloads and the audio you're about to hear stay.")
         #expect(english(StorageText.confirmation(.other, byteCount: 300_000_000))

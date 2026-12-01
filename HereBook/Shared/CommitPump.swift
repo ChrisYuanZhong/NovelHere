@@ -64,9 +64,6 @@ final class CommitPump<Value: Equatable> {
     /// What the control shows: the pending value, else the committed one.
     var shown: Value { pending ?? committed }
 
-    /// A value is waiting for its commit.
-    var hasPending: Bool { pending != nil }
-
     /// The drag began (`onEditingChanged(true)`): nothing is scheduled until it ends.
     func beginEditing() {
         isEditing = true

@@ -17,13 +17,6 @@ import TTSControl
 @Observable
 @MainActor
 final class AzureSetupModel {
-    /// How the pages are shown: in the Add Voice sheet (after the provider list), or pushed
-    /// into the first-run screen's own stack.
-    enum Presentation {
-        case sheet
-        case pushed
-    }
-
     enum CheckState: Equatable {
         case idle
         /// Page 1's Next is checking the key with this region ("Checking the key with
@@ -32,16 +25,9 @@ final class AzureSetupModel {
         case failed(CloudCallFailure)
     }
 
-    enum SampleState: Equatable {
-        case idle
-        case loading
-        case failed(CloudCallFailure)
-    }
-
     /// UserDefaults: the region last used, an id and nothing else (design-2 §7.2 "Recent").
     static let recentRegionKey = "azureSetup.recentRegion"
 
-    let presentation: Presentation
     /// What happens after Add: close the sheet, or leave the first-run screen.
     @ObservationIgnored let finish: () -> Void
 
@@ -69,11 +55,8 @@ final class AzureSetupModel {
     private(set) var voice: AzureVoiceInfo?
     var options = AzureOptionValues()
     var showsNamePage = false
-    private(set) var sample = SampleState.idle
-    let samplePlayer = SamplePlayer()
-    /// Samples made in this sheet, by what they were made of: a replay costs nothing.
-    @ObservationIgnored private var samples: [String: SampleAudio] = [:]
-    @ObservationIgnored private var sampleTask: Task<Void, Never>?
+    /// Play Sample; a sample made in this sheet is replayed for free.
+    let sample = SampleSession()
     /// Options the last voice chosen didn't have were reset.
     private(set) var optionsWereReset = false
 
@@ -87,8 +70,7 @@ final class AzureSetupModel {
     private(set) var isAdding = false
     var addFailure: String?
 
-    init(presentation: Presentation, defaults: UserDefaults = .standard, finish: @escaping () -> Void) {
-        self.presentation = presentation
+    init(defaults: UserDefaults = .standard, finish: @escaping () -> Void) {
         self.finish = finish
         recent = defaults.string(forKey: Self.recentRegionKey).flatMap(Self.choice(fromID:))
         self.defaults = defaults
@@ -234,58 +216,16 @@ final class AzureSetupModel {
         return model.services.sampleCountedCharacters(SampleRequest(config: draft, text: sampleText, key: .unsaved("")))
     }
 
-    var isSampleLoading: Bool { sample == .loading }
-
-    /// Play Sample: one request, only when tapped (design-2 §7.5); tapping again stops it.
+    /// Play Sample: one request, only when tapped (design-2 §7.5); tapping again stops it. A
+    /// new voice starts at 1× (requests-6 decision 49): the sample is at the request's 1×.
     func toggleSample(_ model: AppModel) {
-        if samplePlayer.isPlaying || isSampleLoading {
-            stopSample()
+        if sample.isActive {
+            sample.stop()
             return
         }
         guard let draft, let sampleText else { return }
         let request = SampleRequest(config: draft, text: sampleText, key: .unsaved(trimmedKey))
-        playSample(request, model: model) { [weak self] in self?.showsConsent = true }
-    }
-
-    func playSample(_ request: SampleRequest, model: AppModel, needsConsent: @escaping () -> Void) {
-        sample = .loading
-        sampleTask?.cancel()
-        // A new voice starts at 1× (requests-6 decision 49): the sample is at the request's 1×.
-        let cacheKey = Self.sampleKey(request, speed: request.speed)
-        let samples = samples
-        sampleTask = Task {
-            do throws(CloudCallFailure) {
-                let audio: SampleAudio
-                if let kept = samples[cacheKey] {
-                    audio = kept
-                } else {
-                    audio = try await model.services.playSample(request)
-                }
-                guard !Task.isCancelled else { return }
-                self.samples[cacheKey] = audio
-                sample = .idle
-                try? await samplePlayer.play(audio) { await model.pauseIfAudible() }
-            } catch .needsConsent {
-                sample = .idle
-                needsConsent()
-            } catch .canceled {
-                sample = .idle
-            } catch {
-                sample = Task.isCancelled ? .idle : .failed(error)
-            }
-        }
-    }
-
-    func stopSample() {
-        sampleTask?.cancel()
-        sampleTask = nil
-        samplePlayer.stop()
-        if sample == .loading { sample = .idle }
-    }
-
-    /// What makes a sample: the voice settings, the text and the speed it is sent at.
-    static func sampleKey(_ request: SampleRequest, speed: Double) -> String {
-        request.config.fingerprint.stableString + "|" + request.text + "|" + String(PlaybackRate.normalized(speed))
+        sample.play(request, model: model) { [weak self] in self?.showsConsent = true }
     }
 
     // MARK: - Page 3
@@ -318,7 +258,7 @@ final class AzureSetupModel {
     /// is cleared.
     func close() {
         cancelCheck()
-        stopSample()
+        sample.stop()
         key = ""
         #if DEBUG
             SetupLog.logger.info("AzureSetup closed: key.isEmpty == \(self.key.isEmpty, privacy: .public)")
@@ -329,94 +269,6 @@ final class AzureSetupModel {
     static func choice(fromID id: String) -> AzureRegionChoice? {
         if let region = AzureRegion.region(id: id) { return .listed(region) }
         return AzureRegion.isValidOtherID(id) ? .other(id: id) : nil
-    }
-}
-
-/// The voice options of design-2 §7.6 as the setup and the editor show them.
-struct AzureOptionValues: Equatable {
-    /// −50…+50, step 5; 0 is the voice's own (no markup).
-    var pitchPercent = 0
-    var style: String?
-    /// 0.1…2.0, step 0.1; 1 is the default (no attribute).
-    var styleDegree = 1.0
-    var role: String?
-    /// A locale of the voice's speaking languages; nil is Automatic.
-    var speakingLanguage: String?
-    var outputFormat = AzureVoiceConfig.defaultOutputFormat
-    var firstRequestSize = FirstRequestSize.defaultCharacters
-    var laterRequestSize = RequestSize.defaultCharacters
-    var tier = ConfigTier.unknown
-
-    static let pitchRange = AzurePitch.range
-    static let pitchStep = 5
-    static let styleDegreeRange = AzureStyleDegree.range
-
-    init() {}
-
-    /// A saved voice's options.
-    init(_ config: AzureVoiceConfig, summary: ConfigSummary) {
-        pitchPercent = AzurePitch.percent(of: config.pitch) ?? 0
-        style = config.style
-        styleDegree = AzureStyleDegree.value(of: config.styleDegree) ?? 1
-        role = config.role
-        speakingLanguage = config.speakingLanguage
-        outputFormat = config.outputFormat
-        firstRequestSize = summary.firstRequestSize
-        laterRequestSize = summary.requestSize
-        tier = summary.tier
-    }
-
-    /// These options for `voice`: what it lacks is reset (style and strength, role,
-    /// speaking language; the pitch for a Fixed Speed voice), as the editor does.
-    func adapted(to voice: AzureVoiceInfo) -> (values: AzureOptionValues, wasReset: Bool) {
-        var values = self
-        var reset = false
-        if let style, !voice.styles.contains(style) {
-            values.style = nil
-            values.styleDegree = 1
-            reset = true
-        }
-        if let role, !voice.roles.contains(role) {
-            values.role = nil
-            reset = true
-        }
-        if let speakingLanguage,
-           !voice.isMultilingual || !voice.speakingLanguages.contains(where: { $0.caseInsensitiveCompare(speakingLanguage) == .orderedSame }) {
-            values.speakingLanguage = nil
-            reset = true
-        }
-        if voice.isFixedSpeed, pitchPercent != 0 {
-            values.pitchPercent = 0
-            reset = true
-        }
-        return (values, reset)
-    }
-
-    /// The settings to save or sample.
-    func config(host: String, region: String, voice: String, display: String) -> AzureVoiceConfig {
-        AzureVoiceConfig(
-            host: host, region: region, voice: voice,
-            voiceChoices: [AzureVoiceConfig.VoiceChoice(name: voice, display: display)],
-            style: style,
-            styleDegree: style != nil && abs(styleDegree - 1) > 0.001 ? AzureStyleDegree.text(styleDegree) : nil,
-            role: role, speakingLanguage: speakingLanguage,
-            pitch: AzureVoiceConfig.supportsProsody(voice: voice) ? AzurePitch.text(percent: pitchPercent) : nil,
-            outputFormat: outputFormat, maxRequestCharacters: laterRequestSize)
-    }
-
-    /// A saved config with these options in place of its own (the editor's Play Sample
-    /// with its draft, decision 46).
-    func applied(to config: AzureVoiceConfig) -> AzureVoiceConfig {
-        var config = config
-        config.style = style
-        config.styleDegree = style != nil && abs(styleDegree - 1) > 0.001 ? AzureStyleDegree.text(styleDegree) : nil
-        config.role = role
-        config.speakingLanguage = speakingLanguage
-        if AzurePitch.percent(of: config.pitch) != nil || pitchPercent != 0 {
-            config.pitch = config.supportsProsody ? AzurePitch.text(percent: pitchPercent) : nil
-        }
-        config.outputFormat = outputFormat
-        return config
     }
 }
 

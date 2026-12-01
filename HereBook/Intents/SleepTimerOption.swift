@@ -37,11 +37,6 @@ enum SleepTimerOption: String, AppEnum {
         return option.setting
     }
 
-    /// What Siri says once the timer is set.
-    func reply(in locale: Locale) -> LocalizedStringResource {
-        Self.reply(to: setting, in: locale)
-    }
-
     /// What Siri says once `setting` is in place; the minutes written out in the request's
     /// locale (`StatusSummary.minutes`: a format style does not survive the trip to Siri).
     static func reply(to setting: SleepTimerSetting?, in locale: Locale) -> LocalizedStringResource {

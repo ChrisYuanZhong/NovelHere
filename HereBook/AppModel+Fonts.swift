@@ -34,8 +34,7 @@ extension AppModel {
     /// whatever network there is, shown in the font list, decision 34). The page is set
     /// again once it matches; until then it shows the system font.
     func activateChosenFont(_ services: HereBookServices) async {
-        var stored = services.readerAppearance().makeAsyncIterator()
-        guard let appearance = await stored.next(), case .family(let family) = appearance.font,
+        guard let appearance = await services.currentReaderAppearance(), case .family(let family) = appearance.font,
             AppleChineseFonts.font(family: family) != nil
         else { return }
         if await fontDownloads.activate(family) { fontGeneration += 1 }

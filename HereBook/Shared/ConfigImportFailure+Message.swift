@@ -1,7 +1,8 @@
 import Foundation
 import Listening
 
-// How every screen words a failed config import or edit (PLAN 5.1).
+// How a screen words a failed config change (PLAN 5.1): in the app, removing a voice; the
+// import cases serve the DEBUG `-HBImportConfig` (JSON import left the UI, decision 25).
 extension ConfigImportFailure {
     var message: String {
         switch self {

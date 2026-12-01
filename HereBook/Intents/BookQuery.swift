@@ -37,8 +37,7 @@ struct BookQuery: EntityStringQuery {
     @MainActor
     private func shelf() async throws(IntentFailure) -> [BookEntity] {
         let services = try await provider.services()
-        var books = services.books().makeAsyncIterator()
-        let records = await books.next() ?? []
+        let records = await services.currentBooks() ?? []
         let entities = records.map { BookEntity($0, coverURL: services.library.coverImageURL(bookID: $0.id)) }
         return Self.currentFirst(entities, current: services.coordinator.snapshot.book?.bookID)
     }

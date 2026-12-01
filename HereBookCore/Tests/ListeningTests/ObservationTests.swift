@@ -163,8 +163,11 @@ import TTSPlanning
         try await rig.launch()
         var books = rig.services.books().makeAsyncIterator()
         #expect(await books.next(isolation: #isolation) == [])
+        #expect(await rig.services.currentBooks() == [])
         let book = try await rig.importBook()
         #expect(await ConfigImportTests.next(of: &books) { !$0.isEmpty }?.map(\.id) == [book.id])
+        // Read once, without observing (app-ui-9).
+        #expect(await rig.services.currentBooks()?.map(\.id) == [book.id])
 
         var snapshots = rig.services.nowPlaying().makeAsyncIterator()
         #expect(await snapshots.next(isolation: #isolation)?.state == .idle)

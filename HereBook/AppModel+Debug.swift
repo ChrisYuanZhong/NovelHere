@@ -135,8 +135,7 @@ extension AppModel {
         }
         if let raw = defaults.string(forKey: "HBPageTurn"), let turn = PageTurn(rawValue: raw) {
             // The stored appearance, not the defaults, keeps everything but the page turn.
-            var stored = services.readerAppearance().makeAsyncIterator()
-            var appearance = await stored.next() ?? readerAppearance
+            var appearance = await services.currentReaderAppearance() ?? readerAppearance
             // The model's mirror takes the stored value first (`follow`); set before that, the
             // change would be shown over by it while the save goes through (seen).
             var waits = 0
@@ -148,8 +147,7 @@ extension AppModel {
             setReaderAppearance(appearance)
         }
         if defaults.bool(forKey: "HBOpenFirstBook") {
-            var books = services.books().makeAsyncIterator()
-            if let newest = await books.next()?.first { await openReader(bookID: newest.id) }
+            if let newest = await services.currentBooks()?.first { await openReader(bookID: newest.id) }
         }
         await applyDebugPlayFirst(services)
         if defaults.bool(forKey: "HBPlay"), services.coordinator.snapshot.book != nil {

@@ -7,8 +7,6 @@ import Storage
 extension LaunchError {
     var message: String {
         switch self {
-        case .database(.newerSchema):
-            String(localized: "This library was saved by a newer version of HereBook. Update the app to open it.")
         case .database(let error):
             error.message
         case .audioStore:

@@ -37,8 +37,8 @@
     ///   real network (review incident, 2026-12-01).
     ///
     /// Before the automation's play (`applyDebugPlayFirst`):
-    /// - `-HBPlayFirst current|downloads`: saves Play First, and logs each change of the
-    ///   playing source and of the notice.
+    /// - `-HBPlayFirst current|downloads|<order>`: saves Play First's order, and logs each
+    ///   change of the playing source and of the notice.
     ///
     /// After the launch automation (`runDebugDownloads`):
     /// - `-HBDownloadHours h`: a download of the newest book, h hours, Wi-Fi only, no
@@ -111,13 +111,10 @@
     }
 
     extension AppModel {
-        /// `-HBPlayFirst current|downloads|<order>`, before the automation's play: `current` is
-        /// the default order, `downloads` Downloads, Current, Short-term Buffer, and a comma
-        /// list such as `buffer,current,downloads` that order (requests-6 decision 51; a
-        /// missing source goes after, in the default order). In every launch with a download
-        /// argument, a log line for each change of the playing source and of the notice
-        /// (`NowPlayingSnapshot.source`, `.notice`), for the live run's Play First checks.
-        /// The order `-HBPlayFirst` names; nil for a word that is none of them.
+        /// The order `-HBPlayFirst` names: `current` is the default order, `downloads`
+        /// Downloads, Current, Short-term Buffer, and a comma list such as
+        /// `buffer,current,downloads` that order (requests-6 decision 51; a missing source
+        /// goes after, in the default order). Nil for a word that is none of them.
         nonisolated static func debugPlayFirstOrder(_ raw: String) -> PlayFirstOrder? {
             if let legacy = PlayFirst(rawValue: raw) { return PlayFirstOrder(legacy: legacy) }
             let words = raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
@@ -126,6 +123,10 @@
             return PlayFirstOrder(sources)
         }
 
+        /// `-HBPlayFirst`, before the automation's play: saves the order. In every launch
+        /// with a download argument, a log line for each change of the playing source and of
+        /// the notice (`NowPlayingSnapshot.source`, `.notice`), for the live run's Play First
+        /// checks.
         func applyDebugPlayFirst(_ services: HereBookServices) async {
             if let raw = defaults.string(forKey: "HBPlayFirst") {
                 if let order = Self.debugPlayFirstOrder(raw) {
@@ -160,8 +161,7 @@
                 DebugDownloads.logger.error("-HBDownloadHours wants hours; ignored")
                 return
             }
-            var books = services.books().makeAsyncIterator()
-            guard let newest = await books.next()?.first else {
+            guard let newest = await services.currentBooks()?.first else {
                 DebugDownloads.logger.error("DownloadHours: no book")
                 return
             }

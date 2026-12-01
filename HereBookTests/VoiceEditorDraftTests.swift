@@ -248,6 +248,6 @@ import TTSControl
         #expect(request.speed == 1.35)
         draft.speed = 1
         let slower = SampleRequest(config: draft.config(azure), text: "你好", key: .config(id: saved.id), speed: draft.speed)
-        #expect(AzureSetupModel.sampleKey(request, speed: request.speed) != AzureSetupModel.sampleKey(slower, speed: slower.speed))
+        #expect(SampleSession.key(request) != SampleSession.key(slower))
     }
 }

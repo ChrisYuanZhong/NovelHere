@@ -54,9 +54,9 @@ struct SiriShortcutsView: View {
         .navigationTitle("Siri Shortcuts")
     }
 
-    /// An option list as the app's language writes it: "Faster, Slower, … or 2×". The
-    /// options' plain names, their synonyms (the titles carry the "Audiobook" prefix for the
-    /// Shortcuts app's tiles).
+    /// An option list as the app's language writes it: "Faster, Slower, … or 2×", by the
+    /// options' plain names, which are their synonyms (their titles carry the "Audiobook"
+    /// prefix for the Shortcuts app's tiles).
     private static func options<Option: Hashable>(
         _ all: [Option], _ representations: [Option: DisplayRepresentation]
     ) -> String {
@@ -121,12 +121,12 @@ private struct SiriSleepTimerLengthRow: View {
     var body: some View {
         let minutes = SiriSleepTimerLength.normalized(Double(stored))
         VStack(alignment: .leading, spacing: 6) {
-            LabeledContent("Length", value: Self.text(minutes, width: .abbreviated))
+            LabeledContent("Length", value: PlayerFormat.minutes(minutes, width: .abbreviated))
                 .accessibilityHidden(true)
             Slider(value: value, in: Self.bounds, step: Double(SiriSleepTimerLength.step)) {
                 Text("Sleep Timer Length")
             }
-            .accessibilityValue(Self.text(minutes, width: .wide))
+            .accessibilityValue(PlayerFormat.minutes(minutes))
         }
     }
 
@@ -141,10 +141,5 @@ private struct SiriSleepTimerLengthRow: View {
             let minutes = SiriSleepTimerLength.normalized(newValue)
             if minutes != stored { stored = minutes }
         }
-    }
-
-    /// "15 min" on screen, "15 minutes" for VoiceOver, in the app's language.
-    private static func text(_ minutes: Int, width: Duration.UnitsFormatStyle.UnitWidth) -> String {
-        Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes], width: width))
     }
 }

@@ -23,8 +23,10 @@ import Testing
         #expect(await appearances.next(isolation: #isolation) == ReaderAppearance())
 
         let mine = ReaderAppearance(theme: .parchment, fontSize: 24, pageTurn: .curl)
-        await rig.services.setReaderAppearance(mine)
+        #expect(await rig.services.setReaderAppearance(mine))
         #expect(await appearances.next(isolation: #isolation) == mine)
+        // Read once, without observing (app-ui-9).
+        #expect(await rig.services.currentReaderAppearance() == mine)
 
         // The next launch reads it back.
         let next = rig.relaunched()

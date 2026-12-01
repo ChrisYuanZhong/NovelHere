@@ -1,7 +1,7 @@
 import Foundation
 import TTSControl
 
-// The pricing tier of a config's key (PLAN 5.3) as the config detail's picker shows it.
+// The pricing tier of a config's key (PLAN 5.3) as Advanced's Pricing Tier picker shows it.
 extension ConfigTier {
     var text: String {
         switch self {

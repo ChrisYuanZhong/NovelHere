@@ -313,12 +313,11 @@ extension AppModel {
         let change = appearanceChanges
         let services = services
         themeWrites.enqueue { [weak self] in
-            await services.setReaderAppearance(appearance)
-            var stored = services.readerAppearance().makeAsyncIterator()
-            guard let value = await stored.next(), let self, change == appearanceChanges, value != appearance else { return }
+            guard await !services.setReaderAppearance(appearance), let self, change == appearanceChanges,
+                  let stored = await services.currentReaderAppearance(), change == appearanceChanges else { return }
             // The save failed: what is stored is shown, and no echo of the saves is coming.
             unechoedAppearances = []
-            readerAppearance = value
+            readerAppearance = stored
         }
     }
 

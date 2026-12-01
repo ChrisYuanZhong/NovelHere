@@ -30,14 +30,14 @@ struct ContinueListeningIntent: AudioPlaybackIntent {
         return .result()
     }
 
-    /// The plan from the first snapshot of the stored positions and of the shelf, and what
-    /// the coordinator has open. Reads the library's lists only, never a book's text.
+    /// The plan from the stored positions (the first the facade publishes, which a cold
+    /// start waits for) and the shelf as stored, and what the coordinator has open. Reads
+    /// the library's lists only, never a book's text.
     @MainActor
     static func plan(_ services: HereBookServices) async throws(IntentFailure) -> ContinuePlan {
         var positions = services.positions().makeAsyncIterator()
         let stored = await positions.next() ?? [:]
-        var shelf = services.books().makeAsyncIterator()
-        let books = Set((await shelf.next() ?? []).map(\.id))
+        let books = Set((await services.currentBooks() ?? []).map(\.id))
         let snapshot = services.coordinator.snapshot
         let plan = try ContinuePlan(
             openBookID: snapshot.book?.bookID, isPlaying: AppModel.isAudible(snapshot.state), positions: stored,

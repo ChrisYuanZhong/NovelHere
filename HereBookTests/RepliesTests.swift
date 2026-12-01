@@ -12,10 +12,13 @@ struct RepliesTests {
     }
 
     @Test func sleepTimerReplies() {
-        #expect(english(SleepTimerOption.off.reply(in: Locale(identifier: "en_US"))) == "Sleep timer off.")
-        #expect(english(SleepTimerOption.endOfChapter.reply(in: Locale(identifier: "en_US"))) == "HereBook will stop at the end of this chapter.")
-        #expect(english(SleepTimerOption.fifteenMinutes.reply(in: Locale(identifier: "en_US"))) == "HereBook will stop in 15 minutes.")
-        #expect(english(SleepTimerOption.sixtyMinutes.reply(in: Locale(identifier: "en_US"))) == "HereBook will stop in 1 hour.")
+        func reply(_ option: SleepTimerOption) -> String {
+            english(SleepTimerOption.reply(to: option.setting, in: Locale(identifier: "en_US")))
+        }
+        #expect(reply(.off) == "Sleep timer off.")
+        #expect(reply(.endOfChapter) == "HereBook will stop at the end of this chapter.")
+        #expect(reply(.fifteenMinutes) == "HereBook will stop in 15 minutes.")
+        #expect(reply(.sixtyMinutes) == "HereBook will stop in 1 hour.")
     }
 
     /// A cloud choice with no cloud voice to be had says so instead of pretending.

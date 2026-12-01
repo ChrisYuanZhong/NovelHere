@@ -10,6 +10,7 @@ extension AppModel {
     /// What must be in place before `HereBookServices` launches: in debug simulator builds,
     /// the spend guard of the live Azure runs and the planning caps (`DebugListening`).
     func prepareBeforeLaunch() {
+        DownloadSheetModel.forgetBuildThreeChoice(in: defaults)
         #if DEBUG && targetEnvironment(simulator)
             DebugListening.prepareBeforeLaunch(defaults)
         #endif
@@ -76,25 +77,16 @@ extension AppModel {
 }
 
 /// The background task card's and the download notifications' words, in the app's language
-/// (design-3 §5.4, §5.7). Durations and sizes come from the system formatters.
+/// (design-3 §5.4, §5.7): the Downloads screens' durations, sizes and short reasons
+/// (`DownloadText`).
 nonisolated struct AppDownloadWording: DownloadWording {
-    static func duration(_ seconds: TimeInterval) -> String {
-        let clamped = max(seconds.isFinite ? seconds : 0, 0)
-        return Duration.seconds(clamped.rounded()).formatted(
-            .units(allowed: [.hours, .minutes], width: .abbreviated, zeroValueUnits: .hide))
-    }
-
-    static func bytes(_ count: Int64) -> String {
-        ByteCountText.string(count)
-    }
-
     func downloadingTitle(book: String) -> String {
         String(localized: "Downloading “\(book)”", comment: "The background task card's title while a download runs (design-3 §5.4); the book's title.")
     }
 
     func progressSubtitle(done: TimeInterval, total: TimeInterval, othersWaiting: Int) -> String {
-        let done = Self.duration(done)
-        let total = Self.duration(total)
+        let done = DownloadText.duration(done)
+        let total = DownloadText.duration(total)
         let progress = String(
             localized: "\(done) of \(total) downloaded",
             comment: "The background task card's subtitle: listening time downloaded of the download's whole time (design-3 §5.4).")
@@ -110,18 +102,7 @@ nonisolated struct AppDownloadWording: DownloadWording {
     }
 
     func shortReason(_ reason: DownloadShortReason?) -> String {
-        switch reason {
-        case .noInternet: String(localized: "No internet", comment: "Short reason a download paused, on the background task card (design-3 §6.6).")
-        case .waitingForWiFi: String(localized: "Waiting for Wi-Fi", comment: "Short reason a download paused, on the background task card (design-3 §6.6).")
-        case .serviceBusy: String(localized: "Service busy", comment: "Short reason a download paused, on the background task card (design-3 §6.6).")
-        case .connectionUnreliable: String(localized: "Connection unreliable", comment: "Short reason a download paused, on the background task card (design-3 §6.6).")
-        case .freeCharactersUsedUp: String(localized: "Free characters used up", comment: "Short reason a download paused, on the background task card (design-3 §6.6).")
-        case .notEnoughStorage: String(localized: "Not enough storage", comment: "Short reason a download paused, on the background task card (design-3 §6.6).")
-        case .weakConnection: String(localized: "Weak connection", comment: "Short reason a download paused, on the background task card: a satellite-only path (design-3 §6.6).")
-        case .voiceUnavailable: String(localized: "Voice unavailable", comment: "Short reason a download paused, on the background task card: its voice was rejected, removed or turned off, or cloud voices are off.")
-        case .waitingForUnlock: String(localized: "Waiting for unlock", comment: "Short reason a download paused, on the background task card: the key can't be read before the iPhone is first unlocked.")
-        case nil: ""
-        }
+        reason.map { DownloadText.shortReason($0) } ?? ""
     }
 
     func downloadingWhileListeningTitle() -> String {
@@ -133,15 +114,15 @@ nonisolated struct AppDownloadWording: DownloadWording {
     }
 
     func downloadedSubtitle(duration: TimeInterval, bytes: Int64) -> String {
-        Self.duration(duration) + " · " + Self.bytes(bytes)
+        DownloadText.duration(duration) + " · " + DownloadText.bytes(bytes)
     }
 
     func pausedNotification(
         book: String, done: TimeInterval, total: TimeInterval, othersWaiting: Int
     ) -> (title: String, body: String) {
         let title = String(localized: "Download paused", comment: "Title of the local notification when a download the person sent to the background paused there (design-3 §5.7).")
-        let done = Self.duration(done)
-        let total = Self.duration(total)
+        let done = DownloadText.duration(done)
+        let total = DownloadText.duration(total)
         let body = othersWaiting > 0
             ? String(
                 localized: "“\(book)”: \(done) of \(total) downloaded, \(othersWaiting) more waiting. Open HereBook to continue.",
@@ -154,8 +135,8 @@ nonisolated struct AppDownloadWording: DownloadWording {
 
     func downloadedNotification(book: String, duration: TimeInterval, bytes: Int64) -> (title: String, body: String) {
         let title = String(localized: "Downloaded", comment: "Title of the local notification when a download finished while HereBook wasn't active (design-3 §5.7).")
-        let duration = Self.duration(duration)
-        let size = Self.bytes(bytes)
+        let duration = DownloadText.duration(duration)
+        let size = DownloadText.bytes(bytes)
         let body = String(
             localized: "“\(book)” · \(duration) · \(size) is ready to listen offline.",
             comment: "Body of the \"Downloaded\" notification: the book, its listening time and size (design-3 §5.7).")

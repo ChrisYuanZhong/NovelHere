@@ -30,8 +30,13 @@ final class DownloadSheetModel {
     /// sheet; on until then (owner, 2026-11-30, decision 35).
     static let allowsCellularChoiceKey = "downloads.allowsCellularChoice"
     /// Test build 3 saved the switch on every Download, its untouched default (off)
-    /// included, so a value there is no choice: it is removed unread.
+    /// included, so a value there is no choice: it is removed unread, at launch.
     static let buildThreeAllowsCellularKey = "downloads.lastAllowsCellular"
+
+    /// Forgets what test build 3 saved (`buildThreeAllowsCellularKey`).
+    static func forgetBuildThreeChoice(in defaults: UserDefaults) {
+        defaults.removeObject(forKey: buildThreeAllowsCellularKey)
+    }
     static let firstHours = 5.0
     /// The exact estimate waits for the value to rest this long.
     static let exactDelay = Duration.milliseconds(300)
@@ -74,7 +79,6 @@ final class DownloadSheetModel {
         self.notify = notify
         let start = plan.start(plan.defaultStart)?.kind ?? plan.starts.first?.kind ?? plan.defaultStart
         self.start = start
-        defaults.removeObject(forKey: Self.buildThreeAllowsCellularKey)
         let allowsCellular = defaults.object(forKey: Self.allowsCellularChoiceKey) as? Bool ?? true
         self.allowsCellular = allowsCellular
         openedAllowsCellular = allowsCellular
@@ -169,11 +173,11 @@ final class DownloadSheetModel {
 
     // MARK: - Download
 
-    /// Download (design-3 §3.7): reads the text again, synchronously, so the value used is
-    /// the one on screen even while the field still has the focus; saves the value, and the
-    /// cellular switch when it was changed, for next time. Nil when the value is invalid.
-    func request(text: String? = nil) -> Request? {
-        if let text, text != hoursText { hoursText = text }
+    /// Download (design-3 §3.7): the value as typed (the field writes `hoursText` at every
+    /// keystroke), so it is the one on screen even while the field still has the focus;
+    /// saves the value, and the cellular switch when it was changed, for next time. Nil when
+    /// the value is invalid.
+    func request() -> Request? {
         guard canDownload, let typed = typedHours else { return nil }
         if typed.isFinite { defaults.set(typed, forKey: Self.lastHoursKey) }
         if allowsCellular != openedAllowsCellular { defaults.set(allowsCellular, forKey: Self.allowsCellularChoiceKey) }

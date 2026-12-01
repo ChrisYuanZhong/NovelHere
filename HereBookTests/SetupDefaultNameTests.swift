@@ -29,7 +29,7 @@ struct SetupDefaultNameTests {
 
     /// The name follows the voice chosen until the user edits it.
     @Test func theNameFollowsTheVoiceUntilEdited() {
-        let setup = AzureSetupModel(presentation: .sheet, defaults: UserDefaults(suiteName: "SetupDefaultNameTests")!) {}
+        let setup = AzureSetupModel(defaults: UserDefaults(suiteName: "SetupDefaultNameTests")!) {}
         setup.choose(xiaoxiao)
         #expect(setup.name == AzureSetupText.defaultName(for: xiaoxiao))
         setup.choose(jenny)

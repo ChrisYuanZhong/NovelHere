@@ -9,7 +9,7 @@ import ListeningCoordinator
 /// Shortcuts app and Spotlight title an option's tile with the option's title alone
 /// ("Audiobook Last Paragraph"). The plain name is the synonym, which is what Siri
 /// listens for inside the phrases ("Audiobook last paragraph" is the app name and the
-/// synonym), and what the Siri Shortcuts page lists (`spokenName`).
+/// synonym), and what the Siri Shortcuts page lists (`SiriShortcutsView`).
 enum NavigateOption: String, AppEnum {
     case goBack, goForward, bigStepBack, bigStepForward
     case lastSentence, nextSentence, repeatSentence

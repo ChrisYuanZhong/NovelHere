@@ -14,8 +14,8 @@ extension View {
     }
 
     /// "Delete This Download?": Delete Download, Cancel.
-    func deleteDownloadConfirmation(_ record: Binding<DownloadRecord?>, onDelete: @escaping () -> Void = {}) -> some View {
-        modifier(DeleteDownloadConfirmation(record: record, onDelete: onDelete))
+    func deleteDownloadConfirmation(_ record: Binding<DownloadRecord?>) -> some View {
+        modifier(DeleteDownloadConfirmation(record: record))
     }
 
     /// Delete All… of one book: "Delete 3 Downloads?" with the sizes summed.
@@ -58,7 +58,6 @@ private struct CancelDownloadConfirmation: ViewModifier {
 
 private struct DeleteDownloadConfirmation: ViewModifier {
     @Binding var record: DownloadRecord?
-    let onDelete: () -> Void
     @Environment(AppModel.self) private var model
 
     func body(content: Content) -> some View {
@@ -69,7 +68,6 @@ private struct DeleteDownloadConfirmation: ViewModifier {
         ) { record in
             Button(role: .destructive) {
                 model.downloads.delete(record.id)
-                onDelete()
             } label: {
                 Text("Delete Download", comment: "Delete This Download?: the destructive button (design-3 §7.5).")
             }

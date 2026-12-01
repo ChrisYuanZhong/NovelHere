@@ -6,7 +6,7 @@ import TTSPlanning
 
 /// 缓冲与离线 (PLAN 6.3): how far ahead audio is kept ready, what stays behind, Wi-Fi only
 /// for the ahead buffer (a download has its own Use Cellular Data switch), the size cap of
-/// audio that is not pinned or downloaded, and Play First (owner, FINAL v4).
+/// audio that is not pinned or downloaded, and Play First (decision 51).
 ///
 /// The words keep the short-term ahead buffer ("Buffer", 缓冲) apart from Downloads
 /// (离线下载), as the owner asked (design-3 §1).

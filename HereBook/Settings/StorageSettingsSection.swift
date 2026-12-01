@@ -31,7 +31,7 @@ struct StorageSettingsSection: View {
                 DownloadsView()
             } label: {
                 LabeledContent {
-                    Text(StorageText.size(storage.downloads.byteCount))
+                    Text(ByteCountText.string(storage.downloads.byteCount))
                 } label: {
                     Label("Downloads", systemImage: "arrow.down.circle")
                 }
@@ -64,7 +64,7 @@ struct StorageSettingsSection: View {
                 if deleting == audio {
                     ProgressView()
                 } else {
-                    Text(StorageText.size(total.byteCount))
+                    Text(ByteCountText.string(total.byteCount))
                 }
                 Button("Delete…") { confirming = audio }
                     .buttonStyle(.borderless)
@@ -137,14 +137,10 @@ enum StorageText {
         }
     }
 
-    static func size(_ byteCount: Int64) -> String {
-        ByteCountText.string(byteCount)
-    }
-
     /// The Delete… confirmation: "Delete 300 MB of kept audio? Downloads and the audio
     /// you're about to hear stay."
     static func confirmation(_ audio: DeletableAudio, byteCount: Int64) -> LocalizedStringResource {
-        let size = size(byteCount)
+        let size = ByteCountText.string(byteCount)
         switch audio {
         case .kept:
             return LocalizedStringResource(

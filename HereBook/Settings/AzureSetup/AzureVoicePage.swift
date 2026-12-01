@@ -31,8 +31,8 @@ struct AzureVoicePage: View {
             }
 
             AzureSampleSection(
-                isAvailable: setup.sampleText != nil, isPlaying: setup.samplePlayer.isPlaying,
-                isLoading: setup.isSampleLoading, failure: sampleFailure,
+                isAvailable: setup.sampleText != nil, isPlaying: setup.sample.player.isPlaying,
+                isLoading: setup.sample.isLoading, failure: setup.sample.failure,
                 characters: setup.sampleCharacters(model)
             ) {
                 setup.toggleSample(model)
@@ -53,7 +53,7 @@ struct AzureVoicePage: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Next") {
-                    setup.stopSample()
+                    setup.sample.stop()
                     setup.showsNamePage = true
                 }
                 .buttonStyle(.glassProminent)
@@ -71,12 +71,7 @@ struct AzureVoicePage: View {
             AzureNamePage(setup: setup)
         }
         // Leaving the page (the picker, Advanced, the name, back) stops a sample.
-        .onDisappear { setup.stopSample() }
-    }
-
-    private var sampleFailure: String? {
-        guard case .failed(let failure) = setup.sample else { return nil }
-        return AzureSetupText.message(failure)
+        .onDisappear { setup.sample.stop() }
     }
 }
 

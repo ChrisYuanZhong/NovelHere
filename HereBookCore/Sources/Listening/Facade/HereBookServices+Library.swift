@@ -11,6 +11,18 @@ extension HereBookServices {
         storage.lasting { [books = database.books] in books.observeBooks() }
     }
 
+    /// The library as stored now, most recently imported first, read once (`books()`
+    /// without following it); nil when it can't be read.
+    public func currentBooks() async -> [BookRecord]? {
+        await Self.currentBooks(database.books)
+    }
+
+    /// Off the main actor: the whole shelf is read.
+    @concurrent
+    nonisolated static func currentBooks(_ repository: BookRepository) async -> [BookRecord]? {
+        try? repository.books()
+    }
+
     /// `BookLibrary.importBook`; the conversion runs off the main actor.
     public func importBook(
         from url: URL, options: BookImportOptions = BookImportOptions(),

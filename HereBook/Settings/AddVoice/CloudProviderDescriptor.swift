@@ -88,7 +88,7 @@ struct AddVoiceSheet: View {
             }
         }
         .onAppear {
-            if setup == nil { setup = AzureSetupModel(presentation: .sheet, finish: onClose) }
+            if setup == nil { setup = AzureSetupModel(finish: onClose) }
         }
         .onDisappear { setup?.close() }
     }

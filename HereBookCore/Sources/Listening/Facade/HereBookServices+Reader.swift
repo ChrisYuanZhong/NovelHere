@@ -17,18 +17,26 @@ extension HereBookServices {
         return storage.lasting { [settings = database.settings] in settings.observe(ReaderSettings.appearance) }
     }
 
+    /// The reader's appearance as stored now, read once (`readerAppearance()` without
+    /// following it); nil when it can't be read.
+    public func currentReaderAppearance() async -> ReaderAppearance? {
+        try? await database.settings.value(for: ReaderSettings.appearance)
+    }
+
     /// Saves the appearance; the pictures no theme, no draft and the appearance name are
     /// removed (design-2 §4.3). A write that fails is recorded in the diagnostics log, and
-    /// the stream keeps the stored value.
-    public func setReaderAppearance(_ appearance: ReaderAppearance) async {
+    /// the stream keeps the stored value. Returns whether it was saved.
+    @discardableResult
+    public func setReaderAppearance(_ appearance: ReaderAppearance) async -> Bool {
         do throws(StorageError) {
             try await database.settings.set(appearance, for: ReaderSettings.appearance)
         } catch {
             database.diagnostics.record(.storage(StorageDiagnostic(.writeFailed)))
-            return
+            return false
         }
         if let picture = appearance.theme?.picture { themeImages.state.release(picture.fileName) }
         await removeUnusedThemeImages()
+        return true
     }
 
     /// Copies a picture into Application Support/Themes for a theme's page (scaled to what
