@@ -155,7 +155,7 @@ struct ReaderBottomBar: View {
                 guard !didHold else { return }
                 showsPlayer()
             }
-            .disabled(reader.app.nowPlaying.book == nil)
+            .disabled(reader.app.playing.book == nil)
             .modifier(CapsuleItem())
         }
     }
@@ -247,7 +247,7 @@ struct ReaderBottomBar: View {
             guard reader.isPlayingHere || isReading else { return }
             Task { await reader.playOrPause() }
         } else {
-            guard reader.app.nowPlaying.book != nil else { return }
+            guard reader.app.playing.book != nil else { return }
             showsPlayer()
         }
     }

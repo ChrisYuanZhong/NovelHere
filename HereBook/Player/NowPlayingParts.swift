@@ -21,6 +21,15 @@ final class NowPlayingParts {
         var support = SpeedSupport.full
     }
 
+    /// Where listening is in the open book: the sentence read aloud, or where it resumes
+    /// (`NowPlayingSnapshot.sentence`), and whether the book has a listening position
+    /// (`hasListeningPosition`). The reader marks and follows it, so it changes at each
+    /// sentence, not with the buffer or the clock.
+    struct Listening: Equatable {
+        var sentence: HighlightedSentence?
+        var hasPosition = false
+    }
+
     /// The chapter clock (PLAN 6.9 "Book time"): book time at 1x as the coordinator last
     /// published it, the speed it moves on at while audio plays, and when it was received.
     struct Timing: Equatable {
@@ -47,6 +56,7 @@ final class NowPlayingParts {
     private(set) var chapterIndex: Int?
     private(set) var chapterTitle: String?
     private(set) var state = PlayState.idle
+    private(set) var listening = Listening()
     private(set) var voice: VoiceInUse?
     private(set) var speed = Speed()
     private(set) var timing = Timing()
@@ -73,6 +83,7 @@ final class NowPlayingParts {
         set(\.chapterIndex, snapshot.chapterIndex)
         set(\.chapterTitle, snapshot.chapterTitle)
         set(\.state, snapshot.state)
+        set(\.listening, Listening(sentence: snapshot.sentence, hasPosition: snapshot.hasListeningPosition))
         set(\.voice, snapshot.voice)
         set(\.speed, Speed(
             rate: snapshot.rate, voice: snapshot.speedVoice, speeds: snapshot.speeds, support: snapshot.speedSupport))

@@ -29,9 +29,24 @@ struct ListeningMark: Equatable {
     /// listening stopped in this one (read from storage when the reader opened, or the last
     /// sentence seen here), paused.
     static func shown(in snapshot: NowPlayingSnapshot, bookID: String, stored: ListeningMark?) -> ListeningMark? {
-        guard snapshot.book?.bookID == bookID else { return stored?.paused }
-        let isAudible = AppModel.isAudible(snapshot.state)
-        guard isAudible || snapshot.hasListeningPosition, let sentence = snapshot.sentence else { return nil }
+        shown(
+            book: snapshot.book, state: snapshot.state,
+            listening: NowPlayingParts.Listening(sentence: snapshot.sentence, hasPosition: snapshot.hasListeningPosition),
+            bookID: bookID, stored: stored)
+    }
+
+    /// The same from the snapshot's parts (`AppModel.playing`), which a view reads to follow
+    /// only the book, the state and the sentence: not the buffer or the clock.
+    static func shown(in playing: NowPlayingParts, bookID: String, stored: ListeningMark?) -> ListeningMark? {
+        shown(book: playing.book, state: playing.state, listening: playing.listening, bookID: bookID, stored: stored)
+    }
+
+    private static func shown(
+        book: OpenBook?, state: PlayState, listening: NowPlayingParts.Listening, bookID: String, stored: ListeningMark?
+    ) -> ListeningMark? {
+        guard book?.bookID == bookID else { return stored?.paused }
+        let isAudible = AppModel.isAudible(state)
+        guard isAudible || listening.hasPosition, let sentence = listening.sentence else { return nil }
         return ListeningMark(sentence, isActive: isAudible)
     }
 

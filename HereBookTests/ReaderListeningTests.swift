@@ -1,6 +1,8 @@
 import CoreModel
 import Foundation
 import ListeningCoordinator
+import ListeningShared
+import Observation
 import ReaderLayout
 import Storage
 import Testing
@@ -149,5 +151,56 @@ import UIKit
         // A listening position still to be written is the newest.
         #expect(ReaderOpening.choose(positions: reading, hasListeningPosition: true, isPlaying: false) == .listening)
         #expect(ReaderOpening.choose(positions: BookPositions(), hasListeningPosition: false, isPlaying: false) == .reading)
+    }
+}
+
+/// The reader follows the snapshot's parts (`AppModel.playing`), not the whole snapshot: its
+/// mark is the same, and it is not told of a snapshot that moves only the buffer or the clock
+/// (about one a second while playing), only of a new sentence, state or book.
+@MainActor struct ReaderPlayingPartsTests {
+    private let book = OpenBook(bookID: "book", title: "Title", author: nil, chapterCount: 9)
+
+    private func snapshot(
+        book: OpenBook?, state: PlayState = .playing, sentence: Int = 5, hasListeningPosition: Bool = true,
+        elapsed: TimeInterval = 10, buffer: TimeInterval = 0
+    ) -> NowPlayingSnapshot {
+        NowPlayingSnapshot(
+            book: book, sentence: HighlightedSentence(chapterIndex: 2, sentenceIndex: sentence, utf16Range: (sentence * 10)..<(sentence * 10 + 10)),
+            state: state, chapterElapsedSeconds: elapsed, buffer: BufferLevel(storedAheadSeconds: buffer),
+            hasListeningPosition: hasListeningPosition)
+    }
+
+    @Test func theMarkIsTheSnapshotsOwn() {
+        let stored = ListeningMark(chapterIndex: 7, utf16Range: 0..<4, isActive: false)
+        let cases = [
+            snapshot(book: book), snapshot(book: book, state: .paused), snapshot(book: book, state: .paused, hasListeningPosition: false),
+            snapshot(book: book, state: .loading, hasListeningPosition: false), snapshot(book: nil, state: .idle),
+            snapshot(book: OpenBook(bookID: "other", title: "Other", author: nil, chapterCount: 3)),
+        ]
+        for snapshot in cases {
+            let parts = NowPlayingParts()
+            parts.update(snapshot)
+            for stored in [nil, stored] {
+                #expect(
+                    ListeningMark.shown(in: parts, bookID: "book", stored: stored)
+                        == ListeningMark.shown(in: snapshot, bookID: "book", stored: stored))
+            }
+        }
+    }
+
+    @Test func aBufferOrClockSnapshotDoesNotRedrawTheReader() {
+        let parts = NowPlayingParts()
+        parts.update(snapshot(book: book))
+        let changes = ObservationCounter()
+        withObservationTracking {
+            _ = ListeningMark.shown(in: parts, bookID: "book", stored: nil)
+        } onChange: {
+            changes.increment()
+        }
+        parts.update(snapshot(book: book, elapsed: 11, buffer: 30))
+        #expect(changes.count == 0)
+        parts.update(snapshot(book: book, sentence: 6, elapsed: 12, buffer: 30))
+        #expect(changes.count == 1)
+        #expect(ListeningMark.shown(in: parts, bookID: "book", stored: nil)?.utf16Range == 60..<70)
     }
 }

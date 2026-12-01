@@ -439,7 +439,7 @@ struct ReaderPage: View {
     }
 
     private var listeningMark: ListeningMark? {
-        ListeningMark.shown(in: reader.app.nowPlaying, bookID: reader.bookID, stored: reader.storedListening)
+        ListeningMark.shown(in: reader.app.playing, bookID: reader.bookID, stored: reader.storedListening)
     }
 
     private var isShowingContents: Binding<Bool> {

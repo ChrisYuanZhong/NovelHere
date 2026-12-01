@@ -10,9 +10,11 @@ import TTSPlanning
 // Listening from the reader (PLAN 4.5, 6.11): the play button, 从这里朗读, the sentence
 // highlight and the text following it (requests-6 decision 48), 回到朗读位置 (decision 47).
 extension ReaderModel {
-    /// The reader's book is being read aloud (or audio for it is on its way).
+    /// The reader's book is being read aloud (or audio for it is on its way): from the
+    /// snapshot's book and state alone (`AppModel.playing`), so the bottom bar's play button
+    /// is not drawn again as the buffer moves.
     var isPlayingHere: Bool {
-        app.nowPlaying.book?.bookID == bookID && AppModel.isAudible(app.nowPlaying.state)
+        app.playing.book?.bookID == bookID && AppModel.isAudible(app.playing.state)
     }
 
     /// Pauses this book, or starts it (requests-5 decisions 38, 39, `ReaderPlay`): a book with

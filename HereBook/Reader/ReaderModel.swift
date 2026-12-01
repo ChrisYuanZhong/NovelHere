@@ -157,9 +157,8 @@ final class ReaderModel {
     /// followed from here until the reader closes.
     private func open() async {
         followBookmarks()
-        let snapshot = app.nowPlaying
-        let isOpenHere = snapshot.book?.bookID == bookID
-        let mark = ListeningMark.shown(in: snapshot, bookID: bookID, stored: nil)
+        let isOpenHere = app.playing.book?.bookID == bookID
+        let mark = ListeningMark.shown(in: app.playing, bookID: bookID, stored: nil)
         if let mark, mark.isActive {
             listening = mark
             revealNext = true
@@ -188,7 +187,7 @@ final class ReaderModel {
             }
             if !isOpenHere, let listeningPlace { Task { await markStoredListening(at: listeningPlace) } }
             // As it is now: the coordinator may have opened the book meanwhile.
-            listening = ListeningMark.shown(in: app.nowPlaying, bookID: bookID, stored: storedListening)
+            listening = ListeningMark.shown(in: app.playing, bookID: bookID, stored: storedListening)
         }
         rememberListening(listening)
         if let surface { showPlace(on: surface) }
@@ -207,7 +206,7 @@ final class ReaderModel {
     /// Keeps the last sentence the coordinator showed in this book, for when another book
     /// is opened for listening (`ListeningMark.shown`).
     func rememberListening(_ mark: ListeningMark?) {
-        guard let mark, app.nowPlaying.book?.bookID == bookID, storedListening != mark.paused else { return }
+        guard let mark, app.playing.book?.bookID == bookID, storedListening != mark.paused else { return }
         storedListening = mark.paused
     }
 
