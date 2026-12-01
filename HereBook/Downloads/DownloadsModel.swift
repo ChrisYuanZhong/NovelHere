@@ -212,9 +212,7 @@ final class DownloadsModel {
     /// "Continue with %@" (design-3 §6.6): the download goes on with that voice.
     func continueDownload(_ id: DownloadID, with configID: String) {
         act(id) { services in
-            do throws(DownloadStartFailure) {
-                try await services.continueDownload(id, with: configID)
-            } catch {
+            if await !services.continueDownload(id, with: configID) {
                 Self.logger.error("Continue with another voice failed for \(id.rawValue, privacy: .public)")
             }
         }

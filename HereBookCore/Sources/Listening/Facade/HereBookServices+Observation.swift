@@ -17,8 +17,8 @@ extension HereBookServices {
 
     /// Whether the database reads: the current state first, then every change. While it
     /// is `.unreadable` the other streams hold what they last read, and the facade tries
-    /// again (`StorageWatch`).
-    public func storageState() -> AsyncStream<StorageState> {
+    /// again (`StorageWatch`). No screen shows it (tests).
+    func storageState() -> AsyncStream<StorageState> {
         storage.states()
     }
 
@@ -121,9 +121,10 @@ struct UsageKey: Hashable, Sendable {
     var speed: Double = PlaybackRate.normal
 
     /// Seconds of listening per character of `voice` at the listening speed `rate`
-    /// (design-2 §1.7): the measured pace of the audio made at that speed when there is
-    /// one, else the voice's measured 1× pace ÷ the speed (a Fixed Speed voice always
-    /// speaks at 1×). Nil when nothing of the voice has been measured.
+    /// (design-2 §1.7), as the meters, "Where am I" and the Download sheet count it: the
+    /// measured pace of the audio made at that speed when there is one, else the voice's
+    /// measured 1× pace ÷ the speed (a Fixed Speed voice always speaks at 1×). Nil when
+    /// nothing of the voice has been measured.
     static func pace(of voice: VoiceFingerprint, rate: Double, scheduler: SynthesisScheduler) async -> Double? {
         let speed = AzureVoiceConfig.supportsProsody(voice: voice.voice) ? PlaybackRate.normalized(rate) : 1
         let atSpeed = VoiceFingerprint(

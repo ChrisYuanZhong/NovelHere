@@ -16,8 +16,9 @@ extension HereBookServices {
     /// What committing `preview` (all of it, or the configs in `ids`) would leave unused of
     /// the stored audio: the audio of each voice a config imported again has now and not in
     /// the file, when no other config has that voice either (`AudioStore.audio(of:)`).
-    /// Changes nothing. The import confirmation shows it and offers to keep the old audio.
-    public func previewConfigImportAudio(
+    /// Changes nothing. Tests only: the app imports no JSON (decision 25, PLAN 5.1), so no
+    /// import confirmation asks it.
+    func previewConfigImportAudio(
         _ preview: ConfigImportPreview, ids: Set<String>? = nil
     ) async throws(AudioStoreError) -> StoredAudioAmount {
         try await audioSize(ofVoices: Self.voicesLeaving(storedConfigs, importing: preview.configs(in: ids)))

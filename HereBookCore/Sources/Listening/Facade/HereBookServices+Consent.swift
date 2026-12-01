@@ -38,9 +38,10 @@ extension HereBookServices {
     }
 
     /// What the scheduler is given of the stored configs: all of them with the consent,
-    /// none without. The listening speed is not in them: the scheduler takes it from the
-    /// coordinator's demand and asks every config at it (design-2 §1.3), so the new
-    /// fingerprint and the coordinator's anchor arrive in one message.
+    /// none without. Each config's speed (its own, requests-6 decision 49) is not applied
+    /// here: the scheduler takes the speeds from the coordinator's demand and asks each
+    /// config at its own (design-2 §1.3), so a new fingerprint and the coordinator's restart
+    /// arrive in one message.
     static func schedulerConfigs(_ stored: [StoredCloudConfig], hasCloudConsent: Bool) -> [SchedulerConfig] {
         guard hasCloudConsent else { return [] }
         return stored.map(SchedulerConfig.init)

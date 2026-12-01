@@ -145,21 +145,23 @@ extension HereBookServices {
         try await editConfig(id) { $0.isEnabled = isEnabled }
     }
 
-    /// PLAN 5.3: free F0 / paid S0 / unknown.
-    public func setConfigTier(_ tier: ConfigTier, id: String) async throws(StorageError) {
+    /// PLAN 5.3: free F0 / paid S0 / unknown. Tests set it so; the editor saves it with the
+    /// rest of its draft (`saveAzureVoice`).
+    func setConfigTier(_ tier: ConfigTier, id: String) async throws(StorageError) {
         try await editConfig(id) { $0.tier = tier }
     }
 
     /// "每次请求字数" for one config (clamped to `RequestSize.range`); nil returns to the
-    /// config's own default.
-    public func setConfigRequestSize(_ size: Int?, id: String) async throws(StorageError) {
+    /// config's own default. Tests set it so; the editor saves it with its draft.
+    func setConfigRequestSize(_ size: Int?, id: String) async throws(StorageError) {
         try await editConfig(id) { $0.requestSize = size.map(RequestSize.clamped) }
     }
 
     /// "First Request" (首次请求, design-2 §2.1) for one config, clamped to
     /// `FirstRequestSize.range`; nil returns to `FirstRequestSize.defaultCharacters`. In use
-    /// it is never more than the later size (`ConfigSummary.effectiveRequestSize`).
-    public func setConfigFirstRequestSize(_ size: Int?, id: String) async throws(StorageError) {
+    /// it is never more than the later size (`ConfigSummary.effectiveRequestSize`). Tests
+    /// set it so; the editor saves it with its draft.
+    func setConfigFirstRequestSize(_ size: Int?, id: String) async throws(StorageError) {
         try await editConfig(id) { $0.firstRequestSize = size.map(FirstRequestSize.clamped) }
     }
 

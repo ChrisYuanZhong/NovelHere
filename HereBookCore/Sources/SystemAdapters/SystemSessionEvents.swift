@@ -9,7 +9,7 @@ import UIKit
 /// replacement for the interruption notification), route changes, a media-services reset,
 /// and protected data becoming available (the Keychain is readable again).
 ///
-/// Foreground and background are not here: the app forward its scene phase.
+/// Foreground and background are not here: the app forwards its scene phase.
 enum SystemSessionEvents {
     static let mappings: [NotificationMapping] = [
         NotificationMapping(name: AVAudioSession.didBecomeInactiveNotification) { notification in

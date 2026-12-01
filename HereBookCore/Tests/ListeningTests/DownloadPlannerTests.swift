@@ -240,6 +240,36 @@ import TTSPlanning
         #expect(rig.freeSpace.reads == reads)
     }
 
+    /// The sheet's pace is the voice's at the download's speed (design-2 §1.7), as the usage
+    /// meter counts it: the pace measured at that speed when there is one, not only the 1×
+    /// pace ÷ the speed (here nothing was measured at 1×).
+    @Test func thePlanTakesThePaceMeasuredAtItsSpeed() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        try await rig.importConfig()
+        let book = try await rig.importBook()
+        try await rig.database.cloudConfigs.setSpeed(2, id: TestContent.configID)
+        await rig.settle()
+        try await rig.services.coordinator.open(bookID: book.id, at: .bookStart)
+        _ = try await rig.services.coordinator.play()
+        await rig.run(for: 20)
+        await rig.services.coordinator.pause()
+        let config = try #require(try await rig.database.cloudConfigs.config(id: TestContent.configID))
+        let azure = try #require(StoredConfigShape(config).azure)
+        #expect(await rig.services.scheduler.measuredSecondsPerCharacter(of: azure.atSpeed(1).fingerprint) == nil)
+        let atDouble = try #require(
+            await rig.services.scheduler.measuredSecondsPerCharacter(of: azure.atSpeed(2).fingerprint))
+
+        guard case .ready(let plan) = await rig.services.downloadPlan(bookID: book.id) else {
+            Issue.record("a plan")
+            return
+        }
+        #expect(plan.speed == 2)
+        #expect(plan.pace.source == .measured)
+        #expect(abs(plan.pace.secondsPerCharacter - atDouble * 2) < 1e-9)
+    }
+
     /// The sheet's "used this month" counts the period the usage meter counts: a key's reset
     /// day is that of the first of its configs that sets one, here only the second.
     @Test func usedThisMonthCountsTheMetersPeriod() async throws {

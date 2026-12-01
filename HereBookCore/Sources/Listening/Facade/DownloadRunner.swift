@@ -10,148 +10,6 @@ import Synchronization
 import TTSConfig
 import TTSPlanning
 
-// MARK: - Adapters with nothing behind them
-//
-// The defaults of `HereBookServices.Environment` for the download adapters (design-3 §5.3):
-// tests and any environment that brings none get a process with no background task, no
-// known free space, background time available, and no notifications.
-
-/// No background task: every request is `unavailable`, as in the simulator.
-public struct NoContinuedProcessing: ContinuedProcessingRunning {
-    public init() {}
-
-    public func request(title: String, subtitle: String, events: ContinuedTaskEvents) async -> ContinuedRequestResult {
-        .unavailable
-    }
-
-    public func cancelPending(_ identifier: String) {}
-}
-
-/// Free space that can't be read: nothing waits for it.
-public struct UnknownFreeSpace: FreeSpaceReading {
-    public init() {}
-
-    public func availableForImportantUsage() -> Int64? { nil }
-}
-
-/// The same availability every time (by default: refresh available, no Low Power Mode).
-public struct FixedBackgroundAvailability: BackgroundAvailabilityReading {
-    public var availability: BackgroundAvailability
-
-    public init(_ availability: BackgroundAvailability = BackgroundAvailability()) {
-        self.availability = availability
-    }
-
-    public func current() async -> BackgroundAvailability { availability }
-}
-
-/// Posts nothing; authorization is `denied`.
-public struct NoDownloadNotifications: DownloadNotifying {
-    public init() {}
-
-    public func authorization() async -> NotificationAuthorization { .denied }
-
-    public func requestAuthorization() async -> Bool { false }
-
-    public func post(_ notice: DownloadNotification) async {}
-
-    public func remove(identifier: String) async {}
-}
-
-// MARK: - Wording
-
-/// The words of the background task's card and of the download notifications (design-3
-/// §5.4, §5.7). The package holds no user-visible text: the app hands its localized wording
-/// over after the launch (`HereBookServices.setDownloadWording`); until then, and in tests,
-/// `PlainDownloadWording` (English) is used.
-public protocol DownloadWording: Sendable {
-    /// "Downloading “天才俱乐部”".
-    func downloadingTitle(book: String) -> String
-    /// "3 h 10 min of 15 h", plus " · 2 more waiting" when others wait.
-    func progressSubtitle(done: TimeInterval, total: TimeInterval, othersWaiting: Int) -> String
-    /// "Download paused: open HereBook".
-    func pausedTitle() -> String
-    /// The card's subtitle after a background stop: "No internet", "Service busy", …; nil
-    /// for no known reason.
-    func shortReason(_ reason: DownloadShortReason?) -> String
-    /// "Downloading while you listen".
-    func downloadingWhileListeningTitle() -> String
-    /// "Downloaded “天才俱乐部”".
-    func downloadedTitle(book: String) -> String
-    /// "15 h · 324 MB".
-    func downloadedSubtitle(duration: TimeInterval, bytes: Int64) -> String
-    /// "Download paused" and "“天才俱乐部”: 3 h 10 min of 15 h downloaded. Open HereBook to
-    /// continue." (with " · 2 more waiting").
-    func pausedNotification(
-        book: String, done: TimeInterval, total: TimeInterval, othersWaiting: Int
-    ) -> (title: String, body: String)
-    /// "Downloaded" and "“天才俱乐部” · 15 h · 324 MB is ready to listen offline."
-    func downloadedNotification(book: String, duration: TimeInterval, bytes: Int64) -> (title: String, body: String)
-}
-
-/// English wording with the system's duration and byte formatters: the default until the
-/// app hands over its localized one.
-public struct PlainDownloadWording: DownloadWording {
-    public init() {}
-
-    static func duration(_ seconds: TimeInterval) -> String {
-        let clamped = max(seconds.isFinite ? seconds : 0, 0)
-        return Duration.seconds(clamped.rounded()).formatted(
-            .units(allowed: [.hours, .minutes], width: .abbreviated, zeroValueUnits: .hide))
-    }
-
-    static func bytes(_ count: Int64) -> String {
-        ByteCountText.string(count)
-    }
-
-    public func downloadingTitle(book: String) -> String { "Downloading “\(book)”" }
-
-    public func progressSubtitle(done: TimeInterval, total: TimeInterval, othersWaiting: Int) -> String {
-        let base = "\(Self.duration(done)) of \(Self.duration(total))"
-        guard othersWaiting > 0 else { return base }
-        return base + " · \(othersWaiting) more waiting"
-    }
-
-    public func pausedTitle() -> String { "Download paused: open HereBook" }
-
-    public func shortReason(_ reason: DownloadShortReason?) -> String {
-        switch reason {
-        case .noInternet: "No internet"
-        case .waitingForWiFi: "Waiting for Wi-Fi"
-        case .serviceBusy: "Service busy"
-        case .connectionUnreliable: "Connection unreliable"
-        case .freeCharactersUsedUp: "Free characters used up"
-        case .notEnoughStorage: "Not enough storage"
-        case .weakConnection: "Weak connection"
-        case .voiceUnavailable: "Voice unavailable"
-        case .waitingForUnlock: "Waiting for unlock"
-        case nil: ""
-        }
-    }
-
-    public func downloadingWhileListeningTitle() -> String { "Downloading while you listen" }
-
-    public func downloadedTitle(book: String) -> String { "Downloaded “\(book)”" }
-
-    public func downloadedSubtitle(duration: TimeInterval, bytes: Int64) -> String {
-        "\(Self.duration(duration)) · \(Self.bytes(bytes))"
-    }
-
-    public func pausedNotification(
-        book: String, done: TimeInterval, total: TimeInterval, othersWaiting: Int
-    ) -> (title: String, body: String) {
-        var body = "“\(book)”: \(Self.duration(done)) of \(Self.duration(total)) downloaded."
-        if othersWaiting > 0 { body += " · \(othersWaiting) more waiting." }
-        return ("Download paused", body + " Open HereBook to continue.")
-    }
-
-    public func downloadedNotification(book: String, duration: TimeInterval, bytes: Int64) -> (title: String, body: String) {
-        ("Downloaded", "“\(book)” · \(Self.duration(duration)) · \(Self.bytes(bytes)) is ready to listen offline.")
-    }
-}
-
-// MARK: - The runner
-
 /// The downloads' runner (design-3 §4.3–4.4, §5.1–5.7, §6.5, §7.5; plan 7.3). It owns the
 /// state machine (`DownloadMachine`, a pure reducer) and carries out what it says: the
 /// database writes, the scheduler's demand and holds, the ordered stop, the background
@@ -165,7 +23,8 @@ public struct PlainDownloadWording: DownloadWording {
 /// settled, without holding up the events after it.
 actor DownloadRunner {
     /// What the runner asks of the facade: book titles, the next voice, the top-up and the
-    /// records, worked out by the planner (s3-coordinator) over the facade's state.
+    /// records, worked out by the planner (`DownloadPlanner`, `DownloadRecords`) over the
+    /// facade's state.
     struct Hooks: Sendable {
         /// The book's title for the card and the notifications.
         var bookTitle: @Sendable (_ bookID: String) async -> String
@@ -238,6 +97,9 @@ actor DownloadRunner {
     private var isAudioAlive = false
     /// The sources (holds, voices) last pushed to the scheduler.
     private var pushedSources: [DownloadSource]?
+    /// Each download voice's frozen settings as the JSON the scheduler is handed, by
+    /// download and position: a voice never changes once written, so it is encoded once.
+    private var frozenVoices: [DownloadID: [Int: String]] = [:]
     /// The demand last pushed (nil: none runs).
     private var pushedDemand: DownloadDemand??
     private var isInBackground = true
@@ -863,28 +725,48 @@ actor DownloadRunner {
         return DownloadDemand(
             id: row.id, bookID: row.bookID, start: row.start, end: row.end, cursor: row.cursor,
             speaksChapterTitles: row.speaksChapterTitles, skipsFrontMatter: row.skipsFrontMatter,
-            voice: Self.downloadVoice(voice), speed: row.speed, fingerprints: row.hold.fingerprints, allowsCellular: row.allowsCellular,
+            voice: Self.downloadVoice(voice, synthesis: frozenJSON(voice, of: row.id)), speed: row.speed, fingerprints: row.hold.fingerprints, allowsCellular: row.allowsCellular,
             isTaskAttached: task != nil, isInBackground: isInBackground)
     }
 
     /// Every download's hold, voices and date (`setDownloadSources`): retention exempts what
     /// they hold, and playback may hear them (Play First).
     private func pushSources() async {
-        let sources = rows.map(Self.source)
+        let present = Set(rows.map(\.id))
+        frozenVoices = frozenVoices.filter { present.contains($0.key) }
+        let sources = rows.map { row in Self.source(row) { frozenJSON($0, of: row.id) } }
         guard sources != pushedSources else { return }
         pushedSources = sources
         await dependencies.scheduler.setDownloadSources(sources)
     }
 
-    static func source(_ row: StoredDownload) -> DownloadSource {
-        DownloadSource(id: row.id, hold: row.hold, voices: row.voices.map(downloadVoice), madeAt: row.createdAt)
+    /// `row` as the scheduler takes it, each voice's frozen settings as `synthesis` gives
+    /// them in JSON.
+    static func source(
+        _ row: StoredDownload, synthesis: (StoredDownloadVoice) -> String = frozenJSON
+    ) -> DownloadSource {
+        DownloadSource(
+            id: row.id, hold: row.hold, voices: row.voices.map { downloadVoice($0, synthesis: synthesis($0)) },
+            madeAt: row.createdAt)
     }
 
-    static func downloadVoice(_ voice: StoredDownloadVoice) -> DownloadVoice {
-        let frozen = (try? JSONEncoder.sorted.encode(voice.synthesis)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
-        return DownloadVoice(
-            configID: voice.configID, displayName: voice.displayName, synthesis: frozen, fingerprint: voice.fingerprint,
+    static func downloadVoice(_ voice: StoredDownloadVoice, synthesis: String) -> DownloadVoice {
+        DownloadVoice(
+            configID: voice.configID, displayName: voice.displayName, synthesis: synthesis, fingerprint: voice.fingerprint,
             from: voice.from, reason: voice.reason)
+    }
+
+    /// A voice's frozen settings as JSON, keys sorted.
+    static func frozenJSON(_ voice: StoredDownloadVoice) -> String {
+        (try? JSONEncoder.sortedKeys.encode(voice.synthesis)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+
+    /// `frozenJSON(voice)`, encoded the first time only.
+    private func frozenJSON(_ voice: StoredDownloadVoice, of id: DownloadID) -> String {
+        if let known = frozenVoices[id]?[voice.position] { return known }
+        let json = Self.frozenJSON(voice)
+        frozenVoices[id, default: [:]][voice.position] = json
+        return json
     }
 
     // MARK: - The background task
@@ -1188,9 +1070,9 @@ final class ReportedProgress: Sendable {
 
 extension JSONEncoder {
     /// Keys sorted, so the frozen voice's JSON is the same for the same settings.
-    static var sorted: JSONEncoder {
+    static let sortedKeys: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         return encoder
-    }
+    }()
 }

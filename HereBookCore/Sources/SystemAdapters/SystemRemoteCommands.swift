@@ -27,7 +27,7 @@ protocol RemoteCommandCenter: AnyObject {
 /// enabled, the skip interval shown and the rates offered.
 ///
 /// A skip without an interval in its event skips by the configured interval. Handlers
-/// return at once; the command runs when the app forward the event to the facade.
+/// return at once; the command runs when the app forwards the event to the facade.
 @MainActor
 public final class SystemRemoteCommands: RemoteCommandConfiguring {
     private let center: any RemoteCommandCenter

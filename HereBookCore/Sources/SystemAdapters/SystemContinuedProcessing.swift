@@ -263,9 +263,10 @@ final class RunningContinuedTask: ContinuedTask {
         }
     }
 
-    /// The UIKit background task the expiration handler takes, off the main thread (UIKit
-    /// allows `beginBackgroundTask` from any thread). It ends itself when it expires; the
-    /// runner ends it after the ordered stop (`SystemBackgroundTasks.end`).
+    /// The UIKit background task the expiration handler takes. The handler runs off the
+    /// main thread; the task is begun on the main thread all the same (`begin` waits for
+    /// it there, so a busy main thread delays the handler). It ends itself when it expires;
+    /// the runner ends it after the ordered stop (`SystemBackgroundTasks.end`).
     enum BGExpiryBackgroundTask {
         /// The tasks begun here and not ended yet.
         @MainActor private static var open: Set<UIBackgroundTaskIdentifier> = []

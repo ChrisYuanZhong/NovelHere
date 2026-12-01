@@ -185,7 +185,9 @@ extension HereBookServices {
         case .sample(let text, let config):
             list = OneOffListAnswer(response: await client.fetchSample(text: text, config: config, secret: reference))
         }
-        if list.response.mayHaveBeenSent { oneOffSent += 1 }
+        #if DEBUG
+            if list.response.mayHaveBeenSent { oneOffSent += 1 }
+        #endif
         let kept = list.response.isSuccess ? await judge(list.response) : false
         slot.settle(refund: AttemptClassifier.cost(of: list.response.outcome).refundsLimiterSlot)
         if let reservation {
@@ -202,7 +204,9 @@ extension HereBookServices {
             if let stub = oneOffStub { return stub.regionCheck() }
         #endif
         let response = await oneOffClient.checkRegion(host: host)
-        if response.mayHaveBeenSent { oneOffSent += 1 }
+        #if DEBUG
+            if response.mayHaveBeenSent { oneOffSent += 1 }
+        #endif
         return response
     }
 
@@ -210,10 +214,12 @@ extension HereBookServices {
         guard hasCloudConsent else { throw .needsConsent }
     }
 
-    /// Requests the one-off client has handed to the network in this process (the
-    /// setup, Refresh, the sample, the region check), for `-HBVerifyVoices`: it stays 0
-    /// under the DEBUG stub and without consent.
-    public var oneOffRequestsSent: Int { oneOffSent }
+    #if DEBUG
+        /// Requests the one-off client has handed to the network in this process (the
+        /// setup, Refresh, the sample, the region check), for `-HBVerifyVoices`: it stays 0
+        /// under the DEBUG stub and without consent.
+        public var oneOffRequestsSent: Int { oneOffSent }
+    #endif
 
     /// Settles a reservation as a text request's is (PLAN 6.6): nothing is counted when
     /// nothing was sent or an error status answered; counted and used when the audio was
@@ -317,9 +323,9 @@ extension HereBookServices {
         return id
     }
 
-    /// One change of a saved voice: `saveAzureVoice` with that change alone.
+    /// One change of a saved voice: `saveAzureVoice` with that change alone (tests).
     @discardableResult
-    public func updateAzureVoice(id: String, _ edit: AzureVoiceEdit) async throws(ConfigSaveFailure) -> AzureVoiceEditResult {
+    func updateAzureVoice(id: String, _ edit: AzureVoiceEdit) async throws(ConfigSaveFailure) -> AzureVoiceEditResult {
         try await saveAzureVoice(id: id, AzureVoiceChanges(edits: [edit]))
     }
 
@@ -494,358 +500,6 @@ extension HereBookServices {
     }
 #endif
 
-// MARK: - Types
-
-/// The region of the setup's page 1 (design-2 §7.2): a row of the table, or "Other
-/// Region…" with a typed id (global cloud only).
-public enum AzureRegionChoice: Sendable, Hashable {
-    case listed(AzureRegion)
-    case other(id: String)
-
-    /// The region id: "eastasia", or the typed id trimmed.
-    public var id: String {
-        switch self {
-        case .listed(let region): region.id
-        case .other(let id): id.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-    }
-
-    /// The speech host; nil for a typed id that is not lowercase letters and digits.
-    public var host: String? {
-        switch self {
-        case .listed(let region): region.host
-        case .other(let id): AzureRegion.otherRegionHost(id)
-        }
-    }
-
-    var isOther: Bool {
-        if case .other = self { true } else { false }
-    }
-}
-
-/// Which key a one-off call uses: one typed in the setup and not saved yet, or a saved
-/// config's (read from the Keychain by reference at send time, never into a view model).
-/// Prints redacted.
-public enum CloudCallKey: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
-    case unsaved(String)
-    case config(id: String)
-
-    var isUnsaved: Bool {
-        if case .unsaved = self { true } else { false }
-    }
-
-    public var description: String {
-        switch self {
-        case .unsaved: "CloudCallKey.unsaved(<redacted>)"
-        case .config(let id): "CloudCallKey.config(\(id))"
-        }
-    }
-
-    public var debugDescription: String { description }
-
-    public var customMirror: Mirror {
-        Mirror(self, children: ["key": description], displayStyle: .enum)
-    }
-
-    /// A key a request header can carry: visible ASCII only (an Azure key is 32 or 84
-    /// letters and digits). Anything else is "This key has characters a key can't have."
-    static func canBeAHeader(_ key: String) -> Bool {
-        !key.isEmpty && key.unicodeScalars.allSatisfy { (0x21...0x7E).contains($0.value) }
-    }
-}
-
-/// A region's voices as fetched (design-2 §7.4 "Cache"): the picker's list, kept in
-/// `Application Support/VoiceLists/<host>.json` (public data, no key).
-public struct AzureVoiceCatalog: Sendable, Equatable, Codable {
-    public var host: String
-    public var fetchedAt: Date
-    public var voices: [AzureVoiceInfo]
-
-    public init(host: String, fetchedAt: Date, voices: [AzureVoiceInfo]) {
-        self.host = host
-        self.fetchedAt = fetchedAt
-        self.voices = voices
-    }
-
-    /// The voice the setup starts with (`AzureVoiceInfo.defaultVoice`).
-    public var defaultVoice: AzureVoiceInfo? { AzureVoiceInfo.defaultVoice(in: voices) }
-
-    public func voice(named shortName: String) -> AzureVoiceInfo? {
-        voices.first { $0.shortName == shortName }
-    }
-
-    static func read(from file: URL) -> AzureVoiceCatalog? {
-        guard let data = try? Data(contentsOf: file) else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .secondsSince1970
-        return try? decoder.decode(AzureVoiceCatalog.self, from: data)
-    }
-
-    /// Replaces the cached file; a write that fails leaves the previous one.
-    func write(to file: URL) {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .secondsSince1970
-        guard let data = try? encoder.encode(self) else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: file, options: .atomic)
-    }
-}
-
-/// Play Sample's request (design-2 §7.5): the draft voice settings, the sample text and the
-/// key. The facade sends it at the app's speed.
-public struct SampleRequest: Sendable, Equatable {
-    public var config: AzureVoiceConfig
-    public var text: String
-    public var key: CloudCallKey
-    /// The speed the sample is spoken at (requests-6 decision 49): the voice editor's draft
-    /// speed; 1× in the setup, where a new voice starts at 1×.
-    public var speed: Double
-
-    public init(config: AzureVoiceConfig, text: String, key: CloudCallKey, speed: Double = PlaybackRate.normal) {
-        self.config = config
-        self.text = text
-        self.key = key
-        self.speed = PlaybackRate.normalized(speed)
-    }
-
-    /// The fixed sample in the voice's language (design-2 §7.5): zh, en, ja, ko, fr, de
-    /// and es, and the English one for any other multilingual voice; nil (no sample) for
-    /// other monolingual voices.
-    public static func text(for voice: AzureVoiceInfo) -> String? {
-        let language = voice.locale.split(separator: "-").first.map { $0.lowercased() } ?? ""
-        if let text = sampleTexts[language] { return text }
-        return voice.isMultilingual ? sampleTexts["en"] : nil
-    }
-
-    static let sampleTexts: [String: String] = [
-        "zh": "你好，我会用这个声音为你朗读。",
-        "en": "Hello, I'll read your books in this voice.",
-        "ja": "こんにちは。この声で本を読み上げます。",
-        "ko": "안녕하세요. 이 목소리로 책을 읽어 드릴게요.",
-        "fr": "Bonjour, je lirai vos livres avec cette voix.",
-        "de": "Hallo, ich lese deine Bücher mit dieser Stimme vor.",
-        "es": "Hola, leeré tus libros con esta voz.",
-    ]
-}
-
-/// A decoded sample: canonical PCM (`CanonicalAudio`, 24 kHz mono), ready for the app's
-/// `SamplePlayer`.
-public struct SampleAudio: Sendable, Equatable {
-    public var samples: [Float]
-    /// What the request billed (`BillableCounter`).
-    public var countedCharacters: Int
-
-    public init(samples: [Float], countedCharacters: Int) {
-        self.samples = samples
-        self.countedCharacters = countedCharacters
-    }
-
-    public var duration: TimeInterval { CanonicalAudio.seconds(forSamples: samples.count) }
-}
-
-/// Page 3's Add (design-2 §7.7). Prints redacted.
-public struct AzureVoiceSetup: Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
-    public var name: String
-    /// The key as typed (trimmed on use); it reaches only the Keychain.
-    public var key: String
-    /// The voice and options of page 2, with the region's host. Its `maxRequestCharacters`
-    /// is replaced by `laterRequestSize`, and a speed in it is dropped.
-    public var config: AzureVoiceConfig
-    public var firstRequestSize: Int
-    public var laterRequestSize: Int
-    public var tier: ConfigTier
-
-    public init(
-        name: String, key: String, config: AzureVoiceConfig,
-        firstRequestSize: Int = FirstRequestSize.defaultCharacters,
-        laterRequestSize: Int = RequestSize.defaultCharacters, tier: ConfigTier = .unknown
-    ) {
-        self.name = name
-        self.key = key
-        self.config = config
-        self.firstRequestSize = firstRequestSize
-        self.laterRequestSize = laterRequestSize
-        self.tier = tier
-    }
-
-    public var description: String { "AzureVoiceSetup(name: \(name), voice: \(config.voice), key: <redacted>)" }
-    public var debugDescription: String { description }
-    public var customMirror: Mirror { Mirror(self, children: ["setup": description], displayStyle: .struct) }
-}
-
-/// One change of a saved voice's settings (design-2 §8.2). The sizes, tier and on switch
-/// are columns: `AzureVoiceChanges` carries them with the edits.
-public enum AzureVoiceEdit: Sendable, Equatable {
-    /// Written to the `name` column and `_TTSName`.
-    case name(String)
-    /// Another voice of the region (`voiceChoices` gets its name and `display`). Options the
-    /// new voice lacks are reset: style, style strength, role, speaking language, and the
-    /// pitch for a Fixed Speed voice.
-    case voice(AzureVoiceInfo, display: String)
-    /// −50…+50 percent, 0 = the voice's own (no markup).
-    case pitch(percent: Int)
-    /// A style of the voice's `StyleList`; nil = No Style (the strength goes too).
-    case style(String?)
-    /// 0.1…2.0; nil = the default (1).
-    case styleDegree(Double?)
-    /// A role of the voice's `RolePlayList`; nil = No Role.
-    case role(String?)
-    /// A locale of the voice's speaking languages; nil = Automatic.
-    case speakingLanguage(String?)
-    /// An `X-Microsoft-OutputFormat` (Data Saver, Standard, High).
-    case outputFormat(String)
-}
-
-extension AzureVoiceEdit {
-    var isVoice: Bool {
-        if case .voice = self { true } else { false }
-    }
-}
-
-/// The voice editor's confirmed draft (decision 46), saved by `saveAzureVoice` in one write:
-/// the edits in order (the voice first, so the options set after it are what stays), and
-/// the columns that changed (nil keeps a column as stored).
-public struct AzureVoiceChanges: Sendable, Equatable {
-    public var edits: [AzureVoiceEdit]
-    /// "Later Requests", clamped to `RequestSize.range`.
-    public var requestSize: Int?
-    /// "First Request", clamped to `FirstRequestSize.range`.
-    public var firstRequestSize: Int?
-    public var tier: ConfigTier?
-    /// Use This Voice.
-    public var isEnabled: Bool?
-    /// The voice's own speed (requests-6 decision 49), `PlaybackRate.range`.
-    public var speed: Double?
-
-    public init(
-        edits: [AzureVoiceEdit] = [], requestSize: Int? = nil, firstRequestSize: Int? = nil, tier: ConfigTier? = nil,
-        isEnabled: Bool? = nil, speed: Double? = nil
-    ) {
-        self.edits = edits
-        self.requestSize = requestSize
-        self.firstRequestSize = firstRequestSize
-        self.tier = tier
-        self.isEnabled = isEnabled
-        self.speed = speed
-    }
-
-    /// Nothing differs from the saved voice.
-    public var isEmpty: Bool {
-        edits.isEmpty && requestSize == nil && firstRequestSize == nil && tier == nil && isEnabled == nil && speed == nil
-    }
-}
-
-/// What a saved change did.
-public struct AzureVoiceEditResult: Sendable, Equatable {
-    /// Options the new voice lacks were reset ("Some options were reset for this voice.").
-    public var optionsReset: Bool
-    /// The change made a new fingerprint: new audio for what is heard next.
-    public var affectsAudio: Bool
-    /// The voice whose stored audio (every speed of it) no config uses any more, for the
-    /// earlier-audio row (design-2 §8.4: `audioSize(ofVoices:)`, `discardAudio(ofVoices:)`);
-    /// nil when another config still uses it or the voice did not change.
-    public var earlierVoice: VoiceFingerprint?
-
-    public init(optionsReset: Bool = false, affectsAudio: Bool = false, earlierVoice: VoiceFingerprint? = nil) {
-        self.optionsReset = optionsReset
-        self.affectsAudio = affectsAudio
-        self.earlierVoice = earlierVoice
-    }
-}
-
-/// The editor's rules (design-2 §7.6, §8.2), pure.
-enum AzureVoiceEditor {
-    struct Change: Equatable {
-        var config: AzureVoiceConfig
-        var name: String
-        var optionsReset = false
-    }
-
-    static let pitchRange = -50...50
-    static let styleDegreeRange = 0.1...2.0
-
-    static func apply(
-        _ edit: AzureVoiceEdit, to config: AzureVoiceConfig, name: String, catalog: AzureVoiceCatalog?
-    ) throws(ConfigSaveFailure) -> Change {
-        var change = Change(config: config, name: name)
-        switch edit {
-        case .name(let new):
-            let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { throw .emptyName }
-            change.name = trimmed
-        case .voice(let voice, let display):
-            if let catalog, catalog.voice(named: voice.shortName) == nil { throw .voiceNotListed }
-            change.config.voice = voice.shortName
-            change.config.voiceChoices = [AzureVoiceConfig.VoiceChoice(name: voice.shortName, display: display)]
-            change.config.language = nil
-            if let style = config.style, !voice.styles.contains(style) {
-                change.config.style = nil
-                change.config.styleDegree = nil
-                change.optionsReset = true
-            }
-            if let role = config.role, !voice.roles.contains(role) {
-                change.config.role = nil
-                change.optionsReset = true
-            }
-            if let language = config.speakingLanguage,
-               !voice.isMultilingual || !voice.speakingLanguages.contains(where: { $0.caseInsensitiveCompare(language) == .orderedSame }) {
-                change.config.speakingLanguage = nil
-                change.optionsReset = true
-            }
-            if voice.isFixedSpeed, config.pitch != nil {
-                change.config.pitch = nil
-                change.optionsReset = true
-            }
-        case .pitch(let percent):
-            guard pitchRange.contains(percent) else { throw .invalidPitch }
-            change.config.pitch = AzurePitch.text(percent: percent)
-        case .style(let style):
-            change.config.style = style?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
-            if change.config.style == nil { change.config.styleDegree = nil }
-        case .styleDegree(let degree):
-            change.config.styleDegree = degree.map { AzureStyleDegree.text(min(max($0, 0.1), 2.0)) }
-        case .role(let role):
-            change.config.role = role?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
-        case .speakingLanguage(let language):
-            change.config.speakingLanguage = language?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
-        case .outputFormat(let format):
-            change.config.outputFormat = format.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
-                ?? AzureVoiceConfig.defaultOutputFormat
-        }
-        return change
-    }
-}
-
-/// The pitch as `<prosody pitch>` takes it: a signed percentage ("+10%", "-5%").
-public enum AzurePitch {
-    /// "+10%" for 10, "-5%" for -5; nil for 0 (no markup).
-    public static func text(percent: Int) -> String? {
-        guard percent != 0 else { return nil }
-        return percent > 0 ? "+\(percent)%" : "\(percent)%"
-    }
-
-    /// The percentage of a stored pitch ("+10%", "10%", "-5%"); 0 for none; nil for a
-    /// pitch in another form (Hz, a named level), which the slider can't show.
-    public static func percent(of text: String?) -> Int? {
-        guard let text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return 0 }
-        guard text.hasSuffix("%"), let value = Double(text.dropLast()) else { return nil }
-        return Int(value.rounded())
-    }
-}
-
-/// The style strength as `styledegree` takes it: one decimal in the POSIX form ("1.5").
-public enum AzureStyleDegree {
-    public static func text(_ degree: Double) -> String {
-        let tenths = Int((degree * 10).rounded())
-        return "\(tenths / 10).\(tenths % 10)"
-    }
-
-    /// The value of a stored strength; nil for none.
-    public static func value(of text: String?) -> Double? {
-        text.flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }
-    }
-}
-
 extension ConfigSaveFailure {
     init(_ failure: ConfigImportFailure) {
         switch failure {
@@ -873,8 +527,4 @@ struct DataByteSource: PieceByteSource {
     func progress() async -> PieceByteProgress {
         PieceByteProgress(availableBytes: data.count, hasEnded: true)
     }
-}
-
-extension String {
-    fileprivate var nonEmpty: String? { isEmpty ? nil : self }
 }

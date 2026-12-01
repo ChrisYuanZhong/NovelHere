@@ -10,8 +10,8 @@ import TTSPlanning
 
 // Record assembly (design-3 §8, §9): a download's row, its stored audio and its live state
 // as the list, the detail, 听书 and the library cell show it, with the record's note by
-// Play First (FINAL v4). The runner calls it on every change and publishes the result as
-// `downloads()`.
+// Play First's order (requests-6 decision 51). The runner calls it on every change and
+// publishes the result as `downloads()`.
 
 /// The pure parts of record assembly.
 enum DownloadRecords {

@@ -191,9 +191,9 @@ public final class HereBookServices {
     /// The calls of the setup and the editor (design-2 §7.4), reading keys from
     /// `transientSecrets`.
     let oneOffClient: any OneOffCloudCalling
-    /// Requests the one-off client has handed to the network (`oneOffRequestsSent`).
-    var oneOffSent = 0
     #if DEBUG
+        /// Requests the one-off client has handed to the network (`oneOffRequestsSent`).
+        var oneOffSent = 0
         /// `-HBVoiceListStub`: answers every one-off call (`installOneOffStub`).
         var oneOffStub: OneOffStub?
     #endif

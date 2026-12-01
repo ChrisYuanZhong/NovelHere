@@ -12,7 +12,7 @@ import TTSPlanning
 // the Downloads list and detail, 听书, the library cell and Settings → Storage use. Every
 // call writes the database, then tells the runner (`DownloadRunner`), which pushes to the
 // scheduler, before it returns. The plan, the estimate and the records are worked out by
-// the planner (`DownloadPlanner`, `DownloadRecords`, s3-coordinator).
+// the planner (`DownloadPlanner`, `DownloadRecords`).
 
 /// Why a download could not start.
 public enum DownloadStartFailure: Error, Sendable, Equatable {
@@ -119,9 +119,11 @@ extension HereBookServices {
     }
 
     /// "Continue with %@" (design-3 §6.6): the download goes on with that config's voice,
-    /// frozen at its speed (reason `manual`). Throws when the config can't be used.
-    public func continueDownload(_ id: DownloadID, with configID: String) async throws(DownloadStartFailure) {
-        guard await downloadRunner.continueDownload(id, with: configID) else { throw .nothingLeft }
+    /// frozen at its speed (reason `manual`). False when the config is gone, off or can't be
+    /// used, or the download is gone.
+    @discardableResult
+    public func continueDownload(_ id: DownloadID, with configID: String) async -> Bool {
+        await downloadRunner.continueDownload(id, with: configID)
     }
 
     // MARK: - Cancel and delete (design-3 §7.5)
@@ -164,9 +166,7 @@ extension HereBookServices {
 
     /// The book bar of one download (design-3 §8.5).
     public func downloadBar(_ id: DownloadID) async -> DownloadBar {
-        guard let row = try? await database.downloads.download(id: id) else {
-            return DownloadBar(segments: [], position: nil, firstChapter: nil, lastChapter: nil)
-        }
+        guard let row = try? await database.downloads.download(id: id) else { return .empty }
         return await makeDownloadBar(row)
     }
 
@@ -295,6 +295,8 @@ extension HereBookServices {
 
     /// Top-up (design-3 §4.2): under 98% of the requested time stored, not at the book's
     /// end, at most two steps: the end moves on by the shortfall at the pace the pieces had.
+    /// The decision is asked as if text were left after the end: the walk that moves the end
+    /// (`extendedDownloadEnd`) stops at the book's end and finds nothing when none is left.
     func downloadTopUp(_ download: StoredDownload, storedSeconds: TimeInterval) async
         -> (end: TextPosition, totalCharacters: Int)? {
         let decision = DownloadTopUp.decision(
@@ -308,7 +310,8 @@ extension HereBookServices {
     }
 
     /// Each recent book's resume reserve and the playing book's wanted ahead window: what a
-    /// delete leaves as ordinary audio (`BufferPolicy.reservedPieces`).
+    /// delete leaves as ordinary audio (`BufferPolicy.reservedPieces`). By the launch's
+    /// policy (`launchRetentionPolicy`), so with the seed's pace, not a measured one.
     func reservedPieces(_ pieces: [StoredPiece]) async -> Set<StoredPiece.ID> {
         let settings = pushedSettings ?? ListeningSettingsValues()
         let recent = (try? await database.positions.recent(.listening, limit: Self.resumeReserveBooks)) ?? []

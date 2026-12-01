@@ -42,7 +42,7 @@ extension HereBookServices {
 
     /// The file of a theme picture, for the reader to draw; nil when it is gone.
     public nonisolated func themeImageURL(_ image: ThemeImage) -> URL? {
-        ThemeImageStore(root: ApplicationSupportLayout(environment.applicationSupport).themes).url(of: image)
+        themeImages.url(of: image)
     }
 
     // MARK: - Fonts

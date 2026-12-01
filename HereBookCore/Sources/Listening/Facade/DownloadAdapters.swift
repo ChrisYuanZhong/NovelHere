@@ -160,3 +160,51 @@ public protocol DownloadNotifying: Sendable {
     func post(_ notice: DownloadNotification) async
     func remove(identifier: String) async
 }
+
+// MARK: - Adapters with nothing behind them
+//
+// The defaults of `HereBookServices.Environment` for the download adapters (design-3 §5.3):
+// tests and any environment that brings none get a process with no background task, no
+// known free space, background time available, and no notifications.
+
+/// No background task: every request is `unavailable`, as in the simulator.
+public struct NoContinuedProcessing: ContinuedProcessingRunning {
+    public init() {}
+
+    public func request(title: String, subtitle: String, events: ContinuedTaskEvents) async -> ContinuedRequestResult {
+        .unavailable
+    }
+
+    public func cancelPending(_ identifier: String) {}
+}
+
+/// Free space that can't be read: nothing waits for it.
+public struct UnknownFreeSpace: FreeSpaceReading {
+    public init() {}
+
+    public func availableForImportantUsage() -> Int64? { nil }
+}
+
+/// The same availability every time (by default: refresh available, no Low Power Mode).
+public struct FixedBackgroundAvailability: BackgroundAvailabilityReading {
+    public var availability: BackgroundAvailability
+
+    public init(_ availability: BackgroundAvailability = BackgroundAvailability()) {
+        self.availability = availability
+    }
+
+    public func current() async -> BackgroundAvailability { availability }
+}
+
+/// Posts nothing; authorization is `denied`.
+public struct NoDownloadNotifications: DownloadNotifying {
+    public init() {}
+
+    public func authorization() async -> NotificationAuthorization { .denied }
+
+    public func requestAuthorization() async -> Bool { false }
+
+    public func post(_ notice: DownloadNotification) async {}
+
+    public func remove(identifier: String) async {}
+}

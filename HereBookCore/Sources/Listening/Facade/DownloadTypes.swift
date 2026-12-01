@@ -287,9 +287,10 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
 
     /// Why a finished download has holes (design-3 §4.5).
     public enum Holes: String, Sendable, Hashable, CaseIterable {
-        /// Replacement rules or a re-import changed sentences: "Some parts changed."
+        /// A re-import changed the text of its start chapter: "Some parts changed."
         case changed
-        /// Kept on cancel before its end: "Some parts are missing."
+        /// Kept on cancel before its end, or pieces a rules change made unusable: "Some
+        /// parts are missing."
         case missing
     }
 
@@ -390,14 +391,14 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
     public var isUnfinished: Bool { state != .finished }
 
     /// When a download plays, as its record says under the voices (design-3 §7.3's note,
-    /// worded for FINAL v4's Play First). The voices and the speed come before it: "Made
-    /// with Xiaoxiao at 1.2× (Yunxi after the quota ran out)."
+    /// by Play First's order, requests-6 decision 51). The voices and the speed come before
+    /// it: "Made with Xiaoxiao at 1.2× (Yunxi after the quota ran out)."
     public enum PlaybackNote: String, Sendable, Hashable, CaseIterable {
-        /// Play First is Current: "Plays when your voice and speed match, and whenever the
-        /// cloud can't play." / "声音和语速一致时播放；无法在线播放时也会播放。"
+        /// Current ranks above Downloads: "Plays when your voice and speed match, and
+        /// whenever the cloud can't play." / "声音和语速一致时播放；无法在线播放时也会播放。"
         case whenSettingsMatchOrCloudCannotPlay
-        /// Play First is Downloads: "Plays first, whatever voice and speed you use." /
-        /// "无论当前声音和语速如何，都会优先播放。"
+        /// Downloads ranks above Current (`PlayFirstOrder.playsDownloadsFirst`): "Plays
+        /// first, whatever voice and speed you use." / "无论当前声音和语速如何，都会优先播放。"
         case playsFirst
     }
 }

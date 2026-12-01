@@ -349,9 +349,9 @@ struct AzureOptionValues: Equatable {
     var laterRequestSize = RequestSize.defaultCharacters
     var tier = ConfigTier.unknown
 
-    static let pitchRange = -50...50
+    static let pitchRange = AzurePitch.range
     static let pitchStep = 5
-    static let styleDegreeRange = 0.1...2.0
+    static let styleDegreeRange = AzureStyleDegree.range
 
     init() {}
 

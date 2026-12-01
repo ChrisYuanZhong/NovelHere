@@ -80,7 +80,7 @@ extension HereBookServices {
         await library.removeOrphanedDirectories()
 
         let scheduler = makeScheduler(environment, database: database, audioStore: audioStore, library: library)
-        await scheduler.setDownloadSources((downloads ?? []).map(DownloadRunner.source))
+        await scheduler.setDownloadSources((downloads ?? []).map { DownloadRunner.source($0) })
         await scheduler.setConfigs(schedulerConfigs(configs, hasCloudConsent: consent != nil))
         await scheduler.setSettings(settings.scheduler)
         await scheduler.setResumePositions(resumePositions)

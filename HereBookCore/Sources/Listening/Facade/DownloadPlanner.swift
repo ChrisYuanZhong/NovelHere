@@ -282,7 +282,10 @@ extension HereBookServices {
             ttsPerDisplayUnit: DownloadPlanner.ttsPerDisplayUnit(sample))
         let script = DownloadPace.Script(bookLanguage: outline.metadata.language)
             ?? .detect(in: String(sample.text.prefix(2_000)))
-        let measured = await scheduler.measuredSecondsPerCharacter(of: chosen.azure.atSpeed(1).fingerprint)
+        // The pace at the speed (design-2 §1.7, `UsageKey.pace`), as the 1× pace that
+        // `DownloadPace` divides by the speed.
+        let measured = await UsageKey.pace(of: chosen.azure.atSpeed(1).fingerprint, rate: speed, scheduler: scheduler)
+            .map { $0 * speed }
         let pace = DownloadPace.choose(
             measuredSecondsPerCharacter: measured,
             measuredCharacters: measured == nil ? 0 : DownloadPace.minimumMeasuredCharacters, script: script, speed: speed)
@@ -381,7 +384,7 @@ extension HereBookServices {
     /// Nil when nothing is left after its end.
     func extendedDownloadEnd(
         _ download: StoredDownload, byCharacters characters: Int
-    ) async -> (end: TextPosition, totalCharacters: Int, reachesEndOfBook: Bool)? {
+    ) async -> (end: TextPosition, totalCharacters: Int)? {
         guard characters > 0, let outline = try? await library.outline(bookID: download.bookID) else { return nil }
         let book = DownloadBook(
             chapters: outline.chapters.map {
@@ -390,8 +393,7 @@ extension HereBookServices {
             speaksChapterTitles: download.speaksChapterTitles, skipsFrontMatter: download.skipsFrontMatter)
         guard let walked = await walkExactly(bookID: download.bookID, from: download.end, characters: characters, book: book),
               walked.end > download.end else { return nil }
-        let reachesEnd = book.charactersToEnd(from: walked.end) <= 0
-        return (walked.end, download.totalCharacters + walked.characters, reachesEnd)
+        return (walked.end, download.totalCharacters + walked.characters)
     }
 
     /// From `start`, through prepared chapters in listening order, to the first sentence

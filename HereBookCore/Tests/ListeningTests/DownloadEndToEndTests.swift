@@ -288,7 +288,7 @@ struct DownloadEndToEndTests {
         await rig.run(for: 20, step: 1)
         #expect(rig.cloud.requests.count == requests)
 
-        try await rig.services.continueDownload(id, with: "hb-test-azure-yunxi")
+        #expect(await rig.services.continueDownload(id, with: "hb-test-azure-yunxi"))
         await rig.settle()
         let row = try #require(try await rig.download(id))
         #expect(row.voices.map(\.reason) == [.start, .manual])
