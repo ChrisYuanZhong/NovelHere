@@ -85,12 +85,8 @@ struct StoredPlayFirstOrder: Codable, Equatable {
         var container = try decoder.unkeyedContainer()
         var values: [String] = []
         while !container.isAtEnd {
-            if let value = try? container.decode(String.self) {
-                values.append(value)
-            } else {
-                // Not a string: skipped.
-                _ = try? container.decode(JSONSkip.self)
-            }
+            // Not a string: skipped.
+            if let value = try container.decode(Lenient<String>.self).value { values.append(value) }
         }
         self.values = values
     }
@@ -101,11 +97,6 @@ struct StoredPlayFirstOrder: Codable, Equatable {
     }
 
     var order: PlayFirstOrder { PlayFirstOrder(rawValues: values) }
-
-    /// Any JSON value, read and dropped.
-    private struct JSONSkip: Decodable {
-        init(from decoder: any Decoder) throws {}
-    }
 }
 
 /// How `StepSettings` is kept in its row of `settings`: Storage's own shape (a test pins

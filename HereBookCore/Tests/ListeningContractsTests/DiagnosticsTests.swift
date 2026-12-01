@@ -353,7 +353,7 @@ import TTSControl
         #expect(try JSONDecoder().decode(DiagnosticEvent.self, from: JSONEncoder().encode(event)) == event)
         #expect(stage.waitedFor == [])
         #expect(StartupDiagnostic.Stage.allCases.first == .commandReceived)
-        #expect(StartupDiagnostic.Stage.allCases.count == 21)
+        #expect(StartupDiagnostic.Stage.allCases.count == 19)
     }
 
     @Test func secondsBecomeWholeMilliseconds() {

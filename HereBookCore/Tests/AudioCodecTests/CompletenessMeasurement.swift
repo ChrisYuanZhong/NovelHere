@@ -22,7 +22,7 @@ struct CompletenessMeasurement {
         let interior = audio.silences.filter { $0.startSample > 0 && $0.endSample < audio.sampleCount }.map(\.duration)
         print(String(
             format: "whole %@: %.3f s, lead %.3f s, trailing %.3f s, longest interior silence %.3f s, verdict %@",
-            name, audio.duration, audio.leadSilence, audio.trailingSilence, interior.max() ?? 0, "\(audio.verdict)"))
+            name, audio.duration, audio.leadSilence, audio.trailingSilence, interior.max() ?? 0, "\(audio.verdict(speed: 1))"))
     }
 
     @Test(arguments: SpikeAudioAlignmentReport.spoken)

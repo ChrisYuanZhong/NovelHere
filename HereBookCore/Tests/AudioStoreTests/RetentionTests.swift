@@ -247,7 +247,7 @@ struct RetentionTests {
         #expect(try await store.storageSummary(bookID: "no such book") == [])
     }
 
-    @Test func pinningABookPinsWhatIsStillArrivingToo() async throws {
+    @Test func keepEverythingPinsWhatIsHeardWhileItIsStillArriving() async throws {
         let store = fixture.store()
         let stored = try await storePieces(store, 0..<2)
         let other = try await storePieces(store, 0..<1, book: bookB)
@@ -255,12 +255,11 @@ struct RetentionTests {
         let arriving = try await store.openSink(for: arrivingPiece)
         try await arriving.append(audio(700))
 
-        try await store.setPinned(true, bookID: bookA)
-        _ = try await arriving.finish(timing(300, sentences: 1))
+        try await store.markPlayed(stored + [arrivingPiece.id], behind: .keepAll)
+        let finished = try await arriving.finish(timing(300, sentences: 1))
 
+        #expect(finished.isPinned)
         #expect(Set(fixture.index.rows.filter(\.piece.isPinned).map(\.id)) == Set(stored + [arrivingPiece.id]))
-        try await store.setPinned(false, bookID: bookA)
-        #expect(fixture.index.rows.allSatisfy { !$0.piece.isPinned })
         #expect(fixture.index.row(other[0])?.piece.isPinned == false)
     }
 
@@ -358,6 +357,10 @@ struct RetentionTests {
         _ = try await storePieces(store, 0..<2)
         _ = try await storePieces(store, 2..<5, isPinned: true)
         _ = try await storePieces(store, 5..<6)
+        // Neither audio still arriving nor audio the voice could not make counts.
+        let arriving = try await store.openSink(for: plannedPiece(sentences, 6..<7))
+        try await arriving.append(audio(500))
+        try await store.recordUnusable(plannedPiece(sentences, 7..<8))
         // One download holds 0...2 (the pinned piece 2 counts as the download's), shared by a second.
         let totals = try await store.storedAudioTotals(holds: [hold(0..<3), hold(1..<3)])
         #expect(totals[.downloads] == StoredAudioTotal(pieceCount: 3, byteCount: 3_000, seconds: 900))

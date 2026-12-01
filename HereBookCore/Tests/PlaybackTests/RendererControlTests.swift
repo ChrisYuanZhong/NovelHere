@@ -5,7 +5,6 @@ import Testing
 
 /// Position, the output level, events and a rebuilt graph. Offline engine.
 @Suite struct RendererControlTests {
-    static let startUpFrames = RendererJoinTests.startUpFrames
     static let tolerance = CanonicalAudio.sampleCount(forSeconds: RendererLimits.positionToleranceSeconds)
 
     // MARK: Position
@@ -25,8 +24,8 @@ import Testing
         while rendered < 58_000 {
             rendered += await rig.render(1_000).count
             let position = try #require(await rig.renderer.position())
-            // At 1x the frame being rendered is the sample of the same index: first of
-            // the first item, then of the second, on that item's own timeline.
+            // The frame being rendered is the sample of the same index: first of the first
+            // item, then of the second, on that item's own timeline.
             let expected = rendered < 30_000
                 ? RenderPosition(item: first, sample: rendered)
                 : RenderPosition(item: second, sample: 50_000 + rendered - 30_000)
@@ -41,29 +40,10 @@ import Testing
             last = position
         }
         #expect(worst <= Self.tolerance, "worst error \(worst) samples")
-        // Measured: the model is off by the phase of the unit's 512-sample blocks at most.
-        #expect(worst <= 512, "worst error \(worst) samples")
+        // Nothing lies between the player node and the output: the position is exact.
+        #expect(worst == 0, "worst error \(worst) samples")
         _ = await rig.render(4_000)
         #expect(await rig.renderer.position() == nil)
-    }
-
-    // Up to 2x, the end of `PlaybackRate.range` (it was 3x).
-    @Test(arguments: [0.5, 2.0])
-    func positionIsOnTheItemsOwnTimelineAtEverySpeed(rate: Double) async throws {
-        let rig = await OfflineRig()
-        await rig.renderer.setRate(rate)
-        let item = await rig.enqueue(Signal.sine(count: 96_000))
-        try await rig.renderer.play()
-        var rendered = 0
-        var worst = 0
-        while Double(rendered) * rate < 84_000 {
-            rendered += await rig.render(2_000).count
-            let position = try #require(await rig.renderer.position())
-            #expect(position.item == item)
-            worst = max(worst, abs(position.sample - Int(Double(rendered) * rate)))
-        }
-        // `rendered` frames of output are `rendered x rate` samples of the item.
-        #expect(worst <= Self.tolerance, "worst error \(worst) samples at \(rate)x")
     }
 
     @Test func positionIsRightAfterASeekAndUnknownBeforeTheFirstChunk() async throws {
@@ -96,7 +76,7 @@ import Testing
         await rig.enqueue(Signal.constant(0.5, count: 96_000))
         try await rig.renderer.play()
         var output = await rig.render(12_000)
-        #expect(output[Self.startUpFrames...].allSatisfy { $0 == 0.5 })
+        #expect(output.allSatisfy { $0 == 0.5 })
 
         // Half a second of fade: the call returns at once, the level follows the render.
         await rig.renderer.setOutputGain(0, rampSeconds: 0.5)
@@ -133,12 +113,14 @@ import Testing
         await rig.enqueue(Signal.constant(0.5, count: 6_000))
         try await rig.renderer.play()
         var output = await rig.render(6_000)
-        #expect(output[Self.startUpFrames...].allSatisfy { $0 == 0.25 })
+        // A level set before the graph exists reaches the new mixer over its first render
+        // quantum, as every change of the level does.
+        #expect(output[OfflineRig.quantum...].allSatisfy { $0 == 0.25 })
         await rig.renderer.stop()
         // On top of the next item's own gain.
         await rig.enqueue(Signal.constant(0.5, count: 12_000), gain: 0.5)
         output = await rig.render(12_000)
-        #expect(output[(Self.startUpFrames + 2_400)...].allSatisfy { $0 == 0.125 })
+        #expect(output[2_400...].allSatisfy { $0 == 0.125 })
     }
 
     @Test func pausedTheOutputGainIsSetAtOnceAndAPauseEndsARamp() async throws {
@@ -189,11 +171,47 @@ import Testing
         #expect(late.values == tail)
     }
 
+    // MARK: The device's timer
+
+    /// On a device a timer runs the passes: when the clock makes the head's next event due,
+    /// at least every `tickInterval`, and every `rampTickInterval` while the level moves
+    /// (it was every 20 ms for the whole session, also for hours in the background).
+    @Test func theTimerWaitsForWhatIsDueAtMostATenthOfASecond() async throws {
+        let rig = await OfflineRig()
+        await rig.enqueue(Signal.ramp(0..<12_000))
+        await rig.settle()
+        #expect(await rig.renderer.nextTickDelay() == EngineAudioRenderer.tickInterval)
+        try await rig.renderer.play()
+        _ = await rig.render(6_000)
+        // The item ends a quarter of a second ahead: a tenth of a second, then look again.
+        #expect(await rig.renderer.nextTickDelay() == EngineAudioRenderer.tickInterval)
+        _ = await rig.render(4_000)
+        // Its `finished` is due in 2,000 samples.
+        #expect(await rig.renderer.nextTickDelay() == .seconds(2_000.0 / 24_000) + EngineAudioRenderer.dueSlack)
+        await rig.renderer.setOutputGain(0.5, rampSeconds: 1)
+        #expect(await rig.renderer.nextTickDelay() == EngineAudioRenderer.rampTickInterval)
+        // The ramp is over after a second of output, and the queue is empty.
+        _ = await rig.render(26_000)
+        #expect(await rig.renderer.nextTickDelay() == EngineAudioRenderer.tickInterval)
+    }
+
+    @Test func theTimerWakesForTheEndOfAStallsGrace() async throws {
+        let rig = await OfflineRig()
+        let item = await rig.enqueue(GrowingSource())
+        try await rig.renderer.play()
+        _ = await rig.render(4_800, settling: false)
+        // `stalled` is due after 6,000 samples of silence: 1,200 more.
+        #expect(await rig.renderer.nextTickDelay() == .seconds(1_200.0 / 24_000) + EngineAudioRenderer.dueSlack)
+        _ = await rig.render(2_400, settling: false)
+        #expect(await rig.sawEvents([.stalled(item)]))
+        // Stalled, only audio can change anything.
+        #expect(await rig.renderer.nextTickDelay() == EngineAudioRenderer.tickInterval)
+    }
+
     // MARK: A new graph
 
-    @Test func rebuildEmptiesTheQueuePausesAndKeepsSpeedAndLevel() async throws {
+    @Test func rebuildEmptiesTheQueuePausesAndKeepsTheLevel() async throws {
         let rig = await OfflineRig()
-        await rig.renderer.setRate(2)
         await rig.renderer.setOutputGain(0.5, rampSeconds: 0)
         let item = await rig.enqueue(Signal.sine(count: 96_000))
         try await rig.renderer.play()
@@ -207,27 +225,26 @@ import Testing
             Issue.record("no engineReset: \(rig.events.values)")
             return
         }
-        // Twelve thousand frames at 2x: a second of the item.
-        #expect(last.item == item && abs(last.sample - 24_000) <= Self.tolerance)
+        #expect(last.item == item && abs(last.sample - 12_000) <= Self.tolerance)
         #expect(await rig.renderer.position() == nil)
         #expect(await !rig.renderer.isEngineRunning)
         #expect(await rig.render(2_400).isEmpty)
         let snapshot = await rig.renderer.snapshot()
         #expect(!snapshot.isPlaying && snapshot.items.isEmpty)
-        #expect(snapshot.rate == 2 && snapshot.outputGain == 0.5)
+        #expect(snapshot.outputGain == 0.5)
 
-        // The coordinator's answer: stop, enqueue from there, play. Speed and level are
-        // those of before on the new graph.
+        // The coordinator's answer: stop, enqueue from there, play. The level is that of
+        // before on the new graph.
         await rig.renderer.stop()
         let again = await rig.enqueue(Signal.sine(count: 48_000))
         #expect(await rig.render(2_400).isEmpty)
         try await rig.renderer.play()
         var output = await rig.render(6_000)
-        // The position is right on the new graph too: 6,000 frames at 2x.
+        // The position is right on the new graph too.
         let position = try #require(await rig.renderer.position())
-        #expect(position.item == again && abs(position.sample - 12_000) <= Self.tolerance)
-        output += await rig.render(24_000)
-        #expect(abs(RendererJoinTests.soundingFrames(output) - 24_000) <= 720)
+        #expect(position.item == again && abs(position.sample - 6_000) <= Self.tolerance)
+        output += await rig.render(48_000)
+        #expect(abs(RendererJoinTests.soundingFrames(output) - 48_000) <= 720)
         // A sine of amplitude 0.5 at half the level: an RMS of 0.25 / sqrt 2.
         let power = output[4_800..<19_200].reduce(0) { $0 + Double($1) * Double($1) } / 14_400
         #expect(abs(power.squareRoot() - 0.1768) < 0.018, "RMS \(power.squareRoot())")
@@ -265,7 +282,6 @@ import Testing
         #expect(await !renderer.snapshot().isPlaying)
         #expect(await !renderer.isEngineRunning)
         // Nothing traps on a renderer without a graph.
-        await renderer.setRate(2)
         await renderer.setOutputGain(0.5, rampSeconds: 1)
         await renderer.pause()
         await renderer.stop()

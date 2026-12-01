@@ -3,9 +3,9 @@ import ListeningContracts
 import Testing
 @testable import AudioCodec
 
-/// `AnalyzedAudio.verdict`: a 2xx answer that the transport reported complete is judged by
-/// its audio, because every whole Azure answer ends in a long silence and a cut one, as a
-/// rule, does not (docs/spikes/streaming-decode.md, "Is the response whole?").
+/// `AnalyzedAudio.verdict(speed:)`: a 2xx answer that the transport reported complete is
+/// judged by its audio, because every whole Azure answer ends in a long silence and a cut
+/// one, as a rule, does not (docs/spikes/streaming-decode.md, "Is the response whole?").
 @Suite struct CompletenessVerdictTests {
     static let sentences = alignmentSentences(for: Fixture.text)
 
@@ -21,8 +21,8 @@ import Testing
     @Test func aWholeAnswerIsWhole() async throws {
         let audio = try await analyze(Fixture.mp3)
         #expect(audio.trailingSilence >= AnalyzedAudio.minimumTrailingSilenceSeconds + 0.1)
-        #expect(audio.endsLikeAWholeAnswer)
-        #expect(audio.verdict == .whole)
+        #expect(audio.endsLikeAWholeAnswer(speed: 1))
+        #expect(audio.verdict(speed: 1) == .whole)
     }
 
     /// design-2 §1.7: the server's closing silence shrinks with the prosody rate (about
@@ -34,6 +34,8 @@ import Testing
         #expect(audio.verdict(speed: 1) == .cut)
         #expect(audio.verdict(speed: 1.5) == .whole)
         #expect(audio.verdict(speed: 0.5) == .cut)
+        #expect(!audio.endsLikeAWholeAnswer(speed: 1))
+        #expect(audio.endsLikeAWholeAnswer(speed: 1.5))
     }
 
     @Test func anAnswerThatStopsInTheMiddleOfSpeechWasCut() async throws {
@@ -42,7 +44,7 @@ import Testing
             let audio = try await analyze(Data(Fixture.mp3.prefix(cut)))
             #expect(audio.decodeError == nil)
             #expect(audio.trailingSilence < AnalyzedAudio.minimumTrailingSilenceSeconds)
-            #expect(audio.verdict == .cut)
+            #expect(audio.verdict(speed: 1) == .cut)
             // What is kept is decided by the salvage, which keeps nothing here.
             #expect(audio.salvage() == nil)
         }
@@ -57,7 +59,7 @@ import Testing
         let kept = Int(((silenceStart + 0.24) / 0.024).rounded(.down))
         let audio = try await analyze(frames(kept))
         #expect(audio.trailingSilence < AnalyzedAudio.minimumTrailingSilenceSeconds)
-        #expect(audio.verdict == .cut)
+        #expect(audio.verdict(speed: 1) == .cut)
         #expect(audio.salvage()?.lastConfirmedEntry == 0)
     }
 
@@ -69,7 +71,7 @@ import Testing
         #expect(pause.duration > 0.6)
         let audio = try await analyze(frames(Int(((pause.start + 0.3) / 0.024).rounded(.down))))
         #expect(audio.decodeError == nil)
-        #expect(audio.verdict == .cut)
+        #expect(audio.verdict(speed: 1) == .cut)
     }
 
     @Test func anAnswerThatStopsBeingDecodableWasCutWhateverItEndsIn() async throws {
@@ -83,8 +85,8 @@ import Testing
         }
         let audio = try await analyze(bytes)
         #expect(audio.decodeError != nil)
-        #expect(!audio.endsLikeAWholeAnswer)
-        #expect(audio.verdict == .cut)
+        #expect(!audio.endsLikeAWholeAnswer(speed: 1))
+        #expect(audio.verdict(speed: 1) == .cut)
     }
 
     /// Under half a second of speech that stops without the trailing silence is a cut
@@ -92,7 +94,7 @@ import Testing
     @Test func aShortAnswerWithoutItsTrailingSilenceWasCut() async throws {
         let audio = try await analyze(frames(20))
         #expect(audio.isSilentOrTooShort)
-        #expect(audio.verdict == .cut)
+        #expect(audio.verdict(speed: 1) == .cut)
     }
 
     @Test func silenceAndBytesThatAreNotAudioAreSilentWhateverTheyEndIn() async throws {
@@ -100,17 +102,17 @@ import Testing
         // and there is nothing in it.
         let silentFrames = Fixture.mp3.suffix(20 * Fixture.frameLength)
         let silent = try await analyze(Data((0..<5).flatMap { _ in silentFrames }))
-        #expect(silent.endsLikeAWholeAnswer)
-        #expect(silent.verdict == .silentOrTooShort)
+        #expect(silent.endsLikeAWholeAnswer(speed: 1))
+        #expect(silent.verdict(speed: 1) == .silentOrTooShort)
         // 0.24 s of it, shorter than any whole answer's padding.
         let briefSilence = try await analyze(Data(silentFrames.prefix(10 * Fixture.frameLength)))
-        #expect(!briefSilence.endsLikeAWholeAnswer)
-        #expect(briefSilence.verdict == .silentOrTooShort)
+        #expect(!briefSilence.endsLikeAWholeAnswer(speed: 1))
+        #expect(briefSilence.verdict(speed: 1) == .silentOrTooShort)
 
         let garbage = try await analyze(noise(count: 5_000))
         #expect(garbage.decodeError == .notMP3)
-        #expect(garbage.verdict == .silentOrTooShort)
-        #expect(try await analyze(Data()).verdict == .silentOrTooShort)
+        #expect(garbage.verdict(speed: 1) == .silentOrTooShort)
+        #expect(try await analyze(Data()).verdict(speed: 1) == .silentOrTooShort)
     }
 
     /// The threshold against the responses of spike a, where they are on this machine:
@@ -120,10 +122,10 @@ import Testing
         let audio = try await PieceAnalyzer.analyze(bytes: GrowingBytes(try SpikeAudio.mp3(name), ended: true), sentences: [])
         if name == "B_punctuation_run1" {
             // "……！？": 0.456 s with nothing above -50 dBFS.
-            #expect(audio.verdict == .silentOrTooShort)
+            #expect(audio.verdict(speed: 1) == .silentOrTooShort)
         } else {
             #expect(audio.trailingSilence >= AnalyzedAudio.minimumTrailingSilenceSeconds + 0.1)
-            #expect(audio.verdict == .whole)
+            #expect(audio.verdict(speed: 1) == .whole)
         }
     }
 }

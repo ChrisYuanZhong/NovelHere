@@ -9,9 +9,9 @@ import Foundation
 ///   frame, sample and time convert into each other in whole numbers (6,000 bytes =
 ///   24,000 samples = 1 s). Sentence offsets stay exact and the streamed decode can be
 ///   compared with a whole-file decode sample for sample (M0 spike h).
-/// - Deinterleaved float is the format the engine's nodes process (player -> time-pitch ->
-///   mixer), so a buffer is scheduled without a converter; the mixer does the one
-///   conversion to the hardware rate.
+/// - Deinterleaved float is the format the engine's nodes process (player -> mixer), so a
+///   buffer is scheduled without a converter; the mixer does the one conversion to the
+///   hardware rate.
 /// - It costs 96 KB per second: a 30 s decode window is 2.9 MB. 16-bit integers would halve
 ///   that and put a conversion in front of every scheduled buffer.
 ///

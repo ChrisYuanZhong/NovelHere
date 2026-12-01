@@ -169,8 +169,9 @@ import TTSPlanning
         var covered: [Int: [Int]] = [:]
         for chapter in try await rig.services.audioStore.chaptersWithAudio(bookID: bookID) {
             let sentences = try await rig.chapter(chapter.chapterIndex, of: bookID).sentences
-            let map = try await rig.services.audioStore.coverage(
-                bookID: bookID, chapterIndex: chapter.chapterIndex, fingerprint: voice, sentences: sentences)
+            let map = try #require(try await rig.services.audioStore.storedAudio(
+                bookID: bookID, chapterIndex: chapter.chapterIndex, fingerprints: [voice], sentences: sentences
+            )[voice]?.coverage)
             covered[chapter.chapterIndex] = sentences.indices.filter { map.isCovered($0) }
         }
         return covered

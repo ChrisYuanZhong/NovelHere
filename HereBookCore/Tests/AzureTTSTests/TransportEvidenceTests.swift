@@ -372,7 +372,8 @@ struct TransportEvidenceTests {
     ///
     /// This module cannot tell the two apart and says so (`endOfBodyUnverified`); the
     /// caller judges the piece by its audio (`ReceivedAudioVerdict`, AudioCodec's
-    /// `AnalyzedAudio.verdict`), which for such bytes is `.cut`, and that makes it a drop.
+    /// `AnalyzedAudio.verdict(speed:)`), which for such bytes is `.cut`, and that makes it a
+    /// drop.
     @Test func aChunkedAnswerThatEndsWithoutItsLastChunkIsJudgedByItsAudio() async throws {
         let audio = Fake.audio(2_880)
         let delivered = Signal()

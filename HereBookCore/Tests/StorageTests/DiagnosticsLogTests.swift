@@ -196,6 +196,19 @@ import TTSControl
         #expect(try await log.exportLines().count == 3)
     }
 
+    /// The stages of the lazy cut (gone with decision 50) that earlier builds recorded.
+    @Test func aStartupStageThisVersionNoLongerHasIsSkippedInPages() async throws {
+        let (database, log, _) = try await makeLog()
+        let kept = StartupDiagnostic(trace: 1, kind: .retune, stage: .retuneCut, milliseconds: 900)
+        log.record(.startup(StartupDiagnostic(trace: 1, kind: .retune, stage: .retuneAnchored, milliseconds: 2)))
+        log.record(.startup(kept))
+        log.flush()
+        try database.execute(
+            "UPDATE diagnostic SET payload = replace(payload, '\"retuneAnchored\"', '\"retuneReanchored\"')")
+        #expect(try await log.page(limit: 10).map(\.event) == [.startup(kept)])
+        #expect(try await log.exportLines().count == 2)
+    }
+
     @Test func anEventThatCannotBeEncodedIsLeftOutAlone() async throws {
         let (_, log, _) = try await makeLog()
         log.record(.playback(PlaybackDiagnostic(.rateChanged, value: 1.5)))

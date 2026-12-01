@@ -81,9 +81,9 @@ private func coldStartOnTheFixturesParagraph(_ harness: SchedulerHarness, config
         #expect(settled.outcome == .silentAudio)
         #expect(settled.lostCounted == settled.reservedCounted)
         let sentences = try await harness.sentences()
-        let excluded = try await harness.store.excludedSentenceRanges(
-            bookID: TestBook.id, chapterIndex: 0, fingerprint: Configs.azureA.fingerprint, sentences: sentences)
-        #expect(excluded == [0..<2])
+        let stored = try await harness.store.storedAudio(
+            bookID: TestBook.id, chapterIndex: 0, fingerprints: [Configs.azureA.fingerprint], sentences: sentences)
+        #expect(stored[Configs.azureA.fingerprint]?.excluded == [0..<2])
         let audio = try #require(await harness.scheduler.chapterAudio(for: chapterZero))
         #expect(audio.localOnly == [0..<2])
         guard case .localOnly = audio.source(forSentence: 1) else {
@@ -129,9 +129,9 @@ private func coldStartOnTheFixturesParagraph(_ harness: SchedulerHarness, config
         await harness.answer(1, with: Responses.status(400))
         await harness.advance(by: 4)
         let sentences = try await harness.sentences()
-        let excluded = try await harness.store.excludedSentenceRanges(
-            bookID: TestBook.id, chapterIndex: 0, fingerprint: Configs.azureA.fingerprint, sentences: sentences)
-        #expect(excluded == [0..<2])
+        let stored = try await harness.store.storedAudio(
+            bookID: TestBook.id, chapterIndex: 0, fingerprints: [Configs.azureA.fingerprint], sentences: sentences)
+        #expect(stored[Configs.azureA.fingerprint]?.excluded == [0..<2])
         #expect(harness.requests.dropFirst(2).allSatisfy { $0.request.text != harness.requests[0].request.text })
     }
 }

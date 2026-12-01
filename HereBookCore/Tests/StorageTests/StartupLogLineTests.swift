@@ -9,10 +9,10 @@ import Testing
     #if DEBUG
     @Test func aStageIsOneLineOfNumbersAndEnums() {
         let stage = StartupDiagnostic(
-            trace: 42, kind: .retune, stage: .retuneAnchored, milliseconds: 3, characters: 1_675,
+            trace: 42, kind: .retune, stage: .requestSent, milliseconds: 3, characters: 1_675,
             waitedFor: [.waitingForCheck, .textInFlight])
         #expect(DiagnosticsLog.startupLine(stage)
-            == "startup trace=42 kind=retune stage=retuneAnchored ms=3 characters=1675 waited=waitingForCheck,textInFlight")
+            == "startup trace=42 kind=retune stage=requestSent ms=3 characters=1675 waited=waitingForCheck,textInFlight")
         let bare = StartupDiagnostic(trace: 7, kind: .start, stage: .audioStarted, milliseconds: 741)
         #expect(DiagnosticsLog.startupLine(bare) == "startup trace=7 kind=start stage=audioStarted ms=741 characters=- waited=-")
     }

@@ -152,9 +152,10 @@ public enum PieceWriteError: Error, Equatable, Sendable {
 ///   as a cut response and ends it with `fail(keeping:)` (a file that is in fact whole
 ///   keeps every sentence, because its last sentence ends in the trailing silence).
 /// - The usage ledger books the request of a leftover as lost in full at that launch
-///   (`UsageLedger` cannot tell which request a file belonged to). Audio salvaged from a
-///   leftover is kept and played but stays booked as lost: usage errs high, as PLAN 6.6
-///   accepts for the counter.
+///   (`UsageLedger` cannot tell which request a file belonged to). What is salvaged from a
+///   leftover is kept and played, and its sentences are credited back to the ledgers of
+///   the configs with the piece's voice (`SynthesisScheduler.salvageLeftovers`,
+///   `UsageLedger.creditSalvagedOrphans`): PLAN 6.6 counts kept sentences as received.
 public protocol PieceSink: Sendable {
     /// `StoredPiece.id` of the piece being written.
     var pieceID: UUID { get }

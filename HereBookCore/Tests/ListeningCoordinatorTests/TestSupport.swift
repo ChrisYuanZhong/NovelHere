@@ -32,7 +32,6 @@ final class ScriptedRenderer: AudioRenderer {
         case prepare, rebuild, play, pause, stop
         case enqueue(RenderItemID)
         case truncate(RenderItemID, Int)
-        case setRate(Double)
         case setOutputGain(Float, TimeInterval)
     }
 
@@ -105,8 +104,6 @@ final class ScriptedRenderer: AudioRenderer {
         state.withLock { $0.position = nil }
     }
 
-    func setRate(_ rate: Double) async { record(.setRate(rate)) }
-
     func setOutputGain(_ gain: Float, rampSeconds: TimeInterval) async { record(.setOutputGain(gain, rampSeconds)) }
 
     func position() async -> RenderPosition? { state.withLock { $0.position } }
@@ -147,7 +144,6 @@ final class ScriptedRenderer: AudioRenderer {
         case .stop: "stop"
         case .enqueue: "enqueue"
         case .truncate: "truncate"
-        case .setRate: "setRate"
         case .setOutputGain: "setOutputGain"
         }
     }

@@ -1,3 +1,4 @@
+import CoreModel
 import Foundation
 
 /// The index of stored audio, as `AudioStore` needs it (PLAN 11).
@@ -45,6 +46,14 @@ public protocol AudioPieceIndex: Sendable {
     /// sentences and offsets: reconciliation at launch, the size cap and removing a book
     /// read this.
     func summaries(bookID: String?) throws -> [PieceSummary]
+    /// The rows of one chapter, every voice and every state, without sentences and offsets.
+    func summaries(bookID: String, chapterIndex: Int) throws -> [PieceSummary]
+    /// The rows of one book made with one of `fingerprints` (speed included), every state,
+    /// without sentences and offsets. Empty for no fingerprint.
+    func summaries(bookID: String, fingerprints: Set<VoiceFingerprint>) throws -> [PieceSummary]
+    /// The rows with these ids, without sentences and offsets; ids without a row are
+    /// ignored.
+    func summaries(ids: [UUID]) throws -> [PieceSummary]
     /// Pinning is a flag (PLAN 11); ids without a row are ignored.
     func setPinned(_ isPinned: Bool, ids: [UUID]) throws
     /// Sets `lastPlayed`; ids without a row are ignored.

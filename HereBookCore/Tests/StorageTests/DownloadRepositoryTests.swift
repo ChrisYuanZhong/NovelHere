@@ -424,32 +424,4 @@ import TTSPlanning
         #expect(Set(both.map(\.id)) == [mine.id, other.id, partial.id])
         #expect(try database.audioPieces.summaries(bookID: "book-1", fingerprints: []).isEmpty)
     }
-
-    /// Complete pieces only, each counted once: held ones are downloads, pinned ones kept,
-    /// the rest other.
-    @Test func storedAudioIsTotaledByKind() async throws {
-        let (database, _) = try makeLibrary()
-        let held = Sample.piece(chapter: 1, state: .complete, voice: Self.synthesis.fingerprint)
-        let heldAndPinned = Sample.piece(chapter: 2, state: .complete, voice: Self.synthesis.fingerprint, isPinned: true)
-        let pinned = Sample.piece(chapter: 1, state: .complete, voice: Sample.voice, isPinned: true)
-        let other = Sample.piece(chapter: 0, state: .complete, voice: Sample.voice)
-        let partial = Sample.piece(chapter: 0, start: 50, state: .partial, voice: Sample.voice)
-        for piece in [held, heldAndPinned, pinned, other, partial] { try database.audioPieces.insert(piece) }
-        let created = try await database.downloads.create(
-            download: Self.download(start: TextPosition(chapterIndex: 1), end: TextPosition(chapterIndex: 3)),
-            startingVoice: Self.voice())
-        // A second download over the same audio: counted once.
-        let twin = try await database.downloads.create(
-            download: Self.download(start: TextPosition(chapterIndex: 2), end: TextPosition(chapterIndex: 3)),
-            startingVoice: Self.voice())
-        let totals = try database.audioPieces.storedAudioTotals(holds: [created.hold, twin.hold])
-        let piece = Sample.timing.duration
-        #expect(totals[.downloads] == StoredAudioTotal(pieceCount: 2, byteCount: 2 * 28_944, seconds: 2 * piece))
-        #expect(totals[.kept] == StoredAudioTotal(pieceCount: 1, byteCount: 28_944, seconds: piece))
-        #expect(totals[.other] == StoredAudioTotal(pieceCount: 1, byteCount: 28_944, seconds: piece))
-        let none = try database.audioPieces.storedAudioTotals { _ in false }
-        #expect(none[.downloads] == .zero)
-        #expect(none[.kept]?.pieceCount == 2)
-        #expect(try await database.downloads.holds() == [created.hold, twin.hold])
-    }
 }

@@ -13,9 +13,12 @@ struct OutputGainRamp {
     private var elapsedSeconds: TimeInterval = 0
 
     var current: Float {
-        guard rampSeconds > 0, elapsedSeconds < rampSeconds else { return target }
+        guard isMoving else { return target }
         return start + (target - start) * Float(elapsedSeconds / rampSeconds)
     }
+
+    /// A ramp is under way: the level is not at its target yet.
+    var isMoving: Bool { rampSeconds > 0 && elapsedSeconds < rampSeconds }
 
     /// Heads for `gain` (clamped to 0...1) over `seconds` of rendered output; 0 or less
     /// sets it at once. A value that is not a number changes nothing.

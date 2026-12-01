@@ -27,10 +27,12 @@ final class Journal: Sendable {
 }
 
 /// An `AudioPieceIndex` that follows the contract to the letter, in memory. `update`
-/// leaves `isPinned` and `lastPlayed` as they are in the row. Calls can be made to throw.
+/// leaves `isPinned`, `lastPlayed`, `bookID` and `chapterIndex` as they are in the row.
+/// Calls can be made to throw.
 final class MemoryIndex: AudioPieceIndex {
     enum Call: String, Sendable {
-        case insert, update, remove, record, records, summaries, setPinned, markPlayed
+        case insert, update, remove, record, records, summaries, chapterSummaries, voiceSummaries, summariesByID
+        case setPinned, markPlayed
     }
 
     struct Refused: Error {}
@@ -85,6 +87,8 @@ final class MemoryIndex: AudioPieceIndex {
             var replacement = record
             replacement.piece.isPinned = existing.piece.isPinned
             replacement.piece.lastPlayed = existing.piece.lastPlayed
+            replacement.piece.bookID = existing.piece.bookID
+            replacement.piece.chapterIndex = existing.piece.chapterIndex
             rows[record.id] = replacement
         }
     }
@@ -108,6 +112,26 @@ final class MemoryIndex: AudioPieceIndex {
     func summaries(bookID: String?) throws -> [PieceSummary] {
         try run(.summaries) { rows in
             Self.sorted(rows.values.filter { bookID == nil || $0.piece.bookID == bookID }).map(\.summary)
+        }
+    }
+
+    func summaries(bookID: String, chapterIndex: Int) throws -> [PieceSummary] {
+        try run(.chapterSummaries) { rows in
+            Self.sorted(rows.values.filter { $0.piece.bookID == bookID && $0.piece.chapterIndex == chapterIndex })
+                .map(\.summary)
+        }
+    }
+
+    func summaries(bookID: String, fingerprints: Set<VoiceFingerprint>) throws -> [PieceSummary] {
+        try run(.voiceSummaries) { rows in
+            Self.sorted(rows.values.filter { $0.piece.bookID == bookID && fingerprints.contains($0.piece.fingerprint) })
+                .map(\.summary)
+        }
+    }
+
+    func summaries(ids: [UUID]) throws -> [PieceSummary] {
+        try run(.summariesByID) { rows in
+            Self.sorted(Set(ids).compactMap { rows[$0] }).map(\.summary)
         }
     }
 
@@ -140,6 +164,31 @@ final class MemoryIndex: AudioPieceIndex {
             return (a.bookID, a.chapterIndex, a.utf16Range.lowerBound, a.createdAt, a.id.uuidString)
                 < (b.bookID, b.chapterIndex, b.utf16Range.lowerBound, b.createdAt, b.id.uuidString)
         }
+    }
+}
+
+extension AudioStore {
+    /// One voice's `storedAudio(...).coverage`.
+    func coverage(
+        bookID: String, chapterIndex: Int, fingerprint: VoiceFingerprint, sentences: [TTSSentence]
+    ) throws(AudioStoreError) -> CoverageMap {
+        try voiceAudio(bookID: bookID, chapterIndex: chapterIndex, fingerprint: fingerprint, sentences: sentences).coverage
+    }
+
+    /// One voice's `storedAudio(...).excluded`.
+    func excludedSentenceRanges(
+        bookID: String, chapterIndex: Int, fingerprint: VoiceFingerprint, sentences: [TTSSentence]
+    ) throws(AudioStoreError) -> [Range<Int>] {
+        try voiceAudio(bookID: bookID, chapterIndex: chapterIndex, fingerprint: fingerprint, sentences: sentences).excluded
+    }
+
+    private func voiceAudio(
+        bookID: String, chapterIndex: Int, fingerprint: VoiceFingerprint, sentences: [TTSSentence]
+    ) throws(AudioStoreError) -> StoredVoiceAudio {
+        let stored = try storedAudio(
+            bookID: bookID, chapterIndex: chapterIndex, fingerprints: [fingerprint], sentences: sentences)
+        guard let audio = stored[fingerprint] else { preconditionFailure("storedAudio left out a fingerprint asked for") }
+        return audio
     }
 }
 

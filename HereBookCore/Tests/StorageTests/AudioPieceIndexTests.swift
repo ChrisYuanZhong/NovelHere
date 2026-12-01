@@ -141,6 +141,45 @@ import TTSPlanning
         #expect(try index.summaries(bookID: "book-3").isEmpty)
     }
 
+    @Test func aChaptersSummariesAreEveryVoiceAndEveryStateInOrder() throws {
+        let (_, index) = try makeIndex()
+        let later = Sample.piece(start: 40, state: .complete)
+        let unusable = Sample.piece(start: 0, state: .unusable, voice: Sample.otherVoice)
+        let partial = Sample.piece(start: 0, state: .partial, createdAt: Sample.now.addingTimeInterval(-10))
+        let otherChapter = Sample.piece(chapter: 1, state: .complete)
+        let otherBook = Sample.piece(bookID: "book-2", state: .complete)
+        for record in [later, unusable, partial, otherChapter, otherBook] {
+            try index.insert(record)
+        }
+        #expect(try index.summaries(bookID: "book-1", chapterIndex: 0) == [partial, unusable, later].map(\.summary))
+        #expect(try index.summaries(bookID: "book-1", chapterIndex: 2).isEmpty)
+    }
+
+    @Test func summariesByIdIgnoreIdsWithoutARowAndKeepTheOrder() throws {
+        let (_, index) = try makeIndex()
+        let first = Sample.piece(start: 0, state: .complete)
+        let second = Sample.piece(chapter: 1, state: .partial)
+        let third = Sample.piece(bookID: "book-2", state: .unusable)
+        for record in [third, second, first] {
+            try index.insert(record)
+        }
+        let found = try index.summaries(ids: [third.id, UUID(), first.id, second.id, first.id])
+        #expect(found == [first, second, third].map(\.summary))
+        #expect(try index.summaries(ids: []).isEmpty)
+    }
+
+    /// More ids than one statement takes: still one ordered answer.
+    @Test func summariesOfManyIdsAreOneOrderedAnswer() throws {
+        let (_, index) = try makeIndex()
+        let records = (0..<1_203).map { Sample.piece(chapter: $0 % 7, start: $0 * 30, state: .complete) }
+        for record in records.shuffled() {
+            try index.insert(record)
+        }
+        let found = try index.summaries(ids: records.map(\.id).shuffled() + [UUID()])
+        #expect(found == (try index.summaries(bookID: nil)))
+        #expect(found.count == records.count)
+    }
+
     @Test func summariesDoNotReadSentencesOrOffsets() throws {
         let (database, index) = try makeIndex()
         let record = Sample.piece(state: .complete)
@@ -149,6 +188,9 @@ import TTSPlanning
         try database.execute("UPDATE audioPiece SET sentences = 'not json', sentenceOffsets = '[[\"x\"]]'")
         #expect(try index.summaries(bookID: nil) == [record.summary])
         #expect(try index.summaries(bookID: "book-1") == [record.summary])
+        #expect(try index.summaries(bookID: "book-1", chapterIndex: 0) == [record.summary])
+        #expect(try index.summaries(bookID: "book-1", fingerprints: [record.piece.fingerprint]) == [record.summary])
+        #expect(try index.summaries(ids: [record.id]) == [record.summary])
         #expect(throws: StorageError.corruptRow) { try index.record(id: record.id) }
         #expect(throws: StorageError.corruptRow) { try index.records(bookID: "book-1", chapterIndex: 0) }
     }

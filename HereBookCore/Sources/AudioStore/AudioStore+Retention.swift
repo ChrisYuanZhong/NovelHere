@@ -18,11 +18,6 @@ extension AudioStore {
         }
     }
 
-    /// Pins or unpins all audio of a book, the pieces that are still arriving included.
-    public func setPinned(_ isPinned: Bool, bookID: String) throws(AudioStoreError) {
-        try setPinned(isPinned, ids: summaries(bookID: bookID).filter { $0.state != .unusable }.map(\.id))
-    }
-
     /// The pieces were played now. With the behind setting "keep everything", what was
     /// heard is pinned as well, so that the size cap spares it (PLAN 6.3).
     public func markPlayed(_ ids: [UUID], behind: BufferSettings.Behind) throws(AudioStoreError) {
@@ -62,13 +57,11 @@ extension AudioStore {
     /// are pieces whose sink has not ended: those go through their sink.
     @discardableResult
     public func remove(ids: [UUID]) throws(AudioStoreError) -> StoredAudioAmount {
-        var rows: [PieceSummary] = []
-        for id in ids {
-            do {
-                if let record = try index.record(id: id) { rows.append(record.summary) }
-            } catch {
-                throw .index
-            }
+        let rows: [PieceSummary]
+        do {
+            rows = try index.summaries(ids: ids)
+        } catch {
+            throw .index
         }
         return try noteDiscarded(removeStored(rows))
     }
@@ -151,12 +144,21 @@ extension AudioStore {
     /// wants ahead are exempt (`BufferPolicy.evictionPlan`, which decides with
     /// `currentFingerprints`; this method only carries it out on the `.complete` rows).
     /// Returns what went, in eviction order.
+    ///
+    /// `reconciled`: the `stored` of a `reconcile()` that nothing has reached this store
+    /// since (the launch), used instead of reading the library again.
     @discardableResult
     public func applyRetention(
         _ policy: BufferPolicy, resumePositions: [String: TextPosition], playingBookID: String? = nil,
-        currentFingerprints: Set<VoiceFingerprint>? = nil, holds: [DownloadHold] = []
+        currentFingerprints: Set<VoiceFingerprint>? = nil, holds: [DownloadHold] = [],
+        reconciled: [PieceSummary]? = nil
     ) throws(AudioStoreError) -> StoredAudioAmount {
-        let stored = try summaries(bookID: nil).filter { $0.state == .complete && open[$0.id] == nil }
+        let stored: [PieceSummary]
+        if let reconciled {
+            stored = reconciled
+        } else {
+            stored = try summaries(bookID: nil).filter { $0.state == .complete && open[$0.id] == nil }
+        }
         let plan = policy.evictionPlan(
             pieces: stored.map(\.retentionPiece), resumePositions: resumePositions, playingBookID: playingBookID,
             currentFingerprints: currentFingerprints, holds: holds)
@@ -174,9 +176,13 @@ extension AudioStore {
     /// recount and its bar (design-3 §4.4, §8.5). Reads summaries only.
     public func storedPieces(bookID: String, fingerprints: Set<VoiceFingerprint>) throws(AudioStoreError) -> [PieceSummary] {
         guard !fingerprints.isEmpty else { return [] }
-        return try summaries(bookID: bookID).filter {
-            $0.state == .complete && open[$0.id] == nil && fingerprints.contains($0.fingerprint)
+        let rows: [PieceSummary]
+        do {
+            rows = try index.summaries(bookID: bookID, fingerprints: fingerprints)
+        } catch {
+            throw .index
         }
+        return rows.filter { $0.state == .complete && open[$0.id] == nil }
     }
 
     /// Every stored (`.complete`, settled) piece of the library, or of one book, as
@@ -225,13 +231,6 @@ extension AudioStore {
         holds.contains {
             $0.holds(bookID: row.bookID, chapterIndex: row.chapterIndex, utf16Range: row.utf16Range, fingerprint: row.fingerprint)
         }
-    }
-
-    private func noteDiscarded(_ removed: StoredAudioAmount) -> StoredAudioAmount {
-        if !removed.pieceIDs.isEmpty {
-            note(.pieceDiscarded, count: removed.pieceIDs.count, bytes: removed.byteCount)
-        }
-        return removed
     }
 
     private static func amount(of rows: [PieceSummary]) -> StoredAudioAmount {

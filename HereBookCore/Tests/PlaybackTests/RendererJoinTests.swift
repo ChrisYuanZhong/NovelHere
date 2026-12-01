@@ -3,13 +3,10 @@ import ListeningContracts
 import Playback
 import Testing
 
-/// What comes out of the graph, sample by sample: joins, the start-up of the time-pitch
-/// unit, pause and resume, speed. Offline engine, no audio hardware.
+/// What comes out of the graph, sample by sample: joins, the start of the graph, pause and
+/// resume. Offline engine, no audio hardware. The output is the source, bit for bit, from
+/// the first frame on.
 @Suite struct RendererJoinTests {
-    /// Frames the time-pitch unit shapes after the graph was built or flushed (measured:
-    /// 767). From here on the output at 1x is the source, bit for bit.
-    static let startUpFrames = 768
-
     @Test func twoItemsJoinWithNoMissingAndNoRepeatedSample() async throws {
         let rig = await OfflineRig()
         let first = await rig.enqueue(Signal.ramp(0..<30_000))
@@ -19,20 +16,20 @@ import Testing
 
         // Every rendered frame is the source sample of the same index: offset 0, nothing
         // lost or doubled at the join, and silence right after the last sample.
-        #expect(Array(output[Self.startUpFrames..<50_000]) == Signal.ramp(Self.startUpFrames..<50_000))
+        #expect(Array(output[..<50_000]) == Signal.ramp(0..<50_000))
         #expect(output[50_000...].allSatisfy { $0 == 0 })
         #expect(await rig.sawEvents([.started(first), .finished(first), .started(second), .finished(second)]))
     }
 
-    @Test func theFirstFramesAfterStartUpAreInPlaceAndOnlySoftened() async throws {
+    /// Nothing in the graph shapes the start: an item without `fadeInSamples` begins at its
+    /// own level (the time-pitch unit the graph had until 2026-12-01 faded the first 32 ms
+    /// in from 2/3 of it).
+    @Test func theFirstFramesAreTheSourceUnchanged() async throws {
         let rig = await OfflineRig()
         await rig.enqueue(Signal.constant(0.5, count: 4_800))
         try await rig.renderer.play()
         let output = await rig.render(4_800)
-        // The unit's own fade-in: from 2/3 of the level to all of it, never above.
-        #expect(abs(output[0] - 0.5 * 2 / 3) < 0.001)
-        #expect(zip(output, output.dropFirst()).prefix(Self.startUpFrames).allSatisfy { $0 <= $1 + 1e-6 })
-        #expect(output[Self.startUpFrames...].allSatisfy { $0 == 0.5 })
+        #expect(output.count == 4_800 && output.allSatisfy { $0 == 0.5 })
     }
 
     @Test func aSineContinuesThroughAJoinWithoutAClick() async throws {
@@ -42,7 +39,7 @@ import Testing
         await rig.enqueue(Array(sine[17_003...]), startSample: 17_003)
         try await rig.renderer.play()
         let output = await rig.render(36_000)
-        #expect(Array(output[Self.startUpFrames...]) == Array(sine[Self.startUpFrames...]))
+        #expect(output == sine)
         // No step at the join larger than the sine's own largest step.
         let largestStep = zip(sine, sine.dropFirst()).map { abs($1 - $0) }.max() ?? 0
         let stepsAtJoin = (16_990..<17_020).map { abs(output[$0 + 1] - output[$0]) }
@@ -73,7 +70,7 @@ import Testing
         try await rig.renderer.play()
         output += await rig.render(25_000)
 
-        #expect(Array(output[Self.startUpFrames..<40_000]) == Signal.ramp(Self.startUpFrames..<40_000))
+        #expect(Array(output[..<40_000]) == Signal.ramp(0..<40_000))
         #expect(output[40_000...].allSatisfy { $0 == 0 })
         #expect(await rig.sawEvents([.started(item), .finished(item)]))
     }
@@ -83,19 +80,19 @@ import Testing
         await rig.enqueue(Signal.constant(0.25, count: 48_000))
         try await rig.renderer.play()
         _ = await rig.render(9_000)
-        // A seek flushes the time-pitch unit; what it then holds of the new item must be
-        // counted just the same when the player node is stopped for a pause.
+        // A seek restarts the player node on the new item; it is counted just the same when
+        // the player node is stopped for a pause.
         await rig.renderer.stop()
         let item = await rig.enqueue(Signal.ramp(100_000..<130_000), startSample: 100_000)
         var output = await rig.render(7_000)
         await rig.renderer.pause()
         try await rig.renderer.play()
-        // And once more: by now the unit has rendered since it was flushed.
+        // And once more, at a render position of no particular alignment.
         output += await rig.render(3_001)
         await rig.renderer.pause()
         try await rig.renderer.play()
         output += await rig.render(22_000)
-        #expect(Array(output[Self.startUpFrames..<30_000]) == Signal.ramp(100_000 + Self.startUpFrames..<130_000))
+        #expect(Array(output[..<30_000]) == Signal.ramp(100_000..<130_000))
         #expect(output[30_000...].allSatisfy { $0 == 0 })
         #expect(await eventually { rig.events.values.suffix(2) == [.started(item), .finished(item)] })
     }
@@ -138,7 +135,7 @@ import Testing
         #expect(starts.map(\.playerStartCount) == [1, 2, 3, 5])
         #expect(starts.allSatisfy { $0.buffersAtLastStart >= 2 }, "\(starts.map(\.buffersAtLastStart))")
         // The two buffers join as one: every sample once and in order around each start.
-        #expect(Array(output[Self.startUpFrames..<30_000]) == Signal.ramp(Self.startUpFrames..<30_000))
+        #expect(Array(output[..<30_000]) == Signal.ramp(0..<30_000))
         let afterUnderrun = Run.runs(in: Array(output[30_000...]))
         #expect(afterUnderrun.count == 2, "\(afterUnderrun)")
         if case .ramp(let first, let count) = afterUnderrun.last {
@@ -152,7 +149,7 @@ import Testing
     @Test func aSeekOnAGraphThatHasNotRenderedYetIsExactToo() async throws {
         let rig = await OfflineRig()
         await rig.enqueue(Signal.constant(0.25, count: 48_000))
-        // Stop before the first play: the unit is flushed before it ever ran.
+        // Stop before the first play: the player node never ran.
         await rig.renderer.stop()
         let item = await rig.enqueue(Signal.ramp(0..<30_000))
         try await rig.renderer.play()
@@ -162,7 +159,7 @@ import Testing
         await rig.renderer.pause()
         try await rig.renderer.play()
         output += await rig.render(25_000)
-        #expect(Array(output[Self.startUpFrames..<30_000]) == Signal.ramp(Self.startUpFrames..<30_000))
+        #expect(Array(output[..<30_000]) == Signal.ramp(0..<30_000))
     }
 
     @Test func nothingIsRenderedBeforePlay() async throws {
@@ -180,40 +177,5 @@ import Testing
     /// Frames in which a rendered sine is still sounding.
     static func soundingFrames(_ output: [Float]) -> Int {
         (output.lastIndex { abs($0) > 0.05 } ?? -1) + 1
-    }
-
-    // Up to 2x, the end of `PlaybackRate.range` (it was 3x).
-    @Test(arguments: [(0.5, 96_000), (1.0, 48_000), (2.0, 24_000)])
-    func speedScalesTheRenderedDuration(rate: Double, expectedFrames: Int) async throws {
-        let rig = await OfflineRig()
-        await rig.renderer.setRate(rate)
-        let item = await rig.enqueue(Signal.sine(count: 48_000))
-        try await rig.renderer.play()
-        let output = await rig.render(expectedFrames + 6_000)
-        // Two seconds of audio last 2 / rate seconds, within 3 %.
-        #expect(abs(Self.soundingFrames(output) - expectedFrames) <= expectedFrames * 3 / 100)
-        #expect(await rig.sawEvents([.started(item), .finished(item)]))
-    }
-
-    @Test func aSpeedChangeActsAtOnceOnWhatIsAlreadyScheduled() async throws {
-        let rig = await OfflineRig()
-        await rig.enqueue(Signal.sine(count: 72_000))
-        try await rig.renderer.play()
-        var output = await rig.render(24_000)
-        // One second played at 1x; the two seconds left take one second at 2x. The second
-        // that is already on the player node is not re-scheduled: it just plays faster.
-        await rig.renderer.setRate(2)
-        output += await rig.render(36_000)
-        #expect(abs(Self.soundingFrames(output) - 48_000) <= 1_440)
-    }
-
-    @Test func speedIsClampedToItsRange() async throws {
-        let rig = await OfflineRig()
-        await rig.renderer.setRate(9)
-        #expect(await rig.renderer.snapshot().rate == PlaybackRate.range.upperBound)
-        await rig.renderer.setRate(0.1)
-        #expect(await rig.renderer.snapshot().rate == PlaybackRate.range.lowerBound)
-        await rig.renderer.setRate(.nan)
-        #expect(await rig.renderer.snapshot().rate == PlaybackRate.normal)
     }
 }

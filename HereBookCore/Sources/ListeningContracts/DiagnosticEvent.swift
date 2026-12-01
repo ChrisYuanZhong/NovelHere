@@ -470,13 +470,11 @@ public struct StartupDiagnostic: Sendable, Equatable, Codable {
         case audioStarted
         /// The on-device voice spoke first.
         case localVoiceStarted
-        /// A retune found its anchor; `characters` holds the anchor's lead in milliseconds.
+        /// A retune restarts the sentence at the new settings (decision 50): the queue is
+        /// dropped and the demand goes next. (The name is kept from the lazy cut, so that
+        /// stored entries still read.)
         case retuneAnchored
-        /// A unit boundary passed with no new audio to enter (one per boundary).
-        case retuneBoundaryMissed
-        /// The one re-anchor of a retune.
-        case retuneReanchored
-        /// The cut to the new audio: closes a retune trace.
+        /// The new audio started: closes a retune trace.
         case retuneCut
         /// 30 s passed without the closing stage.
         case gaveUp
@@ -512,8 +510,7 @@ public struct StartupDiagnostic: Sendable, Equatable, Codable {
     public var stage: Stage
     /// Since `commandReceived`, on the coordinator's clock.
     public var milliseconds: Int
-    /// The characters of the piece (`requestSent`), or the anchor's lead in milliseconds
-    /// (`retuneAnchored`); nil for the other stages.
+    /// The characters of the piece (`requestSent`); nil for the other stages.
     public var characters: Int?
     /// For `permitGranted`: the gate's reasons for any wait before it, in order, each once.
     public var waitedFor: [WaitReason]

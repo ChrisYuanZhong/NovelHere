@@ -32,6 +32,22 @@ public struct StoredAudioAmount: Sendable, Equatable {
     public static let nothing = StoredAudioAmount()
 }
 
+/// One voice's stored audio in a chapter (`AudioStore.storedAudio`), as the planners
+/// read it.
+public struct StoredVoiceAudio: Sendable {
+    /// Which of the chapter's sentences have stored audio: built from the `.complete` rows.
+    public var coverage: CoverageMap
+    /// Sentence ranges this voice gave no usable audio for (`PieceState.unusable`): the
+    /// planner asks no cloud request of this voice for them. A sentence whose TTS text has
+    /// changed since is free again by itself, because the same hash rule decides.
+    public var excluded: [Range<Int>]
+
+    public init(coverage: CoverageMap, excluded: [Range<Int>]) {
+        self.coverage = coverage
+        self.excluded = excluded
+    }
+}
+
 /// A chapter that has stored audio.
 public struct StoredChapter: Sendable, Hashable {
     public var bookID: String
@@ -65,12 +81,20 @@ public struct Reconciliation: Sendable {
     /// Files removed because no row stood for them.
     public var removedFiles: Int
     public var freedBytes: Int64
+    /// The stored (`.complete`, settled) pieces the pass left in the index, in index order:
+    /// what `AudioStore.applyRetention` would read. The launch hands them to it, so that the
+    /// library is not read twice in a row.
+    public var stored: [PieceSummary]
 
-    public init(leftovers: [Leftover] = [], removedRows: Int = 0, removedFiles: Int = 0, freedBytes: Int64 = 0) {
+    public init(
+        leftovers: [Leftover] = [], removedRows: Int = 0, removedFiles: Int = 0, freedBytes: Int64 = 0,
+        stored: [PieceSummary] = []
+    ) {
         self.leftovers = leftovers
         self.removedRows = removedRows
         self.removedFiles = removedFiles
         self.freedBytes = freedBytes
+        self.stored = stored
     }
 }
 

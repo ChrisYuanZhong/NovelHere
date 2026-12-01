@@ -482,12 +482,12 @@ extension SynthesisScheduler {
         let revision = audioRevision
         let store = dependencies.audioStore
         do {
-            let coverage = try await store.coverage(
-                bookID: chapter.bookID, chapterIndex: chapter.chapterIndex, fingerprint: fingerprint, sentences: sentences)
-            let excluded = try await store.excludedSentenceRanges(
-                bookID: chapter.bookID, chapterIndex: chapter.chapterIndex, fingerprint: fingerprint, sentences: sentences)
+            let stored = try await store.storedAudio(
+                bookID: chapter.bookID, chapterIndex: chapter.chapterIndex, fingerprints: [fingerprint], sentences: sentences)
+            guard let voice = stored[fingerprint] else { return nil }
             let audio = ChapterPlans.VoiceAudio(
-                coverage: coverage, excluded: RangeSet(excluded).union(plans.unrecordedExclusions(chapter, fingerprint)))
+                coverage: voice.coverage,
+                excluded: RangeSet(voice.excluded).union(plans.unrecordedExclusions(chapter, fingerprint)))
             if revision == audioRevision { plans.store(audio, for: key) }
             return audio
         } catch {

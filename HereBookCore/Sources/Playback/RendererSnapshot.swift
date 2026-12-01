@@ -18,7 +18,6 @@ package struct RendererSnapshot: Sendable, Equatable {
     }
 
     package var isPlaying: Bool
-    package var rate: Double
     package var outputGain: Float
     package var subscriberCount: Int
     /// Samples on the player node that are not rendered yet.

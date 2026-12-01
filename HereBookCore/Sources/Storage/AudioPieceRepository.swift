@@ -60,18 +60,13 @@ public struct AudioPieceRepository: AudioPieceIndex {
 
     /// Reads neither `sentences` nor `sentenceOffsets`.
     public func summaries(bookID: String?) throws(StorageError) -> [PieceSummary] {
-        try core.read { db in
-            let rows = if let bookID {
-                try Row.fetchAll(
-                    db,
-                    sql: "SELECT \(PieceColumns.summaryList) FROM audioPiece WHERE bookID = ? ORDER BY \(PieceColumns.order)",
-                    arguments: [bookID])
-            } else {
-                try Row.fetchAll(
-                    db, sql: "SELECT \(PieceColumns.summaryList) FROM audioPiece ORDER BY \(PieceColumns.order)")
-            }
-            return try rows.map(PieceColumns.summary)
-        }
+        guard let bookID else { return try summaries(where: nil, []) }
+        return try summaries(where: "bookID = ?", [bookID.databaseValue])
+    }
+
+    /// Reads neither `sentences` nor `sentenceOffsets`; uses the `audioPiece_place` index.
+    public func summaries(bookID: String, chapterIndex: Int) throws(StorageError) -> [PieceSummary] {
+        try summaries(where: "bookID = ? AND chapterIndex = ?", [bookID.databaseValue, chapterIndex.databaseValue])
     }
 
     /// The rows of one book made with one of `fingerprints` (every state), without
@@ -93,45 +88,26 @@ public struct AudioPieceRepository: AudioPieceIndex {
                 fingerprint.outputFormat.databaseValue, fingerprint.serverRate.databaseValue,
             ]
         }
-        let arguments = StatementArguments(values)
         let condition = Array(repeating: match, count: ordered.count).joined(separator: " OR ")
+        return try summaries(where: "bookID = ? AND (\(condition))", values)
+    }
+
+    /// Reads neither `sentences` nor `sentenceOffsets`; one transaction, whatever the
+    /// number of ids.
+    public func summaries(ids: [UUID]) throws(StorageError) -> [PieceSummary] {
+        let unique = Array(Set(ids))
+        guard !unique.isEmpty else { return [] }
+        // Batches stay far below SQLite's limit on the arguments of one statement.
+        let batch = 500
         return try core.read { db in
-            try Row.fetchAll(
-                db,
-                sql: """
-                    SELECT \(PieceColumns.summaryList) FROM audioPiece WHERE bookID = ? AND (\(condition))
-                    ORDER BY \(PieceColumns.order)
-                    """,
-                arguments: arguments
-            ).map(PieceColumns.summary)
-        }
-    }
-
-    /// What the stored audio takes, by kind (design-3 §7.6): the complete pieces any
-    /// download holds (`isHeld`), those Keep Everything pinned that no download holds, and
-    /// the rest. Each piece counts once, however many downloads hold it. Every kind is in
-    /// the result, `.zero` when there is none.
-    public func storedAudioTotals(
-        isHeld: (PieceSummary) -> Bool
-    ) throws(StorageError) -> [StoredAudioKind: StoredAudioTotal] {
-        var totals = Dictionary(uniqueKeysWithValues: StoredAudioKind.allCases.map { ($0, StoredAudioTotal.zero) })
-        for piece in try summaries(bookID: nil) where piece.state == .complete {
-            let kind: StoredAudioKind = isHeld(piece) ? .downloads : (piece.isPinned ? .kept : .other)
-            totals[kind, default: .zero].pieceCount += 1
-            totals[kind, default: .zero].byteCount += Int64(piece.byteCount)
-            totals[kind, default: .zero].seconds += piece.duration
-        }
-        return totals
-    }
-
-    /// `storedAudioTotals(isHeld:)` with the downloads' holds.
-    public func storedAudioTotals(holds: [DownloadHold]) throws(StorageError) -> [StoredAudioKind: StoredAudioTotal] {
-        try storedAudioTotals { piece in
-            holds.contains {
-                $0.holds(
-                    bookID: piece.bookID, chapterIndex: piece.chapterIndex, utf16Range: piece.utf16Range,
-                    fingerprint: piece.fingerprint)
+            var rows: [PieceSummary] = []
+            for start in stride(from: 0, to: unique.count, by: batch) {
+                let slice = unique[start..<min(start + batch, unique.count)]
+                rows += try Self.summaries(
+                    db, where: "id IN (\(slice.map { _ in "?" }.joined(separator: ", ")))",
+                    slice.map(\.uuidString.databaseValue))
             }
+            return unique.count <= batch ? rows : rows.sorted(by: PieceColumns.isInOrder)
         }
     }
 
@@ -141,6 +117,23 @@ public struct AudioPieceRepository: AudioPieceIndex {
 
     public func markPlayed(ids: [UUID], at date: Date) throws(StorageError) {
         try forEach(ids, "UPDATE audioPiece SET lastPlayed = ? WHERE id = ?") { [date.stored, $0.uuidString] }
+    }
+
+    private func summaries(where condition: String?, _ values: [DatabaseValue]) throws(StorageError) -> [PieceSummary] {
+        try core.read { db in try Self.summaries(db, where: condition, values) }
+    }
+
+    /// The summaries of the rows that match `condition` (every row for nil), in the
+    /// index's order.
+    private static func summaries(_ db: Database, where condition: String?, _ values: [DatabaseValue]) throws -> [PieceSummary] {
+        try Row.fetchAll(
+            db,
+            sql: """
+                SELECT \(PieceColumns.summaryList) FROM audioPiece\(condition.map { " WHERE \($0)" } ?? "") \
+                ORDER BY \(PieceColumns.order)
+                """,
+            arguments: StatementArguments(values)
+        ).map(PieceColumns.summary)
     }
 
     /// Runs one statement per id, all in one transaction.
@@ -183,6 +176,12 @@ struct PieceColumns {
     /// The order of `AudioPieceIndex`: book, chapter, start of the range, creation; the id
     /// makes it total.
     static let order = "bookID, chapterIndex, rangeStart, createdAt, id"
+
+    /// `order` for summaries in memory.
+    static func isInOrder(_ first: PieceSummary, _ second: PieceSummary) -> Bool {
+        (first.bookID, first.chapterIndex, first.utf16Range.lowerBound, first.createdAt.stored, first.id.uuidString)
+            < (second.bookID, second.chapterIndex, second.utf16Range.lowerBound, second.createdAt.stored, second.id.uuidString)
+    }
 
     /// Values for `replacedNames`, in that order.
     let replaced: [(any DatabaseValueConvertible)?]

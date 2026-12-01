@@ -38,14 +38,12 @@ public struct RenderItem: Sendable {
 }
 
 /// Where playback is: an item and a sample on that item's timeline (the timeline of
-/// `PCMChunk.startSample`, at 1x, whatever the playback speed). The coordinator turns it
-/// into a sentence with the piece's stored offsets.
+/// `PCMChunk.startSample`; the renderer plays at 1x). The coordinator turns it into a
+/// sentence with the piece's stored offsets.
 ///
-/// It is the sample the engine is rendering, within `RendererLimits.positionToleranceSeconds`:
-/// the player node's own clock runs ahead of the output by what the time-pitch unit has
-/// pulled, which the renderer corrects for as well as it can measure. What is heard lags
-/// the render by the output latency of the route (more on Bluetooth), which is not part of
-/// this value.
+/// It is the sample the engine is rendering, within `RendererLimits.positionToleranceSeconds`.
+/// What is heard lags the render by the output latency of the route (more on Bluetooth),
+/// which is not part of this value.
 public struct RenderPosition: Sendable, Hashable {
     public var item: RenderItemID
     public var sample: Int
@@ -55,7 +53,7 @@ public struct RenderPosition: Sendable, Hashable {
         self.sample = sample
     }
 
-    /// Seconds from the start of the item, at 1x.
+    /// Seconds from the start of the item.
     public var seconds: TimeInterval { CanonicalAudio.seconds(forSamples: sample) }
 }
 
@@ -63,12 +61,12 @@ public struct RenderPosition: Sendable, Hashable {
 public enum RendererLimits {
     /// Decoded audio kept ahead of playback, per PLAN 6.9.
     public static let decodeWindowSeconds: TimeInterval = 30
-    /// The most audio the player node holds beyond what is rendered, in seconds of output.
+    /// The most audio the player node holds beyond what is rendered, in seconds.
     /// Everything further ahead is PCM the renderer still holds itself, so `truncate`,
     /// `stop`, an end sample and the output gain act exactly on it; inside the horizon they
     /// may take effect late by up to this much.
     public static let scheduledHorizonSeconds: TimeInterval = 1.0
-    /// How far `position()` may be from the sample being rendered, at 1x.
+    /// How far `position()` may be from the sample being rendered.
     public static let positionToleranceSeconds: TimeInterval = 0.1
     /// Silence the output renders for want of samples before `stalled` is sent. An item
     /// whose first chunk is a task switch away is not a stall.
@@ -89,13 +87,11 @@ public enum RendererError: Error, Equatable, Sendable {
 /// means the engine pulled the sample for output. On a device it is heard one output
 /// latency later; in offline (manual rendering) tests it is the only thing there is.
 ///
-/// Events come late, never early, by what the time-pitch unit holds (measured offline,
-/// docs/spikes/playback-engine.md): `started` and `recovered` up to the unit's look-ahead
-/// after the sample entered it (about 1,024 + 768 × rate samples, plus up to 511 of the
-/// render quantum: some 75 ms of item time at 1x); `finished` and `failed` once nothing of
-/// the item is left in the unit, up to about 45 ms after its last sample at 1x and 0.07 to
-/// 0.25 s at other speeds (most at 0.5x). At a join `position()` is in the next item by
-/// the time the earlier one's `finished` comes, and the next item's `started` follows it.
+/// Events come late, never early: they are sent when the renderer next looks at its clock
+/// after the sample was rendered (offline after every render quantum, on a device on its
+/// timer). At a join the earlier item's `finished` comes first and the next item's
+/// `started` follows it, and `position()` is in the next item as soon as its first sample
+/// is rendered.
 public enum RendererEvent: Sendable, Equatable {
     /// The first sample of the item was rendered.
     case started(RenderItemID)
@@ -124,8 +120,9 @@ public enum RendererEvent: Sendable, Equatable {
     case engineReset(lastPosition: RenderPosition?)
 }
 
-/// The audio output (PLAN 6.9): one long-lived graph, player -> time-pitch -> mixer, that
-/// plays queued items back to back.
+/// The audio output (PLAN 6.9): one long-lived graph, player -> mixer, that plays queued
+/// items back to back at 1x. The speed is a synthesis setting (the voice speaks at it), so
+/// the renderer has none.
 ///
 /// Implemented by `Playback` on `AVAudioEngine` and by a scripted fake in tests. Called by
 /// `Listening`'s `PlaybackCoordinator` only. The audio session is not the renderer's
@@ -155,8 +152,7 @@ public enum RendererEvent: Sendable, Equatable {
 ///   `stop()`); the queue and the position survive, and `play` continues at the same
 ///   sample. The player node is the renderer's business: it may pause it, or stop it and
 ///   schedule again from the position on `play` (PLAN 7 says "pause the player node";
-///   pausing it is measurably wrong with a time-pitch unit behind it, so `Playback` stops
-///   it).
+///   `Playback` stops it, see `AudioGraph`).
 /// - `stop` empties the queue, cancels the pulls and forgets the position; the graph stays
 ///   prepared and the mode stays what it was. No event is sent for items removed by
 ///   `stop`, also not later by a callback of audio that was scheduled before it.
@@ -164,8 +160,6 @@ public enum RendererEvent: Sendable, Equatable {
 ///   are not played. That is exact for samples beyond the scheduled horizon; inside it the
 ///   item ends as early as the renderer can make it. If the point has passed, the item ends
 ///   now. `finished` follows as for any end. An unknown or ended id changes nothing.
-/// - `setRate` takes effect at once on what is already scheduled, without re-synthesis;
-///   the rate is clamped to `PlaybackRate.range`.
 /// - `setOutputGain` sets the level of everything the renderer plays (0...1, clamped; 1 at
 ///   the start), on top of each item's own gain. The level moves there over `rampSeconds`
 ///   of rendered output without an audible step (0: at once), beginning no later than the
@@ -198,7 +192,6 @@ public protocol AudioRenderer: Sendable {
     func play() async throws
     func pause() async
     func stop() async
-    func setRate(_ rate: Double) async
     func setOutputGain(_ gain: Float, rampSeconds: TimeInterval) async
     func position() async -> RenderPosition?
     var isEngineRunning: Bool { get async }

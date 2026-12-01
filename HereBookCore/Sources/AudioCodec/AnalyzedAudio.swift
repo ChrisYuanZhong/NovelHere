@@ -24,8 +24,8 @@ public struct SalvageCut: Sendable, Equatable {
 /// Everything `PieceAnalyzer` found out about the bytes of one response, once they ended.
 ///
 /// `Listening` reads it after the provider's `finished` event. For a 2xx audio answer that
-/// the transport reported complete, `verdict` goes to `SynthesisCompletion.outcome(audio:)`
-/// and decides how the piece is ended:
+/// the transport reported complete, `verdict(speed:)` goes to
+/// `SynthesisCompletion.outcome(audio:)` and decides how the piece is ended:
 /// - `.silentOrTooShort`: the piece is ended with `PieceSink.failAsUnusable()`;
 /// - `.cut`, and every response the transport reported as cut, and a leftover of a killed
 ///   process: `salvage()` gives the `lastConfirmedEntry` for `PiecePlanner.salvage` and,
@@ -88,8 +88,8 @@ public struct AnalyzedAudio: Sendable {
 
     /// The verdict of PLAN 6.7 for a response that ended complete: under half a second,
     /// or no sample above -50 dBFS. Such a response is a loss and is never asked of the
-    /// same voice again. It does not ask whether the response did end complete; `verdict`
-    /// does both.
+    /// same voice again. It does not ask whether the response did end complete;
+    /// `verdict(speed:)` does both.
     public var isSilentOrTooShort: Bool {
         duration < Self.minimumUsableSeconds || !isAudible
     }
@@ -110,26 +110,24 @@ public struct AnalyzedAudio: Sendable {
         silences.last.flatMap { $0.endSample >= sampleCount ? $0.duration : nil } ?? 0
     }
 
-    /// The audio ends the way every whole answer does: decodable to its end, and in a
-    /// silence of at least `minimumTrailingSilenceSeconds`.
-    public var endsLikeAWholeAnswer: Bool {
-        decodeError == nil && trailingSilence >= Self.minimumTrailingSilenceSeconds
+    /// The audio, synthesized at `speed` (the SSML prosody rate), ends the way every whole
+    /// answer does: decodable to its end, and in a silence of at least
+    /// `minimumTrailingSilenceSeconds` divided by speeds above 1x. The server's closing
+    /// silence shrinks with the speed (about 0.43 s at 1.5x).
+    public func endsLikeAWholeAnswer(speed: Double) -> Bool {
+        let minimum = Self.minimumTrailingSilenceSeconds / max(speed.isFinite ? speed : 1, 1)
+        return decodeError == nil && trailingSilence >= minimum
     }
 
-    /// What the audio says about a 2xx answer that the transport reported complete:
+    /// What the audio, synthesized at `speed`, says about a 2xx answer that the transport
+    /// reported complete:
     /// - nothing above the silence threshold (or nothing decodable at all): `.silentOrTooShort`,
     ///   whatever else is true; there is nothing to keep, and asking again gets the same;
-    /// - audible, but not `endsLikeAWholeAnswer`: `.cut`;
+    /// - audible, but not `endsLikeAWholeAnswer(speed:)`: `.cut`;
     /// - audible and ending whole: `.silentOrTooShort` under `minimumUsableSeconds`, else `.whole`.
-    public var verdict: ReceivedAudioVerdict { verdict(speed: 1) }
-
-    /// `verdict` for audio synthesized at `speed` (the SSML prosody rate): the server's
-    /// closing silence shrinks with the speed (about 0.43 s at 1.5x), so the silence a whole
-    /// answer ends in is `minimumTrailingSilenceSeconds` divided by speeds above 1x.
     public func verdict(speed: Double) -> ReceivedAudioVerdict {
         guard isAudible else { return .silentOrTooShort }
-        let minimum = Self.minimumTrailingSilenceSeconds / max(speed.isFinite ? speed : 1, 1)
-        guard decodeError == nil, trailingSilence >= minimum else { return .cut }
+        guard endsLikeAWholeAnswer(speed: speed) else { return .cut }
         return isSilentOrTooShort ? .silentOrTooShort : .whole
     }
 
@@ -163,10 +161,10 @@ public struct AnalyzedAudio: Sendable {
     /// What to keep of a response that did not arrive whole, or of a leftover that may or
     /// may not be whole: the sentences up to the last one whose end is sure (found with
     /// confidence, in a silence no comma makes, after a time that fits its text), and the
-    /// bytes up to a frame boundary in that silence. When that is the last sentence of the piece and the audio ends in the
-    /// silence, everything is kept (not after a `decodeError`: what follows the audio is
-    /// then not a clean end, and the cut is made inside the silence as anywhere else).
-    /// Nil when no sentence end was confirmed.
+    /// bytes up to a frame boundary in that silence. When that silence runs to the end of
+    /// the audio, whichever sentence it ends, every byte is kept (not after a
+    /// `decodeError`: what follows the audio is then not a clean end, and the cut is made
+    /// inside the silence as anywhere else). Nil when no sentence end was confirmed.
     public func salvage() -> SalvageCut? {
         let alignment = alignment(isComplete: false)
         for index in sentences.indices.reversed() {

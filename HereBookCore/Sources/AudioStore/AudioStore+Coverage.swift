@@ -6,28 +6,25 @@ import TTSPlanning
 /// What the stored audio covers, and what a change of rules or of a voice would cost
 /// (PLAN 6.2). Called by `Listening`'s planners and by the settings screens.
 extension AudioStore {
-    /// Which of the chapter's sentences have stored audio for one voice: built from the
-    /// `.complete` rows only. Validity is the per-sentence TTS-text hash, so neither the
-    /// request size nor the sentence split the pieces were made under matters.
-    public func coverage(
-        bookID: String, chapterIndex: Int, fingerprint: VoiceFingerprint, sentences: [TTSSentence]
-    ) throws(AudioStoreError) -> CoverageMap {
-        let pieces = try records(bookID: bookID, chapterIndex: chapterIndex)
-            .filter { $0.state == .complete }
-            .map(\.piece)
-        return CoverageMap(chapterIndex: chapterIndex, fingerprint: fingerprint, sentences: sentences, pieces: pieces)
-    }
-
-    /// Sentence ranges this voice gave no usable audio for (`PieceState.unusable`): the
-    /// planner asks no cloud request of this voice for them. A sentence whose TTS text has
-    /// changed since is free again by itself, because the same hash rule decides.
-    public func excludedSentenceRanges(
-        bookID: String, chapterIndex: Int, fingerprint: VoiceFingerprint, sentences: [TTSSentence]
-    ) throws(AudioStoreError) -> [Range<Int>] {
-        let pieces = try records(bookID: bookID, chapterIndex: chapterIndex)
-            .filter { $0.state == .unusable }
-            .map(\.piece)
-        return Self.servedRanges(chapterIndex: chapterIndex, fingerprint: fingerprint, sentences: sentences, pieces: pieces)
+    /// What each voice of `fingerprints` has stored in the chapter, from one read of the
+    /// chapter's rows: one entry per fingerprint. Validity is the per-sentence TTS-text
+    /// hash, so neither the request size nor the sentence split the pieces were made under
+    /// matters (see `StoredVoiceAudio`).
+    public func storedAudio(
+        bookID: String, chapterIndex: Int, fingerprints: [VoiceFingerprint], sentences: [TTSSentence]
+    ) throws(AudioStoreError) -> [VoiceFingerprint: StoredVoiceAudio] {
+        let rows = try records(bookID: bookID, chapterIndex: chapterIndex)
+        let complete = rows.filter { $0.state == .complete }.map(\.piece)
+        let unusable = rows.filter { $0.state == .unusable }.map(\.piece)
+        var result: [VoiceFingerprint: StoredVoiceAudio] = [:]
+        for fingerprint in fingerprints where result[fingerprint] == nil {
+            result[fingerprint] = StoredVoiceAudio(
+                coverage: CoverageMap(
+                    chapterIndex: chapterIndex, fingerprint: fingerprint, sentences: sentences, pieces: complete),
+                excluded: Self.servedRanges(
+                    chapterIndex: chapterIndex, fingerprint: fingerprint, sentences: sentences, pieces: unusable))
+        }
+        return result
     }
 
     /// Sentence ranges whose audio is on its way or waiting to be salvaged: every piece
@@ -47,13 +44,13 @@ extension AudioStore {
     public func storedFingerprints(bookID: String, chapterIndex: Int) throws(AudioStoreError) -> [VoiceFingerprint] {
         let rows: [PieceSummary]
         do {
-            rows = try index.summaries(bookID: bookID)
+            rows = try index.summaries(bookID: bookID, chapterIndex: chapterIndex)
         } catch {
             throw .index
         }
         var seen: Set<VoiceFingerprint> = []
         var result: [VoiceFingerprint] = []
-        for row in rows where row.chapterIndex == chapterIndex && row.state == .complete && open[row.id] == nil {
+        for row in rows where row.state == .complete && open[row.id] == nil {
             if seen.insert(row.fingerprint).inserted { result.append(row.fingerprint) }
         }
         return result
@@ -109,8 +106,7 @@ extension AudioStore {
         bookID: String, chapterIndex: Int, current: [TTSSentence], proposed: [TTSSentence]
     ) throws(AudioStoreError) -> StoredAudioAmount {
         let invalid = try invalidation(bookID: bookID, chapterIndex: chapterIndex, current: current, proposed: proposed)
-        let removed = try removeStored(invalid.rows)
-        note(.pieceDiscarded, count: removed.pieceIDs.count, bytes: removed.byteCount)
+        noteDiscarded(try removeStored(invalid.rows))
         return invalid.amount
     }
 

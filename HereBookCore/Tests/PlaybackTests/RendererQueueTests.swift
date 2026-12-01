@@ -6,11 +6,10 @@ import Testing
 /// The queue: what an item plays (end, gain, fade-in), taking audio back (stop, truncate),
 /// and how much is decoded ahead. Offline engine.
 @Suite struct RendererQueueTests {
-    static let startUpFrames = RendererJoinTests.startUpFrames
 
     @Test func gainFadeInAndEndSampleShapeAnItemExactly() async throws {
         let rig = await OfflineRig()
-        // A lead-in, so the item under test is past the time-pitch unit's own start-up.
+        // A lead-in: the item under test follows another one.
         let leadIn = await rig.enqueue(Signal.ramp(0..<2_400))
         let item = await rig.enqueue(
             Signal.ramp(10_000..<20_000), startSample: 10_000, endSample: 16_000, fadeInSamples: 240, gain: 0.5)
@@ -46,17 +45,9 @@ import Testing
 
         let new = await rig.enqueue(Signal.ramp(100_000..<112_000), startSample: 100_000)
         let output = await rig.render(16_000)
-        // Nothing of the old item comes out any more, not even what the time-pitch unit
-        // had pulled: after its look-ahead of silence the new item plays from its first
-        // sample.
-        let runs = Run.runs(in: output)
-        #expect(runs.count == 3)
-        guard case .silence(let lead) = runs[0], case .silence = runs[2] else {
-            Issue.record("unexpected output: \(runs)")
-            return
-        }
-        #expect(lead < 2_400)
-        #expect(runs[1] == .ramp(first: 100_000, count: 12_000))
+        // Nothing of the old item comes out any more: the new item plays from its first
+        // sample at once.
+        #expect(Run.runs(in: output) == [.ramp(first: 100_000, count: 12_000), .silence(4_000)])
         // No `finished` for the item that was removed, then or later.
         #expect(await rig.sawEvents([.started(old), .started(new), .finished(new)]))
     }
@@ -69,10 +60,8 @@ import Testing
         await rig.renderer.stop()
         await rig.enqueue(Signal.ramp(100_000..<112_000), startSample: 100_000)
         let output = await rig.render(14_000)
-        // The flushed unit starts up again: the new item's first frames are softened (its
-        // free fade-in), in place, and then exact. Not one frame of the old level is left.
-        #expect(abs(output[0] - Signal.ramp(100_000..<100_001)[0] * 2 / 3) < 0.001)
-        #expect(Array(output[Self.startUpFrames..<12_000]) == Signal.ramp(100_000 + Self.startUpFrames..<112_000))
+        // The new item from its first frame on, exact. Not one frame of the old level is left.
+        #expect(Array(output[..<12_000]) == Signal.ramp(100_000..<112_000))
         #expect(output[12_000...].allSatisfy { $0 == 0 })
     }
 
@@ -86,8 +75,8 @@ import Testing
         await rig.renderer.truncate(long, atSample: 60_000)
         output += await rig.render(60_000)
 
-        #expect(Array(Run.runs(in: Array(output[Self.startUpFrames...])).prefix(2)) == [
-            .ramp(first: Self.startUpFrames, count: 60_000 - Self.startUpFrames),
+        #expect(Array(Run.runs(in: output).prefix(2)) == [
+            .ramp(first: 0, count: 60_000),
             .ramp(first: 200_000, count: 6_000),
         ])
         #expect(await rig.sawEvents([.started(long), .finished(long), .started(next), .finished(next)]))
@@ -103,8 +92,8 @@ import Testing
         await rig.renderer.truncate(long, atSample: 20_000)
         output += await rig.render(20_000)
 
-        #expect(Array(Run.runs(in: Array(output[Self.startUpFrames...])).prefix(2)) == [
-            .ramp(first: Self.startUpFrames, count: 20_000 - Self.startUpFrames),
+        #expect(Array(Run.runs(in: output).prefix(2)) == [
+            .ramp(first: 0, count: 20_000),
             .ramp(first: 200_000, count: 6_000),
         ])
         #expect(await rig.sawEvents([.started(long), .finished(long), .started(next), .finished(next)]))
@@ -119,14 +108,13 @@ import Testing
         await rig.renderer.truncate(long, atSample: 6_000)
         output += await rig.render(12_000)
 
-        // What the time-pitch unit had pulled is played out (under a tenth of a second),
-        // and the next item follows it without a gap.
-        let runs = Run.runs(in: Array(output[Self.startUpFrames...]))
-        guard case .ramp(first: Self.startUpFrames, count: let played) = runs[0] else {
+        // The item ends where the render was, and the next item follows it without a gap.
+        let runs = Run.runs(in: output)
+        guard case .ramp(first: 0, count: let played) = runs[0] else {
             Issue.record("unexpected output: \(runs)")
             return
         }
-        let end = Self.startUpFrames + played
+        let end = played
         #expect(end >= 12_000 && end - 12_000 < 2_400)
         #expect(runs[1] == .ramp(first: 200_000, count: 6_000))
         #expect(await rig.sawEvents([.started(long), .finished(long), .started(next), .finished(next)]))
@@ -149,8 +137,8 @@ import Testing
         let new = await rig.enqueue(Signal.ramp(300_000..<312_000), startSample: 300_000)
         output += await rig.render(cut + 12_000)
 
-        #expect(Array(Run.runs(in: Array(output[Self.startUpFrames...])).prefix(2)) == [
-            .ramp(first: Self.startUpFrames, count: cut - Self.startUpFrames),
+        #expect(Array(Run.runs(in: output).prefix(2)) == [
+            .ramp(first: 0, count: cut),
             .ramp(first: 300_000, count: 12_000),
         ])
         #expect(await rig.sawEvents([.started(playing), .finished(playing), .finished(bridged), .started(new), .finished(new)]))
@@ -163,8 +151,8 @@ import Testing
         await rig.renderer.truncate(item, atSample: 18_000)
         try await rig.renderer.play()
         let output = await rig.render(20_000)
-        #expect(Run.runs(in: Array(output[Self.startUpFrames...])) == [
-            .ramp(first: Self.startUpFrames, count: 12_000 - Self.startUpFrames), .silence(8_000),
+        #expect(Run.runs(in: output) == [
+            .ramp(first: 0, count: 12_000), .silence(8_000),
         ])
         // Ended: truncating it now changes nothing and sends nothing.
         await rig.renderer.truncate(item, atSample: 0)
@@ -180,7 +168,7 @@ import Testing
         let last = await rig.enqueue(Signal.ramp(6_000..<12_000), startSample: 6_000)
         try await rig.renderer.play()
         let output = await rig.render(14_000)
-        #expect(Array(output[Self.startUpFrames..<12_000]) == Signal.ramp(Self.startUpFrames..<12_000))
+        #expect(Array(output[..<12_000]) == Signal.ramp(0..<12_000))
         #expect(await rig.sawEvents([
             .started(first), .finished(first), .finished(empty), .finished(endsBeforeItStarts),
             .started(last), .finished(last),
@@ -199,7 +187,7 @@ import Testing
         let nothingToPlay = await rig.enqueue(failsAtOnce)
         try await rig.renderer.play()
         let output = await rig.render(14_000)
-        #expect(Array(output[Self.startUpFrames..<12_000]) == Signal.ramp(Self.startUpFrames..<12_000))
+        #expect(Array(output[..<12_000]) == Signal.ramp(0..<12_000))
         #expect(await rig.sawEvents([
             .started(failing), .failed(failing), .started(next), .finished(next), .failed(nothingToPlay),
         ]))
@@ -296,7 +284,7 @@ import Testing
         for item in items { expected += [.started(item), .finished(item)] }
         #expect(await rig.sawEvents(expected))
         #expect(sounding == 140 * rate, "\(sounding) frames of audio were rendered")
-        #expect(output[RendererJoinTests.startUpFrames..<(140 * rate)].allSatisfy { $0 == 0.1 || $0 == 0.2 })
+        #expect(output[..<(140 * rate)].allSatisfy { $0 == 0.1 || $0 == 0.2 })
     }
 
     /// Sentence-sized items, each over within its first chunk: the same rule.
@@ -309,7 +297,7 @@ import Testing
         await rig.settle()
         try await rig.renderer.play()
         let output = await rig.render(62_000)
-        #expect(Array(output[Self.startUpFrames..<60_000]) == Signal.ramp(Self.startUpFrames..<60_000))
+        #expect(Array(output[..<60_000]) == Signal.ramp(0..<60_000))
         let last = items[199]
         #expect(await eventually { rig.events.values.count == 400 && rig.events.values.last == .finished(last) })
     }
@@ -336,8 +324,8 @@ import Testing
         #expect(await rig.renderer.snapshot().playerStartCount == starts)
         output += await rig.render(84_000)
         #expect(await rig.renderer.snapshot().playerStartCount == starts)
-        #expect(Run.runs(in: Array(output[Self.startUpFrames...])).prefix(2) == [
-            .ramp(first: Self.startUpFrames, count: 90_000 - Self.startUpFrames), .ramp(first: 96_000, count: 2_400),
+        #expect(Run.runs(in: output).prefix(2) == [
+            .ramp(first: 0, count: 90_000), .ramp(first: 96_000, count: 2_400),
         ])
         #expect(await rig.sawEvents([.started(head), .finished(head), .finished(queued), .started(last), .finished(last)]))
 
@@ -348,15 +336,11 @@ import Testing
         #expect(await rig.renderer.snapshot().playerStartCount > starts)
     }
 
-    // 2x is the end of `PlaybackRate.range` (it was 3x).
-    @Test(arguments: [1.0, 2.0])
-    func thePlayerNodeHoldsNoMoreThanTheHorizon(rate: Double) async throws {
+    @Test func thePlayerNodeHoldsNoMoreThanTheHorizon() async throws {
         let rig = await OfflineRig()
-        await rig.renderer.setRate(rate)
         await rig.enqueue(Signal.sine(count: 20 * CanonicalAudio.sampleRate))
         try await rig.renderer.play()
-        // One second of output is `rate` seconds of the item.
-        let horizon = Int(RendererLimits.scheduledHorizonSeconds * rate * Double(CanonicalAudio.sampleRate))
+        let horizon = CanonicalAudio.sampleCount(forSeconds: RendererLimits.scheduledHorizonSeconds)
         for _ in 0..<20 {
             _ = await rig.render(1_500)
             let scheduled = await rig.renderer.snapshot().scheduledSamples
@@ -384,7 +368,7 @@ import Testing
         await rig.enqueue(Signal.ramp(0..<4_800), gain: .nan)
         try await rig.renderer.play()
         let output = await rig.render(4_800)
-        #expect(Array(output[Self.startUpFrames...]) == Signal.ramp(Self.startUpFrames..<4_800))
+        #expect(output == Signal.ramp(0..<4_800))
     }
 
     @Test func aRendererThatIsLetGoEndsItsPulls() async throws {

@@ -184,6 +184,15 @@ public actor AudioStore {
         diagnostics.record(.storage(StorageDiagnostic(event, count: count, bytes: bytes, code: code.map(Int.init))))
     }
 
+    /// Notes pieces that were discarded, when there were any; returns them.
+    @discardableResult
+    func noteDiscarded(_ removed: StoredAudioAmount) -> StoredAudioAmount {
+        if !removed.pieceIDs.isEmpty {
+            note(.pieceDiscarded, count: removed.pieceIDs.count, bytes: removed.byteCount)
+        }
+        return removed
+    }
+
     func makeFile(descriptor: Int32, length: Int, hasEnded: Bool) -> PieceFile {
         PieceFile(
             descriptor: descriptor, length: length, hasEnded: hasEnded, files: files, diagnostics: diagnostics,
@@ -202,7 +211,7 @@ public actor AudioStore {
         guard !isRootPrepared else { return }
         try files.makeDirectories(rootPath)
         excludeRootFromBackup()
-        #if !os(macOS)
+        #if os(iOS)
         try? FileManager.default.setAttributes(
             [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: rootPath)
         #endif

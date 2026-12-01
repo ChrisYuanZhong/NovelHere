@@ -38,9 +38,9 @@ extension HereBookServices {
         }
         let audioStore = AudioStore(
             root: layout.audio, index: database.audioPieces, diagnostics: database.diagnostics, dates: environment.dates)
-        let leftovers: [Leftover]
+        let reconciliation: Reconciliation
         do throws(AudioStoreError) {
-            leftovers = try await audioStore.reconcile().leftovers
+            reconciliation = try await audioStore.reconcile()
         } catch {
             throw .audioStore(error)
         }
@@ -71,7 +71,7 @@ extension HereBookServices {
             _ = try? await audioStore.applyRetention(
                 launchRetentionPolicy(settings, configs: configs), resumePositions: resumePositions, playingBookID: recent.first?.bookID,
                 currentFingerprints: currentFingerprints(configs),
-                holds: downloads.map(\.hold))
+                holds: downloads.map(\.hold), reconciled: reconciliation.stored)
         }
 
         let library = BookLibrary(
@@ -85,6 +85,7 @@ extension HereBookServices {
         await scheduler.setSettings(settings.scheduler)
         await scheduler.setResumePositions(resumePositions)
         await scheduler.start()
+        let leftovers = reconciliation.leftovers
         let salvage = Task.detached { await scheduler.salvageLeftovers(leftovers) }
 
         let coordinator = PlaybackCoordinator(

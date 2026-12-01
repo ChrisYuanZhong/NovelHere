@@ -22,8 +22,9 @@ import TTSPlanning
         _ harness: SchedulerHarness, through last: Int, fingerprint: VoiceFingerprint, chapter: Int = 0
     ) async throws -> Bool {
         let sentences = try await harness.sentences(chapter: chapter)
-        let coverage = try await harness.store.coverage(
-            bookID: TestBook.id, chapterIndex: chapter, fingerprint: fingerprint, sentences: sentences)
+        guard let coverage = try await harness.store.storedAudio(
+            bookID: TestBook.id, chapterIndex: chapter, fingerprints: [fingerprint], sentences: sentences
+        )[fingerprint]?.coverage else { return false }
         return (0...last).allSatisfy { sentences[$0].isSkipped || coverage.isCovered($0) }
     }
 

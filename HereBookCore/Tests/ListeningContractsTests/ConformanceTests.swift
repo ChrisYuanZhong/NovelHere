@@ -169,7 +169,6 @@ private actor SilentRenderer: AudioRenderer {
     /// The item at the head of the queue has had its `started`.
     private var headHasStarted = false
     private var isPlaying = false
-    private(set) var rate = PlaybackRate.normal
     private(set) var outputGain: Float = 1
 
     private func send(_ event: RendererEvent) {
@@ -218,7 +217,6 @@ private actor SilentRenderer: AudioRenderer {
         headHasStarted = false
     }
 
-    func setRate(_ rate: Double) { self.rate = PlaybackRate.clamped(rate) }
     func setOutputGain(_ gain: Float, rampSeconds: TimeInterval) { outputGain = min(max(gain, 0), 1) }
     func position() -> RenderPosition? { queue.first.map { RenderPosition(item: $0.id, sample: 0) } }
     var isEngineRunning: Bool { isPlaying }
@@ -483,8 +481,6 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
         #expect(await contract.position() == nil)
         #expect(await !contract.isEngineRunning)
         await contract.enqueue(first)
-        await contract.setRate(9)
-        #expect(await renderer.rate == PlaybackRate.range.upperBound)
         try await contract.play()
         // What the play handler reads before it reports "playing".
         #expect(await contract.isEngineRunning)

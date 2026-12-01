@@ -192,6 +192,19 @@ struct CoverageTests {
         #expect(fixture.events(.pieceDiscarded).last == StorageDiagnostic(.pieceDiscarded, count: 2, bytes: 2_500))
     }
 
+    /// The facade discards per chapter with audio: a chapter the change does not reach
+    /// notes nothing.
+    @Test func discardingWhatARuleChangeDoesNotReachNotesNothing() async throws {
+        let store = fixture.store()
+        let current = makeSentences(6)
+        _ = try await chapterWithFourPieces(store, current)
+
+        let removed = try await store.removeInvalidated(bookID: bookA, chapterIndex: 0, current: current, proposed: current)
+
+        #expect(removed == .nothing)
+        #expect(fixture.events(.pieceDiscarded).isEmpty)
+    }
+
     @Test func keepingTheOldAudioLeavesEveryRowUntouched() async throws {
         let store = fixture.store()
         let current = makeSentences(6)

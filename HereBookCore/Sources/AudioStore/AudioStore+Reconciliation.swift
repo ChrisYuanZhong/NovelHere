@@ -20,9 +20,10 @@ extension AudioStore {
     ///
     /// Only facts remove something: a file that cannot be examined (no permission, data
     /// still protected) keeps its row. Reads `summaries`, and a full record only for a
-    /// leftover. The app calls this once at launch, before anything is planned; the store
-    /// calls it itself after a failed read. Leftovers that are still not settled are
-    /// returned again by every call.
+    /// leftover. The app calls this once at launch, before anything is planned, and hands
+    /// `Reconciliation.stored` to the launch's `applyRetention`; the store calls it itself
+    /// after a failed read. Leftovers that are still not settled are returned again by
+    /// every call.
     @discardableResult
     public func reconcile() throws(AudioStoreError) -> Reconciliation {
         do {
@@ -75,10 +76,12 @@ extension AudioStore {
         }
 
         var removedRows = 0
+        var removedIDs: Set<UUID> = []
         if !doomed.isEmpty {
             do {
                 try index.remove(ids: doomed.map(\.id))
                 removedRows = doomed.count
+                removedIDs = Set(doomed.map(\.id))
                 for row in doomed { dismissReaders(of: row.id) }
             } catch {
                 // The rows are still there, so their files are not orphans.
@@ -95,7 +98,8 @@ extension AudioStore {
         note(.reconciled, count: removedRows + sweep.files, bytes: sweep.bytes)
         if found > 0 { note(.leftoversFound, count: found) }
         return Reconciliation(
-            leftovers: pendingLeftovers(), removedRows: removedRows, removedFiles: sweep.files, freedBytes: sweep.bytes)
+            leftovers: pendingLeftovers(), removedRows: removedRows, removedFiles: sweep.files, freedBytes: sweep.bytes,
+            stored: rows.filter { $0.state == .complete && open[$0.id] == nil && !removedIDs.contains($0.id) })
     }
 
     private enum Adoption {

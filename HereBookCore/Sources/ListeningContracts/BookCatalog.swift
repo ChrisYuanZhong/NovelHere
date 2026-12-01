@@ -139,7 +139,8 @@ public struct ChapterRecord: Sendable, Equatable, Codable {
 ///   old chapter with no entry keep their index (their hashes no longer match, retention
 ///   evicts the audio in time).
 /// - `deleteBook` removes the book's rows in every table (chapters, positions, bookmarks,
-///   audio pieces, buffering jobs). Files are the caller's business.
+///   the book's own replacement rules, audio pieces, downloads and their voices). Files
+///   are the caller's business.
 /// - **Order of deleting a book** (the app's delete action follows it): stop playback and
 ///   scheduling for the book; `AudioStore` removes the book's audio (open sinks end, their
 ///   readers get `PieceReadError.removed`, rows go, then `Audio/<bookID>/`); then

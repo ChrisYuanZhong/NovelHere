@@ -6,7 +6,6 @@ import Testing
 /// A source that has not delivered: the underrun events, and playing a response that is
 /// still arriving. Offline engine; "time" is rendered output.
 @Suite struct RendererUnderrunTests {
-    static let startUpFrames = RendererJoinTests.startUpFrames
     static let grace = CanonicalAudio.sampleCount(forSeconds: RendererLimits.stallGraceSeconds)
 
     @Test func anItemWithoutItsFirstAudioStallsThenStarts() async throws {
@@ -31,7 +30,8 @@ import Testing
         // The first audio of an item that stalled before it is `started`, not `recovered`.
         #expect(await rig.sawEvents([.stalled(item), .started(item), .finished(item)]))
         let runs = Run.runs(in: output)
-        #expect(runs.count == 3 && runs[1] == .ramp(first: 0, count: 12_000), "\(runs)")
+        // At once: nothing lies between the player node and the output.
+        #expect(runs == [.ramp(first: 0, count: 12_000), .silence(4_000)], "\(runs)")
     }
 
     @Test func runningDryInTheMiddleStallsAndRecoversWithEverySampleOnce() async throws {
@@ -57,9 +57,9 @@ import Testing
         #expect(await rig.sawEvents([.started(item), .stalled(item), .recovered(item), .finished(item)]))
 
         // Rendered silence during the underrun, never a sample twice or out of order.
-        let runs = Run.runs(in: Array(output[Self.startUpFrames...]))
+        let runs = Run.runs(in: output)
         #expect(runs.count == 4, "\(runs)")
-        #expect(runs[0] == .ramp(first: Self.startUpFrames, count: 12_000 - Self.startUpFrames))
+        #expect(runs[0] == .ramp(first: 0, count: 12_000))
         #expect(runs[2] == .ramp(first: 12_000, count: 12_000))
     }
 
@@ -124,7 +124,7 @@ import Testing
         await rig.settle()
         output += await rig.render(6_000)
 
-        #expect(Array(output[Self.startUpFrames..<48_000]) == Signal.ramp(5_000 + Self.startUpFrames..<53_000))
+        #expect(Array(output[..<48_000]) == Signal.ramp(5_000..<53_000))
         #expect(output[48_000...].allSatisfy { $0 == 0 })
         #expect(await rig.sawEvents([.started(item), .finished(item)]))
     }

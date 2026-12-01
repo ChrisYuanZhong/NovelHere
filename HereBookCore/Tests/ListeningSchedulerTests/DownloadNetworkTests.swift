@@ -115,8 +115,9 @@ import TTSPlanning
         }
         await harness.settle()
         let sentences = try await harness.sentences()
-        let coverage = try await harness.store.coverage(
-            bookID: TestBook.id, chapterIndex: 0, fingerprint: demand.voice.fingerprint, sentences: sentences)
+        let coverage = try #require(try await harness.store.storedAudio(
+            bookID: TestBook.id, chapterIndex: 0, fingerprints: [demand.voice.fingerprint], sentences: sentences
+        )[demand.voice.fingerprint]?.coverage)
         let kept = Set(sentences.indices.filter { coverage.isCovered($0) })
         var first = sent
         await harness.answerDownloads(from: &first, until: harness.clock.now() + 900)

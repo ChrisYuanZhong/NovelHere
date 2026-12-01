@@ -183,6 +183,7 @@ import TTSPlanning
             (#"["downloads","downloads","buffer"]"#, [.downloads, .buffer, .current]),
             (#"["buffer"]"#, [.buffer, .current, .downloads]),
             (#"[3,"downloads",null]"#, [.downloads, .current, .buffer]),
+            (#"[{"source":"current"},["buffer"],true,"buffer"]"#, [.buffer, .current, .downloads]),
             (#"[]"#, [.current, .buffer, .downloads]),
             (#""downloads""#, [.current, .buffer, .downloads]),
             ("3", [.current, .buffer, .downloads]),

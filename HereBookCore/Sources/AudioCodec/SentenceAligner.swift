@@ -156,6 +156,9 @@ private extension SentenceAligner {
         let characters: [Int]
         /// `innerPauses[k]`: long pauses expected inside the first `k` sentences.
         let innerPauses: [Int]
+        /// `strongEnds[k]`: ends among those of the first `k` sentences that expect a long
+        /// pause (`isStrong`), so that `skipCost` counts a range without walking it.
+        let strongEnds: [Int]
         /// Seconds per character between silences, and with the pauses.
         let speechRate: Double
         let fullRate: Double
@@ -188,6 +191,9 @@ private extension SentenceAligner {
             let boundaryCount = aligner.isComplete ? max(sentences.count - 1, 0) : sentences.count
             let characters = sentences.reduce(into: [0]) { $0.append($0[$0.count - 1] + $1.characterCount) }
             let innerPauses = sentences.reduce(into: [0]) { $0.append($0[$0.count - 1] + $1.innerPauseCount) }
+            let strongEnds = sentences.indices.reduce(into: [0]) { counts, index in
+                counts.append(counts[index] + (Self.isStrong(index, of: sentences) ? 1 : 0))
+            }
             let total = Double(max(characters[sentences.count], 1))
             // Long pauses in the text: after every sentence but the last that ends as one,
             // and inside sentences.
@@ -247,6 +253,7 @@ private extension SentenceAligner {
             self.boundaryCount = boundaryCount
             self.characters = characters
             self.innerPauses = innerPauses
+            self.strongEnds = strongEnds
             self.fullRate = fullRate
             self.referencePause = referencePause
             minimumSureEnd = aligner.minimumSureEndWhenNotWhole
@@ -311,6 +318,10 @@ private extension SentenceAligner {
         // MARK: Costs
 
         private func isStrong(_ boundary: Int) -> Bool {
+            Self.isStrong(boundary, of: sentences)
+        }
+
+        private static func isStrong(_ boundary: Int, of sentences: [AlignmentSentence]) -> Bool {
             // The end of the last sentence of a response is the end of what was asked for.
             boundary == sentences.count - 1 || sentences[boundary].expectsLongPause
         }
@@ -333,7 +344,7 @@ private extension SentenceAligner {
         /// What the sentence ends `range` cost when they are left unassigned: the voice
         /// made no pause where the text has sentence-final punctuation, which is rare.
         private func skipCost(_ range: Range<Int>) -> Double {
-            SentenceAligner.missingPausePenalty * Double(range.filter(isStrong).count)
+            SentenceAligner.missingPausePenalty * Double(strongEnds[range.upperBound] - strongEnds[range.lowerBound])
         }
 
         /// What it costs that `seconds` lie between two assigned silences (or an end of

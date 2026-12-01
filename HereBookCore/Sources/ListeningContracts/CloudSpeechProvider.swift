@@ -335,10 +335,10 @@ public struct SynthesisCompletion: Sendable, Equatable {
     ///   instead of `.noPath`, which would degrade the host for everything.
     ///
     /// - Parameter audio: the decoder's verdict on the audio of a 2xx answer
-    ///   (`AnalyzedAudio.verdict`); the caller supplies it, the provider cannot. It counts
-    ///   only for a 2xx audio answer that the transport reported complete: `.cut` makes it
-    ///   `.startedThenDropped` (then `TextResult.dropped` with what the salvage kept, and
-    ///   the gate and the ledger book the rest as lost), `.silentOrTooShort`
+    ///   (`AnalyzedAudio.verdict(speed:)`); the caller supplies it, the provider cannot. It
+    ///   counts only for a 2xx audio answer that the transport reported complete: `.cut`
+    ///   makes it `.startedThenDropped` (then `TextResult.dropped` with what the salvage
+    ///   kept, and the gate and the ledger book the rest as lost), `.silentOrTooShort`
     ///   `.silentAudio`. The default, `.whole`, is for endings with no audio to judge.
     public func outcome(audio: ReceivedAudioVerdict = .whole) -> AttemptOutcome {
         if let localFailure { return .neverSent(localFailure.neverSentCause) }

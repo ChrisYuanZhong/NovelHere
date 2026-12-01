@@ -355,11 +355,6 @@ public struct DownloadRepository: Sendable {
         try await core.asyncRead(Self.fetchAll)
     }
 
-    /// Every download's hold, read at launch before retention runs (design-3 §5.5).
-    public func holds() async throws(StorageError) -> [DownloadHold] {
-        try await all().map(\.hold)
-    }
-
     /// Every download: now and after every change to a download or a voice.
     public func observe() -> AsyncStream<[StoredDownload]> {
         core.observe(Self.fetchAll)

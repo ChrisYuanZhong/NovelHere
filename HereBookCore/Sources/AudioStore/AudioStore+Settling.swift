@@ -124,8 +124,16 @@ extension AudioStore {
         open[id] = nil
         keepForReaders(piece.file, of: id)
         note(event, bytes: Int64(record.piece.byteCount))
-        // The row keeps its own `isPinned` and `lastPlayed`: read them back.
-        return (try? index.record(id: id))?.piece ?? record.piece
+        // The row keeps its own `isPinned`, `lastPlayed`, book and chapter (`update`): read
+        // them back, without the sentences the record already has.
+        var stored = record.piece
+        if let row = try? index.summaries(ids: [id]).first {
+            stored.bookID = row.bookID
+            stored.chapterIndex = row.chapterIndex
+            stored.isPinned = row.isPinned
+            stored.lastPlayed = row.lastPlayed
+        }
+        return stored
     }
 
     /// Nothing is kept: the row goes, then the file, and readers learn that it is gone.

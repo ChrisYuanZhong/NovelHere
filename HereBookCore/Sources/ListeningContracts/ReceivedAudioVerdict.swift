@@ -1,5 +1,5 @@
 /// What the decoder found in the audio of a 2xx answer, which the transport cannot know:
-/// `AudioCodec`'s `AnalyzedAudio.verdict`, handed by `Listening` to
+/// `AudioCodec`'s `AnalyzedAudio.verdict(speed:)`, handed by `Listening` to
 /// `SynthesisCompletion.outcome(audio:)`.
 ///
 /// It is judged from the audio alone, whatever the transport said (PLAN 6.7 "What an

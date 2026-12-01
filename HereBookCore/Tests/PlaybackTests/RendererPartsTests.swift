@@ -7,82 +7,34 @@ import Testing
 @Suite struct RendererPartsTests {
     // MARK: RenderClock
 
-    @Test func theRenderedPositionTrailsThePlayerByTheLookAhead() {
+    @Test func theRenderedPositionFollowsThePlayerAndNeverGoesBack() {
         var clock = RenderClock()
-        let normal = TimePitchLookAhead(rate: 1)
-        clock.read(playerSampleTime: nil, lookAhead: normal)
-        #expect(clock.pulled == 0 && clock.rendered == 0)
-        clock.read(playerSampleTime: 2_304, lookAhead: normal)
-        #expect(clock.pulled == 2_304 && clock.rendered == 512)
-        // Neither position goes back: not for an older reading, not for a longer look-ahead.
-        clock.read(playerSampleTime: 2_000, lookAhead: TimePitchLookAhead(rate: 3))
-        #expect(clock.pulled == 2_304 && clock.rendered == 512)
-    }
-
-    @Test func whatHasBegunAndWhatHasSettledTrailTheRenderedPosition() {
-        var clock = RenderClock()
-        // At 1x the unit is a delay of 1,792 samples, up to 511 more between its blocks.
-        clock.read(playerSampleTime: 10_000, lookAhead: TimePitchLookAhead(rate: 1))
-        #expect(clock.rendered == 8_208)
-        #expect(clock.begun == 7_697 && clock.settled == 7_697)
-        // At 2x a sample is spread over what follows it: settled is far behind begun.
-        var fast = RenderClock()
-        fast.read(playerSampleTime: 10_000, lookAhead: TimePitchLookAhead(rate: 2))
-        #expect(fast.rendered == 7_440 && fast.begun == 6_929 && fast.settled == 3_088)
-        #expect(fast.settled <= fast.begun && fast.begun <= fast.rendered && fast.rendered <= fast.pulled)
+        clock.read(playerSampleTime: nil)
+        #expect(clock.rendered == 0)
+        clock.read(playerSampleTime: 2_304)
+        #expect(clock.rendered == 2_304)
+        // An older reading moves nothing.
+        clock.read(playerSampleTime: 2_000)
+        #expect(clock.rendered == 2_304)
     }
 
     @Test func aRestartedPlayerContinuesTheTimelineFromItsTimeZero() {
         var clock = RenderClock()
-        let normal = TimePitchLookAhead(rate: 1)
-        clock.read(playerSampleTime: 12_000, lookAhead: normal)
+        clock.read(playerSampleTime: 12_000)
         // The player's time 0 is the first sample scheduled on the stopped player.
         clock.playerRestarted()
-        clock.read(playerSampleTime: 0, lookAhead: normal)
-        #expect(clock.pulled == 12_000)
-        clock.read(playerSampleTime: 512, lookAhead: normal)
-        #expect(clock.pulled == 12_512)
+        clock.read(playerSampleTime: 0)
+        #expect(clock.rendered == 12_000)
+        clock.read(playerSampleTime: 512)
+        #expect(clock.rendered == 12_512)
 
         // Hardware: the start lies a quantum ahead, and until then nothing is delivered.
         clock.playerRestarted()
-        clock.read(playerSampleTime: -512, lookAhead: normal)
-        clock.read(playerSampleTime: -256, lookAhead: normal)
-        #expect(clock.pulled == 12_512)
-        clock.read(playerSampleTime: 1_000, lookAhead: normal)
-        #expect(clock.pulled == 13_512)
-    }
-
-    @Test func aFlushLeavesNothingToComeOut() {
-        var clock = RenderClock()
-        let fast = TimePitchLookAhead(rate: 2)
-        clock.read(playerSampleTime: 12_000, lookAhead: fast)
-        #expect(clock.rendered == 9_440 && clock.settled < clock.begun)
-        clock.timePitchFlushed()
-        #expect(clock.rendered == 12_000 && clock.begun == 12_000 && clock.settled == 12_000)
-        // The unit fills again from the new audio; nothing moves back meanwhile.
-        clock.playerRestarted()
-        clock.read(playerSampleTime: 3_584, lookAhead: fast)
-        #expect(clock.pulled == 15_584 && clock.rendered == 13_024)
-        #expect(clock.begun == 12_513 && clock.settled == 12_000)
-    }
-
-    @Test func theLookAheadIsTheMeasuredLine() {
-        // Measured at these rates in the offline engine with 512-frame quanta.
-        let measured: [(Double, Int64)] = [
-            (0.5, 1_408), (0.75, 1_600), (1, 1_792), (1.25, 1_984), (1.5, 2_176), (2, 2_560), (2.5, 2_944), (3, 3_328),
-        ]
-        for (rate, samples) in measured {
-            #expect(TimePitchLookAhead(rate: rate).typical == samples)
-            #expect(TimePitchLookAhead(rate: rate).most == samples + 511)
-        }
-        // The farthest behind the player the last non-zero frame of an item was seen.
-        let tails: [(Double, Int64)] = [
-            (0.5, 3_393), (0.75, 3_600), (0.95, 3_999), (1, 2_036), (1.05, 4_171), (1.5, 5_056), (2, 6_063),
-            (2.5, 7_088), (3, 8_121),
-        ]
-        for (rate, samples) in tails {
-            #expect(TimePitchLookAhead(rate: rate).settled > samples, "\(rate)x")
-        }
+        clock.read(playerSampleTime: -512)
+        clock.read(playerSampleTime: -256)
+        #expect(clock.rendered == 12_512)
+        clock.read(playerSampleTime: 1_000)
+        #expect(clock.rendered == 13_512)
     }
 
     // MARK: RenderTimeline

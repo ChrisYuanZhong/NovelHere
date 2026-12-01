@@ -512,12 +512,12 @@ extension SynthesisScheduler {
         if let kept = downloadChapters.audio(of: chapter, fingerprint: fingerprint, revision: revision) { return kept }
         let store = dependencies.audioStore
         do {
-            let coverage = try await store.coverage(
-                bookID: chapter.bookID, chapterIndex: chapter.chapterIndex, fingerprint: fingerprint, sentences: sentences)
-            let excluded = try await store.excludedSentenceRanges(
-                bookID: chapter.bookID, chapterIndex: chapter.chapterIndex, fingerprint: fingerprint, sentences: sentences)
+            let stored = try await store.storedAudio(
+                bookID: chapter.bookID, chapterIndex: chapter.chapterIndex, fingerprints: [fingerprint], sentences: sentences)
+            guard let voice = stored[fingerprint] else { return nil }
             let audio = ChapterPlans.VoiceAudio(
-                coverage: coverage, excluded: RangeSet(excluded).union(plans.unrecordedExclusions(chapter, fingerprint)))
+                coverage: voice.coverage,
+                excluded: RangeSet(voice.excluded).union(plans.unrecordedExclusions(chapter, fingerprint)))
             if revision == audioRevision {
                 downloadChapters.store(audio, of: chapter, fingerprint: fingerprint, revision: revision)
             }
@@ -610,8 +610,9 @@ extension SynthesisScheduler {
         cache: inout [VoiceFingerprint: CoverageMap]
     ) async -> CoverageMap? {
         if let known = cache[fingerprint] { return known }
-        guard let read = try? await dependencies.audioStore.coverage(
-            bookID: chapter.bookID, chapterIndex: chapter.chapterIndex, fingerprint: fingerprint, sentences: sentences)
+        guard let read = try? await dependencies.audioStore.storedAudio(
+            bookID: chapter.bookID, chapterIndex: chapter.chapterIndex, fingerprints: [fingerprint], sentences: sentences
+        )[fingerprint]?.coverage
         else { return nil }
         cache[fingerprint] = read
         return read

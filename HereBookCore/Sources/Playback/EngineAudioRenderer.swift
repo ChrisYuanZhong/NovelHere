@@ -1,8 +1,8 @@
 import Foundation
 import ListeningContracts
 
-/// The `AudioRenderer` of PLAN 6.9 on one long-lived `AVAudioEngine`: player node ->
-/// time-pitch -> main mixer, in the canonical format.
+/// The `AudioRenderer` of PLAN 6.9 on one long-lived `AVAudioEngine`: player node -> main
+/// mixer, in the canonical format, at 1x (the speed is a synthesis setting).
 ///
 /// Created once by the app and called by `Listening`'s `PlaybackCoordinator`. The audio
 /// session, Now Playing and remote commands are not its business; what it offers the code
@@ -12,33 +12,26 @@ import ListeningContracts
 /// How it works:
 /// - Each item's source is pulled by a task of its own into PCM the renderer holds, in
 ///   queue order, up to `RendererLimits.decodeWindowSeconds` (see `grantPulls`). Only
-///   `RendererLimits.scheduledHorizonSeconds` of it (at the current rate) is on the player
-///   node, as buffers scheduled back to back; the rest can still be truncated or dropped.
+///   `RendererLimits.scheduledHorizonSeconds` of it is on the player node, as buffers
+///   scheduled back to back; the rest can still be truncated or dropped.
 /// - `RenderClock` turns the player node's sample time into the sample being rendered,
 ///   and `RenderTimeline` turns that into an item and a sample. Every event and
 ///   `position()` is derived from those two in `service()`; no completion handler is used,
 ///   so nothing stale can arrive after `stop()`, `truncate` or `rebuild()`.
 /// - `service()` runs after every change (a chunk arrived, a command) and, while playing,
-///   from a timer every `tickInterval`. With the offline output there is no timer: the
-///   test's `renderOffline` runs it after every rendered quantum instead.
-/// - The device path and the tested one differ in two places, both outside this type's
-///   logic: who calls `service()`, and how `AudioGraph.startPlayer` places the player on
-///   its node's clock. The second exists so that the player's sample time, which is all
-///   the clock reads, means the same with both outputs.
+///   from a timer: when the clock makes the next event due, at least every `tickInterval`,
+///   and every `rampTickInterval` while the output level moves (`nextTickDelay`). With the
+///   offline output there is no timer: the test's `renderOffline` runs it after every
+///   rendered quantum instead.
+/// - The device path and the tested one differ in one place, outside this type's logic:
+///   who calls `service()`.
 /// - The player node runs whenever the renderer is playing, also with nothing to play, so
 ///   that the clock measures an underrun; it is stopped and restarted (never paused) to
 ///   begin audio after a gap, to take scheduled audio back, and around a pause.
 ///
-/// Where this reads the contract in its own way:
-/// - The scheduled horizon is `scheduledHorizonSeconds` of output at the rate of the moment
-///   a buffer is scheduled. After a change to a lower rate the player node holds more
-///   output seconds than that until it has played them.
-/// - `started` and `recovered` are sent when the sample has begun to come out for certain,
-///   `finished` and `failed` when nothing of the item is still to come out of the
-///   time-pitch unit (`RenderClock`); how late that is, is stated on `RendererEvent`.
-/// - The time-pitch unit softens the first 32 ms that pass through it after the graph was
-///   built and after every `stop()` (gain rising from 2/3 to 1, measured): an entry after
-///   a seek has that much fade-in even with `fadeInSamples` 0.
+/// Where this reads the contract in its own way: events are sent by the `service()` that
+/// first sees their sample rendered, so they come up to one render quantum late offline,
+/// and about `dueSlack` late on a device (see `RendererEvent`).
 ///
 /// On audio hardware every restart of the player node (resume, a truncation inside the
 /// horizon, audio after an underrun) puts 30 to 45 ms of silence before the audio that
@@ -46,8 +39,19 @@ import ListeningContracts
 public actor EngineAudioRenderer: AudioRenderer {
     /// Samples asked of a source per call: half a second.
     static let pullSamples = CanonicalAudio.sampleRate / 2
-    /// How often the queue is serviced while playing on a device.
-    static let tickInterval = Duration.milliseconds(20)
+    /// The longest wait between two timed passes while playing on a device: the player node
+    /// holds `RendererLimits.scheduledHorizonSeconds`, so a top-up every tenth of a second
+    /// leaves it far from running dry. What the clock makes due sooner wakes the timer
+    /// sooner (`nextTickDelay`); otherwise the actor wakes ten times a second, through hours
+    /// of listening in the background.
+    package static let tickInterval = Duration.milliseconds(100)
+    /// The wait while the output level moves: every pass steps the level, and the mixer
+    /// smooths a step over one render quantum only, so the steps stay small.
+    package static let rampTickInterval = Duration.milliseconds(20)
+    /// How long after an event's sample is due the timer looks: the player's clock moves
+    /// once per hardware render cycle (about 10 ms), so the pass then sees the sample
+    /// rendered.
+    package static let dueSlack = Duration.milliseconds(10)
     /// `kAudioUnitErr_CannotDoInCurrentContext`: the engine started and the player did not.
     private static let playerStartFailedCode = -10_863
 
@@ -59,7 +63,6 @@ public actor EngineAudioRenderer: AudioRenderer {
 
     /// The mode: playing or paused, whatever is queued.
     private var isPlaying = false
-    private var rate = PlaybackRate.normal
     private var gain = OutputGainRamp()
 
     private var queue: [QueuedItem] = []
@@ -149,7 +152,7 @@ public actor EngineAudioRenderer: AudioRenderer {
         guard let deliveredEnd = queue[index].audio.end else { return }
         // On the player node past the point: take back what it has not delivered. Only
         // then, because that restarts the player node under whatever is playing.
-        if timeline.holds(item: queue[index].serial, fromItemSample: sample, after: clock.pulled) { unschedule() }
+        if timeline.holds(item: queue[index].serial, fromItemSample: sample, after: clock.rendered) { unschedule() }
         // What it has delivered cannot be taken back: the item then ends there, now.
         queue[index].audio.truncate(at: max(sample, queue[index].cursor))
         if deliveredEnd >= sample {
@@ -187,8 +190,7 @@ public actor EngineAudioRenderer: AudioRenderer {
         guard isPlaying else { return }
         service()
         // The player node is stopped, not paused (see `AudioGraph`): what it had not
-        // delivered goes back to the queue and is scheduled again by `play`. What the
-        // time-pitch unit holds stays there and is the first thing heard.
+        // delivered goes back to the queue and is scheduled again by `play`.
         unschedule()
         graph?.pauseEngine()
         becomePaused()
@@ -200,15 +202,7 @@ public actor EngineAudioRenderer: AudioRenderer {
         timeline = RenderTimeline()
         graph?.stopPlayer()
         playerHasAudio = false
-        graph?.flushTimePitch()
-        clock.timePitchFlushed()
         service()
-    }
-
-    public func setRate(_ rate: Double) {
-        service()
-        self.rate = PlaybackRate.clamped(rate)
-        graph?.rate = self.rate
     }
 
     public func setOutputGain(_ gain: Float, rampSeconds: TimeInterval) {
@@ -254,7 +248,7 @@ public actor EngineAudioRenderer: AudioRenderer {
     /// What the queue holds, for tests that must wait for the pull tasks before rendering.
     package func snapshot() -> RendererSnapshot {
         RendererSnapshot(
-            isPlaying: isPlaying, rate: rate, outputGain: gain.current,
+            isPlaying: isPlaying, outputGain: gain.current,
             subscriberCount: subscribers.subscriberCount,
             scheduledSamples: Int(max(timeline.scheduledEnd - clock.rendered, 0)),
             playerStartCount: graph?.playerStartCount ?? 0,
@@ -280,7 +274,6 @@ public actor EngineAudioRenderer: AudioRenderer {
         let graph = try AudioGraph(output: output) { [weak self] in
             Task { await self?.configurationChanged(ofGraph: serial) }
         }
-        graph.rate = rate
         graph.outputVolume = gain.current
         self.graph = graph
         return graph
@@ -294,11 +287,13 @@ public actor EngineAudioRenderer: AudioRenderer {
 
     private func startTicker() {
         guard output == .device, ticker == nil else { return }
+        let first = nextTickDelay()
         ticker = Task { [weak self] in
+            var delay = first
             while !Task.isCancelled {
-                try? await Task.sleep(for: Self.tickInterval)
+                try? await Task.sleep(for: delay)
                 guard let self else { return }
-                await self.tick()
+                delay = await self.tick()
             }
         }
     }
@@ -313,9 +308,34 @@ public actor EngineAudioRenderer: AudioRenderer {
         graph?.outputVolume = gain.current
     }
 
-    private func tick() {
-        guard isPlaying else { return }
+    /// One timed pass; returns the wait before the next one.
+    private func tick() -> Duration {
+        guard isPlaying else { return Self.tickInterval }
         service()
+        return nextTickDelay()
+    }
+
+    /// The wait before the next timed pass: until the clock makes the head's next event due
+    /// (and `dueSlack`), at most `tickInterval`; `rampTickInterval` while the output level
+    /// moves. Commands and arriving chunks run their own pass.
+    package func nextTickDelay() -> Duration {
+        if gain.isMoving { return Self.rampTickInterval }
+        guard let due = nextDueSample() else { return Self.tickInterval }
+        let seconds = Double(max(due - clock.rendered, 0)) / Self.samplesPerSecond
+        return min(.seconds(seconds) + Self.dueSlack, Self.tickInterval)
+    }
+
+    /// The timeline sample from which the clock alone makes the head's next event due (see
+    /// `sendEvents`); nil when only a chunk or a command can.
+    private func nextDueSample() -> Int64? {
+        guard isPlaying, let head = queue.first else { return nil }
+        if !head.hasStarted, let start = head.timelineStart { return start + 1 }
+        if head.isStalled, let point = head.recoveryPoint { return point + 1 }
+        if head.isExhausted, let end = head.timelineEnd { return end }
+        guard !head.isStalled, !head.sourceIsDone, head.unscheduledSamples == 0 else { return nil }
+        // The end of the grace before `stalled`.
+        let grace = Int64(RendererLimits.stallGraceSeconds * Self.samplesPerSecond)
+        return max(timeline.scheduledEnd, head.turnStart ?? clock.rendered) + grace
     }
 
     private func removeSubscriber(_ id: UInt64) {
@@ -384,40 +404,40 @@ public actor EngineAudioRenderer: AudioRenderer {
     /// let go of played audio, top the player node up, let the pull tasks continue.
     private func service() {
         let renderedBefore = clock.rendered
-        clock.read(playerSampleTime: graph?.playerSampleTime, lookAhead: TimePitchLookAhead(rate: rate))
-        if playerHasAudio, clock.pulled >= timeline.scheduledEnd { playerHasAudio = false }
+        clock.read(playerSampleTime: graph?.playerSampleTime)
+        if playerHasAudio, clock.rendered >= timeline.scheduledEnd { playerHasAudio = false }
 
-        gain.advance(by: Double(clock.rendered - renderedBefore) / samplesPerOutputSecond)
+        gain.advance(by: Double(clock.rendered - renderedBefore) / Self.samplesPerSecond)
         if let graph, graph.outputVolume != gain.current { graph.outputVolume = gain.current }
 
         sendEvents()
         for index in queue.indices {
-            guard let sample = timeline.itemSample(of: queue[index].serial, at: clock.pulled) else { continue }
+            guard let sample = timeline.itemSample(of: queue[index].serial, at: clock.rendered) else { continue }
             queue[index].audio.release(before: sample)
         }
         schedule()
         grantPulls()
     }
 
-    /// Canonical samples the output consumes per second at the current rate.
-    private var samplesPerOutputSecond: Double { rate * Double(CanonicalAudio.sampleRate) }
+    /// Canonical samples the output consumes per second: it plays at 1x.
+    private static let samplesPerSecond = Double(CanonicalAudio.sampleRate)
 
     private func sendEvents() {
         while let head = queue.first {
             if !head.hasStarted {
-                if let start = head.timelineStart, clock.begun > start {
+                if let start = head.timelineStart, clock.rendered > start {
                     queue[0].hasStarted = true
                     queue[0].isStalled = false
                     queue[0].recoveryPoint = nil
                     subscribers.send(.started(head.id))
                 }
-            } else if head.isStalled, let point = head.recoveryPoint, clock.begun > point {
+            } else if head.isStalled, let point = head.recoveryPoint, clock.rendered > point {
                 queue[0].isStalled = false
                 queue[0].recoveryPoint = nil
                 subscribers.send(.recovered(head.id))
             }
-            // Over when nothing of it is still to come out; at once when it played nothing.
-            guard head.isExhausted, clock.settled >= head.timelineEnd ?? .min else { break }
+            // Over when its last sample was rendered; at once when it played nothing.
+            guard head.isExhausted, clock.rendered >= head.timelineEnd ?? .min else { break }
             subscribers.send(head.hasFailed ? .failed(head.id) : .finished(head.id))
             queue.removeFirst()
             // The next item's turn began where this one's audio ended, not at its event.
@@ -431,20 +451,20 @@ public actor EngineAudioRenderer: AudioRenderer {
               head.unscheduledSamples == 0, clock.rendered >= timeline.scheduledEnd
         else { return }
         let silentSince = max(timeline.scheduledEnd, head.turnStart ?? clock.rendered)
-        if Double(clock.rendered - silentSince) >= RendererLimits.stallGraceSeconds * samplesPerOutputSecond {
+        if Double(clock.rendered - silentSince) >= RendererLimits.stallGraceSeconds * Self.samplesPerSecond {
             queue[0].isStalled = true
             queue[0].recoveryPoint = nil
             subscribers.send(.stalled(head.id))
         }
     }
 
-    /// Hands held audio to the player node until it has `scheduledHorizonSeconds` of
-    /// output beyond the render position, in queue order. Buffers under a tenth of the
-    /// horizon are only scheduled when they are all an item has.
+    /// Hands held audio to the player node until it has `scheduledHorizonSeconds` of audio
+    /// beyond the render position, in queue order. Buffers under a tenth of the horizon
+    /// are only scheduled when they are all an item has.
     private func schedule() {
         guard isPlaying, let graph, graph.isEngineRunning else { return }
-        let horizon = Int64(RendererLimits.scheduledHorizonSeconds * samplesPerOutputSecond)
-        let start = playerHasAudio ? timeline.scheduledEnd : max(timeline.scheduledEnd, clock.pulled)
+        let horizon = Int64(RendererLimits.scheduledHorizonSeconds * Self.samplesPerSecond)
+        let start = playerHasAudio ? timeline.scheduledEnd : max(timeline.scheduledEnd, clock.rendered)
 
         var planned: [(index: Int, itemStart: Int, count: Int)] = []
         var end = start
@@ -461,7 +481,7 @@ public actor EngineAudioRenderer: AudioRenderer {
         guard !planned.isEmpty || !graph.isPlayerRunning else { return }
 
         // After a gap the player node is restarted, so the audio begins exactly where its
-        // output had got to (`clock.pulled`); otherwise the buffers join what it holds.
+        // output had got to (`clock.rendered`); otherwise the buffers join what it holds.
         let isRestart = !playerHasAudio
         if isRestart { graph.stopPlayer() }
         var position = start
@@ -493,11 +513,11 @@ public actor EngineAudioRenderer: AudioRenderer {
     private func unschedule() {
         graph?.stopPlayer()
         playerHasAudio = false
-        for (serial, sample) in timeline.cut(at: clock.pulled) {
+        for (serial, sample) in timeline.cut(at: clock.rendered) {
             guard let index = queue.firstIndex(where: { $0.serial == serial }) else { continue }
             queue[index].cursor = sample
-            if let start = queue[index].timelineStart, start < clock.pulled {
-                queue[index].timelineEnd = clock.pulled
+            if let start = queue[index].timelineStart, start < clock.rendered {
+                queue[index].timelineEnd = clock.rendered
             } else {
                 // Nothing of it had left the player node.
                 queue[index].timelineStart = nil
