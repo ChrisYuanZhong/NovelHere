@@ -243,6 +243,8 @@ public struct ListeningSettingsValues: Sendable, Equatable {
     public var playFirstOrder: PlayFirstOrder
     /// Download Notifications / 离线下载通知 (design-3 §5.7, default on).
     public var downloadNotifications: Bool
+    /// Resume After Short Interruptions (requests-8 decision 60, default off).
+    public var resumesAfterBriefInterruptions: Bool
 
     public init(
         buffer: BufferSettings = ListeningSettings.buffer.defaultValue,
@@ -254,7 +256,8 @@ public struct ListeningSettingsValues: Sendable, Equatable {
         skipsFrontMatter: Bool = ListeningSettings.skipsFrontMatter.defaultValue,
         steps: StepSettings = ListeningSettings.steps.defaultValue,
         playFirstOrder: PlayFirstOrder = ListeningSettings.playFirstOrder.defaultValue,
-        downloadNotifications: Bool = ListeningSettings.downloadNotifications.defaultValue
+        downloadNotifications: Bool = ListeningSettings.downloadNotifications.defaultValue,
+        resumesAfterBriefInterruptions: Bool = ListeningSettings.resumesAfterBriefInterruptions.defaultValue
     ) {
         self.buffer = buffer
         self.localVoiceGrace = localVoiceGrace
@@ -266,6 +269,7 @@ public struct ListeningSettingsValues: Sendable, Equatable {
         self.steps = steps
         self.playFirstOrder = playFirstOrder
         self.downloadNotifications = downloadNotifications
+        self.resumesAfterBriefInterruptions = resumesAfterBriefInterruptions
     }
 }
 

@@ -53,7 +53,7 @@ extension PlaybackCoordinator {
             case .activateSession:
                 do throws(AudioSessionError) {
                     try await dependencies.session.activate()
-                    record(.sessionActivated)
+                    record(.sessionActivated, route: await dependencies.session.route())
                 } catch {
                     switch error {
                     case .activationFailed(let code):

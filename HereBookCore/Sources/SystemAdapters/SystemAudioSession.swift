@@ -1,9 +1,15 @@
 #if os(iOS)
 import AVFAudio
+import ListeningContracts
 import ListeningCoordinator
 
 /// The shared `AVAudioSession` as `AudioSessionControlling` (PLAN 6.9: category `.playback`,
-/// mode `.spokenAudio`, background mode `audio` in Info.plist).
+/// mode `.spokenAudio`, route sharing policy `.longFormAudio`, background mode `audio` in
+/// Info.plist).
+///
+/// `.longFormAudio` is Apple's setting for audiobook and podcast players: HereBook plays to
+/// the output Music and Podcasts use, as one of them, which is how a car's own media buttons
+/// reach the app that plays (requests-8 decision 61).
 ///
 /// `activate` sets the category when it is not set already and then always asks for
 /// activation: the system may have deactivated the session since (an interruption), and
@@ -17,8 +23,8 @@ public struct SystemAudioSession: AudioSessionControlling {
     public func activate() async throws(AudioSessionError) {
         let session = AVAudioSession.sharedInstance()
         do {
-            if session.category != .playback || session.mode != .spokenAudio {
-                try session.setCategory(.playback, mode: .spokenAudio)
+            if session.category != .playback || session.mode != .spokenAudio || session.routeSharingPolicy != .longFormAudio {
+                try session.setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
             }
             guard try await session.activate(options: []) else { throw AudioSessionError.activationFailed(code: 0) }
         } catch let error as AudioSessionError {
@@ -30,6 +36,32 @@ public struct SystemAudioSession: AudioSessionControlling {
 
     public func deactivate() async {
         _ = try? await AVAudioSession.sharedInstance().deactivate(options: .notifyOthersOnDeactivation)
+    }
+
+    public func route() async -> AudioRoute {
+        Self.route(of: AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType))
+    }
+
+    /// The route of these outputs, each as its kind.
+    static func route(of outputs: [AVAudioSession.Port]) -> AudioRoute {
+        AudioRoute(ports: outputs.map(port))
+    }
+
+    private static func port(_ port: AVAudioSession.Port) -> AudioPort {
+        switch port {
+        case .builtInSpeaker: .speaker
+        case .builtInReceiver: .receiver
+        case .headphones: .headphones
+        case .bluetoothA2DP: .bluetoothA2DP
+        case .bluetoothLE: .bluetoothLE
+        case .bluetoothHFP: .bluetoothHFP
+        case .carAudio: .carAudio
+        case .airPlay: .airPlay
+        case .usbAudio: .usbAudio
+        case .HDMI: .hdmi
+        case .lineOut: .lineOut
+        default: .other
+        }
     }
 }
 #endif

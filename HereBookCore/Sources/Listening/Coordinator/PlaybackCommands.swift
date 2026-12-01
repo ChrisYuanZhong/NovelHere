@@ -126,12 +126,17 @@ public struct ListeningPreferences: Sendable, Equatable {
     /// Buffer and Downloads. A source above Current plays first wherever it covers; one
     /// below it only after the grace or while the cloud can't play.
     public var playFirstOrder: PlayFirstOrder
+    /// Resume After Short Interruptions (requests-8 decision 60, default off): an
+    /// interruption of at most `PlaybackCoordinator.briefInterruptionSeconds` that ends
+    /// without the system's recommendation resumes anyway, unless the audio would play from
+    /// the phone itself.
+    public var resumesAfterBriefInterruptions: Bool
 
     public init(
         localVoiceGrace: LocalVoiceGrace = .default, speeds: VoiceSpeeds = VoiceSpeeds(), localVoiceID: String? = nil,
         speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true, steps: StepSettings = StepSettings(),
         behind: BufferSettings.Behind = .audioMinutes(15), keepReadySeconds: TimeInterval = 20,
-        playFirstOrder: PlayFirstOrder = .default
+        playFirstOrder: PlayFirstOrder = .default, resumesAfterBriefInterruptions: Bool = false
     ) {
         self.localVoiceGrace = localVoiceGrace
         self.speeds = speeds
@@ -142,5 +147,6 @@ public struct ListeningPreferences: Sendable, Equatable {
         self.behind = behind
         self.keepReadySeconds = keepReadySeconds
         self.playFirstOrder = playFirstOrder
+        self.resumesAfterBriefInterruptions = resumesAfterBriefInterruptions
     }
 }

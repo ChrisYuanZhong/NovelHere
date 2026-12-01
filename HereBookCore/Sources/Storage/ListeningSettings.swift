@@ -59,6 +59,11 @@ public enum ListeningSettings {
     /// Chapter titles are spoken, "default on" (PLAN 6.11).
     public static let speaksChapterTitles = SettingKey("listening.speaksChapterTitles", default: true)
 
+    /// Resume After Short Interruptions / 短暂中断后继续播放 (requests-8 decision 60), default
+    /// off: an interruption of a few seconds that iOS ends without recommending a resume
+    /// (getting out of the car) resumes anyway, unless the audio would play from the phone.
+    public static let resumesAfterBriefInterruptions = SettingKey("listening.resumesAfterBriefInterruptions", default: false)
+
     /// "Front matter is skipped when listening from the start" (PLAN 6.11).
     public static let skipsFrontMatter = SettingKey("listening.skipsFrontMatter", default: true)
 

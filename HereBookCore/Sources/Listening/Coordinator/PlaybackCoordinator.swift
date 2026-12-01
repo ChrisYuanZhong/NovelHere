@@ -193,6 +193,8 @@ public final class PlaybackCoordinator {
     // MARK: App adapters
 
     var heldBackgroundTask: BackgroundTaskID?
+    /// When the interruption under way began, if playback was playing then (listening clock).
+    var interruptedSince: TimeInterval?
     var isInBackground = false
     /// The app went quiet in the background: the next event is the first after a suspension.
     var mayHaveBeenSuspended = false
@@ -524,8 +526,9 @@ public final class PlaybackCoordinator {
         queue.first(where: \.hasStarted)
     }
 
-    func record(_ event: LifecycleDiagnostic.Event, code: Int? = nil, seconds: Double? = nil) {
-        dependencies.diagnostics.record(.lifecycle(LifecycleDiagnostic(event, code: code, seconds: seconds)))
+    func record(_ event: LifecycleDiagnostic.Event, code: Int? = nil, seconds: Double? = nil, route: AudioRoute? = nil) {
+        dependencies.diagnostics.record(.lifecycle(
+            LifecycleDiagnostic(event, code: code, seconds: seconds, route: route?.ports)))
     }
 
     func record(_ event: PlaybackDiagnostic.Event, value: Double? = nil) {

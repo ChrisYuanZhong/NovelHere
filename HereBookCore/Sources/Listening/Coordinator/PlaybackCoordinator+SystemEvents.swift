@@ -11,18 +11,23 @@ extension PlaybackCoordinator {
         case .remoteCommand(let remote):
             await performRemote(remote)
         case .interruptionBegan:
-            record(.sessionInterrupted)
+            record(.sessionInterrupted, route: await dependencies.session.route())
             let wasPlaying = lifecycle.phase == .playing
             try? await perform(.system(event))
             if wasPlaying {
+                interruptedSince = now
                 clearWaiting()
                 stayed.setAudible(false, now: now)
             }
-        case .interruptionEnded(let shouldResume):
-            record(.sessionInterruptionEnded, code: shouldResume ? 1 : 0)
+        case .interruptionEnded(let recommended):
+            let lasted = interruptedSince.map { now - $0 }
+            interruptedSince = nil
+            let route = await dependencies.session.route()
+            let shouldResume = recommended || resumesAnyway(lasted: lasted, route: route)
+            record(.sessionInterruptionEnded, code: recommended ? 1 : shouldResume ? 2 : 0, seconds: lasted, route: route)
             let resumes = shouldResume && lifecycle.phase == .interrupted(userPaused: false)
             do throws(PlaybackError) {
-                try await perform(.system(event))
+                try await perform(.system(.interruptionEnded(shouldResume: shouldResume)))
                 if resumes {
                     // What was queued with settings changed during the interruption
                     // (design-2 §1.6, by fingerprint) is dropped: the sentence starts again.
@@ -33,7 +38,7 @@ extension PlaybackCoordinator {
                 lastError = error
             }
         case .routeChanged(let reason):
-            record(.routeChanged, code: reason == .oldDeviceUnavailable ? 1 : 0)
+            record(.routeChanged, code: reason == .oldDeviceUnavailable ? 1 : 0, route: await dependencies.session.route())
             if reason == .oldDeviceUnavailable { await enterPausePath() }
         case .mediaServicesReset:
             record(.mediaServicesReset)
@@ -64,10 +69,24 @@ extension PlaybackCoordinator {
         }
     }
 
-    /// Every command is logged, and so is one that fails: a diagnostics export tells which
-    /// commands a car or a headset sends and whether they were carried out.
+    /// Resume After Short Interruptions (requests-8 decision 60): an interruption that
+    /// began while playing, lasted at most `briefInterruptionSeconds` and ended without the
+    /// system's recommendation resumes anyway when the setting is on, as other audiobook
+    /// players do after the car door opens; never when the audio would play from the phone
+    /// itself (the output in use went away).
+    private func resumesAnyway(lasted: TimeInterval?, route: AudioRoute) -> Bool {
+        guard preferences.resumesAfterBriefInterruptions, let lasted else { return false }
+        return lasted <= Self.briefInterruptionSeconds && !route.isPhoneSpeaker
+    }
+
+    /// The longest interruption Resume After Short Interruptions resumes after.
+    static let briefInterruptionSeconds: TimeInterval = 3
+
+    /// Every command is logged with the route, and so is one that fails: a diagnostics
+    /// export tells which commands a car or a headset sends, where the audio went and
+    /// whether they were carried out.
     private func performRemote(_ remote: RemoteCommand) async {
-        record(.remoteCommand, code: remote.diagnosticCode)
+        record(.remoteCommand, code: remote.diagnosticCode, route: await dependencies.session.route())
         do throws(PlaybackError) {
             switch remote {
             case .play: _ = try await performPlay()

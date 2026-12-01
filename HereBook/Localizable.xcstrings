@@ -8119,6 +8119,22 @@
         }
       }
     },
+    "Resume After Short Interruptions" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume After Short Interruptions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短暂中断后继续播放"
+          }
+        }
+      }
+    },
     "Resume Download" : {
       "comment" : "Resumes a paused download (听书's row button, the list, the long-press menu).",
       "localizations" : {
@@ -11313,6 +11329,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下载内容"
+          }
+        }
+      }
+    },
+    "When listening stops for just a moment, such as when you open the car door, HereBook plays on even if iOS suggests staying paused. It never resumes from the iPhone speaker." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When listening stops for just a moment, such as when you open the car door, HereBook plays on even if iOS suggests staying paused. It never resumes from the iPhone speaker."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收听只被打断片刻时（例如打开车门），即使 iOS 建议保持暂停，HereBook 也会继续播放。不会通过 iPhone 扬声器继续外放。"
           }
         }
       }

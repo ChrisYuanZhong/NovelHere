@@ -294,6 +294,13 @@ final class RecordingSession: AudioSessionControlling {
 
     func fail(with error: AudioSessionError?) { failure.withLock { $0 = error } }
 
+    private let current = Mutex(AudioRoute(ports: [.speaker]))
+
+    func route() async -> AudioRoute { current.withLock { $0 } }
+
+    /// Where the audio goes from now on (the phone's speaker until set).
+    func setRoute(_ route: AudioRoute) { current.withLock { $0 = route } }
+
     var activations: Int { counts.withLock { $0.activations } }
     var deactivations: Int { counts.withLock { $0.deactivations } }
 }

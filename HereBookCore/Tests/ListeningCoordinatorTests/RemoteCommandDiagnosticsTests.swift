@@ -17,8 +17,9 @@ import Testing
         }
     }
 
-    @Test func everyCommandIsLoggedWithWhichItIs() async throws {
+    @Test func everyCommandIsLoggedWithWhichItIsAndTheRoute() async throws {
         let harness = await SeekTests.harness()
+        harness.session.setRoute(AudioRoute(ports: [.bluetoothA2DP, .carAudio]))
         try await harness.coordinator.open(bookID: Fixture.bookID)
         await harness.coordinator.handle(.remoteCommand(.nextTrack))
         await harness.coordinator.handle(.remoteCommand(.previousTrack))
@@ -26,13 +27,14 @@ import Testing
         await harness.coordinator.handle(.remoteCommand(.seekForward(.ended)))
         await harness.coordinator.handle(.remoteCommand(.seekBackward(.began)))
         await harness.coordinator.handle(.remoteCommand(.seekBackward(.ended)))
+        let route: [AudioPort] = [.bluetoothA2DP, .carAudio]
         #expect(remoteEntries(harness) == [
-            LifecycleDiagnostic(.remoteCommand, code: 5),
-            LifecycleDiagnostic(.remoteCommand, code: 6),
-            LifecycleDiagnostic(.remoteCommand, code: 10),
-            LifecycleDiagnostic(.remoteCommand, code: 11),
-            LifecycleDiagnostic(.remoteCommand, code: 12),
-            LifecycleDiagnostic(.remoteCommand, code: 13),
+            LifecycleDiagnostic(.remoteCommand, code: 5, route: route),
+            LifecycleDiagnostic(.remoteCommand, code: 6, route: route),
+            LifecycleDiagnostic(.remoteCommand, code: 10, route: route),
+            LifecycleDiagnostic(.remoteCommand, code: 11, route: route),
+            LifecycleDiagnostic(.remoteCommand, code: 12, route: route),
+            LifecycleDiagnostic(.remoteCommand, code: 13, route: route),
         ])
     }
 
@@ -40,7 +42,7 @@ import Testing
         let harness = await SeekTests.harness()
         await harness.coordinator.handle(.remoteCommand(.nextTrack))
         #expect(remoteEntries(harness) == [
-            LifecycleDiagnostic(.remoteCommand, code: 5), LifecycleDiagnostic(.remoteCommandFailed, code: 5),
+            LifecycleDiagnostic(.remoteCommand, code: 5, route: [.speaker]), LifecycleDiagnostic(.remoteCommandFailed, code: 5),
         ])
     }
 

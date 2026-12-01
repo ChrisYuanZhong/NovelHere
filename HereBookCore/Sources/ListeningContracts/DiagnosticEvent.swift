@@ -340,7 +340,14 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         case graceWindowEnded
         case backgroundTaskBegan, backgroundTaskEnded, backgroundTaskExpired
         case sessionActivated, sessionActivationFailed, sessionDeactivated
-        case sessionInterrupted, sessionInterruptionEnded, routeChanged, mediaServicesReset
+        case sessionInterrupted
+        /// `code`: 1 when the system recommended resuming, 0 when not, 2 when it did not and
+        /// playback resumed after a brief interruption anyway (Resume After Short
+        /// Interruptions, requests-8 decision 60); `seconds`: how long it lasted.
+        case sessionInterruptionEnded
+        /// `code`: 1 when the output in use went away, 0 for any other change.
+        case routeChanged
+        case mediaServicesReset
         case engineStartFailed
         case sleepTimerFired
         /// A remote command arrived (the lock screen, Control Center, headphones, CarPlay, a
@@ -356,12 +363,29 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
     public var code: Int?
     /// A duration that belongs to the event (how long the pause lasted before a resume).
     public var seconds: Double?
+    /// Where the audio went (the output ports' kinds, never device names) for the session's
+    /// events and remote commands, so a log tells a car from headphones.
+    public var route: [AudioPort]?
 
-    public init(_ event: Event, code: Int? = nil, seconds: Double? = nil) {
+    public init(_ event: Event, code: Int? = nil, seconds: Double? = nil, route: [AudioPort]? = nil) {
         self.event = event
         self.code = code
         self.seconds = seconds
+        self.route = route
     }
+}
+
+/// The kind of an audio output port (`AVAudioSession.Port`), as the diagnostics log and the
+/// coordinator's resume rule need it.
+public enum AudioPort: String, Sendable, Hashable, Codable, CaseIterable {
+    /// The phone's own loudspeaker and earpiece.
+    case speaker, receiver
+    case headphones, bluetoothA2DP, bluetoothLE, bluetoothHFP, carAudio, airPlay, usbAudio, hdmi, lineOut
+    /// Any port this list does not name.
+    case other
+
+    /// Heard from the phone itself.
+    public var isPhone: Bool { self == .speaker || self == .receiver }
 }
 
 public struct PlaybackDiagnostic: Sendable, Equatable, Codable {

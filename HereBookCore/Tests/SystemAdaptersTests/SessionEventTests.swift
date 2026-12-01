@@ -1,4 +1,5 @@
 import Foundation
+import ListeningContracts
 import ListeningCoordinator
 import Synchronization
 import Testing
@@ -75,6 +76,18 @@ import UIKit
             .routeChanged(.oldDeviceUnavailable), .routeChanged(.other), .routeChanged(.other), .mediaServicesReset,
             .protectedDataAvailable, .interruptionBegan, .interruptionEnded(shouldResume: false),
         ])
+    }
+
+    /// Heard from the phone only when every output is its speaker or receiver, or there is
+    /// none; each port keeps its kind for the diagnostics log.
+    @Test func theRouteTellsThePhoneFromEverythingElse() {
+        #expect(SystemAudioSession.route(of: [.builtInSpeaker]).isPhoneSpeaker)
+        #expect(SystemAudioSession.route(of: [.builtInReceiver]).isPhoneSpeaker)
+        #expect(SystemAudioSession.route(of: []).isPhoneSpeaker)
+        for port: AVAudioSession.Port in [.bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .headphones, .carAudio, .airPlay, .usbAudio] {
+            #expect(!SystemAudioSession.route(of: [port]).isPhoneSpeaker, "\(port.rawValue)")
+        }
+        #expect(SystemAudioSession.route(of: [.bluetoothA2DP, .carAudio]).ports == [.bluetoothA2DP, .carAudio])
     }
 
     /// The environment's one stream carries the session's events (and the remote commands).

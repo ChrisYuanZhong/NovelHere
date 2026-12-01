@@ -341,6 +341,26 @@ import TTSPlanning
         #expect(rig.snapshot.state == .paused)
     }
 
+    /// Resume After Short Interruptions (requests-8 decision 60): off by default, reaches the
+    /// coordinator when turned on, and is kept for the next launch.
+    @Test func resumeAfterShortInterruptionsIsSavedAndPushed() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        #expect(rig.services.coordinator.preferences.resumesAfterBriefInterruptions == false)
+
+        try await rig.services.update(ListeningSettings.resumesAfterBriefInterruptions, to: true)
+        #expect(rig.services.coordinator.preferences.resumesAfterBriefInterruptions)
+        var values = rig.services.settings().makeAsyncIterator()
+        let seen = await ConfigImportTests.next(of: &values) { $0.resumesAfterBriefInterruptions }
+        #expect(seen != nil)
+
+        let next = rig.relaunched()
+        defer { next.removeFiles() }
+        try await next.launch()
+        #expect(next.services.coordinator.preferences.resumesAfterBriefInterruptions)
+    }
+
     /// Play First (requests-6 decision 51: an order) reaches the scheduler and the
     /// coordinator; the download notifications reach the download runner; both are kept for
     /// the next launch.

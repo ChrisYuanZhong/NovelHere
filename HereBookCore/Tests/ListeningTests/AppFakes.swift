@@ -21,6 +21,8 @@ final class RecordingSession: AudioSessionControlling {
         counts.withLock { $0.deactivations += 1 }
     }
 
+    func route() async -> AudioRoute { AudioRoute(ports: [.speaker]) }
+
     var activations: Int { counts.withLock { $0.activations } }
 }
 
@@ -286,6 +288,8 @@ final class GatedSession: AudioSessionControlling {
     }
 
     func deactivate() async {}
+
+    func route() async -> AudioRoute { AudioRoute(ports: [.speaker]) }
 }
 
 /// The one-off calls of the setup and the editor (design-2 §7.4) on a scripted network: it

@@ -1,4 +1,5 @@
 import Foundation
+import ListeningContracts
 
 // What the coordinator asks of the app (PLAN 6.9, 7). The audio session, Now Playing,
 // remote commands and background tasks are UIKit / AVFAudio / MediaPlayer objects that
@@ -11,17 +12,33 @@ public enum AudioSessionError: Error, Equatable, Sendable {
     case activationFailed(code: Int)
 }
 
+/// Where the session's audio goes now (`AVAudioSession.currentRoute`'s outputs).
+public struct AudioRoute: Sendable, Equatable {
+    /// The outputs' kinds, as the diagnostics log records them.
+    public var ports: [AudioPort]
+
+    public init(ports: [AudioPort]) {
+        self.ports = ports
+    }
+
+    /// Audio would be heard from the phone itself (its speaker or receiver), or there is no
+    /// output at all.
+    public var isPhoneSpeaker: Bool { ports.allSatisfy(\.isPhone) }
+}
+
 /// The shared audio session.
 ///
 /// Invariants:
-/// - `activate` sets category `.playback`, mode `.spokenAudio` and makes the session active;
-///   calling it while active does nothing.
+/// - `activate` sets category `.playback`, mode `.spokenAudio` and route sharing policy
+///   `.longFormAudio`, and makes the session active; calling it while active does nothing.
 /// - `deactivate` is called only on an explicit stop and on closing the book (PLAN 7: never
 ///   on a pause), and lets other apps resume.
 /// - Neither traps; `activate` throws instead.
 public protocol AudioSessionControlling: Sendable {
     func activate() async throws(AudioSessionError)
     func deactivate() async
+    /// The current output route.
+    func route() async -> AudioRoute
 }
 
 /// What the lock screen, Control Center, AirPods and CarPlay show (PLAN 6.9 Now Playing).
