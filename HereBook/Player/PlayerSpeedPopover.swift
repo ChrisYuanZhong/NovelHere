@@ -7,14 +7,17 @@ import OSLog
 import SwiftUI
 
 /// The speed popover of the full player (design.md §2.2 as design-2 §1.10–1.11 adapted
-/// it): "Playback Speed", the value, a slider from the tortoise to the hare with a detent
-/// at 1×, Normal Speed and the footnotes; no −/+ buttons (the owner: "keep it simple",
-/// requests-4 decision 30). The speed is a synthesis setting: nothing is previewed, and a
-/// value is applied once per intent through the editor's `CommitPump` (on release; 0.8 s
-/// after the last VoiceOver step; at once for Normal Speed; flushed when the popover
-/// closes).
+/// it): "Playback Speed", the voice whose speed it is (requests-6 decision 49), the value,
+/// a slider from the tortoise to the hare with a detent at 1×, Normal Speed and the
+/// footnotes; no −/+ buttons (the owner: "keep it simple", requests-4 decision 30). The
+/// speed is a synthesis setting: nothing is previewed, and a value is applied once per
+/// intent through the editor's `CommitPump` (on release, which restarts the current
+/// sentence at the new speed, decision 50; 0.8 s after the last VoiceOver step; at once for
+/// Normal Speed; flushed when the popover closes, then `onClose`).
 struct PlayerSpeedPopover: View {
     let editor: PlayerSpeedEditor
+    /// After the popover is gone and its pending value committed (the clear question).
+    var onClose: () -> Void = {}
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -36,11 +39,17 @@ struct PlayerSpeedPopover: View {
 
         ScrollView {
             VStack(spacing: 16) {
-                Text("Playback Speed")
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
+                VStack(spacing: 2) {
+                    Text("Playback Speed")
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                    // The voice whose speed this is: names as the user wrote them.
+                    Text(verbatim: Self.voiceName(editor.voice, model: model))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
 
                 Text(verbatim: PlayerFormat.rate(shown))
                     .font(.title2.monospacedDigit())
@@ -68,7 +77,8 @@ struct PlayerSpeedPopover: View {
                         if editing { editor.beginDrag() } else { editor.endDrag() }
                     }
                 )
-                .accessibilityValue(Text(verbatim: PlayerFormat.spokenRate(shown)))
+                .disabled(display.isFixed)
+                .accessibilityValue(Text(verbatim: PlayerFormat.spokenRate(display.isFixed ? 1 : shown)))
                 .accessibilityAdjustableAction { direction in
                     switch direction {
                     case .increment: editor.step(up: true, in: range)
@@ -84,7 +94,7 @@ struct PlayerSpeedPopover: View {
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .disabled(shown == 1)
+                .disabled(shown == 1 || display.isFixed)
 
                 if !display.footnotes.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
@@ -103,7 +113,26 @@ struct PlayerSpeedPopover: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .sensoryFeedback(.impact(weight: .light), trigger: editor.detentEntries) { _, _ in Self.playsDetentHaptic }
-        .onDisappear { editor.pump.flush() }
+        .onDisappear {
+            editor.pump.flush()
+            onClose()
+        }
+    }
+
+    /// The name of the voice whose speed the popover sets: the config's name, or the
+    /// on-device voice's (its own name while it speaks, else "On-device voice").
+    static func voiceName(_ voice: SpeedVoice?, model: AppModel) -> String {
+        switch voice {
+        case .cloud(let id)?:
+            if let name = model.configs.first(where: { $0.id == id })?.name { return name }
+        case .onDevice?:
+            if case .onDevice(_, let name)? = model.nowPlaying.voice { return name }
+            return String(localized: "On-device voice")
+        case nil:
+            break
+        }
+        if case .cloud(_, let voice)? = model.nowPlaying.voice { return voice }
+        return ""
     }
 
     /// The cloud would play (a usable voice, consent) but can't now: offline, out of quota,
@@ -122,23 +151,28 @@ struct PlayerSpeedDisplay: Equatable {
     enum Footnote: Hashable {
         /// A Fixed Speed voice is in use: "This voice always speaks at 1×."
         case fixedSpeed
-        /// Playing: the new speed starts after the current sentence (the lazy cut, §1.4).
-        case startsAfterSentence
-        /// The cloud can't play (C8): downloads play at the speed they were made.
+        /// Playing: letting go restarts the current sentence at the new speed (requests-6
+        /// decision 50).
+        case restartsSentence
+        /// The cloud can't play (C8): downloads and the short-term buffer play at the speed
+        /// they were made.
         case offlineDownloads
 
         var text: LocalizedStringKey {
             switch self {
             case .fixedSpeed: "This voice always speaks at 1×."
-            case .startsAfterSentence: "The new speed starts after the current sentence, once its audio arrives."
-            case .offlineDownloads: "Offline, downloads play at the speed they were made."
+            case .restartsSentence: "When you let go, the current sentence starts again at the new speed."
+            case .offlineDownloads: "Offline, downloads and buffered audio play at the speed they were made."
             }
         }
     }
 
-    /// The slider's range: the voice's own, or for a Fixed Speed voice the whole range (the
-    /// stored speed stays adjustable: it is the speed of every other voice).
+    /// The slider's range: the voice's own; the whole range for a Fixed Speed voice, whose
+    /// slider is off at 1×.
     var range: ClosedRange<Double>
+    /// A Fixed Speed voice (requests-6 decision 49: its own speed means nothing): the slider
+    /// and Normal Speed are off and the thumb sits at 1×.
+    var isFixed: Bool
     var footnotes: [Footnote]
 
     init(support: SpeedSupport, state: PlayState, cloudCannotPlay: Bool) {
@@ -146,25 +180,30 @@ struct PlayerSpeedDisplay: Equatable {
         switch support {
         case .adjustable(let range):
             self.range = range
+            isFixed = false
         case .fixed:
             range = PlaybackRate.range
+            isFixed = true
             footnotes.append(.fixedSpeed)
         }
-        if AppModel.isAudible(state) { footnotes.append(.startsAfterSentence) }
+        if AppModel.isAudible(state), !isFixed { footnotes.append(.restartsSentence) }
         if cloudCannotPlay { footnotes.append(.offlineDownloads) }
         self.footnotes = footnotes
     }
 
     /// Where the thumb sits for the speed shown: the speed itself, within the range (a
-    /// stored 2× on a voice that reaches 1.8× sits at the end and still reads 2×).
+    /// stored 2× on a voice that reaches 1.8× sits at the end and still reads 2×); 1× for
+    /// a Fixed Speed voice.
     func sliderValue(_ shown: Double) -> Double {
+        if isFixed { return PlaybackRate.normal }
         guard shown.isFinite else { return min(max(1, range.lowerBound), range.upperBound) }
         return min(max(shown, range.lowerBound), range.upperBound)
     }
 }
 
 /// The popover's state, owned by the speed button so the button's label follows a drag:
-/// the commit pump and the detent haptic's trigger.
+/// the commit pump, the detent haptic's trigger, and the voice the popover opened on
+/// (requests-6 decision 49: its commits set that voice's speed).
 @Observable
 @MainActor
 final class PlayerSpeedEditor {
@@ -175,11 +214,49 @@ final class PlayerSpeedEditor {
     let pump: CommitPump<Double>
     /// Counts drags into the 1× detent (H4's trigger).
     private(set) var detentEntries = 0
+    /// The voice the popover opened on and its speed then; nil while it is closed.
+    @ObservationIgnored private let session: Session
 
+    /// One opening of the popover.
+    @MainActor
+    final class Session {
+        var voice: SpeedVoice?
+        var rateAtOpen: Double?
+    }
+
+    /// `commit` gets each value with the voice the popover opened on (nil before one opened).
     init(rate: Double, startTimer: @escaping CommitPump<Double>.StartTimer = SleepingCommitTimer.start,
-         commit: @escaping (Double) -> Void) {
+         commit: @escaping (Double, SpeedVoice?) -> Void) {
+        let session = Session()
+        self.session = session
         pump = CommitPump(
-            committed: rate, releaseSettle: Self.releaseSettle, label: "speed", startTimer: startTimer, commit: commit)
+            committed: rate, releaseSettle: Self.releaseSettle, label: "speed", startTimer: startTimer,
+            commit: { value in commit(value, session.voice) })
+    }
+
+    /// For a commit that needs no voice (On-Device Voices, tests).
+    convenience init(rate: Double, startTimer: @escaping CommitPump<Double>.StartTimer = SleepingCommitTimer.start,
+                     commit: @escaping (Double) -> Void) {
+        self.init(rate: rate, startTimer: startTimer) { value, _ in commit(value) }
+    }
+
+    /// The voice the popover sets the speed of: the one current when it opened.
+    var voice: SpeedVoice? { session.voice }
+
+    /// The popover opens on `voice`, whose speed is `rate`.
+    func opened(voice: SpeedVoice?, rate: Double) {
+        pump.adopt(rate)
+        session.voice = voice
+        session.rateAtOpen = pump.committed
+    }
+
+    /// The popover closed: the voice it was opened on, the speed then, and the speed
+    /// committed now. Nil when it was not open.
+    func closed() -> (voice: SpeedVoice?, rateAtOpen: Double, committed: Double)? {
+        guard let rateAtOpen = session.rateAtOpen else { return nil }
+        let result = (session.voice, rateAtOpen, pump.committed)
+        session.rateAtOpen = nil
+        return result
     }
 
     func beginDrag() {

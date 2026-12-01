@@ -192,4 +192,56 @@ private func anchor(_ sentence: Int) -> SentencePosition {
         #expect(harness.requests.count >= 2)
         #expect(harness.requests.allSatisfy { !$0.request.text.hasPrefix(sentences[5].ttsText) })
     }
+
+    /// requests-6 decision 50: the release restarts the sentence playing, so the coordinator
+    /// anchors at the playhead with the cut already made. The new speed is bought 20 (that
+    /// sentence alone), then the first size, then the later size once 3 s were heard; a
+    /// release back to a speed whose audio is stored buys nothing there.
+    @Test func aRestartBuysTheLadderFromThePlayheadAndAReturnReusesTheStoredSpeed() async throws {
+        let harness = try SchedulerHarness(chapters: TestBook.chapters(count: 2, repeats: 4))
+        defer { harness.removeFiles() }
+        await harness.start([large])
+        let sentences = try await harness.sentences()
+        // Playing at 1×: the start of the chapter is stored.
+        var first = 0
+        await harness.scheduler.update(playing(at: 0, rate: 1, ramp: .start(anchor: anchor(0)), stayed: 30))
+        let stored1x = await harness.answerDownloads(from: &first, until: harness.clock.now() + 30, quiet: 5)
+        var covered: Set<Int> = []
+        for index in stored1x where harness.piecesByRequest[index]?.chapter == 0 { covered.formUnion(harness.piecesByRequest[index]!.range) }
+        try #require((0...10).allSatisfy(covered.contains))
+
+        // The release to 1.5× while sentence 6 plays: the restart.
+        let release = harness.requests.count
+        await harness.scheduler.update(playing(at: 6, rate: 1.5, ramp: .retune(anchor: anchor(6), cutDone: true), stayed: 0))
+        await harness.settle()
+        try #require(harness.requests.count == release + 1)
+        let twenty = harness.requests[release].request
+        #expect(twenty.config.serverRate == "1.50")
+        #expect(twenty.text.hasPrefix(sentences[6].ttsText))
+        #expect(twenty.text.count <= max(RetuneDefaults.firstStepCharacters, sentences[6].ttsText.count) + 1)
+        await harness.answer(release, with: Responses.whole(Fixture.audio))
+        await harness.advance(by: 1)
+        try #require(harness.requests.count == release + 2)
+        #expect(harness.requests[release + 1].request.text.count <= FirstRequestSize.defaultCharacters)
+        await harness.answer(release + 1, with: Responses.whole(Fixture.audio))
+        // Before 3 s heard at the new speed: nothing of the later size.
+        await harness.scheduler.update(playing(at: 6, rate: 1.5, ramp: .retune(anchor: anchor(6), cutDone: true), stayed: 1, played: 1))
+        await harness.advance(by: 1)
+        #expect(harness.requests.dropFirst(release).allSatisfy { $0.request.text.count <= FirstRequestSize.defaultCharacters })
+        for stayed in [2.0, 3, 4] {
+            await harness.scheduler.update(playing(at: 6, rate: 1.5, ramp: .retune(anchor: anchor(6), cutDone: true), stayed: stayed, played: stayed))
+            await harness.advance(by: 1)
+        }
+        #expect(harness.requests.dropFirst(release).contains { $0.request.text.count > FirstRequestSize.defaultCharacters })
+
+        // Back to 1× at sentence 6: its audio is stored, so nothing it covers is bought.
+        let back = harness.requests.count
+        first = back
+        await harness.scheduler.update(playing(at: 6, rate: 1, ramp: .retune(anchor: anchor(6), cutDone: true), stayed: 0))
+        await harness.answerDownloads(from: &first, until: harness.clock.now() + 10, quiet: 3)
+        var rebought: Set<Int> = []
+        for (index, piece) in harness.piecesByRequest where index >= back && piece.chapter == 0 { rebought.formUnion(piece.range) }
+        #expect(rebought.isDisjoint(with: covered), "\(rebought.sorted())")
+        #expect(harness.requests.dropFirst(back).allSatisfy { $0.request.config.serverRate == nil })
+    }
 }

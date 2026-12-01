@@ -3,10 +3,12 @@ import Foundation
 import Listening
 import ListeningCoordinator
 import ListeningShared
+import OSLog
+import QuartzCore
 import TTSPlanning
 
 // Listening from the reader (PLAN 4.5, 6.11): the play button, 从这里朗读, the sentence
-// highlight and the text following it, 回到朗读位置.
+// highlight and the text following it (requests-6 decision 48), 回到朗读位置 (decision 47).
 extension ReaderModel {
     /// The reader's book is being read aloud (or audio for it is on its way).
     var isPlayingHere: Bool {
@@ -14,14 +16,14 @@ extension ReaderModel {
     }
 
     /// 回到朗读位置, not counting sheets: the book has a listening sentence (read aloud or
-    /// paused) and the user moved the text away from it (requests-5 decision 41).
+    /// paused) and no part of it is on screen (requests-5 decision 41, requests-6 decision 47).
     var showsReturnToListening: Bool {
-        ReturnToListening.isShown(listening: listening, isFollowing: isFollowing, isShowingSheet: false)
+        ReturnToListening.isShown(listening: listening, isOnScreen: listeningOnScreen, isShowingSheet: false)
     }
 
     /// Pauses this book, or starts it (requests-5 decisions 38, 39, `ReaderPlay`): a book with
-    /// a listening position resumes it wherever the reader is, and the text goes there and
-    /// follows; a book never listened to starts at the reader's place (the top line, or the
+    /// a listening position resumes it wherever the reader is, and the text goes there; a
+    /// book never listened to starts at the reader's place (the top line, or the
     /// page's first line). When another book, or none, is open for listening, this one is
     /// opened first, at its own listening position.
     func playOrPause() async {
@@ -56,12 +58,17 @@ extension ReaderModel {
         }
     }
 
-    /// Runs the commands; the text follows what plays. A failure is shown with the shared
-    /// wording (`PlaybackError.message`).
+    /// Runs the commands, then brings the sentence they play into view at once, whoever
+    /// touched the text (decision 48: Play and Read from Here always move it), from the
+    /// coordinator's own snapshot: the reader's `listening` comes a moment later through the
+    /// app's stream. A failure is shown with the shared wording (`PlaybackError.message`).
     private func play(_ commands: (PlaybackCoordinator) async throws(PlaybackError) -> Void) async {
+        let coordinator = app.services.coordinator
         do throws(PlaybackError) {
-            try await commands(app.services.coordinator)
-            isFollowing = true
+            try await commands(coordinator)
+            if let playing = ListeningMark.shown(in: coordinator.snapshot, bookID: bookID, stored: storedListening) {
+                surface?.reveal(playing, explicit: true)
+            }
         } catch {
             playbackError = error
         }
@@ -70,24 +77,47 @@ extension ReaderModel {
     // MARK: - Following
 
     /// The sentence where listening is changed (`ListeningMark.shown`): it is highlighted,
-    /// lighter while paused (requests-5 decision 40), and the text keeps it in view while
-    /// following, into the next chapter too. Playback starting, from any control, starts
-    /// following, so the text goes to where it resumed (decision 39); pausing keeps the
-    /// text where it is; a book with no listening position has nothing to follow.
+    /// lighter while paused (requests-5 decision 40). Playback starting, from any control,
+    /// brings it into view, so the text goes to where it resumed (decision 39). Playback
+    /// moving on to another sentence moves the text only as auto-follow says (requests-6
+    /// decision 48): when the sentence highlighted until now is on screen and the surface
+    /// was left alone for a second; else this transition leaves the text where it is, and
+    /// nothing is owed. Pausing, and a paused sentence moving, keep the text where it is.
+    /// 回到朗读位置 follows what is on screen at once (decision 47).
     func listeningChanged(to mark: ListeningMark?) {
-        let started = listening?.isActive != true && mark?.isActive == true
+        let previous = listening
         listening = mark
         rememberListening(mark)
-        if mark == nil {
-            isFollowing = false
-        } else if started {
-            isFollowing = true
+        // The sentence highlighted until now is looked for on screen before anything moves
+        // or is painted.
+        if let mark, let surface {
+            let previousOnScreen = previous.map { surface.isShowing($0, entirely: false) } ?? false
+            let now = CACurrentMediaTime()
+            let move = AutoFollow.move(
+                from: previous, to: mark, previousOnScreen: previousOnScreen, menuIsUp: surface.isMenuUp, touch: touch,
+                now: now)
+            if let move { surface.reveal(mark, explicit: move == .reveal) }
+            if mark.isActive, previous != mark {
+                logTransition(to: mark, move: move, previousOnScreen: previousOnScreen, quiet: touch.isQuiet(at: now))
+            }
         }
-        if isFollowing, let mark { surface?.reveal(mark) }
         surface?.paintListening(mark)
-        // A paused sentence that came (read from storage) or moved (a skip in the player)
-        // onto the screen hides 回到朗读位置 at once, not at the next move of the text.
-        if mark?.isActive == false { followAgainIfShown() }
+        updateListeningOnScreen()
+    }
+
+    /// What a sentence read aloud did to the text, by offsets only (no book text), for the
+    /// simulator checks of decision 48.
+    private func logTransition(to mark: ListeningMark, move: AutoFollow.Move?, previousOnScreen: Bool, quiet: Bool) {
+        let what = switch move {
+        case .reveal: "revealed"
+        case .follow: "followed"
+        case nil: "left alone"
+        }
+        Self.logger.info(
+            """
+            Listening sentence \(mark.chapterIndex):\(mark.utf16Range.lowerBound): text \(what, privacy: .public) \
+            (previous on screen \(previousOnScreen), quiet \(quiet), menu \(self.surface?.isMenuUp == true))
+            """)
     }
 
     /// The reader opened the book (design-2 §2.6 F2): if its Play would ask a cloud voice,
@@ -99,21 +129,17 @@ extension ReaderModel {
         await app.prepareToPlay(bookID: bookID, from: "Reader")
     }
 
-    /// 回到朗读位置.
+    /// 回到朗读位置: the sentence comes into view at once, even while the text is still
+    /// moving from a fling (requests-6 decision 53); the button goes once it is on screen.
     func returnToListening() {
         guard let listening else { return }
-        isFollowing = true
-        surface?.reveal(listening)
+        Self.logger.info("Back to Listening Position: to \(listening.chapterIndex):\(listening.utf16Range.lowerBound)")
+        surface?.reveal(listening, explicit: true)
     }
 
-    func stopFollowing() {
-        if listening != nil { isFollowing = false }
-    }
-
-    /// Follows again once the sentence being read aloud is back where following leaves it.
-    func followAgainIfShown() {
-        if let listening, !isFollowing, surface?.isShowing(listening, entirely: true) == true {
-            isFollowing = true
-        }
+    /// The user moved the text (a drag, a turn, a jump, a scrub's step), or a move of theirs
+    /// came to an end: auto-follow waits a second from now.
+    func noteUserMove() {
+        touch.noteActivity(at: CACurrentMediaTime())
     }
 }

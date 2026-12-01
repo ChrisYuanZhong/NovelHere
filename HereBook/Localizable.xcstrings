@@ -116,6 +116,17 @@
         }
       }
     },
+    "%@ of this book, before and after where you are. Downloads aren't affected." : {
+      "comment" : "Speed popover's clear question: the size of this book's audio buffered at other speeds of the voice, such as “12.3 MB”.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本书当前位置前后共 %@。离线下载不受影响。"
+          }
+        }
+      }
+    },
     "%@ times" : {
       "comment" : "VoiceOver value of the speed slider and button: a speed other than normal, such as “1.35 times” (design-2 §1.10).",
       "localizations" : {
@@ -178,6 +189,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 的密钥或区域无效。"
+          }
+        }
+      }
+    },
+    "%@, %@, %@" : {
+      "comment" : "Play First's order in one line, its three sources first to last, such as “Current, Short-term Buffer, Downloads”.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@、%2$@、%3$@"
           }
         }
       }
@@ -1957,13 +1979,13 @@
         }
       }
     },
-    "Changing the voice, pitch, style, role, speaking language or quality makes new audio; audio stored before isn't used for it." : {
-      "comment" : "Voice editor: the footer under the Voice row.",
+    "Changing the voice, speed, pitch, style, role, speaking language or quality makes new audio. Audio made before is kept as the short-term buffer." : {
+      "comment" : "Voice editor: the footer under the Voice and Speed rows.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "更改声音、音调、风格、角色、说话语言或音质会生成新音频，之前存储的音频不会用于新设置。"
+            "value" : "更改声音、语速、音调、风格、角色、朗读语言或音质会生成新的音频。之前生成的音频会保留为短期缓冲。"
           }
         }
       }
@@ -2310,6 +2332,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "将自动选择语音。"
+          }
+        }
+      }
+    },
+    "Clear Buffered Audio" : {
+      "comment" : "Speed popover's clear question: removes the audio buffered at other speeds.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除缓冲音频"
+          }
+        }
+      }
+    },
+    "Clear audio buffered at other speeds?" : {
+      "comment" : "Asked when the speed popover closes after a change (requests-6 decision 50): whether to remove this book's audio of the voice buffered at other speeds.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除以其他语速缓冲的音频？"
           }
         }
       }
@@ -2892,13 +2936,13 @@
         }
       }
     },
-    "Current: your voice and speed, from stored audio or the cloud. When the cloud can't play, such as offline or out of free characters, a download plays, then the on-device voice." : {
-      "comment" : "Play First footer line for the Current option.",
+    "Current: your voice at its speed, from stored audio, a download made with them, or the cloud." : {
+      "comment" : "Play First footer line for the Current source.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前设置：使用当前声音和语速，来自已存储的音频或云端。无法在线播放时（例如离线或免费字数用完），先播放离线下载，再使用本地语音。"
+            "value" : "当前设置：当前声音及其语速，来自已存储的音频、用它们制作的离线下载或云端。"
           }
         }
       }
@@ -3699,13 +3743,13 @@
         }
       }
     },
-    "Downloads: a download that has the sentence plays first, whatever voice or speed it was made with. This saves free characters." : {
-      "comment" : "Play First footer line for the Downloads option.",
+    "Downloads: downloads made with another voice or speed." : {
+      "comment" : "Play First footer line for the Downloads source.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "离线下载：先播放包含该句的离线下载，无论它用什么声音或语速制作。这样可以节省免费字数。"
+            "value" : "离线下载：用其他声音或语速制作的离线下载。"
           }
         }
       }
@@ -4072,6 +4116,17 @@
         }
       }
     },
+    "For each sentence, the first source in this order that has it plays; when the cloud can't play, such as offline or out of free characters, the next one plays at once. The on-device voice reads what none of them has." : {
+      "comment" : "Play First footer: how the order is used.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每一句由排在最前、且有该句音频的来源播放；无法在线播放时（例如离线或免费字数用完），立即改用下一个来源。以上都没有的内容由本地语音朗读。"
+          }
+        }
+      }
+    },
     "Format" : {
       "localizations" : {
         "en" : {
@@ -4188,6 +4243,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "来自离线下载 · %1$@ %2$@"
+          }
+        }
+      }
+    },
+    "From short-term buffer · %@ %@" : {
+      "comment" : "Status line under the voice while audio buffered earlier with another voice or speed plays: the voice's name and the speed it was made at, such as “Xiaoxiao 1×”.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自短期缓冲 · %1$@ %2$@"
           }
         }
       }
@@ -5831,6 +5897,28 @@
         }
       }
     },
+    "Move Down" : {
+      "comment" : "VoiceOver action on a Play First row: one place down in the order.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下移"
+          }
+        }
+      }
+    },
+    "Move Up" : {
+      "comment" : "VoiceOver action on a Play First row: one place up in the order.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上移"
+          }
+        }
+      }
+    },
     "Moved on to %@: %@ was busy." : {
       "comment" : "A download's second line after it moved to a voice with another key because the previous one was busy in the background; the new voice, then the previous one (design-3 §6.6).",
       "localizations" : {
@@ -6680,13 +6768,24 @@
         }
       }
     },
-    "Offline, downloads play at the speed they were made." : {
-      "comment" : "Speed popover footnote while the cloud can't play (plan C8, FINAL v4).",
+    "Offline, downloads and buffered audio play at the speed they were made." : {
+      "comment" : "Speed popover footnote while the cloud can't play.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "离线时，离线下载按制作时的语速播放。"
+            "value" : "离线时，离线下载和缓冲的音频按制作时的语速播放。"
+          }
+        }
+      }
+    },
+    "Offline: playing the short-term buffer (%@ %@)." : {
+      "comment" : "Notice when the cloud can't play for lack of internet and audio buffered earlier with another voice or speed plays: its voice and speed, such as “Xiaoxiao 1×”.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "离线：正在播放短期缓冲（%1$@ %2$@）。"
           }
         }
       }
@@ -6798,6 +6897,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已选择本地语音"
+          }
+        }
+      }
+    },
+    "On-device voices read at this speed." : {
+      "comment" : "On-Device Voices: footer of the Speed row (requests-6 decision 49).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地语音以此语速朗读。"
           }
         }
       }
@@ -6966,6 +7076,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭时，下载会等待 Wi-Fi。"
+          }
+        }
+      }
+    },
+    "Out of free characters: playing the short-term buffer (%@ %@)." : {
+      "comment" : "Notice when every cloud voice is out of free characters and audio buffered earlier with another voice or speed plays: its voice and speed, such as “Xiaoxiao 1×”.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "免费字数已用完：正在播放短期缓冲（%1$@ %2$@）。"
           }
         }
       }
@@ -7441,7 +7562,7 @@
       }
     },
     "Play First: Current" : {
-      "comment" : "Play First option (owner's word): the current voice and speed come first. Its own key because the catalog's “Current” is the contents' 当前位置; the English value is “Current” (String(localized:defaultValue:)).",
+      "comment" : "Play First source (owner's word): the current voice at its speed. Its own key because the catalog's “Current” is the contents' 当前位置; the English value is “Current” (String(localized:defaultValue:)).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8066,6 +8187,17 @@
         }
       }
     },
+    "Reset to Default" : {
+      "comment" : "Play First: puts the order back to Current, Short-term Buffer, Downloads.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复默认顺序"
+          }
+        }
+      }
+    },
     "Rest of Book" : {
       "comment" : "Download sheet: the button that sets the time to the rest of the book, and the big label when the time asked for reaches the book's end (design-3 §3.2).",
       "localizations" : {
@@ -8481,6 +8613,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设置"
+          }
+        }
+      }
+    },
+    "Short-term Buffer" : {
+      "comment" : "Play First source (requests-6 decision 51): audio buffered earlier with another voice or speed.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短期缓冲"
+          }
+        }
+      }
+    },
+    "Short-term Buffer: audio buffered earlier with another voice or speed." : {
+      "comment" : "Play First footer line for the Short-term Buffer source.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短期缓冲：之前用其他声音或语速缓冲的音频。"
           }
         }
       }
@@ -9969,17 +10123,6 @@
         }
       }
     },
-    "The new speed starts after the current sentence, once its audio arrives." : {
-      "comment" : "Speed popover footnote while playing (the lazy cut, design-2 §1.4).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新语速会在当前句子之后、新音频到达时开始。"
-          }
-        }
-      }
-    },
     "The number in the chapter's title, such as 3 for “第3章” or “Chapter 3”. Used when no chapter is picked." : {
       "comment" : "Shortcuts app: description of Go to Chapter's Chapter Number parameter.",
       "localizations" : {
@@ -11320,6 +11463,17 @@
         }
       }
     },
+    "When you let go, the current sentence starts again at the new speed." : {
+      "comment" : "Speed popover footnote while playing (requests-6 decision 50).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "松手后，当前句子会以新语速重新开始。"
+          }
+        }
+      }
+    },
     "When you listen with a cloud voice, the text being read is sent to Microsoft Azure, using your own key and the region you chose for the voice. Azure turns it into speech and sends the audio back." : {
       "localizations" : {
         "en" : {
@@ -11620,6 +11774,17 @@
         }
       }
     },
+    "Your new speed starts after the short-term buffer." : {
+      "comment" : "Notice after a speed change while Play First puts the short-term buffer above Current and it covers what's next.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短期缓冲播完后，新语速才生效。"
+          }
+        }
+      }
+    },
     "Your new voice starts after the downloaded part." : {
       "comment" : "Notice after a voice change while Play First is Downloads and a download covers what's next.",
       "localizations" : {
@@ -11627,6 +11792,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新声音将在已下载部分之后生效。"
+          }
+        }
+      }
+    },
+    "Your new voice starts after the short-term buffer." : {
+      "comment" : "Notice after a voice change while Play First puts the short-term buffer above Current and it covers what's next.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短期缓冲播完后，新声音才生效。"
           }
         }
       }

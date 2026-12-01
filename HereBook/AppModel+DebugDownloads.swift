@@ -1,4 +1,5 @@
 #if DEBUG
+    import AzureTTS
     import CoreModel
     import Foundation
     import Listening
@@ -29,7 +30,11 @@
     ///   monitor reports no path, or a satellite-only one, from s seconds after the launch,
     ///   and the real path again from an `online` entry (C20: nothing touches the Mac's
     ///   network). Example: `offline@40,online@100`. While it is given, "no path" counts as
-    ///   no path in the simulator too (`treatsNoPathAsDegraded` off).
+    ///   no path in the simulator too (`treatsNoPathAsDegraded` off), and while it says
+    ///   offline or satellite every reachability check and text request fails as a device
+    ///   with no path makes it fail, before anything is sent (`DebugOfflineCloud`): the
+    ///   forced check a playback command earns can't reach the service through the Mac's
+    ///   real network (review incident, 2026-12-01).
     ///
     /// Before the automation's play (`applyDebugPlayFirst`):
     /// - `-HBPlayFirst current|downloads`: saves Play First, and logs each change of the
@@ -88,28 +93,46 @@
                         backgroundTasks: environment.backgroundTasks)
                 }
                 if let schedule {
-                    environment.pathMonitor = DebugPathMonitor(
+                    let monitor = DebugPathMonitor(
                         inner: environment.pathMonitor, schedule: schedule, launchedAt: launchedAt)
+                    environment.pathMonitor = monitor
                     // A fake "no path" must count as no path (RQ-scheduler-1): the simulator
                     // policy would treat it as unproven and keep checking.
                     environment.treatsNoPathAsDegraded = false
+                    // And nothing may leave while it says so.
+                    let inner = environment.cloud
+                        ?? AzureSpeechClient(secrets: environment.secrets, clock: environment.clock)
+                    environment.cloud = DebugOfflineCloud(inner: inner, clock: environment.clock) {
+                        monitor.state(at: .now) != .online
+                    }
                 }
             }
         }
     }
 
     extension AppModel {
-        /// `-HBPlayFirst current|downloads`, before the automation's play; and in every
-        /// launch with a download argument, a log line for each change of the playing source
-        /// and of the notice (`NowPlayingSnapshot.source`, `.notice`), for the live run's
-        /// Play First checks.
+        /// `-HBPlayFirst current|downloads|<order>`, before the automation's play: `current` is
+        /// the default order, `downloads` Downloads, Current, Short-term Buffer, and a comma
+        /// list such as `buffer,current,downloads` that order (requests-6 decision 51; a
+        /// missing source goes after, in the default order). In every launch with a download
+        /// argument, a log line for each change of the playing source and of the notice
+        /// (`NowPlayingSnapshot.source`, `.notice`), for the live run's Play First checks.
+        /// The order `-HBPlayFirst` names; nil for a word that is none of them.
+        nonisolated static func debugPlayFirstOrder(_ raw: String) -> PlayFirstOrder? {
+            if let legacy = PlayFirst(rawValue: raw) { return PlayFirstOrder(legacy: legacy) }
+            let words = raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            let sources = words.compactMap(PlaybackSource.init(rawValue:))
+            guard !sources.isEmpty, sources.count == words.count else { return nil }
+            return PlayFirstOrder(sources)
+        }
+
         func applyDebugPlayFirst(_ services: HereBookServices) async {
             if let raw = defaults.string(forKey: "HBPlayFirst") {
-                if let playFirst = PlayFirst(rawValue: raw) {
-                    try? await services.update(ListeningSettings.playFirst, to: playFirst)
-                    DebugDownloads.logger.info("Play First: \(raw, privacy: .public)")
+                if let order = Self.debugPlayFirstOrder(raw) {
+                    try? await services.update(ListeningSettings.playFirstOrder, to: order)
+                    DebugDownloads.logger.info("Play First: \(order.rawValues.joined(separator: ","), privacy: .public)")
                 } else {
-                    DebugDownloads.logger.error("-HBPlayFirst wants current or downloads; ignored")
+                    DebugDownloads.logger.error("-HBPlayFirst wants current, downloads or a list of current, buffer, downloads; ignored")
                 }
             }
             guard defaults.string(forKey: "HBPlayFirst") != nil || defaults.string(forKey: "HBDownloadHours") != nil
@@ -352,6 +375,49 @@
                 switches.cancel()
             }
             return stream
+        }
+    }
+
+    /// `-HBFakePath`'s cloud (DEBUG only): while the fake path says there is none
+    /// (`isOffline`), a reachability check returns "no path" (-1009) and a text request
+    /// finishes as never sent with -1009, as on a device with no path, and nothing reaches
+    /// `inner`; otherwise everything goes to `inner`.
+    nonisolated struct DebugOfflineCloud: CloudSpeechProvider, ReachabilityProbing {
+        let inner: any CloudSpeechProvider & ReachabilityProbing
+        let clock: any TimeSource
+        let isOffline: @Sendable () -> Bool
+
+        init(
+            inner: any CloudSpeechProvider & ReachabilityProbing, clock: any TimeSource,
+            isOffline: @escaping @Sendable () -> Bool
+        ) {
+            self.inner = inner
+            self.clock = clock
+            self.isOffline = isOffline
+        }
+
+        func synthesize(_ request: SynthesisRequest, to receiver: any SynthesisReceiver) {
+            guard isOffline() else {
+                inner.synthesize(request, to: receiver)
+                return
+            }
+            receiver.receive(.finished(Self.noPathCompletion(at: clock.now())))
+        }
+
+        /// How a text request ends on a device with no path: never started, -1009.
+        static func noPathCompletion(at now: TimeInterval) -> SynthesisCompletion {
+            SynthesisCompletion(
+                report: AttemptReport(urlErrorCode: -1009, requestStarted: false, bodyFullySent: false),
+                timing: SynthesisTiming(startedAt: now, finishedAt: now))
+        }
+
+        func cancel(_ id: SynthesisRequestID) {
+            inner.cancel(id)
+        }
+
+        func probe(_ request: ProbeRequest) async -> ProbeResult {
+            guard isOffline() else { return await inner.probe(request) }
+            return .failed(urlErrorCode: -1009)
         }
     }
 #endif

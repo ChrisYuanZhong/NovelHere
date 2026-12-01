@@ -79,7 +79,7 @@ struct DownloadEndToEndTests {
         await rig.services.discardAudio(ofVoices: [voice])
         #expect(Set(try await rig.heldPieces(id).map(\.id)) == held)
         // A voice or speed change afterward deletes nothing either.
-        try await rig.services.update(ListeningSettings.playbackRate, to: 1.5)
+        try await rig.services.saveAzureVoice(id: TestContent.configID, AzureVoiceChanges(speed: 1.5))
         await rig.run(for: 65, step: 5)
         #expect(Set(try await rig.heldPieces(id).map(\.id)) == held)
         #expect(try await rig.download(id)?.state == .finished)

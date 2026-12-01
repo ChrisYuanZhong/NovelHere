@@ -37,7 +37,7 @@ extension ConfigSummary {
             firstRequestSize: FirstRequestSize.clamped(stored.firstRequestSize ?? FirstRequestSize.defaultCharacters),
             unsupportedReason: shape.unsupportedReason, hasKey: stored.keyFingerprint != nil,
             keyID: ConfigSummary.keyID(ofFingerprint: stored.keyFingerprint), azure: shape.azure,
-            link: link?.configs.first { $0.configID == stored.id })
+            speed: stored.speed ?? PlaybackRate.normal, link: link?.configs.first { $0.configID == stored.id })
     }
 }
 
@@ -97,7 +97,7 @@ struct StoredConfigShape {
 extension StoredCloudConfig {
     /// A config imported again under the id of this one (an edited export): the new name,
     /// JSON and key fingerprint, and what the user set on this one (enabled, tier, sizes,
-    /// limits, reset day) kept.
+    /// limits, reset day, speed) kept.
     func replaced(by imported: StoredCloudConfig) -> StoredCloudConfig {
         var config = self
         config.name = imported.name

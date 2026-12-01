@@ -15,6 +15,11 @@ struct ReaderChrome: Equatable {
     /// bottom edge, in points; 0 otherwise. The bottom bar floats over the surface's view
     /// and leaves its safe area alone, so the surfaces keep text clear of it with this.
     var pinnedBottomInset: CGFloat = 0
+    /// While the bars show (staying or not), from the bottom bar's top edge to the screen's
+    /// bottom edge, in points; 0 while they are hidden. Text only behind it is not on screen
+    /// for 回到朗读位置 and auto-follow (requests-6 decision 54, `ReadableBand`); the top
+    /// bar is in the surfaces' own safe area.
+    var bottomBarInset: CGFloat = 0
     /// A sheet is up over the reader (the contents, the appearance, the player, Look Up):
     /// the status bar's tap does nothing then (design.md §3).
     var sheetShown = false

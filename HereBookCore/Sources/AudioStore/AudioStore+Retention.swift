@@ -126,6 +126,22 @@ extension AudioStore {
         return try noteDiscarded(removeStored(rows))
     }
 
+    /// The short-term audio of one voice in one book at speeds other than those of `keeping`
+    /// (requests-6 decision 50, the speed popover's clear question): `.complete`, settled
+    /// pieces of `bookID`, in every chapter, whose fingerprint is `voice` at any speed
+    /// (`VoiceFingerprint.isSameVoice(as:)`) and not one of `keeping`, that no download holds
+    /// and that are not in `excluding` (the pieces playback has queued). Pinned (Keep
+    /// Everything) pieces count. Changes nothing; `remove(ids:)` removes them.
+    public func audioAtOtherSpeeds(
+        bookID: String, voice: VoiceFingerprint, keeping: Set<VoiceFingerprint>, holds: [DownloadHold],
+        excluding: Set<UUID> = []
+    ) throws(AudioStoreError) -> StoredAudioAmount {
+        Self.amount(of: try summaries(bookID: bookID).filter {
+            $0.state == .complete && open[$0.id] == nil && $0.fingerprint.isSameVoice(as: voice)
+                && !keeping.contains($0.fingerprint) && !excluding.contains($0.id) && !Self.isHeld($0, by: holds)
+        })
+    }
+
     // MARK: - Retention
 
     /// Evicts what the policy allows: audio behind the listening position beyond the

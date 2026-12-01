@@ -23,6 +23,9 @@ struct ChapterView: Sendable {
     /// Sinks of these voices that are open or were left unsettled
     /// (`AudioStore.unsettledSentenceRanges`).
     let unsettled: RangeSet<Int>
+    /// `unsettled` per fingerprint; empty when only the union is known (then every voice
+    /// counts the union).
+    let unsettledByFingerprint: [VoiceFingerprint: RangeSet<Int>]
     /// Requests sent and not settled, per fingerprint, the superseded ones included
     /// (design-2 §1.5; design-3 reads in flight per fingerprint too).
     let inFlightByFingerprint: [VoiceFingerprint: RangeSet<Int>]
@@ -31,24 +34,26 @@ struct ChapterView: Sendable {
     /// No cloud voice will be asked for anything: none is usable, or the on-device voice
     /// was chosen.
     let isLocalOnly: Bool
-    /// What a download covers here, while Play First is Downloads (FINAL v4): the download
-    /// plays there, online too, so no voice is asked for it. Empty under Current, where a
-    /// download is only what plays when the cloud can't.
-    let playsFromDownloads: RangeSet<Int>
+    /// What a source ranked above Current covers here (requests-6 decision 51: a Short-term
+    /// Buffer or Downloads first): it plays there, online too, so no voice is asked for it.
+    /// Empty under the default order, where those sources play only when the cloud can't.
+    let playsFromAbove: RangeSet<Int>
 
     init(
         chapter: ChapterKey, sentences: [TTSSentence], voices: [Voice], unsettled: RangeSet<Int> = RangeSet(),
+        unsettledByFingerprint: [VoiceFingerprint: RangeSet<Int>] = [:],
         inFlightByFingerprint: [VoiceFingerprint: RangeSet<Int>] = [:], nothingToSay: RangeSet<Int> = RangeSet(),
-        isLocalOnly: Bool = false, playsFromDownloads: RangeSet<Int> = RangeSet()
+        isLocalOnly: Bool = false, playsFromAbove: RangeSet<Int> = RangeSet()
     ) {
         self.chapter = chapter
         self.sentences = sentences
         self.voices = voices
         self.unsettled = unsettled
+        self.unsettledByFingerprint = unsettledByFingerprint
         self.inFlightByFingerprint = inFlightByFingerprint
         self.nothingToSay = nothingToSay
         self.isLocalOnly = isLocalOnly
-        self.playsFromDownloads = playsFromDownloads
+        self.playsFromAbove = playsFromAbove
     }
 
     /// On its way for the current voices (`voices`): their unsettled sinks and their
@@ -64,6 +69,16 @@ struct ChapterView: Sendable {
         return result
     }
 
+    /// On its way for voice `index` alone: its unsettled sinks and its requests in flight
+    /// (requests-6 §3.2: another voice's request is not Current audio for this one, so it
+    /// leaves the text a hole here; it finishes and is stored as the Short-term Buffer).
+    func inFlight(forVoiceAt index: Int) -> RangeSet<Int> {
+        let fingerprint = voices[index].fingerprint
+        var result = unsettledByFingerprint.isEmpty ? unsettled : unsettledByFingerprint[fingerprint] ?? RangeSet()
+        if let ranges = inFlightByFingerprint[fingerprint] { result.formUnion(ranges) }
+        return result
+    }
+
     var everything: RangeSet<Int> { RangeSet(0..<sentences.count) }
 
     /// Sentences voice `index` has stored audio for.
@@ -73,15 +88,18 @@ struct ChapterView: Sendable {
     }
 
     /// What the config of voice `index` must not be asked for (`AheadPlanner.Demand.excluded`):
-    /// its own exclusions, the nothing-to-say ranges, what any other voice has stored,
-    /// which playback plays instead, so it is never bought again, and under Play First =
-    /// Downloads what a download covers.
+    /// its own exclusions, the nothing-to-say ranges, and what a source ranked above Current
+    /// covers (`playsFromAbove`). Not what another voice has stored (requests-6 §3.2): that
+    /// is the Short-term Buffer, not Current, so the current voice at its speed is bought
+    /// there (a voice with the same fingerprint is the same entry, decision 52).
     func excluded(forVoiceAt index: Int) -> RangeSet<Int> {
-        var result = voices[index].excluded.union(nothingToSay).union(playsFromDownloads)
-        for other in voices.indices where other != index {
-            result.formUnion(covered(byVoiceAt: other))
-        }
-        return result
+        voices[index].excluded.union(nothingToSay).union(playsFromAbove)
+    }
+
+    /// Where voice `index` is Current (`VoiceCoverage.servesOnly`): every sentence for the
+    /// first voice (nil), the ranges handed on to it for the others.
+    func servesOnly(forVoiceAt index: Int) -> [Range<Int>]? {
+        index == 0 ? nil : Array(handedOn(toVoiceAt: index).ranges)
     }
 
     /// The ranges every voice before `index` gave nothing usable for and this one did not:

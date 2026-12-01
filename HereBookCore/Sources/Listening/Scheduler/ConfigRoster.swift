@@ -8,15 +8,17 @@ import TTSControl
 /// The configs in the user's order, sorted into those the gate is told about (a voice v1
 /// can use, a stored key, enabled) and those it never sees. Pure; `SynthesisScheduler`
 /// keeps one and replaces it on every `setConfigs` and on every change of the demand's
-/// speed.
+/// speeds.
 ///
-/// **The speed is a synthesis setting** (design-2 §1.3). Every usable Azure config is
-/// asked at `synthesisRate`: its `serverRate` is `PlaybackRate.ssmlRate` of that speed for
-/// a voice that `supportsProsody`, and nil for a Fixed Speed voice (which speaks at 1×).
-/// A `serverRate` in a pushed config (an imported template, or the speed an older facade
-/// pushed) is replaced. It has to be every config, not only the first:
-/// `ChapterView.excluded(forVoiceAt:)` leaves out what the other listed voices have
-/// stored, so a mix of speeds would play old-speed audio and never buy it again.
+/// **The speed is a synthesis setting** (design-2 §1.3), **per voice** (requests-6 decision
+/// 49). Each usable Azure config is asked at its own speed (`speeds`, else
+/// `synthesisRate`): its `serverRate` is `PlaybackRate.ssmlRate` of that speed for a voice
+/// that `supportsProsody`, and nil for a Fixed Speed voice (which speaks at 1×). A
+/// `serverRate` in a pushed config (an imported template, or the speed an older facade
+/// pushed) is replaced. Two configs with one voice and one speed have one fingerprint and
+/// share their audio (decision 52); at different speeds they are different voices for
+/// playback. Only the active config's voice is Current everywhere
+/// (`ChapterView`), so another config's speed never plays in its place.
 struct ConfigRoster: Sendable {
     /// A config the gate knows: one that can send.
     struct Usable: Sendable, Equatable {
@@ -55,22 +57,41 @@ struct ConfigRoster: Sendable {
 
     private(set) var all: [SchedulerConfig] = []
     private(set) var usable: [Usable] = []
-    /// The speed every usable config is asked at, `PlaybackRate.normalized`.
+    /// The speed of every config `speeds` doesn't name, `PlaybackRate.normalized`.
     private(set) var synthesisRate: Double = PlaybackRate.normal
+    /// Each config's own speed by id, `PlaybackRate.normalized` (requests-6 decision 49).
+    private(set) var speeds: [String: Double] = [:]
 
-    init(_ configs: [SchedulerConfig] = [], synthesisRate: Double = PlaybackRate.normal) {
+    init(_ configs: [SchedulerConfig] = [], synthesisRate: Double = PlaybackRate.normal, speeds: [String: Double] = [:]) {
         let rate = PlaybackRate.normalized(synthesisRate)
+        let own = speeds.mapValues(PlaybackRate.normalized)
         all = configs
         self.synthesisRate = rate
+        self.speeds = own
         usable = configs.compactMap { config in
             guard config.isEnabled, let azure = config.azure, let key = config.keyFingerprint else { return nil }
-            return Usable(config: config, azure: Self.voice(azure, at: rate), keyFingerprint: key)
+            return Usable(config: config, azure: Self.voice(azure, at: own[config.id] ?? rate), keyFingerprint: key)
         }
     }
 
-    /// The same configs asked at another speed.
+    /// The same configs asked at another speed, each (`speeds` names none).
     func at(rate: Double) -> ConfigRoster {
         ConfigRoster(all, synthesisRate: rate)
+    }
+
+    /// The same configs asked at these speeds.
+    func at(rate: Double, speeds: [String: Double]) -> ConfigRoster {
+        ConfigRoster(all, synthesisRate: rate, speeds: speeds)
+    }
+
+    /// The speed config `id` is asked at.
+    func speed(of id: String) -> Double {
+        speeds[id] ?? synthesisRate
+    }
+
+    /// Whether the roster asks at these speeds already.
+    func asks(at rate: Double, speeds other: [String: Double]) -> Bool {
+        PlaybackRate.normalized(rate) == synthesisRate && other.mapValues(PlaybackRate.normalized) == speeds
     }
 
     /// `azure` as it is sent at `rate`: the speed's multiplier for a voice that takes
@@ -85,8 +106,10 @@ struct ConfigRoster: Sendable {
         usable.first { $0.id == id }
     }
 
-    /// The fingerprints the usable configs are asked for now: what counts as current for
-    /// coverage, the flights' class slots and retention (design-2 §1.5, §1.8).
+    /// The fingerprints the usable configs are asked for now, each at its own speed: what
+    /// counts as current for the flights' class slots and retention (design-2 §1.5, §1.8;
+    /// more generous than playback, where only the active config's voice is Current
+    /// everywhere).
     var fingerprints: Set<VoiceFingerprint> { Set(usable.map(\.fingerprint)) }
 
     /// Why a config the gate never sees is out: `.unusable` for a shape v1 cannot use or a
@@ -99,7 +122,8 @@ struct ConfigRoster: Sendable {
 
     /// The voices playback may use, preferred first (`ChapterAudio.voices`): the active
     /// config's, then those of the other usable configs in the user's order, each voice
-    /// once under the first config that has it.
+    /// (fingerprint, speed included) once under the first config that has it. The first is
+    /// Current; the others only where a range is handed on to them (`ChapterView`).
     func voiceOrder(active: String?) -> [Usable] {
         var seen: Set<VoiceFingerprint> = []
         let first = active.flatMap(usable).map { [$0] } ?? []

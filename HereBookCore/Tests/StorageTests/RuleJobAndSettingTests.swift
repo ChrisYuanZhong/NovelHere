@@ -142,8 +142,13 @@ import TTSPlanning
         #expect(try await database.settings.value(for: ListeningSettings.skipsFrontMatter) == true)
         // PLAN 6.6: the reminder "is off by default".
         #expect(try await database.settings.value(for: ListeningSettings.usageReminderPercent) == nil)
-        // FINAL v4: Play First is Current; design-3 §5.7: download notifications are on.
+        // requests-6 decision 51: Play First is Current, Short-term Buffer, Downloads;
+        // design-3 §5.7: download notifications are on. Decision 49: the on-device voice's
+        // own speed is 1×.
         #expect(try await database.settings.value(for: ListeningSettings.playFirst) == .current)
+        #expect(try await database.settings.value(for: ListeningSettings.playFirstOrder) == .default)
+        #expect(PlayFirstOrder.default.sources == [.current, .buffer, .downloads])
+        #expect(try await database.settings.value(for: ListeningSettings.onDeviceSpeed) == PlaybackRate.normal)
         #expect(try await database.settings.value(for: ListeningSettings.downloadNotifications) == true)
     }
 
@@ -161,6 +166,49 @@ import TTSPlanning
         try await database.settings.set(false, for: ListeningSettings.downloadNotifications)
         #expect(try await database.settings.value(for: ListeningSettings.downloadNotifications) == false)
         #expect(try database.strings("SELECT key FROM settings ORDER BY key") == ["downloads.notifications", "listening.playFirst"])
+    }
+
+    /// requests-6 decision 51: the order is stored as an array of raw values, each read by
+    /// itself: an unknown one or a duplicate is dropped, a missing one appended in the
+    /// default order; a row that is no array reads as the default.
+    @Test func playFirstOrderRoundTripsAndReadsLeniently() async throws {
+        let (database, _) = try makeDatabase()
+        let order = PlayFirstOrder([.downloads, .current, .buffer])
+        try await database.settings.set(order, for: ListeningSettings.playFirstOrder)
+        #expect(try await database.settings.value(for: ListeningSettings.playFirstOrder) == order)
+        #expect(try database.strings("SELECT value FROM settings WHERE key = 'listening.playFirstOrder'")
+            == [#"["downloads","current","buffer"]"#])
+        let cases: [(String, [PlaybackSource])] = [
+            (#"["buffer","online","current","downloads"]"#, [.buffer, .current, .downloads]),
+            (#"["downloads","downloads","buffer"]"#, [.downloads, .buffer, .current]),
+            (#"["buffer"]"#, [.buffer, .current, .downloads]),
+            (#"[3,"downloads",null]"#, [.downloads, .current, .buffer]),
+            (#"[]"#, [.current, .buffer, .downloads]),
+            (#""downloads""#, [.current, .buffer, .downloads]),
+            ("3", [.current, .buffer, .downloads]),
+        ]
+        for (text, expected) in cases {
+            try database.execute("UPDATE settings SET value = '\(text)' WHERE key = 'listening.playFirstOrder'")
+            #expect(try await database.settings.value(for: ListeningSettings.playFirstOrder).sources == expected, "\(text)")
+        }
+    }
+
+    /// The order's pure parts: normalization, ranks, moves.
+    @Test func playFirstOrderNormalizesAndMoves() {
+        #expect(PlayFirstOrder([.buffer, .buffer]).sources == [.buffer, .current, .downloads])
+        #expect(PlayFirstOrder(legacy: .downloads).sources == [.downloads, .current, .buffer])
+        #expect(PlayFirstOrder(legacy: .current) == .default)
+        let order = PlayFirstOrder([.buffer, .current, .downloads])
+        #expect(order.ranks(.buffer, above: .current) && !order.ranks(.downloads, above: .current))
+        #expect(order.above(.current) == [.buffer] && order.below(.current) == [.downloads])
+        #expect(!order.playsDownloadsFirst && PlayFirstOrder([.downloads, .buffer, .current]).playsDownloadsFirst)
+        // `onMove`'s offsets: Downloads to the top, then Current to the end.
+        let moved = PlayFirstOrder.default.moved(fromOffsets: IndexSet(integer: 2), toOffset: 0)
+        #expect(moved.sources == [.downloads, .current, .buffer])
+        #expect(moved.moved(fromOffsets: IndexSet(integer: 1), toOffset: 3).sources == [.downloads, .buffer, .current])
+        #expect(PlayFirstOrder.default.moving(.current, up: true) == .default)
+        #expect(PlayFirstOrder.default.moving(.current, up: false).sources == [.buffer, .current, .downloads])
+        #expect(PlayFirstOrder.default.moving(.downloads, up: false) == .default)
     }
 
     @Test func theListeningSettingsRoundTrip() async throws {

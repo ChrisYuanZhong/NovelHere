@@ -1,8 +1,10 @@
 import AudioStore
 import CoreModel
 import Foundation
+import ListeningContracts
 import Storage
 import TTSConfig
+import TTSPlanning
 
 // What re-importing a config with another voice, or editing its voice, costs in stored
 // audio (PLAN 6.2: a piece becomes invalid when the voice changes; 5.5: stored audio is
@@ -48,9 +50,64 @@ extension HereBookServices {
               let downloads = try? await database.downloads.all() else { return }
         let holds = downloads.map(\.hold)
         let kept = configs.compactMap { StoredConfigShape($0).azure?.fingerprint }
+        var removed = false
         for voice in leaving where !kept.contains(where: { $0.isSameVoice(as: voice) }) {
-            _ = try? await audioStore.removeVoice(voice, holds: holds)
+            if let amount = try? await audioStore.removeVoice(voice, holds: holds), !amount.pieceIDs.isEmpty { removed = true }
         }
+        // What the scheduler read of the stored audio is forgotten (requests-6 §5.9).
+        if removed { await scheduler.storedAudioRemoved(bookID: nil) }
+    }
+
+    // MARK: - The speed popover's clear question (requests-6 decision 50)
+
+    /// This book's short-term audio of the config's voice at speeds other than `newSpeed`:
+    /// what the speed popover's question offers to clear when it closes after a change.
+    /// `.complete` pieces of `bookID` in every chapter (ahead of and behind the place) whose
+    /// voice is the config's at any speed (`VoiceFingerprint.isSameVoice(as:)`), except
+    /// - the config at `newSpeed` and every other config at its own stored speed (a twin
+    ///   config's current audio is kept; this config's stored speed is not kept, since the
+    ///   new one may not be written yet);
+    /// - what a download holds (downloads are never affected; when the holds can't be read,
+    ///   nothing counts);
+    /// - what playback has queued now.
+    /// Pinned (Keep Everything) pieces count. Changes nothing.
+    public func bufferedAudioAtOtherSpeeds(
+        bookID: String, configID: String, newSpeed: Double
+    ) async -> StoredAudioAmount {
+        guard let scope = await otherSpeedsScope(configID: configID, newSpeed: newSpeed) else { return .nothing }
+        let queued = coordinator.queuedPieceIDs
+        return (try? await audioStore.audioAtOtherSpeeds(
+            bookID: bookID, voice: scope.voice, keeping: scope.keeping, holds: scope.holds, excluding: queued)) ?? .nothing
+    }
+
+    /// Removes what `bufferedAudioAtOtherSpeeds` counts now ("Clear Buffered Audio") and
+    /// tells the scheduler. Downloads are never touched. Returns what was removed.
+    @discardableResult
+    public func clearBufferedAudioAtOtherSpeeds(
+        bookID: String, configID: String, newSpeed: Double
+    ) async -> StoredAudioAmount {
+        let found = await bufferedAudioAtOtherSpeeds(bookID: bookID, configID: configID, newSpeed: newSpeed)
+        guard !found.pieceIDs.isEmpty, let removed = try? await audioStore.remove(ids: found.pieceIDs) else {
+            return .nothing
+        }
+        await scheduler.storedAudioRemoved(bookID: bookID)
+        return removed
+    }
+
+    /// The voice of `configID`, the fingerprints kept, and the downloads' holds; nil when the
+    /// config is no cloud voice or the holds can't be read.
+    private func otherSpeedsScope(
+        configID: String, newSpeed: Double
+    ) async -> (voice: VoiceFingerprint, keeping: Set<VoiceFingerprint>, holds: [DownloadHold])? {
+        guard let configs = try? await database.cloudConfigs.all(),
+              let config = configs.first(where: { $0.id == configID }), let azure = StoredConfigShape(config).azure,
+              let downloads = try? await database.downloads.all() else { return nil }
+        var keeping: Set<VoiceFingerprint> = [azure.atSpeed(newSpeed).fingerprint]
+        for other in configs where other.id != configID {
+            guard let otherAzure = StoredConfigShape(other).azure else { continue }
+            keeping.insert(otherAzure.atSpeed(other.speed ?? PlaybackRate.normal).fingerprint)
+        }
+        return (azure.atSpeed(newSpeed).fingerprint, keeping, downloads.map(\.hold))
     }
 
     /// The voices of `stored` configs that `importing` replaces with another voice and that

@@ -193,10 +193,6 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// The facade's revision of the configs last pushed (design-2 §8.3). No new text is
     /// planned while it differs from `demand.configRevision`.
     var configsRevision: UInt64 = 0
-    /// The fingerprints that were current just before the latest change of speed or
-    /// voice settings: while a retune is pending they still play across the bridge, so
-    /// retention keeps their ahead spare until the cut (design-2 §1.8).
-    var retuneFingerprints: Set<VoiceFingerprint> = []
     /// Seconds to the first audio byte of each config's recent 2xx answers, newest last
     /// (the first-byte fit, design-2 §2.3).
     var firstBytes: [String: [TimeInterval]] = [:]
@@ -226,8 +222,9 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// attached, the download and the playing book's far-ahead buffer take turns (design-3
     /// §6.2, §5.4).
     var downloadTurn = false
-    /// `ChapterAudio.fallbacks` per chapter, for the audio revision it was built at.
-    var fallbackCache: [ChapterPlans.TextKey: (revision: UInt64, fallbacks: [SourcedCoverage])] = [:]
+    /// `ChapterAudio.fallbacks` per chapter, for the audio revision and the current
+    /// fingerprint it was built at.
+    var fallbackCache: [ChapterPlans.TextKey: (revision: UInt64, current: VoiceFingerprint?, fallbacks: [SourcedCoverage])] = [:]
 
     public init(_ dependencies: Dependencies) {
         self.dependencies = dependencies
@@ -296,9 +293,10 @@ public actor SynthesisScheduler: SynthesisScheduling {
             downloadFaultsLeft = settings.injectedDownloadFaults
         }
         #endif
-        if settings.playFirst != self.settings.playFirst {
-            // What playback buys around downloads changed (FINAL v4).
+        if settings.playFirstOrder != self.settings.playFirstOrder {
+            // What playback buys around the buffer and downloads changed (decision 51).
             announcedChapters = []
+            fallbackCache = [:]
         }
         self.settings = settings
         await runPass()
@@ -385,7 +383,7 @@ public actor SynthesisScheduler: SynthesisScheduling {
         self.demand = demand
         noteTrace()
         noteDemand(previous: previous)
-        noteRate()
+        noteSpeeds()
         await runPass()
     }
 
@@ -401,6 +399,17 @@ public actor SynthesisScheduler: SynthesisScheduling {
 
     public func chapterAudio(for chapter: ChapterKey) async -> ChapterAudio? {
         await chapterAudioSnapshot(chapter)
+    }
+
+    /// Stored audio of a book was removed outside the scheduler (requests-6 decision 50's
+    /// clear question, Settings → Storage, the voice editor's Delete): everything read
+    /// about its audio is forgotten, playback is told again, and planning looks again.
+    public func storedAudioRemoved(bookID: String?) async {
+        plans.forgetAudio(ofBook: bookID)
+        fallbackCache = [:]
+        audioRevision += 1
+        announcedChapters = []
+        await runPass()
     }
 
     public func forgetBook(_ bookID: String) async {

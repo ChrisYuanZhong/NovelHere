@@ -7,8 +7,8 @@ import Testing
 import UIKit
 @testable import HereBook
 
-/// requests-5 decisions 38–41: what the reader's Play does, which sentence it marks and how,
-/// when 回到朗读位置 shows, and where a book opens.
+/// requests-5 decisions 38–41 and requests-6 decisions 47, 54: what the reader's Play does,
+/// which sentence it marks and how, when 回到朗读位置 shows, and where a book opens.
 @MainActor struct ReaderListeningTests {
     private let bookID = "book"
     private let sentence = HighlightedSentence(chapterIndex: 2, sentenceIndex: 5, utf16Range: 40..<60)
@@ -93,18 +93,22 @@ import UIKit
         #expect(colors.pausedListening != colors.listening)
     }
 
-    // MARK: - 回到朗读位置 (decision 41)
+    // MARK: - 回到朗读位置 (decision 41, requests-6 decision 47)
 
-    @Test func backToListeningShowsWheneverTheTextIsAwayPlayingOrPaused() {
+    /// Shown while no part of the sentence is on screen, playing or paused; hidden while any
+    /// part is (`isOnScreen` is the surfaces' partial test in the readable band, decision 54:
+    /// `ReaderFollowTests`, `ScrollGeometryTests`), under a sheet, and for a book with no
+    /// listening position.
+    @Test func backToListeningShowsWheneverTheSentenceIsOffScreenPlayingOrPaused() {
         let playing = ListeningMark(chapterIndex: 2, utf16Range: 40..<60, isActive: true)
         for mark in [playing, playing.paused] {
-            #expect(ReturnToListening.isShown(listening: mark, isFollowing: false, isShowingSheet: false))
-            // The sentence is on screen (following it), or a sheet covers the page.
-            #expect(!ReturnToListening.isShown(listening: mark, isFollowing: true, isShowingSheet: false))
-            #expect(!ReturnToListening.isShown(listening: mark, isFollowing: false, isShowingSheet: true))
+            #expect(ReturnToListening.isShown(listening: mark, isOnScreen: false, isShowingSheet: false))
+            // Partly on screen (a line of it at an edge, or the page it runs on to).
+            #expect(!ReturnToListening.isShown(listening: mark, isOnScreen: true, isShowingSheet: false))
+            #expect(!ReturnToListening.isShown(listening: mark, isOnScreen: false, isShowingSheet: true))
         }
-        // No listening position: never.
-        #expect(!ReturnToListening.isShown(listening: nil, isFollowing: false, isShowingSheet: false))
+        #expect(!ReturnToListening.isShown(listening: nil, isOnScreen: false, isShowingSheet: false))
+        #expect(!ReturnToListening.isShown(listening: nil, isOnScreen: true, isShowingSheet: false))
     }
 
     // MARK: - Where a book opens (decision 40)

@@ -128,7 +128,7 @@ import TTSPlanning
         // The time left is in seconds of audio, which is made at the speed: the setting
         // alone does not divide it.
         var preferences = ListeningPreferences()
-        preferences.rate = 2
+        preferences.speeds = .all(2)
         await harness.coordinator.apply(preferences)
         let faster = try #require(await harness.coordinator.listeningProgress())
         #expect(abs(faster.chapterSecondsLeft - start.chapterSecondsLeft) < 1e-9)

@@ -147,6 +147,50 @@ struct ScrollGeometryTests {
         #expect(!geometry.isShowing(sentence(chapter: 2, 0..<10), entirely: false, in: setup.strip, columns: setup.columns, offset: 0))
     }
 
+    /// Partly on screen (requests-6 decisions 47, 54: Back to Listening Position shows only
+    /// while no part of the sentence is) down to a single point of a line inside the safe
+    /// band; a line only under the Dynamic Island or over the home indicator is off screen.
+    @Test func aSentenceIsPartlyShownToTheLastPointOfTheSafeBand() {
+        let setup = one
+        let mark = sentence(500..<520)
+        // The safe band: below the island (62), above the home indicator (874 - 34).
+        #expect(geometry.safeBand == 62..<840)
+        // Lines 50 and 51: strip 1,574 to 1,628.
+        #expect(geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 1_628 - 62 - 1))
+        #expect(!geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 1_628 - 62))
+        #expect(geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 1_574 - 840 + 1))
+        #expect(!geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 1_574 - 840))
+    }
+
+    /// With the bars shown, a sentence only behind the top bar or the bottom bar is off
+    /// screen (decision 54), and following moves one that is behind the bottom bar.
+    @Test func theBarsShownNarrowWhatIsOnScreen() {
+        let setup = one
+        let mark = sentence(500..<520)
+        let bars: Range<CGFloat> = 110..<760
+        // Screen 54 to 108: inside the safe band's top line, behind the top bar.
+        #expect(geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 1_520))
+        #expect(
+            !geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 1_520, readable: bars))
+        // Screen 114 to 168: below the top bar.
+        #expect(
+            geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 1_460, readable: bars))
+        // Screen 766 to 820: behind the bottom bar.
+        #expect(
+            !geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 808, readable: bars))
+        // Screen 720 to 774: where following leaves it with the bars hidden, not with them
+        // shown (it runs behind the bottom bar).
+        #expect(geometry.isShowing(mark, entirely: true, in: setup.strip, columns: setup.columns, offset: 854))
+        #expect(
+            !geometry.isShowing(mark, entirely: true, in: setup.strip, columns: setup.columns, offset: 854, readable: bars))
+        // Where following puts it is clear of both bars.
+        let followed = geometry.followOffset(for: mark, in: setup.strip, columns: setup.columns)
+        #expect(
+            followed.map {
+                geometry.isShowing(mark, entirely: true, in: setup.strip, columns: setup.columns, offset: $0, readable: bars)
+            } == true)
+    }
+
     @Test func aSentenceTallerThanTheBandIsShownByItsFirstBand() {
         let setup = one
         // Lines 30 to 79: taller than the band. At the band's top, and where following

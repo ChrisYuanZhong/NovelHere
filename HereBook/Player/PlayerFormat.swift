@@ -30,6 +30,17 @@ enum PlayerFormat {
         return String(localized: "\(number) times", comment: "VoiceOver: a playback speed other than normal, such as “1.35 times”.")
     }
 
+    /// A voice as the status line and the notices name it: a display name stays as it is;
+    /// an Azure voice name ("zh-CN-XiaoxiaoMultilingualNeural", what the Short-term Buffer
+    /// knows of its voice) loses its locale and the "Neural" ending ("XiaoxiaoMultilingual").
+    static func voiceName(_ name: String) -> String {
+        let parts = name.split(separator: "-", maxSplits: 2)
+        guard parts.count == 3, parts[0].count == 2 || parts[0].count == 3, parts[1].count >= 2 else { return name }
+        var short = String(parts[2])
+        if short.hasSuffix("Neural"), short.count > "Neural".count { short.removeLast("Neural".count) }
+        return short
+    }
+
     /// Whole minutes in words ("15 minutes", "15分钟"), from the system's own unit names.
     static func minutes(_ minutes: Int) -> String {
         Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes], width: .wide))

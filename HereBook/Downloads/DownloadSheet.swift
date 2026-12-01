@@ -1,3 +1,4 @@
+import CoreModel
 import Listening
 import ListeningShared
 import Network
@@ -120,7 +121,8 @@ struct DownloadSheet: View {
             Text("What's Downloaded", comment: "Download sheet: the section with where the download starts and ends and its voice (design-3 §3.1).")
         } footer: {
             Text(DownloadText.voiceFooter(
-                playFirst: sheet.plan.playFirst, isOnDeviceVoiceChosen: sheet.plan.isOnDeviceVoiceChosen,
+                downloadsFirst: sheet.plan.playFirstOrder.playsDownloadsFirst,
+                isOnDeviceVoiceChosen: sheet.plan.isOnDeviceVoiceChosen,
                 voiceName: sheet.plan.voice.displayName))
         }
     }

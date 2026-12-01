@@ -83,17 +83,18 @@ import TTSPlanning
         await harness.start()
         _ = try await harness.openAndPlay()
         await harness.play(item: 0, atSeconds: 0.2)
+        // The scheduler asks at the new speed (inside `update`) and has its audio: the
+        // restart plays it, and the download of the old speed is not played.
+        let fast = Fixture.piece(chapter, sentences: 0..<4, fingerprint: Fixture.fastVoice)
+        harness.pieces.add(fast)
+        harness.setAudio(Fixture.audio(
+            chapter, stored: [fast], revision: 2, fingerprint: Fixture.fastVoice, fallbacks: [download]))
         await harness.coordinator.setRate(1.5)
         await harness.settle()
-        #expect(harness.scheduler.lastDemand?.rate == 1.5)
+        #expect(harness.scheduler.lastDemand?.speeds[Fixture.configID] == 1.5)
         #expect(harness.scheduler.lastDemand?.ramp?.isRetune == true)
-        // The new speed's audio comes; the cut enters it and the old download is not played.
-        let fast = Fixture.piece(chapter, sentences: 1..<4, fingerprint: Fixture.fastVoice)
-        harness.pieces.add(fast)
-        await harness.publish(Fixture.audio(
-            chapter, stored: [fast], revision: 2, fingerprint: Fixture.fastVoice, fallbacks: [download]))
-        #expect(harness.queue.contains { $0.cloudRun?.pieceID == fast.id })
-        #expect(!harness.queue.contains { $0.cloudRun?.layout.isDownload == true })
+        #expect(harness.queue.first?.cloudRun?.pieceID == fast.id)
+        #expect(!harness.queue.contains { $0.cloudRun?.layout.isFallback == true })
     }
 
     @Test func offlineDropsToTheDownloadAtOnceAndTheReturnComesAtACoveredBoundary() async throws {
@@ -165,7 +166,7 @@ import TTSPlanning
             paragraphs: [10, 12], downloadRanges: (2..<22).map { $0..<($0 + 1) })
         await harness.deliver(.finished(harness.queue[0].id))
         await harness.advance(to: 104)
-        #expect(harness.queue.first?.cloudRun?.layout.isDownload == true)
+        #expect(harness.queue.first?.cloudRun?.layout.isFallback == true)
         await harness.play(item: 0)
         // The link flaps between able and unable to play over twenty covered sentences.
         for step in 0..<18 {
@@ -194,7 +195,7 @@ import TTSPlanning
     // MARK: - Downloads
 
     @Test func downloadsFirstPlaysTheDownloadOnlineWithNoWaitAndAsksNothingEarly() async throws {
-        let harness = Harness(preferences: ListeningPreferences(playFirst: .downloads))
+        let harness = Harness(preferences: ListeningPreferences(playFirstOrder: PlayFirstOrder([.downloads, .current, .buffer])))
         let chapter = await harness.chapter(0)
         let current = [Fixture.piece(chapter, sentences: 0..<3), Fixture.piece(chapter, sentences: 3..<6)]
         for record in current { harness.pieces.add(record) }
@@ -230,10 +231,10 @@ import TTSPlanning
         _ = try await harness.openAndPlay()
         await harness.play(item: 0)
         #expect(harness.queue[1].cloudRun?.pieceID == current[1].id)
-        await harness.coordinator.apply(ListeningPreferences(playFirst: .downloads))
+        await harness.coordinator.apply(ListeningPreferences(playFirstOrder: PlayFirstOrder([.downloads, .current, .buffer])))
         await harness.settle()
         #expect(harness.queue[1].cloudRun?.pieceID == download.records[1].id)
-        await harness.coordinator.apply(ListeningPreferences(playFirst: .current))
+        await harness.coordinator.apply(ListeningPreferences(playFirstOrder: .default))
         await harness.settle()
         #expect(harness.queue[1].cloudRun?.pieceID == current[1].id)
     }

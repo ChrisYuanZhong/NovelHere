@@ -202,6 +202,12 @@ extension HereBookServices {
         await pushConfigs()
     }
 
+    /// The speed of the config `id` as stored (requests-6 decision 49): 1× without one, or
+    /// for a config that is gone.
+    func configSpeed(_ id: String) -> Double {
+        PlaybackRate.normalized(storedConfigs.first { $0.id == id }?.speed ?? PlaybackRate.normal)
+    }
+
     /// Reads the list and pushes it.
     func pushConfigs() async {
         guard let list = try? await database.cloudConfigs.all() else { return }
@@ -210,13 +216,17 @@ extension HereBookServices {
 
     /// Hands the list to the scheduler (an empty one without the cloud consent), tagged with
     /// the config revision (design-2 §8.3), unless both are what the scheduler has already.
+    /// Each config's speed goes to the coordinator first (requests-6 decision 49), so its
+    /// next demand asks the configs at their speeds as the scheduler takes them.
     func push(_ list: [StoredCloudConfig]) async {
         storedConfigs = list
         let configs = Self.schedulerConfigs(list, hasCloudConsent: hasCloudConsent)
         let revision = configRevision
         let scheduler = scheduler
         await pushes.run { [weak self] in
-            guard let self, await self.takeConfigs(configs, revision: revision) else { return }
+            guard let self else { return }
+            await self.pushPreferences()
+            guard await self.takeConfigs(configs, revision: revision) else { return }
             await scheduler.setConfigs(configs, revision: revision)
         }
     }

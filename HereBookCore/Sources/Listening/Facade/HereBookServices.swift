@@ -176,8 +176,11 @@ public final class HereBookServices {
     /// The revision the configs were last pushed with.
     var pushedRevision: UInt64 = 0
     var pushedSettings: ListeningSettingsValues?
-    /// The speeds the coordinator has had and is getting from those pushes (`keepRate`).
-    var appliedRates: AppliedRates
+    /// The speeds the coordinator has had and is getting from those pushes (`keepSpeeds`).
+    var appliedSpeeds: AppliedSpeeds
+    /// The preferences the coordinator was given last: the settings pushed with the
+    /// configs' speeds (`pushPreferences`).
+    var pushedPreferences: ListeningPreferences
     /// The replacement rules as the library was last told about them (`push(_:)`).
     var pushedRules: [ReplacementRule]
     /// `PrivacySettings.cloudConsent` is set: the scheduler gets the configs (`push(_:)`),
@@ -239,7 +242,9 @@ public final class HereBookServices {
             ?? AzureOneOffCalls(AzureOneOffClient(secrets: transientSecrets))
         pushedConfigs = Self.schedulerConfigs(storedConfigs, hasCloudConsent: hasCloudConsent)
         pushedSettings = settings
-        appliedRates = AppliedRates(settled: settings.preferences.rate)
+        let preferences = settings.preferences(configs: storedConfigs)
+        pushedPreferences = preferences
+        appliedSpeeds = AppliedSpeeds(settled: preferences.speeds)
         pushedRules = rules
         readingPositions = ReadingPositionWriter(
             store: StorageReadingPositions(books: database.books, positions: database.positions),

@@ -23,6 +23,9 @@ import TTSPlanning
     }
 
     static let uncovered = SourceNotice.Sentence(download: nil)
+    static let downloadsFirst = PlayFirstOrder([.downloads, .current, .buffer])
+    static let bufferFirst = PlayFirstOrder([.buffer, .current, .downloads])
+    static let buffered = FallbackAudioLabel(origin: .buffer, voiceName: "zh-CN-YunxiNeural", speed: 1.5)
 
     // MARK: - The pure rule
 
@@ -30,7 +33,7 @@ import TTSPlanning
         for change in SourceNotice.Change.allCases {
             for canPlay in [true, false] {
                 let notice = SourceNotice.after(
-                    change: change, playFirst: .downloads, cloudCanPlay: canPlay,
+                    change: change, order: Self.downloadsFirst, cloudCanPlay: canPlay,
                     nextSentences: [Self.covered(), Self.covered(), Self.covered()], cannotPlayReason: .offline, id: 7)
                 #expect(notice == SourceNotice(kind: .startsAfterDownload(change), download: Self.xiaoxiao, id: 7))
             }
@@ -40,7 +43,7 @@ import TTSPlanning
     @Test func currentOnlineBypassesADownloadOfThePreviousSettings() {
         for change in SourceNotice.Change.allCases {
             let notice = SourceNotice.after(
-                change: change, playFirst: .current, cloudCanPlay: true,
+                change: change, order: .default, cloudCanPlay: true,
                 nextSentences: [Self.previous(), Self.previous(), Self.previous()])
             #expect(notice?.kind == .downloadBypassed(change))
             #expect(notice?.download == Self.yunxi)
@@ -51,10 +54,10 @@ import TTSPlanning
         let next = [Self.previous(), Self.previous(), Self.previous()]
         // Current, the cloud can't play: the download plays now, as the offline notice says.
         let offline = SourceNotice.after(
-            change: .speed, playFirst: .current, cloudCanPlay: false, nextSentences: next, cannotPlayReason: .offline)
+            change: .speed, order: .default, cloudCanPlay: false, nextSentences: next, cannotPlayReason: .offline)
         #expect(offline?.kind == .playingDownload(.offline))
         // Downloads: it plays first, whatever the cloud does.
-        let first = SourceNotice.after(change: .speed, playFirst: .downloads, cloudCanPlay: true, nextSentences: next)
+        let first = SourceNotice.after(change: .speed, order: Self.downloadsFirst, cloudCanPlay: true, nextSentences: next)
         #expect(first?.kind == .startsAfterDownload(.speed))
     }
 
@@ -62,22 +65,22 @@ import TTSPlanning
         let next = [Self.covered(), Self.covered()]
         for reason in SourceNotice.CannotPlayReason.allCases {
             let notice = SourceNotice.after(
-                change: .voice, playFirst: .current, cloudCanPlay: false, nextSentences: next, cannotPlayReason: reason)
+                change: .voice, order: .default, cloudCanPlay: false, nextSentences: next, cannotPlayReason: reason)
             #expect(notice?.kind == .playingDownload(reason))
             #expect(notice?.download == Self.xiaoxiao)
         }
         // Another reason (a server in trouble, a long rate limit): no notice; the status line
         // names the download.
-        #expect(SourceNotice.after(change: .voice, playFirst: .current, cloudCanPlay: false, nextSentences: next) == nil)
+        #expect(SourceNotice.after(change: .voice, order: .default, cloudCanPlay: false, nextSentences: next) == nil)
     }
 
     @Test func nothingCoveringGivesNoNotice() {
-        for playFirst in PlayFirst.allCases {
+        for order in [PlayFirstOrder.default, Self.downloadsFirst] {
             for canPlay in [true, false] {
                 #expect(SourceNotice.after(
-                    change: .speed, playFirst: playFirst, cloudCanPlay: canPlay,
+                    change: .speed, order: order, cloudCanPlay: canPlay,
                     nextSentences: [Self.uncovered, Self.uncovered, Self.uncovered], cannotPlayReason: .offline) == nil)
-                #expect(SourceNotice.after(change: .speed, playFirst: playFirst, cloudCanPlay: canPlay, nextSentences: []) == nil)
+                #expect(SourceNotice.after(change: .speed, order: order, cloudCanPlay: canPlay, nextSentences: []) == nil)
             }
         }
     }
@@ -85,33 +88,51 @@ import TTSPlanning
     @Test func everyOneOfTheNextThreeMustBeCovered() {
         // The new speed starts after one sentence: no notice.
         #expect(SourceNotice.after(
-            change: .speed, playFirst: .downloads, cloudCanPlay: true,
+            change: .speed, order: Self.downloadsFirst, cloudCanPlay: true,
             nextSentences: [Self.covered(), Self.uncovered, Self.covered()]) == nil)
         #expect(SourceNotice.after(
-            change: .speed, playFirst: .current, cloudCanPlay: true,
+            change: .speed, order: .default, cloudCanPlay: true,
             nextSentences: [Self.previous(), Self.previous(), Self.uncovered]) == nil)
         // Only three are read: a fourth uncovered one does not matter.
         #expect(SourceNotice.after(
-            change: .speed, playFirst: .downloads, cloudCanPlay: true,
+            change: .speed, order: Self.downloadsFirst, cloudCanPlay: true,
             nextSentences: [Self.covered(), Self.covered(), Self.covered(), Self.uncovered])?.kind == .startsAfterDownload(.speed))
         // The end of the chapter is near: the sentences there are enough.
         #expect(SourceNotice.after(
-            change: .speed, playFirst: .downloads, cloudCanPlay: true, nextSentences: [Self.covered()])?.kind
+            change: .speed, order: Self.downloadsFirst, cloudCanPlay: true, nextSentences: [Self.covered()])?.kind
             == .startsAfterDownload(.speed))
     }
 
     @Test func aDownloadMadeWithTheNewSettingsIsHeardAsThem() {
         #expect(SourceNotice.after(
-            change: .speed, playFirst: .downloads, cloudCanPlay: true,
+            change: .speed, order: Self.downloadsFirst, cloudCanPlay: true,
             nextSentences: [Self.covered(matchesNew: true), Self.covered(matchesNew: true), Self.covered(matchesNew: true)]) == nil)
+    }
+
+    /// requests-6 decision 51: the Short-term Buffer has notices of its own.
+    @Test func theBufferHasItsOwnNotices() {
+        let next = [Self.covered(Self.buffered), Self.covered(Self.buffered), Self.covered(Self.buffered)]
+        for change in SourceNotice.Change.allCases {
+            let first = SourceNotice.after(change: change, order: Self.bufferFirst, cloudCanPlay: true, nextSentences: next)
+            #expect(first?.kind == .startsAfterBuffer(change))
+            #expect(first?.download == Self.buffered)
+        }
+        let offline = SourceNotice.after(
+            change: .speed, order: .default, cloudCanPlay: false, nextSentences: next, cannotPlayReason: .offline)
+        #expect(offline?.kind == .playingBuffer(.offline))
+        let quota = SourceNotice.after(
+            change: .voice, order: .default, cloudCanPlay: false, nextSentences: next, cannotPlayReason: .outOfQuota)
+        #expect(quota?.kind == .playingBuffer(.outOfQuota))
+        // Under the default order, online, the buffer is no reason for a notice.
+        #expect(SourceNotice.after(change: .speed, order: .default, cloudCanPlay: true, nextSentences: next) == nil)
     }
 
     // MARK: - In the coordinator
 
     /// Sentences 0-5 stored for the current voice at 1x, the same audio held by a download
     /// (a download of the current settings), playing sentence 0.
-    static func playingWithADownloadOfTheCurrentSettings(playFirst: PlayFirst = .current) async throws -> Harness {
-        let harness = Harness(preferences: ListeningPreferences(playFirst: playFirst))
+    static func playingWithADownloadOfTheCurrentSettings(order: PlayFirstOrder = .default) async throws -> Harness {
+        let harness = Harness(preferences: ListeningPreferences(playFirstOrder: order))
         let chapter = await harness.chapter(0)
         let records = [Fixture.piece(chapter, sentences: 0..<3), Fixture.piece(chapter, sentences: 3..<6)]
         for record in records { harness.pieces.add(record) }
@@ -141,7 +162,7 @@ import TTSPlanning
     }
 
     @Test func aDownloadsFirstSpeedChangeSaysTheNewSpeedStartsAfterTheDownload() async throws {
-        let harness = Harness(preferences: ListeningPreferences(playFirst: .downloads))
+        let harness = Harness(preferences: ListeningPreferences(playFirstOrder: Self.downloadsFirst))
         let chapter = await harness.chapter(0)
         let download = await harness.storeDownload(chapter: 0, [0..<3, 3..<6])
         harness.setAudio(Fixture.audio(chapter, fallbacks: [download.coverage]))
@@ -153,9 +174,13 @@ import TTSPlanning
         await harness.settle()
         #expect(harness.coordinator.snapshot.notice?.kind == .startsAfterDownload(.speed))
         #expect(harness.coordinator.snapshot.notice?.download == Self.xiaoxiao)
-        // A voice switch says it for the voice, as a new notice.
+        // A voice switch says it for the voice, as a new notice, once the scheduler names
+        // another voice (requests-6 §3.3).
         await harness.coordinator.setVoicePreference(.nextCloud)
         await harness.settle()
+        #expect(harness.coordinator.snapshot.notice?.kind == .startsAfterDownload(.speed))
+        let other = VoiceFingerprint(serviceFamily: "azure", voice: "zh-CN-YunxiNeural", outputFormat: "mp3-24k")
+        await harness.setLink(LinkStatus(activeConfigID: "config-2", activeVoice: other, state: .healthy, outlook: .expected))
         #expect(harness.coordinator.snapshot.notice?.kind == .startsAfterDownload(.voice))
         #expect(harness.coordinator.snapshot.notice?.id == 2)
     }

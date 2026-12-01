@@ -15,7 +15,8 @@ extension SynthesisScheduler {
     /// config's own state over (`credentialsChanged`) and releases a hold for its secrets.
     func apply(_ configs: [SchedulerConfig]) {
         let previous = roster
-        roster = ConfigRoster(configs, synthesisRate: previous.synthesisRate)
+        roster = ConfigRoster(configs, synthesisRate: previous.synthesisRate, speeds: previous.speeds)
+        fallbackCache = [:]
         for config in roster.usable {
             let before = previous.usable(config.id)
             let credentialsChanged = before.map { $0.keyFingerprint != config.keyFingerprint || $0.host != config.host }
@@ -34,27 +35,25 @@ extension SynthesisScheduler {
         if let held = heldNextConfigID, roster.usable(held) == nil { heldNextConfigID = nil }
     }
 
-    /// The speed travels in the demand (design-2 §1.3): a new speed asks every usable
-    /// config at it. Not while no book is open, so that an idle demand does not supersede
-    /// the flights of the speed the listener left.
-    func noteRate() {
-        guard demand.bookID != nil else { return }
-        let rate = PlaybackRate.normalized(demand.rate)
-        guard rate != roster.synthesisRate else { return }
+    /// The speeds travel in the demand (design-2 §1.3, requests-6 decision 49): each config
+    /// is asked at its own speed (`demand.speeds`, else `demand.rate`). Not while no book is
+    /// open, so that an idle demand does not supersede the flights of the speed the
+    /// listener left.
+    func noteSpeeds() {
+        guard demand.bookID != nil, !roster.asks(at: demand.rate, speeds: demand.speeds) else { return }
         let before = roster.fingerprints
-        roster = roster.at(rate: rate)
+        roster = roster.at(rate: demand.rate, speeds: demand.speeds)
+        fallbackCache = [:]
         supersedeFlights(previous: before)
     }
 
     /// The roster's fingerprints changed (a speed, an audio-affecting edit, a config gone):
     /// each flight of a fingerprint that is no longer current gives up its limiter class
     /// slot (design-2 §1.5). It is never canceled: it finishes and is stored under its own
-    /// fingerprint. The fingerprints current just before are remembered for retention
-    /// while the retune is pending.
+    /// fingerprint, as the Short-term Buffer.
     func supersedeFlights(previous: Set<VoiceFingerprint>) {
         let current = roster.fingerprints
         guard previous != current else { return }
-        if !previous.subtracting(current).isEmpty { retuneFingerprints = previous.subtracting(current) }
         // A download's request is of its frozen voice: playback's settings never supersede it.
         for (id, flight) in flights
         where flight.downloadID == nil && !flight.classSlotYielded && !current.contains(flight.config.fingerprint) {

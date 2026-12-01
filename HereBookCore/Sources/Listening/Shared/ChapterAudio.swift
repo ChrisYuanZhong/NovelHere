@@ -23,37 +23,60 @@ public struct VoiceCoverage: Sendable {
     /// Built from `.complete` pieces only (`AudioStore.coverage`), over the sentences of
     /// `PreparedChapter.sentences(speakingTitle:)`.
     public let coverage: CoverageMap
+    /// The sentences this voice is current for (requests-6 §3.2): nil for every sentence
+    /// (the first voice, the current voice at its speed); for a lower voice only the ranges
+    /// the voices before it gave nothing usable for, which were handed on to it (PLAN 6.7).
+    /// Elsewhere its audio is the Short-term Buffer.
+    public let servesOnly: [Range<Int>]?
 
-    public init(configID: String, fingerprint: VoiceFingerprint, coverage: CoverageMap) {
+    public init(configID: String, fingerprint: VoiceFingerprint, coverage: CoverageMap, servesOnly: [Range<Int>]? = nil) {
         self.configID = configID
         self.fingerprint = fingerprint
         self.coverage = coverage
+        self.servesOnly = servesOnly
+    }
+
+    /// Whether this voice is current for sentence `index`.
+    public func serves(_ index: Int) -> Bool {
+        servesOnly.map { ranges in ranges.contains { $0.contains(index) } } ?? true
     }
 }
 
-/// Stored audio of a chapter that is not of the current voices and speed but may still
-/// play: a download's coverage (FINAL v4 Play First; design-3 §7.3 as adapted by C2). Made
-/// by the scheduler from the download holds; read by `ChapterAudio.source(forSentence:
-/// playFirst:cloudCanPlay:previous:)`.
+/// Stored audio of a chapter that is not of the current voice and speed but may still
+/// play (requests-6 decision 51): a download's coverage, or the short-term buffer of
+/// another voice or speed. Made by the scheduler from the download holds and the stored
+/// fingerprints; read by `ChapterAudio.source(forSentence:order:cloudCanPlay:previous:)`.
 public struct SourcedCoverage: Sendable {
-    /// Where the audio comes from. FINAL v4 has one origin: a download (the short-term
-    /// buffer of other settings is no source).
+    /// Where the audio comes from.
     public enum Origin: Sendable, Hashable {
+        /// A download's audio: the pieces its hold holds.
         case download(DownloadID)
+        /// Short-term audio of another voice or speed that no download holds.
+        case buffer
+
+        /// The Play First source this origin is.
+        public var source: PlaybackSource {
+            switch self {
+            case .download: .downloads
+            case .buffer: .buffer
+            }
+        }
     }
 
     public let origin: Origin
-    /// The config whose key made it; may no longer be in the roster, so the label is
-    /// `voiceName`.
+    /// The config whose key made it (for the buffer, the first config with that voice, or
+    /// empty); may no longer be in the roster, so the label is `voiceName`.
     public let configID: String
     /// Every piece of this coverage has exactly this fingerprint (speed included).
     public let fingerprint: VoiceFingerprint
-    /// The voice's display name as the download recorded it, for the status line
-    /// ("From download · Xiaoxiao 1.2×").
+    /// The voice's display name as the download recorded it, or for the buffer the voice
+    /// name (a config's name when one has that voice), for the status line ("From download
+    /// · Xiaoxiao 1.2×").
     public let voiceName: String
     /// The speed the audio was made at (1 for a Fixed Speed voice).
     public let speed: Double
-    /// When the download was made: the last tie-break between downloads (newest first).
+    /// When the download was made, or the buffer's newest piece: the last tie-break between
+    /// fallbacks of one origin (newest first).
     public let madeAt: Date
     /// Built from `.complete` pieces of `fingerprint` over the chapter's sentences.
     public let coverage: CoverageMap
@@ -71,10 +94,11 @@ public struct SourcedCoverage: Sendable {
         self.coverage = coverage
     }
 
-    /// The download this audio belongs to.
-    public var downloadID: DownloadID {
+    /// The download this audio belongs to; nil for the buffer.
+    public var downloadID: DownloadID? {
         switch origin {
         case .download(let id): id
+        case .buffer: nil
         }
     }
 }
@@ -146,10 +170,12 @@ public struct ChapterAudio: Sendable {
     /// (`PreparedChapter.sentences(speakingTitle:)` with the demand's setting): the
     /// sentences every coverage map here was built over.
     public let sentences: [TTSSentence]
-    /// The cloud voices playback may use here, preferred first: the config in use, then the
-    /// other enabled configs in the user's order (so what a lower config stored is played
-    /// out after a return to a higher one, PLAN 6.7). Empty while the on-device voice was
-    /// chosen (`VoicePreference.onDevice`).
+    /// The cloud voices playback may use here, preferred first: the config in use (the
+    /// current voice at its speed: Current for every sentence), then the other enabled
+    /// configs in the user's order, each current only where a range was handed on to it
+    /// (`VoiceCoverage.servesOnly`, requests-6 §3.2). Configs with one fingerprint are one
+    /// entry (decision 52). Empty while the on-device voice was chosen
+    /// (`VoicePreference.onDevice`).
     public let voices: [VoiceCoverage]
     /// Responses still arriving, in sentence order.
     public let arriving: [ArrivingPiece]
@@ -160,13 +186,14 @@ public struct ChapterAudio: Sendable {
     /// Raised by the scheduler at every change of this chapter's audio. A reader that has
     /// seen a higher revision of the chapter ignores a lower one.
     public let revision: UInt64
-    /// Download coverage of this chapter (FINAL v4): every download that holds audio here,
-    /// one entry per download and fingerprint. A download made with a current voice and
-    /// speed may be listed too; its audio is also in `voices`, and Play First's order
-    /// decides (`source(forSentence:playFirst:cloudCanPlay:previous:)`). Never counted as
-    /// coverage or exclusions of the current voices: the planner keeps buying for the
-    /// current settings, except where Downloads comes first. Empty until the scheduler
-    /// fills it (stage 3).
+    /// Fallback coverage of this chapter (requests-6 decision 51): every download that holds
+    /// audio here, one entry per download and fingerprint, and one Short-term Buffer entry
+    /// per other stored fingerprint, made from the pieces no download holds. A download
+    /// made with the current voice and speed may be listed too; its audio is also in
+    /// `voices`, and Play First's order decides (`source(forSentence:order:cloudCanPlay:
+    /// previous:)`). Never counted as coverage or exclusions of the current voice: the
+    /// planner keeps buying for the current settings, except where a source ranked above
+    /// Current covers.
     public let fallbacks: [SourcedCoverage]
 
     public init(
@@ -188,8 +215,8 @@ public struct ChapterAudio: Sendable {
     /// is `missing`.
     ///
     /// The coordinator decides with this alone, so the preference order is defined once.
-    /// It is the Current half of Play First; `source(forSentence:playFirst:cloudCanPlay:
-    /// previous:)` adds the downloads.
+    /// It is the Current half of Play First; `source(forSentence:order:cloudCanPlay:
+    /// previous:)` adds the buffer and the downloads.
     public func source(forSentence index: Int) -> SentenceAudioSource {
         guard sentences.indices.contains(index) else { return .missing }
         if sentences[index].isSkipped { return .skipped }
@@ -199,9 +226,10 @@ public struct ChapterAudio: Sendable {
     }
 
     /// Stored or arriving audio of a current voice for sentence `index` (in range, not
-    /// skipped): `.stored` or `.arriving`, else nil.
+    /// skipped): `.stored` or `.arriving`, else nil. A lower voice counts only where it
+    /// serves (`VoiceCoverage.servesOnly`).
     func currentSource(forSentence index: Int) -> SentenceAudioSource? {
-        for (voiceIndex, voice) in voices.enumerated() {
+        for (voiceIndex, voice) in voices.enumerated() where voice.serves(index) {
             if let location = voice.coverage.location(covering: index) {
                 return .stored(voiceIndex: voiceIndex, location: location)
             }

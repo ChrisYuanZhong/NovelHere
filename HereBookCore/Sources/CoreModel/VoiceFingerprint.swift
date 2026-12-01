@@ -2,6 +2,13 @@ import Foundation
 
 /// Identifies how stored audio was voiced (PLAN 5.5). It deliberately has no key, region or
 /// host, so rotating a key or moving regions keeps all audio.
+///
+/// Equality is "the same voice" of requests-6 decision 52: two configs are the same voice
+/// when their fingerprints match, so the same service family, voice name,
+/// style/role/degree/speaking language (folded into `style`), pitch, output format and
+/// speed. The key, region, host and config name never count, so two configs with one voice
+/// and one speed share stored audio and downloads, across a manual switch and a quota
+/// failover alike.
 public struct VoiceFingerprint: Hashable, Codable, Sendable, CustomStringConvertible {
     /// e.g. "azure", "system".
     public let serviceFamily: String

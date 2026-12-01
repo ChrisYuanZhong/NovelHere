@@ -19,8 +19,8 @@ import UIKit
 /// dark, so the status bar, the bars and the sheets read on the page; the theme is resolved
 /// against the system's (`systemColorScheme`). With VoiceOver on the bars stay shown, and
 /// the text is laid out between them. While the book has a listening sentence (read aloud, or
-/// paused there and marked lighter) and the text is away from it, 回到朗读位置 brings the text
-/// back (requests-5 decisions 40, 41); it sits in the page's footer band, below
+/// paused there and marked lighter) and no part of it is on screen, 回到朗读位置 brings the text
+/// back (requests-5 decisions 40, 41, requests-6 decision 47); it sits in the page's footer band, below
 /// the text, or above the bottom bar while that shows, and goes while a sheet is up. The
 /// Play First notice (design-3 §8.9, FINAL v4) takes the same place for its few seconds,
 /// unless 回到朗读位置 is there, and its button opens Play First. A theme being made in the
@@ -269,8 +269,7 @@ struct ReaderPage: View {
     /// band (`PageGeometry.footer`, whose title and number give way to it), between the
     /// text and the home indicator, so it covers no line; while the bars show, just above
     /// the bottom bar. Its type grows with Dynamic Type only as far as that band leaves
-    /// room. Not while a finger scrubs: a second finger could make the text follow again
-    /// while the scrub holds it.
+    /// room. It shows while a finger scrubs but takes no touch: the scrub holds the text.
     @ViewBuilder
     private var returnToListening: some View {
         if showsReturnButton {
@@ -392,11 +391,12 @@ struct ReaderPage: View {
 
     private var isReading: Bool { reader.phase == .reading }
 
-    /// 回到朗读位置 (requests-5 decision 41), playing or paused, is for the page: not while a
+    /// 回到朗读位置 (requests-5 decision 41, requests-6 decision 47), playing or paused, while
+    /// no part of the listening sentence is on screen, and only for the page: not while a
     /// sheet covers it, where it could not be used and its color shows through the sheet's
     /// glass like a selected row.
     private var showsReturnButton: Bool {
-        ReturnToListening.isShown(listening: reader.listening, isFollowing: reader.isFollowing, isShowingSheet: isShowingSheet)
+        ReturnToListening.isShown(listening: reader.listening, isOnScreen: reader.listeningOnScreen, isShowingSheet: isShowingSheet)
     }
 
     private var isShowingSheet: Bool {
@@ -404,10 +404,10 @@ struct ReaderPage: View {
     }
 
     private var chrome: ReaderChrome {
-        let pinnedInset = isVoiceOverOn && showsControls ? bottomBarTop.map { max(screenHeight - $0, 0) } ?? 0 : 0
+        let barInset = showsControls ? bottomBarTop.map { max(screenHeight - $0, 0) } ?? 0 : 0
         return ReaderChrome(
             barsShown: showsControls, barsPinned: isVoiceOverOn, returnButtonShown: showsReturnButton,
-            pinnedBottomInset: pinnedInset, sheetShown: isShowingSheet)
+            pinnedBottomInset: isVoiceOverOn ? barInset : 0, bottomBarInset: barInset, sheetShown: isShowingSheet)
     }
 
     /// What the chapters' text is set from: a change sets them again.

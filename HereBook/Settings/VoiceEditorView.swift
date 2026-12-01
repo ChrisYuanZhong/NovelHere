@@ -1,6 +1,7 @@
 import AudioStore
 import CoreModel
 import Listening
+import ListeningContracts
 import ListeningCoordinator
 import Observation
 import OSLog
@@ -9,8 +10,9 @@ import SwiftUI
 import TTSConfig
 import TTSControl
 
-/// A saved Azure voice (design-2 §8, decision 46): its name, voice, Play Sample, Advanced
-/// and Use This Voice, edited as a draft the way an iOS Contacts card is. While the draft
+/// A saved Azure voice (design-2 §8, decision 46): its name, voice, speed (requests-6
+/// decision 49), Play Sample, Advanced and Use This Voice, edited as a draft the way an iOS
+/// Contacts card is. While the draft
 /// differs from the saved voice a checkmark saves all of it at once (one write, one change
 /// for playback: the sentence playing finishes and new audio follows, design-2 §8.3) and
 /// goes back to the list; Back then asks before it drops the changes, and the swipe back is
@@ -138,6 +140,15 @@ private struct VoiceEditorForm: View {
                 }
                 .tint(.primary)
                 .disabled(isFetchingVoices)
+                let isFixedSpeed = voiceInfo?.isFixedSpeed == true || !editor.draft.config(azure).supportsProsody
+                VoiceSpeedRow(
+                    shown: editor.draft.speed, isFixedSpeed: isFixedSpeed,
+                    drag: { raw in
+                        editor.draft.speed = PlayerSpeedStep.dragged(raw, from: editor.draft.speed, in: PlaybackRate.range)
+                    },
+                    step: { up in
+                        editor.draft.speed = PlayerSpeedStep.stepped(editor.draft.speed, up: up, in: PlaybackRate.range)
+                    })
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     if voiceInfo?.isFixedSpeed == true || !editor.draft.config(azure).supportsProsody {
@@ -149,7 +160,7 @@ private struct VoiceEditorForm: View {
                     if let failure = editor.voiceListFailure {
                         FailureLabel(text: failure)
                     }
-                    Text("Changing the voice, pitch, style, role, speaking language or quality makes new audio; audio stored before isn't used for it.")
+                    Text("Changing the voice, speed, pitch, style, role, speaking language or quality makes new audio. Audio made before is kept as the short-term buffer.")
                 }
             }
 
@@ -428,7 +439,7 @@ final class VoiceEditorModel {
     func sampleCharacters(_ config: AzureVoiceConfig, model: AppModel) -> Int? {
         guard let text = sampleText(config) else { return nil }
         return model.services.sampleCountedCharacters(
-            SampleRequest(config: draft.config(config), text: text, key: .config(id: configID)))
+            SampleRequest(config: draft.config(config), text: text, key: .config(id: configID), speed: draft.speed))
     }
 
     /// Play Sample with the draft's settings and the saved key (read by reference at send
@@ -439,8 +450,9 @@ final class VoiceEditorModel {
             return
         }
         guard let text = sampleText(config) else { return }
-        let request = SampleRequest(config: draft.config(config), text: text, key: .config(id: configID))
-        let cacheKey = AzureSetupModel.sampleKey(request, speed: model.settings.playbackRate)
+        // At the draft's speed (requests-6 decision 49).
+        let request = SampleRequest(config: draft.config(config), text: text, key: .config(id: configID), speed: draft.speed)
+        let cacheKey = AzureSetupModel.sampleKey(request, speed: request.speed)
         sample = .loading
         sampleTask?.cancel()
         let kept = samples[cacheKey]
@@ -485,3 +497,60 @@ final class VoiceEditorModel {
         nonisolated static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "VoiceEditor")
     }
 #endif
+
+/// A voice's own speed (requests-6 decision 49), as the voice editor and On-Device Voices
+/// show it: "Speed" with the value ("1.35×") over a slider from the tortoise to the hare,
+/// on the player's grid with its sticky 1× (`PlayerSpeedStep`); VoiceOver steps the grid.
+/// A Fixed Speed voice reads "1× (this voice has a fixed speed)" and can't be moved.
+struct VoiceSpeedRow: View {
+    let shown: Double
+    var isFixedSpeed = false
+    /// The slider's raw value, while dragged.
+    let drag: @MainActor (Double) -> Void
+    /// VoiceOver's adjustable action: one grid step up (true) or down.
+    let step: @MainActor (Bool) -> Void
+    /// A drag began (true) or ended.
+    var editing: @MainActor (Bool) -> Void = { _ in }
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let range = PlaybackRate.range
+        let value = isFixedSpeed ? PlaybackRate.normal : shown
+        VStack(alignment: .leading, spacing: 8) {
+            LabeledContent {
+                if isFixedSpeed {
+                    Text("1× (this voice has a fixed speed)")
+                } else {
+                    Text(verbatim: PlayerFormat.rate(value)).monospacedDigit()
+                }
+            } label: {
+                Text("Speed")
+            }
+            .accessibilityHidden(true)
+            Slider(
+                value: Binding(get: { min(max(value, range.lowerBound), range.upperBound) }, set: drag),
+                in: range,
+                neutralValue: 1,
+                label: { Text("Speed") },
+                minimumValueLabel: {
+                    if !dynamicTypeSize.isAccessibilitySize { Image(systemName: "tortoise.fill").accessibilityHidden(true) }
+                },
+                maximumValueLabel: {
+                    if !dynamicTypeSize.isAccessibilitySize { Image(systemName: "hare.fill").accessibilityHidden(true) }
+                },
+                onEditingChanged: editing
+            )
+            .disabled(isFixedSpeed)
+            .accessibilityValue(isFixedSpeed
+                ? Text("1× (this voice has a fixed speed)") : Text(verbatim: PlayerFormat.spokenRate(value)))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: step(true)
+                case .decrement: step(false)
+                @unknown default: break
+                }
+            }
+        }
+    }
+}

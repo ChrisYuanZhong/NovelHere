@@ -123,9 +123,16 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
     public var sentence: HighlightedSentence?
     public var state: PlayState
     public var voice: VoiceInUse?
-    /// The listening speed the user set (`PlaybackRate.range`), whatever the voice in use
-    /// can make (`speedSupport`).
+    /// The speed the user set for the voice playing now, or the current voice while paused
+    /// (`speedVoice`; requests-6 decision 49), `PlaybackRate.range`, whatever that voice can
+    /// make (`speedSupport`).
     public var rate: Double
+    /// Whose speed `rate` is: what the player's speed control shows and sets. Nil while no
+    /// book is open and no voice is known.
+    public var speedVoice: SpeedVoice?
+    /// Every voice's own speed, as the coordinator plays with it (for the facade, which
+    /// keeps a speed a command set).
+    public var speeds: VoiceSpeeds
     /// What speeds the voice in use can make (design-2 §1.1).
     public var speedSupport: SpeedSupport
     /// Book time of the current chapter, played and in all: seconds of audio at 1x (real
@@ -141,8 +148,9 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
     /// The last command that failed, until the next command succeeds.
     public var lastError: PlaybackError?
     /// Where the audio heard comes from when it is not the current voice and speed: a
-    /// download (FINAL v4; design-3 §8.9's status line, "From download · Xiaoxiao 1.2×").
-    /// Nil while current audio, the on-device voice or nothing plays.
+    /// download or the Short-term Buffer (requests-6 decision 51; design-3 §8.9's status
+    /// line, "From download · Xiaoxiao 1.2×"). Nil while current audio, the on-device voice
+    /// or nothing plays.
     public var source: PlayingSource?
     /// The notice after a voice or speed change that will not be heard at once (design-3
     /// §7.4, §8.9 as C7 adapts them). Cleared after `SourceNotice.displaySeconds`, or at once
@@ -157,7 +165,8 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
     public init(
         book: OpenBook? = nil, chapterIndex: Int? = nil, chapterTitle: String? = nil,
         sentence: HighlightedSentence? = nil, state: PlayState = .idle, voice: VoiceInUse? = nil,
-        rate: Double = PlaybackRate.normal, speedSupport: SpeedSupport = .full, chapterElapsedSeconds: TimeInterval = 0,
+        rate: Double = PlaybackRate.normal, speedVoice: SpeedVoice? = nil, speeds: VoiceSpeeds = VoiceSpeeds(),
+        speedSupport: SpeedSupport = .full, chapterElapsedSeconds: TimeInterval = 0,
         chapterDurationSeconds: TimeInterval? = nil, buffer: BufferLevel = .empty, link: LinkStatus = .initial,
         sleepTimer: SleepTimerStatus? = nil, lastError: PlaybackError? = nil, source: PlayingSource? = nil,
         notice: SourceNotice? = nil, hasListeningPosition: Bool = false
@@ -170,6 +179,8 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
         self.state = state
         self.voice = voice
         self.rate = rate
+        self.speedVoice = speedVoice
+        self.speeds = speeds
         self.speedSupport = speedSupport
         self.chapterElapsedSeconds = chapterElapsedSeconds
         self.chapterDurationSeconds = chapterDurationSeconds
@@ -187,30 +198,56 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
 
 // MARK: - Play First: the status line and the notice (FINAL v4; design-3 §7.4, §8.9; C7)
 
-/// A download as the status line and the notices name it: the voice's display name as the
-/// download recorded it (its config may be gone) and the speed it was made at.
-public struct DownloadAudioLabel: Sendable, Hashable {
-    public var downloadID: DownloadID
+/// A fallback as the status line and the notices name it (requests-6 decision 51): a
+/// download, by the voice's display name as the download recorded it (its config may be
+/// gone), or the Short-term Buffer, by its voice; and the speed the audio was made at.
+public struct FallbackAudioLabel: Sendable, Hashable {
+    /// A download's or the buffer's.
+    public var origin: SourcedCoverage.Origin
     /// "Xiaoxiao": `SourcedCoverage.voiceName`.
     public var voiceName: String
     /// The speed the audio was made at (1 for a Fixed Speed voice).
     public var speed: Double
 
-    public init(downloadID: DownloadID, voiceName: String, speed: Double) {
-        self.downloadID = downloadID
+    public init(origin: SourcedCoverage.Origin, voiceName: String, speed: Double) {
+        self.origin = origin
         self.voiceName = voiceName
         self.speed = speed
     }
+
+    /// A download's label.
+    public init(downloadID: DownloadID, voiceName: String, speed: Double) {
+        self.init(origin: .download(downloadID), voiceName: voiceName, speed: speed)
+    }
+
+    /// The download it names; nil for the buffer.
+    public var downloadID: DownloadID? {
+        if case .download(let id) = origin { return id }
+        return nil
+    }
+
+    /// It names the Short-term Buffer.
+    public var isBuffer: Bool { origin == .buffer }
 }
+
+/// The name a download's label had before the Short-term Buffer became a source.
+public typealias DownloadAudioLabel = FallbackAudioLabel
 
 /// Where the audio heard comes from when it is not the current voice and speed.
 public enum PlayingSource: Sendable, Hashable {
     /// "From download · Xiaoxiao 1.2×" / "来自离线下载 · Xiaoxiao 1.2×".
-    case download(DownloadAudioLabel)
+    case download(FallbackAudioLabel)
+    /// "From short-term buffer · Xiaoxiao 1×" / "来自短期缓冲 · Xiaoxiao 1×".
+    case buffer(FallbackAudioLabel)
 
-    public var label: DownloadAudioLabel {
+    /// The source of a fallback with `label`.
+    public init(_ label: FallbackAudioLabel) {
+        self = label.isBuffer ? .buffer(label) : .download(label)
+    }
+
+    public var label: FallbackAudioLabel {
         switch self {
-        case .download(let label): label
+        case .download(let label), .buffer(let label): label
         }
     }
 }
@@ -232,10 +269,14 @@ public struct SourceNotice: Sendable, Hashable, Identifiable {
     }
 
     public enum Kind: Sendable, Hashable {
-        /// Play First = Downloads and a download covers what is next: "Your new speed starts
-        /// after the downloaded part." / "新语速将在已下载部分之后生效。" (voice: "Your new
-        /// voice starts after the downloaded part." / "新声音将在已下载部分之后生效。").
+        /// Downloads rank above Current and a download covers what is next: "Your new speed
+        /// starts after the downloaded part." / "新语速将在已下载部分之后生效。" (voice: "Your
+        /// new voice starts after the downloaded part." / "新声音将在已下载部分之后生效。").
         case startsAfterDownload(Change)
+        /// The Short-term Buffer ranks above Current and covers what is next: "Your new speed
+        /// starts after the short-term buffer." (voice: "Your new voice starts after the
+        /// short-term buffer.").
+        case startsAfterBuffer(Change)
         /// Play First = Current, the cloud can play, and a download made with the settings
         /// before the change covers what is next, so online now buys the new settings and
         /// the download plays only offline: "Your download (%@ %@) plays only offline now.
@@ -244,21 +285,26 @@ public struct SourceNotice: Sendable, Hashable, Identifiable {
         /// The cloud can't play and a download covers what is next: "Offline: playing your
         /// download (%@ %@)." / "Out of free characters: playing your download (%@ %@)."
         case playingDownload(CannotPlayReason)
+        /// The cloud can't play and the Short-term Buffer covers what is next: "Offline:
+        /// playing the short-term buffer (%@ %@)." / "Out of free characters: playing the
+        /// short-term buffer (%@ %@)."
+        case playingBuffer(CannotPlayReason)
     }
 
     /// One of the next sentences, as the notice decides from it.
     public struct Sentence: Sendable, Hashable {
-        /// The download that plays it under the new settings by Play First's ranking
-        /// (`ChapterAudio.downloadPlacement`), nil when none covers it.
-        public var download: DownloadAudioLabel?
-        /// That download was made with exactly the new settings (it is current audio then).
+        /// The fallback that would play it under the new settings when it plays: the first
+        /// source other than Current in Play First's order that covers it, ranked within its
+        /// source (`ChapterAudio.fallbackPlacement`); nil when none covers it.
+        public var download: FallbackAudioLabel?
+        /// That fallback was made with exactly the new settings (it is current audio then).
         public var downloadMatchesNewSettings: Bool
         /// A download made with the settings before the change covers it.
-        public var previousSettingsDownload: DownloadAudioLabel?
+        public var previousSettingsDownload: FallbackAudioLabel?
 
         public init(
-            download: DownloadAudioLabel?, downloadMatchesNewSettings: Bool = false,
-            previousSettingsDownload: DownloadAudioLabel? = nil
+            download: FallbackAudioLabel?, downloadMatchesNewSettings: Bool = false,
+            previousSettingsDownload: FallbackAudioLabel? = nil
         ) {
             self.download = download
             self.downloadMatchesNewSettings = downloadMatchesNewSettings
@@ -273,45 +319,50 @@ public struct SourceNotice: Sendable, Hashable, Identifiable {
     public static let lookahead = 3
 
     public var kind: Kind
-    /// The download named in the text (and heard instead of the new settings).
-    public var download: DownloadAudioLabel
+    /// The download or Short-term Buffer named in the text (and heard instead of the new
+    /// settings).
+    public var download: FallbackAudioLabel
     /// Raised for every new notice, so the app tells one notice from the next.
     public var id: UInt64
 
-    public init(kind: Kind, download: DownloadAudioLabel, id: UInt64 = 0) {
+    public init(kind: Kind, download: FallbackAudioLabel, id: UInt64 = 0) {
         self.kind = kind
         self.download = download
         self.id = id
     }
 
-    /// The notice after `change`, or nil (design-3 §8.9, C7). `nextSentences` are the next
-    /// spoken sentences from the playhead on (at most `lookahead` are read); the notice
-    /// shows only when every one of them will not use the new setting:
-    /// 1. Play First = Downloads and a download that is not of the new settings covers them:
-    ///    `startsAfterDownload`.
-    /// 2. The cloud can't play and such a download covers them: `playingDownload`, when the
-    ///    reason is known (offline, out of free characters); no notice for other reasons
-    ///    (the status line still names the download).
-    /// 3. Play First = Current, the cloud can play, and a download of the settings before
-    ///    the change covers them: `downloadBypassed` ("plays only offline now").
+    /// The notice after `change`, or nil (design-3 §8.9, C7, requests-6 decision 51).
+    /// `nextSentences` are the next spoken sentences from the playhead on (at most
+    /// `lookahead` are read); the notice shows only when every one of them will not use the
+    /// new setting:
+    /// 1. A fallback that is not of the new settings covers them, of a source ranked above
+    ///    Current: `startsAfterDownload` or `startsAfterBuffer`.
+    /// 2. The cloud can't play and such a fallback covers them: `playingDownload` or
+    ///    `playingBuffer`, when the reason is known (offline, out of free characters); no
+    ///    notice for other reasons (the status line still names the fallback).
+    /// 3. Downloads rank below Current, the cloud can play, and a download of the settings
+    ///    before the change covers them: `downloadBypassed` ("plays only offline now").
     /// Nil when nothing covers them, or when nothing is next.
     public static func after(
-        change: Change, playFirst: PlayFirst, cloudCanPlay: Bool, nextSentences: [Sentence],
+        change: Change, order: PlayFirstOrder, cloudCanPlay: Bool, nextSentences: [Sentence],
         cannotPlayReason: CannotPlayReason? = nil, id: UInt64 = 0
     ) -> SourceNotice? {
         let next = Array(nextSentences.prefix(lookahead))
         guard let first = next.first else { return nil }
         let playing = next.map { $0.downloadMatchesNewSettings ? nil : $0.download }
         if let label = playing.first ?? nil, playing.allSatisfy({ $0 != nil }) {
-            if playFirst == .downloads {
-                return SourceNotice(kind: .startsAfterDownload(change), download: label, id: id)
+            if order.ranks(label.origin.source, above: .current) {
+                return SourceNotice(
+                    kind: label.isBuffer ? .startsAfterBuffer(change) : .startsAfterDownload(change), download: label, id: id)
             }
             if !cloudCanPlay {
                 guard let cannotPlayReason else { return nil }
-                return SourceNotice(kind: .playingDownload(cannotPlayReason), download: label, id: id)
+                return SourceNotice(
+                    kind: label.isBuffer ? .playingBuffer(cannotPlayReason) : .playingDownload(cannotPlayReason),
+                    download: label, id: id)
             }
         }
-        if playFirst == .current, cloudCanPlay, let label = first.previousSettingsDownload,
+        if !order.playsDownloadsFirst, cloudCanPlay, let label = first.previousSettingsDownload,
            next.allSatisfy({ $0.previousSettingsDownload != nil }) {
             return SourceNotice(kind: .downloadBypassed(change), download: label, id: id)
         }

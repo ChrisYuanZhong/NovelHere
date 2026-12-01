@@ -3,18 +3,19 @@ import OSLog
 import UIKit
 
 // Scrolling (PLAN 4.5, 6.11): the finger moves the text and the strip follows the screen;
-// following the voice scrolls without fighting the finger; and every rest reports the place
-// to the reader's model, which saves it and follows the voice again once the sentence read
-// aloud is back in view. A scrub (`+Scrub`) moves the text with no rest until it ends; the
-// status bar's tap goes to the chapter's start (`+ChapterStart`).
+// following the voice scrolls without fighting the finger; every frame tells the reader's
+// model what is on screen (回到朗读位置, requests-6 decision 47); and every rest reports the
+// place to the model, which saves it. A scrub (`+Scrub`) moves the text with no rest until it
+// ends; the status bar's tap goes to the chapter's start (`+ChapterStart`).
 extension ScrollReaderController: UIScrollViewDelegate {
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard !isShifting else { return }
         applyWindow()
+        if isAttached { reader.surfaceVisibleTextChanged() }
     }
 
     /// The finger takes the text: the place is live from now on, the menu goes, our own
-    /// animation stops, and the text stops following the voice.
+    /// animation stops, and auto-follow waits (decision 48).
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         keepsAnchor = false
         isAnimatingFollow = false
@@ -35,7 +36,11 @@ extension ScrollReaderController: UIScrollViewDelegate {
         if !decelerate { settle() }
     }
 
+    /// A fling's momentum ran out: the end of the user's move, a touch for auto-follow. Not
+    /// a rest when an explicit reveal stopped it: the text moves on to the sentence.
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        reader.surfaceEndedMoving()
+        guard !isStoppingMomentum else { return }
         settle()
     }
 
@@ -72,12 +77,15 @@ extension ScrollReaderController: UIScrollViewDelegate {
 
     /// Scrolls so the sentence's first line is a fifth of the way down the band: animated
     /// for a move under a band and a half without Reduce Motion, else at once. The place is
-    /// live after it.
-    func follow(_ sentence: ListeningMark) {
-        guard let geometry, let offset = geometry.followOffset(for: sentence, in: strip, columns: blockColumns) else { return }
+    /// live after it. False when the text is already there.
+    @discardableResult
+    func follow(_ sentence: ListeningMark) -> Bool {
+        guard let geometry, let offset = geometry.followOffset(for: sentence, in: strip, columns: blockColumns) else {
+            return false
+        }
         keepsAnchor = false
         let distance = abs(offset - scrollView.contentOffset.y)
-        guard distance >= 0.5 else { return }
+        guard distance >= 0.5 else { return false }
         if distance < 1.5 * geometry.band.height, !UIAccessibility.isReduceMotionEnabled, view.window != nil {
             isAnimatingFollow = true
             scrollView.setContentOffset(CGPoint(x: 0, y: offset), animated: true)
@@ -85,6 +93,7 @@ extension ScrollReaderController: UIScrollViewDelegate {
             setOffset(offset)
             settle()
         }
+        return true
     }
 
     // MARK: - Rest

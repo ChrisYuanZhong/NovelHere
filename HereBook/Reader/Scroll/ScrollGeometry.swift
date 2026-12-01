@@ -132,12 +132,23 @@ struct ScrollGeometry: Equatable {
         return clamped(target.rounded(), in: strip)
     }
 
+    /// Where text counts as on screen with no bars over it (requests-6 decision 54): below
+    /// the reading top (the Dynamic Island or the status bar's place, or bars that stay) and
+    /// above the home indicator's band (at least the pages' least bottom padding), in screen
+    /// y. The surface narrows it to the bars while they show (`ReadableBand`).
+    var safeBand: Range<CGFloat> {
+        readingTop..<max(readingTop, page.footer.maxY)
+    }
+
     /// With `entirely`, the sentence's lines are all between the reading top and the band's
-    /// bottom (for a sentence taller than following leaves room for below its first line,
-    /// that much of it, so following and this agree); else at least one of its lines is on
-    /// screen.
+    /// bottom, and inside `readable` (for a sentence taller than following leaves room for
+    /// below its first line, that much of it, so following and this agree); else at least
+    /// one of its lines lies, in part, inside `readable` (screen y; `safeBand` when nil):
+    /// a line only under the Dynamic Island, the home indicator or the bars is not on screen
+    /// (requests-6 decision 54).
     func isShowing(
-        _ sentence: ListeningMark, entirely: Bool, in strip: ScrollStrip, columns: [Int: ChapterColumn], offset: CGFloat
+        _ sentence: ListeningMark, entirely: Bool, in strip: ScrollStrip, columns: [Int: ChapterColumn], offset: CGFloat,
+        readable: Range<CGFloat>? = nil
     ) -> Bool {
         guard let block = strip.block(chapter: sentence.chapterIndex), let column = columns[sentence.chapterIndex],
             let first = column.lineIndex(containing: sentence.utf16Range.lowerBound),
@@ -145,10 +156,11 @@ struct ScrollGeometry: Equatable {
         else { return false }
         let top = block.stripY(column.lines[first].top)
         let bottom = block.stripY(column.lines[last].bottom)
-        guard entirely else { return bottom > offset && top < offset + screen }
+        let readable = readable ?? safeBand
+        guard entirely else { return bottom > offset + readable.lowerBound && top < offset + readable.upperBound }
         let room = band.height * (1 - Self.followShare)
-        return top >= offset + readingTop - Self.placeSlack
-            && min(bottom, top + room) <= offset + band.maxY + Self.placeSlack
+        return top >= offset + max(readingTop, readable.lowerBound) - Self.placeSlack
+            && min(bottom, top + room) <= offset + min(band.maxY, readable.upperBound) + Self.placeSlack
     }
 
     /// The offset kept between the strip's top and its bottom less a screen.

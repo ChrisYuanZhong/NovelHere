@@ -23,7 +23,8 @@ import TTSPlanning
         }
     }
 
-    /// design-2 §2.1 and §1.4: the first request size and the ladder after a change.
+    /// design-2 §2.1 and requests-6 decision 50: the first request size and the ladder after
+    /// a change (the lazy cut's lead and margin are gone).
     @Test func firstRequestSizeAndRetuneLadderAreTheDesigns() {
         #expect(FirstRequestSize.range == 50...500)
         #expect(FirstRequestSize.step == 10)
@@ -33,8 +34,6 @@ import TTSPlanning
         #expect(FirstRequestSize.clamped(10) == 50)
         #expect(FirstRequestSize.clamped(501) == 500)
         #expect(RetuneDefaults.firstStepCharacters == 20)
-        #expect(RetuneDefaults.cutLeadSeconds == 1.0)
-        #expect(RetuneDefaults.cutMarginSeconds == 0.3)
         #expect(RetuneDefaults.firstStepCharacters < FirstRequestSize.range.lowerBound)
     }
 

@@ -57,8 +57,11 @@ extension SynthesisScheduler {
         let sentences: [TTSSentence]
         let audio: [VoiceFingerprint: ChapterPlans.VoiceAudio]
         let unsettled: RangeSet<Int>
-        /// Under Play First = Downloads, what a download covers (FINAL v4); empty otherwise.
-        var playsFromDownloads = RangeSet<Int>()
+        /// `unsettled` per fingerprint of the voices loaded.
+        var unsettledByFingerprint: [VoiceFingerprint: RangeSet<Int>] = [:]
+        /// What a source ranked above Current covers (requests-6 decision 51); empty under
+        /// the default order.
+        var playsFromAbove = RangeSet<Int>()
     }
 
     private enum Acted {
@@ -199,7 +202,8 @@ extension SynthesisScheduler {
                 excluded.formUnion(view.everything.subtracting(handed))
             }
             return PlanningPass.Chapter(
-                view: view, voiceIndex: voiceIndex, excluded: Array(excluded.ranges), inFlight: Array(view.inFlight.ranges))
+                view: view, voiceIndex: voiceIndex, excluded: Array(excluded.ranges),
+                inFlight: Array(view.inFlight(forVoiceAt: voiceIndex).ranges))
         }
         guard !handedOn || anyHandedOn else { return nil }
         // Only flights of the config's current fingerprint count (design-2 §1.5): one of a
@@ -407,6 +411,7 @@ extension SynthesisScheduler {
         guard let sentences = await sentences(of: key) else { return nil }
         var audio: [VoiceFingerprint: ChapterPlans.VoiceAudio] = [:]
         var unsettled = RangeSet<Int>()
+        var unsettledByFingerprint: [VoiceFingerprint: RangeSet<Int>] = [:]
         for voice in voices where audio[voice.fingerprint] == nil {
             guard let voiceAudio = await voiceAudio(key, fingerprint: voice.fingerprint, sentences: sentences) else {
                 return nil
@@ -414,20 +419,25 @@ extension SynthesisScheduler {
             audio[voice.fingerprint] = voiceAudio
             let open = await dependencies.audioStore.unsettledSentenceRanges(
                 bookID: key.bookID, chapterIndex: key.chapterIndex, fingerprint: voice.fingerprint, sentences: sentences)
-            for range in open { unsettled.insert(contentsOf: range) }
+            var own = RangeSet<Int>()
+            for range in open { own.insert(contentsOf: range) }
+            unsettled.formUnion(own)
+            unsettledByFingerprint[voice.fingerprint] = own
         }
         var loaded = LoadedChapter(key: key, sentences: sentences, audio: audio, unsettled: unsettled)
-        if settings.playFirst.playsDownloadsFirst {
-            loaded.playsFromDownloads = Self.coveredByDownloads(
-                await fallbacks(for: key, sentences: sentences), sentences: sentences)
+        loaded.unsettledByFingerprint = unsettledByFingerprint
+        let above = Set(settings.playFirstOrder.above(.current))
+        if !above.isEmpty {
+            let fallbacks = await fallbacks(for: key, sentences: sentences, current: voices.first?.fingerprint)
+            loaded.playsFromAbove = Self.covered(by: fallbacks.filter { above.contains($0.origin.source) }, sentences: sentences)
         }
         return loaded
     }
 
     /// The view the decision and `ChapterAudio` read: what was loaded, with the requests in
-    /// flight as they are now, per fingerprint. Only those of `voices` count as covered
-    /// (design-2 §1.5): a flight of a superseded speed or voice settings leaves its text a
-    /// hole for the new ones.
+    /// flight as they are now, per fingerprint. Only a voice's own count as covered for it
+    /// (design-2 §1.5, requests-6 §3.2): a flight of a superseded speed or voice settings,
+    /// or of another voice, leaves its text a hole for the current one.
     func view(of loaded: LoadedChapter, voices: [ConfigRoster.Usable]) -> ChapterView {
         var byFingerprint: [VoiceFingerprint: RangeSet<Int>] = [:]
         for flight in flights.values where flight.chapter == loaded.key {
@@ -441,9 +451,9 @@ extension SynthesisScheduler {
                         configID: voice.id, fingerprint: voice.fingerprint, coverage: $0.coverage, excluded: $0.excluded)
                 }
             },
-            unsettled: loaded.unsettled, inFlightByFingerprint: byFingerprint,
-            nothingToSay: plans.nothingToSay[loaded.key] ?? RangeSet(),
-            isLocalOnly: demand.voice == .onDevice || activeConfigID == nil, playsFromDownloads: loaded.playsFromDownloads)
+            unsettled: loaded.unsettled, unsettledByFingerprint: loaded.unsettledByFingerprint,
+            inFlightByFingerprint: byFingerprint, nothingToSay: plans.nothingToSay[loaded.key] ?? RangeSet(),
+            isLocalOnly: demand.voice == .onDevice || activeConfigID == nil, playsFromAbove: loaded.playsFromAbove)
     }
 
     private func outline(_ bookID: String) async -> BookOutline? {

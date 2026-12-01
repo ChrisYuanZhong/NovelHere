@@ -40,6 +40,43 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         #expect(roster.fingerprints.contains(Self.fixed.azure!.fingerprint))
     }
 
+    /// requests-6 decision 49: each config at its own speed; a config the table doesn't name
+    /// at the demand's rate; a Fixed Speed voice at none.
+    @Test func eachConfigIsAskedAtItsOwnSpeed() {
+        let roster = ConfigRoster([Configs.a, Configs.b, Self.fixed], speeds: ["a": 1.25, "b": 0.8, "hd": 1.5])
+        #expect(roster.usable.map(\.azure.serverRate) == ["1.25", "0.80", nil])
+        #expect(roster.speed(of: "a") == 1.25 && roster.speed(of: "b") == 0.8 && roster.speed(of: "x") == 1)
+        #expect(roster.asks(at: 1, speeds: ["a": 1.25, "b": 0.8, "hd": 1.5]))
+        #expect(!roster.asks(at: 1, speeds: ["a": 1.25]))
+        let partly = ConfigRoster([Configs.a, Configs.b], synthesisRate: 1.5, speeds: ["a": 1])
+        #expect(partly.usable.map(\.azure.serverRate) == [nil, "1.50"])
+        // Another speed for one config changes its fingerprint alone.
+        let changed = roster.at(rate: 1, speeds: ["a": 1.5, "b": 0.8, "hd": 1.5])
+        #expect(changed.usable[0].fingerprint != roster.usable[0].fingerprint)
+        #expect(changed.usable[1].fingerprint == roster.usable[1].fingerprint)
+    }
+
+    /// Two configs at different speeds send different rates in their requests.
+    @Test func theRequestsCarryEachConfigsSpeed() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.start([Configs.a, Configs.b])
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0, speeds: ["a": 1.25, "b": 0.8])
+        await harness.advance(by: 0.6)
+        try #require(!harness.requests.isEmpty)
+        #expect(harness.requests.allSatisfy { harness.configID(forHost: $0.request.session.host) == "a" })
+        #expect(harness.requests.allSatisfy { $0.request.config.serverRate == "1.25" })
+        for index in harness.requests.indices {
+            await harness.answer(index, with: Responses.whole(SchedulerHarness.audio(for: harness.requests[index].request)))
+        }
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0, speeds: ["a": 1.25, "b": 0.8], voice: .nextCloud)
+        for _ in 0..<5 { await harness.advance(by: 1) }
+        let byB = harness.requests.filter { harness.configID(forHost: $0.request.session.host) == "b" }
+        let link = await harness.link()
+        try #require(!byB.isEmpty, "\(link) \(harness.checks.count) \(harness.requests.count)")
+        #expect(byB.allSatisfy { $0.request.config.serverRate == "0.80" })
+    }
+
     /// "A rate in an imported template is replaced by the app's speed."
     @Test func aRateInAPushedConfigIsReplaced() {
         var template = Configs.azureA

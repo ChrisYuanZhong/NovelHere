@@ -4,69 +4,78 @@ import Listening
 import Storage
 import SwiftUI
 
-/// Play First / 优先播放 (owner, FINAL v4; C2): which audio plays first for a sentence, a
-/// two-option picker with one footer line per option. The last section of Buffer & Offline,
-/// and the whole of `PlayFirstSheet`, which the notice and the status line open.
+/// Play First / 优先播放 (requests-6 decision 51): the row in Buffer & Offline that shows the
+/// order ("Current, Short-term Buffer, Downloads") and opens `PlayFirstView`, where it is
+/// reordered.
 struct PlayFirstSection: View {
-    /// The "Play First" header; off in the sheet, whose title says it.
-    var showsHeader = true
     @Environment(AppModel.self) private var model
-    @State private var pending = PendingChanges()
 
     var body: some View {
         Section {
-            Picker(selection: pending.setting(ListeningSettings.playFirst, in: model) { $0.playFirst }) {
-                ForEach(PlayFirst.allCases, id: \.self) { option in
-                    Text(PlayFirstText.name(of: option)).tag(option)
-                }
+            NavigationLink {
+                PlayFirstView()
             } label: {
-                Text("Play First")
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
-        } header: {
-            if showsHeader {
-                Text("Play First")
-            }
-        } footer: {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(PlayFirst.allCases, id: \.self) { option in
-                    Text(PlayFirstText.footer(of: option))
+                LabeledContent {
+                    Text(PlayFirstText.summary(of: model.settings.playFirstOrder))
+                        .multilineTextAlignment(.trailing)
+                } label: {
+                    Text("Play First")
                 }
             }
         }
-        .saveFailureAlert($pending.failure)
     }
 }
 
 /// Play First's words.
 enum PlayFirstText {
-    /// The option's name. "Current" has its own key: the catalog's "Current" is the
+    /// A source's name. "Current" has its own key: the catalog's "Current" is the
     /// contents' 当前位置, and this one is 当前设置.
-    static func name(of option: PlayFirst) -> LocalizedStringResource {
-        switch option {
+    static func name(of source: PlaybackSource) -> LocalizedStringResource {
+        switch source {
         case .current:
             LocalizedStringResource(
                 "Play First: Current", defaultValue: "Current",
-                comment: "Play First option (owner's word): the current voice and speed come first. zh-Hans 当前设置.")
+                comment: "Play First source (owner's word): the current voice at its speed. zh-Hans 当前设置.")
+        case .buffer:
+            LocalizedStringResource(
+                "Short-term Buffer",
+                comment: "Play First source: audio buffered earlier with another voice or speed. zh-Hans 短期缓冲.")
         case .downloads:
             LocalizedStringResource(
                 "Downloads",
-                comment: "The Downloads feature and its list (also a Play First option).")
+                comment: "The Downloads feature and its list (also a Play First source).")
         }
     }
 
-    /// One footer line per option.
-    static func footer(of option: PlayFirst) -> LocalizedStringResource {
-        switch option {
+    /// The order as the Buffer & Offline row shows it: "Current, Short-term Buffer,
+    /// Downloads" / "当前设置、短期缓冲、离线下载".
+    static func summary(of order: PlayFirstOrder) -> LocalizedStringResource {
+        let names = order.sources.map { String(localized: name(of: $0)) }
+        return LocalizedStringResource(
+            "\(names[0]), \(names[1]), \(names[2])",
+            comment: "Play First's order in one line, its three sources first to last, such as “Current, Short-term Buffer, Downloads”. zh-Hans separates them with 、.")
+    }
+
+    /// One footer line per source.
+    static func footer(of source: PlaybackSource) -> LocalizedStringResource {
+        switch source {
         case .current:
             LocalizedStringResource(
-                "Current: your voice and speed, from stored audio or the cloud. When the cloud can't play, such as offline or out of free characters, a download plays, then the on-device voice.",
-                comment: "Play First footer line for the Current option.")
+                "Current: your voice at its speed, from stored audio, a download made with them, or the cloud.",
+                comment: "Play First footer line for the Current source.")
+        case .buffer:
+            LocalizedStringResource(
+                "Short-term Buffer: audio buffered earlier with another voice or speed.",
+                comment: "Play First footer line for the Short-term Buffer source.")
         case .downloads:
             LocalizedStringResource(
-                "Downloads: a download that has the sentence plays first, whatever voice or speed it was made with. This saves free characters.",
-                comment: "Play First footer line for the Downloads option.")
+                "Downloads: downloads made with another voice or speed.",
+                comment: "Play First footer line for the Downloads source.")
         }
     }
+
+    /// The footer's last line: how the order is used.
+    static let general = LocalizedStringResource(
+        "For each sentence, the first source in this order that has it plays; when the cloud can't play, such as offline or out of free characters, the next one plays at once. The on-device voice reads what none of them has.",
+        comment: "Play First footer: how the order is used.")
 }

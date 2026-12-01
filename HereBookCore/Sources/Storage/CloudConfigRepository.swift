@@ -37,13 +37,17 @@ public struct StoredCloudConfig: Sendable, Equatable, Identifiable {
     /// `ConfigSecrets.keyFingerprint` of the config's key, computed by the caller when it
     /// stores the key; nil without a key. Never the key.
     public var keyFingerprint: String?
+    /// The voice's own speed (requests-6 decision 49), `PlaybackRate.range`; nil = 1×. Set
+    /// in the voice editor and by the player's speed control while this voice is current.
+    public var speed: Double?
 
     public init(
         id: String, name: String, storedJSON: JSONValue, isEnabled: Bool = true, tier: ConfigTier = .unknown,
         hasSucceededBefore: Bool = false, requestSize: Int? = nil, requestsPerMinute: Int? = nil,
         monthlyAllowance: Int? = nil, usageResetDay: Int? = nil, keyFingerprint: String? = nil,
-        firstRequestSize: Int? = nil
+        firstRequestSize: Int? = nil, speed: Double? = nil
     ) {
+        self.speed = speed
         self.id = id
         self.name = name
         self.storedJSON = storedJSON
@@ -133,13 +137,14 @@ public struct CloudConfigRepository: Sendable {
                 sql: """
                     INSERT INTO ttsConfig (id, sortOrder, name, json, isEnabled, tier, hasSucceededBefore,
                         requestSize, requestsPerMinute, monthlyAllowance, usageResetDay, keyFingerprint,
-                        firstRequestSize)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        firstRequestSize, speed)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                 arguments: [
                     config.id, try UserOrder.next(in: "ttsConfig", db), config.name, json, config.isEnabled,
                     config.tier.rawValue, config.hasSucceededBefore, config.requestSize, config.requestsPerMinute,
                     config.monthlyAllowance, config.usageResetDay, config.keyFingerprint, config.firstRequestSize,
+                    config.speed,
                 ])
         }
     }
@@ -159,13 +164,13 @@ public struct CloudConfigRepository: Sendable {
                 sql: """
                     UPDATE ttsConfig SET name = ?, json = ?, isEnabled = ?, tier = ?,
                         requestSize = ?, requestsPerMinute = ?, monthlyAllowance = ?, usageResetDay = ?,
-                        keyFingerprint = ?, firstRequestSize = ?
+                        keyFingerprint = ?, firstRequestSize = ?, speed = ?
                     WHERE id = ?
                     """,
                 arguments: [
                     config.name, json, config.isEnabled, config.tier.rawValue,
                     config.requestSize, config.requestsPerMinute, config.monthlyAllowance, config.usageResetDay,
-                    config.keyFingerprint, config.firstRequestSize, config.id,
+                    config.keyFingerprint, config.firstRequestSize, config.speed, config.id,
                 ])
             guard db.changesCount == 1 else { throw StorageError.notFound }
         }
@@ -200,6 +205,15 @@ public struct CloudConfigRepository: Sendable {
     public func markSucceeded(id: String) async throws(StorageError) {
         try await core.asyncWrite { db in
             try db.execute(sql: "UPDATE ttsConfig SET hasSucceededBefore = 1 WHERE id = ?", arguments: [id])
+        }
+    }
+
+    /// Sets the config's speed alone (requests-6 decision 49): a single-column write, so a
+    /// speed the player or the lock screen set and an editor save at the same moment cannot
+    /// undo each other. Nothing happens when there is no such config.
+    public func setSpeed(_ speed: Double, id: String) async throws(StorageError) {
+        try await core.asyncWrite { db in
+            try db.execute(sql: "UPDATE ttsConfig SET speed = ? WHERE id = ?", arguments: [speed, id])
         }
     }
 
@@ -240,6 +254,6 @@ public struct CloudConfigRepository: Sendable {
             hasSucceededBefore: row["hasSucceededBefore"], requestSize: row["requestSize"],
             requestsPerMinute: row["requestsPerMinute"], monthlyAllowance: row["monthlyAllowance"],
             usageResetDay: row["usageResetDay"], keyFingerprint: row["keyFingerprint"],
-            firstRequestSize: row["firstRequestSize"])
+            firstRequestSize: row["firstRequestSize"], speed: row["speed"])
     }
 }

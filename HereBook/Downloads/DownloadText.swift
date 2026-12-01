@@ -109,20 +109,21 @@ enum DownloadText {
         return name + " · " + Self.speed(speed, locale: locale)
     }
 
-    /// The footer under Starts At, Ends Near and Voice (design-3 §3.4, worded for Play First).
+    /// The footer under Starts At, Ends Near and Voice (design-3 §3.4, worded for Play First:
+    /// `downloadsFirst` when Downloads ranks above Current, requests-6 decision 51).
     static func voiceFooter(
-        playFirst: PlayFirst, isOnDeviceVoiceChosen: Bool, voiceName: String, locale: Locale = .current
+        downloadsFirst: Bool, isOnDeviceVoiceChosen: Bool, voiceName: String, locale: Locale = .current
     ) -> String {
         var lines = [
             string("Made with the voice and speed you use now. Changing them later doesn't delete the download.", locale, "Download sheet: footer under the Voice row (design-3 §3.4)."),
         ]
-        switch playFirst {
-        case .current:
+        switch downloadsFirst {
+        case false:
             lines.append(string("It plays with this voice and speed, and whenever the cloud can't play.", locale, "Download sheet: footer under the Voice row when Play First is Current (FINAL v4)."))
             if isOnDeviceVoiceChosen {
                 lines.append(string("You're using the on-device voice; this download plays when you switch to \(voiceName).", locale, "Download sheet: added to the Voice footer when the listener chose the on-device voice and Play First is Current; the cloud voice's name (design-3 §3.4)."))
             }
-        case .downloads:
+        case true:
             lines.append(string("It plays first, whatever voice and speed you use.", locale, "Download sheet: footer under the Voice row when Play First is Downloads (FINAL v4)."))
         }
         return sentences(lines)

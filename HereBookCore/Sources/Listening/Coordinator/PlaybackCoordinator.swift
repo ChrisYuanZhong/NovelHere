@@ -198,21 +198,28 @@ public final class PlaybackCoordinator {
     var publishedNowPlaying: NowPlayingInfo?
     var lastDemand: ListeningDemand?
 
-    // MARK: Speed, retunes and the startup trace (design-2 §1.4, §1.6, §2.3, §2.4)
+    // MARK: Speed, restarts and the startup trace (design-2 §2.3, §2.4; requests-6 §3.3)
 
     /// The request ramp the demand carries (`ListeningDemand.ramp`): set by a play, a seek,
-    /// a hand-off and a retune; cleared by an open, a stop, and when its chapter is left.
+    /// a hand-off and a restart; cleared by an open, a stop, and when its chapter is left.
     var ramp: Ramp?
-    /// A retune while playing whose cut to the new audio has not happened yet: the old
-    /// audio already queued plays on until a boundary where the new audio can be entered.
-    var pendingRetune: PendingRetune?
-    /// A speed or voice change made while paused: the next play starts the paused sentence
-    /// again at the new settings (design-2 §1.6).
-    var retuneOnPlay = false
     /// The facade's config revision this coordinator has heard of last (design-2 §8.3).
     var configRevision: UInt64 = 0
-    /// When a pending retune looks again for a response whose first audio is not in yet.
-    var retuneRecheckDeadline: TimeInterval?
+    /// The last restart of the current sentence (requests-6 decision 50): another one for
+    /// the same sentence and the same audio settings, with nothing moved since, only sends
+    /// the demand again.
+    var lastRestart: RestartMark?
+    /// How many times the current sentence was restarted (a speed release, a voice switch,
+    /// an edit): what tests count.
+    var restartCount = 0
+    /// A voice switch the listener asked for whose effect the scheduler has not shown yet
+    /// (requests-6 §3.3): decided at the next `.link` that names another voice, or dropped
+    /// at its deadline.
+    var pendingVoiceChange: PendingVoiceChange?
+    /// The on-device voice was chosen or given up while paused: the next play starts the
+    /// paused sentence again with the voice now chosen (a cloud switch is compared by
+    /// fingerprint instead, `queueHoldsStaleAudio`).
+    var onDeviceChoiceChangedWhilePaused = false
     /// The startup trace open now, if any, and when it gives up.
     var trace: OpenTrace?
     var traceDeadline: TimeInterval?
@@ -347,33 +354,43 @@ public final class PlaybackCoordinator {
         try await command { () async throws(PlaybackError) in try await self.performTrack(forward: false) }
     }
 
-    /// Commits a listening speed (design-2 §1.4): the release of the speed slider, a remote
-    /// `changePlaybackRate`, Siri. The speed is synthesized, so nothing restarts: while
-    /// playing, the audio already queued plays on, the new speed's audio is bought from the
-    /// first unit boundary at least 1 s ahead (the ramp 20, first, later), and playback cuts
-    /// over at the first boundary where it can be entered. While paused the next play starts
-    /// the paused sentence again at the new speed.
-    public func setRate(_ rate: Double) async {
+    /// Commits a speed for one voice (requests-6 decisions 49, 50): the release of the speed
+    /// slider (`voice`: the voice it opened on), a remote `changePlaybackRate`, Siri and the
+    /// DEBUG `-HBSetRateAfter` (`voice` nil: the current voice, `NowPlayingSnapshot.speedVoice`).
+    /// When it is the voice playing, playback stops at once and the current sentence starts
+    /// again from its beginning at the new speed, with the ramp 20 characters, then the
+    /// voice's first request size, then its later size; audio already stored at the new
+    /// speed plays instead of being bought (going back to an earlier speed reuses its
+    /// buffer). Nothing is deleted. Paused, the next play starts the paused sentence again;
+    /// another voice's speed changes only what that voice is asked at.
+    public func setRate(_ rate: Double, for voice: SpeedVoice? = nil) async {
         await infallibleCommand {
             let before = self.noticeContext()
-            await self.performSetRate(rate)
-            self.noticeAfterChange(.speed, before: before)
+            if await self.performSetRate(rate, for: voice) {
+                self.noticeAfterChange(.speed, before: before)
+            }
         }
     }
 
-    /// An audio-affecting change other than the speed (design-2 §8.3): the facade calls it
-    /// before it writes an edited voice and pushes the configs with the same revision. When
-    /// the edited voice is playing it retunes as a speed commit does; paused on it, the next
-    /// play starts the paused sentence again; otherwise only the revision is noted. Either
-    /// way the demand carries the revision.
+    /// An audio-affecting change made outside the player (design-2 §8.3): the facade calls
+    /// it after it wrote an edited voice and pushed the configs with the same revision.
+    /// When the edited voice is the voice playing (by fingerprint, requests-6 decision 52),
+    /// the current sentence starts again with the new settings, as a speed commit does;
+    /// paused on it, the next play does; otherwise only the revision is noted. Either way
+    /// the demand carries the revision.
     public func retune(_ reason: RetuneReason) async {
         await infallibleCommand {
             let before = self.noticeContext()
-            await self.performRetune(reason)
-            if case .voiceEdit(let configID, _) = reason, before?.playingConfigID == configID {
+            if await self.performRetune(reason) {
                 self.noticeAfterChange(.voice, before: before)
             }
         }
+    }
+
+    /// The pieces of stored audio playback has queued now (requests-6 decision 50: the
+    /// clear question never removes them).
+    public var queuedPieceIDs: Set<UUID> {
+        Set(queue.compactMap { $0.cloudRun?.pieceID })
     }
 
     /// Starts, replaces or (nil) cancels the sleep timer. When the minutes run out: fade out
@@ -399,8 +416,8 @@ public final class PlaybackCoordinator {
         await infallibleCommand { await self.performSetVoicePreference(preference) }
     }
 
-    /// New settings; take effect at the next sentence. A new speed is committed as by
-    /// `setRate`.
+    /// New settings; take effect at the next sentence. A new speed of the voice playing is
+    /// committed as by `setRate`.
     public func apply(_ preferences: ListeningPreferences) async {
         await shielded {
             await self.performApply(preferences)
@@ -520,8 +537,10 @@ struct AssemblyCursor: Equatable {
         case none
         /// A cloud item: a join of two pieces (`CloudItemPlanner.Input.followsCloudPiece`).
         case cloud
-        /// A download's item (Play First): a join of two pieces too, and a lower source the
-        /// current audio takes over from only at an entry point.
+        /// A Short-term Buffer's item (Play First): a join of two pieces too, and a source
+        /// the current audio takes over from only at an entry point.
+        case buffer
+        /// A download's item (Play First): as `buffer`.
         case download
         /// An on-device sentence.
         case local
@@ -545,21 +564,29 @@ struct AssemblyCursor: Equatable {
         switch previous {
         case .none: nil
         case .cloud: .current
+        case .buffer: .buffer
         case .download: .download
         case .local: .onDevice
         }
     }
 
-    /// The next item follows audio of a piece (current or a download's): a join whose
+    /// The next item follows audio of a piece (current or a fallback's): a join whose
     /// padding `JoinPolicy` trims.
     var followsCloudPiece: Bool {
-        previous == .cloud || previous == .download
+        previous == .cloud || previous == .buffer || previous == .download
     }
 
-    /// The next item follows a lower source (a download or the on-device voice): audio is
-    /// entered only at an entry point, never backing up into what was heard.
+    /// The next item follows another source than current audio (a fallback or the
+    /// on-device voice): audio is entered only at an entry point, never backing up into
+    /// what was heard.
     var followsLowerSource: Bool {
-        previous == .download || previous == .local
+        previous == .buffer || previous == .download || previous == .local
+    }
+
+    /// What an item of a fallback with `label` is.
+    static func previous(fallback label: FallbackAudioLabel?) -> Previous {
+        guard let label else { return .cloud }
+        return label.isBuffer ? .buffer : .download
     }
 
     static func fresh(at position: SentencePosition) -> AssemblyCursor {
@@ -569,7 +596,7 @@ struct AssemblyCursor: Equatable {
     /// What an item queued behind `item` follows.
     static func previous(_ item: QueuedItem?) -> Previous {
         switch item?.content {
-        case .cloud(let run)?: run.layout.isDownload ? .download : .cloud
+        case .cloud(let run)?: previous(fallback: run.layout.fallback)
         case .local?: .local
         case .titlePause?, nil: .none
         }
@@ -626,6 +653,25 @@ struct SleepTimer {
 
 /// The sleep timer's fade-out under way (PLAN 6.9): the pause follows at `deadline`.
 struct Fade {
+    var deadline: TimeInterval
+}
+
+/// The sentence and the audio settings of the last restart (`PlaybackCoordinator.lastRestart`).
+struct RestartMark: Equatable {
+    var playhead: SentencePosition
+    /// The current voice's fingerprint the restart played with (nil: none).
+    var fingerprint: VoiceFingerprint?
+    var localRate: Double
+    var voicePreference: VoicePreference
+}
+
+/// A voice switch waiting for the scheduler (`PlaybackCoordinator.pendingVoiceChange`).
+struct PendingVoiceChange {
+    /// The notice's view of the settings before the switch.
+    var before: PlaybackCoordinator.NoticeContext?
+    /// The current voice before the switch (`LinkStatus.activeVoice`).
+    var fingerprint: VoiceFingerprint?
+    /// When a switch that the scheduler showed as the same voice is forgotten.
     var deadline: TimeInterval
 }
 

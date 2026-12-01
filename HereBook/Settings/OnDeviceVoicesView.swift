@@ -14,9 +14,21 @@ struct OnDeviceVoicesView: View {
     @State private var groups: [LocalVoiceGroup]?
     @State private var previewer = VoicePreviewer()
     @State private var pending = PendingChanges()
+    /// The speed row's commits (requests-6 decision 49): on release, as the player's.
+    @State private var speed: PlayerSpeedEditor?
 
     var body: some View {
         List {
+            Section {
+                if let speed {
+                    VoiceSpeedRow(
+                        shown: speed.pump.shown, drag: { speed.drag($0, in: PlaybackRate.range) },
+                        step: { speed.step(up: $0, in: PlaybackRate.range) },
+                        editing: { $0 ? speed.beginDrag() : speed.endDrag() })
+                }
+            } footer: {
+                Text("On-device voices read at this speed.")
+            }
             MoreVoicesSection()
             Section {
                 VoiceChoiceRow(title: Text("Automatic"), isSelected: selection.wrappedValue == nil) {
@@ -43,8 +55,21 @@ struct OnDeviceVoicesView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await reload() } }
         }
-        .onDisappear { previewer.stop() }
+        .onAppear(perform: makeSpeedEditor)
+        .onChange(of: model.settings.onDeviceSpeed) { _, rate in speed?.pump.adopt(rate) }
+        .onDisappear {
+            previewer.stop()
+            speed?.pump.flush()
+        }
         .saveFailureAlert($pending.failure)
+    }
+
+    /// The speed's commits go to `ListeningSettings.onDeviceSpeed`; the coordinator restarts
+    /// the sentence the on-device voice is speaking at the new speed.
+    private func makeSpeedEditor() {
+        guard speed == nil else { return }
+        let binding = pending.setting(ListeningSettings.onDeviceSpeed, in: model) { $0.onDeviceSpeed }
+        speed = PlayerSpeedEditor(rate: model.settings.onDeviceSpeed) { rate in binding.wrappedValue = rate }
     }
 
     private var selection: Binding<String?> {
@@ -68,13 +93,14 @@ struct OnDeviceVoicesView: View {
     }
 
     /// A book that is being heard pauses first, so two voices never speak at once. The
-    /// preview speaks at the listening speed (design-2 §1.9).
+    /// preview speaks at the on-device voice's own speed (design-2 §1.9; requests-6
+    /// decision 49).
     private func preview(_ voice: LocalVoice) {
         Task {
             if AppModel.isAudible(model.nowPlaying.state) {
                 await model.services.coordinator.pause()
             }
-            previewer.toggle(voice, speed: model.settings.playbackRate)
+            previewer.toggle(voice, speed: speed?.pump.shown ?? model.settings.onDeviceSpeed)
         }
     }
 

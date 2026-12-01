@@ -24,16 +24,16 @@ import TTSPlanning
         let buffer = BufferSettings(aheadMinutes: 30, behind: .keepAll)
         try await rig.services.update(ListeningSettings.buffer, to: buffer)
         try await rig.services.update(ListeningSettings.downloadsOnWiFiOnly, to: false)
-        try await rig.services.update(ListeningSettings.playbackRate, to: 1.5)
+        try await rig.services.update(ListeningSettings.onDeviceSpeed, to: 1.5)
         try await rig.services.update(ListeningSettings.localVoiceGrace, to: .never)
         #expect(await rig.services.scheduler.settings == SchedulerSettings(buffer: buffer, downloadsOnWiFiOnly: false))
         let preferences = rig.services.coordinator.preferences
-        #expect(preferences.rate == 1.5)
+        #expect(preferences.speeds.onDevice == 1.5)
         #expect(preferences.localVoiceGrace == .never)
         #expect(preferences.behind == .keepAll)
         // Each setting is observed on its own: they arrive in any order.
         let seen = await ConfigImportTests.next(of: &values) {
-            $0.playbackRate == 1.5 && $0.localVoiceGrace == .never && $0.buffer == buffer && !$0.downloadsOnWiFiOnly
+            $0.onDeviceSpeed == 1.5 && $0.localVoiceGrace == .never && $0.buffer == buffer && !$0.downloadsOnWiFiOnly
         }
         #expect(seen != nil)
 
@@ -47,28 +47,60 @@ import TTSPlanning
         // And the next launch starts with them.
         let next = rig.relaunched()
         try await next.launch()
-        #expect(next.services.coordinator.preferences.rate == 1.5)
+        #expect(next.services.coordinator.preferences.speeds.onDevice == 1.5)
         #expect(await next.services.scheduler.settings.buffer == buffer)
     }
 
-    /// A speed set by a remote command is kept as the setting: another setting saved later
-    /// does not set it back, and the next launch starts with it.
+    /// A speed set by a remote command is kept as the current voice's (requests-6 decision
+    /// 49; with no cloud voice, the on-device voice's): another setting saved later does not
+    /// set it back, and the next launch starts with it.
     @Test func aRemoteSpeedChangeIsKept() async throws {
         let rig = ServicesRig()
         defer { rig.removeFiles() }
         try await rig.launch()
         await rig.services.handle(.remoteCommand(.changePlaybackRate(2)))
-        for _ in 0..<200 where try await rig.database.settings.value(for: ListeningSettings.playbackRate) != 2 {
+        for _ in 0..<200 where try await rig.database.settings.value(for: ListeningSettings.onDeviceSpeed) != 2 {
             await rig.settle()
         }
-        #expect(try await rig.database.settings.value(for: ListeningSettings.playbackRate) == 2)
+        #expect(try await rig.database.settings.value(for: ListeningSettings.onDeviceSpeed) == 2)
         try await rig.services.update(ListeningSettings.localVoiceGrace, to: .seconds10)
-        #expect(rig.services.coordinator.preferences.rate == 2)
+        #expect(rig.services.coordinator.preferences.speeds.onDevice == 2)
         #expect(rig.services.coordinator.preferences.localVoiceGrace == .seconds10)
 
         let next = rig.relaunched()
         try await next.launch()
-        #expect(next.services.coordinator.preferences.rate == 2)
+        #expect(next.services.coordinator.preferences.speeds.onDevice == 2)
+    }
+
+    /// The lock screen's speed while a cloud voice is current is that voice's: written to
+    /// its config row alone (one column), never to the on-device speed or another config.
+    @Test func aLockScreenSpeedIsKeptInTheCurrentConfigsRowOnly() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        try await rig.importConfig()
+        let other = try String(contentsOf: TestContent.configFile, encoding: .utf8)
+            .replacingOccurrences(of: TestContent.configID, with: "second")
+        try await rig.services.commitConfigImport(try rig.services.previewConfigImport(json: Data(other.utf8)))
+        let book = try await rig.importBook()
+        try await rig.services.coordinator.open(bookID: book.id, at: .bookStart)
+        _ = try await rig.services.coordinator.play()
+        await rig.run(for: 5)
+        #expect(rig.snapshot.speedVoice == .cloud(configID: TestContent.configID))
+
+        await rig.services.handle(.remoteCommand(.changePlaybackRate(1.5)))
+        for _ in 0..<200 where try await rig.database.cloudConfigs.config(id: TestContent.configID)?.speed != 1.5 {
+            await rig.settle()
+        }
+        #expect(try await rig.database.cloudConfigs.config(id: TestContent.configID)?.speed == 1.5)
+        #expect(try await rig.database.cloudConfigs.config(id: "second")?.speed == nil)
+        #expect(try await rig.database.settings.value(for: ListeningSettings.onDeviceSpeed) == 1)
+        #expect(rig.snapshot.rate == 1.5)
+        // Another setting saved later keeps it.
+        try await rig.services.update(ListeningSettings.localVoiceGrace, to: .seconds10)
+        await rig.settle()
+        #expect(rig.services.coordinator.preferences.speeds.speed(ofConfig: TestContent.configID) == 1.5)
+        #expect(rig.services.coordinator.preferences.speeds.speed(ofConfig: "second") == 1)
     }
 
     /// The user sets 2x while a command holds the coordinator's gate (`play`, waiting for
@@ -90,11 +122,12 @@ import TTSPlanning
         let play = Task { try await services.coordinator.play() }
         await Self.waitUntil { session.waiting == 1 }
         #expect(session.waiting == 1)
-        let update = Task { try await services.update(ListeningSettings.playbackRate, to: 2.0) }
-        await Self.waitUntil { services.appliedRates.pending == 2.0 }
+        let update = Task { try await services.update(ListeningSettings.onDeviceSpeed, to: 2.0) }
+        await Self.waitUntil { services.appliedSpeeds.pending?.onDevice == 2.0 }
         // 2x is saved and handed to the push; the coordinator's `apply` waits for `play`.
-        #expect(try await services.database.settings.value(for: ListeningSettings.playbackRate) == 2.0)
-        #expect(services.appliedRates == AppliedRates(settled: 1.0, pending: 2.0))
+        #expect(try await services.database.settings.value(for: ListeningSettings.onDeviceSpeed) == 2.0)
+        #expect(services.appliedSpeeds.settled.onDevice == 1.0)
+        #expect(services.appliedSpeeds.pending?.onDevice == 2.0)
         session.open()
         _ = try await play.value
         try await update.value
@@ -103,8 +136,8 @@ import TTSPlanning
             try await Task.sleep(for: .milliseconds(2))
         }
 
-        #expect(try await services.database.settings.value(for: ListeningSettings.playbackRate) == 2.0)
-        #expect(services.coordinator.preferences.rate == 2.0)
+        #expect(try await services.database.settings.value(for: ListeningSettings.onDeviceSpeed) == 2.0)
+        #expect(services.coordinator.preferences.speeds.onDevice == 2.0)
     }
 
     /// Control for the test above: the same calls one after the other keep 2x.
@@ -118,33 +151,35 @@ import TTSPlanning
         try await services.coordinator.open(bookID: book.id, at: .bookStart)
         await Self.settle(services)
         _ = try await services.coordinator.play()
-        try await services.update(ListeningSettings.playbackRate, to: 2.0)
+        try await services.update(ListeningSettings.onDeviceSpeed, to: 2.0)
         for _ in 0..<50 {
             await Self.settle(services)
             try await Task.sleep(for: .milliseconds(2))
         }
-        #expect(try await services.database.settings.value(for: ListeningSettings.playbackRate) == 2.0)
-        #expect(services.coordinator.preferences.rate == 2.0)
+        #expect(try await services.database.settings.value(for: ListeningSettings.onDeviceSpeed) == 2.0)
+        #expect(services.coordinator.preferences.speeds.onDevice == 2.0)
     }
 
-    /// The speed is synthesized, but it no longer travels in the configs (design-2 §1.3): a
-    /// speed saved as the setting goes to the coordinator, whose demand carries it to the
-    /// scheduler with its anchor. The pushed configs never carry a server rate, and the
-    /// coordinator has the new speed.
-    @Test func aSpeedSavedAsTheSettingReachesTheCoordinatorNotTheConfigs() async throws {
+    /// The speed is synthesized, but it never travels in the configs (design-2 §1.3): a
+    /// config's own speed (requests-6 decision 49) goes to the coordinator, whose demand
+    /// carries it to the scheduler with its anchor. The pushed configs never carry a server
+    /// rate, and the coordinator has the new speed.
+    @Test func aConfigsSpeedReachesTheCoordinatorNotTheConfigs() async throws {
         let rig = ServicesRig()
         defer { rig.removeFiles() }
         try await rig.launch()
         try await rig.importConfig()
         #expect(rig.services.pushedConfigs?.first?.azure?.serverRate == nil)
-        try await rig.services.update(ListeningSettings.playbackRate, to: 1.5)
+        try await rig.database.cloudConfigs.setSpeed(1.5, id: TestContent.configID)
+        await rig.services.pushConfigs()
         await rig.settle()
         #expect(rig.services.pushedConfigs?.first?.azure?.serverRate == nil)
-        #expect(rig.services.coordinator.preferences.rate == 1.5)
-        try await rig.services.update(ListeningSettings.playbackRate, to: 1)
+        #expect(rig.services.coordinator.preferences.speeds.speed(ofConfig: TestContent.configID) == 1.5)
+        try await rig.database.cloudConfigs.setSpeed(1, id: TestContent.configID)
+        await rig.services.pushConfigs()
         await rig.settle()
         #expect(rig.services.pushedConfigs?.first?.azure?.serverRate == nil)
-        #expect(rig.services.coordinator.preferences.rate == 1)
+        #expect(rig.services.coordinator.preferences.speeds.speed(ofConfig: TestContent.configID) == 1)
     }
 
     /// The coordinator shows the speed a push brings before the push's `apply` has returned
@@ -154,13 +189,13 @@ import TTSPlanning
         let rig = ServicesRig()
         defer { rig.removeFiles() }
         try await rig.launch()
-        rig.services.appliedRates.pending = 2.0
         var preferences = rig.services.coordinator.preferences
-        preferences.rate = 2.0
+        preferences.speeds = preferences.speeds.setting(2.0, for: .onDevice)
+        rig.services.appliedSpeeds.pending = preferences.speeds
         await rig.services.coordinator.apply(preferences)
-        await rig.services.keepRate()
+        await rig.services.keepSpeeds()
         await rig.settle()
-        #expect(try await rig.database.settings.value(for: ListeningSettings.playbackRate) == 1.0)
+        #expect(try await rig.database.settings.value(for: ListeningSettings.onDeviceSpeed) == 1.0)
     }
 
     static func importBook(into services: HereBookServices) async throws -> BookRecord {
@@ -218,10 +253,11 @@ import TTSPlanning
         let ledger = try #require(await rig.services.scheduler.ledger(forKey: fingerprint))
         #expect(await ledger.totals() == meter.totals)
 
-        // Hours of listening at the speed (design-2 §1.7): with nothing measured at 2×, the
-        // voice's 1× pace ÷ 2, so half the hours for the same allowance.
+        // Hours of listening at the speed (design-2 §1.7) of the key's first config
+        // (requests-6 decision 49): with nothing measured at 2×, the voice's 1× pace ÷ 2,
+        // so half the hours for the same allowance.
         await rig.services.coordinator.pause()
-        try await rig.services.update(ListeningSettings.playbackRate, to: 2)
+        try await rig.database.cloudConfigs.setSpeed(2, id: TestContent.configID)
         let committed = meter.totals
         meter = try #require(await ConfigImportTests.next(of: &meters) {
             $0.first?.totals == committed && $0.first?.hoursLeft != hours
@@ -292,30 +328,32 @@ import TTSPlanning
         #expect(rig.snapshot.state == .paused)
     }
 
-    /// Play First (FINAL v4) reaches the scheduler and the coordinator; the download
-    /// notifications reach the download runner; both are kept for the next launch.
+    /// Play First (requests-6 decision 51: an order) reaches the scheduler and the
+    /// coordinator; the download notifications reach the download runner; both are kept for
+    /// the next launch.
     @Test func playFirstAndDownloadNotificationsAreSavedAndPushed() async throws {
         let rig = ServicesRig()
         defer { rig.removeFiles() }
         try await rig.launch()
-        #expect(await rig.services.scheduler.settings.playFirst == .current)
-        #expect(rig.services.coordinator.preferences.playFirst == .current)
+        #expect(await rig.services.scheduler.settings.playFirstOrder == .default)
+        #expect(rig.services.coordinator.preferences.playFirstOrder == .default)
         #expect(await rig.services.downloadRunner.notificationsEnabled)
 
-        try await rig.services.update(ListeningSettings.playFirst, to: .downloads)
+        let order = PlayFirstOrder([.buffer, .downloads, .current])
+        try await rig.services.update(ListeningSettings.playFirstOrder, to: order)
         try await rig.services.update(ListeningSettings.downloadNotifications, to: false)
-        #expect(await rig.services.scheduler.settings.playFirst == .downloads)
-        #expect(rig.services.coordinator.preferences.playFirst == .downloads)
+        #expect(await rig.services.scheduler.settings.playFirstOrder == order)
+        #expect(rig.services.coordinator.preferences.playFirstOrder == order)
         #expect(await rig.services.downloadRunner.notificationsEnabled == false)
         var values = rig.services.settings().makeAsyncIterator()
-        let seen = await ConfigImportTests.next(of: &values) { $0.playFirst == .downloads && !$0.downloadNotifications }
+        let seen = await ConfigImportTests.next(of: &values) { $0.playFirstOrder == order && !$0.downloadNotifications }
         #expect(seen != nil)
 
         let next = rig.relaunched()
         defer { next.removeFiles() }
         try await next.launch()
-        #expect(await next.services.scheduler.settings.playFirst == .downloads)
-        #expect(next.services.coordinator.preferences.playFirst == .downloads)
+        #expect(await next.services.scheduler.settings.playFirstOrder == order)
+        #expect(next.services.coordinator.preferences.playFirstOrder == order)
         #expect(await next.services.downloadRunner.notificationsEnabled == false)
     }
 }

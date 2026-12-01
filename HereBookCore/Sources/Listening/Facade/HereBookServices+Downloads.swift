@@ -210,7 +210,11 @@ extension HereBookServices {
         let reserved = await reservedPieces(pieces)
         let release = StorageRelease.removable(kind: kind, pieces: pieces, holds: holds, reserved: reserved)
         if !release.unpin.isEmpty { try await audioStore.setPinned(false, ids: release.unpin) }
-        if !release.remove.isEmpty { _ = try await audioStore.remove(ids: release.remove) }
+        if !release.remove.isEmpty {
+            _ = try await audioStore.remove(ids: release.remove)
+            // What the scheduler read of the stored audio is forgotten (requests-6 §5.9).
+            await scheduler.storedAudioRemoved(bookID: nil)
+        }
     }
 
     /// The app's words for the background task's card and the notifications.
@@ -296,9 +300,9 @@ extension HereBookServices {
     func reservedPieces(_ pieces: [StoredPiece]) async -> Set<StoredPiece.ID> {
         let settings = pushedSettings ?? ListeningSettingsValues()
         let recent = (try? await database.positions.recent(.listening, limit: Self.resumeReserveBooks)) ?? []
-        return Self.launchRetentionPolicy(settings).reservedPieces(
+        return Self.launchRetentionPolicy(settings, configs: storedConfigs).reservedPieces(
             pieces, resumePositions: Self.resumePositions(recent), playingBookID: coordinator.snapshot.book?.bookID,
-            currentFingerprints: Self.currentFingerprints(storedConfigs, rate: settings.playbackRate))
+            currentFingerprints: Self.currentFingerprints(storedConfigs))
     }
 
     #if DEBUG

@@ -1,6 +1,7 @@
 import CoreModel
 import Foundation
 import ListeningCoordinator
+import ListeningShared
 import Testing
 import TTSPlanning
 @testable import HereBook
@@ -32,10 +33,29 @@ struct PlayFirstTextTests {
             (.downloadBypassed(.voice), "Your download (Xiaoxiao 1.2×) plays only offline now. Online uses your new voice."),
             (.playingDownload(.offline), "Offline: playing your download (Xiaoxiao 1.2×)."),
             (.playingDownload(.outOfQuota), "Out of free characters: playing your download (Xiaoxiao 1.2×)."),
+            (.startsAfterBuffer(.speed), "Your new speed starts after the short-term buffer."),
+            (.startsAfterBuffer(.voice), "Your new voice starts after the short-term buffer."),
+            (.playingBuffer(.offline), "Offline: playing the short-term buffer (Xiaoxiao 1.2×)."),
+            (.playingBuffer(.outOfQuota), "Out of free characters: playing the short-term buffer (Xiaoxiao 1.2×)."),
         ]
         for (kind, text) in expected {
             #expect(english(PlaybackNoticeText.text(for: notice(kind))) == text)
+            #expect(!PlaybackNoticeText.symbol(for: kind).isEmpty)
         }
+    }
+
+    /// requests-6 decision 51: the Short-term Buffer's own notices and status line; an Azure
+    /// voice name loses its locale and "Neural".
+    @Test func theBufferHasItsNoticesAndStatusLine() {
+        let buffer = FallbackAudioLabel(origin: .buffer, voiceName: "zh-CN-XiaoxiaoNeural", speed: 1)
+        #expect(english(PlayerSourceLine.text(for: .buffer(buffer))) == "From short-term buffer · Xiaoxiao 1×")
+        #expect(PlayerSourceLine.text(for: .buffer(buffer)).key == "From short-term buffer · %@ %@")
+        let offline = SourceNotice(kind: .playingBuffer(.offline), download: buffer, id: 1)
+        #expect(english(PlaybackNoticeText.text(for: offline)) == "Offline: playing the short-term buffer (Xiaoxiao 1×).")
+        #expect(PlaybackNoticeText.text(for: offline).key == "Offline: playing the short-term buffer (%@ %@).")
+        #expect(PlayerFormat.voiceName("zh-CN-XiaoxiaoMultilingualNeural") == "XiaoxiaoMultilingual")
+        #expect(PlayerFormat.voiceName("晓晓") == "晓晓")
+        #expect(PlayerFormat.voiceName("Xiaoxiao") == "Xiaoxiao")
     }
 
     /// The catalog keys integration merges zh-Hans into (strings-s4-playfirst.json).
@@ -48,8 +68,8 @@ struct PlayFirstTextTests {
             == "Your new speed starts after the downloaded part.")
     }
 
-    /// No notice says "Earlier Audio", "Short-term Buffer" or "Playback Order" (C2).
-    @Test func noNoticeNamesARemovedSource() {
+    /// No download notice says "Earlier Audio", "Short-term Buffer" or "Playback Order" (C2).
+    @Test func noDownloadNoticeNamesAnotherSource() {
         let kinds: [SourceNotice.Kind] = [
             .startsAfterDownload(.speed), .startsAfterDownload(.voice), .downloadBypassed(.speed),
             .downloadBypassed(.voice), .playingDownload(.offline), .playingDownload(.outOfQuota),
@@ -78,27 +98,71 @@ struct PlayFirstTextTests {
         #expect(line.key == "From download · %@ %@")
     }
 
-    // MARK: - Play First
+    // MARK: - Play First (requests-6 decision 51)
 
-    @Test func playFirstHasTwoOptionsWithCurrentFirst() {
-        #expect(PlayFirst.allCases == [.current, .downloads])
-        #expect(PlayFirst.default == .current)
+    @Test func playFirstHasThreeSourcesWithCurrentFirst() {
+        #expect(PlayFirstOrder.default.sources == [.current, .buffer, .downloads])
         #expect(english(PlayFirstText.name(of: .current)) == "Current")
+        #expect(english(PlayFirstText.name(of: .buffer)) == "Short-term Buffer")
         #expect(english(PlayFirstText.name(of: .downloads)) == "Downloads")
+        #expect(english(PlayFirstText.summary(of: .default)) == "Current, Short-term Buffer, Downloads")
+        #expect(english(PlayFirstText.summary(of: PlayFirstOrder([.downloads, .current, .buffer])))
+            == "Downloads, Current, Short-term Buffer")
     }
 
     /// "Current" has its own key: the catalog's "Current" is the contents' 当前位置.
     @Test func currentHasItsOwnKey() {
         #expect(PlayFirstText.name(of: .current).key == "Play First: Current")
+        #expect(PlayFirstText.name(of: .buffer).key == "Short-term Buffer")
         #expect(PlayFirstText.name(of: .downloads).key == "Downloads")
     }
 
-    @Test func theFooterHasOneLinePerOption() {
+    @Test func theFooterHasOneLinePerSourceAndTheRule() {
         #expect(english(PlayFirstText.footer(of: .current))
-            == "Current: your voice and speed, from stored audio or the cloud. When the cloud can't play, such as offline or out of free characters, a download plays, then the on-device voice.")
+            == "Current: your voice at its speed, from stored audio, a download made with them, or the cloud.")
+        #expect(english(PlayFirstText.footer(of: .buffer))
+            == "Short-term Buffer: audio buffered earlier with another voice or speed.")
         #expect(english(PlayFirstText.footer(of: .downloads))
-            == "Downloads: a download that has the sentence plays first, whatever voice or speed it was made with. This saves free characters.")
+            == "Downloads: downloads made with another voice or speed.")
+        #expect(english(PlayFirstText.general).hasPrefix("For each sentence, the first source in this order that has it plays"))
     }
+
+    /// Every key requests-6 adds is in the catalog with its zh-Hans (design-6 §7).
+    @Test func everyNewKeyHasItsChinese() throws {
+        let path = try #require(Bundle.main.path(forResource: "zh-Hans", ofType: "lproj"))
+        let bundle = try #require(Bundle(path: path))
+        for (key, chinese) in Self.requests6Strings {
+            #expect(bundle.localizedString(forKey: key, value: "\u{0}", table: nil) == chinese, "\(key)")
+        }
+    }
+
+    /// design-6 §7's table.
+    static let requests6Strings: [String: String] = [
+        "Short-term Buffer": "短期缓冲",
+        "Current: your voice at its speed, from stored audio, a download made with them, or the cloud.":
+            "当前设置：当前声音及其语速，来自已存储的音频、用它们制作的离线下载或云端。",
+        "Short-term Buffer: audio buffered earlier with another voice or speed.": "短期缓冲：之前用其他声音或语速缓冲的音频。",
+        "Downloads: downloads made with another voice or speed.": "离线下载：用其他声音或语速制作的离线下载。",
+        "For each sentence, the first source in this order that has it plays; when the cloud can't play, such as offline or out of free characters, the next one plays at once. The on-device voice reads what none of them has.":
+            "每一句由排在最前、且有该句音频的来源播放；无法在线播放时（例如离线或免费字数用完），立即改用下一个来源。以上都没有的内容由本地语音朗读。",
+        "Reset to Default": "恢复默认顺序",
+        "Move Up": "上移",
+        "Move Down": "下移",
+        "From short-term buffer · %@ %@": "来自短期缓冲 · %1$@ %2$@",
+        "Your new speed starts after the short-term buffer.": "短期缓冲播完后，新语速才生效。",
+        "Your new voice starts after the short-term buffer.": "短期缓冲播完后，新声音才生效。",
+        "Offline: playing the short-term buffer (%@ %@).": "离线：正在播放短期缓冲（%1$@ %2$@）。",
+        "Out of free characters: playing the short-term buffer (%@ %@).": "免费字数已用完：正在播放短期缓冲（%1$@ %2$@）。",
+        "When you let go, the current sentence starts again at the new speed.": "松手后，当前句子会以新语速重新开始。",
+        "Offline, downloads and buffered audio play at the speed they were made.": "离线时，离线下载和缓冲的音频按制作时的语速播放。",
+        "Clear audio buffered at other speeds?": "清除以其他语速缓冲的音频？",
+        "%@ of this book, before and after where you are. Downloads aren't affected.": "本书当前位置前后共 %@。离线下载不受影响。",
+        "Clear Buffered Audio": "清除缓冲音频",
+        "Changing the voice, speed, pitch, style, role, speaking language or quality makes new audio. Audio made before is kept as the short-term buffer.":
+            "更改声音、语速、音调、风格、角色、朗读语言或音质会生成新的音频。之前生成的音频会保留为短期缓冲。",
+        "On-device voices read at this speed.": "本地语音以此语速朗读。",
+        "%@, %@, %@": "%1$@、%2$@、%3$@",
+    ]
 
     // MARK: - Settings → Storage
 

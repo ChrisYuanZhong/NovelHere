@@ -23,8 +23,14 @@ public enum ListeningSettings {
     /// raw value, so a choice is never confused with a number of seconds.
     public static let localVoiceGrace = SettingKey("listening.localVoiceGrace", default: LocalVoiceGrace.default)
 
-    /// Playback speed, within `PlaybackRate.range` (PLAN 6.9).
+    /// The one playback speed of builds before requests-6 (PLAN 6.9). Legacy: read only by
+    /// the schema step v5, which gave every config and the on-device voice this speed;
+    /// never written again, and the key is never reused.
     public static let playbackRate = SettingKey("listening.playbackRate", default: PlaybackRate.normal)
+
+    /// The on-device voice's own speed (requests-6 decision 49), within `PlaybackRate.range`.
+    /// Each cloud voice's speed is in its config row (`StoredCloudConfig.speed`).
+    public static let onDeviceSpeed = SettingKey("listening.onDeviceSpeed", default: PlaybackRate.normal)
 
     /// The on-device voice the user picked, by system identifier; nil = chosen
     /// automatically (PLAN 6.8).
@@ -33,9 +39,18 @@ public enum ListeningSettings {
     /// "Buffer on Wi-Fi Only": off by default, so buffering uses cellular data too (owner, 2026-11-30).
     public static let downloadsOnWiFiOnly = SettingKey("listening.downloadsOnWiFiOnly", default: false)
 
-    /// "Play First" / 优先播放 (FINAL v4): Current (the default) or Downloads. Stored as the
-    /// choice's raw value; one this version does not know reads as the default.
+    /// "Play First" / 优先播放 as build 6 kept it (FINAL v4): Current or Downloads. Legacy:
+    /// read only by the schema step v5 (`playFirstOrder`); never written again, and the key
+    /// is never reused.
     public static let playFirst = SettingKey("listening.playFirst", default: PlayFirst.default)
+
+    /// "Play First" / 优先播放 (requests-6 decision 51): the order of Current, Short-term
+    /// Buffer and Downloads. Stored as a JSON array of raw values, each read by itself: an
+    /// unknown one or a duplicate is dropped and a missing one appended in the default
+    /// order; a row that is no array reads as the default.
+    public static let playFirstOrder = SettingKey(
+        "listening.playFirstOrder", default: PlayFirstOrder.default, stored: StoredPlayFirstOrder.init,
+        value: \.order)
 
     /// "Notify Me" for downloads (design-3 §5.7): "Downloaded" and "Download paused"
     /// notifications, on by default.
@@ -55,6 +70,42 @@ public enum ListeningSettings {
     /// headphone next / previous (段). One row in the form of `StoredStepSettings`.
     public static let steps = SettingKey(
         "listening.steps", default: StepSettings(), stored: StoredStepSettings.init, value: \.settings)
+}
+
+/// How `PlayFirstOrder` is kept in its row of `settings`: an array of raw values, each read
+/// by itself (`PlayFirstOrder(rawValues:)`).
+struct StoredPlayFirstOrder: Codable, Equatable {
+    var values: [String]
+
+    init(_ order: PlayFirstOrder) {
+        values = order.rawValues
+    }
+
+    init(from decoder: any Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        var values: [String] = []
+        while !container.isAtEnd {
+            if let value = try? container.decode(String.self) {
+                values.append(value)
+            } else {
+                // Not a string: skipped.
+                _ = try? container.decode(JSONSkip.self)
+            }
+        }
+        self.values = values
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(values)
+    }
+
+    var order: PlayFirstOrder { PlayFirstOrder(rawValues: values) }
+
+    /// Any JSON value, read and dropped.
+    private struct JSONSkip: Decodable {
+        init(from decoder: any Decoder) throws {}
+    }
 }
 
 /// How `StepSettings` is kept in its row of `settings`: Storage's own shape (a test pins

@@ -93,8 +93,9 @@ public enum VoicePreference: String, Sendable, Hashable, Codable, CaseIterable {
 }
 
 /// A request ramp the coordinator asks for (design-2 §2.2, §2.3): the sizes of the first
-/// pieces bought from `anchor` on, after a start, a seek or a retune (a speed commit or an
-/// audio-affecting voice edit). The planner stays stateless: step k is the number of pieces
+/// pieces bought from `anchor` on, after a start, a seek or a retune (a speed commit, a
+/// switch to another voice or an audio-affecting voice edit, each restarting the current
+/// sentence: requests-6 decision 50). The planner stays stateless: step k is the number of pieces
 /// of the current fingerprint, stored or in flight, that start at or after the anchor and
 /// follow on from it without a gap. The coordinator clears the ramp on the next seek or
 /// play, or when the anchor's chapter is left.
@@ -105,10 +106,10 @@ public struct Ramp: Sendable, Hashable {
         /// A seek while listening, or the return from the on-device voice: first, then the
         /// grow-with-time ramp of PLAN 6.2.
         case seek
-        /// A speed commit or an audio-affecting voice edit: 20, first, then later.
-        /// `cutDone`: the coordinator has cut over to the new audio (at once for a Play
-        /// after a change made while paused, where nothing old plays). The later-size step
-        /// waits for it.
+        /// A speed commit, a voice switch or an audio-affecting voice edit: 20, first, then
+        /// later. `cutDone`: the coordinator plays the new audio (since decision 50 it
+        /// always sends true: the sentence restarts at once). The later-size step waits for
+        /// it.
         case retune(cutDone: Bool)
     }
 
@@ -191,8 +192,12 @@ public struct ListeningDemand: Sendable, Equatable {
     /// figure may pass that sentence's own length.
     public var playedSecondsInSentence: TimeInterval
     public var activity: ListeningActivity
-    /// Playback speed, `PlaybackRate.range`.
+    /// The speed of every cloud config `speeds` doesn't name, `PlaybackRate.range` (1× in
+    /// the app; tests that give only this have every config at it).
     public var rate: Double
+    /// Each cloud config's own speed by config id (requests-6 decision 49): the scheduler
+    /// asks each config at its speed (`ConfigRoster`).
+    public var speeds: [String: Double]
     /// Listening seconds played since the last seek, cold start or voice switch; 0 until
     /// audio starts (`AheadPlanner.Demand.stayedSeconds`).
     public var stayedSeconds: TimeInterval
@@ -220,7 +225,8 @@ public struct ListeningDemand: Sendable, Equatable {
 
     public init(
         bookID: String?, playhead: SentencePosition, playedSecondsInSentence: TimeInterval = 0,
-        activity: ListeningActivity, rate: Double = 1, stayedSeconds: TimeInterval = 0, seekGeneration: UInt64 = 0,
+        activity: ListeningActivity, rate: Double = 1, speeds: [String: Double] = [:], stayedSeconds: TimeInterval = 0,
+        seekGeneration: UInt64 = 0,
         previousSentenceRequested: Bool = false, voice: VoicePreference = .automatic,
         speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true, ramp: Ramp? = nil, trace: DemandTrace? = nil,
         configRevision: UInt64 = 0
@@ -230,6 +236,7 @@ public struct ListeningDemand: Sendable, Equatable {
         self.playedSecondsInSentence = max(playedSecondsInSentence, 0)
         self.activity = activity
         self.rate = rate
+        self.speeds = speeds
         self.stayedSeconds = max(stayedSeconds, 0)
         self.seekGeneration = seekGeneration
         self.previousSentenceRequested = previousSentenceRequested

@@ -56,7 +56,7 @@ extension PlaybackCoordinator {
     /// seconds are listening seconds (design-2 §1.7), with the pace measured on its renders
     /// at the current speed.
     var localPlayhead: LocalVoicePlayhead? {
-        if let download = downloadPlayhead { return download }
+        if let fallback = fallbackPlayhead { return fallback }
         let secondsPerCharacter = speech.secondsPerCharacter(at: localRate)
         if let item = queue.first(where: \.hasStarted), case .local(let local) = item.content {
             return LocalVoicePlayhead(
@@ -77,14 +77,16 @@ extension PlaybackCoordinator {
             secondsPerCharacter: secondsPerCharacter)
     }
 
-    /// A download playing as a lower source (Play First = Current: after the grace, or
-    /// while the cloud can't play), as the scheduler hears of it: like the on-device voice,
-    /// so `HandoffPlanner` aims the first cloud piece ahead of it and the return comes at a
-    /// covered boundary (design-3 §7.3 rule 6). Under Downloads a download is the first
-    /// choice, not a lower source: nil, and the demand says `.playing`.
-    var downloadPlayhead: LocalVoicePlayhead? {
-        guard preferences.playFirst == .current, let item = queue.first(where: \.hasStarted),
-              case .cloud(let run) = item.content, run.layout.isDownload else { return nil }
+    /// A fallback (a download or the Short-term Buffer) playing as a source ranked below
+    /// Current (after the grace, or while the cloud can't play), as the scheduler hears of
+    /// it: like the on-device voice, so `HandoffPlanner` aims the first cloud piece ahead of
+    /// it and the return comes at a covered boundary (design-3 §7.3 rule 6). A fallback
+    /// ranked above Current is the first choice, not a lower source: nil, and the demand
+    /// says `.playing`.
+    var fallbackPlayhead: LocalVoicePlayhead? {
+        guard let item = queue.first(where: \.hasStarted), case .cloud(let run) = item.content,
+              let label = run.layout.fallback, preferences.playFirstOrder.ranks(.current, above: label.origin.source)
+        else { return nil }
         let pace = BufferPolicy.defaultSecondsPerCharacter / max(run.layout.speed, 0.01)
         let runIndex = min(item.reached ?? 0, run.plan.sentences.count - 1)
         let entry = run.plan.firstEntry + runIndex
@@ -104,13 +106,14 @@ extension PlaybackCoordinator {
         guard let book else {
             return ListeningDemand(
                 bookID: nil, playhead: SentencePosition(chapterIndex: 0, sentenceIndex: 0), activity: .idle,
-                // The scheduler plans and checks audio at the synthesis speed.
-                rate: preferences.rate, voice: voicePreference, speaksChapterTitles: preferences.speaksChapterTitles,
+                // The scheduler plans and checks audio at each voice's own speed.
+                rate: preferences.speeds.fallback, speeds: preferences.speeds.cloud, voice: voicePreference, speaksChapterTitles: preferences.speaksChapterTitles,
                 skipsFrontMatter: preferences.skipsFrontMatter, configRevision: configRevision)
         }
         return ListeningDemand(
             bookID: book.bookID, playhead: playhead, playedSecondsInSentence: playedSecondsInSentence,
-            activity: activity, rate: preferences.rate, stayedSeconds: stayed.seconds(now: now),
+            activity: activity, rate: preferences.speeds.fallback, speeds: preferences.speeds.cloud,
+            stayedSeconds: stayed.seconds(now: now),
             seekGeneration: seekGeneration, previousSentenceRequested: previousSentenceRequested, voice: voicePreference,
             speaksChapterTitles: preferences.speaksChapterTitles, skipsFrontMatter: preferences.skipsFrontMatter,
             ramp: ramp, trace: trace?.demandTrace, configRevision: configRevision)
@@ -199,7 +202,8 @@ extension PlaybackCoordinator {
     private func makeSnapshot() -> NowPlayingSnapshot {
         guard let book else {
             return NowPlayingSnapshot(
-                rate: preferences.rate, speedSupport: speedSupport, buffer: buffer, link: link, lastError: lastError)
+                rate: currentRate, speedVoice: speedVoice, speeds: preferences.speeds, speedSupport: speedSupport,
+                buffer: buffer, link: link, lastError: lastError)
         }
         let chapter = book.chapters[playhead.chapterIndex]
         let highlight = chapter.flatMap { chapter -> HighlightedSentence? in
@@ -217,7 +221,8 @@ extension PlaybackCoordinator {
                 bookID: book.bookID, title: book.outline.metadata.title, author: book.outline.metadata.author,
                 chapterCount: book.outline.chapters.count),
             chapterIndex: playhead.chapterIndex, chapterTitle: outlineChapter?.title, sentence: highlight,
-            state: playState, voice: voiceInUse, rate: preferences.rate, speedSupport: speedSupport,
+            state: playState, voice: voiceInUse, rate: currentRate, speedVoice: speedVoice, speeds: preferences.speeds,
+            speedSupport: speedSupport,
             chapterElapsedSeconds: timing.elapsed,
             chapterDurationSeconds: timing.duration, buffer: buffer, link: link,
             sleepTimer: sleepTimer.map {
@@ -229,20 +234,21 @@ extension PlaybackCoordinator {
 
     // MARK: - Play First: the status line and the notice (design-3 §8.9, C7)
 
-    /// The status line's source: the item playing is a download's audio whose voice and
-    /// speed are not a current voice's (a download of the current settings is current
-    /// audio and shows nothing).
+    /// The status line's source: the item playing is a fallback's audio (a download or the
+    /// Short-term Buffer) whose voice and speed are not the current voice's (a download of
+    /// the current settings is current audio and shows nothing).
     var playingSource: PlayingSource? {
         guard let item = queue.first(where: \.hasStarted), case .cloud(let run) = item.content,
-              let label = run.layout.download else { return nil }
-        let current = book?.audio[run.chapterIndex]?.voices.map(\.fingerprint) ?? []
-        if let fingerprint = run.layout.fingerprint, current.contains(fingerprint) { return nil }
-        return .download(label)
+              let label = run.layout.fallback else { return nil }
+        let current = book?.audio[run.chapterIndex]?.voices.first?.fingerprint
+        if let fingerprint = run.layout.fingerprint, fingerprint == current { return nil }
+        return PlayingSource(label)
     }
 
     /// What a notice compares with: the settings before a change, read before it is made.
     struct NoticeContext {
-        /// The current voices' fingerprints of the playhead's chapter (the old settings).
+        /// The current voice's fingerprint of the playhead's chapter (the old settings), as a
+        /// set (empty while the on-device voice was chosen).
         var fingerprints: Set<VoiceFingerprint>
         /// The config of the cloud item playing, if any.
         var playingConfigID: String?
@@ -251,7 +257,7 @@ extension PlaybackCoordinator {
     func noticeContext() -> NoticeContext? {
         guard let audio = book?.audio[playhead.chapterIndex] else { return nil }
         return NoticeContext(
-            fingerprints: Set(audio.voices.map(\.fingerprint)),
+            fingerprints: Set(audio.voices.prefix(1).map(\.fingerprint)),
             playingConfigID: queue.first(where: \.hasStarted)?.cloudRun?.layout.configID)
     }
 
@@ -270,9 +276,9 @@ extension PlaybackCoordinator {
             next.append(noticeSentence(index, in: audio, change: change, before: before))
         }
         guard let found = SourceNotice.after(
-            change: change, playFirst: preferences.playFirst, cloudCanPlay: cloudCanPlay, nextSentences: next,
+            change: change, order: preferences.playFirstOrder, cloudCanPlay: cloudCanPlay, nextSentences: next,
             cannotPlayReason: cannotPlayReason, id: lastNoticeID &+ 1) else { return }
-        // Under Current with the on-device voice chosen no download plays, online or offline.
+        // With the on-device voice chosen no download below Current plays, online or offline.
         if case .downloadBypassed = found.kind, voicePreference == .onDevice { return }
         lastNoticeID = found.id
         notice = found
@@ -283,23 +289,35 @@ extension PlaybackCoordinator {
     private func noticeSentence(
         _ index: Int, in audio: ChapterAudio, change: SourceNotice.Change, before: NoticeContext
     ) -> SourceNotice.Sentence {
-        let placement = downloadPlacement(index, in: audio)
-        let download = placement.map { audio.fallbacks[$0.fallbackIndex] }
+        // The fallback that would play it: the first source other than Current in the order
+        // that covers it.
+        let current = audio.voices.first?.fingerprint
+        let placement = preferences.playFirstOrder.sources.lazy.filter { $0 != .current }.compactMap {
+            audio.fallbackPlacement(forSentence: index, preferredVoice: current, source: $0)
+        }.first
+        let fallback = placement.map { audio.fallbacks[$0.fallbackIndex] }
         var matchesNew = false
-        if change == .speed, let download, let voice = audio.voices.first?.fingerprint {
-            let speaks = SpeedSupport.cloudVoice(named: voice.voice).speaks(at: preferences.rate)
-            matchesNew = download.fingerprint.isSameVoice(as: voice) && abs(download.speed - speaks) < 0.001
+        if let fallback, let current {
+            switch change {
+            case .speed:
+                // The chapter's audio may not show the new speed yet: the speed decides.
+                let speaks = SpeedSupport.cloudVoice(named: current.voice).speaks(at: preferences.speeds.speed(of: speedVoice))
+                matchesNew = fallback.fingerprint.isSameVoice(as: current) && abs(fallback.speed - speaks) < 0.001
+            case .voice:
+                matchesNew = fallback.fingerprint == current
+            }
         }
         let previous = audio.fallbacks.first { fallback in
-            before.fingerprints.contains(fallback.fingerprint) && fallback.coverage.location(covering: index) != nil
+            fallback.downloadID != nil && before.fingerprints.contains(fallback.fingerprint)
+                && fallback.coverage.location(covering: index) != nil
         }
         return SourceNotice.Sentence(
-            download: download.map(Self.label), downloadMatchesNewSettings: matchesNew,
+            download: fallback.map(Self.label), downloadMatchesNewSettings: matchesNew,
             previousSettingsDownload: previous.map(Self.label))
     }
 
-    static func label(_ fallback: SourcedCoverage) -> DownloadAudioLabel {
-        DownloadAudioLabel(downloadID: fallback.downloadID, voiceName: fallback.voiceName, speed: fallback.speed)
+    static func label(_ fallback: SourcedCoverage) -> FallbackAudioLabel {
+        FallbackAudioLabel(origin: fallback.origin, voiceName: fallback.voiceName, speed: fallback.speed)
     }
 
     /// Why the cloud can't play, as a notice says it: no path (or only a satellite one),
@@ -314,11 +332,11 @@ extension PlaybackCoordinator {
         return nil
     }
 
-    /// The new settings are heard: an item of current audio (or the on-device voice) starts
-    /// with no retune pending, so the notice goes at once.
+    /// The new settings are heard: an item of current audio (or the on-device voice) starts,
+    /// so the notice goes at once.
     func clearNoticeIfNewSettingsHeard(_ item: QueuedItem) {
-        guard notice != nil, pendingRetune == nil, !retuneOnPlay else { return }
-        if case .cloud(let run) = item.content, run.layout.isDownload { return }
+        guard notice != nil, pendingVoiceChange == nil else { return }
+        if case .cloud(let run) = item.content, run.layout.isFallback { return }
         if case .titlePause = item.content { return }
         clearNotice()
     }
@@ -423,7 +441,7 @@ extension PlaybackCoordinator {
     /// The default pace at the speed the voice in use speaks at: listening seconds per
     /// character of text not stored (design-2 §1.7: the 1x seed divided by the speed).
     var defaultPace: Double {
-        BufferPolicy.defaultSecondsPerCharacter / max(speedSupport.speaks(at: preferences.rate), 0.01)
+        BufferPolicy.defaultSecondsPerCharacter / max(currentSpeed, 0.01)
     }
 
     private static func duration(of sentence: TTSSentence, at index: Int, in audio: ChapterAudio?, pace: Double) -> TimeInterval {
@@ -436,34 +454,63 @@ extension PlaybackCoordinator {
 
     // MARK: - Speed
 
-    /// What speeds the voice in use can make (design-2 §1.1): the voice of the item playing;
-    /// with nothing playing, the on-device voice while it has taken over or no cloud audio
-    /// can come, else the cloud voice in use; before the scheduler has named one, the
-    /// on-device voice.
+    /// Whose speed the player shows and sets (requests-6 decision 49): the voice playing
+    /// now, or the current voice while paused. The on-device voice while one of its
+    /// sentences plays, while it has taken over, while it was chosen, while no cloud audio
+    /// can come, or before the scheduler has named a config; otherwise the config in use
+    /// (an item of current audio playing names it when the scheduler has not). A fallback
+    /// playing (a download or the Short-term Buffer at its own speed) reports the current
+    /// voice; the status line names the fallback's speed.
+    var speedVoice: SpeedVoice {
+        if let item = queue.first(where: \.hasStarted) {
+            switch item.content {
+            case .local: return .onDevice
+            case .cloud(let run) where !run.layout.isFallback:
+                return .cloud(configID: link.activeConfigID ?? run.layout.configID)
+            case .cloud, .titlePause: break
+            }
+        }
+        if isHandedOff || voicePreference == .onDevice { return .onDevice }
+        if case .unavailable = link.outlook { return .onDevice }
+        return link.activeConfigID.map { .cloud(configID: $0) } ?? .onDevice
+    }
+
+    /// The speed the user set for `speedVoice` (`PlaybackRate.range`).
+    var currentRate: Double {
+        preferences.speeds.speed(of: speedVoice)
+    }
+
+    /// The speed `speedVoice` speaks at: `currentRate` as its voice can make it.
+    var currentSpeed: Double {
+        speedSupport.speaks(at: currentRate)
+    }
+
+    /// What speeds `speedVoice` can make (design-2 §1.1): the on-device voice's, or the
+    /// cloud voice's (of the item of current audio playing, else of the config in use).
     var speedSupport: SpeedSupport {
         #if DEBUG
         if let speedSupportOverride { return speedSupportOverride }
         #endif
-        if let item = queue.first(where: \.hasStarted) {
-            switch item.content {
-            case .cloud(let run): return .cloudVoice(named: run.layout.voiceName)
-            case .local: return onDeviceSpeedSupport
-            case .titlePause: break
+        switch speedVoice {
+        case .onDevice:
+            return onDeviceSpeedSupport
+        case .cloud:
+            if let item = queue.first(where: \.hasStarted), case .cloud(let run) = item.content, !run.layout.isFallback {
+                return .cloudVoice(named: run.layout.voiceName)
             }
+            if let voice = link.activeVoice { return .cloudVoice(named: voice.voice) }
+            return onDeviceSpeedSupport
         }
-        if isHandedOff { return onDeviceSpeedSupport }
-        if case .unavailable = link.outlook { return onDeviceSpeedSupport }
-        if let voice = link.activeVoice { return .cloudVoice(named: voice.voice) }
-        return onDeviceSpeedSupport
     }
 
     var onDeviceSpeedSupport: SpeedSupport {
         .onDevice(maximumRate: dependencies.localVoices.maximumRate)
     }
 
-    /// The speed the on-device voice renders at: the listening speed, at most its fastest.
+    /// The speed the on-device voice renders at: its own speed (requests-6 decision 49), at
+    /// most its fastest.
     var localRate: Double {
-        onDeviceSpeedSupport.speaks(at: preferences.rate)
+        onDeviceSpeedSupport.speaks(at: preferences.speeds.onDevice)
     }
 
     /// The speed of the audio heard now: the item playing was made at it (a cloud piece's
@@ -472,12 +519,12 @@ extension PlaybackCoordinator {
     var audibleSpeed: Double {
         if let item = queue.first(where: \.hasStarted) {
             switch item.content {
-            case .cloud(let run): return run.layout.fingerprint == nil ? preferences.rate : run.layout.speed
+            case .cloud(let run): return run.layout.fingerprint == nil ? currentRate : run.layout.speed
             case .local(let local): return local.rate
             case .titlePause: break
             }
         }
-        return speedSupport.speaks(at: preferences.rate)
+        return currentSpeed
     }
 }
 

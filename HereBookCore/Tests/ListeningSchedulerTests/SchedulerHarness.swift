@@ -170,12 +170,13 @@ final class SchedulerHarness: Sendable {
     func listen(
         _ activity: ListeningActivity, at sentence: Int, chapter: Int = 0, book: String = TestBook.id,
         generation: UInt64 = 1, stayed: TimeInterval = 0, played: TimeInterval = 0, rate: Double = 1,
-        voice: VoicePreference = .automatic, previousSentence: Bool = false
+        speeds: [String: Double] = [:], voice: VoicePreference = .automatic, previousSentence: Bool = false,
+        ramp: Ramp? = nil
     ) async {
         await scheduler.update(ListeningDemand(
             bookID: book, playhead: SentencePosition(chapterIndex: chapter, sentenceIndex: sentence),
-            playedSecondsInSentence: played, activity: activity, rate: rate, stayedSeconds: stayed,
-            seekGeneration: generation, previousSentenceRequested: previousSentence, voice: voice))
+            playedSecondsInSentence: played, activity: activity, rate: rate, speeds: speeds, stayedSeconds: stayed,
+            seekGeneration: generation, previousSentenceRequested: previousSentence, voice: voice, ramp: ramp))
         await settle()
     }
 

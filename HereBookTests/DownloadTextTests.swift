@@ -153,8 +153,8 @@ struct DownloadTextTests {
     @Test func noRemovedTermsRemain() {
         var texts: [String] = []
         for note in DownloadRecord.PlaybackNote.allCases { texts.append(DownloadText.playbackNote(note, locale: Self.english)) }
-        for playFirst in [PlayFirst.current, .downloads] {
-            texts.append(DownloadText.voiceFooter(playFirst: playFirst, isOnDeviceVoiceChosen: true, voiceName: "X", locale: Self.english))
+        for downloadsFirst in [false, true] {
+            texts.append(DownloadText.voiceFooter(downloadsFirst: downloadsFirst, isOnDeviceVoiceChosen: true, voiceName: "X", locale: Self.english))
         }
         for text in texts {
             for term in ["Playback Order", "Earlier Audio", "Short-term Buffer"] { #expect(!text.contains(term)) }
@@ -162,11 +162,11 @@ struct DownloadTextTests {
     }
 
     @Test func theVoiceFooterFollowsPlayFirst() {
-        let current = DownloadText.voiceFooter(playFirst: .current, isOnDeviceVoiceChosen: true, voiceName: "Xiaoxiao", locale: Self.english)
+        let current = DownloadText.voiceFooter(downloadsFirst: false, isOnDeviceVoiceChosen: true, voiceName: "Xiaoxiao", locale: Self.english)
         #expect(current.hasPrefix("Made with the voice and speed you use now."))
         #expect(current.contains("It plays with this voice and speed, and whenever the cloud can't play."))
         #expect(current.hasSuffix("this download plays when you switch to Xiaoxiao."))
-        let downloads = DownloadText.voiceFooter(playFirst: .downloads, isOnDeviceVoiceChosen: true, voiceName: "Xiaoxiao", locale: Self.english)
+        let downloads = DownloadText.voiceFooter(downloadsFirst: true, isOnDeviceVoiceChosen: true, voiceName: "Xiaoxiao", locale: Self.english)
         #expect(downloads.hasSuffix("It plays first, whatever voice and speed you use."))
     }
 

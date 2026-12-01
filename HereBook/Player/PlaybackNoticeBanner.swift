@@ -76,10 +76,11 @@ struct PlaybackNoticeBanner: View {
     }
 }
 
-/// The notice's words (design-3 §8.9's table as FINAL v4 keeps it; C7) and its symbol.
+/// The notice's words (design-3 §8.9's table as FINAL v4 keeps it; C7; requests-6 decision
+/// 51's buffer notices) and its symbol.
 enum PlaybackNoticeText {
     static func text(for notice: SourceNotice) -> LocalizedStringResource {
-        let voice = notice.download.voiceName
+        let voice = PlayerFormat.voiceName(notice.download.voiceName)
         let speed = PlayerFormat.rate(notice.download.speed)
         switch notice.kind {
         case .startsAfterDownload(.speed):
@@ -106,14 +107,31 @@ enum PlaybackNoticeText {
             return LocalizedStringResource(
                 "Out of free characters: playing your download (\(voice) \(speed)).",
                 comment: "Notice when every cloud voice is out of free characters and a download plays: the download's voice and speed, such as “Xiaoxiao 1.2×”.")
+        case .startsAfterBuffer(.speed):
+            return LocalizedStringResource(
+                "Your new speed starts after the short-term buffer.",
+                comment: "Notice after a speed change while Play First puts the short-term buffer above Current and it covers what's next.")
+        case .startsAfterBuffer(.voice):
+            return LocalizedStringResource(
+                "Your new voice starts after the short-term buffer.",
+                comment: "Notice after a voice change while Play First puts the short-term buffer above Current and it covers what's next.")
+        case .playingBuffer(.offline):
+            return LocalizedStringResource(
+                "Offline: playing the short-term buffer (\(voice) \(speed)).",
+                comment: "Notice when the cloud can't play for lack of internet and audio buffered earlier with another voice or speed plays: its voice and speed, such as “Xiaoxiao 1×”.")
+        case .playingBuffer(.outOfQuota):
+            return LocalizedStringResource(
+                "Out of free characters: playing the short-term buffer (\(voice) \(speed)).",
+                comment: "Notice when every cloud voice is out of free characters and audio buffered earlier with another voice or speed plays: its voice and speed, such as “Xiaoxiao 1×”.")
         }
     }
 
     static func symbol(for kind: SourceNotice.Kind) -> String {
         switch kind {
         case .startsAfterDownload, .downloadBypassed: "arrow.down.circle"
-        case .playingDownload(.offline): "wifi.slash"
-        case .playingDownload(.outOfQuota): "exclamationmark.circle"
+        case .startsAfterBuffer: "clock.arrow.circlepath"
+        case .playingDownload(.offline), .playingBuffer(.offline): "wifi.slash"
+        case .playingDownload(.outOfQuota), .playingBuffer(.outOfQuota): "exclamationmark.circle"
         }
     }
 }

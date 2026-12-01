@@ -259,8 +259,9 @@ extension HereBookServices {
         }
         let voice = DownloadPlanner.frozenVoice(
             configID: chosen.configID, displayName: chosen.displayName, azure: chosen.azure,
-            speedSetting: settings.playbackRate, mayBeOut: mayBeOut)
-        let speed = DownloadPace.speed(setting: settings.playbackRate, isFixedSpeed: voice.isFixedSpeed)
+            speedSetting: configSpeed(chosen.configID), mayBeOut: mayBeOut)
+        // The chosen voice's own speed (requests-6 decision 49).
+        let speed = DownloadPace.speed(setting: configSpeed(chosen.configID), isFixedSpeed: voice.isFixedSpeed)
 
         // The starts, each mapped to its sentence's first character.
         let first = outline.firstChapterToListen(skippingFrontMatter: settings.skipsFrontMatter) ?? outline.chapters[0].index
@@ -325,7 +326,7 @@ extension HereBookServices {
             requestSize: chosen.requestSize, monthlyAllowance: chosen.hasMonthlyAllowance ? chosen.monthlyAllowance : nil,
             usedThisMonth: usedThisMonth(keyFingerprint: chosen.keyFingerprint), bytesPerSecond: DownloadPlanner.bytesPerSecond(voice.synthesis),
             background: background, downloadsAhead: max(downloadsAhead, 0),
-            isOnDeviceVoiceChosen: link.outlook == .unavailable(.onDeviceVoiceChosen), playFirst: settings.playFirst,
+            isOnDeviceVoiceChosen: link.outlook == .unavailable(.onDeviceVoiceChosen), playFirstOrder: settings.playFirstOrder,
             bookLanguage: outline.metadata.language))
     }
 

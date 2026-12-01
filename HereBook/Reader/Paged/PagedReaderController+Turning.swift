@@ -48,6 +48,8 @@ extension PagedReaderController {
         if isAnimatingTurn {
             guard animated else { return false }
             queuedTurn = forward
+            // The later ask wins: this tap's turn, not a reveal asked for before it.
+            owesReveal = false
             return true
         }
         guard let target = forward ? target(after: current) : target(before: current) else { return false }
@@ -162,19 +164,24 @@ extension PagedReaderController {
             }
             settle(page)
             // A scrub's step reached during the turn, or a lift: on the next run-loop turn,
-            // once the page view is done with this transition (requests-5 decision 45).
+            // once the page view is done with this transition (requests-5 decision 45). So
+            // is a tap's turn, or a reveal, asked for during it (after the slide's page is
+            // set again above, which would otherwise put this page back over it).
             if isScrubbing { DispatchQueue.main.async { [weak self] in self?.scrubTurnEnded() } }
             DispatchQueue.main.async { [weak self] in self?.turnQueued() }
+            if owesReveal { DispatchQueue.main.async { [weak self] in self?.revealOwed() } }
         }
         if !animates { settle(page) }
     }
 
-    /// The page shown came to rest: the reader's place moves to it (unless it keeps where
-    /// it was put), a search hit on it is marked, the chapters beside it are made ready,
-    /// and the reader saves the place. While scrubbing the place moves with each page, but
-    /// nothing is reported or saved, and following does not resume, until the scrub ends.
+    /// The page shown came to rest: 回到朗读位置 follows what it shows (requests-6 decision
+    /// 47, also for each page of a scrub), the reader's place moves to it (unless it keeps
+    /// where it was put), a search hit on it is marked, the chapters beside it are made
+    /// ready, and the reader saves the place. While scrubbing the place moves with each
+    /// page, but nothing is reported or saved until the scrub ends.
     func settle(_ page: PageViewController) {
         guard page === current, let shown = page.shown else { return }
+        if isAttached { reader.surfaceVisibleTextChanged() }
         if !page.keepsAnchor || anchor == nil { anchor = shown.position }
         if let mark = pendingMark, mark.chapter == shown.chapter.index {
             pendingMark = nil
@@ -236,7 +243,7 @@ extension PagedReaderController: UIPageViewControllerDataSource {
 
 extension PagedReaderController: UIPageViewControllerDelegate {
     /// A finger is turning the page: the menu goes, a jump still waiting is dropped, and
-    /// the text stops following the voice.
+    /// auto-follow waits (requests-6 decision 48).
     func pageViewController(_ pageViewController: UIPageViewController, willTransitionTo pendingViewControllers: [UIViewController]) {
         isUserTurning = true
         waiting = nil
@@ -245,17 +252,22 @@ extension PagedReaderController: UIPageViewControllerDelegate {
         reader.surfaceBeganMoving()
     }
 
-    /// The finger let go: on the new page, or back on the old one.
+    /// The finger let go and the page finished moving: on the new page, or back on the old
+    /// one. The end of the turn counts as a touch for auto-follow, and a reveal asked for
+    /// during it is made on the next run-loop turn: a sliding page view set to another page
+    /// from within this callback keeps showing the old one while it reports the new one.
     func pageViewController(
         _ pageViewController: UIPageViewController, didFinishAnimating finished: Bool,
         previousViewControllers: [UIViewController], transitionCompleted completed: Bool
     ) {
         isUserTurning = false
+        reader.surfaceEndedMoving()
         // A page the finger turned to moves the reader's place, even when it is the very
         // page a jump or a new layout put up before (the page view keeps that one as the
         // neighbor of the next): its kept anchor would now name another page.
         if completed { current?.keepsAnchor = false }
         if let current { settle(current) }
         if needsLayout { layOutAgain() }
+        if owesReveal { DispatchQueue.main.async { [weak self] in self?.revealOwed() } }
     }
 }

@@ -28,7 +28,6 @@ extension HereBookServices {
     public func usage() -> AsyncStream<[UsageMeter]> {
         let configs = storage.lasting { [repository = database.cloudConfigs] in repository.observe() }
         let usage = database.usage
-        let settings = database.settings
         let storage = storage
         let scheduler = scheduler
         let dates = environment.dates
@@ -48,7 +47,12 @@ extension HereBookServices {
                                 let totals = storage.lasting {
                                     usage.observeCurrentTotals(keyFingerprint: key.fingerprint, resetDay: key.resetDay)
                                 }
-                                let rates = storage.lasting { settings.observe(ListeningSettings.playbackRate) }
+                                // The speed of the key's voice is its config's own (requests-6
+                                // decision 49): part of the key, so a new speed follows anew.
+                                let rates = AsyncStream<Double> { continuation in
+                                    continuation.yield(key.speed)
+                                    continuation.finish()
+                                }
                                 await UsageKey.follow(totals: totals, rates: rates) { totals, rate in
                                     var pace: Double?
                                     if let voice = key.voice {
@@ -121,6 +125,8 @@ struct UsageKey: Hashable, Sendable {
     /// the first of the key's configs with a usable voice, at no speed (the usage is per
     /// voice; the pace depends on the speed, `pace(of:rate:scheduler:)`).
     let voice: VoiceFingerprint?
+    /// That config's own speed (requests-6 decision 49), 1× without one.
+    var speed: Double = PlaybackRate.normal
 
     /// Seconds of listening per character of `voice` at the listening speed `rate`
     /// (design-2 §1.7): the measured pace of the audio made at that speed when there is
@@ -174,9 +180,11 @@ struct UsageKey: Hashable, Sendable {
         }
         return order.map { fingerprint in
             let configs = members[fingerprint] ?? []
+            let voiced = configs.first { StoredConfigShape($0).azure != nil }
             return UsageKey(
                 fingerprint: fingerprint, resetDay: configs.lazy.compactMap(\.usageResetDay).first ?? 1,
-                voice: configs.lazy.compactMap { StoredConfigShape($0).azure?.fingerprint }.first)
+                voice: voiced.flatMap { StoredConfigShape($0).azure?.fingerprint },
+                speed: PlaybackRate.normalized(voiced?.speed ?? PlaybackRate.normal))
         }
     }
 }

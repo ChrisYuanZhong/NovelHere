@@ -3,6 +3,7 @@ import ListeningContracts
 import Testing
 import TTSControl
 import TTSPlanning
+import ListeningShared
 @testable import ListeningCoordinator
 
 @Suite struct PreferencesTests {
@@ -22,7 +23,26 @@ import TTSPlanning
     }
 
     @Test func theRateIsKeptInItsRange() {
-        #expect(ListeningPreferences(rate: 9).rate == PlaybackRate.range.upperBound)
-        #expect(ListeningPreferences(rate: .nan).rate == PlaybackRate.normal)
+        #expect(ListeningPreferences(rate: 9).speeds.fallback == PlaybackRate.range.upperBound)
+        #expect(ListeningPreferences(rate: .nan).speeds.onDevice == PlaybackRate.normal)
+        #expect(ListeningPreferences().playFirstOrder == .default)
+    }
+
+    /// requests-6 decision 49: every voice has its own speed, each in its range.
+    @Test func eachVoiceHasItsOwnSpeed() {
+        let speeds = VoiceSpeeds(cloud: ["a": 1.25, "b": 9], fallback: 1, onDevice: 0.8)
+        #expect(speeds.speed(of: .cloud(configID: "a")) == 1.25)
+        #expect(speeds.speed(of: .cloud(configID: "b")) == PlaybackRate.range.upperBound)
+        #expect(speeds.speed(of: .cloud(configID: "c")) == 1)
+        #expect(speeds.speed(of: .onDevice) == 0.8)
+        let changed = speeds.setting(1.5, for: .cloud(configID: "c")).setting(1.03, for: .onDevice)
+        #expect(changed.speed(ofConfig: "c") == 1.5)
+        #expect(changed.onDevice == PlaybackRate.normalized(1.03))
+        #expect(changed.changes(from: speeds).map(\.voice) == [.cloud(configID: "c"), .onDevice])
+        #expect(VoiceSpeeds.all(1.5).speed(of: .cloud(configID: "x")) == 1.5)
+        #expect(PlaybackCoordinator.changedVoices(from: speeds, to: changed, including: .cloud(configID: "a"))
+            == [.cloud(configID: "c"), .onDevice])
+        #expect(PlaybackCoordinator.changedVoices(from: .all(1), to: .all(1.5), including: .cloud(configID: "a"))
+            == [.onDevice, .cloud(configID: "a")])
     }
 }

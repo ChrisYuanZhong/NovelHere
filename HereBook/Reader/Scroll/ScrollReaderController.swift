@@ -100,6 +100,9 @@ final class ScrollReaderController: UIViewController {
     /// Our own animated scroll to a chapter's start (the status bar's tap, `+ChapterStart`)
     /// is under way: changes above the screen wait for its end, as for following.
     var isAnimatingToStart = false
+    /// An explicit reveal is stopping a fling where it is (requests-6 decision 53): the end
+    /// of the momentum that this reports is not a rest, since the reveal moves on at once.
+    var isStoppingMomentum = false
 
     // The bottom bar's scrub (`+Scrub`, design.md §1.8 "Scroll").
     /// A finger scrubs the chapter on screen: only the scrub moves the text, nothing is
@@ -203,6 +206,10 @@ final class ScrollReaderController: UIViewController {
         scrollView.showsVerticalScrollIndicator = !isContinuous
         view.addSubview(scrollView)
         installGestures()
+        // The fingers on the text, for auto-follow (requests-6 decision 48).
+        view.addGestureRecognizer(SurfaceTouchRecognizer { [weak reader] began, ended in
+            reader?.surfaceTouches(began: began, ended: ended)
+        })
     }
 
     override func viewDidLayoutSubviews() {
@@ -213,9 +220,11 @@ final class ScrollReaderController: UIViewController {
         updateGeometry()
     }
 
+    /// The top bar came or went too: what it covers is not on screen (requests-6 decision 54).
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         updateGeometry()
+        if isAttached { reader.surfaceVisibleTextChanged() }
     }
 
     /// A scrub cannot outlive the screen: it ends, saved, and its display link goes.

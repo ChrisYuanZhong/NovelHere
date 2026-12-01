@@ -1,3 +1,4 @@
+import CoreModel
 import Foundation
 import GRDB
 import ListeningContracts
@@ -22,7 +23,7 @@ import Testing
             WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'grdb_migrations' ORDER BY name
             """)
         #expect(tables == Self.tables)
-        #expect(try raw.strings("SELECT identifier FROM grdb_migrations") == ["v1", "v2", "v3", "v4"])
+        #expect(try raw.strings("SELECT identifier FROM grdb_migrations") == ["v1", "v2", "v3", "v4", "v5"])
         #expect(try raw.strings("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'audioPiece_place'").count == 1)
     }
 
@@ -55,7 +56,7 @@ import Testing
     /// will not run it again. The schema each step leaves behind is compared with the text
     /// it had when it was written (Fixtures/schema-<step>.sql). A change to the schema is a
     /// new step, with a fixture of its own.
-    @Test(arguments: ["v1", "v2", "v3", "v4"])
+    @Test(arguments: ["v1", "v2", "v3", "v4", "v5"])
     func everySchemaStepIsFrozen(step: String) throws {
         let queue = try DatabaseQueue()
         try Schema.migrator.migrate(queue, upTo: step)
@@ -120,6 +121,62 @@ import Testing
         #expect(try database.audioPieces.record(id: new.id)?.speechStart == 0.14)
     }
 
+    /// Step v5 (requests-6 decisions 49, 51): a database as build 6 left it, with the one
+    /// speed 1.35× and Play First = Downloads, gives every config and the on-device voice
+    /// 1.35× and the order Downloads, Current, Short-term Buffer. The old rows stay.
+    @Test func stepV5GivesEveryVoiceTheSpeedAndMakesTheOrder() async throws {
+        let (database, directory) = try Self.v4Database(settings: [
+            ("listening.playbackRate", "1.35"), ("listening.playFirst", #""downloads""#),
+        ])
+        defer { _ = directory }
+        #expect(try await database.cloudConfigs.config(id: "a")?.speed == 1.35)
+        #expect(try await database.cloudConfigs.config(id: "b")?.speed == 1.35)
+        #expect(try await database.settings.value(for: ListeningSettings.onDeviceSpeed) == 1.35)
+        #expect(try await database.settings.value(for: ListeningSettings.playFirstOrder).sources == [.downloads, .current, .buffer])
+        #expect(try await database.settings.value(for: ListeningSettings.playbackRate) == 1.35)
+        #expect(try await database.settings.value(for: ListeningSettings.playFirst) == .downloads)
+    }
+
+    /// With no speed stored (1×, the old default) the configs stay at nil (1×) and the
+    /// on-device speed gets no row; Play First = Current makes no order row.
+    @Test func stepV5WithNothingStoredKeepsTheDefaults() async throws {
+        let (database, directory) = try Self.v4Database(settings: [("listening.playFirst", #""current""#)])
+        defer { _ = directory }
+        #expect(try await database.cloudConfigs.config(id: "a")?.speed == nil)
+        #expect(try await database.settings.value(for: ListeningSettings.onDeviceSpeed) == 1)
+        #expect(try await database.settings.value(for: ListeningSettings.playFirstOrder) == .default)
+        #expect(try database.strings("SELECT key FROM settings ORDER BY key") == ["listening.playFirst"])
+        // A 1× stored the way build 6 wrote it ("1").
+        let (one, oneDirectory) = try Self.v4Database(settings: [("listening.playbackRate", "1")])
+        defer { _ = oneDirectory }
+        #expect(try await one.cloudConfigs.config(id: "b")?.speed == 1)
+    }
+
+    /// A database migrated up to v4 with two configs and `settings`, then opened.
+    static func v4Database(settings: [(String, String)]) throws -> (StorageDatabase, TemporaryDirectory) {
+        let directory = try TemporaryDirectory()
+        try FileManager.default.createDirectory(
+            at: directory.databaseURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        do {
+            let queue = try DatabaseQueue(path: directory.databaseURL.path)
+            try Schema.migrator.migrate(queue, upTo: "v4")
+            try queue.write { db in
+                for (index, id) in ["a", "b"].enumerated() {
+                    try db.execute(
+                        sql: """
+                            INSERT INTO ttsConfig (id, sortOrder, name, json, isEnabled, tier, hasSucceededBefore)
+                            VALUES (?, ?, ?, '{}', 1, 'f0', 0)
+                            """,
+                        arguments: [id, index, id])
+                }
+                for (key, value) in settings {
+                    try db.execute(sql: "INSERT INTO settings (key, value) VALUES (?, ?)", arguments: [key, value])
+                }
+            }
+        }
+        return (try directory.open(), directory)
+    }
+
     @Test func openingAgainRunsNoStepTwiceAndKeepsTheRows() async throws {
         let directory = try TemporaryDirectory()
         let sample = Sample.book()
@@ -133,7 +190,7 @@ import Testing
         #expect(try database.books.chapters(bookID: sample.book.id) == sample.chapters)
         // The first opening ran every step and said so; the second ran none.
         let migrations = try await database.diagnostics.page(limit: 10, kind: .storage)
-        #expect(migrations.map(\.event) == [.storage(StorageDiagnostic(.migrated, count: 4))])
+        #expect(migrations.map(\.event) == [.storage(StorageDiagnostic(.migrated, count: 5))])
     }
 
     @Test func aFileWithStepsOfALaterVersionIsNotOpened() throws {

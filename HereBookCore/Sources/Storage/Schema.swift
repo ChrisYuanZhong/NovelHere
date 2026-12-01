@@ -27,8 +27,29 @@ enum Schema {
         migrator.registerMigration("v4") { db in
             try db.execute(sql: v4)
         }
+        migrator.registerMigration("v5") { db in
+            try db.execute(sql: v5)
+        }
         return migrator
     }
+
+    /// A speed per voice and Play First as an order (requests-6 decisions 49, 51).
+    ///
+    /// `ttsConfig.speed` is each cloud voice's own speed (NULL reads as 1×), and
+    /// `listening.onDeviceSpeed` the on-device voice's. Every config and the on-device voice
+    /// start at the speed that was global (`listening.playbackRate`, the JSON text of a
+    /// Double, which CAST reads); with no such row they stay at 1×, the old default. Play
+    /// First = Downloads becomes the order Downloads, Current, Buffer; any other choice reads
+    /// as the default order. The two old rows stay and are never written again.
+    private static let v5 = """
+        ALTER TABLE ttsConfig ADD COLUMN speed REAL;
+        UPDATE ttsConfig SET speed = (SELECT CAST(value AS REAL) FROM settings WHERE key = 'listening.playbackRate');
+        INSERT OR IGNORE INTO settings (key, value)
+            SELECT 'listening.onDeviceSpeed', value FROM settings WHERE key = 'listening.playbackRate';
+        INSERT OR IGNORE INTO settings (key, value)
+            SELECT 'listening.playFirstOrder', '["downloads","current","buffer"]'
+            FROM settings WHERE key = 'listening.playFirst' AND value = '"downloads"';
+        """
 
     /// Downloads for offline listening (design-3 §4.1) and the configs' 429 evidence
     /// (design-3 §6.4).

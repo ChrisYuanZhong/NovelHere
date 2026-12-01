@@ -63,6 +63,9 @@ final class PagedReaderController: UIViewController {
     /// A tap's turn asked for during a turn's animation, made when it ends (forward or
     /// back): quick taps are not lost to a page curl's longer animation.
     var queuedTurn: Bool?
+    /// An explicit reveal (回到朗读位置, Play, Read from Here) asked for while a page turned:
+    /// made, to the sentence read aloud then, as soon as the turn ends (requests-6 decision 53).
+    var owesReveal = false
     /// What lies over the text (`ReaderChrome`).
     private(set) var chrome = ReaderChrome()
     /// Swipes that turn the page when pages turn without animation, which has no dragging.
@@ -138,6 +141,10 @@ final class PagedReaderController: UIViewController {
         view.addSubview(barEdge)
         installGestures()
         install(pageController)
+        // The fingers on the pages, for auto-follow (requests-6 decision 48).
+        view.addGestureRecognizer(SurfaceTouchRecognizer { [weak reader] began, ended in
+            reader?.surfaceTouches(began: began, ended: ended)
+        })
     }
 
     override func viewDidLayoutSubviews() {
@@ -148,9 +155,11 @@ final class PagedReaderController: UIViewController {
         updateGeometry()
     }
 
+    /// The top bar came or went too: what it covers is not on screen (requests-6 decision 54).
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         updateGeometry()
+        if isAttached { reader.surfaceVisibleTextChanged() }
     }
 
     // MARK: - Page turn style

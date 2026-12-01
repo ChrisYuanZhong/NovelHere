@@ -69,8 +69,8 @@ extension HereBookServices {
         let downloads = try? await database.downloads.all()
         if let downloads {
             _ = try? await audioStore.applyRetention(
-                launchRetentionPolicy(settings), resumePositions: resumePositions, playingBookID: recent.first?.bookID,
-                currentFingerprints: currentFingerprints(configs, rate: settings.playbackRate),
+                launchRetentionPolicy(settings, configs: configs), resumePositions: resumePositions, playingBookID: recent.first?.bookID,
+                currentFingerprints: currentFingerprints(configs),
                 holds: downloads.map(\.hold))
         }
 
@@ -95,7 +95,7 @@ extension HereBookServices {
                 nowPlaying: CoverFillingNowPlaying(inner: environment.nowPlaying, library: library),
                 remoteCommands: environment.remoteCommands, backgroundTasks: environment.backgroundTasks,
                 diagnostics: database.diagnostics, clock: environment.clock),
-            preferences: settings.preferences)
+            preferences: settings.preferences(configs: configs))
         await coordinator.start()
         if let last = recent.first {
             // A book whose text cannot be served stays closed; the library still lists it.
@@ -143,26 +143,32 @@ extension HereBookServices {
     }
 
     /// The launch's retention policy (design-2 §1.7): stored audio is already at the speed,
-    /// so the policy is built at speed 1 with the pace at the speed. Nothing is measured
+    /// so the policy is built at speed 1 with the pace at the speed: the speed of the first
+    /// enabled config with a key (requests-6 decision 49), else 1×. Nothing is measured
     /// before the scheduler runs, so the pace is the seed's ÷ the speed.
-    static func launchRetentionPolicy(_ settings: ListeningSettingsValues) -> BufferPolicy {
-        let speed = PlaybackRate.normalized(settings.playbackRate)
+    static func launchRetentionPolicy(_ settings: ListeningSettingsValues, configs: [StoredCloudConfig]) -> BufferPolicy {
+        let speed = PlaybackRate.normalized(firstUsableSpeed(configs))
         return BufferPolicy(
             settings: settings.buffer, speed: 1, secondsPerCharacter: BufferPolicy.defaultSecondsPerCharacter / speed)
     }
 
+    /// The speed of the first enabled config with a key, else 1×.
+    static func firstUsableSpeed(_ configs: [StoredCloudConfig]) -> Double {
+        configs.first { $0.isEnabled && $0.keyFingerprint != nil }?.speed ?? PlaybackRate.normal
+    }
+
     /// What playback would ask for now (design-2 §1.8): the voice of every enabled Azure
-    /// config with a key, at the listening speed (`AzureVoiceConfig.atSpeed`, the
-    /// scheduler's roster rule). Retention gives every other group (an old speed, old
-    /// voice settings, a voice no config has) no resume reserve and evicts it first under
-    /// the size cap. The consent does not enter into it: withdrawing it stops requests,
-    /// not what the stored audio is worth.
-    static func currentFingerprints(_ configs: [StoredCloudConfig], rate: Double) -> Set<VoiceFingerprint> {
+    /// config with a key, each at its own speed (`AzureVoiceConfig.atSpeed`, the scheduler's
+    /// roster rule; requests-6 decision 49). Retention gives every other group (an old
+    /// speed, old voice settings, a voice no config has) no resume reserve and evicts it
+    /// first under the size cap. The consent does not enter into it: withdrawing it stops
+    /// requests, not what the stored audio is worth.
+    static func currentFingerprints(_ configs: [StoredCloudConfig]) -> Set<VoiceFingerprint> {
         Set(configs.compactMap { config in
             guard config.isEnabled, config.keyFingerprint != nil, let azure = StoredConfigShape(config).azure else {
                 return nil
             }
-            return azure.atSpeed(rate).fingerprint
+            return azure.atSpeed(config.speed ?? PlaybackRate.normal).fingerprint
         })
     }
 
@@ -170,8 +176,8 @@ extension HereBookServices {
 
     /// Follows the tables whose changes steer the listening layer: settings and configs
     /// (pushed, see `push`), replacement rules (the library prepares TTS text again) and
-    /// recent listening positions (retention's resume reserve); and the coordinator's speed,
-    /// which a remote command can change (`keepRate`). Each table through `storage`, so a
+    /// recent listening positions (retention's resume reserve); and the coordinator's speeds,
+    /// which the player and a remote command can change (`keepSpeeds`). Each table through `storage`, so a
     /// read failure does not end the following.
     ///
     /// The cloud consent is not followed: only `giveCloudConsent` and `withdrawCloudConsent`
@@ -202,7 +208,7 @@ extension HereBookServices {
                 }
             },
             Task { [weak self] in
-                for await _ in snapshots { await self?.keepRate() }
+                for await _ in snapshots { await self?.keepSpeeds() }
             },
         ]
     }

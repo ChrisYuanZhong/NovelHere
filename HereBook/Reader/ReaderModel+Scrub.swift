@@ -4,8 +4,10 @@ import QuartzCore
 
 // The hold-to-scrub chapter slider (design.md §1.7–§1.15): the bottom bar's hold or drag
 // (requests-4 decision 28, `ScrubGesture`) starts a session, the finger's moves step the
-// surface's text (by page, or by scroll), and the lift ends it with one save. The scrub moves only the text: the voice plays on, and the first
-// real movement stops following, so 回到朗读位置 appears.
+// surface's text (by page, or by scroll), and the lift ends it with one save. The scrub moves
+// only the text: the voice plays on, 回到朗读位置 appears once the listening sentence leaves
+// the screen (requests-6 decision 47), and auto-follow leaves the text alone while it lasts
+// and for a second after (decision 48).
 extension ReaderModel {
     private static let scrubLogger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Scrub")
     #if DEBUG
@@ -24,6 +26,7 @@ extension ReaderModel {
         let session = ScrubSession.begin(
             span: span, fingerX: x, bar: bar, after: scrubFeedback, now: CACurrentMediaTime())
         scrubFingerMoved = CACurrentMediaTime()
+        touch.beginHold(at: scrubFingerMoved)
         scrubSession = session
         if chapterSpan != span { chapterSpan = span }
         scrubFeedback = session.feedback
@@ -45,12 +48,13 @@ extension ReaderModel {
     }
 
     /// The finger lifted, the gesture was canceled, or something interrupted the scrub:
-    /// the surface shows what it scrubbed to, reports and saves it once, and follows the
-    /// voice again if its sentence is in view. Idempotent.
+    /// the surface shows what it scrubbed to, reports and saves it once, and auto-follow
+    /// waits a second from now. Idempotent.
     func endScrub() {
         guard var session = scrubSession else { return }
         let effects = session.end()
         scrubSession = nil
+        touch.endHold(at: CACurrentMediaTime())
         isScrubbing = false
         scrubDisplay = nil
         apply(effects)
@@ -76,7 +80,7 @@ extension ReaderModel {
 
     /// VoiceOver's "Position in Chapter" adjustment: a page (or a tenth of the chapter's
     /// range) forward or back, as one begin / scrub / end on the surface, so it saves once
-    /// and stops following like a scrub. No haptic.
+    /// and counts as the user's move like a scrub. No haptic.
     func adjustChapterPosition(forward: Bool) {
         guard phase == .reading, !isScrubbing, let surface, let span = surface.scrubSpan(),
             let position = span.position, span.upperBound > 0
@@ -84,7 +88,7 @@ extension ReaderModel {
         let step = span.unit == .pages ? 1 : 0.1
         let target = min(max(position + (forward ? step : -step), 0), span.reachable)
         guard target != position else { return }
-        stopFollowing()
+        noteUserMove()
         surface.beginScrub()
         surface.scrub(to: target)
         surface.endScrub(moved: true)
@@ -93,7 +97,7 @@ extension ReaderModel {
     private func apply(_ effects: [ScrubSession.Effect]) {
         for effect in effects {
             switch effect {
-            case .stopFollowing: stopFollowing()
+            case .stopFollowing: noteUserMove()
             case .scrub(let position): surface?.scrub(to: position)
             case .end(let moved): surface?.endScrub(moved: moved)
             }

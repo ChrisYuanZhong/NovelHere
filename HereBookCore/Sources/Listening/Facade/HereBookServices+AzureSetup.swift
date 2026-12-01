@@ -75,19 +75,20 @@ extension HereBookServices {
 
     // MARK: - Play Sample (design-2 §7.5)
 
-    /// What `request` would bill: its text in the voice's markup at the app's speed
+    /// What `request` would bill: its text in the voice's markup at the request's speed
     /// (`BillableCounter`), for the footnote "Uses about %lld characters…".
     public func sampleCountedCharacters(_ request: SampleRequest) -> Int {
-        BillableCounter.count(text: request.text, config: sampleConfig(request.config))
+        BillableCounter.count(text: request.text, config: sampleConfig(request))
     }
 
-    /// One sample of the draft voice at the app's speed (one request, only when tapped). The
+    /// One sample of the draft voice at the request's speed (the voice editor's draft speed,
+    /// 1× in the setup; one request, only when tapped). The
     /// whole answer is decoded to canonical PCM and must be audible, as a piece must; a 2xx
     /// that is not audible MP3 is `.badAudio`. Under the DEBUG stub nothing is sent: the
     /// on-device voice speaks the sample text.
     public func playSample(_ request: SampleRequest) async throws(CloudCallFailure) -> SampleAudio {
         try requireCloudConsent()
-        let config = sampleConfig(request.config)
+        let config = sampleConfig(request)
         #if DEBUG
             if let stub = oneOffStub { return try await stubbedSample(request, config: config, stub: stub) }
         #endif
@@ -107,9 +108,9 @@ extension HereBookServices {
         return decoded
     }
 
-    /// The draft as the sample sends it: at the app's speed (a Fixed Speed voice at 1×).
-    private func sampleConfig(_ draft: AzureVoiceConfig) -> AzureVoiceConfig {
-        draft.atSpeed(pushedSettings?.playbackRate ?? PlaybackRate.normal)
+    /// The draft as the sample sends it: at the request's speed (a Fixed Speed voice at 1×).
+    private func sampleConfig(_ request: SampleRequest) -> AzureVoiceConfig {
+        request.config.atSpeed(request.speed)
     }
 
     /// The sample's audio, or nil when it is not audible MP3.
@@ -325,11 +326,14 @@ extension HereBookServices {
     /// The voice editor's draft, confirmed with its checkmark (design-2 §8.2, decision 46):
     /// every change in one write. The edits are applied in order to the stored config's
     /// JSON (regenerated with `makeIReadNoteJSON`, no key in it) and its `name` column, the
-    /// sizes, tier and switch to their columns; the key, `hasSucceededBefore` and the other
-    /// columns stay. When the voice, pitch, style, style strength, role, speaking language
-    /// or quality end up different, the edit makes a new fingerprint: it goes to the
-    /// coordinator first, once for the whole draft (design-2 §8.3), then the row is written
-    /// once and the configs pushed once. A change that fails validation saves nothing.
+    /// sizes, tier, switch and speed to their columns; the key, `hasSucceededBefore` and the
+    /// other columns stay. When the voice, speed, pitch, style, style strength, role,
+    /// speaking language or quality end up different, the edit makes a new fingerprint
+    /// (requests-6 decision 49: the speed counts): the config revision is raised, the row
+    /// written once, the configs pushed once (their speeds reach the coordinator first),
+    /// and then the coordinator is told, once for the whole draft (design-2 §8.3), so the
+    /// current sentence restarts with the new settings when the edited voice is the one
+    /// playing (by fingerprint, decision 52). A change that fails validation saves nothing.
     @discardableResult
     public func saveAzureVoice(id: String, _ changes: AzureVoiceChanges) async throws(ConfigSaveFailure) -> AzureVoiceEditResult {
         let stored: StoredCloudConfig
@@ -358,34 +362,39 @@ extension HereBookServices {
         if let size = changes.firstRequestSize { row.firstRequestSize = FirstRequestSize.clamped(size) }
         if let tier = changes.tier { row.tier = tier }
         if let isEnabled = changes.isEnabled { row.isEnabled = isEnabled }
-        let before = azure.fingerprint
-        let after = change.config.fingerprint
+        if let speed = changes.speed { row.speed = PlaybackRate.normalized(speed) }
+        // The fingerprints as playback asks for them: each at the config's own speed.
+        let before = azure.atSpeed(stored.speed ?? PlaybackRate.normal).fingerprint
+        let after = change.config.atSpeed(row.speed ?? PlaybackRate.normal).fingerprint
         let affectsAudio = before != after
-        if affectsAudio { await prepareAudioAffectingEdit(configID: id) }
+        if affectsAudio { configRevision += 1 }
         do throws(StorageError) {
             try await database.cloudConfigs.update(row)
         } catch {
             await pushConfigs()
+            if affectsAudio { await retuneAfterEdit(configID: id, previousFingerprint: before) }
             throw .storage(error)
         }
         await pushConfigs()
+        if affectsAudio { await retuneAfterEdit(configID: id, previousFingerprint: before) }
         let others = storedConfigs.filter { $0.id != id }.compactMap { StoredConfigShape($0).azure?.fingerprint }
         let leaving = affectsAudio && !before.isSameVoice(as: after) && !others.contains { $0.isSameVoice(as: before) }
         return AzureVoiceEditResult(
             optionsReset: change.optionsReset, affectsAudio: affectsAudio, earlierVoice: leaving ? before.ignoringRate : nil)
     }
 
-    /// design-2 §8.3 steps 1 and 2, before the row is written: the config revision is
-    /// raised and the coordinator told first. If the edited config is the one playing it
-    /// anchors a retune (the lazy cut and the 20 → first → later ladder); paused on it, it
-    /// retunes at the next Play; otherwise it only records the revision. Its demand then
-    /// carries the revision, and the scheduler plans no new text until the configs pushed
-    /// with the same revision have arrived too (step 3, `pushConfigs`), whichever comes
-    /// first. A row that can't be written still pushes the unchanged configs with that
-    /// revision, so the two always meet.
-    private func prepareAudioAffectingEdit(configID: String) async {
-        configRevision += 1
-        await coordinator.retune(.voiceEdit(configID: configID, revision: configRevision))
+    /// design-2 §8.3 as requests-6 §5.6 orders it, after the configs with the raised
+    /// revision were pushed: the coordinator is told. When the edited voice is the one
+    /// playing (the fingerprint before the edit is the current one: the edited config or a
+    /// config with the same voice and speed), the current sentence restarts with the 20 →
+    /// first → later ladder; paused on it, at the next Play; otherwise only the revision is
+    /// recorded. Its demand carries the revision, and the scheduler planned no new text
+    /// while the configs and the demand had different revisions. A row that can't be
+    /// written still pushed the unchanged configs with that revision, so the two always
+    /// meet.
+    private func retuneAfterEdit(configID: String, previousFingerprint: VoiceFingerprint) async {
+        await coordinator.retune(
+            .voiceEdit(configID: configID, revision: configRevision, previousFingerprint: previousFingerprint))
     }
 }
 
@@ -401,7 +410,7 @@ extension HereBookServices {
         }
 
         /// A sample under the stub: its error, or the on-device voice speaking the text at
-        /// the app's speed.
+        /// the request's speed.
         fileprivate func stubbedSample(
             _ request: SampleRequest, config: AzureVoiceConfig, stub: OneOffStub
         ) async throws(CloudCallFailure) -> SampleAudio {
@@ -413,7 +422,7 @@ extension HereBookServices {
             let language = AzureVoiceConfig.language(fromVoice: config.voice) ?? config.effectiveLanguage
             guard let voice = LocalVoiceSelection.candidates(installed: voices, preferredID: nil, language: language).first
             else { throw .badAudio }
-            let rate = PlaybackRate.normalized(pushedSettings?.playbackRate ?? PlaybackRate.normal)
+            let rate = request.speed
             do {
                 let chunk = try await environment.localVoices.render(request.text, voiceID: voice.id, rate: rate)
                 return SampleAudio(
@@ -588,11 +597,15 @@ public struct SampleRequest: Sendable, Equatable {
     public var config: AzureVoiceConfig
     public var text: String
     public var key: CloudCallKey
+    /// The speed the sample is spoken at (requests-6 decision 49): the voice editor's draft
+    /// speed; 1× in the setup, where a new voice starts at 1×.
+    public var speed: Double
 
-    public init(config: AzureVoiceConfig, text: String, key: CloudCallKey) {
+    public init(config: AzureVoiceConfig, text: String, key: CloudCallKey, speed: Double = PlaybackRate.normal) {
         self.config = config
         self.text = text
         self.key = key
+        self.speed = PlaybackRate.normalized(speed)
     }
 
     /// The fixed sample in the voice's language (design-2 §7.5): zh, en, ja, ko, fr, de
@@ -701,21 +714,24 @@ public struct AzureVoiceChanges: Sendable, Equatable {
     public var tier: ConfigTier?
     /// Use This Voice.
     public var isEnabled: Bool?
+    /// The voice's own speed (requests-6 decision 49), `PlaybackRate.range`.
+    public var speed: Double?
 
     public init(
         edits: [AzureVoiceEdit] = [], requestSize: Int? = nil, firstRequestSize: Int? = nil, tier: ConfigTier? = nil,
-        isEnabled: Bool? = nil
+        isEnabled: Bool? = nil, speed: Double? = nil
     ) {
         self.edits = edits
         self.requestSize = requestSize
         self.firstRequestSize = firstRequestSize
         self.tier = tier
         self.isEnabled = isEnabled
+        self.speed = speed
     }
 
     /// Nothing differs from the saved voice.
     public var isEmpty: Bool {
-        edits.isEmpty && requestSize == nil && firstRequestSize == nil && tier == nil && isEnabled == nil
+        edits.isEmpty && requestSize == nil && firstRequestSize == nil && tier == nil && isEnabled == nil && speed == nil
     }
 }
 

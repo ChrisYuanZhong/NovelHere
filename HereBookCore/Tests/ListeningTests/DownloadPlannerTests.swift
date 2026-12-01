@@ -148,11 +148,16 @@ import TTSPlanning
     // MARK: - The record's note (FINAL v4)
 
     @Test func theRecordsNoteFollowsPlayFirst() {
-        #expect(DownloadRecords.playbackNote(matchesCurrentSettings: false, playFirst: .current)
+        #expect(DownloadRecords.playbackNote(matchesCurrentSettings: false, order: .default)
             == .whenSettingsMatchOrCloudCannotPlay)
-        #expect(DownloadRecords.playbackNote(matchesCurrentSettings: false, playFirst: .downloads) == .playsFirst)
-        for playFirst in PlayFirst.allCases {
-            #expect(DownloadRecords.playbackNote(matchesCurrentSettings: true, playFirst: playFirst) == nil)
+        #expect(DownloadRecords.playbackNote(matchesCurrentSettings: false, order: PlayFirstOrder([.buffer, .current, .downloads]))
+            == .whenSettingsMatchOrCloudCannotPlay)
+        #expect(DownloadRecords.playbackNote(matchesCurrentSettings: false, order: PlayFirstOrder([.downloads, .current, .buffer]))
+            == .playsFirst)
+        #expect(DownloadRecords.playbackNote(matchesCurrentSettings: false, order: PlayFirstOrder([.buffer, .downloads, .current]))
+            == .playsFirst)
+        for order in [PlayFirstOrder.default, PlayFirstOrder([.downloads, .current, .buffer])] {
+            #expect(DownloadRecords.playbackNote(matchesCurrentSettings: true, order: order) == nil)
         }
         #expect(DownloadRecords.holes(
             state: .finished, doneCharacters: 90, totalCharacters: 100, startTextHash: "a", startChapterHash: "b") == .changed)
@@ -182,7 +187,7 @@ import TTSPlanning
         #expect(plan.countedRatio > 1.5)
         #expect(plan.downloadsAhead == 1)
         #expect(plan.backgroundLines == [.lowPowerMode])
-        #expect(plan.playFirst == .current)
+        #expect(plan.playFirstOrder == .default)
 
         // About 100 characters: the fast end may fall inside a sentence; the exact one is a
         // sentence end of its chapter.

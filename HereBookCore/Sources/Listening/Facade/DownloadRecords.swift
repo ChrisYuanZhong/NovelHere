@@ -17,22 +17,20 @@ import TTSPlanning
 enum DownloadRecords {
     /// What a record's voices and note are compared with now.
     struct Current: Sendable {
-        /// The fingerprint playback would buy now at the current speed: the active config's,
-        /// else the first usable one's; nil with none.
+        /// The fingerprint playback would buy now, at that config's own speed (requests-6
+        /// decision 49): the active config's, else the first usable one's; nil with none.
         var fingerprint: VoiceFingerprint?
-        var playFirst: PlayFirst
+        var playFirstOrder: PlayFirstOrder
         /// Each config by id: its voice settings now, and whether it is there and on.
         var configs: [String: (azure: AzureVoiceConfig, isAvailable: Bool)]
     }
 
-    /// The record's note by Play First (design-3 §7.3's note, worded for FINAL v4): left
-    /// out when the download's starting voice and speed are the current ones.
-    static func playbackNote(matchesCurrentSettings: Bool, playFirst: PlayFirst) -> DownloadRecord.PlaybackNote? {
+    /// The record's note by Play First (design-3 §7.3's note; requests-6 decision 51): left
+    /// out when the download's starting voice and speed are the current ones; "plays first"
+    /// when Downloads ranks above Current.
+    static func playbackNote(matchesCurrentSettings: Bool, order: PlayFirstOrder) -> DownloadRecord.PlaybackNote? {
         guard !matchesCurrentSettings else { return nil }
-        switch playFirst {
-        case .current: return .whenSettingsMatchOrCloudCannotPlay
-        case .downloads: return .playsFirst
-        }
+        return order.playsDownloadsFirst ? .playsFirst : .whenSettingsMatchOrCloudCannotPlay
     }
 
     /// The config's settings changed since the voice was frozen at `speed`: its fingerprint
@@ -94,7 +92,7 @@ enum DownloadRecords {
             matchesCurrentSettings: matches, createdAt: row.createdAt, finishedAt: row.finishedAt, taskState: machine.task,
             offersKeepDownloadingInBackground: isActive && machine.offersKeepDownloadingInBackground,
             continueCandidate: row.state == .finished ? nil : continueCandidate,
-            playbackNote: playbackNote(matchesCurrentSettings: matches, playFirst: current.playFirst))
+            playbackNote: playbackNote(matchesCurrentSettings: matches, order: current.playFirstOrder))
     }
 }
 
@@ -141,8 +139,8 @@ extension HereBookServices {
             position: listening?.position)
     }
 
-    /// What the records compare with now: the voice playback would buy at the current
-    /// speed, Play First, and every config's settings.
+    /// What the records compare with now: the voice playback would buy at its own speed,
+    /// Play First, and every config's settings.
     private func downloadRecordsCurrent() -> DownloadRecords.Current {
         let settings = pushedSettings ?? ListeningSettingsValues()
         let candidates = downloadVoiceCandidates()
@@ -153,8 +151,11 @@ extension HereBookServices {
             configs[candidate.configID] = (candidate.azure, candidate.isUsable)
         }
         return DownloadRecords.Current(
-            fingerprint: playing.map { $0.azure.atSpeed(DownloadPace.speed(setting: settings.playbackRate, isFixedSpeed: !$0.azure.supportsProsody)).fingerprint },
-            playFirst: settings.playFirst, configs: configs)
+            fingerprint: playing.map {
+                $0.azure.atSpeed(DownloadPace.speed(setting: configSpeed($0.configID), isFixedSpeed: !$0.azure.supportsProsody))
+                    .fingerprint
+            },
+            playFirstOrder: settings.playFirstOrder, configs: configs)
     }
 
     /// "Continue with %@" (design-3 §6.6): when the voice an unfinished download uses now

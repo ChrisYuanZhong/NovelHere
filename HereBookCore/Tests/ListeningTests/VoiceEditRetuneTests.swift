@@ -9,12 +9,13 @@ import TTSConfig
 @testable import ListeningCoordinator
 @testable import ListeningScheduler
 
-/// design-2 §8.3: an audio-affecting edit of the voice playing goes to the coordinator
-/// first, and the scheduler plans nothing until the configs and the coordinator's demand
-/// carry the same config revision, whichever arrives first. The sentence playing is never
-/// bought again; the new voice is bought with the ladder 20 → first → later. A row that
-/// can't be written still releases the hold, and an edit of a voice that isn't playing
-/// makes no ladder.
+/// design-2 §8.3 as requests-6 §5.6 orders it: an audio-affecting edit of the voice playing
+/// is written, the configs pushed with a raised revision, then the coordinator told; the
+/// scheduler plans nothing until the configs and the coordinator's demand carry the same
+/// config revision, whichever arrives first. The current sentence starts again from its
+/// beginning with the new voice (decision 50), bought with the ladder 20 → first → later.
+/// A speed-only edit counts and restarts once. A row that can't be written still releases
+/// the hold, and an edit of a voice that isn't playing makes no ladder.
 @MainActor @Suite(.serialized, .timeLimit(.minutes(3))) struct VoiceEditRetuneTests {
     /// Playing the test book with the test config's voice, the first pieces stored.
     static func playing() async throws -> (ServicesRig, BookRecord) {
@@ -40,31 +41,33 @@ import TTSConfig
         rig.cloud.requests.dropFirst(index).filter { $0.request.config.pitch == "+10%" }
     }
 
-    /// The ladder: the first new request is the anchor sentence alone (the 20-character
-    /// step, one whole sentence), the second the first request size, and none of them holds
-    /// the sentence that was playing at the edit.
+    /// The ladder: the first new request is the sentence that was playing at the edit, from
+    /// its beginning, alone (the 20-character step, one whole sentence), the second the
+    /// first request size.
     static func expectLadder(_ requests: [ScriptedCloud.Sent], playing: String) {
         #expect(requests.count >= 2)
-        #expect(
-            requests.allSatisfy { !$0.request.text.contains(playing) },
-            "the sentence playing is never bought again: \(playing.count) \(playing.prefix(12)) | \(requests.map { "\($0.request.text.count) \($0.request.text.prefix(12))" })")
         guard requests.count >= 2 else { return }
+        #expect(
+            requests[0].request.text.contains(playing),
+            "the sentence playing starts again: \(playing.count) \(playing.prefix(12)) | \(requests.map { "\($0.request.text.count) \($0.request.text.prefix(12))" })")
         #expect(requests[0].request.text.count <= RequestSize.longestSentenceCharacters)
         #expect(
             requests[1].request.text.count <= FirstRequestSize.defaultCharacters + RequestSize.longestSentenceCharacters,
             "\(requests.map(\.request.text.count))")
     }
 
-    /// The facade's own order: the retune, then the row and the push.
+    /// The facade's own order: the row, the push, then the restart.
     @Test func anEditOfThePlayingVoiceRetunesWithTheLadder() async throws {
         let (rig, book) = try await Self.playing()
         defer { rig.removeFiles() }
         let before = rig.cloud.requests.count
         let playing = try await Self.playingText(rig, book: book)
+        let restarts = rig.services.coordinator.restartCount
 
         let result = try await rig.services.updateAzureVoice(id: TestContent.configID, .pitch(percent: 10))
         #expect(result.affectsAudio)
         await rig.settle()
+        #expect(rig.services.coordinator.restartCount == restarts + 1)
         #expect(rig.services.configRevision == 1)
         #expect(await rig.services.scheduler.configsRevision == 1)
         #expect(await rig.services.scheduler.demand.configRevision == 1)
@@ -104,8 +107,8 @@ import TTSConfig
         #expect(try rig.storeProblems() == [])
     }
 
-    /// The push first: the scheduler holds until the coordinator's demand carries the
-    /// revision, then buys with the ladder all the same.
+    /// The push first (the facade's order since requests-6): the scheduler holds until the
+    /// coordinator's demand carries the revision, then buys with the ladder all the same.
     @Test func theConfigsArrivingFirstAreHeldUntilTheAnchor() async throws {
         let (rig, book) = try await Self.playing()
         defer { rig.removeFiles() }
@@ -176,12 +179,41 @@ import TTSConfig
         let result = try await rig.services.updateAzureVoice(id: "second", .pitch(percent: 10))
         #expect(result.affectsAudio)
         await rig.settle()
-        #expect(rig.services.coordinator.pendingRetune == nil)
+        #expect(rig.services.coordinator.lastRestart == nil)
         #expect(await rig.services.scheduler.demand.ramp?.isRetune != true)
         #expect(await rig.services.scheduler.demand.configRevision == rig.services.scheduler.configsRevision)
         await rig.run(for: 20)
         let after = rig.cloud.requests.dropFirst(before)
         #expect(after.allSatisfy { $0.request.config.voice == "zh-CN-XiaoxiaoNeural" && $0.request.config.pitch == nil })
         #expect(rig.snapshot.state == .playing)
+    }
+
+    /// A speed-only edit (requests-6 decision 49) makes new audio: the revision is raised,
+    /// the configs are pushed with it, and the sentence playing starts again once, at the
+    /// new speed, with the ladder.
+    @Test func aSpeedOnlyEditRestartsOnce() async throws {
+        let (rig, book) = try await Self.playing()
+        defer { rig.removeFiles() }
+        let before = rig.cloud.requests.count
+        let playing = try await Self.playingText(rig, book: book)
+        let restarts = rig.services.coordinator.restartCount
+
+        let result = try await rig.services.saveAzureVoice(id: TestContent.configID, AzureVoiceChanges(speed: 1.5))
+        #expect(result.affectsAudio)
+        #expect(result.earlierVoice == nil, "a speed is no other voice: nothing to ask about")
+        await rig.settle()
+        #expect(rig.services.coordinator.restartCount == restarts + 1, "the speeds' push and the retune restart once")
+        #expect(rig.services.configRevision == 1)
+        #expect(await rig.services.scheduler.configsRevision == 1)
+        #expect(await rig.services.scheduler.demand.configRevision == 1)
+        #expect(await rig.services.scheduler.demand.speeds[TestContent.configID] == 1.5)
+        #expect(try await rig.database.cloudConfigs.config(id: TestContent.configID)?.speed == 1.5)
+        #expect(rig.snapshot.rate == 1.5)
+
+        await rig.run(for: 25)
+        let sent = rig.cloud.requests.dropFirst(before)
+        #expect(!sent.isEmpty)
+        #expect(sent.allSatisfy { $0.request.config.serverRate == PlaybackRate.ssmlRate(1.5) })
+        Self.expectLadder(Array(sent), playing: playing)
     }
 }

@@ -122,9 +122,9 @@ import TTSPlanning
     }
 
     /// The speed is synthesized (the audio is made at it), so the renderer stays at 1x: a
-    /// change leaves the sentence and the boundary timer as they were and goes to the
+    /// change restarts the sentence playing (requests-6 decision 50) and goes to the
     /// scheduler with the demand.
-    @Test func aSpeedChangeKeepsTheSentenceAndTheBoundary() async throws {
+    @Test func aSpeedChangeRestartsTheSentenceAtTheRendererSpeed() async throws {
         let harness = Harness()
         await harness.store(chapter: 0, [0..<6])
         await harness.start()
@@ -133,12 +133,12 @@ import TTSPlanning
         await harness.coordinator.setRate(2)
         await harness.settle()
         #expect(!harness.renderer.calls.contains(.setRate(2)))
+        // requests-6 decision 50: the sentence playing starts again, at its beginning.
         #expect(harness.highlighted == harness.sentence(0, 0))
-        // 1 s of audio to the boundary is 1 s at every speed.
-        #expect(harness.coordinator.boundaryDeadline == 101)
-        #expect(harness.nowPlaying.infos.last?.rate == 1)
+        #expect(harness.coordinator.playedSecondsInSentence == 0)
+        #expect(harness.renderer.calls.contains(.stop))
         #expect(harness.coordinator.snapshot.rate == 2)
-        #expect(harness.scheduler.lastDemand?.rate == 2)
+        #expect(harness.scheduler.lastDemand?.speeds[Fixture.configID] == 2)
         #expect(harness.playbackEvents.contains(.rateChanged))
     }
 

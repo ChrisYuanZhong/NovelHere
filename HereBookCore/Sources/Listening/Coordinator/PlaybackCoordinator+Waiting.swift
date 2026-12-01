@@ -22,9 +22,12 @@ extension PlaybackCoordinator {
         case .buffer(let level):
             buffer = level
         case .link(let status):
+            let previousVoice = link.activeVoice
             link = status
             let couldPlay = lastCloudCanPlay
             lastCloudCanPlay = cloudCanPlay
+            // A voice switch the listener asked for, or a quota failover (decision 52).
+            await noteActiveVoice(previous: previousVoice)
             // Nothing will come from the cloud: the on-device voice takes the sentences it
             // has not delivered, at once (and right behind what is queued).
             if case .unavailable = status.outlook {
@@ -62,7 +65,6 @@ extension PlaybackCoordinator {
         await revalidateQueue(in: audio)
         await fillQueue()
         await afterFill()
-        await evaluateRetuneCut()
     }
 
     /// Queued items of a piece follow its newest offsets. A response that ended cut and was
@@ -72,11 +74,8 @@ extension PlaybackCoordinator {
         for index in queue.indices {
             guard case .cloud(var run) = queue[index].content, run.chapterIndex == audio.chapter.chapterIndex else { continue }
             let wasArriving = run.layout.isArriving
-            guard let layout = PieceLayout(pieceID: run.pieceID, in: audio, asDownload: run.layout.isDownload) else {
-                // Old audio a pending retune bridges with (design-2 §1.4, C4): its voice is no
-                // longer current, so the chapter's audio no longer lists it; it plays on.
-                if pendingRetune?.bridge.contains(queue[index].id) == true { continue }
-                // Nothing of it was kept. One that is playing fails by itself (its bytes are
+            guard let layout = PieceLayout(pieceID: run.pieceID, in: audio, asFallback: run.layout.isFallback) else {
+                // Nothing of it was kept, or its voice is no longer current. One that is playing fails by itself (its bytes are
                 // gone); one that has not started is assembled again.
                 if !queue[index].hasStarted {
                     await truncateTail(from: index, resumingAt: resumeCursor(for: queue[index], at: index))
@@ -112,19 +111,19 @@ extension PlaybackCoordinator {
     }
 
     /// Items that have not started and are no longer what assembly would queue now are
-    /// dropped with everything after them and assembled again (by Play First, FINAL v4):
-    /// - an on-device sentence the cloud voice, or a download, now covers at an entry point
-    ///   (hand-off step 4, generalized to "a download plays");
-    /// - a download's item current audio now takes over at an entry point under Current (the
-    ///   return at a covered boundary), a download's item Play First now ranks another
-    ///   download above, or one whose piece is gone;
+    /// dropped with everything after them and assembled again (by Play First, requests-6
+    /// decision 51):
+    /// - an on-device sentence the cloud voice, or a fallback, now covers at an entry point
+    ///   (hand-off step 4, generalized to "a fallback plays");
+    /// - a fallback's item current audio now takes over at an entry point (the return at a
+    ///   covered boundary), a fallback's item Play First now ranks another fallback above,
+    ///   or one whose piece is gone;
     /// - a cloud item whose piece no longer serves the sentence it was made for (a voice
-    ///   switch, a removed piece), or that a download now comes before under Downloads.
+    ///   switch, a speed change, a removed piece), or that a fallback ranked above Current
+    ///   now covers.
     func revalidateQueue(in audio: ChapterAudio) async {
         let chapter = audio.chapter.chapterIndex
         for index in queue.indices where !queue[index].hasStarted && queue[index].chapterIndex == chapter {
-            // The bridge of a pending retune stays until the cut (design-2 §1.4, C4).
-            if pendingRetune?.bridge.contains(queue[index].id) == true { continue }
             let previous = AssemblyCursor.previous(queue.indices.contains(index - 1) ? queue[index - 1] : nil)
             let stale: Bool
             switch queue[index].content {
@@ -132,21 +131,22 @@ extension PlaybackCoordinator {
                 let sentence = item.position.sentenceIndex
                 if cloudCanTakeOver(at: sentence, in: audio) {
                     stale = true
-                } else if case .download(let placement) = playFirstSource(
+                } else if case .fallback(let placement) = playFirstSource(
                     forSentence: sentence, in: audio, previous: .some(.onDevice)) {
-                    stale = downloadCanTakeOver(placement, at: sentence, in: audio)
+                    stale = fallbackCanTakeOver(placement, at: sentence, in: audio)
                 } else {
                     stale = false
                 }
-            case .cloud(let run) where run.layout.isDownload:
-                stale = isStale(downloadRun: run, in: audio, after: previous)
+            case .cloud(let run) where run.layout.isFallback:
+                stale = isStale(fallbackRun: run, in: audio, after: previous)
             case .cloud(let run):
                 if cloudCandidate(for: run.requestedSentence, in: audio)?.layout.pieceID != run.pieceID {
                     stale = true
-                } else if preferences.playFirst == .downloads,
-                          case .download(let placement) = playFirstSource(
+                } else if !preferences.playFirstOrder.above(.current).isEmpty,
+                          case .fallback(let placement) = playFirstSource(
                               forSentence: run.requestedSentence, in: audio, previous: .some(AssemblyCursor.playedSource(after: previous))) {
-                    stale = downloadCanTakeOver(placement, at: run.requestedSentence, in: audio)
+                    // A fallback ranked above Current covers it.
+                    stale = fallbackCanTakeOver(placement, at: run.requestedSentence, in: audio)
                 } else {
                     stale = false
                 }
@@ -160,20 +160,20 @@ extension PlaybackCoordinator {
         }
     }
 
-    /// A download's item that has not started is no longer what Play First would queue:
-    /// its piece is gone, current audio takes over at its sentence (Current), or Play First
-    /// now names another download's piece that can be entered there.
-    private func isStale(downloadRun run: CloudRun, in audio: ChapterAudio, after previous: AssemblyCursor.Previous) -> Bool {
+    /// A fallback's item that has not started is no longer what Play First would queue:
+    /// its piece is gone, current audio takes over at its sentence, or Play First now names
+    /// another fallback's piece that can be entered there.
+    private func isStale(fallbackRun run: CloudRun, in audio: ChapterAudio, after previous: AssemblyCursor.Previous) -> Bool {
         let sentence = run.requestedSentence
-        guard PieceLayout(pieceID: run.pieceID, in: audio, asDownload: true)?.isDownload == true else { return true }
+        guard PieceLayout(pieceID: run.pieceID, in: audio, asFallback: true)?.isFallback == true else { return true }
         switch playFirstSource(forSentence: sentence, in: audio, previous: .some(AssemblyCursor.playedSource(after: previous))) {
         case .current:
             return cloudCanTakeOver(at: sentence, in: audio)
-        case .download(let placement):
+        case .fallback(let placement):
             guard placement.location.pieceID != run.pieceID else { return false }
-            return downloadCanTakeOver(placement, at: sentence, in: audio)
+            return fallbackCanTakeOver(placement, at: sentence, in: audio)
         case .missing(let afterGrace?) where afterGrace.location.pieceID != run.pieceID:
-            return downloadCanTakeOver(afterGrace, at: sentence, in: audio)
+            return fallbackCanTakeOver(afterGrace, at: sentence, in: audio)
         case .missing, .localOnly, .skipped:
             return false
         }
@@ -251,7 +251,7 @@ extension PlaybackCoordinator {
         assembly = AssemblyCursor(next: assembly.next, titlePauseDue: assembly.titlePauseDue)
         // The way back to the cloud voice (design-2 §2.2): a first-size piece, then the
         // grow-with-time ramp, from the scheduler's hand-back target on.
-        if pendingRetune == nil { ramp = .seek(anchor: assembly.next) }
+        ramp = .seek(anchor: assembly.next)
         await fillQueue()
         await afterFill()
     }

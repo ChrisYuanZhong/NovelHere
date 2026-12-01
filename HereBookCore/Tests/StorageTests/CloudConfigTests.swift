@@ -230,6 +230,36 @@ import TTSControl
         #expect(FirstRequestSize.defaultCharacters == 100)
     }
 
+    /// requests-6 decision 49: each config's own speed round-trips through `insert` and
+    /// `update` (nil = 1×), and `setSpeed` writes that column alone, so an editor save made
+    /// from a row read before it keeps its own fields and a later `setSpeed` wins.
+    @Test func theSpeedIsStoredPerConfigAndSetAlone() async throws {
+        let (database, _) = try makeDatabase()
+        var first = Self.imported()
+        first.speed = 1.35
+        try await database.cloudConfigs.insert(first)
+        try await database.cloudConfigs.insert(Self.imported(id: "config-2"))
+        #expect(try await database.cloudConfigs.config(id: "config-1")?.speed == 1.35)
+        #expect(try await database.cloudConfigs.config(id: "config-2")?.speed == nil)
+
+        var stored = try #require(try await database.cloudConfigs.config(id: "config-2"))
+        try await database.cloudConfigs.setSpeed(1.5, id: "config-2")
+        #expect(try await database.cloudConfigs.config(id: "config-2")?.speed == 1.5)
+        #expect(try await database.cloudConfigs.config(id: "config-1")?.speed == 1.35)
+        // An edit from the row read before carries its own speed (nil); the next player
+        // speed is written by itself again.
+        stored.name = "Renamed"
+        try await database.cloudConfigs.update(stored)
+        #expect(try await database.cloudConfigs.config(id: "config-2")?.speed == nil)
+        #expect(try await database.cloudConfigs.config(id: "config-2")?.name == "Renamed")
+        try await database.cloudConfigs.setSpeed(0.8, id: "config-2")
+        let after = try #require(try await database.cloudConfigs.config(id: "config-2"))
+        #expect(after.speed == 0.8 && after.name == "Renamed")
+        // No such config: nothing happens.
+        try await database.cloudConfigs.setSpeed(2, id: "gone")
+        #expect(try await database.cloudConfigs.all().count == 2)
+    }
+
     @Test(arguments: ConfigTier.allCases)
     func everyTierCanBeStored(_ tier: ConfigTier) async throws {
         let (database, _) = try makeDatabase()

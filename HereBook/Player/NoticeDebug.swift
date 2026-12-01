@@ -1,6 +1,7 @@
 #if DEBUG
     import Foundation
     import ListeningCoordinator
+    import ListeningShared
     import OSLog
     import TTSPlanning
     import UIKit
@@ -12,7 +13,9 @@
     /// voice row shows "From download · Xiaoxiao 1.2×".
     ///
     /// Kinds: `startsAfterDownload`, `startsAfterDownloadVoice`, `downloadBypassed`,
-    /// `downloadBypassedVoice`, `offline`, `outOfQuota`. `-HBShowNoticeHold 1` keeps the
+    /// `downloadBypassedVoice`, `offline`, `outOfQuota`, and the Short-term Buffer's
+    /// (requests-6 decision 51) `startsAfterBuffer`, `startsAfterBufferVoice`,
+    /// `offlineBuffer`, `outOfQuotaBuffer`, whose status line is "From short-term buffer". `-HBShowNoticeHold 1` keeps the
     /// notice until Dismiss, as VoiceOver or Switch Control do (the simulator has neither).
     /// `-HBNoticeAXProbe list|invoke`: 3 s after a screen with the notice appears, walks the
     /// window's accessibility elements and logs each one that has custom actions (label and
@@ -35,6 +38,8 @@
 
         /// The download the preview names.
         static let label = DownloadAudioLabel(downloadID: DownloadID(rawValue: "debug-notice"), voiceName: "Xiaoxiao", speed: 1.2)
+        /// The Short-term Buffer the buffer kinds name.
+        static let bufferLabel = FallbackAudioLabel(origin: .buffer, voiceName: "zh-CN-XiaoxiaoNeural", speed: 1)
 
         /// The notice of a `-HBShowNotice` kind, nil for an unknown one.
         static func notice(kind: String, id: UInt64) -> SourceNotice? {
@@ -45,8 +50,20 @@
                 "downloadBypassedVoice": .downloadBypassed(.voice),
                 "offline": .playingDownload(.offline),
                 "outOfQuota": .playingDownload(.outOfQuota),
+                "startsAfterBuffer": .startsAfterBuffer(.speed),
+                "startsAfterBufferVoice": .startsAfterBuffer(.voice),
+                "offlineBuffer": .playingBuffer(.offline),
+                "outOfQuotaBuffer": .playingBuffer(.outOfQuota),
             ]
-            return kinds[kind].map { SourceNotice(kind: $0, download: label, id: id) }
+            return kinds[kind].map { SourceNotice(kind: $0, download: isBuffer(kind) ? bufferLabel : label, id: id) }
+        }
+
+        /// A buffer kind of `-HBShowNotice`.
+        static func isBuffer(_ kind: String) -> Bool { kind.contains("Buffer") }
+
+        /// The status line the preview shows with `kind`.
+        static func source(kind: String) -> PlayingSource {
+            isBuffer(kind) ? .buffer(bufferLabel) : .download(label)
         }
 
         static var forcesHold: Bool {
@@ -129,7 +146,7 @@
                 logger.error("-HBShowNotice: unknown kind \(kind, privacy: .public)")
                 return
             }
-            notices.preview = Preview(notice: notice, source: .download(label), shownAt: .now)
+            notices.preview = Preview(notice: notice, source: source(kind: kind), shownAt: .now)
             logger.info("Preview: \(kind, privacy: .public) id \(id, privacy: .public)")
             notices.update(notice: nil, source: nil, holds: notices.lastHolds)
             Task { @MainActor in

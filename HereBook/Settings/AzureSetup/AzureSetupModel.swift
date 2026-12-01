@@ -250,7 +250,8 @@ final class AzureSetupModel {
     func playSample(_ request: SampleRequest, model: AppModel, needsConsent: @escaping () -> Void) {
         sample = .loading
         sampleTask?.cancel()
-        let cacheKey = Self.sampleKey(request, speed: model.settings.playbackRate)
+        // A new voice starts at 1× (requests-6 decision 49): the sample is at the request's 1×.
+        let cacheKey = Self.sampleKey(request, speed: request.speed)
         let samples = samples
         sampleTask = Task {
             do throws(CloudCallFailure) {

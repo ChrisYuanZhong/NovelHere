@@ -72,6 +72,8 @@ import TTSControl
             ("first request", { $0.options.apply(.firstRequestSize(100)) }, AzureVoiceChanges(firstRequestSize: 100)),
             ("tier", { $0.options.apply(.tier(.f0)) }, AzureVoiceChanges(tier: .f0)),
             ("use this voice", { $0.isEnabled = false }, AzureVoiceChanges(isEnabled: false)),
+            // requests-6 decision 49: the voice's own speed.
+            ("speed", { $0.speed = 1.35 }, AzureVoiceChanges(speed: 1.35)),
             ("voice", { _ = $0.choose(Self.yunxi, savedVoice: Self.xiaoxiao.shortName) },
              AzureVoiceChanges(edits: [
                 .voice(Self.yunxi, display: "Yunxi"), .style(nil), .styleDegree(nil), .role(nil), .speakingLanguage(nil),
@@ -89,9 +91,11 @@ import TTSControl
         var draft = original
         draft.options.apply(.pitch(-20))
         draft.isEnabled = false
+        draft.speed = 1.5
         #expect(draft.hasChanges(from: saved))
         draft.options.apply(.pitch(10))
         draft.isEnabled = true
+        draft.speed = 1
         #expect(!draft.hasChanges(from: saved))
     }
 
@@ -153,6 +157,7 @@ import TTSControl
         editor.draft.options.apply(.firstRequestSize(100))
         editor.draft.options.apply(.tier(.f0))
         editor.draft.isEnabled = false
+        editor.draft.speed = 1.25
 
         var writes: [AzureVoiceChanges] = []
         let result = await editor.save(from: saved) { changes throws(ConfigSaveFailure) in
@@ -167,7 +172,7 @@ import TTSControl
                 .styleDegree(nil), .role("Narrator"), .speakingLanguage(nil),
                 .outputFormat(AzureVoiceConfig.defaultOutputFormat),
             ],
-            requestSize: 1000, firstRequestSize: 100, tier: .f0, isEnabled: false))
+            requestSize: 1000, firstRequestSize: 100, tier: .f0, isEnabled: false, speed: 1.25))
         #expect(editor.failure == nil)
     }
 
@@ -228,5 +233,21 @@ import TTSControl
         }
         #expect(result == nil)
         #expect(writes == 0)
+    }
+
+    /// The draft starts at the saved voice's own speed, and Play Sample asks at the draft's
+    /// speed (requests-6 decision 49): another speed is another sample.
+    @Test func theSampleUsesTheDraftSpeed() throws {
+        var saved = Self.saved()
+        saved.speed = 1.35
+        var draft = try Self.draft(saved)
+        #expect(draft.speed == 1.35)
+        #expect(!draft.hasChanges(from: saved))
+        let azure = try #require(saved.azure)
+        let request = SampleRequest(config: draft.config(azure), text: "你好", key: .config(id: saved.id), speed: draft.speed)
+        #expect(request.speed == 1.35)
+        draft.speed = 1
+        let slower = SampleRequest(config: draft.config(azure), text: "你好", key: .config(id: saved.id), speed: draft.speed)
+        #expect(AzureSetupModel.sampleKey(request, speed: request.speed) != AzureSetupModel.sampleKey(slower, speed: slower.speed))
     }
 }

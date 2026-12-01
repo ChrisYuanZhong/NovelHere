@@ -62,7 +62,7 @@ import OSLog
 /// | `-HBInjectDownloadFault 429:n` | Before the launch: the next n download requests settle as a synthetic 429 in the scheduler; nothing is sent. |
 /// | `-HBFakeContinuedTask 1` | Before the launch: the background task is a fake that attaches after `-HBFakeContinuedTaskAttachDelay s` (default 1) and expires `-HBFakeContinuedTaskExpiry s` after attaching. |
 /// | `-HBFakePath offline\|satellite\|online@s[,…]` | Before the launch: the path monitor reports no path or a satellite-only one from s seconds after the launch, and the real path again from `online` (C20: the Mac's network is never touched). |
-/// | `-HBPlayFirst current\|downloads` | Before the automation's play: saves Play First; logs each change of the playing source and notice. |
+/// | `-HBPlayFirst current\|downloads\|buffer,current,downloads` | Before the automation's play: saves Play First's order (`current` the default, `downloads` Downloads first, or a comma list); logs each change of the playing source and notice. |
 /// | `-HBDownloadHours h` | Last in the launch automation: downloads h hours of the newest book (Wi-Fi only, no notifications). |
 ///
 /// The downloads' and Play First's UI previews, read by their views (`DownloadsDebug`,
@@ -72,7 +72,8 @@ import OSLog
 /// |---|---|
 /// | `-HBDownloadStates 1` | The Downloads list, 听书's Downloads section, the library rings, the book's Details row and Settings → Storage show fake downloads in every state and wait (no network, nothing stored, nothing sent); their actions only change the fakes (`DownloadsDebug`). |
 /// | `-HBFakeProvisioningExpiry <days>` | The signing line (Downloads header, Settings → Storage) shows as if the build's profile expired that many days from now (2 shows the warning). |
-/// | `-HBShowNotice <kind>` | UI-only preview, no playback: the Play First notice shows in the full player, 听书 and the reader's footer band for 6 s each time one of them appears, and the voice row shows "From download · Xiaoxiao 1.2×". Kinds: `startsAfterDownload`, `startsAfterDownloadVoice`, `downloadBypassed`, `downloadBypassedVoice`, `offline`, `outOfQuota` (log category NoticeDebug). |
+/// | `-HBShowNotice <kind>` | UI-only preview, no playback: the Play First notice shows in the full player, 听书 and the reader's footer band for 6 s each time one of them appears, and the voice row shows "From download · Xiaoxiao 1.2×" (for the buffer kinds "From short-term buffer · Xiaoxiao 1×"). Kinds: `startsAfterDownload`, `startsAfterDownloadVoice`, `downloadBypassed`, `downloadBypassedVoice`, `offline`, `outOfQuota`, `startsAfterBuffer`, `startsAfterBufferVoice`, `offlineBuffer`, `outOfQuotaBuffer` (log category NoticeDebug). |
+/// | `-HBShowClearQuestion bytes` | UI-only: when the speed popover closes on a cloud voice with a book open, the clear question (requests-6 decision 50) shows as if that many bytes were buffered at other speeds, whatever the speed; Clear still removes only what is really there. |
 /// | `-HBShowNoticeHold 1` | With `-HBShowNotice`: the notice stays until Dismiss, as under VoiceOver or Switch Control (which the simulator lacks). |
 /// | `-HBNoticeAXProbe list\|invoke` | 3 s after a screen with the notice appears: logs every accessibility element with custom actions (label, action names); `invoke` also performs the "Play First" action of the status line's element, as VoiceOver's actions rotor would (log category NoticeDebug). |
 enum DebugLaunch {

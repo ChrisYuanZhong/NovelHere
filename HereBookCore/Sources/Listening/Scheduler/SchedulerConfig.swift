@@ -65,10 +65,10 @@ public struct SchedulerSettings: Sendable, Equatable {
     /// "Downloads default to Wi-Fi only" (PLAN 6.3): buffering-purpose requests carry a
     /// `NetworkAllowance` without cellular and expensive networks.
     public var downloadsOnWiFiOnly: Bool
-    /// Play First (owner, FINAL v4; `listening.playFirst`). Under `.downloads` the text a
-    /// download covers is left unbought by playback's planner: the download plays there,
-    /// online too (`ChapterView.excluded(forVoiceAt:)`).
-    public var playFirst: PlayFirst
+    /// Play First (requests-6 decision 51; `listening.playFirstOrder`). The text a source
+    /// ranked above Current covers is left unbought by playback's planner: that source
+    /// plays there, online too (`ChapterView.excluded(forVoiceAt:)`).
+    public var playFirstOrder: PlayFirstOrder
     #if DEBUG
     /// `-HBRequestSizeOverride n` (design-2 §2.5): every config's later requests are at
     /// most n characters (the first size is never above the later one). From
@@ -84,10 +84,13 @@ public struct SchedulerSettings: Sendable, Equatable {
     public var injectedDownloadFaults: Int
     #endif
 
-    public init(buffer: BufferSettings = BufferSettings(), downloadsOnWiFiOnly: Bool = false, playFirst: PlayFirst = .default) {
+    public init(
+        buffer: BufferSettings = BufferSettings(), downloadsOnWiFiOnly: Bool = false,
+        playFirstOrder: PlayFirstOrder = .default
+    ) {
         self.buffer = buffer
         self.downloadsOnWiFiOnly = downloadsOnWiFiOnly
-        self.playFirst = playFirst
+        self.playFirstOrder = playFirstOrder
         #if DEBUG
         requestSizeOverride = SchedulerConfig.requestSizeOverride
         aheadTargetOverrideSeconds = SchedulerConfig.aheadTargetOverride

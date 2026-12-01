@@ -68,6 +68,7 @@ extension PlaybackCoordinator {
                 try await performSeek(SeekRequest(amount: Self.wholeSeconds(seconds), unit: .second, direction: .forward))
             case .skipBackward(let seconds):
                 try await performSeek(SeekRequest(amount: Self.wholeSeconds(seconds), unit: .second, direction: .backward))
+            // The current voice's speed (requests-6 decision 49), as Siri sets it.
             case .changePlaybackRate(let rate): await performSetRate(rate)
             }
             lastError = nil

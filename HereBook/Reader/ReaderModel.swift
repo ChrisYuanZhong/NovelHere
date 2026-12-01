@@ -33,11 +33,16 @@ final class ReaderModel {
     private(set) var chapterIndex = 0
     private(set) var chapterTitle = ""
     var isChromeVisible = false
-    /// The text keeps the sentence where listening is in view.
-    var isFollowing = false
     /// The sentence where listening is in this book, as last received: read aloud, or where
     /// it resumes (`ListeningMark.shown`).
     var listening: ListeningMark?
+    /// Some of the listening sentence is on screen (in the readable band: not only under the
+    /// Dynamic Island, the home indicator or the bars shown), as the surface last reported it
+    /// while reading (requests-6 decisions 47, 54); true with no sentence, no surface, or
+    /// before the text first comes to rest. Back to Listening Position shows while it is
+    /// false. Set only when it changes (`updateListeningOnScreen`): a scroll frame that
+    /// changes nothing renders nothing.
+    private(set) var listeningOnScreen = true
     /// Where listening stopped in this book while another book, or none, is open for
     /// listening: read from storage when the reader opened, then the last sentence the
     /// coordinator showed here (`ListeningMark.shown`'s `stored`).
@@ -58,6 +63,11 @@ final class ReaderModel {
     /// Where the reader is: where the book opened, then wherever the text last came to
     /// rest. Nil until the book opens; the surface starts here.
     @ObservationIgnored private(set) var place: TextPosition?
+    /// The book opens at the listening sentence: the first `showPlace` brings it into view
+    /// (an explicit reveal) instead of showing `place`.
+    @ObservationIgnored var revealNext = false
+    /// The user's hands on the reading surface, for auto-follow (requests-6 decision 48).
+    @ObservationIgnored var touch = SurfaceTouch()
     @ObservationIgnored private var following: Task<Void, Never>?
     /// The theme on the page, its picture once read, and the read.
     @ObservationIgnored private var shownTheme: ReaderTheme?
@@ -138,11 +148,11 @@ final class ReaderModel {
         if isFirst { Task { await open() } }
     }
 
-    /// At the sentence being read aloud when this book is playing (the reader follows it);
-    /// else at its last progress, the later of its reading and listening positions
-    /// (requests-5 decision 40, `ReaderOpening`): at the listening sentence, marked and
-    /// followed, or at the reading position, with 回到朗读位置 while the sentence is away;
-    /// else at the start. The bookmarks are followed from here until the reader closes.
+    /// At the sentence being read aloud when this book is playing; else at its last progress,
+    /// the later of its reading and listening positions (requests-5 decision 40,
+    /// `ReaderOpening`): at the listening sentence, marked, or at the reading position, with
+    /// 回到朗读位置 while the sentence is off screen; else at the start. The bookmarks are
+    /// followed from here until the reader closes.
     private func open() async {
         followBookmarks()
         let snapshot = app.nowPlaying
@@ -150,7 +160,7 @@ final class ReaderModel {
         let mark = ListeningMark.shown(in: snapshot, bookID: bookID, stored: nil)
         if let mark, mark.isActive {
             listening = mark
-            isFollowing = true
+            revealNext = true
             place = mark.start
         } else {
             let reading: TextPosition?
@@ -169,7 +179,7 @@ final class ReaderModel {
             let saved = (try? await app.services.savedPositions(bookID: bookID)) ?? BookPositions()
             let opening = ReaderOpening.choose(positions: saved, hasListeningPosition: listeningPlace != nil, isPlaying: false)
             if opening == .listening, let listeningPlace {
-                isFollowing = true
+                revealNext = true
                 place = listeningPlace
             } else {
                 place = reading ?? TextPosition(chapterIndex: 0)
@@ -214,7 +224,10 @@ final class ReaderModel {
     /// scrolling) starts at the old one's place now, even before that text came to rest, so
     /// every switch among the page turns keeps the place.
     func attach(_ surface: any ReaderSurface) {
-        if let old = self.surface, old !== surface, let live = old.place { place = live }
+        if let old = self.surface, old !== surface {
+            if let live = old.place { place = live }
+            touch.surfaceChanged()
+        }
         self.surface = surface
         surface.setChrome(chrome)
         if let style { surface.setStyle(style) }
@@ -222,14 +235,25 @@ final class ReaderModel {
         if place != nil { showPlace(on: surface) }
     }
 
-    /// The sentence being read aloud while following it, else the reader's place.
+    /// The listening sentence when the book opens there (`revealNext`, once), else the
+    /// reader's place: a switch among the page turns keeps the place.
     private func showPlace(on surface: any ReaderSurface) {
-        if isFollowing, let listening {
-            surface.reveal(listening)
+        let reveals = revealNext
+        revealNext = false
+        if reveals, let listening {
+            surface.reveal(listening, explicit: true)
         } else if let place {
             surface.show(place, mark: nil)
         }
         surface.paintListening(listening)
+    }
+
+    /// Whether some of the listening sentence is on screen now (decision 47), asked of the
+    /// surface while reading: as the text moves, comes to rest, or the sentence changes.
+    func updateListeningOnScreen() {
+        var onScreen = true
+        if phase == .reading, let listening, let surface { onScreen = surface.isShowing(listening, entirely: false) }
+        if onScreen != listeningOnScreen { listeningOnScreen = onScreen }
     }
 
     /// The theme in effect (the appearance's, or the system's while none is picked) on the
@@ -271,7 +295,7 @@ final class ReaderModel {
 
     func goToChapter(_ index: Int) {
         guard (0..<chapterCount).contains(index) else { return }
-        stopFollowing()
+        noteUserMove()
         surface?.show(TextPosition(chapterIndex: index), mark: nil)
     }
 
@@ -325,6 +349,8 @@ final class ReaderModel {
         guard chrome != self.chrome else { return }
         self.chrome = chrome
         surface?.setChrome(chrome)
+        // The bars came or went: what they cover is not on screen (requests-6 decision 54).
+        updateListeningOnScreen()
     }
 
     /// Lets go of what can be made again (PLAN 7: "release decoded audio and images" once
@@ -360,7 +386,7 @@ extension ReaderModel: ReaderNavigating {
     }
 
     func jump(to position: TextPosition, mark: Range<Int>?) {
-        stopFollowing()
+        noteUserMove()
         // The controls go, so the place jumped to (a page's first line, a marked search
         // hit) is not under the top bar.
         isChromeVisible = false

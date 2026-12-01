@@ -16,8 +16,8 @@ import UIKit
 // chapter's start), nothing happens, and so a second tap does nothing. Not while the bars
 // are hidden (the status bar is too, and the system sends no tap then), while a sheet is up,
 // while a finger scrubs, or while a chapter is on its way. It counts as the user's own
-// scroll: the text stops following the voice, so 回到朗读位置 appears while it plays. No
-// haptic (design.md §4.2).
+// scroll: auto-follow waits (requests-6 decision 48), and 回到朗读位置 appears once the
+// listening sentence leaves the screen (decision 47). No haptic (design.md §4.2).
 extension ScrollReaderController {
     func scrollToChapterStart() {
         guard chrome.barsShown, !chrome.sheetShown, !isScrubbing, target == nil, stripLayout == layoutCount,
@@ -52,7 +52,7 @@ extension ScrollReaderController {
     }
 
     /// The tap's move is the user's own: the place is live after it, the menu goes, our own
-    /// animation and any momentum stop, and the text stops following the voice.
+    /// animation and any momentum stop, and auto-follow waits.
     private func beginOwnMove() {
         keepsAnchor = false
         closeMenu()
@@ -64,8 +64,7 @@ extension ScrollReaderController {
     /// Animated as the system's scroll to top; more than two screens away, it first goes to
     /// a screen below the start at once and animates the last screen (the start is worked
     /// out again, since chapters joined above on the way move it). At once under Reduce
-    /// Motion. The animation's end settles: one save, and following again if the sentence
-    /// read aloud is at the start.
+    /// Motion. The animation's end settles: one save.
     private func animateToStart(of chapter: Int, at offset: CGFloat, in geometry: ScrollGeometry) {
         guard !UIAccessibility.isReduceMotionEnabled, view.window != nil else {
             setOffset(offset)

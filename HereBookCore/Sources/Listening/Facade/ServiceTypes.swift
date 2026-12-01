@@ -122,6 +122,10 @@ public struct ConfigSummary: Sendable, Equatable, Identifiable {
     /// The config's Azure settings (voice, options, region, voice choices), for the voice
     /// editor; nil for a config v1 cannot use. Holds no key.
     public var azure: AzureVoiceConfig?
+    /// The voice's own speed (requests-6 decision 49), `PlaybackRate.range`: 1× when none
+    /// was set. Shown and edited in the voice editor; the player sets it while this voice
+    /// is current.
+    public var speed: Double
     /// The scheduler's view of it; nil before the scheduler has seen the config.
     public var link: ConfigLinkStatus?
 
@@ -129,7 +133,8 @@ public struct ConfigSummary: Sendable, Equatable, Identifiable {
         id: String, name: String, host: String?, voice: String?, isEnabled: Bool, tier: ConfigTier, requestSize: Int,
         defaultRequestSize: Int, requestSizeSource: RequestSizeSource = .default,
         firstRequestSize: Int = FirstRequestSize.defaultCharacters, unsupportedReason: UnsupportedReason?,
-        hasKey: Bool, keyID: String? = nil, azure: AzureVoiceConfig? = nil, link: ConfigLinkStatus?
+        hasKey: Bool, keyID: String? = nil, azure: AzureVoiceConfig? = nil, speed: Double = PlaybackRate.normal,
+        link: ConfigLinkStatus?
     ) {
         self.id = id
         self.name = name
@@ -146,6 +151,7 @@ public struct ConfigSummary: Sendable, Equatable, Identifiable {
         self.hasKey = hasKey
         self.keyID = keyID
         self.azure = azure
+        self.speed = PlaybackRate.normalized(speed)
         self.link = link
     }
 
@@ -221,7 +227,9 @@ public struct UsageMeter: Sendable, Equatable, Identifiable {
 public struct ListeningSettingsValues: Sendable, Equatable {
     public var buffer: BufferSettings
     public var localVoiceGrace: LocalVoiceGrace
-    public var playbackRate: Double
+    /// The on-device voice's own speed (requests-6 decision 49). Each cloud voice's speed is
+    /// in its config (`ConfigSummary.speed`).
+    public var onDeviceSpeed: Double
     public var localVoiceID: String?
     public var downloadsOnWiFiOnly: Bool
     public var speaksChapterTitles: Bool
@@ -229,34 +237,35 @@ public struct ListeningSettingsValues: Sendable, Equatable {
     public var usageReminderPercent: Int?
     /// 跳转步长 (PLAN 8).
     public var steps: StepSettings
-    /// Play First / 优先播放 (owner, FINAL v4).
-    public var playFirst: PlayFirst
+    /// Play First / 优先播放 (requests-6 decision 51): the order of Current, Short-term Buffer
+    /// and Downloads.
+    public var playFirstOrder: PlayFirstOrder
     /// Download Notifications / 离线下载通知 (design-3 §5.7, default on).
     public var downloadNotifications: Bool
 
     public init(
         buffer: BufferSettings = ListeningSettings.buffer.defaultValue,
         localVoiceGrace: LocalVoiceGrace = ListeningSettings.localVoiceGrace.defaultValue,
-        playbackRate: Double = ListeningSettings.playbackRate.defaultValue,
+        onDeviceSpeed: Double = ListeningSettings.onDeviceSpeed.defaultValue,
         localVoiceID: String? = ListeningSettings.localVoiceID.defaultValue,
         downloadsOnWiFiOnly: Bool = ListeningSettings.downloadsOnWiFiOnly.defaultValue,
         speaksChapterTitles: Bool = ListeningSettings.speaksChapterTitles.defaultValue,
         skipsFrontMatter: Bool = ListeningSettings.skipsFrontMatter.defaultValue,
         usageReminderPercent: Int? = ListeningSettings.usageReminderPercent.defaultValue,
         steps: StepSettings = ListeningSettings.steps.defaultValue,
-        playFirst: PlayFirst = ListeningSettings.playFirst.defaultValue,
+        playFirstOrder: PlayFirstOrder = ListeningSettings.playFirstOrder.defaultValue,
         downloadNotifications: Bool = ListeningSettings.downloadNotifications.defaultValue
     ) {
         self.buffer = buffer
         self.localVoiceGrace = localVoiceGrace
-        self.playbackRate = playbackRate
+        self.onDeviceSpeed = onDeviceSpeed
         self.localVoiceID = localVoiceID
         self.downloadsOnWiFiOnly = downloadsOnWiFiOnly
         self.speaksChapterTitles = speaksChapterTitles
         self.skipsFrontMatter = skipsFrontMatter
         self.usageReminderPercent = usageReminderPercent
         self.steps = steps
-        self.playFirst = playFirst
+        self.playFirstOrder = playFirstOrder
         self.downloadNotifications = downloadNotifications
     }
 }

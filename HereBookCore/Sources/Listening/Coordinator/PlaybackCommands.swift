@@ -83,13 +83,17 @@ public enum NavigateAction: String, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// An audio-affecting change other than the speed, for `PlaybackCoordinator.retune`
+/// An audio-affecting change made outside the player, for `PlaybackCoordinator.retune`
 /// (design-2 §8.3).
 public enum RetuneReason: Sendable, Equatable {
-    /// A cloud voice was edited so that its fingerprint changes (voice, pitch, style, style
-    /// strength, role, speaking language, quality). `revision` is the facade's config
+    /// A cloud voice was edited so that its fingerprint changes (voice, speed, pitch, style,
+    /// style strength, role, speaking language, quality). `revision` is the facade's config
     /// revision, raised for this edit; the configs it pushes next carry the same.
-    case voiceEdit(configID: String, revision: UInt64)
+    /// `previousFingerprint`: the edited config's fingerprint before the edit, at its speed
+    /// before the edit. The current sentence restarts when that is the voice playing (the
+    /// edited config, or another config with the same fingerprint: requests-6 decision 52);
+    /// without it, when the config playing is `configID`.
+    case voiceEdit(configID: String, revision: UInt64, previousFingerprint: VoiceFingerprint? = nil)
 }
 
 /// The sleep timer (PLAN 6.9: minutes, end of chapter, N chapters; short fade-out).
@@ -105,8 +109,9 @@ public enum SleepTimerSetting: Sendable, Equatable {
 public struct ListeningPreferences: Sendable, Equatable {
     /// "等待云端，多久后改用本地语音" (PLAN 6.7).
     public var localVoiceGrace: LocalVoiceGrace
-    /// The listening speed, `PlaybackRate.range` on its 0.05 grid (`PlaybackRate.normalized`).
-    public var rate: Double
+    /// Every voice's own speed (requests-6 decision 49), each `PlaybackRate.range` on its
+    /// 0.05 grid (`PlaybackRate.normalized`).
+    public var speeds: VoiceSpeeds
     /// The on-device voice the user picked; nil = chosen automatically (PLAN 6.8).
     public var localVoiceID: String?
     public var speaksChapterTitles: Bool
@@ -117,25 +122,26 @@ public struct ListeningPreferences: Sendable, Equatable {
     public var behind: BufferSettings.Behind
     /// "暂停后保持就绪" (PLAN 7, default 20 s): the grace window after a pause.
     public var keepReadySeconds: TimeInterval
-    /// Play First / 优先播放 (FINAL v4): whether a download covering a sentence plays before
-    /// the current voice and speed (`.downloads`), or only after the grace or while the
-    /// cloud can't play (`.current`, the default).
-    public var playFirst: PlayFirst
+    /// Play First / 优先播放 (requests-6 decision 51): the order of Current, Short-term
+    /// Buffer and Downloads. A source above Current plays first wherever it covers; one
+    /// below it only after the grace or while the cloud can't play.
+    public var playFirstOrder: PlayFirstOrder
 
+    /// `rate`: every voice's speed, unless `speeds` gives each its own.
     public init(
-        localVoiceGrace: LocalVoiceGrace = .default, rate: Double = PlaybackRate.normal, localVoiceID: String? = nil,
-        speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true, steps: StepSettings = StepSettings(),
-        behind: BufferSettings.Behind = .audioMinutes(15), keepReadySeconds: TimeInterval = 20,
-        playFirst: PlayFirst = .default
+        localVoiceGrace: LocalVoiceGrace = .default, rate: Double = PlaybackRate.normal, speeds: VoiceSpeeds? = nil,
+        localVoiceID: String? = nil, speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true,
+        steps: StepSettings = StepSettings(), behind: BufferSettings.Behind = .audioMinutes(15),
+        keepReadySeconds: TimeInterval = 20, playFirstOrder: PlayFirstOrder = .default
     ) {
         self.localVoiceGrace = localVoiceGrace
-        self.rate = PlaybackRate.normalized(rate)
+        self.speeds = speeds ?? .all(rate)
         self.localVoiceID = localVoiceID
         self.speaksChapterTitles = speaksChapterTitles
         self.skipsFrontMatter = skipsFrontMatter
         self.steps = steps
         self.behind = behind
         self.keepReadySeconds = keepReadySeconds
-        self.playFirst = playFirst
+        self.playFirstOrder = playFirstOrder
     }
 }

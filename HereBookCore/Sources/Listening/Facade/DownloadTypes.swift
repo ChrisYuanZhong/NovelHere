@@ -125,8 +125,8 @@ public struct DownloadPlan: Sendable, Equatable {
     public var downloadsAhead: Int
     /// The listener chose the on-device voice: the footer says when the download plays.
     public var isOnDeviceVoiceChosen: Bool
-    /// Play First (FINAL v4): the FROM footer says when the download plays.
-    public var playFirst: PlayFirst
+    /// Play First (requests-6 decision 51): the FROM footer says when the download plays.
+    public var playFirstOrder: PlayFirstOrder
     /// The book's language tag, for the failover candidates' language filter.
     public var bookLanguage: String?
 
@@ -135,7 +135,7 @@ public struct DownloadPlan: Sendable, Equatable {
         failoverCandidates: [DownloadFailover.Candidate], speed: Double, book: DownloadBook, pace: DownloadPace,
         countedRatio: Double, markupPerRequest: Int, requestSize: Int, monthlyAllowance: Int?, usedThisMonth: Int,
         bytesPerSecond: Int, background: BackgroundAvailability, downloadsAhead: Int, isOnDeviceVoiceChosen: Bool,
-        playFirst: PlayFirst = .default, bookLanguage: String? = nil
+        playFirstOrder: PlayFirstOrder = .default, bookLanguage: String? = nil
     ) {
         self.bookID = bookID
         self.bookTitle = bookTitle
@@ -155,7 +155,7 @@ public struct DownloadPlan: Sendable, Equatable {
         self.background = background
         self.downloadsAhead = downloadsAhead
         self.isOnDeviceVoiceChosen = isOnDeviceVoiceChosen
-        self.playFirst = playFirst
+        self.playFirstOrder = playFirstOrder
         self.bookLanguage = bookLanguage
     }
 

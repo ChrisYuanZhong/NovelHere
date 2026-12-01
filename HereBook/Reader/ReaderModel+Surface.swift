@@ -1,10 +1,11 @@
 import CoreModel
 import Listening
+import QuartzCore
 import SwiftUI
 import UIKit
 
-// What the surface (the pages, or the scrolling text) reports to the reader: taps, moves,
-// selections and the sentence menu's actions (PLAN 4.5 selection).
+// What the surface (the pages, or the scrolling text) reports to the reader: taps, fingers,
+// moves, what is on screen, selections and the sentence menu's actions (PLAN 4.5 selection).
 extension ReaderModel {
     /// A tap that turned no page and closed no menu shows or hides the controls; not while
     /// a finger scrubs (a second finger's tap must not hide the bar it holds).
@@ -14,28 +15,49 @@ extension ReaderModel {
         withAnimation(.easeInOut(duration: 0.2)) { isChromeVisible.toggle() }
     }
 
-    /// The user started moving the text (dragging or scrolling it, turning a page): it no longer
-    /// follows the voice until the sentence read aloud is back in view.
+    /// Fingers came down on the reading surface, or lifted (`SurfaceTouchRecognizer`):
+    /// auto-follow waits while any is down, and for a second after the last lift.
+    func surfaceTouches(began: Int, ended: Int) {
+        let now = CACurrentMediaTime()
+        if began > 0 { touch.began(count: began, at: now) }
+        if ended > 0 { touch.ended(count: ended, at: now) }
+    }
+
+    /// The user started moving the text (dragging or scrolling it, turning a page, VoiceOver's
+    /// scroll or turn, the status bar's tap): auto-follow waits a second from now.
     func surfaceBeganMoving() {
-        stopFollowing()
+        noteUserMove()
     }
 
-    /// A long-press selected text and its menu comes up: the text holds still under it.
+    /// A move of the user's came to its end without a finger (a fling's momentum, the
+    /// animation of a page the finger turned): it counts as a touch now.
+    func surfaceEndedMoving() {
+        noteUserMove()
+    }
+
+    /// The text on screen moved (a scroll frame, a page shown): 回到朗读位置 shows or goes as
+    /// the listening sentence leaves the screen or comes back (decision 47).
+    func surfaceVisibleTextChanged() {
+        updateListeningOnScreen()
+    }
+
+    /// A long-press selected text and its menu comes up: auto-follow leaves the text alone
+    /// while the menu is up (`ReaderSurface.isMenuUp`).
     func surfaceBeganSelecting() {
-        stopFollowing()
+        noteUserMove()
     }
 
-    /// The sentence menu went, over the same text it came up over.
+    /// The sentence menu went, over the same text it came up over: a touch now.
     func surfaceEndedSelecting() {
-        followAgainIfShown()
+        noteUserMove()
     }
 
-    /// A surface's text came to rest, moved by the user or not: the place is saved, the
-    /// text follows the voice again once the sentence read aloud is back in view, and
-    /// VoiceOver's "Position in Chapter" reads the new place.
+    /// A surface's text came to rest, moved by the user or not: the place is saved,
+    /// 回到朗读位置 follows what is on screen, and VoiceOver's "Position in Chapter" reads the
+    /// new place.
     func surfaceSettled(at place: TextPosition, title: String, visible: ClosedRange<Int>) {
         settled(at: place, title: title, visible: visible)
-        followAgainIfShown()
+        updateListeningOnScreen()
         surfaceSpanChanged(surface?.scrubSpan())
     }
 

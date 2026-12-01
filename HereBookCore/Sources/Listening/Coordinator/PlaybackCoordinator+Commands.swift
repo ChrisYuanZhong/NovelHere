@@ -190,12 +190,14 @@ extension PlaybackCoordinator {
         _ = try await loadChapter(playhead.chapterIndex)
         traceStage(.chapterReady)
         try await requireAVoice()
-        // The ladder (design-2 §2.2): a start buys first, then later; after a change made
-        // while paused, the paused sentence starts again at the new settings with 20,
+        // The ladder (design-2 §2.2): a start buys first, then later; when what is queued was
+        // made with other settings than the current ones (a speed, voice or edit change made
+        // while paused, requests-6 §3.3: by fingerprint, so a config with the same voice and
+        // speed resumes), the paused sentence starts again at the new settings with 20,
         // first, later (§1.6). The planner skips a ladder whose anchor is stored.
-        let retunes = queueHoldsStaleAudio
-        retuneOnPlay = false
-        pendingRetune = nil
+        await refreshAudio(chapter: playhead.chapterIndex)
+        let retunes = queueHoldsStaleAudio || onDeviceChoiceChangedWhilePaused
+        onDeviceChoiceChangedWhilePaused = false
         if retunes {
             await dropQueue()
             resetPlayback(at: playhead)
@@ -240,12 +242,14 @@ extension PlaybackCoordinator {
 
     /// After the renderer started (play, an interruption's end): what was queued before the
     /// pause plays on; with nothing queued, assembly starts at the playhead. What was queued
-    /// with settings changed since (design-2 §1.6) is dropped first: the paused sentence
-    /// starts again at the new ones.
+    /// with settings changed since (design-2 §1.6, by fingerprint) is dropped first: the
+    /// paused sentence starts again at the new ones.
     func resumeAudio() async {
-        if queueHoldsStaleAudio {
-            retuneOnPlay = false
-            pendingRetune = nil
+        // The chapter's audio as the scheduler has it now: what the settings changed while
+        // paused made current.
+        await refreshAudio(chapter: playhead.chapterIndex)
+        if queueHoldsStaleAudio || onDeviceChoiceChangedWhilePaused {
+            onDeviceChoiceChangedWhilePaused = false
             await dropQueue()
             resetPlayback(at: playhead)
             if ramp?.isRetune != true { ramp = .retune(anchor: playhead, cutDone: true) }
@@ -283,7 +287,7 @@ extension PlaybackCoordinator {
             cloudCannotCome = true
         case .missing(let afterGrace):
             if afterGrace == nil, case .unavailable = link.outlook { cloudCannotCome = true } else { cloudCannotCome = false }
-        case .current, .download, .skipped:
+        case .current, .fallback, .skipped:
             cloudCannotCome = false
         }
         guard cloudCannotCome else { return }
@@ -373,8 +377,7 @@ extension PlaybackCoordinator {
         }
         // Time steps are listening time: stored audio is made at the speed, and text not
         // stored is estimated at the pace at the speed (design-2 §1.7).
-        let units = SeekUnits(
-            speed: speedSupport.speaks(at: preferences.rate), secondsPerCharacter: audioSecondsPerCharacter())
+        let units = SeekUnits(speed: currentSpeed, secondsPerCharacter: audioSecondsPerCharacter())
         let forward = Self.isForward(request)
         let isSentenceStep = request.unit == .sentence && request.amount != 0
         let steps = isSentenceStep ? Int(clamping: request.amount.magnitude) : 1
@@ -526,10 +529,8 @@ extension PlaybackCoordinator {
         resetPlayback(at: landing)
         seekGeneration &+= 1
         stayed.reset(now: now)
-        // A seek ends a pending retune and starts the seek ladder (design-2 §2.2): the new
-        // settings are what is bought from here.
-        pendingRetune = nil
-        retuneRecheckDeadline = nil
+        // A seek starts the seek ladder (design-2 §2.2).
+        lastRestart = nil
         ramp = .seek(anchor: landing)
         traceStage(.chapterReady)
         submitPosition()
@@ -543,16 +544,37 @@ extension PlaybackCoordinator {
 
     // MARK: - Sleep timer, voice, settings
 
+    /// A voice switch (requests-6 decision 52, §3.3). Between cloud configs it is decided
+    /// when the scheduler names the config it picked (`noteActiveVoice`): another voice (by
+    /// fingerprint) restarts the sentence playing with it and posts the notice; a config
+    /// with the same voice and speed changes nothing heard, so nothing restarts, nothing
+    /// is said and nothing is bought again. Paused, the next play compares fingerprints.
+    /// The on-device voice chosen or given up is heard at once: playing, the sentence
+    /// restarts with it; paused, at the next play.
     func performSetVoicePreference(_ preference: VoicePreference) async {
-        // A voice switch while paused starts the paused sentence again at the next play,
-        // as a speed change does (design-2 §2.2).
-        if preference != voicePreference, isPaused { retuneOnPlay = true }
-        let changes = preference != voicePreference
+        guard preference != voicePreference else {
+            await sendDemand(force: true)
+            await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
+            return
+        }
         let before = noticeContext()
+        let onDeviceChanges = (voicePreference == .onDevice) != (preference == .onDevice)
         voicePreference = preference
-        if changes { noticeAfterChange(.voice, before: before) }
-        stayed.reset(now: now)
-        await sendDemand(force: true)
+        if onDeviceChanges {
+            pendingVoiceChange = nil
+            armTimer()
+            stayed.reset(now: now)
+            if isPaused { onDeviceChoiceChangedWhilePaused = true }
+            await sendDemand(force: true)
+            await refreshAudio(chapter: playhead.chapterIndex)
+            noticeAfterChange(.voice, before: before)
+            await restartAtCurrentSentence(reason: .retune)
+        } else {
+            pendingVoiceChange = PendingVoiceChange(
+                before: before, fingerprint: link.activeVoice, deadline: now + Self.voiceChangeWaitSeconds)
+            armTimer()
+            await sendDemand(force: true)
+        }
         await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
     }
 
@@ -564,14 +586,21 @@ extension PlaybackCoordinator {
             speech.rendered = [:]
             refreshExpectedVoice()
         }
-        // A new speed is a commit, as from `setRate` (design-2 §1.4).
-        if old.rate != newPreferences.rate {
-            await rateChanged()
+        // A new speed is a commit, as from `setRate` (requests-6 decision 50): the voice
+        // playing restarts its sentence; another voice's speed reaches the scheduler.
+        let current = speedVoice
+        let changed = Self.changedVoices(from: old.speeds, to: newPreferences.speeds, including: current)
+        if !changed.isEmpty {
+            let audible = changed.contains(current) && playsCurrentVoice
+                && speedSupport.speaks(at: old.speeds.speed(of: current))
+                    != speedSupport.speaks(at: newPreferences.speeds.speed(of: current))
+            await speedsChanged(changed, audible: audible)
             await sendDemand(force: true)
-            noticeAfterChange(.speed, before: before)
+            await refreshAudio(chapter: playhead.chapterIndex)
+            if changed.contains(current) { noticeAfterChange(.speed, before: before) }
         }
         // Play First changed: what is queued is chosen again by the new order.
-        if old.playFirst != newPreferences.playFirst {
+        if old.playFirstOrder != newPreferences.playFirstOrder {
             await playFirstChanged()
         }
         if hasStarted, Self.remoteCommands(for: old.steps) != Self.remoteCommands(for: newPreferences.steps) {
@@ -595,11 +624,21 @@ extension PlaybackCoordinator {
         assembly = .fresh(at: position)
     }
 
-    /// Forgets a retune: an open, a stop or a close.
+    /// The voices whose speed differs between `old` and `new`: every config either names,
+    /// the on-device voice, and `current` (a config neither names follows the fallback).
+    nonisolated static func changedVoices(from old: VoiceSpeeds, to new: VoiceSpeeds, including current: SpeedVoice) -> [SpeedVoice] {
+        guard old != new else { return [] }
+        var voices: [SpeedVoice] = Set(old.cloud.keys).union(new.cloud.keys).sorted().map { .cloud(configID: $0) }
+        voices.append(.onDevice)
+        if !voices.contains(current) { voices.append(current) }
+        return voices.filter { old.speed(of: $0) != new.speed(of: $0) }
+    }
+
+    /// Forgets a restart and a voice switch under way: an open, a stop or a close.
     func clearRetune() {
-        pendingRetune = nil
-        retuneRecheckDeadline = nil
-        retuneOnPlay = false
+        lastRestart = nil
+        pendingVoiceChange = nil
+        onDeviceChoiceChangedWhilePaused = false
         ramp = nil
     }
 

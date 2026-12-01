@@ -165,12 +165,17 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
 }
 
 @Suite struct PrimaryVoiceTests {
-    /// `VoicePreference.primaryCloud`: back to the top of the list from a held lower choice;
-    /// and the higher config's first piece is aimed after what the lower one stored.
-    @Test func thePrimaryVoiceIsTheTopAgainAndBuysAfterTheLowerOnesAudio() async throws {
+    /// `VoicePreference.primaryCloud`: back to the top of the list from a held lower choice.
+    /// Since requests-6 §3.2 what the lower voice stored is the Short-term Buffer, not
+    /// Current: under the default order the higher voice buys from the playhead (it is
+    /// heard at once); with the buffer ranked above Current its first piece is aimed after
+    /// what the lower one stored, as PLAN 6.7 had it.
+    @Test(arguments: [false, true])
+    func thePrimaryVoiceIsTheTopAgain(bufferFirst: Bool) async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
-        await harness.start([Configs.a, Configs.b])
+        let order = bufferFirst ? PlayFirstOrder([.buffer, .current, .downloads]) : .default
+        await harness.start([Configs.a, Configs.b], settings: SchedulerSettings(playFirstOrder: order))
         let sim = ListeningSimulation(harness: harness, rate: 1.5)
         sim.voice = .nextCloud
         let start = sim.now
@@ -185,7 +190,14 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         let higher = sim.sent.filter { $0.configID == "a" }
         #expect(!higher.isEmpty)
         let bought = Set(lower.flatMap { record in record.range.map { Array($0) } ?? [] })
-        #expect(higher.allSatisfy { record in record.chapter != 0 || record.range.map { bought.isDisjoint(with: $0) } == true })
+        let disjoint = higher.allSatisfy { record in
+            record.chapter != 0 || record.range.map { bought.isDisjoint(with: $0) } == true
+        }
+        if bufferFirst {
+            #expect(disjoint, "the buffer plays first: nothing it covers is bought again")
+        } else {
+            #expect(!disjoint, "the higher voice is bought from the playhead, inside the lower one's range")
+        }
         #expect(sim.violations.isEmpty, "\(sim.violations)")
     }
 }

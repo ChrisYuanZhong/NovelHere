@@ -320,13 +320,15 @@ import TTSControl
 
     // MARK: Play Sample (design-2 §7.5)
 
-    @Test func aSampleIsOneRequestAtTheAppsSpeedDecodedAndAudible() async throws {
+    /// The sample is spoken at the request's speed: the voice editor's draft speed
+    /// (requests-6 decision 49); 1× by default, as in the setup.
+    @Test func aSampleIsOneRequestAtTheRequestsSpeedDecodedAndAudible() async throws {
         let rig = try await Self.launched()
         defer { rig.removeFiles() }
-        try await rig.services.update(ListeningSettings.playbackRate, to: 1.5)
         let text = try #require(SampleRequest.text(for: Self.xiaoxiao))
         #expect(text == "你好，我会用这个声音为你朗读。")
-        let request = SampleRequest(config: Self.draft(), text: text, key: .unsaved(Self.key))
+        #expect(SampleRequest(config: Self.draft(), text: text, key: .unsaved(Self.key)).speed == 1)
+        let request = SampleRequest(config: Self.draft(), text: text, key: .unsaved(Self.key), speed: 1.5)
         let counted = rig.services.sampleCountedCharacters(request)
         var atSpeed = Self.draft()
         atSpeed.serverRate = "1.50"
@@ -341,7 +343,8 @@ import TTSControl
 
         // A Fixed Speed voice is asked at 1×.
         rig.spaceOneOffCall()
-        _ = try await rig.services.playSample(SampleRequest(config: Self.draft(Self.dragon), text: text, key: .unsaved(Self.key)))
+        _ = try await rig.services.playSample(
+            SampleRequest(config: Self.draft(Self.dragon), text: text, key: .unsaved(Self.key), speed: 1.5))
         #expect(rig.oneOff.sent.last?.kind == .sample(text: text, voice: Self.dragon.shortName, serverRate: nil))
     }
 

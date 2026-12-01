@@ -17,11 +17,17 @@ extension SynthesisScheduler {
             .filter { $0.chapter == chapter }
             .compactMap(\.arriving)
             .sorted { $0.sentenceRange.lowerBound < $1.sentenceRange.lowerBound }
-        // Downloads' coverage (FINAL v4 Play First): the coordinator decides with it.
-        let fallbacks = await fallbacks(for: chapter, sentences: view.sentences)
+        // The buffer's and the downloads' coverage (decision 51 Play First): the coordinator
+        // decides with it.
+        let fallbacks = await fallbacks(for: chapter, sentences: view.sentences, current: view.voices.first?.fingerprint)
         return ChapterAudio(
             chapter: chapter, sentences: view.sentences,
-            voices: view.voices.map { VoiceCoverage(configID: $0.configID, fingerprint: $0.fingerprint, coverage: $0.coverage) },
+            voices: view.voices.indices.map { index in
+                let voice = view.voices[index]
+                return VoiceCoverage(
+                    configID: voice.configID, fingerprint: voice.fingerprint, coverage: voice.coverage,
+                    servesOnly: view.servesOnly(forVoiceAt: index))
+            },
             arriving: arriving, localOnly: Array(view.localOnly.ranges), revision: chapterAudioRevision,
             fallbacks: fallbacks)
     }
@@ -66,13 +72,12 @@ extension SynthesisScheduler {
     }
 
     /// What retention counts as current (design-2 §1.8, C3): the fingerprints of every
-    /// usable config at today's speed, and while a retune waits for its cut the ones current
-    /// just before it, which play across the bridge. Audio of every other fingerprint gets
-    /// no resume reserve and no ahead spare and goes first under the size cap.
+    /// usable config at its own speed (requests-6 §3.2: more than playback's Current, so
+    /// another configured voice's audio is not evicted first). Audio of every other
+    /// fingerprint gets no resume reserve and no ahead spare and goes first under the size
+    /// cap.
     func retentionFingerprints() -> Set<VoiceFingerprint> {
-        var current = roster.fingerprints
-        if let ramp = demand.ramp, ramp.isRetune, !ramp.cutDone { current.formUnion(retuneFingerprints) }
-        return current
+        roster.fingerprints
     }
 
     /// PLAN 6.3 after pieces were stored, at most once a minute: the behind setting, the

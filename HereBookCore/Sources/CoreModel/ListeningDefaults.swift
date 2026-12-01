@@ -40,30 +40,115 @@ public enum FirstRequestSize {
     }
 }
 
-/// The ladder after a speed or voice change while playing (design-2 §1.4, §2.2): not
-/// settings.
+/// The ladder after a speed change or an audio-affecting voice change (design-2 §2.2;
+/// requests-6 decision 50): not settings.
 public enum RetuneDefaults {
-    /// The first request after the change is about this many characters (whole sentences).
+    /// The first request after the change is about this many characters (whole sentences):
+    /// the current sentence, from its start.
     public static let firstStepCharacters = 20
-    /// The new audio starts at the first unit boundary at least this far ahead of the
-    /// playhead.
-    public static let cutLeadSeconds: TimeInterval = 1.0
-    /// The playing item is cut only at a boundary at least this far ahead when the new
-    /// audio arrives.
-    public static let cutMarginSeconds: TimeInterval = 0.3
 }
 
-/// "Play First" / 优先播放 (FINAL v4): which audio plays first for a sentence.
-/// `current`: the current voice and speed, from stored audio or live from the cloud; a
-/// download covering the sentence plays only when the cloud cannot. `downloads`: a
-/// download covering the sentence plays first, whatever voice or speed made it. The
-/// on-device voice comes last in both. Stored as the raw value
-/// (`ListeningSettings.playFirst`).
+/// "Play First" / 优先播放 as build 6 stored it (FINAL v4): Current or Downloads. Legacy:
+/// read only by the schema step that made `PlayFirstOrder` (`listening.playFirstOrder`),
+/// never written again. `PlayFirstOrder(legacy:)` maps it.
 public enum PlayFirst: String, Sendable, Hashable, Codable, CaseIterable {
     case current
     case downloads
 
     public static let `default` = PlayFirst.current
+}
+
+/// A source of audio for a sentence, as Play First orders them (requests-6 decision 51).
+/// The on-device voice is not one of them: it always comes last.
+public enum PlaybackSource: String, Sendable, Hashable, Codable, CaseIterable {
+    /// The current voice at its speed: stored audio (the short-term buffer or a download
+    /// made with them) or live from the cloud.
+    case current
+    /// Short-term audio made earlier with another voice or another speed.
+    case buffer
+    /// Downloads made with another voice or another speed.
+    case downloads
+}
+
+/// "Play First" / 优先播放 (requests-6 decision 51): the order the sources are tried in for
+/// each sentence, a permutation of every `PlaybackSource`. Stored as a JSON array of raw
+/// values (`ListeningSettings.playFirstOrder`).
+public struct PlayFirstOrder: Sendable, Hashable, Codable {
+    /// Every source once, first first.
+    public let sources: [PlaybackSource]
+
+    /// Current, Short-term Buffer, Downloads.
+    public static let `default` = PlayFirstOrder(sources: [.current, .buffer, .downloads])
+
+    /// `sources` without duplicates, with the missing ones appended in the default order.
+    public init(_ sources: [PlaybackSource]) {
+        var seen: Set<PlaybackSource> = []
+        var result = sources.filter { seen.insert($0).inserted }
+        for source in PlaybackSource.allCases where !seen.contains(source) { result.append(source) }
+        self.sources = result
+    }
+
+    private init(sources: [PlaybackSource]) {
+        self.sources = sources
+    }
+
+    /// Build 6's two choices: Downloads first is Downloads, Current, Buffer.
+    public init(legacy: PlayFirst) {
+        self = legacy == .downloads ? PlayFirstOrder([.downloads, .current, .buffer]) : .default
+    }
+
+    /// Raw values, each read by itself: unknown ones and duplicates are dropped.
+    public init(rawValues: [String]) {
+        self.init(rawValues.compactMap(PlaybackSource.init(rawValue:)))
+    }
+
+    public var rawValues: [String] { sources.map(\.rawValue) }
+
+    /// Whether `source` comes before `other`.
+    public func ranks(_ source: PlaybackSource, above other: PlaybackSource) -> Bool {
+        (sources.firstIndex(of: source) ?? 0) < (sources.firstIndex(of: other) ?? 0)
+    }
+
+    /// The sources before `source`, in order.
+    public func above(_ source: PlaybackSource) -> [PlaybackSource] {
+        Array(sources.prefix { $0 != source })
+    }
+
+    /// The sources after `source`, in order.
+    public func below(_ source: PlaybackSource) -> [PlaybackSource] {
+        guard let index = sources.firstIndex(of: source) else { return [] }
+        return Array(sources[(index + 1)...])
+    }
+
+    /// The order after a move in a list (`onMove`'s offsets).
+    public func moved(fromOffsets offsets: IndexSet, toOffset destination: Int) -> PlayFirstOrder {
+        var moving: [PlaybackSource] = []
+        var rest: [PlaybackSource] = []
+        var insertAt = destination
+        for (index, source) in sources.enumerated() {
+            if offsets.contains(index) {
+                moving.append(source)
+                if index < destination { insertAt -= 1 }
+            } else {
+                rest.append(source)
+            }
+        }
+        rest.insert(contentsOf: moving, at: min(max(insertAt, 0), rest.count))
+        return PlayFirstOrder(rest)
+    }
+
+    /// `source` one place up (`up`) or down; unchanged at the end.
+    public func moving(_ source: PlaybackSource, up: Bool) -> PlayFirstOrder {
+        guard let index = sources.firstIndex(of: source) else { return self }
+        let target = up ? index - 1 : index + 1
+        guard sources.indices.contains(target) else { return self }
+        var result = sources
+        result.swapAt(index, target)
+        return PlayFirstOrder(result)
+    }
+
+    /// Downloads come before Current.
+    public var playsDownloadsFirst: Bool { ranks(.downloads, above: .current) }
 }
 
 /// Named buffer thresholds (PLAN 6.3), in seconds of listening.

@@ -12,6 +12,8 @@ struct VoiceEditorDraft: Equatable {
     var options: AzureOptionValues
     /// Use This Voice.
     var isEnabled: Bool
+    /// The voice's own speed (requests-6 decision 49), `PlaybackRate.range`.
+    var speed: Double
 
     /// The saved voice, unchanged; nil for a config the editor can't show.
     init?(_ saved: ConfigSummary) {
@@ -20,6 +22,7 @@ struct VoiceEditorDraft: Equatable {
         voice = nil
         options = AzureOptionValues(azure, summary: saved)
         isEnabled = saved.isEnabled
+        speed = saved.speed
     }
 
     /// The name as it is saved.
@@ -63,6 +66,7 @@ struct VoiceEditorDraft: Equatable {
         if options.firstRequestSize != stored.firstRequestSize { changes.firstRequestSize = options.firstRequestSize }
         if options.tier != stored.tier { changes.tier = options.tier }
         if isEnabled != saved.isEnabled { changes.isEnabled = isEnabled }
+        if abs(speed - saved.speed) > 0.001 { changes.speed = speed }
         return changes
     }
 

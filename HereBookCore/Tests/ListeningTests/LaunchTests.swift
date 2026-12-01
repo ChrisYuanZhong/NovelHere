@@ -142,14 +142,17 @@ import TTSPlanning
         await rig.settle()
         #expect(try rig.pieceRows(bookID: book.id).allSatisfy { $0.fingerprint.serverRate == nil })
         try await rig.services.update(ListeningSettings.buffer, to: BufferSettings(sizeCapBytes: 1))
-        try await rig.services.update(ListeningSettings.playbackRate, to: 1.5)
+        // The voice's own speed (requests-6 decision 49), in its config row.
+        try await rig.services.saveAzureVoice(id: TestContent.configID, AzureVoiceChanges(speed: 1.5))
         await rig.settle()
         #expect(!(try rig.pieceRows(bookID: book.id)).isEmpty)
 
         let stored = try await rig.database.cloudConfigs.all()
-        let current = HereBookServices.currentFingerprints(stored, rate: 1.5)
+        let current = HereBookServices.currentFingerprints(stored)
         #expect(current.map(\.serverRate) == ["1.50"])
-        #expect(HereBookServices.currentFingerprints(stored, rate: 1).map(\.serverRate) == [nil])
+        var atOne = stored
+        atOne[0].speed = nil
+        #expect(HereBookServices.currentFingerprints(atOne).map(\.serverRate) == [nil])
 
         let next = rig.relaunched()
         defer { next.removeFiles() }

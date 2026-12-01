@@ -25,16 +25,26 @@ protocol ReaderSurface: AnyObject {
 
     /// Brings the sentence read aloud into view, in its own chapter: nothing moves while it
     /// is where following leaves it (`isShowing(_:entirely: true)`); a short move is
-    /// animated.
-    func reveal(_ sentence: ListeningMark)
+    /// animated. Auto-follow (`explicit` false, requests-6 decision 48) never fights the
+    /// user: nothing moves while a finger, momentum, a turn's animation, a scrub or the menu
+    /// has the text, and a move refused is not made later. `explicit` (Back to Listening
+    /// Position, Play, Read from Here, the book opening at the sentence) closes the menu and
+    /// stops a fling or the surface's own animation to move at once, or, while a page turns,
+    /// as soon as the turn ends; only a scrub refuses it.
+    func reveal(_ sentence: ListeningMark, explicit: Bool)
 
     /// The sentence read aloud, highlighted wherever it is shown; nil removes it.
     func paintListening(_ sentence: ListeningMark?)
 
     /// Whether the sentence is on screen: with `entirely`, where following it leaves the
-    /// text as it is (its start on the page shown; all of it in the scrolling text's band);
-    /// else at least partly in view.
+    /// text as it is (its start on the page shown; all of it in the scrolling text's band,
+    /// clear of the bars shown); else at least partly in the readable band (`ReadableBand`,
+    /// requests-6 decision 54): a line only under the Dynamic Island, over the home indicator
+    /// or behind the bars shown is not on screen.
     func isShowing(_ sentence: ListeningMark, entirely: Bool) -> Bool
+
+    /// The sentence menu is up over the text: auto-follow leaves the text alone under it.
+    var isMenuUp: Bool { get }
 
     /// The reader's place now: the first character of the page the reader turned to (of
     /// the first line below the reading top, in the scrolling text), or the character jumped
