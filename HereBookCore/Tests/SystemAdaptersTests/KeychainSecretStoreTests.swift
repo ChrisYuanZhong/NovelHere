@@ -98,7 +98,7 @@ enum KeychainAccess {
     }()
 
     static func makeStore() -> KeychainSecretStore {
-        KeychainSecretStore(service: "com.chrisyuanzhong.HereBook.tests.\(UUID().uuidString)")
+        KeychainSecretStore(service: "com.chriszhong.HereBook.tests.\(UUID().uuidString)")
     }
 
     static func attributes(service: String, account: String) -> [String: Any]? {

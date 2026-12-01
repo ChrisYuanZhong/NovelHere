@@ -17,7 +17,7 @@ import os
 /// | `-HBFontAllowCellular 1` | Before the launch: each match adds CoreText's private `CTFontAllowCellularDownloadAttribute` to its descriptor (decision 32's device check: CoreText then logs "downloadOptions.allowsCellularAccess = true" and nsurlsessiond applies allowsCellularAccess=1), and a cellular-only network no longer counts as one iOS holds downloads on. Debug builds only. |
 /// | `-HBDownloadFont <family>[,<family>…]` | Right after the font report: starts a download of each named catalog family as a tap on its row would (all at once; the font is chosen when it arrives unless another was chosen meanwhile). |
 enum DebugFonts {
-    private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "FontReport")
+    private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "FontReport")
 
     /// The font downloader the launch arguments ask for (`-HBFontDownloadFail`,
     /// `-HBFontNetwork`, `-HBFontAllowCellular`).

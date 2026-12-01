@@ -14,7 +14,7 @@
     /// | `-HBDownloadStates 1` | The Downloads list, 听书's Downloads section, the library rings, the book's Details row and Settings → Storage show fake downloads of the newest book in every state and wait; nothing is stored or sent, and their actions only change the fakes. With `-HBFakeContinuedTask 0` as well, background time counts as unavailable (Keep Downloading in Background hides). |
     /// | `-HBFakeProvisioningExpiry <days>` | The signing line shows as if the build's profile expired that many days from now (2 shows the warning). |
     enum DownloadsDebug {
-        static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "DebugDownloads")
+        static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "DebugDownloads")
 
         /// `-HBDownloadStates 1`.
         static var showsStates: Bool {

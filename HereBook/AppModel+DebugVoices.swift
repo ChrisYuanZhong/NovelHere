@@ -21,7 +21,7 @@
     ///   else, only under the stub, with a made-up key for East Asia. Logs the voice count,
     ///   the config's key ID, the requests the one-off client sent and the guard's remainder.
     enum DebugVoices {
-        nonisolated static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "DebugVoices")
+        nonisolated static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "DebugVoices")
 
         /// The repository this build was compiled from: <repository>/HereBook/<this file>.
         private static let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

@@ -25,7 +25,7 @@ nonisolated final class FontPathMonitor: Sendable {
                 }
             path.withLock { $0 = network }
         }
-        monitor.start(queue: DispatchQueue(label: "com.chrisyuanzhong.HereBook.FontPathMonitor", qos: .utility))
+        monitor.start(queue: DispatchQueue(label: "com.chriszhong.HereBook.FontPathMonitor", qos: .utility))
     }
 
     /// `.other` until the first path is known.

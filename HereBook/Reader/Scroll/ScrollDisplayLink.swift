@@ -10,7 +10,7 @@ final class ScrollDisplayLink: NSObject {
     private let tick: (ScrollReaderController, CADisplayLink) -> Void
     #if DEBUG
         private let name: String
-        private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Reader")
+        private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Reader")
     #endif
 
     /// A link added to the main run loop's common modes (it runs while a finger is down), at

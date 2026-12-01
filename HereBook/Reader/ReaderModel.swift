@@ -108,7 +108,7 @@ final class ReaderModel {
         @ObservationIgnored var controlsShowRequested: ContinuousClock.Instant?
     #endif
 
-    static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Reader")
+    static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Reader")
 
     init(bookID: String, app: AppModel) {
         self.bookID = bookID

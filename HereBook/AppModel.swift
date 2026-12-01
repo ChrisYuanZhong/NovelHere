@@ -160,7 +160,7 @@ final class AppModel {
     /// The appearances saved here whose echo from the database has not come yet, oldest
     /// first: an echo of an older one arriving after a newer one was set is not shown.
     @ObservationIgnored private var unechoedAppearances: [ReaderAppearance] = []
-    private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Launch")
+    private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Launch")
 
     /// Makes the system's adapters (PLAN 7: at app start, not in a view, so the remote
     /// command handlers exist on a background launch with no window). `start()` launches.

@@ -81,7 +81,7 @@ actor DownloadRunner {
         static let titleTick: TimeInterval = 10
     }
 
-    private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Downloads")
+    private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Downloads")
 
     private var dependencies: Dependencies
     private var wording: any DownloadWording = PlainDownloadWording()

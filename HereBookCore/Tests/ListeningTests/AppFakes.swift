@@ -115,7 +115,7 @@ final class FakeContinuedProcessing: ContinuedProcessingRunning {
         return state.withLock { state in
             state.requests += 1
             if let result = state.result { return result }
-            let identifier = "com.chrisyuanzhong.HereBook.buffer.test-\(state.requests)"
+            let identifier = "com.chriszhong.HereBook.buffer.test-\(state.requests)"
             state.events[identifier] = events
             state.lastIdentifier = identifier
             return .pending(identifier)

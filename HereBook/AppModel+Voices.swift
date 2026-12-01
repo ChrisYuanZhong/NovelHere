@@ -42,6 +42,6 @@ extension AppModel {
 
 #if DEBUG
     enum VoicesLog {
-        nonisolated static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Voices")
+        nonisolated static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Voices")
     }
 #endif

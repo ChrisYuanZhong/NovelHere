@@ -19,7 +19,7 @@
     /// each glide (`GlideTrace`: its distance, the part set at once, its frames, those
     /// dropped and those with a slice still blank).
     final class ReturnBench {
-        private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "ReturnBench")
+        private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "ReturnBench")
         private static var hasRun = false
 
         private weak var reader: ReaderModel?

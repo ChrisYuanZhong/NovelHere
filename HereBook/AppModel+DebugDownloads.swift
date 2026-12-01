@@ -44,7 +44,7 @@
     /// - `-HBDownloadHours h`: a download of the newest book, h hours, Wi-Fi only, no
     ///   notifications.
     enum DebugDownloads {
-        nonisolated static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "DebugDownloads")
+        nonisolated static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "DebugDownloads")
         private static var isPrepared = false
 
         static func prepareBeforeLaunch(_ defaults: UserDefaults) {
@@ -200,7 +200,7 @@
         }
 
         func request(title: String, subtitle: String, events: ContinuedTaskEvents) async -> ContinuedRequestResult {
-            let identifier = "com.chrisyuanzhong.HereBook.buffer.\(UUID().uuidString)"
+            let identifier = "com.chriszhong.HereBook.buffer.\(UUID().uuidString)"
             DebugDownloads.logger.info("FakeTask: submitted, pending (title \(title.count, privacy: .public) characters)")
             let delay = attachDelay
             let expiry = expiry

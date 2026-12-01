@@ -698,7 +698,7 @@ Accessibility: Dynamic Type in chrome (the reading text follows the appearance's
 - Saving the reader appearance and removing a bookmark do not report failure to the screen; a failed write is recorded in the diagnostics log.
 - Database and audio use file protection "until first user authentication" so playback works while locked.
 - **Backup position**: books, positions, bookmarks, rules and configs (without keys) are in device backups; audio is not.
-- **Keys** are Keychain items (service `com.chrisyuanzhong.HereBook.config-secrets`, after first unlock, this device only, never synchronized), one per config. At launch, after the configs are read, items that no config names are removed; this also clears keys an earlier install left behind (iOS keeps Keychain items across a reinstall). Removing a config deletes its key first and keeps the config if that fails.
+- **Keys** are Keychain items (service `com.chriszhong.HereBook.config-secrets`, after first unlock, this device only, never synchronized), one per config. At launch, after the configs are read, items that no config names are removed; this also clears keys an earlier install left behind (iOS keeps Keychain items across a reinstall). Removing a config deletes its key first and keeps the config if that fails.
 
 ---
 
@@ -846,7 +846,7 @@ Worth a lawyer's look before public submission: naming the other app and importi
 | # | Question | Assumed until answered |
 |---|---|---|
 | Q1 | Should chapter titles be read aloud? | Yes. |
-| Q2 | Bundle identifier and signing team | `com.chrisyuanzhong.HereBook`; the personal team is set when the app first runs on a device (the simulator needs none). |
+| Q2 | Bundle identifier and signing team | `com.chriszhong.HereBook`; the personal team is set when the app first runs on a device (the simulator needs none). |
 | Q3 | Are you mostly on mainland-China networks, or elsewhere? | Elsewhere; affects latency expectations only. |
 | Q4 | The lock screen skipped by the 后退/前进 step (30 s by default) while the full player's buttons skip ±15 s (§6.9). | Answered by decision 59: the lock screen shows previous / next track (the Previous / Next step), no skip buttons. |
 

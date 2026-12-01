@@ -48,7 +48,7 @@ final class FontDownloader {
     /// The running matches the user asked for: a failure shows the alert.
     @ObservationIgnored private var asked: Set<String> = []
     @ObservationIgnored private nonisolated(unsafe) var observers: [any NSObjectProtocol] = []
-    private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Fonts")
+    private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Fonts")
 
     init(
         matcher: any FontMatching = CoreTextFontMatcher(),

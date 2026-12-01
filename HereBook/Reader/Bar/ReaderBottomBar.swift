@@ -48,7 +48,7 @@ struct ReaderBottomBar: View {
     /// The chapter buttons go this far beyond the screen's edge while scrubbing.
     static let pushGap: CGFloat = 8
 
-    private static let hapticsLogger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Haptics")
+    private static let hapticsLogger = Logger(subsystem: "com.chriszhong.HereBook", category: "Haptics")
 
     var body: some View {
         let scrubbing = reader.isScrubbing

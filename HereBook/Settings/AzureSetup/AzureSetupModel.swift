@@ -274,6 +274,6 @@ final class AzureSetupModel {
 
 #if DEBUG
     enum SetupLog {
-        nonisolated static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "AzureSetup")
+        nonisolated static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "AzureSetup")
     }
 #endif

@@ -94,7 +94,7 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
     /// §1.2), and it stays because the page view's hierarchy is built on it.
     private let pageContainer = UIScrollView()
 
-    static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Reader")
+    static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Reader")
 
     init(reader: ReaderModel, turn: PageTurn) {
         self.reader = reader

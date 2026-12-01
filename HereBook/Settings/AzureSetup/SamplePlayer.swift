@@ -88,6 +88,6 @@ final class SamplePlayer {
 
 #if DEBUG
     enum SamplePlayerLog {
-        nonisolated static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "SamplePlayer")
+        nonisolated static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "SamplePlayer")
     }
 #endif

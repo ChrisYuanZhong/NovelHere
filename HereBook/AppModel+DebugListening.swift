@@ -12,7 +12,7 @@
     /// DEBUG spend guard of the live Azure runs, the request-size and ahead-target caps, and
     /// the speed and on-device-voice probes. Debug builds in the simulator only: none of it
     /// exists on a device or in a Release build. Numbers only are logged (subsystem
-    /// com.chrisyuanzhong.HereBook, category DebugListening): never a key, never book text.
+    /// com.chriszhong.HereBook, category DebugListening): never a key, never book text.
     ///
     /// Arguments read before the launch (`prepareBeforeLaunch`):
     /// - `-HBAzureBudgetReset 1`: removes the stored remainder (the guard is off).
@@ -33,7 +33,7 @@
     /// - `-HBSetRateAfter seconds:rate`: the speed released that many seconds after
     ///   playback started (run B).
     enum DebugListening {
-        nonisolated static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "DebugListening")
+        nonisolated static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "DebugListening")
         /// Once per process, not again on a retried launch.
         private static var isPrepared = false
 

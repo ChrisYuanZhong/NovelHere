@@ -170,6 +170,6 @@ final class SleepingCommitTimer: CommitTimer {
 
 #if DEBUG
     enum CommitPumpLog {
-        nonisolated static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "CommitPump")
+        nonisolated static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "CommitPump")
     }
 #endif

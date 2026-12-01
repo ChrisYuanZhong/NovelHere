@@ -160,7 +160,7 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         var shiftTotal: CGFloat = 0
     #endif
 
-    static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Reader")
+    static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Reader")
 
     init(reader: ReaderModel, continuous: Bool) {
         self.reader = reader

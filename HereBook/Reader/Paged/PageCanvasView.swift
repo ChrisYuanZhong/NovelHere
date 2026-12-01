@@ -65,7 +65,7 @@ final class PageCanvasView: UIView {
     /// Answers whether the page turned.
     var turn: ((_ forward: Bool) -> Bool)?
 
-    private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Reader")
+    private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Reader")
 
     init() {
         super.init(frame: .zero)

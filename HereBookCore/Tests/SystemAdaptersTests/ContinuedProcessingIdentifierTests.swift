@@ -117,7 +117,7 @@ import Testing
     ) -> ContinuedProcessingCore {
         let next = Mutex(ids)
         return ContinuedProcessingCore(
-            bundleID: "com.chrisyuanzhong.HereBook", scheduler: scheduler,
+            bundleID: "com.chriszhong.HereBook", scheduler: scheduler,
             beginBackgroundTask: {
                 log.append("uikitTask")
                 return BackgroundTaskID(rawValue: 42)
@@ -133,12 +133,12 @@ import Testing
         let core = Self.core(scheduler, log: EventLog(), ids: [first, second])
         let one = await core.request(title: "Downloading", subtitle: "1 h", events: EventLog().events)
         let two = await core.request(title: "Downloading", subtitle: "2 h", events: EventLog().events)
-        #expect(one == .pending("com.chrisyuanzhong.HereBook.buffer.\(first.uuidString)"))
-        #expect(two == .pending("com.chrisyuanzhong.HereBook.buffer.\(second.uuidString)"))
+        #expect(one == .pending("com.chriszhong.HereBook.buffer.\(first.uuidString)"))
+        #expect(two == .pending("com.chriszhong.HereBook.buffer.\(second.uuidString)"))
         // It matches Info.plist's `$(PRODUCT_BUNDLE_IDENTIFIER).buffer.*`.
         for result in [one, two] {
             guard case .pending(let identifier) = result else { continue }
-            #expect(identifier.hasPrefix("com.chrisyuanzhong.HereBook.buffer."))
+            #expect(identifier.hasPrefix("com.chriszhong.HereBook.buffer."))
         }
         let state = scheduler.state.withLock { ($0.registered, $0.submitted.map(\.identifier), $0.submitted.map(\.subtitle)) }
         // Registered just before it is submitted, each identifier once.
@@ -152,7 +152,7 @@ import Testing
         let same = UUID()
         let core = Self.core(scheduler, log: EventLog(), ids: [same, same])
         #expect(await core.request(title: "t", subtitle: "s", events: EventLog().events) == .pending(
-            "com.chrisyuanzhong.HereBook.buffer.\(same.uuidString)"))
+            "com.chriszhong.HereBook.buffer.\(same.uuidString)"))
         // The same identifier again (it can't happen with real UUIDs): refused, not registered.
         #expect(await core.request(title: "t", subtitle: "s", events: EventLog().events) == .failed("already registered"))
         #expect(scheduler.state.withLock { $0.registered.count } == 1)

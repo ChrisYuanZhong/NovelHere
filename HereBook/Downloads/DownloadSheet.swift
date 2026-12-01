@@ -302,7 +302,7 @@ struct DownloadSheet: View {
         let paths = AsyncStream<Bool> { continuation in
             monitor.pathUpdateHandler = { path in continuation.yield(path.isExpensive) }
             continuation.onTermination = { _ in monitor.cancel() }
-            monitor.start(queue: DispatchQueue(label: "com.chrisyuanzhong.HereBook.downloadSheetPath"))
+            monitor.start(queue: DispatchQueue(label: "com.chriszhong.HereBook.downloadSheetPath"))
         }
         for await expensive in paths { isOnCellular = expensive }
     }

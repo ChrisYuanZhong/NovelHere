@@ -23,7 +23,7 @@
     /// to the slider's page on screen against one turn's duration.
     @MainActor
     final class PagedScrubBench {
-        static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "PagedBench")
+        static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "PagedBench")
         fileprivate static var hasRun = false
 
         private enum Step {

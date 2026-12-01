@@ -124,7 +124,7 @@ nonisolated struct CoreTextFontMatcher: FontMatching {
     /// Logs every state of one match with all of its progress parameters (category Fonts),
     /// so a device run can be read (decision 32). Called on CoreText's queue.
     nonisolated final class FontMatchTrace: Sendable {
-        private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Fonts")
+        private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Fonts")
         private let family: String
         private let started = ContinuousClock.now
         private let count = OSAllocatedUnfairLock(initialState: 0)

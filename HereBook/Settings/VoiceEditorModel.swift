@@ -206,6 +206,6 @@ final class VoiceEditorModel {
 
 #if DEBUG
     enum EditorLog {
-        nonisolated static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "VoiceEditor")
+        nonisolated static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "VoiceEditor")
     }
 #endif

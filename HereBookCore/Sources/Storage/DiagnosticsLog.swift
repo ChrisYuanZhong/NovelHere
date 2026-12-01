@@ -68,7 +68,7 @@ public final class DiagnosticsLog: DiagnosticsSink {
     /// The startup trace in the system log as well (design-2 §2.4), for `simctl log stream`
     /// and `startup-trace.py`: DEBUG builds only, numbers and enums only (the payload holds
     /// nothing else), one line per stage.
-    private static let startupLog = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Startup")
+    private static let startupLog = Logger(subsystem: "com.chriszhong.HereBook", category: "Startup")
 
     static func startupLine(_ stage: StartupDiagnostic) -> String {
         let characters = stage.characters.map(String.init) ?? "-"

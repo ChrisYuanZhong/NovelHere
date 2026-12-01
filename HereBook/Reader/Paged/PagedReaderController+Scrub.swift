@@ -136,6 +136,6 @@ extension PagedReaderController {
     }
 
     #if DEBUG
-        private static let scrubLogger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Scrub")
+        private static let scrubLogger = Logger(subsystem: "com.chriszhong.HereBook", category: "Scrub")
     #endif
 }

@@ -336,7 +336,7 @@ final class PlayerSpeedEditor {
 
 #if DEBUG
     enum SpeedLog {
-        nonisolated static let speed = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Speed")
-        nonisolated static let haptics = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Haptics")
+        nonisolated static let speed = Logger(subsystem: "com.chriszhong.HereBook", category: "Speed")
+        nonisolated static let haptics = Logger(subsystem: "com.chriszhong.HereBook", category: "Haptics")
     }
 #endif

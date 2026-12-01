@@ -40,7 +40,7 @@
     /// renders started and skipped as canceled, and its p95 against the scroll phases'. The
     /// stepped scroll never decelerates; a real fling is tried by hand.
     final class ScrollBench {
-        static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "ScrollBench")
+        static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "ScrollBench")
         fileprivate static var hasRun = false
         static let step: CGFloat = 150
         static let maximumFrames = 2_000

@@ -93,7 +93,7 @@ public final class SystemRemoteCommands: RemoteCommandConfiguring {
     }
 
     #if DEBUG
-        private nonisolated static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "RemoteCommands")
+        private nonisolated static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "RemoteCommands")
     #endif
 }
 

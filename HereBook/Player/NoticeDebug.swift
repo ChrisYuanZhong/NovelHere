@@ -23,7 +23,7 @@
     /// whose label holds the status line, as VoiceOver's actions rotor would (check 14a).
     /// Logged under the category NoticeDebug.
     enum NoticeDebug {
-        nonisolated static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "NoticeDebug")
+        nonisolated static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "NoticeDebug")
 
         struct Preview {
             var notice: SourceNotice

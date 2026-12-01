@@ -17,7 +17,7 @@ import TTSConfig
 /// by the next request.
 public struct KeychainSecretStore: SecretStore {
     /// The service every item of the app is filed under.
-    public static let appService = "com.chrisyuanzhong.HereBook.config-secrets"
+    public static let appService = "com.chriszhong.HereBook.config-secrets"
 
     let service: String
 

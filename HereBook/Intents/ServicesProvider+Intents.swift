@@ -6,7 +6,7 @@ import OSLog
 // What every intent does first: wait for the launch (not for a window, the library's list
 // or any book to be parsed, PLAN 8 cold start), then call the facade within the deadline.
 extension ServicesProvider {
-    private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Intents")
+    private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Intents")
 
     /// The launched facade; a failed launch is `IntentFailure.launch`.
     func services() async throws(IntentFailure) -> HereBookServices {

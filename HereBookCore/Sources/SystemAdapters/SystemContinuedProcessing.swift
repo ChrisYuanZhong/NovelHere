@@ -189,7 +189,7 @@ final class RunningContinuedTask: ContinuedTask {
     public struct SystemContinuedProcessing: ContinuedProcessingRunning {
         private let core: ContinuedProcessingCore
 
-        public init(bundleID: String = Bundle.main.bundleIdentifier ?? "com.chrisyuanzhong.HereBook") {
+        public init(bundleID: String = Bundle.main.bundleIdentifier ?? "com.chriszhong.HereBook") {
             core = ContinuedProcessingCore(
                 bundleID: bundleID, scheduler: BGTaskSchedulerAdapter(),
                 beginBackgroundTask: { BGExpiryBackgroundTask.begin() },
@@ -204,7 +204,7 @@ final class RunningContinuedTask: ContinuedTask {
             core.cancelPending(identifier)
         }
 
-        private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Downloads")
+        private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Downloads")
     }
 
     /// `BGTaskScheduler.shared`.

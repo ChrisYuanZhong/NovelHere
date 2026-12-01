@@ -10,8 +10,8 @@ import QuartzCore
 // and for a second after (decision 48).
 extension ReaderModel {
     #if DEBUG
-    private static let scrubLogger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Scrub")
-    private static let signposter = OSSignposter(subsystem: "com.chrisyuanzhong.HereBook", category: "Reader")
+    private static let scrubLogger = Logger(subsystem: "com.chriszhong.HereBook", category: "Scrub")
+    private static let signposter = OSSignposter(subsystem: "com.chriszhong.HereBook", category: "Reader")
     #endif
 
     /// A hold or a drag over the capsule opened the scrubber with the finger at `x` (screen

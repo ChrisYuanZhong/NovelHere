@@ -51,7 +51,7 @@ final class DownloadsModel {
     #endif
 
     private static let storageInterval = Duration.seconds(2)
-    private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Downloads")
+    private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Downloads")
 
     init() {}
 

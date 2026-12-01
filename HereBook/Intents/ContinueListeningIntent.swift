@@ -19,7 +19,7 @@ struct ContinueListeningIntent: AudioPlaybackIntent {
 
     @Dependency private var provider: ServicesProvider
 
-    private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "Intents")
+    private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Intents")
 
     @MainActor
     func perform() async throws -> some IntentResult {

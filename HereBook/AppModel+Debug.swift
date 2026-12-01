@@ -77,7 +77,7 @@ import OSLog
 /// | `-HBShowNoticeHold 1` | With `-HBShowNotice`: the notice stays until Dismiss, as under VoiceOver or Switch Control (which the simulator lacks). |
 /// | `-HBNoticeAXProbe list\|invoke` | 3 s after a screen with the notice appears: logs every accessibility element with custom actions (label, action names); `invoke` also performs the "Play First" action of the status line's element, as VoiceOver's actions rotor would (log category NoticeDebug). |
 enum DebugLaunch {
-    private static let logger = Logger(subsystem: "com.chrisyuanzhong.HereBook", category: "DebugLaunch")
+    private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "DebugLaunch")
     /// The reset runs once per process, not again on a retried launch.
     private static var hasReset = false
 
