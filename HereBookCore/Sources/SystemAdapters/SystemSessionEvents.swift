@@ -29,11 +29,14 @@ enum SystemSessionEvents {
         },
     ]
 
-    /// A deactivation without a readable context is taken as the system's: pausing for an
-    /// interruption that was not one costs a tap, playing through one would talk over a call.
+    /// The context's source and interruption reason as raw values, for the diagnostics log; a
+    /// deactivation without a readable context is taken as the system's
+    /// (`AudioSessionNotice.event`).
     static func notice(inactive notification: Notification) -> AudioSessionNotice {
         let context = notification.userInfo?[AVAudioSession.deactivationContextKey] as? AVAudioSession.DeactivationContext
-        return .becameInactive(bySystem: context?.source != .app)
+        return .becameInactive(SessionDeactivation(
+            source: context?.source.rawValue,
+            reason: context?.interruptionContext.flatMap { Int(exactly: $0.reason.rawValue) }))
     }
 
     /// Without a readable context the interruption still ends, without resuming (PLAN 7:
@@ -44,9 +47,17 @@ enum SystemSessionEvents {
     }
 
     static func notice(routeChange notification: Notification) -> AudioSessionNotice {
-        let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
-        let reason = raw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
-        return .routeChanged(oldDeviceUnavailable: reason == .oldDeviceUnavailable)
+        let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+        let previous = notification.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
+        return .routeChanged(routeChange(reason: reason, previousOutputs: previous?.outputs.map(\.portType)))
+    }
+
+    /// The raw `AVAudioSession.RouteChangeReason` as it is (any value, also one this SDK does
+    /// not name), and the outputs before the change, each as its kind.
+    static func routeChange(reason: UInt?, previousOutputs: [AVAudioSession.Port]?) -> RouteChange {
+        RouteChange(
+            code: reason.flatMap { Int(exactly: $0) },
+            previousRoute: previousOutputs.map(SystemAudioSession.route(of:)))
     }
 }
 #endif

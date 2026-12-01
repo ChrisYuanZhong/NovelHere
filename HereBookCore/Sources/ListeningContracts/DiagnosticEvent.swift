@@ -344,12 +344,19 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         case graceWindowEnded
         case backgroundTaskBegan, backgroundTaskEnded, backgroundTaskExpired
         case sessionActivated, sessionActivationFailed, sessionDeactivated
+        /// The system deactivated the session: `source` and `code` say what the system said
+        /// (the raw deactivation source and interruption reason, see `source`).
         case sessionInterrupted
         /// `code`: 1 when the system recommended resuming, 0 when not, 2 when it did not and
         /// playback resumed after a brief interruption anyway (Resume After Short
         /// Interruptions, requests-8 decision 60); `seconds`: how long it lasted.
         case sessionInterruptionEnded
-        /// `code`: 1 when the output in use went away, 0 for any other change.
+        /// `code`: the raw `AVAudioSession.RouteChangeReason` (0 unknown, 1 new device
+        /// available, 2 old device unavailable: the output in use went away, 3 category
+        /// change, 4 override, 6 wake from sleep, 7 no suitable route for the category,
+        /// 8 route configuration change); `previousRoute`: the outputs before the change.
+        /// Test builds up to 9 wrote 1 when the output in use went away and 0 for any other
+        /// change, and no `previousRoute`.
         case routeChanged
         case mediaServicesReset
         case engineStartFailed
@@ -359,6 +366,20 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         case remoteCommand
         /// The command could not be carried out; `code` as for `remoteCommand`.
         case remoteCommandFailed
+        /// The system refused to activate the session for a resume or a play with `'!pla'`
+        /// (`AVAudioSessionErrorCodeCannotStartPlaying`), and the activation will be tried
+        /// again: `code` the retry's number (1 for the first), `seconds` when it is due,
+        /// counted from the first failure.
+        case activationRetryScheduled
+        /// A retry activated the session and playback goes on: `code` the retry's number,
+        /// `seconds` since the first failure.
+        case activationRetrySucceeded
+        /// No more retries (their time is up, or one failed otherwise); playback stays
+        /// paused: `code` the retries made, `seconds` since the first failure.
+        case activationRetryGaveUp
+        /// A command, a new interruption, the output going away or closing the book ended
+        /// the retries: `code` the retries made, `seconds` since the first failure.
+        case activationRetryCanceled
     }
 
     public var event: Event
@@ -370,12 +391,30 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
     /// Where the audio went (the output ports' kinds, never device names) for the session's
     /// events and remote commands, so a log tells a car from headphones.
     public var route: [AudioPort]?
+    /// `routeChanged`: where the audio went before the change (the output ports' kinds),
+    /// when the system said.
+    public var previousRoute: [AudioPort]?
+    /// `sessionInterrupted`: who deactivated the session, the raw
+    /// `AVAudioSession.DeactivationContext.Source` (1 the app, 2 the system); nil when the
+    /// system gave no context. `code` is then the raw `AVAudioSession.InterruptionReason`
+    /// (0 another session, 2 built-in microphone muted, 3 scene backgrounded, 4 route
+    /// disconnected, 5 device unauthenticated), nil when the context names no interruption.
+    public var source: Int?
+    /// `sessionActivated`, `sessionActivationFailed`: 0 for the first activation of a play or
+    /// a resume, n for its n-th retry (`activationRetryScheduled`).
+    public var attempt: Int?
 
-    public init(_ event: Event, code: Int? = nil, seconds: Double? = nil, route: [AudioPort]? = nil) {
+    public init(
+        _ event: Event, code: Int? = nil, seconds: Double? = nil, route: [AudioPort]? = nil,
+        previousRoute: [AudioPort]? = nil, source: Int? = nil, attempt: Int? = nil
+    ) {
         self.event = event
         self.code = code
         self.seconds = seconds
         self.route = route
+        self.previousRoute = previousRoute
+        self.source = source
+        self.attempt = attempt
     }
 }
 

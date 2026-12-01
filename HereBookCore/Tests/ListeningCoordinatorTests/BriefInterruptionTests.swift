@@ -18,7 +18,7 @@ import Testing
 
     /// The car door: interrupted while playing, ended 0.3 s later without the recommendation.
     private func briefInterruption(_ harness: Harness, lasting seconds: TimeInterval = 0.3) async {
-        await harness.coordinator.handle(.interruptionBegan)
+        await harness.coordinator.handle(.interruptionBegan())
         harness.renderer.clearCalls()
         await harness.advance(by: seconds)
         await harness.coordinator.handle(.interruptionEnded(shouldResume: false))
@@ -70,7 +70,7 @@ import Testing
 
     @Test func aPauseDuringItIsKept() async throws {
         let harness = try await playing(resumes: true)
-        await harness.coordinator.handle(.interruptionBegan)
+        await harness.coordinator.handle(.interruptionBegan())
         await harness.coordinator.handle(.remoteCommand(.pause))
         harness.renderer.clearCalls()
         await harness.coordinator.handle(.interruptionEnded(shouldResume: false))
@@ -90,7 +90,7 @@ import Testing
 
     @Test func theRecommendationStillResumesWithTheSettingOn() async throws {
         let harness = try await playing(resumes: true)
-        await harness.coordinator.handle(.interruptionBegan)
+        await harness.coordinator.handle(.interruptionBegan())
         await harness.advance(by: 60)
         await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
         await harness.settle()

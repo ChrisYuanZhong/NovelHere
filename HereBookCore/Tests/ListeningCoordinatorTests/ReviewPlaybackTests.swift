@@ -409,7 +409,7 @@ import TTSPlanning
         await harness.start()
         _ = try await harness.openAndPlay(at: .chapter(0))
         await harness.play(item: 0)
-        await harness.coordinator.handle(.interruptionBegan)
+        await harness.coordinator.handle(.interruptionBegan())
         try await harness.coordinator.open(bookID: "other")
         await harness.settle()
         #expect(harness.coordinator.snapshot.state == .paused)

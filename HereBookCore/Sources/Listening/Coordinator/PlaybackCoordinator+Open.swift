@@ -23,6 +23,9 @@ extension PlaybackCoordinator {
         } catch {
             throw .bookUnavailable(error)
         }
+        // A refused resume of the book that was open is let go (also when the library
+        // replaced the book, which is no command).
+        cancelActivationRetry()
         await cancelFade()
         // Opening never plays (PLAN 7), also when an interruption that stopped the open book
         // ends: an open during it counts as a pause the user asked for.

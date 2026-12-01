@@ -195,6 +195,11 @@ public final class PlaybackCoordinator {
     var heldBackgroundTask: BackgroundTaskID?
     /// When the interruption under way began, if playback was playing then (listening clock).
     var interruptedSince: TimeInterval?
+    /// A resume or a play the system refused with `'!pla'`, being tried again.
+    var activationRetry: ActivationRetry?
+    /// Which try the next session activation is, for the diagnostics log: 0 the first, n the
+    /// n-th retry.
+    var activationAttempt = 0
     var isInBackground = false
     /// The app went quiet in the background: the next event is the first after a suspension.
     var mayHaveBeenSuspended = false
@@ -309,18 +314,30 @@ public final class PlaybackCoordinator {
     /// to starts where the reader is (`setReadingPlace`).
     ///
     /// Committed means queued: nothing here waits for audio to arrive or for an on-device
-    /// render to finish, only for the session and the renderer to answer.
+    /// render to finish, only for the session and the renderer to answer. When the system
+    /// refuses to activate the session with `'!pla'`, the activation is tried again 0.5 and
+    /// 1.5 s later before the failure is reported (`ActivationRetry`); a command given in the
+    /// meantime ends the wait, and this play then returns as committed.
     @discardableResult
     public func play() async throws(PlaybackError) -> PlayStart {
-        try await command { () async throws(PlaybackError) -> PlayStart in try await self.performPlay() }
+        let (start, pending) = try await command { () async throws(PlaybackError) -> (PlayStart, PlayOutcome?) in
+            (try await self.performPlay(), self.pendingPlayOutcome)
+        }
+        guard let pending else { return start }
+        return try await pending.value()
     }
 
     public func pause() async {
         await infallibleCommand { await self.performPause() }
     }
 
+    /// Pauses, or plays as `play()` does (and waits as it does for a refused activation).
     public func togglePlayPause() async throws(PlaybackError) {
-        try await command { () async throws(PlaybackError) in try await self.performToggle() }
+        let pending = try await command { () async throws(PlaybackError) -> PlayOutcome? in
+            try await self.performToggle()
+            return self.pendingPlayOutcome
+        }
+        if let pending { _ = try await pending.value() }
     }
 
     /// Stops playback: saves the position, stops the renderer, deactivates the session and
@@ -461,11 +478,13 @@ public final class PlaybackCoordinator {
     }
 
     /// Runs a command inside the gate (`shielded`): the first event after a suspension is
-    /// noted, the error (if any) is kept for the snapshot until the next command succeeds,
-    /// and the demand, Now Playing and the snapshot are brought up to date.
+    /// noted, a refused resume or play still being retried is let go (the listener's latest
+    /// command decides), the error (if any) is kept for the snapshot until the next command
+    /// succeeds, and the demand, Now Playing and the snapshot are brought up to date.
     func command<Value>(_ body: () async throws(PlaybackError) -> Value) async throws(PlaybackError) -> Value {
         try await shielded { () async throws(PlaybackError) -> Value in
             await noteActivity()
+            cancelActivationRetry()
             do throws(PlaybackError) {
                 let value = try await body()
                 lastError = nil
@@ -483,6 +502,7 @@ public final class PlaybackCoordinator {
     func infallibleCommand(_ body: () async -> Void) async {
         await shielded {
             await noteActivity()
+            cancelActivationRetry()
             await body()
             lastError = nil
             await refreshOutputs()
@@ -526,9 +546,13 @@ public final class PlaybackCoordinator {
         queue.first(where: \.hasStarted)
     }
 
-    func record(_ event: LifecycleDiagnostic.Event, code: Int? = nil, seconds: Double? = nil, route: AudioRoute? = nil) {
-        dependencies.diagnostics.record(.lifecycle(
-            LifecycleDiagnostic(event, code: code, seconds: seconds, route: route?.ports)))
+    func record(
+        _ event: LifecycleDiagnostic.Event, code: Int? = nil, seconds: Double? = nil, route: AudioRoute? = nil,
+        previousRoute: AudioRoute? = nil, source: Int? = nil, attempt: Int? = nil
+    ) {
+        dependencies.diagnostics.record(.lifecycle(LifecycleDiagnostic(
+            event, code: code, seconds: seconds, route: route?.ports, previousRoute: previousRoute?.ports, source: source,
+            attempt: attempt)))
     }
 
     func record(_ event: PlaybackDiagnostic.Event, value: Double? = nil) {

@@ -183,7 +183,7 @@ import TTSPlanning
 
     @Test func aChangeDuringAnInterruptionRestartsTheSentenceWhenItResumes() async throws {
         let (harness, _) = try await Self.playing(atSeconds: 0.5)
-        await harness.coordinator.handle(.interruptionBegan)
+        await harness.coordinator.handle(.interruptionBegan())
         await harness.settle()
         await Self.fastAudio(harness, stored: [0..<3])
         await harness.coordinator.setRate(1.5)

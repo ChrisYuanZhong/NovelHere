@@ -4,12 +4,14 @@ import ListeningContracts
 import ListeningCoordinator
 
 /// The shared `AVAudioSession` as `AudioSessionControlling` (PLAN 6.9: category `.playback`,
-/// mode `.spokenAudio`, route sharing policy `.longFormAudio`, background mode `audio` in
+/// mode `.spokenAudio`, route sharing policy `.default`, background mode `audio` in
 /// Info.plist).
 ///
-/// `.longFormAudio` is Apple's setting for audiobook and podcast players: HereBook plays to
-/// the output Music and Podcasts use, as one of them, which is how a car's own media buttons
-/// reach the app that plays (requests-8 decision 61).
+/// The policy is the default one, which plays to the output the listener chose. Test build 9
+/// tried `.longFormAudio` (decision 61): the car's physical buttons still did not reach the
+/// app, the output flipped between the car and the AirPods every few seconds while CarPlay
+/// was connected, and activations landed on the car's speakers. The policy is set again
+/// whenever the session reports another one.
 ///
 /// `activate` sets the category when it is not set already and then always asks for
 /// activation: the system may have deactivated the session since (an interruption), and
@@ -23,8 +25,8 @@ public struct SystemAudioSession: AudioSessionControlling {
     public func activate() async throws(AudioSessionError) {
         let session = AVAudioSession.sharedInstance()
         do {
-            if session.category != .playback || session.mode != .spokenAudio || session.routeSharingPolicy != .longFormAudio {
-                try session.setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
+            if session.category != .playback || session.mode != .spokenAudio || session.routeSharingPolicy != .default {
+                try session.setCategory(.playback, mode: .spokenAudio, policy: .default)
             }
             guard try await session.activate(options: []) else { throw AudioSessionError.activationFailed(code: 0) }
         } catch let error as AudioSessionError {

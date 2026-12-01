@@ -112,7 +112,8 @@ import TTSControl
                 path: .available(identity), isConstrained: true, isExpensive: true, unavailableReason: .cellularDenied)))
         case .lifecycle:
             return .lifecycle(LifecycleDiagnostic(
-                .sessionActivationFailed, code: 561_015_905, seconds: 3_600, route: [.bluetoothA2DP, .carAudio]))
+                .sessionActivationFailed, code: 561_015_905, seconds: 3_600, route: [.bluetoothA2DP, .carAudio],
+                previousRoute: [.carAudio], source: 2, attempt: 3))
         case .playback:
             return .playback(PlaybackDiagnostic(.rateChanged, value: 1.5))
         case .storage:

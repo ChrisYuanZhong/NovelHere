@@ -25,7 +25,7 @@ import UIKit
         let observation = NotificationEvents(
             center: center,
             mappings: [
-                NotificationMapping(name: Self.first) { _ in .interruptionBegan },
+                NotificationMapping(name: Self.first) { _ in .interruptionBegan() },
                 NotificationMapping(name: Self.second) { notification in
                     .interruptionEnded(shouldResume: notification.userInfo?["resume"] as? Bool ?? false)
                 },
@@ -35,23 +35,34 @@ import UIKit
         center.post(name: Self.first, object: nil)
         center.post(name: Self.ignored, object: nil)
         center.post(name: Self.second, object: nil, userInfo: ["resume": true])
-        #expect(events.recorded == [.interruptionBegan, .interruptionEnded(shouldResume: true)])
+        #expect(events.recorded == [.interruptionBegan(), .interruptionEnded(shouldResume: true)])
 
         observation.cancel()
         center.post(name: Self.first, object: nil)
         #expect(events.recorded.count == 2)
     }
 
-    /// The rules of PLAN 7 on what the session says: only the system's deactivation is an
-    /// interruption, the recommendation ends it, only a lost output pauses.
+    /// The rules of PLAN 7 on what the session says: only the app's own deactivation is no
+    /// interruption (one without a context is the system's), the recommendation ends it,
+    /// only a lost output pauses. What the system said travels on for the diagnostics log.
     @Test func sessionNoticesStandForTheCoordinatorsEvents() {
-        #expect(AudioSessionNotice.becameInactive(bySystem: true).event == .interruptionBegan)
-        #expect(AudioSessionNotice.becameInactive(bySystem: false).event == nil)
+        let byOtherApp = SessionDeactivation(source: 2, reason: 0)
+        #expect(AudioSessionNotice.becameInactive(byOtherApp).event == .interruptionBegan(byOtherApp))
+        #expect(AudioSessionNotice.becameInactive(SessionDeactivation()).event == .interruptionBegan())
+        #expect(AudioSessionNotice.becameInactive(SessionDeactivation(source: 1)).event == nil)
         #expect(AudioSessionNotice.resumption(shouldResume: true).event == .interruptionEnded(shouldResume: true))
         #expect(AudioSessionNotice.resumption(shouldResume: false).event == .interruptionEnded(shouldResume: false))
-        #expect(AudioSessionNotice.routeChanged(oldDeviceUnavailable: true).event == .routeChanged(.oldDeviceUnavailable))
-        #expect(AudioSessionNotice.routeChanged(oldDeviceUnavailable: false).event == .routeChanged(.other))
         #expect(AudioSessionNotice.mediaServicesReset.event == .mediaServicesReset)
+        let lost = RouteChange(code: 2, previousRoute: AudioRoute(ports: [.carAudio]))
+        #expect(AudioSessionNotice.routeChanged(lost).event == .routeChanged(lost))
+        #expect(lost.reason == .oldDeviceUnavailable)
+        #expect(RouteChange.oldDeviceUnavailable.reason == .oldDeviceUnavailable)
+        // Every other reason, a reason this SDK does not name, and none at all.
+        for code in [0, 1, 3, 4, 6, 7, 8, 99] {
+            #expect(RouteChange(code: code).reason == .other, "\(code)")
+        }
+        #expect(RouteChange.other.reason == .other)
+        #expect(RouteChange.other.code == nil)
     }
 
     #if os(iOS)
@@ -73,9 +84,31 @@ import UIKit
         center.post(name: AVAudioSession.didBecomeInactiveNotification, object: nil)
         center.post(name: AVAudioSession.resumptionRecommendationNotification, object: nil)
         #expect(events.recorded == [
-            .routeChanged(.oldDeviceUnavailable), .routeChanged(.other), .routeChanged(.other), .mediaServicesReset,
-            .protectedDataAvailable, .interruptionBegan, .interruptionEnded(shouldResume: false),
+            .routeChanged(.oldDeviceUnavailable), .routeChanged(RouteChange(code: 1)), .routeChanged(.other),
+            .mediaServicesReset, .protectedDataAvailable, .interruptionBegan(), .interruptionEnded(shouldResume: false),
         ])
+    }
+
+    /// The route change's reason reaches the diagnostics log as the system's raw value, so
+    /// the output going away (2) stays apart from a new device (1) and a configuration
+    /// change (8); the previous outputs keep their kinds.
+    @Test func theRouteChangesReasonIsKeptRaw() {
+        let reasons: [AVAudioSession.RouteChangeReason] = [
+            .unknown, .newDeviceAvailable, .oldDeviceUnavailable, .categoryChange, .override, .wakeFromSleep,
+            .noSuitableRouteForCategory, .routeConfigurationChange,
+        ]
+        #expect(reasons.map { SystemSessionEvents.routeChange(reason: $0.rawValue, previousOutputs: nil).code } == [
+            0, 1, 2, 3, 4, 6, 7, 8,
+        ])
+        let lost = SystemSessionEvents.routeChange(
+            reason: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue, previousOutputs: [.carAudio])
+        #expect(lost.reason == .oldDeviceUnavailable)
+        #expect(lost.previousRoute?.ports == [.carAudio])
+        let added = SystemSessionEvents.routeChange(
+            reason: AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue, previousOutputs: [.bluetoothA2DP])
+        #expect(added.reason == .other)
+        #expect(added.previousRoute?.ports == [.bluetoothA2DP])
+        #expect(SystemSessionEvents.routeChange(reason: nil, previousOutputs: nil) == .other)
     }
 
     /// Heard from the phone only when every output is its speaker or receiver, or there is

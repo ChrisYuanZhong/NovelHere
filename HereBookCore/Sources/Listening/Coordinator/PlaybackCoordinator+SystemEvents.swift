@@ -10,11 +10,17 @@ extension PlaybackCoordinator {
         switch event {
         case .remoteCommand(let remote):
             await performRemote(remote)
-        case .interruptionBegan:
-            record(.sessionInterrupted, route: await dependencies.session.route())
+        case .interruptionBegan(let deactivation):
+            record(
+                .sessionInterrupted, code: deactivation.reason, route: await dependencies.session.route(),
+                source: deactivation.source)
             let wasPlaying = lifecycle.phase == .playing
-            try? await perform(.system(event))
-            if wasPlaying {
+            // A refused resume still being retried: the listener meant to listen, so this
+            // interrupts playback and its end resumes by the usual rules.
+            let wasResuming = activationRetry?.purpose == .resume
+            cancelActivationRetry(superseded: false)
+            try? await perform(wasResuming ? .retryInterrupted : .system(event))
+            if wasPlaying || wasResuming {
                 interruptedSince = now
                 clearWaiting()
                 stayed.setAudible(false, now: now)
@@ -28,18 +34,22 @@ extension PlaybackCoordinator {
             let resumes = shouldResume && lifecycle.phase == .interrupted(userPaused: false)
             do throws(PlaybackError) {
                 try await perform(.system(.interruptionEnded(shouldResume: shouldResume)))
-                if resumes {
-                    // What was queued with settings changed during the interruption
-                    // (design-2 §1.6, by fingerprint) is dropped: the sentence starts again.
-                    if await dropQueueIfStale(), ramp?.isRetune != true { ramp = .retune(anchor: playhead) }
-                    await resumeAudio()
-                }
+                if resumes { await resumeAfterInterruption() }
             } catch {
-                lastError = error
+                // `'!pla'` while the output moves (CarPlay): paused and ready, tried again
+                // shortly; anything else is reported at once.
+                if !(resumes && beginActivationRetry(.resume, after: error)) { lastError = error }
             }
-        case .routeChanged(let reason):
-            record(.routeChanged, code: reason == .oldDeviceUnavailable ? 1 : 0, route: await dependencies.session.route())
-            if reason == .oldDeviceUnavailable { await enterPausePath() }
+        case .routeChanged(let change):
+            record(
+                .routeChanged, code: change.code, route: await dependencies.session.route(),
+                previousRoute: change.previousRoute)
+            if change.reason == .oldDeviceUnavailable {
+                // Pauses, and lets a refused resume go.
+                await enterPausePath()
+            } else {
+                retrySoonAfterRouteChange()
+            }
         case .mediaServicesReset:
             record(.mediaServicesReset)
             do throws(PlaybackError) {
@@ -84,14 +94,17 @@ extension PlaybackCoordinator {
 
     /// Every command is logged with the route, and so is one that fails: a diagnostics
     /// export tells which commands a car or a headset sends, where the audio went and
-    /// whether they were carried out.
+    /// whether they were carried out. A play the system refuses with `'!pla'` is reported as
+    /// failed only once its retries give up (`ActivationRetry`). Every remote command lets
+    /// go a refused resume or play still being retried.
     private func performRemote(_ remote: RemoteCommand) async {
         record(.remoteCommand, code: remote.diagnosticCode, route: await dependencies.session.route())
+        cancelActivationRetry()
         do throws(PlaybackError) {
             switch remote {
-            case .play: _ = try await performPlay()
+            case .play: _ = try await performPlay(remote: remote)
             case .pause: await performPause()
-            case .togglePlayPause: try await performToggle()
+            case .togglePlayPause: try await performToggle(remote: remote)
             case .stop: await performStop()
             case .nextTrack, .seekForward(.ended): try await performTrack(forward: true)
             case .previousTrack, .seekBackward(.ended): try await performTrack(forward: false)

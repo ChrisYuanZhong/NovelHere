@@ -30,7 +30,9 @@ public struct AudioRoute: Sendable, Equatable {
 ///
 /// Invariants:
 /// - `activate` sets category `.playback`, mode `.spokenAudio` and route sharing policy
-///   `.longFormAudio`, and makes the session active; calling it while active does nothing.
+///   `.default` (the output the listener chose; decision 61's `.longFormAudio` was tried in
+///   test build 9 and reverted), and makes the session active; calling it while active does
+///   nothing.
 /// - `deactivate` is called only on an explicit stop and on closing the book (PLAN 7: never
 ///   on a pause), and lets other apps resume.
 /// - Neither traps; `activate` throws instead.

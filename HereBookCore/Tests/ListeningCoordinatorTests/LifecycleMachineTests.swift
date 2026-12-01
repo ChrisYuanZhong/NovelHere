@@ -1,4 +1,5 @@
 import Foundation
+import ListeningContracts
 import Testing
 @testable import ListeningCoordinator
 
@@ -74,6 +75,53 @@ import Testing
         #expect(machine.handle(.graceWindowElapsed, now: 25, keepReadySeconds: 20) == [.releaseDecodedAudio, .endBackgroundTask])
     }
 
+    /// A resume the system refused (`'!pla'` in the car): paused and ready, as after a pause,
+    /// so the decoded audio stays and a background task keeps the process for the retries.
+    @Test func aFailedResumeAfterAnInterruptionStaysReady() {
+        var machine = Self.playing()
+        _ = machine.handle(.system(.interruptionBegan()), now: 5, keepReadySeconds: 20)
+        _ = machine.handle(.system(.interruptionEnded(shouldResume: true)), now: 6, keepReadySeconds: 20)
+        #expect(machine.handle(.playFailed, now: 6.2, keepReadySeconds: 20) == [
+            .publishNowPlaying, .beginBackgroundTask, .armGraceWindow(seconds: 20),
+        ])
+        #expect(machine.phase == .pausedReady(since: 6.2))
+
+        // A retry that fails too returns to the same state, whose window and task stay.
+        #expect(machine.handle(.play, now: 7, keepReadySeconds: 20) == [
+            .activateSession, .startRenderer, .cancelGraceWindow, .endBackgroundTask, .publishNowPlaying,
+        ])
+        #expect(machine.handle(.playFailed, now: 7, keepReadySeconds: 20) == [.publishNowPlaying])
+        #expect(machine.phase == .pausedReady(since: 6.2))
+        #expect(machine.handle(.graceWindowElapsed, now: 26.2, keepReadySeconds: 20) == [
+            .releaseDecodedAudio, .endBackgroundTask,
+        ])
+        #expect(machine.phase == .pausedCold)
+    }
+
+    /// The system interrupts again while a refused resume is retried: an interruption of
+    /// playback (no task, no window), whose end resumes by the usual rules.
+    @Test func anInterruptionDuringTheRetriesIsAnInterruptionOfPlayback() {
+        var machine = Self.playing()
+        _ = machine.handle(.system(.interruptionBegan()), now: 5, keepReadySeconds: 20)
+        _ = machine.handle(.system(.interruptionEnded(shouldResume: true)), now: 6, keepReadySeconds: 20)
+        _ = machine.handle(.playFailed, now: 6, keepReadySeconds: 20)
+        #expect(machine.handle(.retryInterrupted, now: 7, keepReadySeconds: 20) == [
+            .cancelGraceWindow, .endBackgroundTask, .publishNowPlaying,
+        ])
+        #expect(machine.phase == .interrupted(userPaused: false))
+        #expect(machine.handle(.system(.interruptionEnded(shouldResume: true)), now: 8, keepReadySeconds: 20) == [
+            .activateSession, .startRenderer, .publishNowPlaying,
+        ])
+        #expect(machine.phase == .playing)
+
+        // Nothing to interrupt when playing or stopped.
+        #expect(machine.handle(.retryInterrupted, now: 9, keepReadySeconds: 20).isEmpty)
+        var stopped = LifecycleMachine()
+        _ = stopped.handle(.open, now: 0, keepReadySeconds: 20)
+        #expect(stopped.handle(.retryInterrupted, now: 1, keepReadySeconds: 20).isEmpty)
+        #expect(stopped.phase == .stopped)
+    }
+
     @Test func stopAndCloseAloneDeactivateTheSessionAndClearNowPlaying() {
         var machine = Self.playing()
         let stop = machine.handle(.stop, now: 5, keepReadySeconds: 20)
@@ -90,8 +138,8 @@ import Testing
 
         // No other input does.
         let inputs: [LifecycleMachine.Input] = [
-            .open, .play, .pause, .graceWindowElapsed, .backgroundTaskExpired, .playFailed,
-            .system(.interruptionBegan), .system(.interruptionEnded(shouldResume: true)),
+            .open, .play, .pause, .graceWindowElapsed, .backgroundTaskExpired, .playFailed, .retryInterrupted,
+            .system(.interruptionBegan()), .system(.interruptionEnded(shouldResume: true)),
             .system(.interruptionEnded(shouldResume: false)), .system(.routeChanged(.oldDeviceUnavailable)),
             .system(.routeChanged(.other)), .system(.mediaServicesReset), .system(.enteredBackground),
             .system(.enteredForeground), .system(.protectedDataAvailable), .system(.remoteCommand(.pause)),
@@ -106,7 +154,7 @@ import Testing
 
     @Test func anInterruptionWithShouldResumeResumesWhatWasPlaying() {
         var machine = Self.playing()
-        #expect(machine.handle(.system(.interruptionBegan), now: 5, keepReadySeconds: 20) == [
+        #expect(machine.handle(.system(.interruptionBegan()), now: 5, keepReadySeconds: 20) == [
             .savePosition, .pauseRenderer, .publishNowPlaying,
         ])
         #expect(machine.phase == .interrupted(userPaused: false))
@@ -118,7 +166,7 @@ import Testing
 
     @Test func anInterruptionWithoutShouldResumeStaysPaused() {
         var machine = Self.playing()
-        _ = machine.handle(.system(.interruptionBegan), now: 5, keepReadySeconds: 20)
+        _ = machine.handle(.system(.interruptionBegan()), now: 5, keepReadySeconds: 20)
         let effects = machine.handle(.system(.interruptionEnded(shouldResume: false)), now: 60, keepReadySeconds: 20)
         #expect(!effects.contains(.startRenderer))
         #expect(effects.contains(.beginBackgroundTask))
@@ -129,7 +177,7 @@ import Testing
         // "Siri pause": the system interrupts, the listener says pause, the system then
         // recommends resuming.
         var machine = Self.playing()
-        _ = machine.handle(.system(.interruptionBegan), now: 5, keepReadySeconds: 20)
+        _ = machine.handle(.system(.interruptionBegan()), now: 5, keepReadySeconds: 20)
         #expect(machine.handle(.pause, now: 6, keepReadySeconds: 20) == [.publishNowPlaying])
         #expect(machine.phase == .interrupted(userPaused: true))
         let effects = machine.handle(.system(.interruptionEnded(shouldResume: true)), now: 7, keepReadySeconds: 20)
@@ -140,7 +188,7 @@ import Testing
     @Test func anInterruptionWhilePausedNeverResumes() {
         var machine = Self.playing()
         _ = machine.handle(.pause, now: 5, keepReadySeconds: 20)
-        #expect(machine.handle(.system(.interruptionBegan), now: 6, keepReadySeconds: 20).isEmpty)
+        #expect(machine.handle(.system(.interruptionBegan()), now: 6, keepReadySeconds: 20).isEmpty)
         #expect(machine.handle(.system(.interruptionEnded(shouldResume: true)), now: 7, keepReadySeconds: 20).isEmpty)
         #expect(machine.phase == .pausedReady(since: 5))
     }
@@ -153,6 +201,13 @@ import Testing
         #expect(machine.phase == .pausedReady(since: 5))
         var other = Self.playing()
         #expect(other.handle(.system(.routeChanged(.other)), now: 5, keepReadySeconds: 20).isEmpty)
+        // As the system reports it: the raw reason (2: the old device is unavailable) and the
+        // outputs before; any other reason (1: a new device) does nothing.
+        let previous = AudioRoute(ports: [.bluetoothA2DP])
+        #expect(other.handle(.system(.routeChanged(RouteChange(code: 1, previousRoute: previous))), now: 6, keepReadySeconds: 20).isEmpty)
+        #expect(other.handle(.system(.routeChanged(RouteChange(code: 2, previousRoute: previous))), now: 7, keepReadySeconds: 20)
+            .contains(.pauseRenderer))
+        #expect(other.phase == .pausedReady(since: 7))
     }
 
     @Test func aMediaServicesResetRebuildsAndActivatesOnlyWhilePlaying() {
@@ -175,9 +230,9 @@ import Testing
     @Test func everyBackgroundTaskBegunIsEnded() {
         // Every sequence of inputs, run to a quiet end, leaves no task held.
         let inputs: [LifecycleMachine.Input] = [
-            .play, .pause, .stop, .system(.interruptionBegan), .system(.interruptionEnded(shouldResume: true)),
+            .play, .pause, .stop, .system(.interruptionBegan()), .system(.interruptionEnded(shouldResume: true)),
             .system(.interruptionEnded(shouldResume: false)), .system(.routeChanged(.oldDeviceUnavailable)),
-            .graceWindowElapsed, .backgroundTaskExpired, .playFailed, .system(.mediaServicesReset),
+            .graceWindowElapsed, .backgroundTaskExpired, .playFailed, .system(.mediaServicesReset), .retryInterrupted,
         ]
         var generator = SystemRandomNumberGenerator()
         for _ in 0..<500 {

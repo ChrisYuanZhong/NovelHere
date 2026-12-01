@@ -47,7 +47,9 @@ extension PlaybackCoordinator {
 
     // MARK: - Play, pause, stop
 
-    func performPlay() async throws(PlaybackError) -> PlayStart {
+    /// `remote`: the remote command that asked, if one did, for the diagnostics of a play
+    /// whose retries give up.
+    func performPlay(remote: RemoteCommand? = nil) async throws(PlaybackError) -> PlayStart {
         guard book != nil else { throw .noBookOpen }
         record(.playRequested)
         await cancelFade()
@@ -88,7 +90,14 @@ extension PlaybackCoordinator {
         }
         // After a stop Now Playing was cleared; playing shows it again.
         showsNowPlaying = true
-        try await perform(.play)
+        do throws(PlaybackError) {
+            try await perform(.play)
+        } catch {
+            // `'!pla'`: tried again shortly (`ActivationRetry`), and reported only if that
+            // fails too; the caller waits for it (`pendingPlayOutcome`).
+            guard beginActivationRetry(.play(remoteCode: remote?.diagnosticCode), after: error) else { throw error }
+            return playStart
+        }
         await resumeAudio()
         await sendDemand(force: true)
         if !asksEarly { await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: true)) }
@@ -125,6 +134,14 @@ extension PlaybackCoordinator {
             await follow()
         }
         await afterFill()
+    }
+
+    /// After the renderer started at an interruption's end (or a retry of it): what was
+    /// queued with settings changed during the interruption (design-2 §1.6, by fingerprint)
+    /// is dropped, so the sentence starts again, and the rest plays on.
+    func resumeAfterInterruption() async {
+        if await dropQueueIfStale(), ramp?.isRetune != true { ramp = .retune(anchor: playhead) }
+        await resumeAudio()
     }
 
     /// What `play` committed to: the first item queued, a render under way, or the wait.
@@ -183,17 +200,18 @@ extension PlaybackCoordinator {
         await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
     }
 
-    func performToggle() async throws(PlaybackError) {
+    func performToggle(remote: RemoteCommand? = nil) async throws(PlaybackError) {
         if lifecycle.phase == .playing {
             await performPause()
         } else {
-            _ = try await performPlay()
+            _ = try await performPlay(remote: remote)
         }
     }
 
     func performStop() async {
         guard book != nil else { return }
         record(.stopRequested)
+        cancelActivationRetry()
         await cancelFade()
         try? await perform(.stop)
         clearWaiting()
@@ -206,6 +224,8 @@ extension PlaybackCoordinator {
     func performClose() async {
         guard book != nil else { return }
         record(.stopRequested)
+        // Also when the library removed the book, which is no command.
+        cancelActivationRetry()
         await cancelFade()
         try? await perform(.closeBook)
         clearWaiting()

@@ -64,6 +64,10 @@ struct LifecycleMachine: Sendable, Equatable {
         /// The session or the renderer refused to start after `play` (or after an
         /// interruption's end).
         case playFailed
+        /// The system interrupted again while a resume it refused was being retried
+        /// (`ActivationRetry`): the listener still meant to listen, so this is an
+        /// interruption of playback, and its end resumes by the usual rules.
+        case retryInterrupted
     }
 
     enum Effect: Sendable, Equatable {
@@ -117,12 +121,30 @@ struct LifecycleMachine: Sendable, Equatable {
             return [.endBackgroundTask, .cancelGraceWindow, .releaseDecodedAudio]
         case .playFailed:
             guard phase == .playing else { return [] }
-            switch phaseBeforePlay {
-            case .interrupted, .none: phase = .pausedCold
-            case .some(let before): phase = before
-            }
+            let before = phaseBeforePlay
             phaseBeforePlay = nil
+            switch before {
+            case .interrupted:
+                // A resume the system refused (in the car, `'!pla'` while CarPlay moves the
+                // output): ready, as after a pause, so the decoded audio stays and the
+                // process keeps running while the resume is retried.
+                phase = .pausedReady(since: now)
+                return [.publishNowPlaying, .beginBackgroundTask, .armGraceWindow(seconds: max(keepReadySeconds, 0))]
+            case .none:
+                phase = .pausedCold
+            case .some(let before):
+                phase = before
+            }
             return [.publishNowPlaying]
+        case .retryInterrupted:
+            switch phase {
+            case .pausedReady, .pausedCold:
+                phase = .interrupted(userPaused: false)
+                // As an interruption of playback: no task and no window while it lasts.
+                return [.cancelGraceWindow, .endBackgroundTask, .publishNowPlaying]
+            case .idle, .stopped, .playing, .interrupted:
+                return []
+            }
         }
     }
 
@@ -181,7 +203,8 @@ struct LifecycleMachine: Sendable, Equatable {
             }
             phase = .pausedReady(since: now)
             return [.publishNowPlaying, .beginBackgroundTask, .armGraceWindow(seconds: max(keepReadySeconds, 0))]
-        case .routeChanged(.oldDeviceUnavailable):
+        case .routeChanged(let change):
+            guard change.reason == .oldDeviceUnavailable else { return [] }
             return pause(now: now, keepReadySeconds: keepReadySeconds)
         case .mediaServicesReset:
             switch phase {
@@ -189,7 +212,7 @@ struct LifecycleMachine: Sendable, Equatable {
             case .playing: return [.rebuildRenderer, .activateSession]
             case .stopped, .pausedReady, .pausedCold, .interrupted: return [.rebuildRenderer]
             }
-        case .routeChanged(.other), .enteredBackground, .enteredForeground, .protectedDataAvailable, .remoteCommand:
+        case .enteredBackground, .enteredForeground, .protectedDataAvailable, .remoteCommand:
             return []
         }
     }

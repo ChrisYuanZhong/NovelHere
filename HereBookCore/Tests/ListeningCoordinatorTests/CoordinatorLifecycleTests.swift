@@ -110,7 +110,7 @@ import TTSPlanning
 
     @Test func anInterruptionWithShouldResumeResumes() async throws {
         let harness = try await Self.playing()
-        await harness.coordinator.handle(.interruptionBegan)
+        await harness.coordinator.handle(.interruptionBegan())
         #expect(harness.renderer.calls.last == .pause)
         #expect(harness.coordinator.snapshot.state == .paused)
         harness.renderer.clearCalls()
@@ -123,7 +123,7 @@ import TTSPlanning
 
     @Test func anInterruptionWithoutShouldResumeStaysPaused() async throws {
         let harness = try await Self.playing()
-        await harness.coordinator.handle(.interruptionBegan)
+        await harness.coordinator.handle(.interruptionBegan())
         harness.renderer.clearCalls()
         await harness.coordinator.handle(.interruptionEnded(shouldResume: false))
         await harness.settle()
@@ -134,7 +134,7 @@ import TTSPlanning
 
     @Test func aPauseDuringAnInterruptionIsKept() async throws {
         let harness = try await Self.playing()
-        await harness.coordinator.handle(.interruptionBegan)
+        await harness.coordinator.handle(.interruptionBegan())
         await harness.coordinator.handle(.remoteCommand(.pause))
         harness.renderer.clearCalls()
         await harness.coordinator.handle(.interruptionEnded(shouldResume: true))

@@ -6,7 +6,7 @@ import ListeningContracts
 extension PlaybackCoordinator {
     /// Feeds the machine and carries out its effects. A start that fails (session or
     /// renderer) after `play` or an interruption's end is fed back as `playFailed`, so the
-    /// machine returns to paused, and reported.
+    /// machine returns to paused (after an interruption: paused and ready), and reported.
     func perform(_ input: LifecycleMachine.Input) async throws(PlaybackError) {
         let effects = lifecycle.handle(input, now: now, keepReadySeconds: preferences.keepReadySeconds)
         do throws(PlaybackError) {
@@ -40,8 +40,10 @@ extension PlaybackCoordinator {
     }
 
     /// The pause path (PLAN 7): a pause command, the route losing its output, the sleep
-    /// timer, the end of the book, 60 s of silence while waiting for the cloud.
+    /// timer, the end of the book, 60 s of silence while waiting for the cloud. A refused
+    /// resume still being retried is let go: it stays paused.
     func enterPausePath() async {
+        cancelActivationRetry()
         try? await perform(.pause)
         clearWaiting()
         stayed.setAudible(false, now: now)
@@ -53,11 +55,11 @@ extension PlaybackCoordinator {
             case .activateSession:
                 do throws(AudioSessionError) {
                     try await dependencies.session.activate()
-                    record(.sessionActivated, route: await dependencies.session.route())
+                    record(.sessionActivated, route: await dependencies.session.route(), attempt: activationAttempt)
                 } catch {
                     switch error {
                     case .activationFailed(let code):
-                        record(.sessionActivationFailed, code: code)
+                        record(.sessionActivationFailed, code: code, attempt: activationAttempt)
                         throw .sessionActivationFailed(code: code)
                     }
                 }

@@ -40,20 +40,28 @@ final class NotificationEvents: Sendable {
 /// platform.
 enum AudioSessionNotice: Sendable, Equatable {
     /// `didBecomeInactiveNotification`: by the system (a call, Siri, another app's audio) or
-    /// by the app's own deactivation.
-    case becameInactive(bySystem: Bool)
+    /// by the app's own deactivation, as its context says.
+    case becameInactive(SessionDeactivation)
     /// `resumptionRecommendationNotification`.
     case resumption(shouldResume: Bool)
-    /// `routeChangeNotification`; only the loss of the output in use matters (Apple's rule
-    /// for spoken audio: pause).
-    case routeChanged(oldDeviceUnavailable: Bool)
+    /// `routeChangeNotification`: the coordinator pauses only for the loss of the output in
+    /// use (Apple's rule for spoken audio); the reason and the previous outputs go to the
+    /// diagnostics log.
+    case routeChanged(RouteChange)
     case mediaServicesReset
+
+    /// `AVAudioSession.DeactivationContext.Source.app`'s raw value.
+    static let appDeactivationSource = 1
 
     var event: SystemEvent? {
         switch self {
-        case .becameInactive(let bySystem): bySystem ? .interruptionBegan : nil
+        // Only the app's own deactivation is no interruption. One without a readable context
+        // is taken as the system's: pausing for an interruption that was not one costs a
+        // tap, playing through one would talk over a call.
+        case .becameInactive(let deactivation):
+            deactivation.source == Self.appDeactivationSource ? nil : .interruptionBegan(deactivation)
         case .resumption(let shouldResume): .interruptionEnded(shouldResume: shouldResume)
-        case .routeChanged(let lost): .routeChanged(lost ? .oldDeviceUnavailable : .other)
+        case .routeChanged(let change): .routeChanged(change)
         case .mediaServicesReset: .mediaServicesReset
         }
     }
