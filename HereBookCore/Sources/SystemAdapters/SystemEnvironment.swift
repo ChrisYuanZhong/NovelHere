@@ -35,12 +35,10 @@ public final class SystemEnvironment {
     private let backgroundAvailability = SystemBackgroundAvailability()
     private let notifier = SystemDownloadNotifications()
 
-    /// - Parameter onDeviceVoiceLabel: what Now Playing shows while the on-device voice
-    ///   speaks, in the app's language (the package holds no user-visible text).
-    public init(onDeviceVoiceLabel: String? = nil, center: NotificationCenter = .default) {
+    public init(center: NotificationCenter = .default) {
         let (events, continuation) = AsyncStream.makeStream(of: SystemEvent.self, bufferingPolicy: .unbounded)
         self.events = events
-        nowPlaying = SystemNowPlaying(onDeviceVoiceLabel: onDeviceVoiceLabel)
+        nowPlaying = SystemNowPlaying()
         let sink: @Sendable (SystemEvent) -> Void = { continuation.yield($0) }
         remoteCommands = SystemRemoteCommands(sink: sink)
         notifications = NotificationEvents(center: center, mappings: SystemSessionEvents.mappings, sink: sink)

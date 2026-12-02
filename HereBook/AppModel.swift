@@ -174,7 +174,7 @@ final class AppModel {
     /// command handlers exist on a background launch with no window). `start()` launches.
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        system = SystemEnvironment(onDeviceVoiceLabel: PlayerStateText.onDeviceVoice)
+        system = SystemEnvironment()
         #if DEBUG
             selectedTab = DebugLaunch.initialTab(defaults) ?? .library
             fontDownloads = DebugFonts.downloader(defaults)

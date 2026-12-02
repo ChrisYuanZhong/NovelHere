@@ -10,7 +10,7 @@ import Testing
         bookID: "book", bookTitle: "故乡", author: "鲁迅", chapterTitle: "第一章", sentence: "我冒了严寒，回到相隔二千余里的故乡去。",
         chapterIndex: 2, chapterCount: 6, elapsedSeconds: 12.5, durationSeconds: 300, rate: 1.5, state: .playing)
 
-    /// Decision 70: the sentence is the artist line, a fake lyric under the chapter.
+    /// Decision 75: the sentence is the artist line, a fake lyric under the chapter.
     @Test func theChapterIsTheTitleTheSentenceTheArtistAndTheBookTheAlbum() {
         let values = NowPlayingDictionary.make(Self.info)
         #expect(values[MPMediaItemPropertyTitle] as? String == "第一章")
@@ -32,17 +32,24 @@ import Testing
         #expect(values[MPNowPlayingInfoPropertyChapterNumber] == nil)
     }
 
-    /// While the sentence's text is unknown the author stands in for it.
-    @Test func theAuthorShowsWhileTheSentenceIsUnknown() {
+    /// Decision 75: with no sentence (its text unknown, or Show Sentence as Lyrics off) the
+    /// artist line is the book's title and its author (owner: "if there's no sentence, put
+    /// book name + author").
+    @Test func withoutASentenceTheBookAndItsAuthorShow() {
         var info = Self.info
         info.sentence = nil
-        #expect(NowPlayingDictionary.make(info)[MPMediaItemPropertyArtist] as? String == "鲁迅")
+        #expect(NowPlayingDictionary.make(info)[MPMediaItemPropertyArtist] as? String == "故乡 · 鲁迅")
         info.sentence = ""
-        #expect(NowPlayingDictionary.make(info)[MPMediaItemPropertyArtist] as? String == "鲁迅")
+        #expect(NowPlayingDictionary.make(info)[MPMediaItemPropertyArtist] as? String == "故乡 · 鲁迅")
+        info.author = nil
+        #expect(NowPlayingDictionary.make(info)[MPMediaItemPropertyArtist] as? String == "故乡")
+        info.author = ""
+        #expect(NowPlayingDictionary.make(info)[MPMediaItemPropertyArtist] as? String == "故乡")
     }
 
     @Test func whatIsUnknownIsLeftOut() {
         var info = Self.info
+        info.bookTitle = ""
         info.author = nil
         info.sentence = nil
         info.durationSeconds = nil
@@ -51,31 +58,18 @@ import Testing
         #expect(values[MPMediaItemPropertyPlaybackDuration] == nil)
     }
 
-    /// PLAN 6.7 hand-off step 5: Now Playing says that the on-device voice speaks, on the
-    /// artist line before the sentence (decision 75: a long sentence would push it out of
-    /// sight after it), in the app's words.
-    @Test func theOnDeviceVoiceIsNamedBeforeTheSentence() {
+    /// Decision 75: Now Playing names no voice; the artist line is the sentence itself, or
+    /// the book and its author, whatever voice reads (owner: "we only want the sentence
+    /// itself").
+    @Test func noVoiceIsNamed() {
         var info = Self.info
-        info.isOnDeviceVoice = true
-        let values = NowPlayingDictionary.make(info, onDeviceVoiceLabel: "本地语音")
-        #expect(values[MPMediaItemPropertyArtist] as? String == "本地语音 · 我冒了严寒，回到相隔二千余里的故乡去。")
-        #expect(values[MPMediaItemPropertyTitle] as? String == "第一章")
-        #expect(values[MPMediaItemPropertyAlbumTitle] as? String == "故乡")
-
-        info.sentence = nil
-        #expect(NowPlayingDictionary.make(info, onDeviceVoiceLabel: "本地语音")[MPMediaItemPropertyArtist] as? String == "本地语音 · 鲁迅")
-        info.author = nil
-        #expect(NowPlayingDictionary.make(info, onDeviceVoiceLabel: "本地语音")[MPMediaItemPropertyArtist] as? String == "本地语音")
-    }
-
-    @Test func aCloudVoiceShowsTheSentenceAlone() {
-        var info = Self.info
-        info.isOnDeviceVoice = false
-        let values = NowPlayingDictionary.make(info, onDeviceVoiceLabel: "本地语音")
-        #expect(values[MPMediaItemPropertyArtist] as? String == "我冒了严寒，回到相隔二千余里的故乡去。")
-        // Without a label nothing is added.
-        info.isOnDeviceVoice = true
-        #expect(NowPlayingDictionary.make(info)[MPMediaItemPropertyArtist] as? String == "我冒了严寒，回到相隔二千余里的故乡去。")
+        for isOnDeviceVoice in [false, true] {
+            info.isOnDeviceVoice = isOnDeviceVoice
+            info.sentence = Self.info.sentence
+            #expect(NowPlayingDictionary.make(info)[MPMediaItemPropertyArtist] as? String == "我冒了严寒，回到相隔二千余里的故乡去。")
+            info.sentence = nil
+            #expect(NowPlayingDictionary.make(info)[MPMediaItemPropertyArtist] as? String == "故乡 · 鲁迅")
+        }
     }
 
     @Test func bufferingShowsAsPlaying() {
