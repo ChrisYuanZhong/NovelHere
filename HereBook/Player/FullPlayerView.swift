@@ -5,16 +5,19 @@ import SwiftUI
 
 /// The full player, a sheet (PLAN 10) at two heights (requests-10 decision 65):
 ///
-/// - **Compact**, a control panel that ends just under Speed and Sleep Timer: the book's
-///   title and author in the top bar between Close and Open in Reader, the chapter's
-///   progress with the play state's word between the two times, go back, play/pause and Stop
-///   (decision 68: while the book has a listening position; its room kept), go forward, then
-///   Speed and Sleep Timer. The Play First notice and the last failed command
-///   show there too, and the sheet grows while they do. Its height is the top bar's plus the
-///   column's, both measured as laid out (`PlayerSheetHeight`), at most 55% of the screen;
-///   the rest is a swipe up away.
-/// - **Large**, the whole player: cover, book and chapter, the time in the chapter, the moves
-///   (go back, play/pause and Stop, go forward; previous / next chapter), speed (a popover, design-2
+/// - **Compact**, a control panel that ends just under Speed and Sleep Timer: the chapter's
+///   title over the sentence read aloud (decision 75's fake lyric; with Show Sentence as
+///   Lyrics off, the book's title over its author) in the top bar between Close and Open in
+///   Reader, the chapter's progress with the play state's word between the
+///   two times, go back, play/pause and Stop (decision 68: while the book has a listening
+///   position; its room kept), go forward, then Speed and Sleep Timer. The Play First notice
+///   and the last failed command show there too, and the sheet grows while they do. Its
+///   height is the top bar's plus the column's, both measured as laid out
+///   (`PlayerSheetHeight`), at most 55% of the screen; the rest is a swipe up away.
+/// - **Large**, the whole player: cover, the chapter, the sentence read aloud and the author
+///   (decision 75; with Show Sentence as Lyrics off, the book, its author, and the chapter
+///   after the play state's word), the time in the chapter, the moves (go back,
+///   play/pause and Stop, go forward; previous / next chapter), speed (a popover, design-2
 ///   §1.10) and sleep timer, the voice and the cloud's health with the retry tap, the buffer
 ///   bar, the last failed command. The Play First notice shows under the transport controls
 ///   and the "From download" status line under the voice (FINAL v4; design-3 §8.9); both
@@ -260,7 +263,7 @@ struct FullPlayerView: View {
         if let book = model.playing.book {
             if looksCompact {
                 ToolbarItem(placement: .principal) {
-                    header(book)
+                    header(book, playing: model.playing)
                 }
                 // No glass capsule behind the text (seen on iOS 27 with the reader's title).
                 .sharedBackgroundVisibility(.hidden)
@@ -274,17 +277,26 @@ struct FullPlayerView: View {
         }
     }
 
-    /// The compact header: the book's title over its author, each on one line, truncated at
-    /// the end. Its type stops growing at xxxLarge (the top bar's height is fixed); held, it
-    /// shows the title in the Large Content Viewer.
-    private func header(_ book: OpenBook) -> some View {
-        VStack(spacing: 0) {
-            Text(verbatim: book.title)
+    /// The compact header (decision 75): the chapter's title over the sentence read aloud,
+    /// like a song's title over its lyric, each on one line, truncated at the end; the book's
+    /// title stands in for an untitled chapter and its author for a sentence not known yet.
+    /// A new sentence fades in. With Show Sentence as Lyrics off, the book's title over its
+    /// author. Its type stops growing at xxxLarge (the top bar's height is fixed); held, it
+    /// shows the first line in the Large Content Viewer.
+    private func header(_ book: OpenBook, playing: NowPlayingParts) -> some View {
+        let lyrics = model.settings.showsSentenceLyrics
+        let title = lyrics ? Self.mainLine(book, playing: playing) : book.title
+        let author = book.author.flatMap { $0.isEmpty ? nil : $0 }
+        let line = lyrics ? playing.sentenceText ?? author : author
+        return VStack(spacing: 0) {
+            Text(verbatim: title)
                 .font(.subheadline.weight(.semibold))
-            if let author = book.author, !author.isEmpty {
-                Text(verbatim: author)
+            if let line {
+                Text(verbatim: line)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
+                    .animation(.easeInOut(duration: Self.lyricFade), value: line)
             }
         }
         .lineLimit(1)
@@ -295,9 +307,19 @@ struct FullPlayerView: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
         .accessibilityShowsLargeContentViewer {
-            Text(verbatim: book.title)
+            Text(verbatim: title)
         }
     }
+
+    /// The players' main line (decision 75): the playing chapter's title, or the book's for
+    /// an untitled chapter.
+    static func mainLine(_ book: OpenBook, playing: NowPlayingParts) -> String {
+        if let chapter = playing.chapterTitle, !chapter.isEmpty { return chapter }
+        return book.title
+    }
+
+    /// How long a new sentence takes to fade in.
+    static let lyricFade: Double = 0.25
 
     // MARK: - The player
 
@@ -383,7 +405,10 @@ struct FullPlayerView: View {
     /// heights; at large, the voice, cloud status and buffer bar under them.
     private func column(_ playing: NowPlayingParts, compact: Bool, collapse: CGFloat) -> some View {
         VStack(spacing: PlayerCollapse.interpolate(PlayerCollapse.spacing, collapse)) {
-            PlayerChapterProgress(stateWord: looksCompact ? PlayerStateText.word(for: playing.state) : nil)
+            // With Show Sentence as Lyrics off, the large title block says the state.
+            PlayerChapterProgress(
+                stateWord: looksCompact || model.settings.showsSentenceLyrics
+                    ? PlayerStateText.word(for: playing.state) : nil)
 
             PlayerTransportControls(collapse: collapse)
 
@@ -410,7 +435,22 @@ struct FullPlayerView: View {
         }
     }
 
+    /// The large title block (decision 75): the chapter's title, the sentence read aloud
+    /// (the fake lyric), then the book's author. The sentence keeps the room of
+    /// `lyricLines` lines, centered in it, so the controls under it stay put from one
+    /// sentence to the next; a longer one is cut short at the end. A new sentence fades in.
+    /// With Show Sentence as Lyrics off, the book's title, its author, then the chapter after
+    /// the play state's word.
+    @ViewBuilder
     private func titleBlock(_ book: OpenBook, playing: NowPlayingParts) -> some View {
+        if model.settings.showsSentenceLyrics {
+            lyricTitleBlock(book, playing: playing)
+        } else {
+            bookTitleBlock(book, playing: playing)
+        }
+    }
+
+    private func bookTitleBlock(_ book: OpenBook, playing: NowPlayingParts) -> some View {
         VStack(spacing: 4) {
             Text(verbatim: book.title)
                 .font(.title3.weight(.semibold))
@@ -425,6 +465,35 @@ struct FullPlayerView: View {
         }
         .multilineTextAlignment(.center)
     }
+
+    private func lyricTitleBlock(_ book: OpenBook, playing: NowPlayingParts) -> some View {
+        VStack(spacing: 4) {
+            Text(verbatim: Self.mainLine(book, playing: playing))
+                .font(.title3.weight(.semibold))
+            ZStack {
+                Text(verbatim: String(repeating: "\n", count: Self.lyricLines - 1))
+                    .hidden()
+                    .accessibilityHidden(true)
+                if let line = playing.sentenceText {
+                    Text(verbatim: line)
+                        .lineLimit(Self.lyricLines)
+                        .truncationMode(.tail)
+                        .contentTransition(.opacity)
+                        .animation(.easeInOut(duration: Self.lyricFade), value: line)
+                }
+            }
+            .foregroundStyle(.secondary)
+            if let author = book.author, !author.isEmpty {
+                Text(verbatim: author)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .multilineTextAlignment(.center)
+    }
+
+    /// The lines the large player keeps for the sentence.
+    static let lyricLines = 3
 
     /// Side by side while both fit on one line each; stacked at the largest text sizes.
     private var speedAndSleepTimer: some View {

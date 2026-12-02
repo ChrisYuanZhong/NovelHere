@@ -82,6 +82,17 @@ public struct HighlightedSentence: Sendable, Equatable {
     }
 }
 
+/// A sentence as the players and Now Playing show it under the chapter, like a song's
+/// lyric line (decision 75): every run of white space (line breaks, the ideographic space
+/// that indents a Chinese paragraph) one space, none at the ends; nil when nothing is left.
+public enum NowPlayingLine {
+    public static func make(_ text: String?) -> String? {
+        guard let text else { return nil }
+        let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return line.isEmpty ? nil : line
+    }
+}
+
 /// The book that is open, as the player shows it.
 public struct OpenBook: Sendable, Equatable {
     public var bookID: String
@@ -121,6 +132,10 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
     public var chapterIndex: Int?
     public var chapterTitle: String?
     public var sentence: HighlightedSentence?
+    /// `sentence`'s text on one line (`NowPlayingLine`): the fake lyric the players and Now
+    /// Playing show under the chapter (decision 75). Nil while no book is open or the
+    /// chapter's text is not loaded.
+    public var sentenceText: String?
     public var state: PlayState
     public var voice: VoiceInUse?
     /// The speed the user set for the voice playing now, or the current voice while paused
@@ -169,7 +184,8 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
 
     public init(
         book: OpenBook? = nil, chapterIndex: Int? = nil, chapterTitle: String? = nil,
-        sentence: HighlightedSentence? = nil, state: PlayState = .idle, voice: VoiceInUse? = nil,
+        sentence: HighlightedSentence? = nil, sentenceText: String? = nil, state: PlayState = .idle,
+        voice: VoiceInUse? = nil,
         rate: Double = PlaybackRate.normal, speedVoice: SpeedVoice? = nil, speeds: VoiceSpeeds = VoiceSpeeds(),
         speedSupport: SpeedSupport = .full, chapterElapsedSeconds: TimeInterval = 0,
         chapterDurationSeconds: TimeInterval? = nil, audibleSpeed: Double = PlaybackRate.normal,
@@ -182,6 +198,7 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
         self.chapterIndex = chapterIndex
         self.chapterTitle = chapterTitle
         self.sentence = sentence
+        self.sentenceText = sentenceText
         self.state = state
         self.voice = voice
         self.rate = rate

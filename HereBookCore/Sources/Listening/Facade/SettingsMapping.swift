@@ -53,6 +53,7 @@ extension ListeningSettingsValues {
         Field(ListeningSettings.downloadNotifications, \.downloadNotifications),
         Field(ListeningSettings.resumesAfterBriefInterruptions, \.resumesAfterBriefInterruptions),
         Field(ListeningSettings.stepButtonStyle, \.stepButtonStyle),
+        Field(ListeningSettings.showsSentenceLyrics, \.showsSentenceLyrics),
     ]
 
     /// These values with `key`'s member set to `value`; the same values for a key that is
@@ -86,7 +87,7 @@ extension ListeningSettingsValues {
             localVoiceGrace: localVoiceGrace, speeds: VoiceSpeeds.of(configs, onDevice: onDeviceSpeed),
             localVoiceID: localVoiceID, speaksChapterTitles: speaksChapterTitles, skipsFrontMatter: skipsFrontMatter,
             steps: steps, behind: buffer.behind, playFirstOrder: playFirstOrder,
-            resumesAfterBriefInterruptions: resumesAfterBriefInterruptions)
+            resumesAfterBriefInterruptions: resumesAfterBriefInterruptions, showsSentenceLyrics: showsSentenceLyrics)
     }
 
     /// One `CombinedStream` source per stored setting, each observed through `storage`; the

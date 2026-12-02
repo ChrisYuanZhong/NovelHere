@@ -8409,6 +8409,22 @@
         }
       }
     },
+    "Show Sentence as Lyrics" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Sentence as Lyrics"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以歌词形式显示句子"
+          }
+        }
+      }
+    },
     "Shows the contents" : {
       "comment" : "Accessibility hint of the reader's top-bar chapter title, which opens the contents sheet.",
       "localizations" : {
@@ -9934,6 +9950,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法读取此图片。"
+          }
+        }
+      }
+    },
+    "The player and the lock screen show the sentence being read under the chapter title, like a song’s lyrics." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The player and the lock screen show the sentence being read under the chapter title, like a song’s lyrics."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放器和锁定屏幕会在章节名下方显示正在朗读的句子，就像歌词一样。"
           }
         }
       }

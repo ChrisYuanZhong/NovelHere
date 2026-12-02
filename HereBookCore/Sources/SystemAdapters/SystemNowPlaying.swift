@@ -3,8 +3,8 @@ import ListeningCoordinator
 import MediaPlayer
 import UIKit
 
-/// `MPNowPlayingInfoCenter` as `NowPlayingPublishing` (PLAN 6.9): title, chapter, author,
-/// the book's cover, elapsed time, duration, rate and playback state, and while the
+/// `MPNowPlayingInfoCenter` as `NowPlayingPublishing` (PLAN 6.9): the chapter, the sentence
+/// (decision 75), the book, the book's cover, elapsed time, duration, rate and playback state, and while the
 /// on-device voice speaks the app's label for it (`NowPlayingDictionary`). The cover is
 /// read off the main actor, once per book, and kept, small, while that book is published.
 /// A publication never waits for it (the coordinator awaits `publish` while it opens a

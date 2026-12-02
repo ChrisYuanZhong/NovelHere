@@ -139,12 +139,16 @@ public struct ListeningPreferences: Sendable, Equatable {
     /// without the system's recommendation resumes anyway, unless the audio would play from
     /// the phone itself.
     public var resumesAfterBriefInterruptions: Bool
+    /// Show Sentence as Lyrics (decision 75, default on): Now Playing's artist line is the
+    /// sentence read aloud, published again at each sentence; off, the author.
+    public var showsSentenceLyrics: Bool
 
     public init(
         localVoiceGrace: LocalVoiceGrace = .default, speeds: VoiceSpeeds = VoiceSpeeds(), localVoiceID: String? = nil,
         speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true, steps: StepSettings = StepSettings(),
         behind: BufferSettings.Behind = .audioMinutes(15), keepReadySeconds: TimeInterval = 20,
-        playFirstOrder: PlayFirstOrder = .default, resumesAfterBriefInterruptions: Bool = false
+        playFirstOrder: PlayFirstOrder = .default, resumesAfterBriefInterruptions: Bool = false,
+        showsSentenceLyrics: Bool = true
     ) {
         self.localVoiceGrace = localVoiceGrace
         self.speeds = speeds
@@ -156,5 +160,6 @@ public struct ListeningPreferences: Sendable, Equatable {
         self.keepReadySeconds = keepReadySeconds
         self.playFirstOrder = playFirstOrder
         self.resumesAfterBriefInterruptions = resumesAfterBriefInterruptions
+        self.showsSentenceLyrics = showsSentenceLyrics
     }
 }

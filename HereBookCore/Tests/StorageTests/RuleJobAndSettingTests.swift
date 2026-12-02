@@ -152,6 +152,8 @@ import TTSPlanning
         #expect(try await database.settings.value(for: ListeningSettings.downloadNotifications) == true)
         // requests-10 decision 66: the player's Go Back / Go Forward pair is drawn as arrows.
         #expect(try await database.settings.value(for: ListeningSettings.stepButtonStyle) == .arrows)
+        // Decision 70: the players and Now Playing show the sentence as a lyric.
+        #expect(try await database.settings.value(for: ListeningSettings.showsSentenceLyrics) == true)
     }
 
     /// Button Style (requests-10 decision 66) is stored by the choice's raw value under

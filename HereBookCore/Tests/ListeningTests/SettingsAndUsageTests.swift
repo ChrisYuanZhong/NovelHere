@@ -389,6 +389,28 @@ import TTSPlanning
         #expect(kept?.stepButtonStyle == .circularArrows)
     }
 
+    /// Show Sentence as Lyrics (decision 75): on by default, mirrored to the screens and
+    /// pushed to the coordinator (Now Playing) when turned off, kept for the next launch.
+    @Test func showSentenceAsLyricsIsSavedAndPushed() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        #expect(rig.services.coordinator.preferences.showsSentenceLyrics)
+        var values = rig.services.settings().makeAsyncIterator()
+        let first = await ConfigImportTests.next(of: &values) { _ in true }
+        #expect(first?.showsSentenceLyrics == true)
+
+        try await rig.services.update(ListeningSettings.showsSentenceLyrics, to: false)
+        #expect(rig.services.coordinator.preferences.showsSentenceLyrics == false)
+        let seen = await ConfigImportTests.next(of: &values) { !$0.showsSentenceLyrics }
+        #expect(seen != nil)
+
+        let next = rig.relaunched()
+        defer { next.removeFiles() }
+        try await next.launch()
+        #expect(next.services.coordinator.preferences.showsSentenceLyrics == false)
+    }
+
     /// Play First (requests-6 decision 51: an order) reaches the scheduler and the
     /// coordinator; the download notifications reach the download runner; both are kept for
     /// the next launch.

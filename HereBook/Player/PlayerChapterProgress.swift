@@ -8,13 +8,14 @@ import SwiftUI
 /// while audio plays the figure moves on by itself from the last one received, at the speed
 /// of the audio heard (as the lock screen's does), and the next boundary sets it right again.
 ///
-/// The compact player (requests-10 decision 65) has no title block, so it gives the play
-/// state's word (Loading, Waiting for network, On-device voice, Finished) to show centered
-/// between the two times, or on a line of its own above them when it does not fit there
-/// whole; VoiceOver reads it before the times ("Loading · 24:02 of 24:16").
+/// The full player (requests-10 decision 65; at both heights since decision 75 gave the
+/// title block's chapter line to the chapter alone) gives the play state's word (Loading,
+/// Waiting for network, On-device voice, Finished) to show centered between the two times,
+/// or on a line of its own above them when it does not fit there whole; VoiceOver reads it
+/// before the times ("Loading · 24:02 of 24:16").
 struct PlayerChapterProgress: View {
     @Environment(AppModel.self) private var model
-    /// `PlayerStateText.word(for:)`, or nil where the title block says it.
+    /// `PlayerStateText.word(for:)`, or nil where something else says it (听书's card).
     var stateWord: String?
 
     var body: some View {
