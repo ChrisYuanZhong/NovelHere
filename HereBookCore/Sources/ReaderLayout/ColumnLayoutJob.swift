@@ -51,6 +51,7 @@ final class ColumnLayoutJob {
         let length = text.length
         let spacing = text.style.lineSpacing
         let gap = Self.paragraphGap(text.style)
+        let reach = text.boxReach
         guard length > 0 else {
             let empty = ChapterColumn(lines: [], chapterLength: 0, lineSpacing: spacing, paragraphGap: gap)
             report(empty)
@@ -70,7 +71,9 @@ final class ColumnLayoutJob {
             lines = lines.map { $0.shifted(by: -origin) }
         }
         func known() -> ChapterColumn {
-            ChapterColumn(lines: above.reversed() + lines, chapterLength: length, lineSpacing: spacing, paragraphGap: gap)
+            ChapterColumn(
+                lines: above.reversed() + lines, chapterLength: length, lineSpacing: spacing, paragraphGap: gap,
+                startReach: reach.start, endReach: reach.end)
         }
         report(known())
         var reportedComplete = start == 0 && end == length

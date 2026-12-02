@@ -61,17 +61,18 @@ public final class ColumnSlice {
             .filter { $0.rect.intersects(bounds) }
     }
 
-    /// Draws the highlights, the text and its pictures into `context`, whose coordinates
-    /// are the slice's (origin at the top left, y downward, as in `UIView.draw(_:)`), cut
-    /// off at the slice's edges; nothing else, so what is under the slice shows between the
-    /// glyphs. `pictures` are the decoded pictures by `PagePicture.name`; one not given yet
+    /// Draws the book's set-off blocks, the highlights, the text and its pictures into
+    /// `context`, whose coordinates are the slice's (origin at the top left, y downward, as
+    /// in `UIView.draw(_:)`), cut off at the slice's edges; nothing else, so what is under
+    /// the slice shows between the glyphs. A block that goes on into the neighbor slice is
+    /// drawn to the edge, so the two meet without a seam. `pictures` are the decoded pictures by `PagePicture.name`; one not given yet
     /// leaves its space empty.
     public func draw(in context: CGContext, highlights: [PageHighlight], pictures: [String: CGImage]) {
         context.saveGState()
         defer { context.restoreGState() }
         context.clip(to: CGRect(origin: .zero, size: size))
         context.translateBy(x: 0, y: shift)
-        frame.drawText(in: context, highlights: highlights, pictures: pictures)
+        frame.drawText(in: context, highlights: highlights, pictures: pictures, blocksReachingBeyond: true)
     }
 
     /// One rect per line of the slice's own that the range touches, in slice coordinates,

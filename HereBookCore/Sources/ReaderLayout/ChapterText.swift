@@ -26,12 +26,17 @@ import ImageIO
 /// paginator's task and the main actor.
 public final class ChapterText: @unchecked Sendable {
     /// What a layout of this text depends on besides the page: the text itself, by hash,
-    /// and everything of the appearance that moves a character. The theme (colors only),
-    /// keep-screen-on and the page turn are left out, so changing them reuses the pages and
-    /// the scrolling column (`ColumnLayoutEngine`): all five page turns, Scroll and Scroll
-    /// (Infinite) included, set the text alike at the page's text width.
+    /// its style runs that move a character, and everything of the appearance that does
+    /// (the Book Formatting switch included). The theme (colors only), Increase Contrast
+    /// (the book's colors only), keep-screen-on and the page turn are left out, so changing
+    /// them reuses the pages and the scrolling column (`ColumnLayoutEngine`): all five page
+    /// turns, Scroll and Scroll (Infinite) included, set the text alike at the page's text
+    /// width.
     struct LayoutKey: Hashable, Sendable {
         let textHash: String
+        /// The runs that set the text (`ChapterText.layoutRunsHash`): the same text's runs
+        /// recomputed for a book already on the shelf (decision 70) are another layout.
+        let runsHash: Int
         let appearance: ReaderAppearance
         let fontScale: Double
         /// The face the appearance's font came to (`TextStyle.fontName`), Bold Text's
@@ -59,6 +64,12 @@ public final class ChapterText: @unchecked Sendable {
     let style: TextStyle
     /// Every attachment whose placeholder is in place, in text order.
     let attachments: [PlacedAttachment]
+    /// The book's set-off blocks (`BookFormatting`), drawn behind the text, in text order;
+    /// none while the appearance does not show the book's formatting.
+    let blocks: [BlockDecoration]
+    /// Where the book's strikethroughs are (`readerStrikethrough`), sorted and joined: the
+    /// lines a page draws them on.
+    let strikethroughs: [Range<Int>]
     /// The sentences `SentenceSplitter` makes of `text`: the listening side's own
     /// (`PreparedChapter.sentences` has the same ranges).
     let sentences: [Sentence]
@@ -79,19 +90,25 @@ public final class ChapterText: @unchecked Sendable {
     ///     `ChapterContent.Attachment.resourceName`, as `imagePixelSize` reads them; an
     ///     attachment without one takes no room.
     ///   - boldText: the system's Bold Text is on: the body is set one weight heavier.
+    ///   - increasedContrast: the system's Increase Contrast is on: the book's colors are
+    ///     fitted to 7:1 on the page rather than 4.5:1 (`BookColorFitting`).
     public init(
         content: ChapterContent, appearance: ReaderAppearance, palette: ReaderPalette, fontScale: Double = 1,
-        language: String? = nil, pictureSizes: [String: CGSize] = [:], boldText: Bool = false
+        language: String? = nil, pictureSizes: [String: CGSize] = [:], boldText: Bool = false,
+        increasedContrast: Bool = false
     ) {
         let language = TextLanguage.resolved(declared: language, text: content.text)
         let style = TextStyle(
-            appearance: appearance, palette: palette, fontScale: fontScale, language: language, boldText: boldText)
+            appearance: appearance, palette: palette, fontScale: fontScale, language: language, boldText: boldText,
+            increasedContrast: increasedContrast)
         let built = ChapterStringBuilder(content: content, style: style, pictureSizes: pictureSizes)
         string = built.string
         text = content.text
         self.language = language
         self.style = style
         attachments = built.attachments
+        blocks = built.blocks
+        strikethroughs = built.strikethroughs
         paragraphs = built.paragraphs
         pictures = built.attachments.reduce(into: [:]) { result, attachment in
             if let image = attachment.image { result[attachment.offset] = image.picture }
@@ -103,8 +120,42 @@ public final class ChapterText: @unchecked Sendable {
         layoutAppearance.keepsScreenOn = false
         layoutAppearance.pageTurn = .slide
         layoutKey = LayoutKey(
-            textHash: StableHash.sha256Hex(content.text), appearance: layoutAppearance, fontScale: fontScale,
-            fontName: style.fontName, language: language, imageSizes: pictures.mapValues(\.pixelSize))
+            textHash: StableHash.sha256Hex(content.text),
+            runsHash: Self.layoutRunsHash(content.styleRuns, showsBookFormatting: appearance.showsBookFormatting),
+            appearance: layoutAppearance, fontScale: fontScale, fontName: style.fontName, language: language,
+            imageSizes: pictures.mapValues(\.pixelSize))
+    }
+
+    /// How far the book's boxes are drawn above the chapter's first line and below its last
+    /// (`PageFrame.blockShapes`): a box's padding where one holds that line, else 0.
+    var boxReach: (start: CGFloat, end: CGFloat) {
+        var reach: (start: CGFloat, end: CGFloat) = (0, 0)
+        for block in blocks {
+            guard case .box = block.kind else { continue }
+            if block.range.lowerBound <= 0 { reach.start = style.boxPadding }
+            if block.range.upperBound >= length { reach.end = style.boxPadding }
+        }
+        return reach
+    }
+
+    /// A hash, for this process, of the runs that move characters: headings, emphasis and
+    /// strong, and with the book's formatting shown its sizes, scripts, alignment and
+    /// blocks. A block's accent is in it too: blocks of one kind merge only when their
+    /// accents match (`BookFormatting.blocks`), which decides where a box's padding goes.
+    /// Colors and lines leave every character where it is.
+    static func layoutRunsHash(_ runs: [ChapterContent.StyleRun], showsBookFormatting: Bool) -> Int {
+        var hasher = Hasher()
+        for run in runs {
+            switch run.kind {
+            case .heading, .emphasis, .strong:
+                hasher.combine(run)
+            case .textScale, .superscript, .subscript, .alignment, .noIndent, .block:
+                if showsBookFormatting { hasher.combine(run) }
+            case .color, .underline, .strikethrough:
+                continue
+            }
+        }
+        return hasher.finalize()
     }
 
     /// The size `picture` is shown at on a page, or in a column, of `spec` (`ImageRun`): a

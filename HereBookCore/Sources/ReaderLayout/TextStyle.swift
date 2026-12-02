@@ -12,6 +12,11 @@ import Foundation
 /// Values for Chinese text, as the first listening build's reader set them: headings step
 /// up from the body as h1 ... h6 (1.4, 1.25, 1.12, 1.05, 1, 1 times) and are bold where the
 /// font has a bold; spacings are whole points.
+///
+/// The book's own formatting (decision 70, `BookFormatting`) is set from it too: its colors
+/// fitted to the palette at the contrast Increase Contrast asks for, its sizes relative to
+/// the body's, its set-off blocks inset by the measures below (in em of the body, whole
+/// points).
 struct TextStyle {
     let body: CTFont
     /// h1 ... h6.
@@ -27,12 +32,33 @@ struct TextStyle {
     let justifies: Bool
     /// BCP 47 tag, e.g. "zh-CN"; nil leaves line breaking and glyph forms to the system.
     let language: String?
+    /// The body's size in points: what the book's sizes are relative to, and the em of the
+    /// blocks' measures.
+    let bodySize: CGFloat
+    /// The theme's colors, which the book's colors are fitted to.
+    let palette: ReaderPalette
+    /// The book's formatting is drawn (`ReaderAppearance.showsBookFormatting`).
+    let showsBookFormatting: Bool
+    /// Increase Contrast is on: the book's colors are fitted to 7:1 rather than 4.5:1.
+    let increasedContrast: Bool
+    /// The language is written right to left: a block's rule is on the right, and trailing
+    /// alignment is to the left. The paragraphs the book sets off or aligns to the trailing
+    /// side are set in this direction, whatever their first letter (`BookFormatting`).
+    let isRightToLeft: Bool
 
     static let headingScales: [CGFloat] = [1.4, 1.25, 1.12, 1.05, 1, 1]
 
-    init(appearance: ReaderAppearance, palette: ReaderPalette, fontScale: Double, language: String?, boldText: Bool = false) {
+    init(
+        appearance: ReaderAppearance, palette: ReaderPalette, fontScale: Double, language: String?, boldText: Bool = false,
+        increasedContrast: Bool = false
+    ) {
         let size = CGFloat(appearance.fontSize * (fontScale.isFinite && fontScale > 0 ? fontScale : 1))
         self.language = language
+        bodySize = size
+        self.palette = palette
+        showsBookFormatting = appearance.showsBookFormatting
+        self.increasedContrast = increasedContrast
+        isRightToLeft = language.map { Locale.Language(identifier: $0).characterDirection == .rightToLeft } ?? false
         let regular = Self.font(appearance.font, size: size, language: language)
         body = boldText ? Self.oneWeightHeavier(regular) : regular
         headings = Self.headingScales.map { scale in
@@ -50,6 +76,23 @@ struct TextStyle {
     func heading(level: Int) -> CTFont {
         headings[min(max(level, 1), headings.count) - 1]
     }
+
+    // MARK: - The book's blocks (decision 70)
+
+    /// How far a quotation's text is inset from the leading edge.
+    var quoteInset: CGFloat { (bodySize * 1.5).rounded() }
+    /// How far a box's text is inset from both edges of the box, which spans the column.
+    var boxInset: CGFloat { bodySize.rounded() }
+    /// Room between a box's edge and its first and last lines; the paragraphs around it
+    /// are set this much further away.
+    var boxPadding: CGFloat { (bodySize * 0.5).rounded() }
+    /// The corners of a box.
+    var boxCornerRadius: CGFloat { (bodySize * 0.4).rounded() }
+    /// A box's frame, when the book draws one.
+    static let boxFrameWidth: CGFloat = 1
+    /// A quotation's rule: from the block's leading edge, and how thick.
+    var quoteRuleOffset: CGFloat { (bodySize * 0.3).rounded() }
+    var quoteRuleWidth: CGFloat { max((bodySize * 0.12).rounded(), 2) }
 
     /// The appearance's font at `size`: the system font, a family the system has, or an
     /// imported face by PostScript name; the system font when that is not available (an

@@ -29,8 +29,8 @@ public struct ColumnSliceRange: Hashable, Sendable {
     /// Column coordinates, whole points: from halfway between the line above and its first
     /// line to halfway between its last line and the line below, so the bands of neighbor
     /// slices share their edge exactly and together tile the column without gap or overlap.
-    /// At a chapter's ends, and where the neighbor line is not laid out yet, half a line
-    /// spacing beyond the line, rounded outward.
+    /// At a chapter's ends `ChapterColumn.startReach` or `endReach` beyond the line, and
+    /// where the neighbor line is not laid out yet half a line spacing, rounded outward.
     public let band: Range<CGFloat>
     /// Both neighbor lines are known, or the slice ends the chapter on that side: its lines
     /// and band never change again as the column grows. A slice that is not final is made
@@ -55,8 +55,8 @@ public struct ChapterColumn: Hashable, Sendable {
     public let lines: [ColumnLine]
     /// The UTF-16 length of the chapter.
     public let chapterLength: Int
-    /// The text's line spacing: a chapter's first and last slices reach half of it beyond
-    /// its first and last lines, as a page's first and last lines' bands do
+    /// The text's line spacing: a chapter's first and last slices reach at least half of it
+    /// beyond its first and last lines, as a page's first and last lines' bands do
     /// (`PageFrame.offset(at:)`).
     public let lineSpacing: CGFloat
     /// What the text leaves between a body paragraph's last line and the next paragraph's
@@ -64,12 +64,25 @@ public struct ChapterColumn: Hashable, Sendable {
     /// that runs on from this one (a TXT part) goes below it, as if it were the next
     /// paragraph.
     public let paragraphGap: CGFloat
+    /// How far the chapter's first slice reaches above its first line, and its last slice
+    /// below its last line: half the line spacing, or more where something is drawn beyond
+    /// the line (a box of the book's around it, `ChapterText.boxReach`), so it is drawn whole.
+    public let startReach: CGFloat
+    public let endReach: CGFloat
 
-    public init(lines: [ColumnLine], chapterLength: Int, lineSpacing: CGFloat = 0, paragraphGap: CGFloat = 0) {
+    /// - Parameters:
+    ///   - startReach, endReach: what is drawn beyond the chapter's first and last lines;
+    ///     the slices reach at least half the line spacing beyond them.
+    public init(
+        lines: [ColumnLine], chapterLength: Int, lineSpacing: CGFloat = 0, paragraphGap: CGFloat = 0,
+        startReach: CGFloat = 0, endReach: CGFloat = 0
+    ) {
         self.lines = lines
         self.chapterLength = chapterLength
         self.lineSpacing = lineSpacing
         self.paragraphGap = paragraphGap
+        self.startReach = max(lineSpacing / 2, startReach)
+        self.endReach = max(lineSpacing / 2, endReach)
     }
 
     /// The first line starts the chapter (or the chapter is empty).
@@ -152,10 +165,10 @@ public struct ChapterColumn: Hashable, Sendable {
         let end = max(firstLine(atOrBelow: CGFloat(index + 1) * height) ?? lines.count, start + 1)
         let lower = start > 0
             ? Self.middle(lines[start - 1].bottom, lines[start].top)
-            : (lines[start].top - lineSpacing / 2).rounded(.down)
+            : (lines[start].top - (reachesStart ? startReach : lineSpacing / 2)).rounded(.down)
         let upper = end < lines.count
             ? Self.middle(lines[end - 1].bottom, lines[end].top)
-            : (lines[end - 1].bottom + lineSpacing / 2).rounded(.up)
+            : (lines[end - 1].bottom + (reachesEnd ? endReach : lineSpacing / 2)).rounded(.up)
         return ColumnSliceRange(
             index: index, lines: start..<end, band: lower..<max(upper, lower),
             isFinal: (start > 0 || reachesStart) && (end < lines.count || reachesEnd))

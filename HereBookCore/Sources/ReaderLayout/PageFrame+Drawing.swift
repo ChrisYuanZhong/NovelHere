@@ -26,9 +26,10 @@ extension PageFrame {
     /// Draws the whole page into `context`, whose coordinates are the page's (origin at the
     /// top left, y downward, as in `UIView.draw(_:)`): the theme's color, the theme's
     /// picture over it when there is one (filling the page, cropped to its shape), the
-    /// highlights, then the text and its pictures: those of `pictures` (decoded, by
-    /// `PagePicture.name`) that are given; a picture not given yet leaves its space empty.
-    /// Text that does not fit (a line taller than the page) is cut off at the page's edges.
+    /// book's set-off blocks, the highlights, then the text and its pictures: those of
+    /// `pictures` (decoded, by `PagePicture.name`) that are given; a picture not given yet
+    /// leaves its space empty. Text that does not fit (a line taller than the page) is cut
+    /// off at the page's edges.
     public func draw(
         in context: CGContext, backgroundImage: CGImage? = nil, highlights: [PageHighlight] = [],
         pictures bitmaps: [String: CGImage] = [:]
@@ -43,13 +44,19 @@ extension PageFrame {
         drawText(in: context, highlights: highlights, pictures: bitmaps)
     }
 
-    /// Draws the highlights, the text and its pictures into `context`, in the page's
-    /// coordinates, over whatever is there: `draw` without the theme's color and picture.
-    /// The scrolling reader's slices (`ColumnSlice`) draw this way over a backdrop that
-    /// stays put while the text moves.
-    func drawText(in context: CGContext, highlights: [PageHighlight], pictures bitmaps: [String: CGImage]) {
+    /// Draws the book's blocks (`drawBlocks`), the highlights, the text, its strikethroughs
+    /// and its pictures into `context`, in the page's coordinates, over whatever is there:
+    /// `draw` without the theme's color and picture. The scrolling reader's slices
+    /// (`ColumnSlice`) draw this way over a backdrop that stays put while the text moves,
+    /// with blocks `reachingBeyond` the frame's lines.
+    func drawText(
+        in context: CGContext, highlights: [PageHighlight], pictures bitmaps: [String: CGImage],
+        blocksReachingBeyond: Bool = false
+    ) {
         context.saveGState()
         defer { context.restoreGState() }
+        // Under the marks: the sentence read aloud, paused or not, shows over a box.
+        drawBlocks(in: context, reachingBeyond: blocksReachingBeyond)
         for highlight in highlights {
             let rects = highlightRects(for: highlight.range)
             context.setFillColor(highlight.color)
@@ -69,6 +76,7 @@ extension PageFrame {
             context.textPosition = origin
             CTLineDraw(line, context)
         }
+        drawStrikethroughs(in: context)
         context.interpolationQuality = .high
         for (picture, rect) in zip(pictures, pictureRects) {
             if let bitmap = bitmaps[picture.name] { context.draw(bitmap, in: rect) }
