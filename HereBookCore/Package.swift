@@ -59,9 +59,18 @@ let logicModules = [
     // outline, chapters come from TXTImport's chapter rules.
     Module(name: "PDFImport", uses: ["CoreModel", "TXTImport"]),
     // FictionBook 2, plain or zipped, on EPUBImport's XML parser and ZIP reader (decision 72).
-    Module(name: "FB2Import", uses: ["CoreModel", "EPUBImport"]),
-    // Word documents (Office Open XML), on EPUBImport's XML parser and ZIP reader (decision 72).
-    Module(name: "DOCXImport", uses: ["CoreModel", "EPUBImport"]),
+    // The tests build their zipped fixtures as ZIP archives.
+    Module(
+        name: "FB2Import", uses: ["CoreModel", "EPUBImport"],
+        testExternal: [.product(name: "ZIPFoundation", package: "ZIPFoundation")]
+    ),
+    // Word documents (Office Open XML), on EPUBImport's XML parser and ZIP reader (decision 72);
+    // TXTImport's chapter-heading rules for documents without heading styles. The tests build
+    // their documents as ZIP archives.
+    Module(
+        name: "DOCXImport", uses: ["CoreModel", "EPUBImport", "TXTImport"],
+        testExternal: [.product(name: "ZIPFoundation", package: "ZIPFoundation")]
+    ),
     // RTF (the system's reader), single HTML files (the EPUB converter) and Markdown
     // (Foundation's parser) (decision 72).
     Module(name: "RichTextImport", uses: ["CoreModel", "EPUBImport"]),

@@ -77,6 +77,13 @@ public final class EPUBArchive: Sendable {
         return names.isEmpty ? [entry.path] : names
     }
 
+    /// The inflated size an entry's header declares; nil for no such entry. A hint for
+    /// choosing between entries without inflating them: `data(named:limit:)` does not trust
+    /// it, and counts the bytes.
+    public func declaredSize(of name: String) -> UInt64? {
+        state.withLock { state in state.entries[name]?.uncompressedSize }
+    }
+
     private struct LargerThanDeclared: Error {}
 
     /// Inflates one entry. The size in the entry's header is not trusted: bytes are counted as
