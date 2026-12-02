@@ -3,14 +3,17 @@ import Foundation
 import TXTImport
 
 /// A Markdown file's text before it is parsed: decoded, with "\n" line ends, its YAML front
-/// matter taken off, its block quotes nested at most `maxQuoteDepth` deep, and cut into
-/// pieces the parser takes one at a time.
+/// matter taken off, its footnotes taken out (`MarkdownFootnotes`), its block quotes nested
+/// at most `maxQuoteDepth` deep, and cut into pieces the parser takes one at a time.
 struct MarkdownSource {
-    /// The text, without front matter.
+    /// The text, without front matter and footnote definitions, its footnote references as
+    /// `NoteMarker`s.
     var text: String
     /// `title:` and `author:` from the front matter.
     var title: String?
     var author: String?
+    /// The footnotes the text refers to, by number, each parsed on its own.
+    var notes: [MarkdownFootnotes.Note] = []
 
     /// - Throws: `BookImportError.encodingUndetermined` when the bytes do not decode to text.
     init(_ data: Data) throws {
@@ -19,7 +22,9 @@ struct MarkdownSource {
         }
         text = Self.withNewlineLineEnds(decoded)
         takeFrontMatter()
-        text = Self.limitingQuoteDepth(text)
+        let footnotes = MarkdownFootnotes(text)
+        text = Self.limitingQuoteDepth(footnotes.text)
+        notes = footnotes.notes.map { MarkdownFootnotes.Note(number: $0.number, markdown: Self.limitingQuoteDepth($0.markdown)) }
     }
 
     // MARK: Encoding
@@ -325,7 +330,8 @@ struct MarkdownSource {
     }
 
     /// Where to cut a line too long for one piece: after the last space in the second half of
-    /// the `bytes` bytes from `start`, else at that many bytes, on a scalar boundary.
+    /// the `bytes` bytes from `start`, else at that many bytes, on a scalar boundary and
+    /// outside a note's marker.
     private func cutPoint(from start: String.Index, bytes: Int, before end: String.Index) -> String.Index {
         let utf8 = text.utf8
         let limit = utf8.index(start, offsetBy: bytes, limitedBy: end) ?? end
@@ -338,7 +344,21 @@ struct MarkdownSource {
         }
         var cut = limit
         while cut > start, String.Index(cut, within: text.unicodeScalars) == nil { cut = utf8.index(before: cut) }
-        return cut > start ? cut : limit
+        guard cut > start else { return limit }
+        // A marker is its first character, at most `NoteMarker.maxDigits` digits and its end.
+        let scalars = text.unicodeScalars
+        var back = cut
+        for _ in 0...NoteMarker.maxDigits {
+            guard back > start else { break }
+            back = scalars.index(before: back)
+            let value = scalars[back].value
+            if value == UInt32(NoteMarker.end) { break }
+            if value == UInt32(NoteMarker.reference) {
+                if back > start { cut = back }
+                break
+            }
+        }
+        return cut
     }
 
     private static func startsBlock(_ line: Substring, afterBlank: Bool) -> Bool {

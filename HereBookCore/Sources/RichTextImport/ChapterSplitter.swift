@@ -22,7 +22,20 @@ import TXTImport
 /// `TXTBook.continuations(chapterCount:toc:)` tells the parts apart: the first part of a
 /// headed stretch has a titled entry, its later parts none, and every part of untitled text
 /// an untitled one. A heading's title is its text in one line: a heading set on two lines
-/// (or two stacked headings) gives "Chapter 1 Departure".
+/// (or two stacked headings) gives "Chapter 1 Departure", and leaves out the references to
+/// notes in it.
+///
+/// The document's notes (`RichDocument.notes`) follow the chapter that holds their first
+/// reference, as DOCX's do (`DOCXRenderer`): after a short rule ("———"), each opening with
+/// its "[n]" raised, all in smaller type (`notesScale`) and unindented, in the order of
+/// their numbers. A chapter cut into parts has them after its last part: the scrolling
+/// reader joins the parts into one chapter, and the notes come at its end, as listening
+/// reaches them, rather than between two parts of the text. The chapters are cut before
+/// the notes are added, so notes never move a chapter's or a part's boundaries, and a
+/// chapter without notes has the text it would have without any. Notes longer than a
+/// chapter may be (`maxChapterLength`) are themselves cut into parts of about
+/// `splitLength` at paragraph boundaries, which follow as further parts of the chapter (no
+/// contents entry under a titled chapter, an untitled one each under untitled text).
 struct ChapterSplitter {
     struct Settings: Sendable {
         var rules: [ChapterRule] = ChapterRule.defaults
@@ -53,6 +66,10 @@ struct ChapterSplitter {
     static let contentsListMinimum = 3
     /// Most lines of a heading (its own, or stacked headings) its title is made of.
     static let maxTitleLines = 3
+    /// The size of a chapter's notes, relative to the body: DOCX's (`DOCXRenderer.notesScale`).
+    static let notesScale = 0.85
+    /// The rule between a chapter and its notes: DOCX's (`DOCXRenderer.notesSeparator`).
+    static let notesSeparator = "———"
 
     /// A stretch of the document that starts a chapter: under one heading, or untitled text.
     private struct Stretch {
@@ -92,6 +109,8 @@ struct ChapterSplitter {
     /// Paragraph index of a heading -> how many paragraphs its heading covers (a heading set
     /// on two lines covers two), at least 1.
     private let headingSpans: [Int: Int]
+    /// The text of every reference to a note ("[n]"), in order: titles leave them out.
+    private let references: [Range<Int>]
 
     private init(document: RichDocument, settings: Settings) {
         self.document = document
@@ -124,6 +143,7 @@ struct ChapterSplitter {
         }
         headingLevels = levels
         headingSpans = spans
+        references = document.notes.flatMap(\.references).filter { !$0.isEmpty }.sorted { $0.lowerBound < $1.lowerBound }
     }
 
     /// Splits `document` into chapters. An empty document has none.
@@ -160,7 +180,8 @@ struct ChapterSplitter {
                 pieces.append(Piece(range: range, stretch: index, part: part + 1, partCount: ranges.count))
             }
         }
-        var result = assemble(pieces, stretches: stretches, addedRuns: addedRuns, subheadingLevel: subheadingLevel)
+        var result = assemble(
+            pieces, stretches: stretches, addedRuns: addedRuns, subheadingLevel: subheadingLevel, notes: notesByStretch(pieces))
         result.title = bookTitle(splitLevel: splitLevel, rules: rules)
         return result
     }
@@ -373,14 +394,21 @@ struct ChapterSplitter {
     /// possible.
     private func parts(of stretch: Stretch) -> [Range<Int>] {
         guard stretch.range.count > settings.maxChapterLength else { return [stretch.range] }
+        return Self.parts(of: paragraphs[stretch.paragraphs], in: units, settings: settings)
+    }
+
+    /// `paragraphs` of `units` (in order) cut into parts as `parts(of:)` describes.
+    private static func parts(
+        of paragraphs: some Collection<Range<Int>>, in units: [UInt16], settings: Settings
+    ) -> [Range<Int>] {
         let splitLength = max(1, settings.splitLength)
         var parts: [Range<Int>] = []
         var current: Range<Int>?
-        for paragraph in paragraphs[stretch.paragraphs] {
+        for paragraph in paragraphs {
             if paragraph.count > max(splitLength, settings.maxChapterLength) {
                 if let open = current { parts.append(open) }
                 current = nil
-                parts += pieces(of: paragraph, length: splitLength)
+                parts += pieces(of: paragraph, length: splitLength, in: units)
             } else if let open = current, open.count + 1 + paragraph.count <= splitLength {
                 current = open.lowerBound..<paragraph.upperBound
             } else {
@@ -399,7 +427,7 @@ struct ChapterSplitter {
 
     /// A paragraph cut into pieces of at most `length` UTF-16 units: after the last sentence
     /// end in the second half of each, else at the limit (never inside a surrogate pair).
-    private func pieces(of paragraph: Range<Int>, length: Int) -> [Range<Int>] {
+    private static func pieces(of paragraph: Range<Int>, length: Int, in units: [UInt16]) -> [Range<Int>] {
         var pieces: [Range<Int>] = []
         var start = paragraph.lowerBound
         while paragraph.upperBound - start > length {
@@ -412,7 +440,7 @@ struct ChapterSplitter {
             }
             if cut == limit, UTF16.isLeadSurrogate(units[cut - 1]) { cut -= 1 }
             guard cut > start else { break }
-            pieces.append(trimmed(start..<cut))
+            pieces.append(trimmed(start..<cut, in: units))
             start = cut
             while start < paragraph.upperBound, units[start] == 0x20 { start += 1 }
         }
@@ -424,7 +452,7 @@ struct ChapterSplitter {
         unit == 0x2E || unit == 0x21 || unit == 0x3F || unit == 0x3002 || unit == 0xFF01 || unit == 0xFF1F
     }
 
-    private func trimmed(_ range: Range<Int>) -> Range<Int> {
+    private static func trimmed(_ range: Range<Int>, in units: [UInt16]) -> Range<Int> {
         var lower = range.lowerBound, upper = range.upperBound
         while lower < upper, units[lower] == 0x20 || units[lower] == 0x0A { lower += 1 }
         while upper > lower, units[upper - 1] == 0x20 || units[upper - 1] == 0x0A { upper -= 1 }
@@ -433,45 +461,60 @@ struct ChapterSplitter {
 
     // MARK: Chapters
 
+    /// A chapter's text before it is stored: runs and attachments relative to its start.
+    private struct Slice {
+        var text: String
+        var runs: [ChapterContent.StyleRun]
+        var attachments: [ChapterContent.Attachment]
+
+        /// `other` after this text, in a paragraph of its own.
+        mutating func append(_ other: Slice) {
+            let shift = text.utf16.count + 1
+            text += "\n" + other.text
+            runs += other.runs.map { .init(range: ($0.range.lowerBound + shift)..<($0.range.upperBound + shift), kind: $0.kind) }
+            attachments += other.attachments.map {
+                var moved = $0
+                moved.utf16Offset += shift
+                return moved
+            }
+        }
+    }
+
     private func assemble(
-        _ pieces: [Piece], stretches: [Stretch], addedRuns: [ChapterContent.StyleRun], subheadingLevel: Int?
+        _ pieces: [Piece], stretches: [Stretch], addedRuns: [ChapterContent.StyleRun], subheadingLevel: Int?,
+        notes: [Int: [RichDocument.Note]]
     ) -> Result {
-        var runsPerPiece = [[ChapterContent.StyleRun]](repeating: [], count: pieces.count)
-        for run in document.styleRuns + addedRuns {
-            forEachPiece(of: pieces, overlapping: run.range) { index, piece in
-                let lower = max(run.range.lowerBound, piece.range.lowerBound)
-                let upper = min(run.range.upperBound, piece.range.upperBound)
-                runsPerPiece[index].append(.init(
-                    range: (lower - piece.range.lowerBound)..<(upper - piece.range.lowerBound), kind: run.kind))
-            }
-        }
-        var attachmentsPerPiece = [[ChapterContent.Attachment]](repeating: [], count: pieces.count)
-        for attachment in document.attachments {
-            let offset = attachment.utf16Offset
-            forEachPiece(of: pieces, overlapping: offset..<(offset + 1)) { index, piece in
-                var moved = attachment
-                moved.utf16Offset = offset - piece.range.lowerBound
-                attachmentsPerPiece[index].append(moved)
-            }
-        }
+        let slices = Self.slices(
+            of: units, runs: document.styleRuns + addedRuns, attachments: document.attachments, at: pieces.map(\.range))
 
         var chapters: [ChapterContent] = []
         var toc: [TOCEntry] = []
+        /// Piece index -> chapter index: notes cut into parts of their own are chapters too.
+        var chapterIndices: [Int] = []
+        chapterIndices.reserveCapacity(pieces.count)
         for (index, piece) in pieces.enumerated() {
             let stretch = stretches[piece.stretch]
-            let text = String(decoding: units[piece.range], as: UTF16.self)
-            let runs = Self.withoutScaleInHeadings(ChapterContent.StyleRun.stored(runsPerPiece[index], in: text), in: text)
+            let chapterIndex = chapters.count
+            chapterIndices.append(chapterIndex)
+            var slice = slices[index]
+            var notesParts: [Slice] = []
+            if piece.part == piece.partCount, let stretchNotes = notes[piece.stretch], !stretchNotes.isEmpty {
+                let section = Self.notesSection(stretchNotes)
+                if section.text.utf16.count <= settings.maxChapterLength {
+                    slice.append(section)
+                } else {
+                    notesParts = Self.parts(of: section, settings: settings)
+                }
+            }
             let isFrontMatter = stretch.isContentsList
                 || (!stretch.isHeaded && piece.stretch == 0 && piece.partCount == 1 && pieces.count > 1
                     && piece.range.count <= Self.frontMatterMaxLength)
-            chapters.append(ChapterContent(
-                title: stretch.title, text: text, styleRuns: runs, attachments: attachmentsPerPiece[index],
-                isFrontMatter: isFrontMatter))
+            chapters.append(Self.chapter(slice, title: stretch.title, isFrontMatter: isFrontMatter))
 
             if !stretch.title.isEmpty {
-                if piece.part == 1 { toc.append(TOCEntry(title: stretch.title, level: stretch.level, chapterIndex: index)) }
+                if piece.part == 1 { toc.append(TOCEntry(title: stretch.title, level: stretch.level, chapterIndex: chapterIndex)) }
             } else {
-                toc.append(TOCEntry(title: "", level: 0, chapterIndex: index))
+                toc.append(TOCEntry(title: "", level: 0, chapterIndex: chapterIndex))
             }
             // Headings one level down that start no chapter of their own get entries inside it.
             if let subheadingLevel, piece.partCount == 1 {
@@ -480,48 +523,159 @@ struct ChapterSplitter {
                     let title = headingText(paragraph..<min(paragraph + (headingSpans[paragraph] ?? 1), stretch.paragraphs.upperBound))
                     guard !title.isEmpty else { continue }
                     toc.append(TOCEntry(
-                        title: title, level: stretch.level + 1, chapterIndex: index,
+                        title: title, level: stretch.level + 1, chapterIndex: chapterIndex,
                         utf16Offset: paragraphs[paragraph].lowerBound - piece.range.lowerBound))
                 }
             }
+            // Later parts of the chapter: under untitled text, each has an untitled entry.
+            for part in notesParts {
+                if stretch.title.isEmpty { toc.append(TOCEntry(title: "", level: 0, chapterIndex: chapters.count)) }
+                chapters.append(Self.chapter(part, title: stretch.title, isFrontMatter: isFrontMatter))
+            }
         }
-        return Result(chapters: chapters, toc: toc, anchors: anchorPositions(pieces), title: nil)
+        return Result(
+            chapters: chapters, toc: toc, anchors: anchorPositions(pieces, chapterIndices: chapterIndices), title: nil)
     }
 
-    /// Calls `body` for every piece that `range` overlaps, found by binary search.
-    private func forEachPiece(of pieces: [Piece], overlapping range: Range<Int>, _ body: (Int, Piece) -> Void) {
-        var low = 0, high = pieces.count
+    private static func chapter(_ slice: Slice, title: String, isFrontMatter: Bool) -> ChapterContent {
+        let runs = withoutScaleInHeadings(ChapterContent.StyleRun.stored(slice.runs, in: slice.text), in: slice.text)
+        return ChapterContent(
+            title: title, text: slice.text, styleRuns: runs, attachments: slice.attachments, isFrontMatter: isFrontMatter)
+    }
+
+    /// The text of `units` at each of `ranges` (in order, none overlapping another), with
+    /// the runs and attachments that fall in it.
+    private static func slices(
+        of units: [UInt16], runs: [ChapterContent.StyleRun], attachments: [ChapterContent.Attachment], at ranges: [Range<Int>]
+    ) -> [Slice] {
+        var runsPerRange = [[ChapterContent.StyleRun]](repeating: [], count: ranges.count)
+        for run in runs {
+            forEachRange(of: ranges, overlapping: run.range) { index, range in
+                let lower = max(run.range.lowerBound, range.lowerBound)
+                let upper = min(run.range.upperBound, range.upperBound)
+                runsPerRange[index].append(.init(range: (lower - range.lowerBound)..<(upper - range.lowerBound), kind: run.kind))
+            }
+        }
+        var attachmentsPerRange = [[ChapterContent.Attachment]](repeating: [], count: ranges.count)
+        for attachment in attachments {
+            let offset = attachment.utf16Offset
+            forEachRange(of: ranges, overlapping: offset..<(offset + 1)) { index, range in
+                var moved = attachment
+                moved.utf16Offset = offset - range.lowerBound
+                attachmentsPerRange[index].append(moved)
+            }
+        }
+        return ranges.indices.map { index in
+            Slice(
+                text: String(decoding: units[ranges[index]], as: UTF16.self), runs: runsPerRange[index],
+                attachments: attachmentsPerRange[index])
+        }
+    }
+
+    /// Calls `body` for every range of `ranges` that `range` overlaps, found by binary search.
+    private static func forEachRange(of ranges: [Range<Int>], overlapping range: Range<Int>, _ body: (Int, Range<Int>) -> Void) {
+        var low = 0, high = ranges.count
         while low < high {
             let middle = (low + high) / 2
-            if pieces[middle].range.upperBound <= range.lowerBound { low = middle + 1 } else { high = middle }
+            if ranges[middle].upperBound <= range.lowerBound { low = middle + 1 } else { high = middle }
         }
         var index = low
-        while index < pieces.count, pieces[index].range.lowerBound < range.upperBound {
-            if pieces[index].range.overlaps(range) { body(index, pieces[index]) }
+        while index < ranges.count, ranges[index].lowerBound < range.upperBound {
+            if ranges[index].overlaps(range) { body(index, ranges[index]) }
             index += 1
         }
     }
 
+    /// The piece that holds `offset`: the one after it when the offset falls between two,
+    /// the last when it is past them all.
+    private static func pieceIndex(holding offset: Int, in pieces: [Piece]) -> Int {
+        var low = 0, high = pieces.count
+        while low < high {
+            let middle = (low + high) / 2
+            if pieces[middle].range.upperBound <= offset { low = middle + 1 } else { high = middle }
+        }
+        return min(low, pieces.count - 1)
+    }
+
     /// Each anchor in the chapter that holds its offset; one between two chapters goes to the
     /// start of the next.
-    private func anchorPositions(_ pieces: [Piece]) -> [String: TextPosition] {
+    private func anchorPositions(_ pieces: [Piece], chapterIndices: [Int]) -> [String: TextPosition] {
         guard !pieces.isEmpty else { return [:] }
         var positions: [String: TextPosition] = [:]
         for (id, offset) in document.anchors {
-            var low = 0, high = pieces.count
-            while low < high {
-                let middle = (low + high) / 2
-                if pieces[middle].range.upperBound <= offset { low = middle + 1 } else { high = middle }
-            }
-            if low < pieces.count {
-                let piece = pieces[low].range
-                positions[id] = TextPosition(chapterIndex: low, utf16Offset: max(0, offset - piece.lowerBound))
-            } else {
-                let last = pieces.count - 1
-                positions[id] = TextPosition(chapterIndex: last, utf16Offset: pieces[last].range.count)
-            }
+            let index = Self.pieceIndex(holding: offset, in: pieces)
+            let piece = pieces[index].range
+            positions[id] = TextPosition(
+                chapterIndex: chapterIndices[index], utf16Offset: min(max(0, offset - piece.lowerBound), piece.count))
         }
         return positions
+    }
+
+    // MARK: Notes
+
+    /// Stretch index -> the notes that follow it, in the order of their numbers: each note
+    /// with the stretch that holds its first reference. Notes without a reference are left out.
+    private func notesByStretch(_ pieces: [Piece]) -> [Int: [RichDocument.Note]] {
+        guard !document.notes.isEmpty, !pieces.isEmpty else { return [:] }
+        var notes: [Int: [RichDocument.Note]] = [:]
+        for note in document.notes {
+            guard let first = note.references.map(\.lowerBound).min() else { continue }
+            notes[pieces[Self.pieceIndex(holding: first, in: pieces)].stretch, default: []].append(note)
+        }
+        for stretch in notes.keys { notes[stretch]?.sort { $0.number < $1.number } }
+        return notes
+    }
+
+    /// The notes as they follow a chapter: `notesSeparator`, then each note's text, its
+    /// first paragraph opening with its "[n]" raised; all at `notesScale`, unindented. Of a
+    /// note's own runs, headings (which would be taken for the chapter's) and sizes (the
+    /// notes have theirs) are left out.
+    private static func notesSection(_ notes: [RichDocument.Note]) -> Slice {
+        var builder = ChapterTextBuilder()
+        builder.append(notesSeparator)
+        for note in notes {
+            builder.breakParagraph()
+            let label = builder.rawLength
+            builder.append(RichDocument.noteLabel(note.number))
+            builder.addRun(.superscript, from: label)
+            builder.append(" ")
+            // The body is a builder's normalized text: each U+FFFC is one of its attachments,
+            // which the builder writes again, so its offsets stay the body's.
+            let base = builder.rawLength
+            let units = Array(note.body.text.utf16)
+            var copied = 0
+            for attachment in note.body.attachments.sorted(by: { $0.utf16Offset < $1.utf16Offset })
+            where attachment.utf16Offset >= copied && attachment.utf16Offset < units.count && units[attachment.utf16Offset] == 0xFFFC {
+                builder.append(String(decoding: units[copied..<attachment.utf16Offset], as: UTF16.self))
+                builder.appendAttachment(resourceName: attachment.resourceName, altText: attachment.altText)
+                copied = attachment.utf16Offset + 1
+            }
+            builder.append(String(decoding: units[copied...], as: UTF16.self))
+            for run in note.body.styleRuns {
+                switch run.kind {
+                case .heading, .textScale: continue
+                default: builder.addRun(run.kind, range: (base + run.range.lowerBound)..<(base + run.range.upperBound))
+                }
+            }
+        }
+        builder.addRun(.textScale(notesScale), range: 0..<builder.rawLength)
+        builder.addRun(.noIndent, range: 0..<builder.rawLength)
+        let finished = builder.finish()
+        return Slice(text: finished.text, runs: finished.styleRuns, attachments: finished.attachments)
+    }
+
+    /// Notes too long for one chapter, cut into parts of about `splitLength` at paragraph
+    /// boundaries, as `parts(of:)` cuts a long chapter.
+    private static func parts(of section: Slice, settings: Settings) -> [Slice] {
+        let units = Array(section.text.utf16)
+        var paragraphs: [Range<Int>] = []
+        var start = 0
+        for index in 0...units.count where index == units.count || units[index] == 0x0A {
+            if index > start { paragraphs.append(start..<index) }
+            start = index + 1
+        }
+        let ranges = parts(of: paragraphs, in: units, settings: settings)
+        return slices(of: units, runs: section.runs, attachments: section.attachments, at: ranges)
     }
 
     /// Headings have the reader's own sizes: a size inside one is dropped.
@@ -552,8 +706,27 @@ struct ChapterSplitter {
 
     // MARK: Paragraphs
 
+    /// A paragraph's text, without the references to notes in it.
     private func paragraphText(_ index: Int) -> String {
-        String(decoding: units[paragraphs[index]], as: UTF16.self)
+        let paragraph = paragraphs[index]
+        var low = 0, high = references.count
+        while low < high {
+            let middle = (low + high) / 2
+            if references[middle].upperBound <= paragraph.lowerBound { low = middle + 1 } else { high = middle }
+        }
+        guard low < references.count, references[low].lowerBound < paragraph.upperBound else {
+            return String(decoding: units[paragraph], as: UTF16.self)
+        }
+        var text: [UInt16] = []
+        var copied = paragraph.lowerBound
+        while low < references.count, references[low].lowerBound < paragraph.upperBound {
+            let reference = references[low]
+            if reference.lowerBound > copied { text += units[copied..<reference.lowerBound] }
+            copied = max(copied, min(reference.upperBound, paragraph.upperBound))
+            low += 1
+        }
+        if copied < paragraph.upperBound { text += units[copied..<paragraph.upperBound] }
+        return String(decoding: text, as: UTF16.self)
     }
 
     /// The paragraph that holds `offset` (the one after it when the offset is a separator).

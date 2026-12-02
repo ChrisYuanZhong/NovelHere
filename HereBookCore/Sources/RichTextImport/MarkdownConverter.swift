@@ -18,18 +18,24 @@ import Foundation
 ///   attachments.
 /// - Inline HTML tags are dropped, but for `<br>`, a line break; an HTML block keeps its text,
 ///   read as HTML reads (`textOfHTML`).
+/// - A footnote reference (a `NoteMarker`, `MarkdownFootnotes`) is "[n]", raised, with the
+///   kinds of the text around it.
 struct MarkdownConverter {
     private var builder = ChapterTextBuilder()
     private var merger = RunMerger()
     private let embedded: EmbeddedResources
     private let maxRuns: Int
     /// Style runs marked so far.
-    private var runCount = 0
+    private(set) var runCount = 0
+    private var noteReferences: RichDocument.NoteReferences
 
-    /// - Parameter maxRuns: most style runs the document may have (`MarkdownBook.maxRuns`).
-    init(embedded: EmbeddedResources, maxRuns: Int = .max) {
+    /// - Parameters:
+    ///   - maxRuns: most style runs the document may have (`MarkdownBook.maxRuns`).
+    ///   - isNote: the Markdown is a footnote's text, whose references place nothing.
+    init(embedded: EmbeddedResources, maxRuns: Int = .max, isNote: Bool = false) {
         self.embedded = embedded
         self.maxRuns = maxRuns
+        noteReferences = RichDocument.NoteReferences(anchored: !isNote)
     }
 
     /// The paragraph being written and what it belongs to.
@@ -99,11 +105,11 @@ struct MarkdownConverter {
         guard runCount <= maxRuns else { throw BookImportError.malformed("more than \(maxRuns) runs of formatting") }
     }
 
-    /// The document so far.
-    mutating func finish() -> RichDocument {
+    /// The document so far, with the notes of `notes` (number -> text) it refers to.
+    mutating func finish(notes: [Int: RichDocument] = [:]) -> RichDocument {
         endParagraph()
         merger.flush(into: &builder)
-        return RichDocument(builder.finish())
+        return noteReferences.document(builder.finish(), bodies: notes)
     }
 
     private mutating func mark(_ kind: ChapterContent.StyleRun.Kind, _ range: Range<Int>) {
@@ -185,12 +191,13 @@ struct MarkdownConverter {
             return
         }
         if inline.contains(.blockHTML) {
-            builder.append(Self.textOfHTML(text))
+            appendText(Self.textOfHTML(text), kinds: [])
             return
         }
         if let image = run.imageURL {
             if image.scheme?.lowercased() == "data", let name = embedded.register(image.absoluteString) {
-                builder.appendAttachment(resourceName: name, altText: text)
+                let alt = NoteMarker.mayHoldReference(text) ? NoteMarker.removingReferences(from: text) : text
+                builder.appendAttachment(resourceName: name, altText: alt)
             }
             return
         }
@@ -198,12 +205,32 @@ struct MarkdownConverter {
             builder.breakParagraph()
             return
         }
-        let start = builder.rawLength
-        builder.append(inline.contains(.softBreak) ? " " : text)
-        let range = start..<builder.rawLength
-        if inline.contains(.emphasized) { mark(.emphasis, range) }
-        if inline.contains(.stronglyEmphasized) { mark(.strong, range) }
-        if inline.contains(.strikethrough) { mark(.strikethrough, range) }
+        var kinds: [ChapterContent.StyleRun.Kind] = []
+        if inline.contains(.emphasized) { kinds.append(.emphasis) }
+        if inline.contains(.stronglyEmphasized) { kinds.append(.strong) }
+        if inline.contains(.strikethrough) { kinds.append(.strikethrough) }
+        appendText(inline.contains(.softBreak) ? " " : text, kinds: kinds)
+    }
+
+    /// Text with `kinds` over it; a footnote reference in it as "[n]", raised.
+    private mutating func appendText(_ text: String, kinds: [ChapterContent.StyleRun.Kind]) {
+        guard NoteMarker.mayHoldReference(text) else {
+            let start = builder.rawLength
+            builder.append(text)
+            for kind in kinds { mark(kind, start..<builder.rawLength) }
+            return
+        }
+        for piece in NoteMarker.pieces(of: text) {
+            switch piece {
+            case .text(let text):
+                let start = builder.rawLength
+                builder.append(text)
+                for kind in kinds { mark(kind, start..<builder.rawLength) }
+            case .reference(let number):
+                let range = noteReferences.append(number, to: &builder)
+                for kind in kinds + [.superscript] { mark(kind, range) }
+            }
+        }
     }
 
     /// The text of an HTML block, as a browser shows it: comments, scripts and styles

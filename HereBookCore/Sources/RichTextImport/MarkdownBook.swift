@@ -12,6 +12,10 @@ import TXTImport
 /// author; else the title is the heading that names the book (`ChapterSplitter.Result.title`:
 /// never a chapter's), else the file's name.
 ///
+/// Footnotes in GitHub's form (`[^1]` and `[^1]: …`; `MarkdownFootnotes`) are kept as DOCX
+/// keeps its notes: "[n]", raised, in the text, and the notes after the chapter that first
+/// refers to them.
+///
 /// Only the file is imported: images by relative or remote address are dropped; images in
 /// `data:` URIs become resources ("image-1.png", ...).
 public final class MarkdownBook: BookSource {
@@ -51,7 +55,17 @@ public final class MarkdownBook: BookSource {
         for input in source.parserInputs() {
             try converter.add(input)
         }
-        let document = converter.finish()
+        var notes: [Int: RichDocument] = [:]
+        var runs = converter.runCount
+        for note in source.notes {
+            // A note is at most `MarkdownFootnotes.maxDefinitionLength`: its runs are counted after it.
+            var noteConverter = MarkdownConverter(embedded: embedded, isNote: true)
+            try noteConverter.add(note.markdown)
+            notes[note.number] = noteConverter.finish()
+            runs += noteConverter.runCount
+            guard runs <= maxRuns else { throw BookImportError.malformed("more than \(maxRuns) runs of formatting") }
+        }
+        let document = converter.finish(notes: notes)
         guard !document.text.isEmpty else { throw BookImportError.malformed("no text") }
         let split = ChapterSplitter.split(document, settings: ChapterSplitter.Settings(rules: chapterRules))
         chapters = split.chapters

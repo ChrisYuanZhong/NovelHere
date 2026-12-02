@@ -153,6 +153,73 @@ import TXTImport
 
     // MARK: Tests
 
+    /// Notes' syntax and the markers that carry them through the parsers (`NoteMarker`),
+    /// as a file might forge them.
+    private static let rtfNoteTokens = rtfTokens + [
+        #"{\footnote "#, #"{\*\footnote "#, #"\chftn "#, #"\ftnalt "#, #"{\super\chftn}"#, "}}}", #"\u-7?"#, #"\u-6?"#,
+        #"\u-5?"#, #"\u-8192?"#, #"\u-8191?"#, #"\u65529?"#, #"{\uc1\u-6?\u-8192?\u-5?}"#,
+    ]
+    private static let markdownNoteTokens = markdownTokens + [
+        "[^1]", "[^a]", "[^", "]:", "[^1]: ", "\n[^b]: ", "\n    ", "\\[^1]", "`[^1]`", "\u{FFF9}", "\u{FFFA}", "\u{FFFB}",
+        "\u{E000}", "\u{FFF9}\u{E001}\u{FFFB}",
+    ]
+
+    static let rtfNotesFixture: String = RTF.document(
+        #"\pard\qc\plain\f0\fs40 Chapter 1"# + #"{\super\chftn{\footnote\pard\plain {\super\chftn} On the title.}}\par"# + "\n"
+            + RTF.body("Body text with words in it.")
+            + #"\pard\fi480\plain\f0\fs24\cf3 A note{\cs16\super \chftn {\footnote \pard\plain \s15\f0\fs20 {\cs16\super \chftn } "#
+            + #"Its {\b bold} {\i text}.\par\pard\plain Second {\footnote inner} part.}} and an endnote"#
+            + #"{\super\chftn}{\footnote\ftnalt\pard\plain \chftn  The end.} and a mark{\super *}{\footnote {\super *} Typed.}.\par"# + "\n"
+            + #"\pard\qc\plain\f0\fs40 Chapter 2\par"# + "\n"
+            + RTF.body("More text, and " + RTF.u(31532) + " an escape.")
+            + #"\pard\plain Last{\super\chftn{\*\footnote \chftn Last note.}}\par"#)
+
+    static let markdownNotesFixture = """
+        # Chapter 1[^title]
+
+        Text with a note[^a], code `[^a]`, an undefined [^x] and *emphasis[^b]*.
+
+        - an item[^c]
+
+        # Chapter 2
+
+        Again[^a] and new[^d].
+
+        [^title]: On the title.
+        [^a]: The first note,
+        lazily continued.
+
+            With a second paragraph[^b].
+        [^b]: **Bold** note.
+        [^c]:
+            Started on the next line.
+        [^d]: ```
+        [^unused]: Unused.
+        """
+
+    @Test func damagedRTFWithNotes() throws {
+        let inputs = Self.inputs(from: Self.rtfNotesFixture, tokens: Self.rtfNoteTokens, seed: 0xF7F7 ^ Self.seed, count: Self.iterations)
+        try exercise(inputs, named: "fuzz.rtf") { try RTFBook(url: $0) }
+    }
+
+    @Test func damagedMarkdownWithNotes() throws {
+        let inputs = Self.inputs(
+            from: Self.markdownNotesFixture, tokens: Self.markdownNoteTokens, seed: 0xD7D7 ^ Self.seed, count: Self.iterations)
+        try exercise(inputs, named: "fuzz.md") { try MarkdownBook(url: $0) }
+    }
+
+    @Test func notesFixturesOpenWithTheirNotes() throws {
+        let directory = try TemporaryDirectory()
+        let rtf = try RTFBook(url: directory.write(Self.rtfNotesFixture, named: "notes.rtf"))
+        #expect(try rtf.fullText().contains("———\n[1] On the title.\n[2] Its bold text.\nSecond part.\n[3] The end.\n[4] * Typed."))
+        #expect(try rtf.fullText().hasSuffix("Last[5]\n———\n[5] Last note."))
+        try checkInvariants(rtf)
+        let markdown = try MarkdownBook(url: directory.write(Self.markdownNotesFixture, named: "notes.md"))
+        #expect(try markdown.chapter(at: 0).text.hasSuffix(
+            "———\n[1] On the title.\n[2] The first note, lazily continued.\nWith a second paragraph[3].\n[3] Bold note.\n[4] Started on the next line."))
+        try checkInvariants(markdown)
+    }
+
     @Test func damagedRTF() throws {
         let inputs = Self.inputs(from: Self.rtfFixture, tokens: Self.rtfTokens, seed: 0xF0F0 ^ Self.seed, count: Self.iterations)
         try exercise(inputs, named: "fuzz.rtf") { try RTFBook(url: $0) }

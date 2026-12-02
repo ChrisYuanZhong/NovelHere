@@ -171,4 +171,144 @@ import TXTImport
         let result = ChapterSplitter.split(RichDocument(text: ""))
         #expect(result.chapters.isEmpty && result.toc.isEmpty)
     }
+
+    // MARK: Notes
+
+    /// A document whose paragraphs refer to notes: "{n}" in a paragraph is a reference to
+    /// note n, written as a converter writes it ("[n]", raised), and U+FFFC a picture.
+    private func notedDocument(
+        _ paragraphs: [String], headings: [Int: Int] = [:], notes: [Int: RichDocument]
+    ) -> RichDocument {
+        var builder = ChapterTextBuilder()
+        var references = RichDocument.NoteReferences()
+        var pictures = 0
+        func append(_ text: Substring) {
+            for (position, part) in text.split(separator: "\u{FFFC}", omittingEmptySubsequences: false).enumerated() {
+                if position > 0 {
+                    builder.appendAttachment(resourceName: "image-\(pictures).png")
+                    pictures += 1
+                }
+                builder.append(String(part))
+            }
+        }
+        for (index, paragraph) in paragraphs.enumerated() {
+            let start = builder.rawLength
+            for (position, piece) in paragraph.split(separator: "{", omittingEmptySubsequences: false).enumerated() {
+                guard position > 0, let close = piece.firstIndex(of: "}"), let number = Int(piece[..<close]) else {
+                    append(piece)
+                    continue
+                }
+                builder.addRun(.superscript, range: references.append(number, to: &builder))
+                append(piece[piece.index(after: close)...])
+            }
+            if let level = headings[index] { builder.addRun(.heading(level: level), from: start) }
+            builder.breakParagraph()
+        }
+        return references.document(builder.finish(), bodies: notes)
+    }
+
+    private func notes(_ texts: [Int: String]) -> [Int: RichDocument] {
+        texts.mapValues { RichDocument(text: $0) }
+    }
+
+    @Test func notesFollowTheLastPartOfTheChapterThatFirstRefersToThem() {
+        let long = body(30_000, seed: 3)
+        let paragraphs = ["Chapter 1", "It starts here{1}."] + long + ["Chapter 2", "Again{1}, and new{2}.", "The end."]
+        let headings = [0: 2, paragraphs.count - 3: 2]
+        let document = notedDocument(paragraphs, headings: headings, notes: notes([1: "Note one.", 2: "Note two."]))
+        let result = ChapterSplitter.split(document)
+
+        // The parts are cut as without notes; the notes follow the last part of their chapter.
+        var plain = document
+        plain.notes = []
+        let without = ChapterSplitter.split(plain)
+        #expect(result.chapters.count == without.chapters.count)
+        #expect(result.toc == without.toc)
+        let last = result.chapters.count - 1
+        let partsOfOne = result.chapters.indices.filter { $0 < last }
+        #expect(partsOfOne.count >= 4)
+        for index in partsOfOne.dropLast() { #expect(result.chapters[index].text == without.chapters[index].text) }
+        let endOfOne = result.chapters[last - 1]
+        #expect(endOfOne.text == without.chapters[last - 1].text + "\n———\n[1] Note one.")
+        #expect(endOfOne.texts(of: .textScale(ChapterSplitter.notesScale)) == ["———\n[1] Note one."])
+        #expect(endOfOne.texts(of: .noIndent) == ["———\n[1] Note one."])
+        #expect(endOfOne.texts(of: .superscript) == ["[1]"])
+        #expect(result.chapters[0].texts(of: .superscript) == ["[1]"])
+        // A note referred to again is written once, where it was first referred to.
+        #expect(result.chapters[last].text == "Chapter 2\nAgain[1], and new[2].\nThe end.\n———\n[2] Note two.")
+        #expect(result.chapters[last].texts(of: .superscript) == ["[1]", "[2]", "[2]"])
+    }
+
+    @Test func titlesLeaveReferencesOut() {
+        let document = notedDocument(
+            ["The Book{1}", "Chapter 1{2}", "Text.", "Chapter 2", "Text{3}."], headings: [0: 1, 1: 2, 3: 2],
+            notes: notes([1: "On the title.", 2: "On chapter one.", 3: "In the text."]))
+        let result = ChapterSplitter.split(document)
+        #expect(result.title == "The Book")
+        #expect(result.toc.map(\.title) == ["", "Chapter 1", "Chapter 2"])
+        #expect(result.chapters.map(\.title) == ["", "Chapter 1", "Chapter 2"])
+        #expect(result.chapters[0].text == "The Book[1]\n———\n[1] On the title.")
+        #expect(result.chapters[1].text == "Chapter 1[2]\nText.\n———\n[2] On chapter one.")
+        // Rule-found headings too: a reference does not hide "Chapter 3" from the rules.
+        let ruled = ChapterSplitter.split(notedDocument(
+            ["Chapter 1{1}", "Text.", "Chapter 2", "Text."], notes: notes([1: "A note."])))
+        #expect(ruled.toc.map(\.title) == ["Chapter 1", "Chapter 2"])
+    }
+
+    @Test func notesLongerThanAChapterAreCutIntoPartsOfTheirOwn() {
+        let note = body(1_000, seed: 5).joined(separator: " ")
+        let references = (1...30).map { "Paragraph \($0) refers{\($0)}." }
+        let texts = Dictionary(uniqueKeysWithValues: (1...30).map { ($0, "\($0): " + note) })
+        for headings in [[:], [0: 1]] {
+            let result = ChapterSplitter.split(notedDocument(
+                (headings.isEmpty ? [] : ["Chapter 1"]) + references, headings: headings, notes: notes(texts)))
+            #expect(result.chapters.count >= 5)
+            #expect(result.chapters[0].text.hasPrefix(headings.isEmpty ? "Paragraph 1 refers[1]." : "Chapter 1\n"))
+            #expect(!result.chapters[0].text.contains("———"))
+            #expect(result.chapters[1].text.hasPrefix("———\n[1] 1: "))
+            for chapter in result.chapters.dropFirst() {
+                #expect(chapter.text.utf16.count <= 6_000)
+                #expect(chapter.texts(of: .textScale(ChapterSplitter.notesScale)) == [chapter.text])
+                #expect(chapter.title == (headings.isEmpty ? "" : "Chapter 1"))
+            }
+            // Every note once, in order.
+            let notesText = result.chapters.dropFirst().map(\.text).joined(separator: "\n")
+            let labels = notesText.split(separator: "\n").filter { $0.hasPrefix("[") }.map { $0.prefix { $0 != " " } }
+            #expect(labels == (1...30).map { "[\($0)]" })
+            // The note parts run on from the chapter: under a title they have no entries, under
+            // untitled text an untitled one each.
+            let continuations = TXTBook.continuations(chapterCount: result.chapters.count, toc: result.toc)
+            #expect(continuations == [false] + Array(repeating: true, count: result.chapters.count - 1))
+            #expect(result.toc.count == (headings.isEmpty ? result.chapters.count : 1))
+        }
+    }
+
+    @Test func aNoteKeepsItsRunsAndPicturesButNotHeadingsOrSizes() {
+        var noteBuilder = ChapterTextBuilder()
+        noteBuilder.append("Title in a note")
+        noteBuilder.addRun(.heading(level: 1), from: 0)
+        noteBuilder.breakParagraph()
+        let start = noteBuilder.rawLength
+        noteBuilder.append("See ")
+        noteBuilder.appendAttachment(resourceName: "image-1.png", altText: "a map")
+        noteBuilder.append(" and big words")
+        noteBuilder.addRun(.emphasis, range: start..<(start + 3))
+        noteBuilder.addRun(.textScale(1.4), from: start)
+        let body = RichDocument(noteBuilder.finish())
+
+        var document = notedDocument(["Text{1} with a picture \u{FFFC} of its own."], notes: [1: body, 2: RichDocument(text: "Unused.")])
+        #expect(document.notes.map(\.number) == [1])
+        document.notes.append(RichDocument.Note(number: 2, references: [], body: RichDocument(text: "Unused.")))
+        let result = ChapterSplitter.split(document)
+        #expect(result.chapters.count == 1)
+        let chapter = result.chapters[0]
+        #expect(chapter.text == "Text[1] with a picture \u{FFFC} of its own.\n———\n[1] Title in a note\nSee \u{FFFC} and big words")
+        #expect(chapter.attachments.map(\.resourceName) == ["image-0.png", "image-1.png"])
+        #expect(chapter.attachments.last?.altText == "a map")
+        let units = Array(chapter.text.utf16)
+        #expect(chapter.attachments.allSatisfy { units[$0.utf16Offset] == 0xFFFC })
+        #expect(chapter.texts(of: .emphasis) == ["See"])
+        #expect(!chapter.styleRuns.contains { if case .heading = $0.kind { true } else { false } })
+        #expect(!chapter.styleRuns.contains { $0.kind == .textScale(1.4) })
+    }
 }
