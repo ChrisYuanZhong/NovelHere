@@ -47,14 +47,19 @@ import CoreModel
     }
 
     /// Instructions the process has retired: the work done, whatever else the machine is doing.
+    /// macOS only (`proc_pid_rusage` is not in the iOS SDK); 0 elsewhere.
     static func instructions() -> UInt64 {
-        var info = rusage_info_v4()
-        let result = withUnsafeMutablePointer(to: &info) { pointer in
-            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
-                proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0)
+        #if os(macOS)
+            var info = rusage_info_v4()
+            let result = withUnsafeMutablePointer(to: &info) { pointer in
+                pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+                    proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0)
+                }
             }
-        }
-        return result == 0 ? info.ri_instructions : 0
+            return result == 0 ? info.ri_instructions : 0
+        #else
+            return 0
+        #endif
     }
 
     /// Seconds of CPU the calling thread has used.
