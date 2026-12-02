@@ -887,7 +887,7 @@ This is an engineering checklist, not legal advice.
 | Name | Knockout searches for "HereBook" and the Chinese name (USPTO, EUIPO, WIPO, CNIPA; classes 9/41/42; App Store per storefront) before reserving. HERE Technologies holds "HERE" marks in software classes. |
 | Open source | Acknowledgments screen with MIT notices (GRDB, ZIPFoundation; xo/magic and kindling for the MOBI format descriptions). No GPL/LGPL/AGPL in the binary. Only system or OFL fonts bundled. No built-in books. |
 
-Worth a lawyer's look before public submission: naming the other app and importing its format; name clearance (including the generic spoken names); the mainland storefront when it comes; and your employment agreement's outside-work and invention-assignment clauses, since the app ships under your personal account.
+HereBook will likely be a **paid** app, and the owner will not hire a lawyer (2026-12-02): this checklist is HereBook's own diligence, judged for commercial use (MIT, BSD and OFL allow selling; GPL/LGPL code is kept out). Before public submission, an IP review goes through: naming the other app and importing its format; name clearance (including the generic spoken names); the MOBI format sources (§14 E-book formats); the mainland storefront when it comes; and the owner's employment agreement's outside-work and invention-assignment clauses, since a paid app shipped under the personal account is where those clauses would bite.
 
 ---
 
