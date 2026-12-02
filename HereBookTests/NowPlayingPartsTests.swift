@@ -104,6 +104,37 @@ import Testing
         #expect(changes.count == 0)
     }
 
+    /// Decision 70: the sentence's text is a part of its own, which the full player's fake
+    /// lyric reads; the mini player's book, state and chapter are not told of it.
+    @Test func theSentenceTextIsAPartOfItsOwn() {
+        func snapshot(_ text: String?) -> NowPlayingSnapshot {
+            NowPlayingSnapshot(
+                book: Self.book, chapterIndex: 0, chapterTitle: "One", sentenceText: text, state: .playing,
+                hasListeningPosition: true)
+        }
+        let parts = NowPlayingParts()
+        parts.update(snapshot("第一句。"), now: Self.start)
+        #expect(parts.sentenceText == "第一句。")
+        let others = ObservationCounter()
+        withObservationTracking {
+            _ = parts.book
+            _ = parts.state
+            _ = parts.chapterTitle
+        } onChange: {
+            others.increment()
+        }
+        let lyric = ObservationCounter()
+        withObservationTracking {
+            _ = parts.sentenceText
+        } onChange: {
+            lyric.increment()
+        }
+        parts.update(snapshot("第二句。"), now: Self.start.addingTimeInterval(1))
+        #expect(others.count == 0)
+        #expect(lyric.count == 1)
+        #expect(parts.sentenceText == "第二句。")
+    }
+
     /// The deadline of a minutes timer stays put while snapshots only confirm it (late by
     /// their delivery), and moves when the timer's end moves.
     @Test func theSleepTimerDeadlineMovesOnlyWithTheTimer() throws {

@@ -7,13 +7,14 @@ import Testing
 /// What the lock screen is given (PLAN 6.9).
 @Suite struct NowPlayingDictionaryTests {
     static let info = NowPlayingInfo(
-        bookID: "book", bookTitle: "故乡", author: "鲁迅", chapterTitle: "第一章", chapterIndex: 2, chapterCount: 6,
-        elapsedSeconds: 12.5, durationSeconds: 300, rate: 1.5, state: .playing)
+        bookID: "book", bookTitle: "故乡", author: "鲁迅", chapterTitle: "第一章", sentence: "我冒了严寒，回到相隔二千余里的故乡去。",
+        chapterIndex: 2, chapterCount: 6, elapsedSeconds: 12.5, durationSeconds: 300, rate: 1.5, state: .playing)
 
-    @Test func theChapterIsTheTitleTheAuthorTheArtistAndTheBookTheAlbum() {
+    /// Decision 70: the sentence is the artist line, a fake lyric under the chapter.
+    @Test func theChapterIsTheTitleTheSentenceTheArtistAndTheBookTheAlbum() {
         let values = NowPlayingDictionary.make(Self.info)
         #expect(values[MPMediaItemPropertyTitle] as? String == "第一章")
-        #expect(values[MPMediaItemPropertyArtist] as? String == "鲁迅")
+        #expect(values[MPMediaItemPropertyArtist] as? String == "我冒了严寒，回到相隔二千余里的故乡去。")
         #expect(values[MPMediaItemPropertyAlbumTitle] as? String == "故乡")
         #expect(values[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double == 12.5)
         #expect(values[MPMediaItemPropertyPlaybackDuration] as? Double == 300)
@@ -31,9 +32,19 @@ import Testing
         #expect(values[MPNowPlayingInfoPropertyChapterNumber] == nil)
     }
 
+    /// While the sentence's text is unknown the author stands in for it.
+    @Test func theAuthorShowsWhileTheSentenceIsUnknown() {
+        var info = Self.info
+        info.sentence = nil
+        #expect(NowPlayingDictionary.make(info)[MPMediaItemPropertyArtist] as? String == "鲁迅")
+        info.sentence = ""
+        #expect(NowPlayingDictionary.make(info)[MPMediaItemPropertyArtist] as? String == "鲁迅")
+    }
+
     @Test func whatIsUnknownIsLeftOut() {
         var info = Self.info
         info.author = nil
+        info.sentence = nil
         info.durationSeconds = nil
         let values = NowPlayingDictionary.make(info)
         #expect(values[MPMediaItemPropertyArtist] == nil)
@@ -41,27 +52,30 @@ import Testing
     }
 
     /// PLAN 6.7 hand-off step 5: Now Playing says that the on-device voice speaks, on the
-    /// artist line after the author, in the app's words.
-    @Test func theOnDeviceVoiceIsNamedAfterTheAuthor() {
+    /// artist line before the sentence (decision 75: a long sentence would push it out of
+    /// sight after it), in the app's words.
+    @Test func theOnDeviceVoiceIsNamedBeforeTheSentence() {
         var info = Self.info
         info.isOnDeviceVoice = true
         let values = NowPlayingDictionary.make(info, onDeviceVoiceLabel: "本地语音")
-        #expect(values[MPMediaItemPropertyArtist] as? String == "鲁迅 · 本地语音")
+        #expect(values[MPMediaItemPropertyArtist] as? String == "本地语音 · 我冒了严寒，回到相隔二千余里的故乡去。")
         #expect(values[MPMediaItemPropertyTitle] as? String == "第一章")
         #expect(values[MPMediaItemPropertyAlbumTitle] as? String == "故乡")
 
+        info.sentence = nil
+        #expect(NowPlayingDictionary.make(info, onDeviceVoiceLabel: "本地语音")[MPMediaItemPropertyArtist] as? String == "本地语音 · 鲁迅")
         info.author = nil
         #expect(NowPlayingDictionary.make(info, onDeviceVoiceLabel: "本地语音")[MPMediaItemPropertyArtist] as? String == "本地语音")
     }
 
-    @Test func aCloudVoiceShowsTheAuthorAlone() {
+    @Test func aCloudVoiceShowsTheSentenceAlone() {
         var info = Self.info
         info.isOnDeviceVoice = false
         let values = NowPlayingDictionary.make(info, onDeviceVoiceLabel: "本地语音")
-        #expect(values[MPMediaItemPropertyArtist] as? String == "鲁迅")
+        #expect(values[MPMediaItemPropertyArtist] as? String == "我冒了严寒，回到相隔二千余里的故乡去。")
         // Without a label nothing is added.
         info.isOnDeviceVoice = true
-        #expect(NowPlayingDictionary.make(info)[MPMediaItemPropertyArtist] as? String == "鲁迅")
+        #expect(NowPlayingDictionary.make(info)[MPMediaItemPropertyArtist] as? String == "我冒了严寒，回到相隔二千余里的故乡去。")
     }
 
     @Test func bufferingShowsAsPlaying() {

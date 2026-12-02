@@ -59,6 +59,9 @@ public struct NowPlayingInfo: Sendable, Equatable {
     public var bookTitle: String
     public var author: String?
     public var chapterTitle: String
+    /// The sentence read aloud, or where play resumes, on one line (`NowPlayingLine`): the
+    /// fake lyric shown in place of the author (decision 75). Nil while its text is unknown.
+    public var sentence: String?
     public var chapterIndex: Int
     public var chapterCount: Int
     /// The book's stored cover (`BookLibrary.coverImageURL`); the adapter loads it once per
@@ -75,14 +78,15 @@ public struct NowPlayingInfo: Sendable, Equatable {
     public var isOnDeviceVoice: Bool
 
     public init(
-        bookID: String, bookTitle: String, author: String? = nil, chapterTitle: String, chapterIndex: Int,
-        chapterCount: Int, coverImageURL: URL? = nil, elapsedSeconds: TimeInterval, durationSeconds: TimeInterval? = nil,
-        rate: Double, state: NowPlayingState, isOnDeviceVoice: Bool = false
+        bookID: String, bookTitle: String, author: String? = nil, chapterTitle: String, sentence: String? = nil,
+        chapterIndex: Int, chapterCount: Int, coverImageURL: URL? = nil, elapsedSeconds: TimeInterval,
+        durationSeconds: TimeInterval? = nil, rate: Double, state: NowPlayingState, isOnDeviceVoice: Bool = false
     ) {
         self.bookID = bookID
         self.bookTitle = bookTitle
         self.author = author
         self.chapterTitle = chapterTitle
+        self.sentence = sentence
         self.chapterIndex = chapterIndex
         self.chapterCount = chapterCount
         self.coverImageURL = coverImageURL

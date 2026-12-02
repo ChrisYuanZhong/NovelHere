@@ -80,6 +80,11 @@ public enum ListeningSettings {
     /// / Go Forward pair, arrows by default. The look only; stored as the choice's raw value,
     /// and one this version does not know reads as the default.
     public static let stepButtonStyle = SettingKey("player.stepButtonStyle", default: StepButtonStyle.default)
+
+    /// Show Sentence as Lyrics / 以歌词形式显示句子 (decision 75), on by default: the full
+    /// player and Now Playing show the chapter over the sentence read aloud, like a song's
+    /// title over its lyric; off, the book and its author as before.
+    public static let showsSentenceLyrics = SettingKey("player.showsSentenceLyrics", default: true)
 }
 
 /// How `PlayFirstOrder` is kept in its row of `settings`: an array of raw values, each read

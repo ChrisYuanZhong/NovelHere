@@ -78,7 +78,7 @@ extension PlaybackCoordinator {
             chapterSecondsLeft: chapterLeft, bookSecondsLeft: chapterLeft + laterSeconds)
     }
 
-    private func playheadText() -> String? {
+    func playheadText() -> String? {
         guard let chapter = book?.chapters[playhead.chapterIndex],
               chapter.sentences.indices.contains(playhead.sentenceIndex) else { return nil }
         let last = min(max(unitLastSentence, playhead.sentenceIndex), chapter.sentences.count - 1)

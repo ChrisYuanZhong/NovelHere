@@ -177,14 +177,18 @@ extension PlaybackCoordinator {
         let timing = timing ?? bookTiming()
         return NowPlayingInfo(
             bookID: book.bookID, bookTitle: book.outline.metadata.title, author: book.outline.metadata.author,
-            chapterTitle: playheadChapterTitle ?? "", chapterIndex: playhead.chapterIndex,
+            chapterTitle: playheadChapterTitle ?? "",
+            sentence: preferences.showsSentenceLyrics ? NowPlayingLine.make(playheadText()) : nil,
+            chapterIndex: playhead.chapterIndex,
             chapterCount: book.outline.chapters.count, elapsedSeconds: timing.elapsed, durationSeconds: timing.duration,
             rate: state == .playing ? audibleSpeed : 0, state: state, isOnDeviceVoice: playState == .onDeviceVoice)
     }
 
-    /// Publishes Now Playing when what it shows changed (state, chapter, rate, the voice) or
-    /// when `force` (a seek, a lifecycle step); the system moves the elapsed time on by
-    /// itself in between. Nothing after a stop until the next open or play.
+    /// Publishes Now Playing when what it shows changed (state, chapter, the sentence, rate,
+    /// the voice) or when `force` (a seek, a lifecycle step); the system moves the elapsed
+    /// time on by itself in between. With Show Sentence as Lyrics on (decision 75), the
+    /// sentence makes it once per sentence while audio plays, each time with the elapsed
+    /// time read at the boundary. Nothing after a stop until the next open or play.
     func publishNowPlaying(force: Bool, timing: ChapterTime? = nil) async {
         guard let info = nowPlayingInfo(timing: timing) else { return }
         if !force, let last = publishedNowPlaying, last.showsTheSame(as: info) { return }
@@ -222,8 +226,8 @@ extension PlaybackCoordinator {
                 bookID: book.bookID, title: book.outline.metadata.title, author: book.outline.metadata.author,
                 chapterCount: book.outline.chapters.count),
             chapterIndex: playhead.chapterIndex, chapterTitle: playheadChapterTitle, sentence: highlight,
-            state: playState, voice: voiceInUse, rate: currentRate, speedVoice: speedVoice, speeds: preferences.speeds,
-            speedSupport: speedSupport,
+            sentenceText: NowPlayingLine.make(playheadText()), state: playState, voice: voiceInUse, rate: currentRate,
+            speedVoice: speedVoice, speeds: preferences.speeds, speedSupport: speedSupport,
             chapterElapsedSeconds: timing.elapsed, chapterDurationSeconds: timing.duration, audibleSpeed: audibleSpeed,
             buffer: buffer, link: link,
             sleepTimer: sleepTimer.map {

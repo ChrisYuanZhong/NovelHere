@@ -5,16 +5,19 @@ import SwiftUI
 
 /// The full player, a sheet (PLAN 10) at two heights (requests-10 decision 65):
 ///
-/// - **Compact**, a control panel that ends just under Speed and Sleep Timer: the book's
-///   title and author in the top bar between Close and Open in Reader, the chapter's
-///   progress with the play state's word between the two times, go back, play/pause and Stop
-///   (decision 68: while the book has a listening position; its room kept), go forward, then
-///   Speed and Sleep Timer. The Play First notice and the last failed command
-///   show there too, and the sheet grows while they do. Its height is the top bar's plus the
-///   column's, both measured as laid out (`PlayerSheetHeight`), at most 55% of the screen;
-///   the rest is a swipe up away.
-/// - **Large**, the whole player: cover, book and chapter, the time in the chapter, the moves
-///   (go back, play/pause and Stop, go forward; previous / next chapter), speed (a popover, design-2
+/// - **Compact**, a control panel that ends just under Speed and Sleep Timer: the chapter's
+///   title over the sentence read aloud (decision 75's fake lyric; with Show Sentence as
+///   Lyrics off, the book's title over its author) in the top bar between Close and Open in
+///   Reader, the chapter's progress with the play state's word between the
+///   two times, go back, play/pause and Stop (decision 68: while the book has a listening
+///   position; its room kept), go forward, then Speed and Sleep Timer. The Play First notice
+///   and the last failed command show there too, and the sheet grows while they do. Its
+///   height is the top bar's plus the column's, both measured as laid out
+///   (`PlayerSheetHeight`), at most 55% of the screen; the rest is a swipe up away.
+/// - **Large**, the whole player: cover, the chapter, the sentence read aloud and the author
+///   (decision 75; with Show Sentence as Lyrics off, the book, its author, and the chapter
+///   after the play state's word), the time in the chapter, the moves (go back,
+///   play/pause and Stop, go forward; previous / next chapter), speed (a popover, design-2
 ///   §1.10) and sleep timer, the voice and the cloud's health with the retry tap, the buffer
 ///   bar, the last failed command. The Play First notice shows under the transport controls
 ///   and the "From download" status line under the voice (FINAL v4; design-3 §8.9); both
@@ -26,15 +29,18 @@ import SwiftUI
 /// after a Stop it stays up with Play, which starts at the reading progress.
 ///
 /// The reader's headphones open it compact; the mini player and 听书 open it large. A swipe
-/// up expands it, a swipe down goes to compact, then away. In iPhone landscape the system
-/// shows the sheet full height, and the large layout shows. While open, it reports its frame
-/// on screen and its height to whoever presented it (the reader keeps the text it follows
-/// above it). Over the reader the compact sheet is nonmodal (addendum A5, `PlayerOverReader`):
-/// the reader stays usable under it; elsewhere, and at the large height, it is modal.
+/// up expands it, a swipe down goes to compact, then away; the large layout closes as the
+/// sheet is dragged down, the expand played backwards (decision 74, `PlayerCollapse`). In
+/// iPhone landscape the system shows the sheet full height, and the large layout shows.
+/// While open, it reports its frame on screen and its height to whoever presented it (the
+/// reader keeps the text it follows above it). Over the reader the compact sheet is nonmodal
+/// (addendum A5, `PlayerOverReader`): the reader stays usable under it; elsewhere, and at
+/// the large height, it is modal.
 struct FullPlayerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -59,6 +65,12 @@ struct FullPlayerView: View {
     /// cover of the same root, which cannot come up while the sheet is still on screen.
     @State private var readerBookID: String?
     @State private var showsPlayFirst = false
+    /// A drag down from the large height under way: how far the large layout has closed
+    /// toward compact (`PlayerCollapse`).
+    @State private var drag = PlayerSheetDrag()
+    /// The cover and title block's room as laid out, frame by frame while it opens or closes:
+    /// at compact, anything left of it is a room a drag left open, closing.
+    @State private var headerRoom: CGFloat = 0
 
     #if DEBUG
     private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Player")
@@ -99,6 +111,13 @@ struct FullPlayerView: View {
         // The visible sheet above its home indicator band, in window points (probed on iOS
         // 27.1: the floating compact sheet reads 0.96 of its layout, as drawn).
         .background {
+            // The sheet's layout height, which a drag between the heights changes as it
+            // goes: the large layout follows a drag down (`PlayerSheetDrag`).
+            Color.clear
+                .ignoresSafeArea()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    sheetHeightChanged(height)
+                }
             if let onSheetFrame {
                 Color.clear
                     .ignoresSafeArea()
@@ -135,6 +154,7 @@ struct FullPlayerView: View {
             await model.prepareToPlay(bookID: bookID, from: "Full player")
         }
         .onChange(of: showsCompactLayout, initial: true) { _, compact in
+            if compact { drag = PlayerSheetDrag() }
             onDetentChange?(compact ? .compact : .large)
         }
         #if DEBUG
@@ -162,11 +182,18 @@ struct FullPlayerView: View {
     }
 
     /// The compact detent: the column as measured, else as last measured at this text size
-    /// in this process, else the estimate, under the top bar.
+    /// in this process, else the estimate, under the top bar; not capped while a room a drag
+    /// left open still closes, so the sheet holds the controls whole (`PlayerCollapse`).
     private var compactHeight: CGFloat {
         PlayerSheetHeight.compact(
             column: columnHeight ?? PlayerSheetHeight.remembered[dynamicTypeSize] ?? PlayerSheetHeight.estimatedColumn,
-            bar: PlayerSheetHeight.bar, screenHeight: screenHeight)
+            bar: PlayerSheetHeight.bar, screenHeight: screenHeight, roomClosing: isRoomClosing)
+    }
+
+    /// At compact, part of the cover and title block's room is still laid out: a collapse let
+    /// go before the drag had closed it (`PlayerCollapse`).
+    private var isRoomClosing: Bool {
+        showsCompactLayout && headerRoom >= 1
     }
 
     private var selection: Binding<PresentationDetent> {
@@ -176,13 +203,37 @@ struct FullPlayerView: View {
     }
 
     /// The compact column laid out in the scroll view (`size` is `.zero` for the sheet's
-    /// first pass, which has no viewport yet): a measurement while the compact layout shows.
-    /// Kept for the next open at this text size, unless the notice or an error grows it now.
+    /// first pass, which has no viewport yet): a measurement while the compact layout shows,
+    /// also frame by frame while a room a drag left open above it closes after a collapse, so
+    /// the sheet comes down with it (`PlayerCollapse`). Kept for the next open at this text
+    /// size once that room has closed, unless the notice or an error grows it now.
     private func columnLaidOut(_ size: CGSize) {
         guard showsCompactLayout, PlayerSheetHeight.accepts(width: size.width) else { return }
         columnHeight = size.height
-        if PlaybackNotices.shared.shown == nil, model.playing.lastError == nil {
+        if !isRoomClosing, PlaybackNotices.shared.shown == nil, model.playing.lastError == nil {
             PlayerSheetHeight.remembered[dynamicTypeSize] = size.height
+        }
+    }
+
+    /// Whether the large layout follows a drag down: it shows, and the drag can end at the
+    /// compact height (portrait, compact width, no page pushed); not under Reduce Motion.
+    private var followsDrag: Bool {
+        !reduceMotion && !showsCompactLayout && horizontalSizeClass == .compact
+            && PlayerDetent.showsCompactLayout(
+                at: .compact, hasPushedPage: !pages.isEmpty, isLandscapePhone: verticalSizeClass == .compact)
+    }
+
+    /// The large layout closes with a drag down, step by step as the sheet's height changes;
+    /// let go back at large, it opens again, animated (the cover after its room,
+    /// `collapsingHeader`).
+    private func sheetHeightChanged(_ height: CGFloat) {
+        var next = drag
+        next.measured(height: height, compactHeight: compactHeight, follows: followsDrag)
+        guard next != drag else { return }
+        if next.returnsToRest(from: drag) {
+            withAnimation(PlayerCollapse.animation) { drag = next }
+        } else {
+            drag = next
         }
     }
 
@@ -195,6 +246,13 @@ struct FullPlayerView: View {
     }
     #endif
 
+    /// The compact layout shows, or a drag down has closed the large one to the same column:
+    /// the title row is in the top bar and the state's word between the times, as the expand
+    /// takes them away when the room starts opening (`PlayerCollapse`).
+    private var looksCompact: Bool {
+        showsCompactLayout || drag.collapse >= 1
+    }
+
     // MARK: - Header row
 
     @ToolbarContentBuilder
@@ -203,9 +261,9 @@ struct FullPlayerView: View {
             Button(role: .close) { dismiss() }
         }
         if let book = model.playing.book {
-            if showsCompactLayout {
+            if looksCompact {
                 ToolbarItem(placement: .principal) {
-                    header(book)
+                    header(book, playing: model.playing)
                 }
                 // No glass capsule behind the text (seen on iOS 27 with the reader's title).
                 .sharedBackgroundVisibility(.hidden)
@@ -219,17 +277,26 @@ struct FullPlayerView: View {
         }
     }
 
-    /// The compact header: the book's title over its author, each on one line, truncated at
-    /// the end. Its type stops growing at xxxLarge (the top bar's height is fixed); held, it
-    /// shows the title in the Large Content Viewer.
-    private func header(_ book: OpenBook) -> some View {
-        VStack(spacing: 0) {
-            Text(verbatim: book.title)
+    /// The compact header (decision 75): the chapter's title over the sentence read aloud,
+    /// like a song's title over its lyric, each on one line, truncated at the end; the book's
+    /// title stands in for an untitled chapter and its author for a sentence not known yet.
+    /// A new sentence fades in. With Show Sentence as Lyrics off, the book's title over its
+    /// author. Its type stops growing at xxxLarge (the top bar's height is fixed); held, it
+    /// shows the first line in the Large Content Viewer.
+    private func header(_ book: OpenBook, playing: NowPlayingParts) -> some View {
+        let lyrics = model.settings.showsSentenceLyrics
+        let title = lyrics ? Self.mainLine(book, playing: playing) : book.title
+        let author = book.author.flatMap { $0.isEmpty ? nil : $0 }
+        let line = lyrics ? playing.sentenceText ?? author : author
+        return VStack(spacing: 0) {
+            Text(verbatim: title)
                 .font(.subheadline.weight(.semibold))
-            if let author = book.author, !author.isEmpty {
-                Text(verbatim: author)
+            if let line {
+                Text(verbatim: line)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
+                    .animation(.easeInOut(duration: Self.lyricFade), value: line)
             }
         }
         .lineLimit(1)
@@ -240,36 +307,54 @@ struct FullPlayerView: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
         .accessibilityShowsLargeContentViewer {
-            Text(verbatim: book.title)
+            Text(verbatim: title)
         }
     }
+
+    /// The players' main line (decision 75): the playing chapter's title, or the book's for
+    /// an untitled chapter.
+    static func mainLine(_ book: OpenBook, playing: NowPlayingParts) -> String {
+        if let chapter = playing.chapterTitle, !chapter.isEmpty { return chapter }
+        return book.title
+    }
+
+    /// How long a new sentence takes to fade in.
+    static let lyricFade: Double = 0.25
 
     // MARK: - The player
 
     /// One column for both heights, so the controls keep their identity: at large the cover
     /// and the title block open above them and the voice, cloud status and buffer bar fade in
-    /// below; at compact they go again. The cover and title block are always there, their
-    /// height animated on the way to large (`collapsingHeader`), so the controls slide down
-    /// with their bottom edge, and the cover fades in only once its room is open. On the way
-    /// to compact the column changes at once, with nothing animated: the sheet is already laid
-    /// out at the compact height while the system still moves it down, so the controls stand
-    /// under the top bar and ride down with the sheet's top. A header shrinking meanwhile
-    /// would push them below the sheet's bottom edge, an empty sheet for about 100 ms; and the
-    /// cover never shows over them.
+    /// below; at compact they go again, the expand played backwards (`PlayerCollapse`). The
+    /// cover and title block are always there, their height opening and closing from their
+    /// top (`collapsingHeader`), so the controls slide with their bottom edge; the cover fades
+    /// in once its room is open and is gone before the room starts closing, so nothing of it
+    /// is ever cut by the closing edge or shows over the controls. `collapse` is 0 at large, 1
+    /// at compact, and between while a drag down closes the large layout.
+    ///
+    /// Let go toward compact before the drag had closed the room, the column closes what is
+    /// left (after the cover has gone, if it had not) while the sheet comes down with it (the
+    /// compact height is the column as laid out). The column draws past the scroll view's
+    /// bounds meanwhile (the sheet clips it at its edge as drawn), so no frame in which the
+    /// sheet is drawn taller than it is laid out cuts the controls off, an empty sheet.
     private func player(_ book: OpenBook) -> some View {
         let playing = model.playing
         let compact = showsCompactLayout
+        let collapse = compact ? 1 : drag.collapse
+        // Read as the compact layout comes in, before the drag starts over.
+        let change = compact && drag.fade < 1 ? PlayerCollapse.closingAfterFade : PlayerCollapse.animation
         return ScrollView {
             VStack(spacing: 0) {
-                collapsingHeader(book, playing: playing, isCollapsed: compact)
-                column(playing, compact: compact)
+                collapsingHeader(book, playing: playing, isCollapsed: compact, collapse: collapse)
+                column(playing, compact: compact, collapse: collapse)
             }
             .padding(.horizontal, 24)
-            .padding(.top, compact ? 8 : 24)
-            .padding(.bottom, compact ? 12 : 24)
+            .padding(.top, PlayerCollapse.interpolate(PlayerCollapse.topPadding, collapse))
+            .padding(.bottom, PlayerCollapse.interpolate(PlayerCollapse.bottomPadding, collapse))
             .animation(.default, value: PlaybackNotices.shared.shown?.id)
-            .animation(reduceMotion || compact ? nil : .smooth(duration: 0.35), value: compact)
+            .animation(reduceMotion ? nil : change, value: compact)
         }
+        .scrollClipDisabled()
         .scrollBounceBehavior(.basedOnSize)
         // The column's size, paddings included, as a local size (the floating compact
         // sheet's global frames are scaled); none from the first pass, which has no viewport.
@@ -282,39 +367,50 @@ struct FullPlayerView: View {
 
     /// The cover and the title block, with the large column's spacing under them. Collapsed
     /// (compact), it is no height at all, clipped, transparent, untouchable and hidden from
-    /// VoiceOver; expanding, its height grows from its top. Its opacity is not animated with
-    /// the height (ORCH F4 polish: the sheet's own move drew the fading cover over the
-    /// progress bar and Play): collapsing, it is gone in the first frame, its height with it
-    /// (`player`); expanding, it fades in after the height has opened.
-    private func collapsingHeader(_ book: OpenBook, playing: NowPlayingParts, isCollapsed: Bool) -> some View {
-        VStack(spacing: 24) {
-            BookCoverView(bookID: book.bookID, side: 220)
-            titleBlock(book, playing: playing)
+    /// VoiceOver; its height opens and closes from its top, laid out whole and clipped, so
+    /// nothing in it is squeezed as it goes. Its opacity is not animated with the height
+    /// (ORCH F4 polish: a cover fading with its room drew over the progress bar and Play;
+    /// requests-11: a title fading while its room closed was cut by the closing edge):
+    /// expanding, and let go back at large after a drag, it fades in after the room has
+    /// opened; a drag down fades it out over its first points with the room still whole, and
+    /// let go toward compact before that, whatever is left of it goes at once, quickly, the
+    /// room waiting for it (`PlayerCollapse`).
+    private func collapsingHeader(
+        _ book: OpenBook, playing: NowPlayingParts, isCollapsed: Bool, collapse: CGFloat
+    ) -> some View {
+        RevealedHeight(fraction: 1 - collapse) {
+            VStack(spacing: 24) {
+                BookCoverView(bookID: book.bookID, side: 220)
+                titleBlock(book, playing: playing)
+            }
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity)
+            .opacity(isCollapsed ? 0 : PlayerCollapse.opacity(drag.fade))
+            .animation(
+                reduceMotion ? nil : isCollapsed ? PlayerCollapse.coverFadeOut : PlayerCollapse.coverFadeIn,
+                value: isCollapsed)
+            // Back at rest after a drag: after the room, as expanding. A drag's own steps are
+            // followed as they come.
+            .animation(reduceMotion || !drag.isAtRest ? nil : PlayerCollapse.coverFadeIn, value: drag.isAtRest)
         }
-        .padding(.bottom, 24)
-        // Its own height whatever the frame offers, so nothing in it is squeezed as it goes.
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity)
-        .opacity(isCollapsed ? 0 : 1)
-        .animation(
-            isCollapsed || reduceMotion ? nil : .easeIn(duration: 0.2).delay(Self.headerFadeDelay), value: isCollapsed)
-        .frame(height: isCollapsed ? 0 : nil, alignment: .top)
         .clipped()
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            headerRoom = height
+        }
         .allowsHitTesting(!isCollapsed)
         .accessibilityHidden(isCollapsed)
     }
 
-    /// Expanding, the cover fades in once the column's height animation (0.35 s) is nearly
-    /// done, so it never shows over controls still on their way down.
-    static let headerFadeDelay: Double = 0.3
-
     /// The progress, the moves, the notice, Speed and Sleep Timer and the last error at both
     /// heights; at large, the voice, cloud status and buffer bar under them.
-    private func column(_ playing: NowPlayingParts, compact: Bool) -> some View {
-        VStack(spacing: compact ? 16 : 24) {
-            PlayerChapterProgress(stateWord: compact ? PlayerStateText.word(for: playing.state) : nil)
+    private func column(_ playing: NowPlayingParts, compact: Bool, collapse: CGFloat) -> some View {
+        VStack(spacing: PlayerCollapse.interpolate(PlayerCollapse.spacing, collapse)) {
+            // With Show Sentence as Lyrics off, the large title block says the state.
+            PlayerChapterProgress(
+                stateWord: looksCompact || model.settings.showsSentenceLyrics
+                    ? PlayerStateText.word(for: playing.state) : nil)
 
-            PlayerTransportControls(showsChapterButtons: !compact)
+            PlayerTransportControls(collapse: collapse)
 
             if let notice = PlaybackNotices.shared.shown {
                 PlaybackNoticeBanner(
@@ -333,12 +429,28 @@ struct FullPlayerView: View {
 
             if !compact {
                 lowerSection(playing)
+                    .opacity(PlayerCollapse.opacity(collapse))
                     .transition(.opacity)
             }
         }
     }
 
+    /// The large title block (decision 75): the chapter's title, the sentence read aloud
+    /// (the fake lyric), then the book's author. The sentence keeps the room of
+    /// `lyricLines` lines, centered in it, so the controls under it stay put from one
+    /// sentence to the next; a longer one is cut short at the end. A new sentence fades in.
+    /// With Show Sentence as Lyrics off, the book's title, its author, then the chapter after
+    /// the play state's word.
+    @ViewBuilder
     private func titleBlock(_ book: OpenBook, playing: NowPlayingParts) -> some View {
+        if model.settings.showsSentenceLyrics {
+            lyricTitleBlock(book, playing: playing)
+        } else {
+            bookTitleBlock(book, playing: playing)
+        }
+    }
+
+    private func bookTitleBlock(_ book: OpenBook, playing: NowPlayingParts) -> some View {
         VStack(spacing: 4) {
             Text(verbatim: book.title)
                 .font(.title3.weight(.semibold))
@@ -353,6 +465,35 @@ struct FullPlayerView: View {
         }
         .multilineTextAlignment(.center)
     }
+
+    private func lyricTitleBlock(_ book: OpenBook, playing: NowPlayingParts) -> some View {
+        VStack(spacing: 4) {
+            Text(verbatim: Self.mainLine(book, playing: playing))
+                .font(.title3.weight(.semibold))
+            ZStack {
+                Text(verbatim: String(repeating: "\n", count: Self.lyricLines - 1))
+                    .hidden()
+                    .accessibilityHidden(true)
+                if let line = playing.sentenceText {
+                    Text(verbatim: line)
+                        .lineLimit(Self.lyricLines)
+                        .truncationMode(.tail)
+                        .contentTransition(.opacity)
+                        .animation(.easeInOut(duration: Self.lyricFade), value: line)
+                }
+            }
+            .foregroundStyle(.secondary)
+            if let author = book.author, !author.isEmpty {
+                Text(verbatim: author)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .multilineTextAlignment(.center)
+    }
+
+    /// The lines the large player keeps for the sentence.
+    static let lyricLines = 3
 
     /// Side by side while both fit on one line each; stacked at the largest text sizes.
     private var speedAndSleepTimer: some View {

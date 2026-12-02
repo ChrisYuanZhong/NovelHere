@@ -82,8 +82,14 @@ extension PagedReaderController: ReaderSurface {
     /// The page shown holds the sentence's start: Back to Listening Position would turn no
     /// page (its lines may be behind the bars shown).
     func revealMoves(_ sentence: ListeningMark) -> Bool {
+        !startsOnScreen(sentence)
+    }
+
+    /// The page shown holds the sentence's start (its first line may be behind the bars
+    /// shown): following it turns no page.
+    func startsOnScreen(_ sentence: ListeningMark) -> Bool {
         let target = PageTarget.containing(chapter: sentence.chapterIndex, offset: sentence.utf16Range.lowerBound)
-        return current?.shows(target, in: chapters) != true
+        return current?.shows(target, in: chapters) == true
     }
 
     /// No page moves for the sheet: a line under it stays there until the sentence starts on

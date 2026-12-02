@@ -55,6 +55,9 @@ final class NowPlayingParts {
     private(set) var book: OpenBook?
     private(set) var chapterIndex: Int?
     private(set) var chapterTitle: String?
+    /// The sentence read aloud, or where play resumes, on one line: the full player's fake
+    /// lyric under the chapter (decision 75). Changes at each sentence.
+    private(set) var sentenceText: String?
     private(set) var state = PlayState.idle
     private(set) var listening = Listening()
     private(set) var voice: VoiceInUse?
@@ -88,6 +91,7 @@ final class NowPlayingParts {
         set(\.book, snapshot.book)
         set(\.chapterIndex, snapshot.chapterIndex)
         set(\.chapterTitle, snapshot.chapterTitle)
+        set(\.sentenceText, snapshot.sentenceText)
         set(\.state, snapshot.state)
         set(\.listening, Listening(sentence: snapshot.sentence, hasPosition: snapshot.hasListeningPosition))
         set(\.voice, snapshot.voice)

@@ -41,6 +41,13 @@ protocol ReaderSurface: AnyObject {
     /// under it above it.
     func isShowing(_ sentence: ListeningMark) -> Bool
 
+    /// Whether the sentence starts on screen: the scrolling text with its first line's top in
+    /// the readable band (`FollowLine.startsInside`), the pages with the page shown holding
+    /// its start. Detached read-along follows again when the voice reaches such a sentence
+    /// (requests-11 decision 73); one only running on from above the band, or from the page
+    /// before, does not count, so following it would never pull the text back.
+    func startsOnScreen(_ sentence: ListeningMark) -> Bool
+
     /// Whether Back to Listening Position's reveal (`Reveal.explicit`) would move the text now:
     /// not when the text already stands as near the sentence as it can (the scrolling text at
     /// a strip's end, or a chapter's title under the top bar at the book's start; the page

@@ -22,8 +22,10 @@ import TTSPlanning
 /// it as an action of the button.
 struct PlayerTransportControls: View {
     @Environment(AppModel.self) private var model
-    /// Previous / Next Chapter under the row: the large player's, not the compact one's.
-    var showsChapterButtons = true
+    /// Previous / Next Chapter under the row, the large player's: 0 shows them (large), 1
+    /// has them gone (compact), and between, their row closes from the bottom as a drag down
+    /// takes the large player toward compact (`PlayerCollapse`).
+    var collapse: CGFloat = 0
 
     /// Between each step button and the play/pause–Stop pair: they sit together in the
     /// middle, not spread to the edges.
@@ -56,14 +58,14 @@ struct PlayerTransportControls: View {
             // Always there, its height and opacity going with the player's height (as the
             // cover above, `FullPlayerView.collapsingHeader`), so the rows below slide with
             // its bottom edge and never pass under it while it fades.
-            chapterRow
-                .padding(.top, 20)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(height: showsChapterButtons ? nil : 0, alignment: .top)
-                .clipped()
-                .opacity(showsChapterButtons ? 1 : 0)
-                .allowsHitTesting(showsChapterButtons)
-                .accessibilityHidden(!showsChapterButtons)
+            RevealedHeight(fraction: 1 - collapse) {
+                chapterRow
+                    .padding(.top, 20)
+            }
+            .clipped()
+            .opacity(Double(1 - min(max(collapse, 0), 1)))
+            .allowsHitTesting(collapse == 0)
+            .accessibilityHidden(collapse >= 1)
         }
     }
 
