@@ -20,7 +20,9 @@ import Foundation
 /// - Center and trailing alignment, no first-line indent (leading and justified follow the
 ///   user's justification).
 /// - Quotations inset from the leading edge with a rule beside them, boxes inset on both
-///   sides over a tint, their frames and rules drawn by `PageFrame` (`BlockDecoration`).
+///   sides over a tint, their frames and rules drawn by `PageFrame` (`BlockDecoration`). In
+///   a narrow column the insets and the first-line indent inside blocks are scaled down to
+///   at most half the column (`ChapterText.blockScale(columnWidth:)`).
 ///
 /// The runs come from a book, so the work they cause is bounded: every pass stops spending
 /// once it has touched `workPerUnit` times the chapter's length, and blocks nest at most
@@ -370,6 +372,18 @@ enum BookFormatting {
         var spaceAfter: CGFloat = 0
     }
 
+    /// The blocks as `setParagraphKinds` set them.
+    struct SetBlocks {
+        /// The blocks as drawn, in text order.
+        let decorations: [BlockDecoration]
+        /// The paragraphs the blocks inset, sorted and joined: whose insets, and first-line
+        /// indent, a narrow column scales down (`ChapterText.blockScale(columnWidth:)`).
+        let insetParagraphs: [Range<Int>]
+        /// The most of a column one of them takes beside its text: the insets on both sides
+        /// and the first-line indent, in points.
+        let reach: CGFloat
+    }
+
     /// Sets alignment, unindented paragraphs and the blocks' insets and spacing on `text`,
     /// whose paragraph styles are set (body, headings, pictures), and returns the blocks as
     /// drawn. A paragraph holding a picture alone keeps its centered style (the picture is
@@ -377,7 +391,7 @@ enum BookFormatting {
     static func setParagraphKinds(
         _ runs: [Run], blocks: [Block], in text: NSMutableAttributedString, style: TextStyle,
         paragraphs: ParagraphIndex, pictureParagraphs: Set<Int>
-    ) -> [BlockDecoration] {
+    ) -> SetBlocks {
         var budget = max(paragraphs.starts.count, 1) * workPerUnit + workFloor
         var formats: [Int: ParagraphFormat] = [:]
         func each(_ range: Range<Int>, _ change: (inout ParagraphFormat) -> Void) {
@@ -421,6 +435,8 @@ enum BookFormatting {
             let isPicture: Bool
         }
         var made: [Made: PlatformParagraphStyle] = [:]
+        var inset: [Range<Int>] = []
+        var reach: CGFloat = 0
         for (index, format) in formats {
             let start = paragraphs.starts[index]
             let end = paragraphs.end(ofParagraphAt: index)
@@ -433,6 +449,11 @@ enum BookFormatting {
                 ?? Self.paragraphStyle(base, format: format, isPicture: isPicture, isRightToLeft: style.isRightToLeft)
             made[key] = paragraphStyle
             text.addAttribute(.paragraphStyle, value: paragraphStyle, range: NSRange(start..<end))
+            if !isPicture, format.leading > 0 || format.trailing > 0 {
+                inset.append(start..<end)
+                let leading = max(paragraphStyle.firstLineHeadIndent, paragraphStyle.headIndent)
+                reach = max(reach, leading - min(paragraphStyle.tailIndent, 0))
+            }
         }
 
         let palette = style.palette
@@ -441,7 +462,7 @@ enum BookFormatting {
         }
         let fill = palette.bookBoxFill
         let tint = CGColor(srgbRed: fill.color.red, green: fill.color.green, blue: fill.color.blue, alpha: fill.opacity)
-        return blocks.map { block in
+        let decorations = blocks.map { block in
             let kind: BlockDecoration.Kind
             switch block.kind {
             case .quote: kind = .quote(rule: rule(block.accent))
@@ -450,6 +471,20 @@ enum BookFormatting {
             return BlockDecoration(
                 kind: kind, range: block.range, leadingOffset: block.leadingOffset, trailingOffset: block.trailingOffset)
         }
+        return SetBlocks(decorations: decorations, insetParagraphs: joined(inset), reach: reach)
+    }
+
+    /// `style` with its insets and first-line indent at `scale` (a block's paragraph in a
+    /// narrow column, `ChapterText.blockScale(columnWidth:)`).
+    static func scaled(_ style: PlatformParagraphStyle, by scale: CGFloat) -> PlatformParagraphStyle {
+        // A copy of an `NSParagraphStyle` is one.
+        let scaled = style.mutableCopy() as! PlatformMutableParagraphStyle
+        scaled.firstLineHeadIndent = style.firstLineHeadIndent * scale
+        scaled.headIndent = style.headIndent * scale
+        // From the trailing edge when 0 or less (the reader's own); a width otherwise.
+        if style.tailIndent < 0 { scaled.tailIndent = style.tailIndent * scale }
+        // An immutable copy: the layout's string is read from several threads.
+        return scaled.copy() as? PlatformParagraphStyle ?? scaled
     }
 
     private static func paragraphStyle(

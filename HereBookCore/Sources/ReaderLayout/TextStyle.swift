@@ -79,6 +79,10 @@ struct TextStyle {
 
     // MARK: - The book's blocks (decision 70)
 
+    // In a column too narrow for them (a large size, blocks one in another) the insets, the
+    // rule's place and width and the first-line indent inside blocks are scaled down
+    // (`ChapterText.blockScale(columnWidth:)`).
+
     /// How far a quotation's text is inset from the leading edge.
     var quoteInset: CGFloat { (bodySize * 1.5).rounded() }
     /// How far a box's text is inset from both edges of the box, which spans the column.

@@ -54,6 +54,9 @@ public final class PageFrame {
     public let pictures: [PagePicture]
     /// The same rects in the column's own coordinates, for drawing.
     let pictureRects: [CGRect]
+    /// How much of their insets the book's blocks keep in this frame's column
+    /// (`ChapterText.blockScale(columnWidth:)`): their text and their shapes alike.
+    let blockScale: CGFloat
     /// The book's colors fitted to the marks drawn on this frame (`color(_:onMark:)`).
     var markColors: [MarkColorKey: CGColor] = [:]
 
@@ -85,6 +88,8 @@ public final class PageFrame {
         stringStart = start
 
         let string = NSMutableAttributedString(attributedString: text.string.attributedSubstring(from: NSRange(start..<end)))
+        blockScale = text.blockScale(columnWidth: column.width)
+        text.scaleBlockInsets(in: string, from: start, scale: blockScale)
         ImageRun.addRuns(for: text.attachments, in: start..<end, to: string, column: column, style: text.style)
         let framesetter = CTFramesetterCreateWithAttributedString(string)
         let range = CFRange(location: page.range.lowerBound - start, length: page.range.count)
