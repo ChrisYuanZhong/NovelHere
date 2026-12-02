@@ -7,8 +7,9 @@ import TXTImport
 /// part under the one before as the next paragraph, with no chapter's room between them,
 /// and Scroll keeps the parts of one stretch together as it keeps a chapter
 /// (`stretch(containing:)`). Pages are unchanged: each part begins a page, as a chapter does.
-/// PDF, DOCX, RTF, HTML and Markdown books are cut the same way where they have no headings
-/// (decision 72); EPUB, MOBI/AZW3 and FB2 chapters never run on.
+/// PDF, DOCX, RTF, HTML and Markdown books are cut the same way (decision 72): text without
+/// headings, and DOCX, RTF, HTML and Markdown chapters over 20,000 characters; EPUB,
+/// MOBI/AZW3 and FB2 chapters never run on.
 struct ChapterJoins: Equatable {
     /// For each chapter, whether it runs on from the one before.
     private let continues: [Bool]

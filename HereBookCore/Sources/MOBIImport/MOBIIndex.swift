@@ -13,6 +13,11 @@ import Foundation
 /// many values it has (times the TAGX's values per entry), or, when they are all set and the
 /// mask has more than one bit, a leading integer gives how many bytes of values follow.
 /// Those byte counts come first, in tag order, then all the values.
+///
+/// Sources: the MobileRead wiki's MOBI page (the INDX header fields, the TAGX table, the
+/// variable-width integers) and the MIT-licensed documentation of kindling (`src/mobi_dump.rs`,
+/// `src/indx.rs`, `src/cncx.rs`: the IDXT, the entry layout, CNCX). Where no prose settles a
+/// point (the order of the byte counts), the layout follows what books are found to hold.
 struct MOBIIndex: Sendable {
     /// An entry: its name and the values of its tags, in the index's storage.
     struct Entry: Sendable {

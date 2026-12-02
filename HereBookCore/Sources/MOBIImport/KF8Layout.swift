@@ -10,6 +10,11 @@ import Foundation
 /// offset in the reassembled flow, so the part's own offset is that minus where the
 /// skeleton starts. Positions anywhere in the book (`kindle:pos:fid` links, the table of
 /// contents) are offsets into a fragment, and so offsets into the reassembled flow.
+///
+/// Sources: the MIT-licensed documentation of kindling (`src/kf8.rs`: the flow layout, the
+/// skeleton and fragment tags, fragment names as insert positions, `kindle:pos:fid` in base
+/// 32). The insertion of several fragments into one skeleton follows what books are found
+/// to hold, checked against the owner's test books.
 struct KF8Layout: Sendable {
     /// One reassembled file: a chapter.
     struct Part: Sendable, Equatable {

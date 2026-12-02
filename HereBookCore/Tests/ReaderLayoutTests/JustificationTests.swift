@@ -64,4 +64,23 @@ struct JustificationTests {
         #expect(abs((rect.first?.maxX ?? 0) - frame.lines[0].rect.maxX) < 0.5)
         #expect(frame.offset(at: CGPoint(x: frame.lines[0].rect.maxX - 2, y: frame.lines[0].rect.midY)) == 15)
     }
+
+    /// A right-to-left line left at its natural spacing stays against the right edge, where
+    /// its paragraph begins, rather than where the justified line's origin was (the left).
+    @Test func aRaggedRightToLeftLineStaysOnTheRight() {
+        let long = String(repeating: "\u{05D0}\u{05D1}\u{05D2}", count: 14)
+        let paragraph = "\u{05E9}\u{05DC}\u{05D5}\u{05DD} \u{05E2}\u{05D5}\u{05DC}\u{05DD} \u{05D8}\u{05D5}\u{05D1} " + long
+            + String(repeating: " \u{05E9}\u{05DC}\u{05D5}\u{05DD}", count: 30)
+        let content = ChapterContent(title: "", text: paragraph)
+        let text = ChapterText(content: content, appearance: Self.appearance, palette: Fixture.palette, language: "he")
+        #expect(text.style.isRightToLeft)
+        let frame = PageFrame(text: text, page: Page(range: 0..<text.length), spec: Fixture.phone)
+        let column = Fixture.phone.textRect
+        let em = CTFontGetSize(text.style.body)
+        let first = frame.lines[0]
+        // Left ragged: short of the column by more than justification may add...
+        #expect(first.rect.minX - column.minX > 2 * em, "first line spans \(first.rect.minX)...\(first.rect.maxX)")
+        // ...and flush with its right edge.
+        #expect(abs(column.maxX - first.rect.maxX) < 1, "first line ends at \(first.rect.maxX), column at \(column.maxX)")
+    }
 }

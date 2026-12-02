@@ -102,12 +102,22 @@ public final class PageFrame {
             lift = Self.overflowHeight - column.height
         }
         let typesetter = CTFramesetterGetTypesetter(framesetter)
-        let ctLines = (CTFrameGetLines(frame) as? [CTLine] ?? []).map { line in
-            Self.capped(line, typesetter: typesetter, em: CTFontGetSize(text.style.body))
+        let laidOut = (CTFrameGetLines(frame) as? [CTLine] ?? []).map { line in
+            (line: line, capped: Self.capped(line, typesetter: typesetter, em: CTFontGetSize(text.style.body)))
         }
+        let ctLines = laidOut.map(\.capped)
         var origins = [CGPoint](repeating: .zero, count: ctLines.count)
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
         origins = origins.map { CGPoint(x: $0.x, y: $0.y - lift) }
+        if text.style.isRightToLeft {
+            // A right-to-left line left at its natural spacing ends where the justified line's
+            // glyphs end, on the right. Its trailing spaces are on its left, so all of its
+            // width goes before that edge.
+            for (index, pair) in laidOut.enumerated() where pair.capped !== pair.line {
+                let natural = CGFloat(CTLineGetTypographicBounds(pair.capped, nil, nil, nil))
+                origins[index].x += Self.visibleWidth(of: pair.line) - natural
+            }
+        }
         if text.style.isRightToLeft, !text.blocks.isEmpty {
             origins = Self.placedFromTheTrailingInset(origins, of: ctLines, in: string)
         }

@@ -3,7 +3,11 @@ import Foundation
 
 /// Mobipocket's HUFF/CDIC compression (type 17480): each text record is a stream of Huffman
 /// codes, each code the index of a phrase in a dictionary, and a phrase may itself be such a
-/// stream. Written from the public description of the records:
+/// stream. No original specification was ever published; this follows the MIT-licensed
+/// descriptions in xo/magic (`compress/huffcdic`, its documentation) and kindling
+/// (`src/huffcdic.rs`, its module documentation), with the record numbers from the
+/// MobileRead wiki's MOBI page (header offsets 112 and 116). Both projects are credited in
+/// the app's Acknowledgments. The records:
 ///
 /// - The HUFF record: "HUFF", its header length, the offset of a 256-entry table indexed by
 ///   the next 8 bits of the stream, and the offset of a 64-entry table of the lowest and
