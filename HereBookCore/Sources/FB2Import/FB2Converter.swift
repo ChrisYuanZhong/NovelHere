@@ -8,20 +8,27 @@ import TXTImport
 /// - The main body's top-level sections are the chapters. A single top-level section that
 ///   only holds sections (after its title, epigraphs, image and annotation) is a wrapper: its
 ///   head stays with the text before it, and its sections become the chapters, one level
-///   deeper when it has a title. Text before the first section is a chapter of its own.
+///   deeper when it has a title. Text before the first section is a chapter of its own. A
+///   lone section whose sections are all scenes (below) is no wrapper when it is titled as a
+///   chapter or is no longer than one (`maxChapterLength`): a book of one chapter stays one
+///   chapter (`isLoneWrapper(_:)`).
 /// - A section that would be a chapter but is a **part** is cut into its chapters (PLAN
 ///   4.9): one longer than `maxChapterLength` (TXT's longest chapter) that holds at least
 ///   `minimumPartChapters` sections naming chapters (`SectionTitle.namesChapter`: titled,
 ///   not by signs alone, and not numbered inside a section titled as a chapter, which are
-///   its scenes). Its head (title, epigraphs, any text before its first section) becomes a
-///   short chapter of its own, and each of its sections a chapter one level deeper when it
-///   has a title; a section of a part may be a part again, `maxWrapperDepth` deep. Shorter
-///   sections, and chapters whose sections are scenes (untitled, "* * *", "1" under
-///   "Chapter 3"), stay whole: a chapter is never cut into its scenes. What stays over the
-///   limit is not cut into parts of about 6,000 characters as TXT's chapters are: the
-///   scrolling reader joins parts only for the formats cut so (`ChapterJoins` in the app),
-///   and FB2 chapters, like EPUB's, never run on, so a cut would show as chapter breaks
-///   inside the author's chapter.
+///   its scenes; a section titled by its number alone that is longer than
+///   `SectionTitle.numberedPartLength` is a part numbered as its chapters are). When its
+///   only section is a wrapper (an untitled section around its chapters, say), the
+///   wrapper's sections count, as `split` descends into it (`partSections(of:)`). Its head
+///   (title, epigraphs, any text before its first section) becomes a short chapter of its
+///   own, and each of its sections a chapter one level deeper when it has a title; a
+///   section of a part may be a part again, `maxWrapperDepth` deep. Shorter sections, and
+///   chapters whose sections are scenes (untitled, "* * *", "1" under "Chapter 3" or "3.
+///   The Storm"), stay whole: a chapter is never cut into its scenes.
+///   What stays over the limit is not cut into parts of about 6,000 characters as TXT's
+///   chapters are: the scrolling reader joins parts only for the formats cut so
+///   (`ChapterJoins` in the app), and FB2 chapters, like EPUB's, never run on, so a cut
+///   would show as chapter breaks inside the author's chapter.
 /// - Nested sections stay in their chapter, each titled one a TOC entry at its offset. TOC
 ///   levels count the titled sections around an entry; headings are one deeper (h1 for a
 ///   chapter title).
@@ -138,7 +145,7 @@ struct FB2Converter {
     private mutating func split(_ container: LXNode, level: Int, depth: Int) {
         let sections = container.children(named: "section")
         let descends = depth < Self.maxWrapperDepth
-        let wrapper = descends && sections.count == 1 && Self.isWrapper(sections[0])
+        let wrapper = descends && sections.count == 1 && Self.isLoneWrapper(sections[0])
         for child in container.children {
             switch child.isElement ? child.name : "" {
             case "section" where wrapper:
@@ -192,17 +199,54 @@ struct FB2Converter {
         return hasSection
     }
 
+    /// A lone section that `split` descends into as the book's wrapper: one that holds only
+    /// sections (`isWrapper`), unless all of them are scenes (none names a chapter,
+    /// `SectionTitle.namesChapter`) and the section is a chapter by its title or no longer
+    /// than `maxChapterLength`. So "Chapter 1" over "* * *" scenes, or a short story in
+    /// untitled scenes, stays one chapter, while a long book in one untitled section of
+    /// untitled chapters is still cut into them.
+    private static func isLoneWrapper(_ section: LXNode) -> Bool {
+        guard isWrapper(section) else { return false }
+        let length = textLength(of: section, over: SectionTitle.numberedPartLength)
+        let isChapter = SectionTitle.isChapter(title(of: section), length: length)
+        let holdsChapters = section.children(named: "section").contains {
+            SectionTitle.namesChapter(title(of: $0), underChapter: isChapter)
+        }
+        return holdsChapters || !(isChapter || length <= maxChapterLength)
+    }
+
     /// A section too long for one chapter that holds chapters: longer than
     /// `maxChapterLength`, with at least `minimumPartChapters` sections that name chapters
-    /// rather than scenes.
+    /// rather than scenes (`partSections(of:)`).
     private static func isPart(_ section: LXNode) -> Bool {
-        let isChapter = SectionTitle.isChapter(section.child(named: "title").map(titleLine) ?? "")
-        var chapters = 0
-        for subsection in section.children(named: "section") where chapters < minimumPartChapters {
-            let title = subsection.child(named: "title").map(titleLine) ?? ""
-            if SectionTitle.namesChapter(title, underChapter: isChapter) { chapters += 1 }
+        let sections = partSections(of: section)
+        // Fewer sections that could name chapters under any title: no part, whatever its length.
+        guard sections.count(where: { SectionTitle.namesChapter(title(of: $0), underChapter: false) })
+            >= minimumPartChapters
+        else { return false }
+        let length = textLength(of: section, over: SectionTitle.numberedPartLength)
+        guard length > maxChapterLength else { return false }
+        let isChapter = SectionTitle.isChapter(title(of: section), length: length)
+        return sections.count(where: { SectionTitle.namesChapter(title(of: $0), underChapter: isChapter) })
+            >= minimumPartChapters
+    }
+
+    /// The sections that would be a part's chapters: its own, or, when it holds one wrapper
+    /// alone (`isWrapper`; an untitled section around its chapters, say), the wrapper's, as
+    /// `split` descends into it.
+    private static func partSections(of section: LXNode) -> [LXNode] {
+        var sections = section.children(named: "section")
+        var depth = 0
+        while depth < maxWrapperDepth, sections.count == 1, isWrapper(sections[0]) {
+            sections = sections[0].children(named: "section")
+            depth += 1
         }
-        return chapters >= minimumPartChapters && textLength(of: section, over: maxChapterLength) > maxChapterLength
+        return sections
+    }
+
+    /// A section's title in one line; "" when it has none.
+    private static func title(of section: LXNode) -> String {
+        section.child(named: "title").map(titleLine) ?? ""
     }
 
     /// About the UTF-16 length of the text a node becomes: its characters with each run of

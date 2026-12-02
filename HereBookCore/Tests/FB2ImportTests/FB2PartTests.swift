@@ -152,6 +152,48 @@ import Testing
         #expect(try book.chapter(at: 4).texts(of: .heading(level: 1)) == ["1"])
     }
 
+    @Test func chaptersNumberedBeforeTheirNamesKeepTheirScenes() throws {
+        // A number before a name, or a prologue, titles a chapter: the numbers under it are
+        // its scenes, however long it is.
+        let numbered = ["1", "2", "3"].map { Self.section($0, paragraphs: 10) }.joined()
+        let titles = ["3. The Storm", "III. The Calm", "Prologue", "Эпилог"]
+        let book = try Self.open("<body>\(titles.map { Self.section($0, paragraphs: 2, inside: numbered) }.joined())</body>")
+        #expect(try Self.titles(book) == titles)
+        for index in titles.indices {
+            #expect(try book.chapter(at: index).texts(of: .heading(level: 2)) == ["1", "2", "3"])
+            #expect(try book.chapter(at: index).text.utf16.count > 20_000)
+        }
+    }
+
+    @Test func partsNumberedAloneAreCutWhenTheyRunPastAChapter() throws {
+        // "I" over "1" to "4" may be a chapter of scenes or a part of chapters: a part when it
+        // runs past `SectionTitle.numberedPartLength`, a chapter below that.
+        func numberedParts(paragraphs count: Int) -> String {
+            let inside = (1...4).map { Self.section("\($0)", paragraphs: count) }.joined()
+            return "<body>\(["I", "II"].map { Self.section($0, paragraphs: 0, inside: inside) }.joined())</body>"
+        }
+        let book = try Self.open(numberedParts(paragraphs: 24))
+        #expect(try Self.titles(book) == ["I", "1", "2", "3", "4", "II", "1", "2", "3", "4"])
+        #expect(book.toc.map(\.level) == [0, 1, 1, 1, 1, 0, 1, 1, 1, 1])
+        #expect(try Self.longestChapter(book) < 20_000)
+
+        let shorter = try Self.open(numberedParts(paragraphs: 12))
+        #expect(try Self.titles(shorter) == ["I", "II"])
+        #expect(try shorter.chapter(at: 0).texts(of: .heading(level: 2)) == ["1", "2", "3", "4"])
+    }
+
+    @Test func partsWithTheirChaptersInsideAnUntitledSectionAreCut() throws {
+        let chapters = "<section>\((1...4).map { Self.section("Chapter \($0)") }.joined())</section>"
+        let book = try Self.open("<body>\(["Part One", "Part Two"].map { Self.section($0, paragraphs: 1, inside: chapters) }.joined())</body>")
+        #expect(try Self.titles(book) == [
+            "Part One", "Chapter 1", "Chapter 2", "Chapter 3", "Chapter 4",
+            "Part Two", "Chapter 1", "Chapter 2", "Chapter 3", "Chapter 4",
+        ])
+        #expect(book.toc.map(\.level) == [0, 1, 1, 1, 1, 0, 1, 1, 1, 1])
+        #expect(try book.chapter(at: 0).paragraphs.count == 2)
+        #expect(try Self.longestChapter(book) < 10_000)
+    }
+
     // MARK: One section
 
     @Test func loneWrapperKeepsItsHeadWithTheTextBefore() throws {
@@ -171,6 +213,26 @@ import Testing
         #expect(try book.chapter(at: 0).isFrontMatter)
         #expect(book.toc.map(\.title) == ["The Long Voyage", "Chapter 1", "Chapter 2", "Chapter 3"])
         #expect(book.toc.map(\.level) == [0, 1, 1, 1])
+    }
+
+    @Test func loneChapterOfScenesStaysOneChapter() throws {
+        // A book in one section titled as a chapter, or in one short section, holding only
+        // scenes, is that one chapter.
+        let marked = String(repeating: Self.section("* * *", paragraphs: 4), count: 3)
+        let chapter = try Self.open("<body>\(Self.section("Chapter 1", paragraphs: 0, inside: marked))</body>")
+        #expect(try Self.titles(chapter) == ["Chapter 1"])
+        #expect(chapter.toc.map(\.title) == ["Chapter 1", "* * *", "* * *", "* * *"])
+        #expect(chapter.toc.map(\.chapterIndex) == [0, 0, 0, 0])
+
+        let untitled = String(repeating: Self.section(nil, paragraphs: 4), count: 3)
+        let story = try Self.open("<body>\(Self.section("The Storm", paragraphs: 0, inside: untitled))</body>")
+        #expect(try Self.titles(story) == ["The Storm"])
+        #expect(story.toc == [TOCEntry(title: "The Storm", level: 0, chapterIndex: 0)])
+
+        // A long book in one untitled section of untitled sections is still cut into them.
+        let chapters = String(repeating: Self.section(nil, paragraphs: 8), count: 4)
+        let book = try Self.open("<body><section>\(chapters)</section></body>")
+        #expect(book.chapterCount == 4)
     }
 
     @Test func loneLongSectionWithTextBeforeItsChaptersIsAPart() throws {

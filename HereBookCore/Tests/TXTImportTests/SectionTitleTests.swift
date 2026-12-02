@@ -23,9 +23,44 @@ import Testing
         #expect(SectionTitle.isChapter(title))
     }
 
-    @Test(arguments: ["", "Part One", "Часть первая", "Book II", "The Storm", "Chapters of My Life", "Chase", "第一卷 山路", "Epilogue"])
+    @Test(arguments: [
+        "", "Part One", "Часть первая", "Book II", "The Storm", "Chapters of My Life", "Chase", "第一卷 山路",
+        "I knew", "X-Men", "Mix: Tape", "一个人", "3rd Watch", "Prologues and Their Uses", "* * *",
+    ])
     func otherTitles(_ title: String) {
         #expect(!SectionTitle.isChapter(title))
+        #expect(!SectionTitle.isChapter(title, length: 1_000))
+    }
+
+    @Test(arguments: [
+        "3. The Storm", "12: Night", "1 The Pier", "3.1 Methods", "III. The Calm", "iv. the calm", "IV — The Calm",
+        "IV—The Calm", "Ⅲ. The Calm", "一、归乡", "十二 归乡", "１２．夜",
+    ])
+    func numbersBeforeNames(_ title: String) {
+        #expect(SectionTitle.isChapter(title))
+        #expect(!SectionTitle.isNumber(title))
+        // Its numbered sections are scenes.
+        #expect(!SectionTitle.namesChapter("1", parentTitle: title))
+    }
+
+    @Test(arguments: ["Prologue", "Epilogue: Years Later", "Пролог", "ЭПИЛОГ", "Épilogue", "Prólogo", "Prolog", "楔子", "尾声"])
+    func prologuesAndEpilogues(_ title: String) {
+        #expect(SectionTitle.isChapter(title))
+        #expect(SectionTitle.isChapter(title, length: 1_000_000))
+        #expect(!SectionTitle.namesChapter("2", parentTitle: title))
+    }
+
+    @Test func titlesNumberedAloneAreChaptersUpToAPartsLength() {
+        let limit = SectionTitle.numberedPartLength
+        for title in ["I", "3", "3. The Storm", "III. The Calm"] {
+            #expect(SectionTitle.isChapter(title, length: limit))
+            #expect(!SectionTitle.isChapter(title, length: limit + 1))
+        }
+        // A chapter word says so whatever the length.
+        for title in ["Chapter 3", "Глава 3", "第三章", "Prologue"] {
+            #expect(SectionTitle.isChapter(title, length: limit * 10))
+        }
+        #expect(!SectionTitle.isChapter("Part One", length: 0))
     }
 
     @Test func chaptersAndScenes() {

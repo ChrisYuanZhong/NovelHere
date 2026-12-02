@@ -33,6 +33,18 @@ import TXTImport
         try (0..<book.chapterCount).map { try book.chapter(at: $0).text.utf16.count }.max() ?? 0
     }
 
+    /// For each chapter, whether it runs on from the one before in the scrolling reader.
+    static func continuations(_ book: DOCXBook) -> [Bool] {
+        TXTBook.continuations(chapterCount: book.chapterCount, toc: book.toc)
+    }
+
+    /// Whether every chapter after the first of a title runs on from the one before it, and
+    /// no other chapter does: each stretch of one title is one run-on text.
+    static func runsOnWithinTitles(_ book: DOCXBook) throws -> Bool {
+        let titles = try Self.titles(book)
+        return continuations(book) == titles.indices.map { $0 > 0 && titles[$0] == titles[$0 - 1] }
+    }
+
     // MARK: Several parts
 
     @Test func severalLongPartsAreCutIntoTheirChapters() throws {
@@ -132,9 +144,14 @@ import TXTImport
         #expect(Set(titles) == ["Chapter 3", "Night Watch", "Chapter 4"])
         #expect(titles.count { $0 == "Chapter 3" } > 1)
         #expect(titles.count { $0 == "Night Watch" } > 1)
-        #expect(book.toc.map(\.title) == ["Chapter 3", "1", "2", "3", "Night Watch", "* * *", "* * *", "* * *", "Chapter 4"])
-        #expect(book.toc.map(\.level) == [0, 1, 1, 1, 0, 1, 1, 1, 0])
+        // A cut chapter's contents hold its own entry alone, so its parts run on as one text
+        // in the scrolling reader; its scenes stay headings in the text.
+        #expect(book.toc.map(\.title) == ["Chapter 3", "Night Watch", "Chapter 4"])
+        #expect(book.toc.map(\.level) == [0, 0, 0])
+        #expect(try Self.runsOnWithinTitles(book))
         #expect(try Self.longestChapter(book) <= 6_000 + 6_000 / 4 + Self.paragraph.utf16.count)
+        let sceneHeadings = try (0..<book.chapterCount).flatMap { try book.chapter(at: $0).texts(of: .heading(level: 2)) }
+        #expect(sceneHeadings == ["1", "2", "3", "* * *", "* * *", "* * *"])
 
         // Inside a part, a chapter of numbered scenes keeps them.
         let scenes = ["1", "2"].map { Self.heading($0, "berschrift3", paragraphs: 2) }.joined()
@@ -148,6 +165,50 @@ import TXTImport
         #expect(try parts.chapter(at: 1).texts(of: .heading(level: 3)) == ["1", "2"])
         #expect(parts.toc.map(\.title) == ["Part One", "Chapter 1", "1", "2", "Chapter 2", "1", "2", "Chapter 3", "Part Two", "Chapter 4"])
         #expect(parts.toc.map(\.level) == [0, 1, 2, 2, 1, 2, 2, 1, 0, 1])
+    }
+
+    @Test func chaptersNumberedBeforeTheirNamesKeepTheirScenes() throws {
+        // A number before a name, or a prologue, titles a chapter: the numbers under it are
+        // its scenes, however long it is.
+        let scenes = ["1", "2", "3"].map { Self.heading($0, "Heading2", paragraphs: 10) }.joined()
+        let book = try Self.open([
+            Self.heading("3. The Storm", "Heading1", paragraphs: 2) + scenes,
+            Self.heading("III. The Calm", "Heading1", paragraphs: 2) + scenes,
+            Self.heading("Prologue", "Heading1", paragraphs: 2) + scenes,
+        ].joined())
+        #expect(try Set(Self.titles(book)) == ["3. The Storm", "III. The Calm", "Prologue"])
+        #expect(book.toc.map(\.title) == ["3. The Storm", "III. The Calm", "Prologue"])
+        #expect(try Self.runsOnWithinTitles(book))
+    }
+
+    @Test func partsNumberedAloneAreCutWhenTheyRunPastAChapter() throws {
+        // "I" over "1" to "4" may be a chapter of scenes or a part of chapters: a part when it
+        // runs past `SectionTitle.numberedPartLength`, a chapter below that.
+        let chapters = (1...4).map { Self.heading("\($0)", "Heading2", paragraphs: 24) }.joined()
+        let book = try Self.open([para("I", style: "Heading1") + chapters, para("II", style: "Heading1") + chapters].joined())
+        #expect(try Self.titles(book) == ["I", "1", "2", "3", "4", "II", "1", "2", "3", "4"])
+        #expect(book.toc.map(\.level) == [0, 1, 1, 1, 1, 0, 1, 1, 1, 1])
+
+        let scenes = (1...4).map { Self.heading("\($0)", "Heading2", paragraphs: 12) }.joined()
+        let shorter = try Self.open([para("I", style: "Heading1") + scenes, para("II", style: "Heading1") + scenes].joined())
+        #expect(try Set(Self.titles(shorter)) == ["I", "II"])
+        #expect(shorter.toc.map(\.title) == ["I", "II"])
+        #expect(try Self.runsOnWithinTitles(shorter))
+    }
+
+    @Test func singleTopHeadingOverScenesIsOneChapter() throws {
+        // A document of one chapter keeps its scenes, in Heading 2, inside it.
+        let numbered = try Self.open(Self.heading("Chapter 1", "Heading1", paragraphs: 2)
+            + ["1", "2", "3"].map { Self.heading($0, "Heading2", paragraphs: 2) }.joined())
+        #expect(try Self.titles(numbered) == ["Chapter 1"])
+        #expect(numbered.toc.map(\.title) == ["Chapter 1", "1", "2", "3"])
+        #expect(numbered.toc.map(\.level) == [0, 1, 1, 1])
+        #expect(try numbered.chapter(at: 0).texts(of: .heading(level: 2)) == ["1", "2", "3"])
+
+        let marked = try Self.open(Self.heading("The Storm", "Heading1", paragraphs: 2)
+            + String(repeating: Self.heading("* * *", "Heading2", paragraphs: 2), count: 3))
+        #expect(try Self.titles(marked) == ["The Storm"])
+        #expect(try !marked.chapter(at: 0).isFrontMatter)
     }
 
     // MARK: Deep nesting
@@ -191,6 +252,49 @@ import TXTImport
         }
         #expect(try book.chapter(at: 1).texts(of: .heading(level: 2)) == ["The Pier"])
         #expect(try book.chapter(at: 2).texts(of: .heading(level: 2)).isEmpty)
+    }
+
+    @Test func subheadingsOfACutChapterLeaveItsPartsRunningOn() throws {
+        // One subheading naming a chapter does not make a part, so the chapter is cut into
+        // parts, wherever its subheading falls.
+        let book = try Self.open([
+            Self.heading("The Storm", "Heading1", paragraphs: 18) + Self.heading("Aftermath", "Heading2", paragraphs: 18),
+            Self.heading("Chapter 4", "Heading1", paragraphs: 2),
+        ].joined())
+        let titles = try Self.titles(book)
+        #expect(titles.count { $0 == "The Storm" } > 2)
+        #expect(book.toc.map(\.title) == ["The Storm", "Chapter 4"])
+        #expect(try Self.runsOnWithinTitles(book))
+        let headings = try (0..<book.chapterCount).flatMap { try book.chapter(at: $0).texts(of: .heading(level: 2)) }
+        #expect(headings == ["Aftermath"])
+
+        // Untitled text cut into parts runs on too, a heading inside it or not.
+        let untitled = try Self.open(Self.paragraphs(18) + Self.heading("Aftermath", "Heading2", paragraphs: 18)
+            + Self.heading("Chapter 4", "Heading1", paragraphs: 2) + Self.heading("Chapter 5", "Heading1", paragraphs: 2))
+        let untitledTitles = try Self.titles(untitled)
+        #expect(untitledTitles.suffix(2) == ["Chapter 4", "Chapter 5"])
+        #expect(untitledTitles.dropLast(2).allSatisfy { $0.isEmpty })
+        #expect(untitledTitles.count > 4)
+        #expect(untitled.toc.map(\.title).filter { !$0.isEmpty } == ["Chapter 4", "Chapter 5"])
+        #expect(try Self.runsOnWithinTitles(untitled))
+    }
+
+    @Test func notesOfACutChapterFollowItsLastPart() throws {
+        let reference = "<w:r><w:footnoteReference w:id=\"1\"/></w:r>"
+        var builder = DOCXBuilder(body: para("One", style: "Heading1") + p(r("The ferry was late.") + reference)
+            + Self.paragraphs(36) + Self.heading("Two", "Heading1", paragraphs: 2))
+        builder.styles = SampleDocument.styles
+        builder.footnotes = "<w:footnote w:id=\"1\"><w:p><w:r><w:t>A note on the ferry.</w:t></w:r></w:p></w:footnote>"
+        let book = try builder.open()
+        let titles = try Self.titles(book)
+        let last = try #require(titles.lastIndex(of: "One"))
+        #expect(last > 0)
+        for index in 0..<last {
+            #expect(try !book.chapter(at: index).text.contains(DOCXRenderer.notesSeparator))
+        }
+        #expect(try book.chapter(at: last).text.hasSuffix("\(DOCXRenderer.notesSeparator)\n[1] A note on the ferry."))
+        #expect(try book.chapter(at: 0).text.hasPrefix("One\nThe ferry was late.[1]"))
+        #expect(try Self.runsOnWithinTitles(book))
     }
 
     @Test func headingStaysWithAParagraphLongerThanAPart() throws {

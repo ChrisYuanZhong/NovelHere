@@ -17,6 +17,9 @@ struct DOCXChapterPlan: Sendable {
         var title: String
         var entries: [Entry]
         var isFrontMatter: Bool
+        /// The chapter is the last part of its stretch (or the whole of it): the notes its
+        /// stretch refers to follow it.
+        var endsStretch = true
     }
 
     var chapters: [Chapter]
@@ -29,16 +32,19 @@ struct DOCXChapterPlan: Sendable {
 /// 1. Paragraphs in a heading style start chapters: those at the top-most outline level
 ///    present (Heading 1, as a rule) and those in the Title style. A top-most level used only
 ///    once (the book's title in Heading 1 above chapters in Heading 2) takes the next level
-///    down with it (`chapterLevel(_:)`); these chapter starts are at contents level 0. Lower
+///    down with it, unless that level names no chapters, only the heading's scenes
+///    (`chapterLevel(_:blocks:)`); these chapter starts are at contents level 0. Lower
 ///    outline levels stay inside their chapter as headings (h = outline level + 1) and
 ///    contents entries, except in a **part** (PLAN 4.9): a chapter longer than
 ///    `maxChapterLength` whose next heading level holds at least `minimumPartChapters`
 ///    headings naming chapters (`SectionTitle.namesChapter`: not signs alone, and not
-///    numbers inside a chapter, which are its scenes). Each heading of that level then starts
-///    a chapter one contents level below the part, and the part keeps its head (its heading
-///    and the text before the first of them) as a short chapter; a part's chapter may be a
-///    part again (`descendingParts`). So Heading 1 parts over Heading 2 chapters become their
-///    chapters when the parts are long, and stay whole when they are short.
+///    numbers inside a chapter, which are its scenes; a heading of a number alone over
+///    `SectionTitle.numberedPartLength` is a part numbered as its chapters are). Each heading
+///    of that level then starts a chapter one contents level below the part, and the part
+///    keeps its head (its heading and the text before the first of them) as a short chapter;
+///    a part's chapter may be a part again (`descendingParts`). So Heading 1 parts over
+///    Heading 2 chapters become their chapters when the parts are long, and stay whole when
+///    they are short.
 /// 2. A document without outline headings gets its chapter headings from the TXT importer's
 ///    rules (`ChapterRule.defaults`: 第X章, "Chapter 1", ...) over its paragraphs, as a TXT
 ///    book would, with the same treatment of volumes, repeated headings and contents lists.
@@ -50,7 +56,11 @@ struct DOCXChapterPlan: Sendable {
 /// 3. Every chapter still longer than `maxChapterLength` (a chapter of scenes, a long part
 ///    without chapters at a heading level, untitled text, chapters found by those rules) is
 ///    cut into parts of about `splitLength` at paragraph boundaries, as TXT books are; only a
-///    contents list folded into the front matter stays whole.
+///    contents list folded into the front matter stays whole. The headings inside a chapter
+///    cut so get no contents entries, as in RTF, HTML and Markdown (`ChapterSplitter`): a
+///    titled entry in a later part would make that part start a chapter of its own
+///    (`TXTBook.continuations`), and the scrolling reader would no longer run it on. The
+///    chapter's notes follow its last part (`Chapter.endsStretch`).
 enum DOCXChapterPlanner {
     struct Options: Sendable {
         var rules = ChapterRule.defaults
@@ -134,7 +144,7 @@ enum DOCXChapterPlanner {
         let matchers = ruleMatchers(options)
         var outlineCounts: [Int: Int] = [:]
         for level in outlineLevels { outlineCounts[level, default: 0] += 1 }
-        let chapterLevel = chapterLevel(outlineLevels)
+        let chapterLevel = chapterLevel(styled, blocks: blocks)
         // Blocks of the styled starts with typed chapters under them.
         var typedParents: Set<Int> = []
         // Typed chapter start -> the contents level its parent gives it: one below a heading
@@ -208,7 +218,9 @@ enum DOCXChapterPlanner {
                 if let start = stretch.start {
                     if number == 0 { entries.append(.init(title: start.title, level: level, block: nil)) }
                 }
-                let innerEntries = part.compactMap { inner[$0] }
+                // Headings inside get entries only in a stretch left whole: a titled entry
+                // in a later part would end the run-on (`TXTBook.continuations`).
+                let innerEntries = parts.count == 1 ? part.compactMap { inner[$0] } : []
                 // Untitled text gets an untitled entry, so it can be reached, unless a
                 // heading inside it can.
                 if stretch.start == nil, !stretch.isContentsList, innerEntries.isEmpty {
@@ -217,7 +229,7 @@ enum DOCXChapterPlanner {
                 entries += innerEntries
                 chapters.append(.init(
                     blocks: part, title: stretch.start?.title ?? "", entries: entries,
-                    isFrontMatter: stretch.isContentsList))
+                    isFrontMatter: stretch.isContentsList, endsStretch: number == parts.count - 1))
             }
         }
 
@@ -241,13 +253,31 @@ enum DOCXChapterPlanner {
     /// The deepest outline level that starts chapters: the top-most level present, unless
     /// that level is used once (a book's own title set in Heading 1 above chapters in
     /// Heading 2), in which case the next level down too, and so on to the first level used
-    /// more than once. Nil without outline headings.
-    private static func chapterLevel(_ levels: [Int]) -> Int? {
+    /// more than once. A heading used once stops the descent when the next level down names
+    /// no chapters under it (`SectionTitle.namesChapter`): "Chapter 1" over scenes "1" and
+    /// "2", or any title over "* * *", is a document of one chapter, never cut into its
+    /// scenes. Nil without outline headings.
+    private static func chapterLevel(_ styled: [Start], blocks: [DOCXBlock]) -> Int? {
         var counts: [Int: Int] = [:]
-        for level in levels { counts[level, default: 0] += 1 }
+        var firsts: [Int: Start] = [:]
+        for heading in styled {
+            guard let level = heading.outlineLevel else { continue }
+            counts[level, default: 0] += 1
+            if firsts[level] == nil { firsts[level] = heading }
+        }
         let present = counts.keys.sorted()
         guard let top = present.first else { return nil }
-        return present.first { counts[$0, default: 0] > 1 } ?? top
+        guard let repeated = present.first(where: { counts[$0, default: 0] > 1 }) else { return top }
+        for (position, level) in present.enumerated() where level < repeated {
+            guard let heading = firsts[level] else { continue }
+            let isChapter = SectionTitle.isChapter(heading.title, length: length(of: heading.block..<blocks.count, in: blocks))
+            let next = present[position + 1]
+            let namesChapters = styled.contains {
+                $0.outlineLevel == next && SectionTitle.namesChapter($0.title, underChapter: isChapter)
+            }
+            if !namesChapters { return level }
+        }
+        return repeated
     }
 
     // MARK: Parts
@@ -288,14 +318,14 @@ enum DOCXChapterPlanner {
         let inside = inner[firstIndex(in: inner, atOrAfter: start.end)..<firstIndex(in: inner, atOrAfter: upper)]
         guard let next = inside.compactMap(\.outlineLevel).filter({ $0 > level }).min() else { return }
         let chapters = inside.filter { $0.outlineLevel == next }
-        let isChapter = SectionTitle.isChapter(start.title)
-        var named = 0
-        for chapter in chapters where named < minimumPartChapters {
-            if SectionTitle.namesChapter(chapter.title, underChapter: isChapter) { named += 1 }
-        }
-        guard named >= minimumPartChapters, length(of: start.block..<upper, in: blocks) > options.maxChapterLength else {
-            return
-        }
+        // Fewer headings that could name chapters under any title: no part, whatever its length.
+        guard chapters.count(where: { SectionTitle.namesChapter($0.title, underChapter: false) }) >= minimumPartChapters
+        else { return }
+        let stretchLength = length(of: start.block..<upper, in: blocks)
+        guard stretchLength > options.maxChapterLength else { return }
+        let isChapter = SectionTitle.isChapter(start.title, length: stretchLength)
+        guard chapters.count(where: { SectionTitle.namesChapter($0.title, underChapter: isChapter) }) >= minimumPartChapters
+        else { return }
         for (position, chapter) in chapters.enumerated() {
             promoted.insert(chapter.block)
             var chapter = chapter
