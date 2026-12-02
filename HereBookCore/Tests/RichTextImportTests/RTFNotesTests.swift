@@ -145,6 +145,33 @@ import TXTImport
         try checkInvariants(try #require(book))
     }
 
+    @Test func aNoteIsDecodedAsAtItsPlace() throws {
+        // The note is set at the document's end, but its bytes are read in the font of the
+        // groups around its reference: a GBK font here, in a Windows-1252 document.
+        let font = RTF.document(
+            #"{\pard\plain\f1 "# + RTF.gbk("中文") + #"{\super\chftn}{\footnote "# + RTF.gbk("注释") + #"}\par}"#, codePage: 1252)
+        let fontText = try open(font).chapter(at: 0).text
+        #expect(fontText == "中文[1]\n———\n[1] 注释")
+
+        // A group around it reads two fallback bytes after each \uN; `\plain` and `\pard`, in
+        // the text or in the note, keep that count.
+        let fallbacks = RTF.document(
+            #"{\pard\plain\uc2 Body "# + RTF.u(20013, fallback: #"\'d6\'d0"#) + #" end{\super\chftn}{\footnote Note "#
+                + RTF.u(25991, fallback: #"\'ce\'c4"#) + " end}"
+                + #"{\super\chftn}{\footnote \pard\plain A "# + RTF.u(20013, fallback: #"\'d6\'d0"#) + #" word}\par}"#
+                + RTF.body("After 文."),
+            codePage: 936)
+        let fallbacksText = try open(fallbacks).chapter(at: 0).text
+        #expect(fallbacksText == "Body 中 end[1][2]\nAfter 文.\n———\n[1] Note 文 end\n[2] A 中 word")
+
+        // The font a group sets for its note stays in that note.
+        let own = RTF.document(
+            #"\pard\plain Before"# + #"{\super\chftn}{\footnote \f1 "# + RTF.gbk("注释") + "}" + #" after "#
+                + #"{\super\chftn}{\footnote Second.}\par"#, codePage: 1252)
+        let ownText = try open(own).chapter(at: 0).text
+        #expect(ownText == "Before[1] after [2]\n———\n[1] 注释\n[2] Second.")
+    }
+
     @Test func markersComeThroughTheReaderInAnyFont() throws {
         // In a symbol font, the reader maps letters and digits to symbols; the markers are
         // \uN characters, which it keeps.

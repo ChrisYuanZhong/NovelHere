@@ -66,6 +66,10 @@ extension RichDocument {
     /// left as the file has it. Each note costs the converters some fixed work (a parse, a
     /// marker), however short its text; scholarly books have a few thousand.
     static let maxNotes = 20_000
+    /// Most references to notes a document keeps (`MarkdownFootnotes`), its notes' own
+    /// included: the rest stay as the file writes them. Each costs the converters a marker,
+    /// an anchor and a run; a note is rarely referred to more than once or twice.
+    static let maxReferences = 5 * maxNotes
 
     /// A reference's text, and the start of its note's: "[n]". The built-in TTS rules leave
     /// such a bracketed number out of the audio (`BuiltInTTSRules`).
@@ -182,14 +186,15 @@ enum NoteMarker {
         case reference(Int)
     }
 
-    /// `text` as its text and its reference markers, in order.
-    static func pieces(of text: String) -> [Piece] {
+    /// `text` as its text and its reference markers, in order; a marker whose number
+    /// `isReference` refuses (no note's: the file's own characters) is text.
+    static func pieces(of text: String, where isReference: (Int) -> Bool = { _ in true }) -> [Piece] {
         let units = Array(text.utf16)
         var pieces: [Piece] = []
         var copied = 0
         var index = 0
         while index < units.count {
-            if units[index] == reference, let marker = number(in: units, from: index + 1) {
+            if units[index] == reference, let marker = number(in: units, from: index + 1), isReference(marker.number) {
                 if index > copied { pieces.append(.text(String(decoding: units[copied..<index], as: UTF16.self))) }
                 pieces.append(.reference(marker.number))
                 index = marker.end
@@ -223,8 +228,8 @@ enum NoteMarker {
         text.utf16.contains(reference)
     }
 
-    /// `text` without its reference markers.
-    static func removingReferences(from text: String) -> String {
-        pieces(of: text).map { if case .text(let text) = $0 { text } else { "" } }.joined()
+    /// `text` without its reference markers (those `isReference` takes).
+    static func removingReferences(from text: String, where isReference: (Int) -> Bool = { _ in true }) -> String {
+        pieces(of: text, where: isReference).map { if case .text(let text) = $0 { text } else { "" } }.joined()
     }
 }

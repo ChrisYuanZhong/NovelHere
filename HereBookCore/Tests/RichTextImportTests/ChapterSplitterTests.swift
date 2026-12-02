@@ -283,6 +283,29 @@ import TXTImport
         }
     }
 
+    @Test func theRuleNeverMakesAPartOfItsOwn() {
+        // A first note longer than a chapter, and one just too long to share a part with
+        // the rule: the rule stays with the first note's start.
+        let words = body(30_000, seed: 9).joined(separator: " ")
+        for (firstLength, others) in [(25_000, 0), (5_996, 4)] {
+            let first = String(words.prefix(firstLength))
+            #expect(first.utf16.count == firstLength)
+            let texts = Dictionary(uniqueKeysWithValues: [(1, first)] + (0..<others).map { ($0 + 2, String(words.prefix(5_000))) })
+            for headings in [[:], [0: 1]] {
+                let references = (1...(others + 1)).map { "Paragraph \($0) refers{\($0)}." }
+                let result = ChapterSplitter.split(notedDocument(
+                    (headings.isEmpty ? [] : ["Chapter 1"]) + references, headings: headings, notes: notes(texts)))
+                #expect(result.chapters.count >= 3)
+                #expect(!result.chapters.contains { $0.text == ChapterSplitter.notesSeparator })
+                #expect(result.chapters[1].text.hasPrefix("———\n[1] "))
+                #expect(result.chapters[1].text.utf16.count <= 6_004)
+                #expect(result.toc.count == (headings.isEmpty ? result.chapters.count : 1))
+                let notesText = result.chapters.dropFirst().map(\.text).joined(separator: "\n")
+                #expect(notesText.split(separator: "\n").filter { $0.hasPrefix("[") }.count == others + 1)
+            }
+        }
+    }
+
     @Test func aNoteKeepsItsRunsAndPicturesButNotHeadingsOrSizes() {
         var noteBuilder = ChapterTextBuilder()
         noteBuilder.append("Title in a note")

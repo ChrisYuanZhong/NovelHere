@@ -34,8 +34,9 @@ import TXTImport
 /// the notes are added, so notes never move a chapter's or a part's boundaries, and a
 /// chapter without notes has the text it would have without any. Notes longer than a
 /// chapter may be (`maxChapterLength`) are themselves cut into parts of about
-/// `splitLength` at paragraph boundaries, which follow as further parts of the chapter (no
-/// contents entry under a titled chapter, an untitled one each under untitled text).
+/// `splitLength` at paragraph boundaries (the rule always in the first, with the start of
+/// the first note), which follow as further parts of the chapter (no contents entry under a
+/// titled chapter, an untitled one each under untitled text).
 struct ChapterSplitter {
     struct Settings: Sendable {
         var rules: [ChapterRule] = ChapterRule.defaults
@@ -665,7 +666,9 @@ struct ChapterSplitter {
     }
 
     /// Notes too long for one chapter, cut into parts of about `splitLength` at paragraph
-    /// boundaries, as `parts(of:)` cuts a long chapter.
+    /// boundaries, as `parts(of:)` cuts a long chapter. The rule is cut as one paragraph with
+    /// the first note's first: it opens that paragraph's part (or its first piece), and never
+    /// makes a part of nothing but itself.
     private static func parts(of section: Slice, settings: Settings) -> [Slice] {
         let units = Array(section.text.utf16)
         var paragraphs: [Range<Int>] = []
@@ -673,6 +676,10 @@ struct ChapterSplitter {
         for index in 0...units.count where index == units.count || units[index] == 0x0A {
             if index > start { paragraphs.append(start..<index) }
             start = index + 1
+        }
+        if paragraphs.count > 1 {
+            paragraphs[1] = paragraphs[0].lowerBound..<paragraphs[1].upperBound
+            paragraphs.removeFirst()
         }
         let ranges = parts(of: paragraphs, in: units, settings: settings)
         return slices(of: units, runs: section.runs, attachments: section.attachments, at: ranges)

@@ -12,36 +12,47 @@ import Foundation
 ///   definition no reference names is dropped.
 /// - A reference is `[^label]` outside code (fenced and indented code blocks, code spans),
 ///   literal HTML blocks and the definitions, not escaped (`\[^1]`), naming a definition: it
-///   becomes a `NoteMarker` with the note's number. Notes are numbered in the order of their
-///   first references, as GitHub numbers them; a reference naming no definition is left as
-///   written. In a note's own text, a reference to a note the text refers to becomes its
-///   marker too; others are left as written.
+///   becomes a `NoteMarker` with the note's key, the notes keyed 1, 2, ... in the order of
+///   their first references here. A reference naming no definition is left as written.
+/// - Numbers: the converter numbers the notes in the order of the references it writes
+///   (`MarkdownConverter`), as GitHub numbers them, so a reference in text the parser drops
+///   (an image's alt text, an inline tag) takes no number, and a note referred to only there
+///   is left out. In a note's own text (`notesMarkdown(numbers:)`), a reference to a note
+///   that has a number becomes its marker too; others are left as written.
 /// - Bounds: at most `RichDocument.maxNotes` definitions, each at most `maxDefinitionLength`
 ///   bytes; what lies beyond is not taken for a definition and is left to the parser as it
-///   was before notes were read (which takes a one-line "[^x]: y" for a link definition).
-///   The work is linear in the text.
+///   was before notes were read (which takes a one-line "[^x]: y" for a link definition). At
+///   most `RichDocument.maxReferences` references, the text's first, then the notes'; the
+///   rest stay as written. The work is linear in the text.
 ///
 /// Containers are followed only as far as the line kinds above need: a definition inside a
 /// block quote or a list item is not taken, and its references stay as written.
-struct MarkdownFootnotes {
+struct MarkdownFootnotes: Sendable {
     struct Note: Sendable, Equatable {
-        var number: Int
-        /// The note's Markdown, its references to other notes as markers.
+        /// What the text's markers for it carry.
+        var key: Int
+        /// The definition's Markdown, its references as written.
         var markdown: String
     }
 
-    /// The text without its definitions, its references as markers.
-    private(set) var text: String
-    /// The notes the text refers to, by number.
+    /// The notes the text refers to, by key: the note of key k is `notes[k - 1]`.
     private(set) var notes: [Note] = []
+    /// Normalized label -> key.
+    private var keys: [String: Int] = [:]
+    /// References the notes' own text may still have (`RichDocument.maxReferences`).
+    private var referencesLeft = 0
 
     /// Longest definition taken, in UTF-8 bytes of the source (its lines together).
     static let maxDefinitionLength = 64 << 10
     /// Longest label, in UTF-8 bytes (CommonMark's for link labels).
     static let maxLabelLength = 999
 
-    init(_ text: String) {
-        self.text = text
+    /// No notes.
+    init() {}
+
+    /// Takes the footnotes out of `text`: its definitions, and its references as markers.
+    /// - Parameter maxReferences: `RichDocument.maxReferences`, or another for a test.
+    init(taking text: inout String, maxReferences: Int = RichDocument.maxReferences) {
         guard NoteMarker.contains("[^", in: text) else { return }
         let lines = Self.lines(of: text)
         let blocks = Self.blocks(of: lines, takesDefinitions: true)
@@ -52,7 +63,8 @@ struct MarkdownFootnotes {
         }
         guard !definitions.isEmpty else { return }
 
-        var numbers: [String: Int] = [:]
+        var keys: [String: Int] = [:]
+        var referencesLeft = maxReferences
         var output: [UInt8] = []
         output.reserveCapacity(text.utf8.count)
         for (position, block) in blocks.enumerated() {
@@ -63,32 +75,48 @@ struct MarkdownFootnotes {
             case .definition:
                 break
             case .text(let range):
-                Self.appendReplacingReferences(in: lines[range], to: &output) { label in
+                Self.appendReplacingReferences(in: lines[range], to: &output, referencesLeft: &referencesLeft) { label in
                     guard definitions[label] != nil else { return nil }
-                    if let number = numbers[label] { return number }
-                    let number = numbers.count + 1
-                    numbers[label] = number
-                    return number
+                    if let key = keys[label] { return key }
+                    let key = keys.count + 1
+                    keys[label] = key
+                    return key
                 }
             }
         }
-        self.text = String(decoding: output, as: UTF8.self)
+        text = String(decoding: output, as: UTF8.self)
+        self.keys = keys
+        self.referencesLeft = referencesLeft
+        notes = keys.sorted { $0.value < $1.value }.compactMap { label, key in
+            definitions[label].map { Note(key: key, markdown: $0) }
+        }
+    }
 
-        let numbered = numbers.sorted { $0.value < $1.value }
-        notes = numbered.compactMap { label, number in
-            guard let markdown = definitions[label] else { return nil }
-            let noteLines = Self.lines(of: markdown)
-            var noteOutput: [UInt8] = []
-            for (position, block) in Self.blocks(of: noteLines, takesDefinitions: false).enumerated() {
-                if position > 0 { noteOutput.append(0x0A) }
+    /// The Markdown of every note `numbers` (key -> number: those the converted text refers
+    /// to) numbers, in the order of the numbers: its references to such notes as their
+    /// markers, the others as written.
+    func notesMarkdown(numbers: [Int: Int]) -> [(number: Int, markdown: String)] {
+        var referencesLeft = referencesLeft
+        var result: [(number: Int, markdown: String)] = []
+        for (number, note) in notes.compactMap({ note in numbers[note.key].map { ($0, note) } }).sorted(by: { $0.0 < $1.0 }) {
+            let lines = Self.lines(of: note.markdown)
+            var output: [UInt8] = []
+            for (position, block) in Self.blocks(of: lines, takesDefinitions: false).enumerated() {
+                if position > 0 { output.append(0x0A) }
                 switch block {
-                case .literal(let range): Self.append(noteLines[range], to: &noteOutput)
-                case .definition: break
-                case .text(let range): Self.appendReplacingReferences(in: noteLines[range], to: &noteOutput) { numbers[$0] }
+                case .literal(let range):
+                    Self.append(lines[range], to: &output)
+                case .definition:
+                    break
+                case .text(let range):
+                    Self.appendReplacingReferences(in: lines[range], to: &output, referencesLeft: &referencesLeft) { label in
+                        keys[label].flatMap { numbers[$0] != nil ? $0 : nil }
+                    }
                 }
             }
-            return Note(number: number, markdown: String(decoding: noteOutput, as: UTF8.self))
+            result.append((number, String(decoding: output, as: UTF8.self)))
         }
+        return result
     }
 
     // MARK: Lines
@@ -407,13 +435,13 @@ struct MarkdownFootnotes {
     }
 
     /// The lines (one paragraph, or one heading) with every reference outside code spans
-    /// that `number` gives a number for as that note's marker.
+    /// that `key` gives a key for as that note's marker, as long as `referencesLeft` lasts.
     private static func appendReplacingReferences(
-        in lines: ArraySlice<Substring>, to output: inout [UInt8], number: (String) -> Int?
+        in lines: ArraySlice<Substring>, to output: inout [UInt8], referencesLeft: inout Int, key: (String) -> Int?
     ) {
         var bytes: [UInt8] = []
         append(lines, to: &bytes)
-        guard bytes.count >= 4, bytes.contains(UInt8(ascii: "^")) else {
+        guard referencesLeft > 0, bytes.count >= 4, bytes.contains(UInt8(ascii: "^")) else {
             output += bytes
             return
         }
@@ -421,7 +449,7 @@ struct MarkdownFootnotes {
         var span = 0
         var copied = 0
         var index = 0
-        while index + 1 < bytes.count {
+        while index + 1 < bytes.count, referencesLeft > 0 {
             while span < spans.count, spans[span].upperBound <= index { span += 1 }
             if span < spans.count, spans[span].contains(index) {
                 index = spans[span].upperBound
@@ -430,13 +458,14 @@ struct MarkdownFootnotes {
             guard bytes[index] == UInt8(ascii: "["), bytes[index + 1] == UInt8(ascii: "^"), !isEscaped(index, in: bytes),
                   let (label, end) = label(in: bytes, from: index + 1),
                   span >= spans.count || spans[span].lowerBound >= end,
-                  let found = number(label)
+                  let found = key(label)
             else {
                 index += 1
                 continue
             }
             output += bytes[copied..<index]
             output += NoteMarker.reference(found).utf8
+            referencesLeft -= 1
             copied = end
             index = end
         }

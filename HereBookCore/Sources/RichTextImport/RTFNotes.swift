@@ -15,11 +15,14 @@ import AppKit
 /// Before the reader (`extract(from:)`), each note group is taken out of the text and a
 /// marker left where it was; the notes are set, each after a marker of its own, at the end
 /// of the document, where the reader reads them with the document's fonts, colors and
-/// styles. After it (`resolve(_:notes:)`), the markers are found in the reader's string:
-/// the text before the first note is the document's, the references are given their notes'
-/// numbers in the order they come, and each note's text is what lies between its marker and
-/// the next. The converter writes a reference as "[n]", raised (`RTFConverter`), and the
-/// chapter splitter sets the notes after the chapter that first refers to them.
+/// styles. A note's group keeps what it inherited at its place that decides how its text is
+/// read (`Decoding`): moved without it, its bytes would be read in another code page and the
+/// characters after its `\uN` escapes miscounted. After it (`resolve(_:notes:)`), the
+/// markers are found in the reader's string: the text before the first note is the
+/// document's, the references are given their notes' numbers in the order they come, and
+/// each note's text is what lies between its marker and the next. The converter writes a
+/// reference as "[n]", raised (`RTFConverter`), and the chapter splitter sets the notes after
+/// the chapter that first refers to them.
 ///
 /// The markers are `NoteMarker`s: a reference's where the note's group was, a note start's
 /// before each note's text, each numbered by the note's index.
@@ -29,6 +32,23 @@ enum RTFNotes {
         /// `\chftn` numbers it, in its own text or just before its group: the text gets its
         /// "[n]". False for a custom mark, which the text has already written.
         var isNumbered: Bool
+    }
+
+    /// What a group inherits from the groups around it that decides how the reader reads its
+    /// text: the font, whose character set or code page reads its `\'hh` bytes (`\fN`; the
+    /// default after `\plain`), and how many fallback characters follow each `\uN` (`\ucN`,
+    /// which neither `\plain` nor `\pard` resets). Both last to the end of the group that sets
+    /// them. Nothing else a group inherits changes which characters the reader makes
+    /// (measured: neither a style's font, `\dbch\afN`, `\langN` nor `\v`).
+    struct Decoding: Equatable {
+        var fallbackCount = 1
+        /// nil for the default font.
+        var font: Int?
+
+        /// The control words that set it, and the space that ends them.
+        var rtf: String {
+            #"\uc"# + String(fallbackCount) + (font.map { #"\f"# + String($0) } ?? "") + " "
+        }
     }
 
     /// Longest note group taken out, in bytes of RTF. A longer one, and every note beyond
@@ -57,15 +77,19 @@ enum RTFNotes {
         /// A `\chftn` in the text, and no text since: the next note's number goes there.
         var pendingMark = false
         /// The note group being read: its "{", the depth inside it, where its content starts,
-        /// whether a mark came just before it, and whether it has its own.
-        var open: (start: Int, depth: Int, content: Int, markBefore: Bool, hasMark: Bool)?
+        /// whether a mark came just before it, whether it has its own, and what it inherited.
+        var open: (start: Int, depth: Int, content: Int, markBefore: Bool, hasMark: Bool, decoding: Decoding)?
+        /// The state of the group being read, and of the groups around it.
+        var decoding = Decoding()
+        var enclosing: [Decoding] = []
         var index = 0
         while index < bytes.count {
             switch bytes[index] {
             case UInt8(ascii: "{"):
                 depth += 1
+                enclosing.append(decoding)
                 if open == nil, notes.count < RichDocument.maxNotes, let content = noteContent(after: index, in: bytes) {
-                    open = (index, depth, content, pendingMark, false)
+                    open = (index, depth, content, pendingMark, false, decoding)
                     pendingMark = false
                     index = content
                     continue
@@ -73,6 +97,7 @@ enum RTFNotes {
                 index += 1
             case UInt8(ascii: "}"):
                 depth -= 1
+                decoding = enclosing.popLast() ?? Decoding()
                 if let note = open, depth < note.depth {
                     open = nil
                     if index - note.content <= maxNoteBytes {
@@ -81,6 +106,7 @@ enum RTFNotes {
                         notesRTF.append(contentsOf: Array(#"\par\pard\plain"#.utf8))
                         notesRTF.append(marker(NoteMarker.noteStart, index: notes.count))
                         notesRTF.append(UInt8(ascii: "{"))
+                        notesRTF.append(contentsOf: Array(note.decoding.rtf.utf8))
                         append(bytes[note.content..<index], to: &notesRTF)
                         notesRTF.append(UInt8(ascii: "}"))
                         notes.append(Note(isNumbered: note.markBefore || note.hasMark))
@@ -97,7 +123,13 @@ enum RTFNotes {
                 index += 1
             case UInt8(ascii: "\\"):
                 let control = RTFInput.control(at: index + 1, in: bytes)
-                if RTFInput.isWord(control.word, "chftn", in: bytes) {
+                if RTFInput.isWord(control.word, "uc", in: bytes) {
+                    decoding.fallbackCount = control.parameter
+                } else if RTFInput.isWord(control.word, "f", in: bytes) {
+                    decoding.font = control.parameter
+                } else if RTFInput.isWord(control.word, "plain", in: bytes) {
+                    decoding.font = nil
+                } else if RTFInput.isWord(control.word, "chftn", in: bytes) {
                     if open != nil { open?.hasMark = true } else { pendingMark = true }
                 } else if open == nil, writesText(control, in: bytes) {
                     pendingMark = false

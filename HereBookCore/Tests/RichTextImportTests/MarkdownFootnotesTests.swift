@@ -173,11 +173,14 @@ import TXTImport
         for index in 0..<40 { markdown += "Paragraph \(index) with a note[^n\(index % 3)] and some words in it.\n\n" }
         markdown += "[^first]: The first note.\n[^n0]: Note zero.\n[^n1]: Note one.\n[^n2]: Note two.\n"
         let source = try MarkdownSource(Data(markdown.utf8))
-        #expect(source.notes.map(\.number) == [1, 2, 3, 4])
-        #expect(source.notes.map(\.markdown) == ["The first note.", "Note zero.", "Note one.", "Note two."])
+        #expect(source.noteCount == 4)
+        let numbers = [1: 1, 2: 2, 3: 3, 4: 4]
+        #expect(source.noteInputs(numbers: numbers).map(\.number) == [1, 2, 3, 4])
+        #expect(source.noteInputs(numbers: numbers).map(\.markdown) == ["The first note.", "Note zero.", "Note one.", "Note two."])
         func convert(_ pieces: [String]) throws -> RichDocument {
-            var converter = MarkdownConverter(embedded: EmbeddedResources())
+            var converter = MarkdownConverter(embedded: EmbeddedResources(), noteCount: source.noteCount)
             for piece in pieces { try converter.add(piece) }
+            #expect(converter.noteNumbers == numbers)
             return converter.finish(notes: [1: RichDocument(text: "a"), 2: RichDocument(text: "b"), 3: RichDocument(text: "c"), 4: RichDocument(text: "d")])
         }
         let inputs = source.parserInputs(length: 200)
@@ -230,10 +233,96 @@ import TXTImport
         try checkInvariants(try #require(book))
     }
 
+    @Test func notesAreNumberedByTheReferencesTheTextKeeps() throws {
+        // A picture by address is dropped, alt text and all, and so is an inline tag: a
+        // reference there takes no number, and its note is left out unless the text refers
+        // to it elsewhere.
+        let markdown = """
+            ![a picture[^pic]](picture.png) Text[^text] <span title="x[^tag]">inner</span> and[^both].
+
+            Later ![again[^both]](other.png) and[^tag].
+
+            [^pic]: About the picture.
+            [^text]: About the text, see [^pic] and [^both].
+            [^tag]: About the tag.
+            [^both]: About both.
+            """
+        let chapter = try open(markdown).chapter(at: 0)
+        #expect(chapter.text == """
+            Text[1] inner and[2].
+            Later and[3].
+            ———
+            [1] About the text, see [^pic] and [2].
+            [2] About both.
+            [3] About the tag.
+            """)
+        #expect(chapter.texts(of: .superscript) == ["[1]", "[2]", "[3]", "[1]", "[2]", "[2]", "[3]"])
+    }
+
+    @Test func notesUseTheFilesLinkDefinitions() throws {
+        let markdown = """
+            Text[^1] and [a link][site].
+
+            [^1]: See [the site][site] and [the other][Other Site].
+
+            [site]: http://example.com
+            [other site]: http://example.org "Other"
+            """
+        #expect(try open(markdown).chapter(at: 0).text == "Text[1] and a link.\n———\n[1] See the site and the other.")
+
+        // In a file parsed in pieces, the definition is far from the note.
+        var long = "[site]: http://example.com\n\nText[^1].\n\n"
+        for index in 0..<12_000 { long += "Paragraph \(index) of words that fill the file.\n\n" }
+        long += "[^1]: See [the site][site].\n"
+        #expect(long.utf8.count > 2 * MarkdownSource.pieceLength)
+        #expect(try open(long).fullText().hasSuffix("———\n[1] See the site."))
+    }
+
+    @Test func referencesBeyondTheCapStayAsWritten() throws {
+        // Every reference costs a marker, an anchor and a run: past the cap they stay text,
+        // and a file of more references than it may have runs still opens.
+        let count = 600_000
+        let markdown = String(repeating: "word[^a] ", count: count) + "\n\n[^a]: The note.\n"
+        let clock = ContinuousClock()
+        var book: MarkdownBook?
+        let elapsed = try clock.measure { book = try open(markdown) }
+        print("\(count) Markdown references: \(elapsed)")
+        // The text is cut into parts of 6,000 characters, which may fall inside a reference.
+        let text = try #require(book).allChapters().map(\.text).joined()
+        #expect(text.components(separatedBy: "[1]").count - 1 == RichDocument.maxReferences + 1)
+        #expect(text.components(separatedBy: "[^a]").count - 1 == count - RichDocument.maxReferences)
+        #expect(text.hasSuffix("———\n[1] The note."))
+        try checkInvariants(try #require(book))
+
+        // The cap is shared with the notes' own references.
+        let crossed = "Body[^a][^b].\n\n[^a]: " + String(repeating: "x[^b] ", count: 10) + "\n[^b]: B.\n"
+        let source = try MarkdownSource(Data(crossed.utf8), maxReferences: 6)
+        #expect(source.text.hasPrefix("Body" + NoteMarker.reference(1) + NoteMarker.reference(2) + ".\n"))
+        let inputs = source.noteInputs(numbers: [1: 1, 2: 2])
+        #expect(inputs.map(\.number) == [1, 2])
+        #expect(inputs[0].markdown == String(repeating: "x" + NoteMarker.reference(2) + " ", count: 4)
+            + String(repeating: "x[^b] ", count: 6))
+    }
+
+    @Test func markerCharactersInTheFileAreText() throws {
+        // A file may hold the characters a reference marker is made of: without notes they
+        // are left as they are, and with notes only a marker of one of them counts.
+        let forged = "\u{FFF9}\u{E001}\u{FFFB}"
+        let plain = try open("Plain text \(forged) here.\n").chapter(at: 0)
+        #expect(plain.text == "Plain text \(forged) here.")
+        #expect(plain.styleRuns.isEmpty)
+        let picture = try open("![alt \(forged)](data:image/png;base64,iVBORw0KGgo=) and text.\n").chapter(at: 0)
+        #expect(picture.attachments.map(\.altText) == ["alt \(forged)"])
+        let noted = try open("A note[^n] and \(forged)\u{FFF9}\u{E009}\u{FFFB}.\n\n[^n]: The note.\n").chapter(at: 0)
+        #expect(noted.text.hasPrefix("A note[1] and [1]\u{FFF9}\u{E009}\u{FFFB}."))
+    }
+
     @Test func aDocumentWithoutNotesIsUnchanged() throws {
         for markdown in ["No notes here [^ at all.\n\n[^]: empty label\n", "A caret ^ and [brackets].\n", "[^a b]: spaced\n"] {
             #expect(try MarkdownSource(Data(markdown.utf8)).text == markdown)
-            #expect(MarkdownFootnotes(markdown).notes.isEmpty)
+            var text = markdown
+            #expect(MarkdownFootnotes(taking: &text).notes.isEmpty)
+            #expect(text == markdown)
         }
     }
 }
