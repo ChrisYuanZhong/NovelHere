@@ -17,7 +17,7 @@ extension ScrollReaderController: UIScrollViewDelegate {
     }
 
     /// The finger takes the text: the place is live from now on, the menu goes, our own
-    /// animation stops, and auto-follow waits (decision 48).
+    /// animation stops, and read-along detaches (decision 64).
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         keepsAnchor = false
         isAnimatingFollow = false
@@ -39,7 +39,7 @@ extension ScrollReaderController: UIScrollViewDelegate {
         if !decelerate { settle() }
     }
 
-    /// A fling's momentum ran out: the end of the user's move, a touch for auto-follow. Not
+    /// A fling's momentum ran out: the end of the user's move, a touch for read-along. Not
     /// a rest when an explicit reveal stopped it: the text moves on to the sentence.
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
         reader.surfaceEndedMoving()
@@ -79,12 +79,15 @@ extension ScrollReaderController: UIScrollViewDelegate {
         scrollView.setContentOffset(scrollView.contentOffset, animated: false)
     }
 
-    /// Scrolls so the sentence's first line is a fifth of the way down the band: animated
-    /// for a move under a band and a half without Reduce Motion, else at once. The place is
-    /// live after it. False when the text is already there.
+    /// Scrolls so the sentence's first line is at its target in the readable band (a fifth of
+    /// the way down, `ScrollGeometry.followOffset`): animated for a move under a band and a
+    /// half without Reduce Motion, else at once. The place is live after it. False when the
+    /// text is already there.
     @discardableResult
     func follow(_ sentence: ListeningMark) -> Bool {
-        guard let geometry, let offset = geometry.followOffset(for: sentence, in: strip, columns: blockColumns) else {
+        guard let geometry,
+            let offset = geometry.followOffset(for: sentence, in: strip, columns: blockColumns, band: readableBand)
+        else {
             return false
         }
         keepsAnchor = false

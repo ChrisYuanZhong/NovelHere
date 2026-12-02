@@ -24,21 +24,29 @@ protocol ReaderSurface: AnyObject {
     func show(_ position: TextPosition, mark: Range<Int>?)
 
     /// Brings the sentence read aloud into view, in its own chapter, as `kind` says
-    /// (`Reveal`): nothing moves while it is where following leaves it
-    /// (`isShowing(_:entirely: true)`).
+    /// (`Reveal`). The scrolling text moves it as `FollowLine` says in the readable band
+    /// (continuous; the step style for `.follow` under Reduce Motion or VoiceOver): nothing
+    /// moves while its first line is between the band's top and the follow line; the pages
+    /// turn to the page holding its start unless that page is shown (requests-10, decision
+    /// 64).
     func reveal(_ sentence: ListeningMark, as kind: Reveal)
 
     /// The sentence read aloud, highlighted wherever it is shown; nil removes it.
     func paintListening(_ sentence: ListeningMark?)
 
-    /// Whether the sentence is on screen: with `entirely`, where following it leaves the
-    /// text as it is (its start on the page shown; all of it in the scrolling text's band,
-    /// clear of the bars shown); else at least partly in the readable band (`ReadableBand`,
-    /// requests-6 decision 54): a line only under the Dynamic Island, over the home indicator
-    /// or behind the bars shown is not on screen.
-    func isShowing(_ sentence: ListeningMark, entirely: Bool) -> Bool
+    /// Whether the sentence is on screen, at least partly in the readable band
+    /// (`ReadableBand`, requests-6 decision 54): a line only under the Dynamic Island, over
+    /// the home indicator, behind the bars shown or (the scrolling text) under the reader's
+    /// player sheet is not on screen. The pages leave the sheet out: no turn brings a line
+    /// under it above it.
+    func isShowing(_ sentence: ListeningMark) -> Bool
 
-    /// The sentence menu is up over the text: auto-follow leaves the text alone under it.
+    /// Where the sentence is now, for read-along (decision 64): the pages, `.onPage` when the
+    /// page shown holds its start; the scrolling text, its first line's top and the readable
+    /// band; else `.away`.
+    func followSpot(of sentence: ListeningMark) -> FollowSpot
+
+    /// The sentence menu is up over the text: read-along leaves the text alone under it.
     var isMenuUp: Bool { get }
 
     /// The reader's place now: the first character of the page the reader turned to (of
@@ -86,12 +94,14 @@ protocol ReaderSurface: AnyObject {
 
 /// How a reveal brings the listening sentence into view (`ReaderSurface.reveal`).
 enum Reveal: Equatable {
-    /// Auto-follow (requests-6 decision 48): never fights the user. Nothing moves while a
-    /// finger, momentum, a turn's animation, a scrub, the menu or a jump still waiting for
-    /// its page has the text, and a move refused is not made later; a short move is
-    /// animated.
+    /// Read-along (requests-10 decision 64, after requests-6 decision 48): never fights the
+    /// user. Nothing moves while a finger, momentum, a turn's animation, a scrub, the menu
+    /// or a jump still waiting for its page has the text, and a move refused is not made
+    /// later; a short move is animated. Under Reduce Motion or VoiceOver the scrolling text
+    /// moves in steps (`FollowLine.Style.step`).
     case follow
-    /// Play, Read from Here, the book opening at the sentence (decisions 39, 53): the menu
+    /// Play, Read from Here, the book opening at the sentence, the reader's headphones
+    /// (decisions 39, 53, 64): the menu
     /// closes and a fling or the surface's own animation stops, to move at once, or, while a
     /// page turns, as soon as the turn ends; only a scrub refuses it. A short move is
     /// animated, a longer one is not.
@@ -101,6 +111,6 @@ enum Reveal: Equatable {
     /// (`ReturnGlide`); the pages play one turn toward the sentence's page.
     case back
 
-    /// Moves whatever the user is doing (all but auto-follow).
+    /// Moves whatever the user is doing (all but read-along's following).
     var isExplicit: Bool { self != .follow }
 }

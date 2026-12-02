@@ -165,7 +165,7 @@ extension ScrollReaderController {
         case .layout:
             return geometry.anchorOffset(for: target.position, in: strip, columns: blockColumns)
         case .follow(let sentence):
-            return geometry.followOffset(for: sentence, in: strip, columns: blockColumns)
+            return geometry.followOffset(for: sentence, in: strip, columns: blockColumns, band: readableBand)
         case .chapterEnd:
             guard let block = strip.block(chapter: target.position.chapterIndex), block.extent.tail != nil else { return nil }
             return geometry.clamped((block.bottom - geometry.screen).rounded(), in: strip)

@@ -6,8 +6,9 @@ import QuartzCore
 // (requests-4 decision 28, `ScrubGesture`) starts a session, the finger's moves step the
 // surface's text (by page, or by scroll), and the lift ends it with one save. The scrub moves
 // only the text: the voice plays on, 回到朗读位置 appears once the listening sentence leaves
-// the screen (requests-6 decision 47), and auto-follow leaves the text alone while it lasts
-// and for a second after (decision 48).
+// the screen (requests-6 decision 47), read-along leaves the text alone while it lasts and
+// for a second after (decision 48), and a scrub that moved the text detaches read-along
+// (decision 64).
 extension ReaderModel {
     #if DEBUG
     private static let scrubLogger = Logger(subsystem: "com.chriszhong.HereBook", category: "Scrub")
@@ -48,7 +49,7 @@ extension ReaderModel {
     }
 
     /// The finger lifted, the gesture was canceled, or something interrupted the scrub:
-    /// the surface shows what it scrubbed to, reports and saves it once, and auto-follow
+    /// the surface shows what it scrubbed to, reports and saves it once, and read-along
     /// waits a second from now. Idempotent.
     func endScrub() {
         guard var session = scrubSession else { return }
@@ -80,7 +81,7 @@ extension ReaderModel {
 
     /// VoiceOver's "Position in Chapter" adjustment: a page (or a tenth of the chapter's
     /// range) forward or back, as one begin / scrub / end on the surface, so it saves once
-    /// and counts as the user's move like a scrub. No haptic.
+    /// and counts as the user's move like a scrub (read-along detaches). No haptic.
     func adjustChapterPosition(forward: Bool) {
         guard phase == .reading, !isScrubbing, let surface, let span = surface.scrubSpan(),
             let position = span.position, span.upperBound > 0
@@ -88,7 +89,7 @@ extension ReaderModel {
         let step = span.unit == .pages ? 1 : 0.1
         let target = min(max(position + (forward ? step : -step), 0), span.reachable)
         guard target != position else { return }
-        noteUserMove()
+        userMovedText("position in chapter")
         surface.beginScrub()
         surface.scrub(to: target)
         surface.endScrub(moved: true)
@@ -97,7 +98,7 @@ extension ReaderModel {
     private func apply(_ effects: [ScrubSession.Effect]) {
         for effect in effects {
             switch effect {
-            case .stopFollowing: noteUserMove()
+            case .stopFollowing: userMovedText("scrub")
             case .scrub(let position): surface?.scrub(to: position)
             case .end(let moved): surface?.endScrub(moved: moved)
             }

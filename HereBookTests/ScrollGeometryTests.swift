@@ -126,25 +126,84 @@ struct ScrollGeometryTests {
         #expect(geometry.jumpOffset(to: TextPosition(chapterIndex: 3, utf16Offset: 0), in: setup.strip, columns: setup.columns) == nil)
     }
 
-    @Test func followingPutsTheSentenceAFifthDownTheBand() throws {
-        let setup = one
-        let offset = try #require(geometry.followOffset(for: sentence(500..<520), in: setup.strip, columns: setup.columns))
-        let lineTop = 74 + 1_500 - offset
-        #expect(abs(lineTop - (geometry.band.minY + 0.2 * geometry.band.height)) <= 0.5)
-        #expect(geometry.isShowing(sentence(500..<520), entirely: true, in: setup.strip, columns: setup.columns, offset: offset))
+    // MARK: - Read-along (requests-10, decision 64)
+
+    /// The bands of an iPhone 18 Pro in portrait: the bars hidden, shown, and shown with the
+    /// reader's compact player.
+    private let hidden: Range<CGFloat> = 62..<840
+    private let bars: Range<CGFloat> = 116..<778
+    private let compact: Range<CGFloat> = 116..<580
+
+    private func followOffset(
+        _ mark: ListeningMark, band: Range<CGFloat>, in setup: (strip: ScrollStrip, columns: [Int: ChapterColumn])
+    ) -> CGFloat? {
+        geometry.followOffset(for: mark, in: setup.strip, columns: setup.columns, band: band)
     }
 
-    @Test func aSentenceIsShownEntirelyOrPartly() {
+    private func span(
+        _ mark: ListeningMark, at offset: CGFloat, in setup: (strip: ScrollStrip, columns: [Int: ChapterColumn])
+    ) -> ClosedRange<CGFloat>? {
+        geometry.screenSpan(of: mark, in: setup.strip, columns: setup.columns, offset: offset)
+    }
+
+    /// The sentence's first line on the follow line, a fifth of the way down the band, to
+    /// within half a point (offsets are whole points).
+    @Test func followingPutsTheFirstLineOnTheLine() throws {
+        let setup = one
+        let mark = sentence(500..<520)
+        // Line 50's top is at strip 1,574.
+        let whole = try #require(followOffset(mark, band: hidden, in: setup))
+        #expect(whole == 1_356)
+        #expect(abs(1_574 - whole - 217.6) <= 0.5)
+        let shown = try #require(followOffset(mark, band: bars, in: setup))
+        #expect(abs(1_574 - shown - 248.4) <= 0.5)
+        let player = try #require(followOffset(mark, band: compact, in: setup))
+        #expect(player == 1_365)
+        #expect(abs(1_574 - player - 208.8) <= 0.5)
+    }
+
+    /// Lines 50 and 51 (strip 1,574 to 1,628) on screen; nil for a chapter not in the strip.
+    @Test func theScreenSpanIsTheSentencesLines() {
+        let setup = one
+        #expect(span(sentence(500..<520), at: 1_356, in: setup) == 218...272)
+        // One line.
+        #expect(span(sentence(500..<505), at: 1_356, in: setup) == 218...242)
+        #expect(span(sentence(chapter: 2, 0..<10), at: 0, in: setup) == nil)
+    }
+
+    /// A sentence starting on the line, or between the band's top and the line, is left where
+    /// it is (a backward skip, or the voice catching up, is never pulled down).
+    @Test func aSentenceOnTheLineOrAboveIsLeftWhereItIs() throws {
+        let setup = one
+        let mark = sentence(500..<520)
+        for offset: CGFloat in [1_356, 1_386] {
+            let lines = try #require(span(mark, at: offset, in: setup))
+            #expect(!FollowLine.needsMove(top: lines.lowerBound, bottom: lines.upperBound, in: hidden, style: .continuous))
+        }
+        // Above the band: brought down to the line.
+        let above = try #require(span(mark, at: 1_600, in: setup))
+        #expect(FollowLine.needsMove(top: above.lowerBound, bottom: above.upperBound, in: hidden, style: .continuous))
+    }
+
+    /// A sentence starting a line lower than the line moves the text up a line.
+    @Test func aSentenceOneLineLowerMovesOneLine() throws {
+        let setup = one
+        let mark = sentence(500..<520)
+        let lines = try #require(span(mark, at: 1_326, in: setup))
+        #expect(lines.lowerBound == 248)
+        #expect(FollowLine.needsMove(top: lines.lowerBound, bottom: lines.upperBound, in: hidden, style: .continuous))
+        #expect(followOffset(mark, band: hidden, in: setup) == CGFloat(1_356))
+    }
+
+    @Test func aSentenceIsShownPartly() {
         let setup = one
         let mark = sentence(500..<520)
         // Lines 50 and 51: strip 1,574 to 1,628.
-        #expect(geometry.isShowing(mark, entirely: true, in: setup.strip, columns: setup.columns, offset: 1_400))
-        #expect(!geometry.isShowing(mark, entirely: true, in: setup.strip, columns: setup.columns, offset: 1_520))
-        #expect(geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 1_520))
-        #expect(!geometry.isShowing(mark, entirely: true, in: setup.strip, columns: setup.columns, offset: 800))
-        #expect(geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 800))
-        #expect(!geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 2_000))
-        #expect(!geometry.isShowing(sentence(chapter: 2, 0..<10), entirely: false, in: setup.strip, columns: setup.columns, offset: 0))
+        #expect(geometry.isShowing(mark, in: setup.strip, columns: setup.columns, offset: 1_400))
+        #expect(geometry.isShowing(mark, in: setup.strip, columns: setup.columns, offset: 1_520))
+        #expect(geometry.isShowing(mark, in: setup.strip, columns: setup.columns, offset: 800))
+        #expect(!geometry.isShowing(mark, in: setup.strip, columns: setup.columns, offset: 2_000))
+        #expect(!geometry.isShowing(sentence(chapter: 2, 0..<10), in: setup.strip, columns: setup.columns, offset: 0))
     }
 
     /// Partly on screen (requests-6 decisions 47, 54: Back to Listening Position shows only
@@ -156,51 +215,47 @@ struct ScrollGeometryTests {
         // The safe band: below the island (62), above the home indicator (874 - 34).
         #expect(geometry.safeBand == 62..<840)
         // Lines 50 and 51: strip 1,574 to 1,628.
-        #expect(geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 1_628 - 62 - 1))
-        #expect(!geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 1_628 - 62))
-        #expect(geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 1_574 - 840 + 1))
-        #expect(!geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 1_574 - 840))
+        #expect(geometry.isShowing(mark, in: setup.strip, columns: setup.columns, offset: 1_628 - 62 - 1))
+        #expect(!geometry.isShowing(mark, in: setup.strip, columns: setup.columns, offset: 1_628 - 62))
+        #expect(geometry.isShowing(mark, in: setup.strip, columns: setup.columns, offset: 1_574 - 840 + 1))
+        #expect(!geometry.isShowing(mark, in: setup.strip, columns: setup.columns, offset: 1_574 - 840))
     }
 
     /// With the bars shown, a sentence only behind the top bar or the bottom bar is off
-    /// screen (decision 54), and following moves one that is behind the bottom bar.
-    @Test func theBarsShownNarrowWhatIsOnScreen() {
+    /// screen (decision 54), and following puts it clear of both.
+    @Test func theBarsShownNarrowWhatIsOnScreen() throws {
         let setup = one
         let mark = sentence(500..<520)
         let bars: Range<CGFloat> = 110..<760
         // Screen 54 to 108: inside the safe band's top line, behind the top bar.
-        #expect(geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 1_520))
-        #expect(
-            !geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 1_520, readable: bars))
+        #expect(geometry.isShowing(mark, in: setup.strip, columns: setup.columns, offset: 1_520))
+        #expect(!geometry.isShowing(mark, in: setup.strip, columns: setup.columns, offset: 1_520, readable: bars))
         // Screen 114 to 168: below the top bar.
-        #expect(
-            geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 1_460, readable: bars))
+        #expect(geometry.isShowing(mark, in: setup.strip, columns: setup.columns, offset: 1_460, readable: bars))
         // Screen 766 to 820: behind the bottom bar.
-        #expect(
-            !geometry.isShowing(mark, entirely: false, in: setup.strip, columns: setup.columns, offset: 808, readable: bars))
-        // Screen 720 to 774: where following leaves it with the bars hidden, not with them
-        // shown (it runs behind the bottom bar).
-        #expect(geometry.isShowing(mark, entirely: true, in: setup.strip, columns: setup.columns, offset: 854))
-        #expect(
-            !geometry.isShowing(mark, entirely: true, in: setup.strip, columns: setup.columns, offset: 854, readable: bars))
+        #expect(!geometry.isShowing(mark, in: setup.strip, columns: setup.columns, offset: 808, readable: bars))
         // Where following puts it is clear of both bars.
-        let followed = geometry.followOffset(for: mark, in: setup.strip, columns: setup.columns)
-        #expect(
-            followed.map {
-                geometry.isShowing(mark, entirely: true, in: setup.strip, columns: setup.columns, offset: $0, readable: bars)
-            } == true)
+        let followed = try #require(followOffset(mark, band: bars, in: setup))
+        let lines = try #require(span(mark, at: followed, in: setup))
+        #expect(lines.lowerBound >= bars.lowerBound && lines.upperBound <= bars.upperBound)
+        // And the player sheet: a sentence under it is off screen.
+        #expect(!geometry.isShowing(mark, in: setup.strip, columns: setup.columns, offset: 1_574 - 580, readable: compact))
+        #expect(geometry.isShowing(mark, in: setup.strip, columns: setup.columns, offset: 1_574 - 579, readable: compact))
     }
 
-    @Test func aSentenceTallerThanTheBandIsShownByItsFirstBand() {
+    /// A sentence too tall to end above the band's bottom from the line is raised until it
+    /// ends 12 points above it, never higher than 12 points below the band's top.
+    @Test func aTallSentenceIsRaisedToFitTheBand() throws {
         let setup = one
-        // Lines 30 to 79: taller than the band. At the band's top, and where following
-        // leaves it, it is as shown as it can be.
-        let long = sentence(300..<800)
-        let offset = 74 + 900 - geometry.band.minY
-        #expect(geometry.isShowing(long, entirely: true, in: setup.strip, columns: setup.columns, offset: offset))
-        let followed = geometry.followOffset(for: long, in: setup.strip, columns: setup.columns)
-        #expect(followed.map { geometry.isShowing(long, entirely: true, in: setup.strip, columns: setup.columns, offset: $0) } == true)
-        #expect(!geometry.isShowing(long, entirely: true, in: setup.strip, columns: setup.columns, offset: offset - 200))
+        // Lines 50 to 63: 414 tall, first line at 154.
+        let raised = try #require(followOffset(sentence(500..<640), band: compact, in: setup))
+        #expect(1_574 - raised == 154)
+        // Lines 30 to 79: taller than the band, first line at 128 (the band's top and 12).
+        let long = try #require(followOffset(sentence(300..<800), band: compact, in: setup))
+        #expect(974 - long == 128)
+        // Lines 50 to 59: 294 tall, it fits below the line.
+        let fits = try #require(followOffset(sentence(500..<600), band: compact, in: setup))
+        #expect(abs(1_574 - fits - 208.8) <= 0.5)
     }
 
     @Test func theVisibleOffsetsAreTheLinesWhollyInTheBand() {
@@ -224,7 +279,7 @@ struct ScrollGeometryTests {
         let top = geometry.clamped(block.top.rounded(), in: strip)
         #expect(geometry.jumpOffset(to: position, in: strip, columns: columns) == top)
         #expect(geometry.anchorOffset(for: position, in: strip, columns: columns) == top)
-        #expect(geometry.followOffset(for: sentence(chapter: 1, 0..<0), in: strip, columns: columns) == top)
+        #expect(geometry.followOffset(for: sentence(chapter: 1, 0..<0), in: strip, columns: columns, band: hidden) == top)
         // Alone in the strip, it is the place wherever the text is.
         var alone = ScrollStrip()
         alone.reset(chapter: 1, geometry.extent(of: empty))

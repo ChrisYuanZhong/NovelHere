@@ -245,7 +245,7 @@ extension PagedReaderController: UIPageViewControllerDataSource {
 
 extension PagedReaderController: UIPageViewControllerDelegate {
     /// A finger is turning the page: the menu goes, a jump still waiting is dropped, and
-    /// auto-follow waits (requests-6 decision 48).
+    /// read-along detaches (requests-10 decision 64).
     func pageViewController(_ pageViewController: UIPageViewController, willTransitionTo pendingViewControllers: [UIViewController]) {
         isUserTurning = true
         waiting = nil
@@ -255,7 +255,7 @@ extension PagedReaderController: UIPageViewControllerDelegate {
     }
 
     /// The finger let go and the page finished moving: on the new page, or back on the old
-    /// one. The end of the turn counts as a touch for auto-follow, and a reveal asked for
+    /// one. The end of the turn counts as a touch for read-along, and a reveal asked for
     /// during it is made on the next run-loop turn: a sliding page view set to another page
     /// from within this callback keeps showing the old one while it reports the new one.
     func pageViewController(

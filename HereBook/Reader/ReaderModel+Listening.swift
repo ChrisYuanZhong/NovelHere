@@ -8,7 +8,8 @@ import QuartzCore
 import TTSPlanning
 
 // Listening from the reader (PLAN 4.5, 6.11): the play button, 从这里朗读, the sentence
-// highlight and the text following it (requests-6 decision 48), 回到朗读位置 (decision 47).
+// highlight and the text following it (read-along, requests-10 decision 64), 回到朗读位置
+// (decision 47).
 extension ReaderModel {
     /// The reader's book is being read aloud (or audio for it is on its way): from the
     /// snapshot's book and state alone (`AppModel.playing`), so the bottom bar's play button
@@ -57,13 +58,14 @@ extension ReaderModel {
     /// Runs the commands, then brings the sentence they play into view at once, whoever
     /// touched the text (decision 48: Play and Read from Here always move it), from the
     /// coordinator's own snapshot: the reader's `listening` comes a moment later through the
-    /// app's stream. A failure is shown with the shared wording (`PlaybackError.message`).
+    /// app's stream. The text follows it from then on (decision 64). A failure is shown with
+    /// the shared wording (`PlaybackError.message`).
     private func play(_ commands: (PlaybackCoordinator) async throws(PlaybackError) -> Void) async {
         let coordinator = app.services.coordinator
         do throws(PlaybackError) {
             try await commands(coordinator)
             if let playing = ListeningMark.shown(in: coordinator.snapshot, bookID: bookID, stored: storedListening) {
-                surface?.reveal(playing, as: .explicit)
+                revealListening(playing, as: .explicit)
             }
         } catch {
             playbackError = error
@@ -74,28 +76,35 @@ extension ReaderModel {
 
     /// The sentence where listening is changed (`ListeningMark.shown`): it is highlighted,
     /// lighter while paused (requests-5 decision 40). Playback starting, from any control,
-    /// brings it into view, so the text goes to where it resumed (decision 39). Playback
-    /// moving on to another sentence moves the text only as auto-follow says (requests-6
-    /// decision 48): when the sentence highlighted until now is on screen and the surface
-    /// was left alone for a second; else this transition leaves the text where it is, and
-    /// nothing is owed. Pausing, and a paused sentence moving, keep the text where it is.
-    /// 回到朗读位置 follows what is on screen at once (decision 47).
+    /// brings it into view, so the text goes to where it resumed (decision 39), and the text
+    /// follows from then on. Another sentence, read aloud or moved while paused by a control,
+    /// moves the text as read-along says (requests-10 decision 64, `ReadAlong`): while it
+    /// follows, unless held (a finger, the menu, a scrub, the second after a touch: nothing
+    /// owed); while detached, only once the voice caught up with what is shown, the user's
+    /// move having come to rest. Pausing keeps the text where it is. 回到朗读位置 follows what
+    /// is on screen at once (decision 47).
     func listeningChanged(to mark: ListeningMark?) {
         let previous = listening
         listening = mark
         rememberListening(mark)
-        // The sentence highlighted until now is looked for on screen before anything moves
-        // or is painted.
+        // Where the new sentence is is looked for before anything moves or is painted.
         if let mark, let surface {
-            let previousOnScreen = previous.map { surface.isShowing($0, entirely: false) } ?? false
-            let now = CACurrentMediaTime()
-            let move = AutoFollow.move(
-                from: previous, to: mark, previousOnScreen: previousOnScreen, menuIsUp: surface.isMenuUp, touch: touch,
-                now: now)
+            let wasFollowing = readAlong.mode == .following
+            // Only detached text at rest can be caught up with.
+            let asksSpot = !wasFollowing && !readAlong.isUserMoving
+            let spot = asksSpot ? surface.followSpot(of: mark) : .away
+            let isHeld = surface.isMenuUp || !touch.isQuiet(at: CACurrentMediaTime())
+            #if DEBUG
+                let wasMoving = readAlong.isUserMoving
+                let before = asksSpot ? spot : surface.followSpot(of: mark)
+            #endif
+            let move = readAlong.sentenceChanged(from: previous, to: mark, spot: spot, isHeld: isHeld)
             if let move { surface.reveal(mark, as: move == .reveal ? .explicit : .follow) }
             #if DEBUG
-                if mark.isActive, previous != mark {
-                    logTransition(to: mark, move: move, previousOnScreen: previousOnScreen, quiet: touch.isQuiet(at: now))
+                if previous != mark {
+                    logTransition(
+                        to: mark, move: move, wasFollowing: wasFollowing, wasMoving: wasMoving, isHeld: isHeld,
+                        spot: before)
                 }
             #endif
         }
@@ -103,20 +112,74 @@ extension ReaderModel {
         updateListeningOnScreen()
     }
 
-    #if DEBUG
-        /// What a sentence read aloud did to the text, by offsets only (no book text), for the
-        /// simulator checks of decision 48.
-        private func logTransition(to mark: ListeningMark, move: AutoFollow.Move?, previousOnScreen: Bool, quiet: Bool) {
-            let what = switch move {
-            case .reveal: "revealed"
-            case .follow: "followed"
-            case nil: "left alone"
+    /// An explicit reveal of `mark` (Play, Read from Here, Back to Listening Position, the
+    /// reader's headphones): the text follows the voice from now on (decision 64).
+    func revealListening(_ mark: ListeningMark, as kind: Reveal) {
+        readAlong.engage()
+        surface?.reveal(mark, as: kind)
+    }
+
+    /// The user moved the text (a drag or fling, a page turn, the status bar's tap, a scrub
+    /// that moved, VoiceOver's scroll or Position in Chapter, a jump, a chapter button):
+    /// read-along detaches, keeping where the sentence was as the move began (decision 64),
+    /// and the quiet second starts again. A reveal the headphones armed is not made.
+    func userMovedText(_ why: StaticString) {
+        noteSurfaceActivity()
+        disarmPlayerReveal(because: "the user moved the text")
+        let spot = listening.flatMap { surface?.followSpot(of: $0) } ?? .away
+        #if DEBUG
+            let wasFollowing = readAlong.mode == .following
+        #endif
+        readAlong.userMoved(from: spot)
+        #if DEBUG
+            if wasFollowing {
+                Self.logger.info(
+                    "Read-along: following → detached (\(why.description, privacy: .public), \(Self.describe(spot), privacy: .public))")
             }
+        #endif
+    }
+
+    /// Something of the user's on the surface began or ended (a lift, the end of a fling or
+    /// of a turn, the sentence menu): read-along waits a second from now (decision 48); the
+    /// mode stays.
+    func noteSurfaceActivity() {
+        touch.noteActivity(at: CACurrentMediaTime())
+    }
+
+    #if DEBUG
+        /// What a change of the listening sentence did to the text, by offsets and points only
+        /// (no book text), for the simulator checks of decision 64: the mode, the decision, and
+        /// where the sentence's first line was in the follow band.
+        private func logTransition(
+            to mark: ListeningMark, move: AutoFollow.Move?, wasFollowing: Bool, wasMoving: Bool, isHeld: Bool,
+            spot: FollowSpot
+        ) {
+            let what: String
+            switch move {
+            case .reveal: what = "revealed"
+            case .follow: what = wasFollowing ? "followed" : "caught up, followed"
+            case nil: what = isHeld && (wasFollowing || (!wasMoving && spot.isCaughtUp)) ? "held" : "left alone"
+            }
+            let mode =
+                readAlong.mode == .following ? "following" : wasMoving ? "detached, the user's move under way" : "detached"
             Self.logger.info(
                 """
-                Listening sentence \(mark.chapterIndex):\(mark.utf16Range.lowerBound): text \(what, privacy: .public) \
-                (previous on screen \(previousOnScreen), quiet \(quiet), menu \(self.surface?.isMenuUp == true))
+                Listening sentence \(mark.chapterIndex):\(mark.utf16Range.lowerBound)\(mark.isActive ? "" : " (paused)", privacy: .public): \
+                text \(what, privacy: .public) (\(mode, privacy: .public), \(Self.describe(spot), privacy: .public))
                 """)
+        }
+
+        /// A spot by its numbers: "band 116–580, line 209, top 247", "on its page", "away".
+        static func describe(_ spot: FollowSpot) -> String {
+            switch spot {
+            case .away: return "away"
+            case .onPage: return "on its page"
+            case .line(let top, let band):
+                let line = Int(FollowLine.line(in: band).rounded())
+                let lower = Int(band.lowerBound.rounded())
+                let upper = Int(band.upperBound.rounded())
+                return "band \(lower)–\(upper), line \(line), top \(Int(top.rounded()))"
+            }
         }
     #endif
 
@@ -131,16 +194,11 @@ extension ReaderModel {
 
     /// 回到朗读位置: the sentence comes into view at once, even while the text is still
     /// moving from a fling (requests-6 decision 53), always animated however far it is
-    /// (decision 58, `Reveal.back`); the button goes once it is on screen.
+    /// (decision 58, `Reveal.back`), and the text follows it from then on (decision 64); the
+    /// button goes once it is on screen.
     func returnToListening() {
         guard let listening else { return }
         Self.logger.info("Back to Listening Position: to \(listening.chapterIndex):\(listening.utf16Range.lowerBound)")
-        surface?.reveal(listening, as: .back)
-    }
-
-    /// The user moved the text (a drag, a turn, a jump, a scrub's step), or a move of theirs
-    /// came to an end: auto-follow waits a second from now.
-    func noteUserMove() {
-        touch.noteActivity(at: CACurrentMediaTime())
+        revealListening(listening, as: .back)
     }
 }

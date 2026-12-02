@@ -19,11 +19,12 @@ extension PagedReaderController: ReaderSurface {
     /// Turns to the page where the sentence starts, unless that page is shown; a turn to
     /// the page next to it is animated, a longer move is not, but Back to Listening Position
     /// always plays one turn toward the sentence's page (decision 58). Never while a finger
-    /// scrubs. Auto-follow does not turn while a finger turns a page, a menu is up, a turn
-    /// animates or a jump waits for its page (`PagedFollow`): that transition is let go
-    /// (requests-6 decision 48). An explicit reveal (requests-6 decision 53) asked for
-    /// during a turn is made as soon as the turn ends (`revealOwed`), to the sentence read
-    /// aloud then.
+    /// scrubs. Read-along does not turn while a finger turns a page, a menu is up, a turn
+    /// animates or a jump waits for its page (`PagedFollow`): that change is let go
+    /// (requests-6 decision 48, requests-10 decision 64). With the reader's player sheet up,
+    /// a sentence low on the page sits under it until it starts on the next page. An
+    /// explicit reveal (requests-6 decision 53) asked for during a turn is made as soon as
+    /// the turn ends (`revealOwed`), to the sentence read aloud then.
     func reveal(_ sentence: ListeningMark, as kind: Reveal) {
         guard !isScrubbing else { return }
         let target = PageTarget.containing(chapter: sentence.chapterIndex, offset: sentence.utf16Range.lowerBound)
@@ -61,16 +62,26 @@ extension PagedReaderController: ReaderSurface {
         setListening(sentence)
     }
 
-    /// Entirely: the page shown holds its start (where following leaves the pages). Partly:
-    /// some of its lines on the page shown lie in the readable band (requests-6 decision
-    /// 54), not only behind the bars shown.
-    func isShowing(_ sentence: ListeningMark, entirely: Bool) -> Bool {
+    /// Some of its lines on the page shown lie in the readable band (requests-6 decision 54),
+    /// not only behind the bars shown. The reader's player sheet is left out here (the band
+    /// without it, `baseReadableBand`): a page cannot be moved to bring a line under the
+    /// sheet above it, so the sentence stays there until it starts on the next page
+    /// (requests-10 decision 64), and 回到朗读位置 above the compact sheet (addendum A5) would
+    /// have nothing to bring back on the page shown.
+    func isShowing(_ sentence: ListeningMark) -> Bool {
         guard let shown = current?.shown, shown.chapter.index == sentence.chapterIndex else { return false }
-        let holdsStart = shown.holds(sentence.utf16Range.lowerBound)
-        if entirely { return holdsStart }
         return PageVisibility.isReadable(
             sentence.utf16Range, lines: shown.frame.lines.map { ($0.range, $0.rect) }, pageRange: shown.page.range,
-            holdsStart: holdsStart, readable: readableBand)
+            holdsStart: shown.holds(sentence.utf16Range.lowerBound), readable: baseReadableBand)
+    }
+
+    /// `.onPage` while the page shown holds its start (where following leaves the pages,
+    /// decision 64), else `.away`.
+    func followSpot(of sentence: ListeningMark) -> FollowSpot {
+        guard let shown = current?.shown, shown.chapter.index == sentence.chapterIndex,
+            shown.holds(sentence.utf16Range.lowerBound)
+        else { return .away }
+        return .onPage
     }
 
     var isMenuUp: Bool { current?.isMenuUp == true }
@@ -78,7 +89,7 @@ extension PagedReaderController: ReaderSurface {
     var place: TextPosition? { anchor }
 }
 
-/// When auto-follow may turn the pages (requests-6 decision 48), once no finger turns a page
+/// When read-along may turn the pages (requests-6 decision 48), once no finger turns a page
 /// and no turn animates: not under the sentence menu, nor while a jump or a new layout waits
 /// for its page (`PagedReaderController.waiting`): that is the user's own move, which a
 /// following turn would throw away, its bookmark or search hit never shown.

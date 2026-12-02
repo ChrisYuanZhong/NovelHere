@@ -18,9 +18,12 @@ extension ScrollReaderController: ReaderSurface {
         go(to: Target(position: position, kind: .jump))
     }
 
-    /// Scrolls the sentence a fifth of the way down the band, unless it is where following
-    /// leaves it. Auto-follow does nothing while the finger, momentum, a scrub, the menu or
-    /// our own animation (other than following) has the text; an explicit reveal
+    /// Scrolls the sentence's first line to the follow line, a fifth of the way down the
+    /// readable band (raised for a tall sentence), unless `FollowLine` leaves it where it is
+    /// (read-along, requests-10 decision 64: continuous, or the step style for `.follow`
+    /// under Reduce Motion or VoiceOver; a sentence between the band's top and the line is
+    /// never pulled down). Following does nothing while the finger, momentum, a scrub, the
+    /// menu or our own animation (other than following) has the text; an explicit reveal
     /// (requests-6 decisions 48, 53) closes the menu and stops a fling or our own animation
     /// where it is, then moves, so the first tap on 回到朗读位置 works while the text still
     /// glides. In another chapter: scrolled to when in the strip, else shown as a jump is.
@@ -46,19 +49,24 @@ extension ScrollReaderController: ReaderSurface {
             self.target = following
             return
         }
-        guard !isShowing(sentence, entirely: true) else { return }
+        guard needsFollowMove(sentence, kind: kind) else { return }
         var stopped = false
         if kind.isExplicit {
             closeMenu()
             stopped = stopMoving()
             if stopped { Self.logger.info("Reveal stopped the moving text at offset \(Int(self.scrollView.contentOffset.y))") }
         } else {
-            guard isAtRest || isAnimatingFollow, !isMenuUp else { return }
+            guard isAtRest || isAnimatingFollow, !isMenuUp else {
+                #if DEBUG
+                    Self.logger.info("Follow: refused (\(self.isMenuUp ? "menu up" : "text moving", privacy: .public))")
+                #endif
+                return
+            }
         }
         // A neighbor ready to join joins first.
         applyWindow()
         guard blocks[sentence.chapterIndex]?.layout == layoutCount, stripLayout == layoutCount, let geometry,
-            let offset = geometry.followOffset(for: sentence, in: strip, columns: blockColumns)
+            let offset = geometry.followOffset(for: sentence, in: strip, columns: blockColumns, band: readableBand)
         else {
             go(to: following)
             return
@@ -69,6 +77,29 @@ extension ScrollReaderController: ReaderSurface {
             // Already there once stopped: the stopped fling comes to rest here.
             settle()
         }
+    }
+
+    /// Whether the sentence moves (`FollowLine.needsMove` in the readable band): always while
+    /// it is not laid out where the text is.
+    private func needsFollowMove(_ sentence: ListeningMark, kind: Reveal) -> Bool {
+        guard let geometry,
+            let span = geometry.screenSpan(of: sentence, in: strip, columns: blockColumns, offset: scrollView.contentOffset.y)
+        else { return true }
+        let steps = kind == .follow && (UIAccessibility.isReduceMotionEnabled || UIAccessibility.isVoiceOverRunning)
+        let band = readableBand
+        let needs = FollowLine.needsMove(
+            top: span.lowerBound, bottom: span.upperBound, in: band, style: steps ? .step : .continuous)
+        #if DEBUG
+            let target = FollowLine.target(in: band, sentenceHeight: span.upperBound - span.lowerBound)
+            Self.logger.info(
+                """
+                Follow (\(steps ? "step" : "continuous", privacy: .public)): \(needs ? "to move" : "in place", privacy: .public), \
+                band \(Int(band.lowerBound.rounded()))–\(Int(band.upperBound.rounded())), \
+                line \(Int(FollowLine.line(in: band).rounded())), top \(Int(span.lowerBound.rounded())) → \
+                \(Int((needs ? target : span.lowerBound).rounded()))
+                """)
+        #endif
+        return needs
     }
 
     /// Which way the text moves through the book to `position` from the place.
@@ -99,13 +130,20 @@ extension ScrollReaderController: ReaderSurface {
 
     // `isMenuUp` is `+Selection`'s.
 
-    /// Partly: some of its lines in the readable band (requests-6 decision 54), not only
-    /// under the Dynamic Island, the home indicator or the bars shown. Entirely: where
-    /// following leaves it, clear of the bars shown too.
-    func isShowing(_ sentence: ListeningMark, entirely: Bool) -> Bool {
+    /// Some of its lines in the readable band (requests-6 decision 54), not only under the
+    /// Dynamic Island, the home indicator, the bars shown or the reader's player sheet.
+    func isShowing(_ sentence: ListeningMark) -> Bool {
         geometry?.isShowing(
-            sentence, entirely: entirely, in: strip, columns: blockColumns, offset: scrollView.contentOffset.y,
-            readable: readableBand) ?? false
+            sentence, in: strip, columns: blockColumns, offset: scrollView.contentOffset.y, readable: readableBand) ?? false
+    }
+
+    /// Its first line's top on screen and the readable band; `.away` while its chapter or
+    /// first line is not laid out where the text is.
+    func followSpot(of sentence: ListeningMark) -> FollowSpot {
+        guard let geometry,
+            let span = geometry.screenSpan(of: sentence, in: strip, columns: blockColumns, offset: scrollView.contentOffset.y)
+        else { return .away }
+        return .line(top: span.lowerBound, band: readableBand)
     }
 
     var place: TextPosition? {

@@ -34,7 +34,7 @@ extension ScrollReaderController: ScrollReadingSource {
 
     /// On: the first line not wholly shown starts the band. Back: the last line not wholly
     /// shown above ends it. At the strip's end, the next or previous chapter; false at the
-    /// book's ends.
+    /// book's ends. It is the user's move, as a drag is.
     func readingScroll(forward: Bool) -> Bool {
         guard let geometry, let from = place else { return false }
         closeMenu()
@@ -45,6 +45,8 @@ extension ScrollReaderController: ScrollReadingSource {
             ? geometry.bandForward(from: offset, in: strip, columns: blockColumns)
             : geometry.bandBackward(from: offset, in: strip, columns: blockColumns)
         if let next {
+            // The user's own move: read-along detaches (decision 64).
+            reader.surfaceBeganMoving()
             announcesFrom = from.chapterIndex
             setOffset(next)
             settle()
@@ -52,6 +54,7 @@ extension ScrollReaderController: ScrollReadingSource {
         }
         let chapter = from.chapterIndex + (forward ? 1 : -1)
         guard chapter >= 0, chapter < reader.chapterCount else { return false }
+        reader.surfaceBeganMoving()
         announcesFrom = from.chapterIndex
         if forward {
             anchor = TextPosition(chapterIndex: chapter)

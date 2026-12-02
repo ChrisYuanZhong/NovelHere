@@ -3,109 +3,38 @@ import Testing
 import UIKit
 @testable import HereBook
 
-/// requests-6 decision 48: auto-follow moves the text at a sentence transition only when the
-/// sentence highlighted until then is on screen and the reading surface was left alone for a
-/// second; Play, Read from Here and Back to Listening Position move it whatever the touch.
-/// Also what counts as on screen (decisions 47, 54): the readable band, and the lines of the
-/// page shown inside it.
+/// requests-10 decision 64: read-along (`ReadAlong`, `FollowLine`) replaces decision 48's
+/// test; the second after a touch stays a hold (`SurfaceTouch`). Also what counts as on
+/// screen (decisions 47, 54): the readable band, which ends at the reader's player sheet while
+/// it covers part of the text (`SheetCover`), and the lines of the page shown inside it.
 struct ReaderFollowTests {
-    private let first = ListeningMark(chapterIndex: 3, utf16Range: 100..<140, isActive: true)
-    private let second = ListeningMark(chapterIndex: 3, utf16Range: 140..<190, isActive: true)
+    // MARK: - The quiet second
 
-    /// A surface last touched (a lift) at `lifted`.
-    private func touched(at lifted: CFTimeInterval) -> SurfaceTouch {
+    /// The second after a lift, a fling's end or a turn's end is a hold; an earlier time
+    /// never moves the last touch back.
+    @Test func theSecondAfterATouchIsAHold() {
         var touch = SurfaceTouch()
-        touch.began(count: 1, at: lifted - 0.2)
-        touch.ended(count: 1, at: lifted)
-        return touch
-    }
-
-    private func move(
-        from previous: ListeningMark? = nil, to mark: ListeningMark, onScreen: Bool = true, menuIsUp: Bool = false,
-        touch: SurfaceTouch = SurfaceTouch(), now: CFTimeInterval = 100
-    ) -> AutoFollow.Move? {
-        AutoFollow.move(
-            from: previous ?? first, to: mark, previousOnScreen: onScreen, menuIsUp: menuIsUp, touch: touch, now: now)
-    }
-
-    // MARK: - The transition
-
-    @Test func followsWhenTheSentenceWasOnScreenAndTheSurfaceWasLeftAloneASecond() {
-        #expect(move(to: second, touch: touched(at: 99)) == .follow)
-        // Never touched since the reader opened.
-        #expect(move(to: second) == .follow)
-        #expect(AutoFollow.quietSeconds == 1)
-    }
-
-    @Test func aTouchUnderASecondAgoSkipsTheTransition() {
-        #expect(move(to: second, touch: touched(at: 99.01)) == nil)
-        #expect(move(to: second, touch: touched(at: 100)) == nil)
-    }
-
-    @Test func aFingerOnTheSurfaceSkipsTheTransitionHoweverLongItRests() {
-        var touch = SurfaceTouch()
-        touch.began(count: 1, at: 10)
-        #expect(move(to: second, touch: touch, now: 100) == nil)
-        touch.ended(count: 1, at: 100)
-        #expect(move(to: second, touch: touch, now: 100.5) == nil)
-        #expect(move(to: second, touch: touch, now: 101) == .follow)
-    }
-
-    /// A scrub holds the text without a finger on the surface; its end counts as a touch.
-    @Test func aScrubSkipsTheTransitionWhileItLastsAndForASecondAfter() {
-        var touch = SurfaceTouch()
-        touch.beginHold(at: 10)
-        #expect(move(to: second, touch: touch, now: 50) == nil)
-        touch.endHold(at: 50)
-        #expect(move(to: second, touch: touch, now: 50.9) == nil)
-        #expect(move(to: second, touch: touch, now: 51) == .follow)
-    }
-
-    /// The end of a fling's momentum or of a finger's page turn, a drag, a jump: a touch now.
-    @Test func theEndOfMomentumCountsAsATouch() {
-        var touch = touched(at: 10)
+        touch.began(count: 1, at: 98.8)
+        touch.ended(count: 1, at: 99)
+        #expect(!touch.isQuiet(at: 99.5))
+        #expect(touch.isQuiet(at: 100))
         touch.noteActivity(at: 99.5)
-        #expect(move(to: second, touch: touch, now: 100) == nil)
-        #expect(move(to: second, touch: touch, now: 100.5) == .follow)
-        // An earlier time never moves the last touch back.
+        #expect(!touch.isQuiet(at: 100.4))
+        #expect(touch.isQuiet(at: 100.5))
         touch.noteActivity(at: 20)
-        #expect(move(to: second, touch: touch, now: 100.4) == nil)
-    }
-
-    @Test func theSentenceMenuSkipsTheTransition() {
-        #expect(move(to: second, menuIsUp: true) == nil)
-    }
-
-    /// The sentence highlighted until now is off screen: the text stays, and nothing is owed.
-    @Test func aSentenceOffScreenIsNotFollowed() {
-        #expect(move(to: second, onScreen: false) == nil)
-        #expect(!AutoFollow.follows(previousOnScreen: false, menuIsUp: false, touch: SurfaceTouch(), now: 100))
-        #expect(AutoFollow.follows(previousOnScreen: true, menuIsUp: false, touch: SurfaceTouch(), now: 100))
-    }
-
-    /// Playback starting, from any control, brings the sentence into view: an explicit
-    /// reveal, whatever the touch, the menu or what is on screen.
-    @Test func playbackStartingRevealsWhateverTheTouch() {
-        var touch = SurfaceTouch()
-        touch.began(count: 2, at: 99.9)
-        #expect(move(from: first.paused, to: second, onScreen: false, menuIsUp: true, touch: touch) == .reveal)
-        #expect(
-            AutoFollow.move(from: nil, to: first, previousOnScreen: false, menuIsUp: false, touch: touch, now: 100) == .reveal)
-    }
-
-    /// Pausing, a paused sentence moving (a skip in the player), and the same sentence again
-    /// leave the text where it is.
-    @Test func nothingMovesForAPauseOrAPausedSentence() {
-        #expect(move(from: first, to: first.paused) == nil)
-        #expect(move(from: first.paused, to: second.paused) == nil)
-        #expect(move(from: first, to: first) == nil)
-    }
-
-    /// Into the next chapter: the same rule.
-    @Test func theNextChapterFollowsByTheSameRule() {
-        let next = ListeningMark(chapterIndex: 4, utf16Range: 0..<30, isActive: true)
-        #expect(move(from: second, to: next) == .follow)
-        #expect(move(from: second, to: next, onScreen: false) == nil)
+        #expect(!touch.isQuiet(at: 100.4))
+        #expect(touch.lastActivity == 99.5)
+        #expect(AutoFollow.quietSeconds == 1)
+        // A finger resting holds however long it rests; a scrub holds while it lasts.
+        var finger = SurfaceTouch()
+        finger.began(count: 1, at: 10)
+        #expect(!finger.isQuiet(at: 100))
+        var scrub = SurfaceTouch()
+        scrub.beginHold(at: 10)
+        #expect(!scrub.isQuiet(at: 50))
+        scrub.endHold(at: 50)
+        #expect(!scrub.isQuiet(at: 50.9))
+        #expect(scrub.isQuiet(at: 51))
     }
 
     // MARK: - The fingers
@@ -223,6 +152,67 @@ struct ReaderFollowTests {
         let lines = [line(1_960..<2_000, top: 700)]
         #expect(readable(2_000..<2_000, on: lines, page: 1_000..<2_000, holdsStart: true))
         #expect(!readable(2_000..<2_000, on: lines, page: 1_000..<2_000, holdsStart: false))
+    }
+}
+
+/// requests-10: the reader's player sheet ends the readable band at its top while it covers
+/// the lower part of the text: on an iPhone 18 Pro in portrait (402 × 874), with the bars
+/// shown (116..<778).
+struct SheetCoverTests {
+    private let size = CGSize(width: 402, height: 874)
+    private let bars: Range<CGFloat> = 116..<778
+    private let windowInsets = UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0)
+    private let shownInsets = UIEdgeInsets(top: 116, left: 0, bottom: 34, right: 0)
+
+    /// The floating compact sheet (drawn at 0.96, 8 points in), its visible part ending
+    /// above the home indicator's band.
+    private func floating(top: CGFloat, bottom: CGFloat = 833.3) -> CGRect {
+        CGRect(x: 8, y: top, width: 386, height: bottom - top)
+    }
+
+    @Test func theFloatingCompactSheetCounts() throws {
+        let top = try #require(SheetCover.top(of: CGRect(x: 8, y: 578.9, width: 386, height: 254.4), in: size, over: bars))
+        #expect(top == 578.9)
+        let shown = ReadableBand.of(
+            height: 874, viewInsets: shownInsets, windowInsets: windowInsets, bottomBarInset: 96, sheetTop: top)
+        #expect(shown == 116..<578.9)
+        let hidden = ReadableBand.of(
+            height: 874, viewInsets: windowInsets, windowInsets: windowInsets, bottomBarInset: 0, sheetTop: top)
+        #expect(hidden == 62..<578.9)
+    }
+
+    @Test func noSheetOrTheLargeSheetIsIgnored() {
+        #expect(SheetCover.top(of: nil, in: size, over: bars) == nil)
+        #expect(SheetCover.top(of: CGRect(x: 0, y: 62, width: 402, height: 778), in: size, over: bars) == nil)
+    }
+
+    /// A sheet counts while it leaves at least 30% of the band above it: 116 + 0.3 × 662.
+    @Test func theThirtyPercentBoundary() {
+        #expect(SheetCover.top(of: floating(top: 314.6), in: size, over: bars) == 314.6)
+        #expect(SheetCover.top(of: floating(top: 314), in: size, over: bars) == nil)
+    }
+
+    /// Not reaching down to within 64 points of the screen's bottom: not a bottom sheet.
+    @Test func aSheetThatIsNotAtTheBottomIsIgnored() {
+        #expect(SheetCover.top(of: floating(top: 580, bottom: 800), in: size, over: bars) == nil)
+        #expect(SheetCover.top(of: floating(top: 580, bottom: 810), in: size, over: bars) == 580)
+    }
+
+    /// An iPad's form sheet, centered and narrower than 85% of the screen.
+    @Test func anIPadFormSheetIsIgnored() {
+        let pad = CGSize(width: 1_024, height: 1_366)
+        #expect(SheetCover.top(of: CGRect(x: 242, y: 373, width: 540, height: 620), in: pad, over: 24..<1_346) == nil)
+        // As wide, but not at the bottom either way.
+        #expect(SheetCover.top(of: CGRect(x: 242, y: 900, width: 540, height: 446), in: pad, over: 24..<1_346) == nil)
+    }
+
+    /// A sheet whose top is below the band's bottom changes nothing.
+    @Test func aSheetTopBelowTheBandChangesNothing() {
+        let top = SheetCover.top(of: floating(top: 800, bottom: 840), in: size, over: bars)
+        #expect(top == 800)
+        let band = ReadableBand.of(
+            height: 874, viewInsets: shownInsets, windowInsets: windowInsets, bottomBarInset: 96, sheetTop: top)
+        #expect(band == bars)
     }
 }
 

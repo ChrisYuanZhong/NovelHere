@@ -1,53 +1,29 @@
 import Foundation
 import UIKit
 
-/// Auto-follow (requests-6 decision 48): when playback moves on to the next sentence, the
-/// text moves to keep it in view only if the sentence highlighted until then is on screen
-/// (any part of it, in the `ReadableBand`, decision 54) and the reading surface has been
-/// left alone for a second: no finger on
-/// it, no sentence menu or scrub holding it, and nothing the user did to it (a lift, a drag,
-/// a turn, the end of a fling) in the last `quietSeconds`. Otherwise that transition leaves
-/// the text where it is: nothing is owed, and the next transition asks again. Play, Read
-/// from Here and Back to Listening Position move the text whatever this says.
+/// How the text moves as the listening sentence changes (requests-10, decision 64: read-along,
+/// `ReadAlong`, replaces decision 48's test of whether the sentence highlighted until then was
+/// on screen). The quiet second after a touch stays a hold: a change that comes while a
+/// finger is on the surface, the sentence menu is up or a scrub holds, or under
+/// `quietSeconds` after the last touch, moves nothing and is not owed (`SurfaceTouch`).
 enum AutoFollow {
     /// How the text moves as the listening sentence changes.
     enum Move: Equatable {
         /// Playback started, from any control: the sentence comes into view whatever the
         /// user is doing (requests-5 decision 39; an explicit reveal).
         case reveal
-        /// Playback moved on, and auto-follow allows it (`follows`).
+        /// Read-along follows the sentence (`ReadAlong.sentenceChanged`).
         case follow
     }
 
-    /// How long the surface must be left alone before a transition may move the text.
+    /// How long the surface must be left alone before a change may move the text.
     static let quietSeconds: CFTimeInterval = 1
-
-    /// What the text does as the listening sentence changes from `previous` to `mark`: comes
-    /// into view when playback starts; follows a sentence read aloud after another when
-    /// `follows` allows it; else stays (a pause, a paused sentence moving, a refused
-    /// transition). `previousOnScreen`: some of `previous` is on screen now.
-    static func move(
-        from previous: ListeningMark?, to mark: ListeningMark, previousOnScreen: Bool, menuIsUp: Bool, touch: SurfaceTouch,
-        now: CFTimeInterval
-    ) -> Move? {
-        if previous?.isActive != true, mark.isActive { return .reveal }
-        guard mark.isActive, let previous, previous != mark,
-            follows(previousOnScreen: previousOnScreen, menuIsUp: menuIsUp, touch: touch, now: now)
-        else { return nil }
-        return .follow
-    }
-
-    /// Whether a transition moves the text. `previousOnScreen`: some of the sentence
-    /// highlighted until now is on screen; `menuIsUp`: the sentence menu is up over the text.
-    static func follows(previousOnScreen: Bool, menuIsUp: Bool, touch: SurfaceTouch, now: CFTimeInterval) -> Bool {
-        previousOnScreen && !menuIsUp && touch.isQuiet(at: now)
-    }
 }
 
-/// The user's hands on the reading surface, for auto-follow (decision 48): the fingers down
-/// on it now (`SurfaceTouchRecognizer`), the holds that keep it still without a finger on
-/// it (a scrub from the bottom bar), and when the user last touched or moved it. Times are
-/// `CACurrentMediaTime()` seconds, the timebase of `UITouch.timestamp`.
+/// The user's hands on the reading surface, the holds of read-along (decisions 48, 64): the
+/// fingers down on it now (`SurfaceTouchRecognizer`), the holds that keep it still without a
+/// finger on it (a scrub from the bottom bar), and when the user last touched or moved it.
+/// Times are `CACurrentMediaTime()` seconds, the timebase of `UITouch.timestamp`.
 struct SurfaceTouch: Equatable {
     private(set) var fingersDown = 0
     private(set) var holds = 0
@@ -95,18 +71,42 @@ struct SurfaceTouch: Equatable {
     }
 }
 
-/// Where text counts as on screen for 回到朗读位置 and auto-follow (requests-6 decision 54),
-/// in the surface view's y (the whole screen): inside the safe area, so not under the Dynamic
-/// Island or the status bar's place nor over the home indicator; with the bars shown, below
-/// the top bar too (the surface view's own safe area leaves it out) and above the bottom
-/// bar (`ReaderChrome.bottomBarInset`: it floats over the surface and leaves its safe area
-/// alone). A line only outside it is off screen.
+/// Where text counts as on screen for 回到朗读位置 and read-along (requests-6 decision 54,
+/// requests-10 decision 64), in the surface view's y (the whole screen): inside the safe
+/// area, so not under the Dynamic Island or the status bar's place nor over the home
+/// indicator; with the bars shown, below the top bar too (the surface view's own safe area
+/// leaves it out) and above the bottom bar (`ReaderChrome.bottomBarInset`: it floats over the
+/// surface and leaves its safe area alone); and above the reader's player sheet while it
+/// covers part of the text (`sheetTop`, `SheetCover`). A line only outside it is off screen.
 enum ReadableBand {
-    static func of(height: CGFloat, viewInsets: UIEdgeInsets, windowInsets: UIEdgeInsets, bottomBarInset: CGFloat)
-        -> Range<CGFloat>
-    {
+    static func of(
+        height: CGFloat, viewInsets: UIEdgeInsets, windowInsets: UIEdgeInsets, bottomBarInset: CGFloat,
+        sheetTop: CGFloat? = nil
+    ) -> Range<CGFloat> {
         let top = max(viewInsets.top, windowInsets.top)
-        let bottom = height - max(viewInsets.bottom, windowInsets.bottom, bottomBarInset)
+        let bottom = min(height - max(viewInsets.bottom, windowInsets.bottom, bottomBarInset), sheetTop ?? .infinity)
         return top..<max(top, bottom)
+    }
+}
+
+/// The reader's player sheet over the text (requests-10): its top, in the surface view's y,
+/// when it covers the lower part of the text, so the readable band ends there; nil when it
+/// does not count. A sheet counts when it is about as wide as the screen (an iPad's form
+/// sheet is not), reaches down to the bottom (the floating compact sheet stops a little
+/// above it), and leaves at least `minimumTextShare` of the band above it: the large detent
+/// (and an iPhone in landscape, where the sheet is full height) hides the reader, which then
+/// follows the whole band, so the text is in place when the sheet comes down or goes.
+enum SheetCover {
+    static let minimumWidthShare: CGFloat = 0.85
+    static let bottomSlack: CGFloat = 64
+    static let minimumTextShare: CGFloat = 0.3
+
+    /// `sheet`: the sheet's frame on screen, in the view's coordinates; `size`: the view's;
+    /// `band`: the readable band without the sheet.
+    static func top(of sheet: CGRect?, in size: CGSize, over band: Range<CGFloat>) -> CGFloat? {
+        guard let sheet, sheet.width >= minimumWidthShare * size.width, sheet.maxY >= size.height - bottomSlack,
+            sheet.minY >= band.lowerBound + minimumTextShare * (band.upperBound - band.lowerBound)
+        else { return nil }
+        return sheet.minY
     }
 }

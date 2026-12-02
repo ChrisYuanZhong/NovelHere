@@ -21,8 +21,6 @@ struct ScrollGeometry: Equatable {
     static let sliceHeight: CGFloat = 400
     /// Slices are made this many screens beyond the screen's edges.
     static let overscanScreens: CGFloat = 0.5
-    /// Following puts the sentence read aloud this far down the band.
-    static let followShare: CGFloat = 0.2
     /// A line whose top is this close above the reading top still counts as below it.
     static let placeSlack: CGFloat = 0.5
 
@@ -122,14 +120,40 @@ struct ScrollGeometry: Equatable {
         return clamped((block.stripY(line.top) - band.minY).rounded(), in: strip)
     }
 
-    /// Following's offset: the sentence's first line `followShare` of the way down the band.
-    func followOffset(for sentence: ListeningMark, in strip: ScrollStrip, columns: [Int: ChapterColumn]) -> CGFloat? {
+    /// Following's offset (read-along, requests-10 decision 64): the sentence's first line at
+    /// its target in the follow band `readable` (screen y), on the line a fifth of the way
+    /// down, raised for a sentence too tall to end above the band's bottom from there
+    /// (`FollowLine.target`). A chapter without text is shown from its top.
+    func followOffset(
+        for sentence: ListeningMark, in strip: ScrollStrip, columns: [Int: ChapterColumn], band readable: Range<CGFloat>
+    ) -> CGFloat? {
         let start = TextPosition(chapterIndex: sentence.chapterIndex, utf16Offset: sentence.utf16Range.lowerBound)
-        guard let (block, _, line) = locate(start, in: strip, columns: columns) else {
+        guard let (block, column, line) = locate(start, in: strip, columns: columns) else {
             return emptyTop(of: sentence.chapterIndex, in: strip, columns: columns)
         }
-        let target = block.stripY(line.top) - band.minY - Self.followShare * band.height
-        return clamped(target.rounded(), in: strip)
+        let height = lastLine(of: sentence, in: column).map { column.lines[$0].bottom - line.top } ?? (line.bottom - line.top)
+        let target = FollowLine.target(in: readable, sentenceHeight: height)
+        return clamped((block.stripY(line.top) - target).rounded(), in: strip)
+    }
+
+    /// The sentence on screen at `offset`, from its first line's top to its last line's
+    /// bottom, in screen y; its first line alone while its last is not laid out. Nil while
+    /// its chapter is not in the strip or its first line not laid out.
+    func screenSpan(
+        of sentence: ListeningMark, in strip: ScrollStrip, columns: [Int: ChapterColumn], offset: CGFloat
+    ) -> ClosedRange<CGFloat>? {
+        guard let block = strip.block(chapter: sentence.chapterIndex), let column = columns[sentence.chapterIndex],
+            let first = column.lineIndex(containing: sentence.utf16Range.lowerBound)
+        else { return nil }
+        let last = max(lastLine(of: sentence, in: column) ?? first, first)
+        let top = block.stripY(column.lines[first].top) - offset
+        let bottom = block.stripY(column.lines[last].bottom) - offset
+        return top...max(bottom, top)
+    }
+
+    /// The line that holds the sentence's last character; nil while it is not laid out.
+    private func lastLine(of sentence: ListeningMark, in column: ChapterColumn) -> Int? {
+        column.lineIndex(containing: max(sentence.utf16Range.upperBound - 1, sentence.utf16Range.lowerBound))
     }
 
     /// Where text counts as on screen with no bars over it (requests-6 decision 54): below
@@ -140,27 +164,21 @@ struct ScrollGeometry: Equatable {
         readingTop..<max(readingTop, page.footer.maxY)
     }
 
-    /// With `entirely`, the sentence's lines are all between the reading top and the band's
-    /// bottom, and inside `readable` (for a sentence taller than following leaves room for
-    /// below its first line, that much of it, so following and this agree); else at least
-    /// one of its lines lies, in part, inside `readable` (screen y; `safeBand` when nil):
-    /// a line only under the Dynamic Island, the home indicator or the bars is not on screen
-    /// (requests-6 decision 54).
+    /// At least one of the sentence's lines lies, in part, inside `readable` (screen y;
+    /// `safeBand` when nil): a line only under the Dynamic Island, the home indicator, the
+    /// bars or the reader's player sheet is not on screen (requests-6 decision 54).
     func isShowing(
-        _ sentence: ListeningMark, entirely: Bool, in strip: ScrollStrip, columns: [Int: ChapterColumn], offset: CGFloat,
+        _ sentence: ListeningMark, in strip: ScrollStrip, columns: [Int: ChapterColumn], offset: CGFloat,
         readable: Range<CGFloat>? = nil
     ) -> Bool {
         guard let block = strip.block(chapter: sentence.chapterIndex), let column = columns[sentence.chapterIndex],
             let first = column.lineIndex(containing: sentence.utf16Range.lowerBound),
-            let last = column.lineIndex(containing: max(sentence.utf16Range.upperBound - 1, sentence.utf16Range.lowerBound))
+            let last = lastLine(of: sentence, in: column)
         else { return false }
         let top = block.stripY(column.lines[first].top)
         let bottom = block.stripY(column.lines[last].bottom)
         let readable = readable ?? safeBand
-        guard entirely else { return bottom > offset + readable.lowerBound && top < offset + readable.upperBound }
-        let room = band.height * (1 - Self.followShare)
-        return top >= offset + max(readingTop, readable.lowerBound) - Self.placeSlack
-            && min(bottom, top + room) <= offset + min(band.maxY, readable.upperBound) + Self.placeSlack
+        return bottom > offset + readable.lowerBound && top < offset + readable.upperBound
     }
 
     /// The offset kept between the strip's top and its bottom less a screen.

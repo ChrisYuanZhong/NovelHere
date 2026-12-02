@@ -66,8 +66,18 @@ final class ReaderModel {
     /// The book opens at the listening sentence: the first `showPlace` brings it into view
     /// (an explicit reveal) instead of showing `place`.
     @ObservationIgnored var revealNext = false
-    /// The user's hands on the reading surface, for auto-follow (requests-6 decision 48).
+    /// The user's hands on the reading surface: read-along's holds (requests-6 decision 48).
     @ObservationIgnored var touch = SurfaceTouch()
+    /// Whether the text follows the voice (requests-10, decision 64; `ReaderModel+Listening`).
+    @ObservationIgnored var readAlong = ReadAlong()
+    /// The reader's player sheet's frame on screen, in window points, while it is up
+    /// (`ReaderModel+PlayerSheet`): the surfaces end the readable band at its top while it
+    /// covers part of the text (`SheetCover`). Not observed: a report renders nothing.
+    @ObservationIgnored var playerSheetFrame: CGRect?
+    /// The headphones asked for the sentence to come above the player sheet once it settles
+    /// (`playerWillOpen`, `PlayerRevealTiming`), and the wait that makes it.
+    @ObservationIgnored var playerReveal = PlayerRevealTiming()
+    @ObservationIgnored var playerRevealTask: Task<Void, Never>?
     @ObservationIgnored private var following: Task<Void, Never>?
     /// The theme on the page, its picture once read, and the read.
     @ObservationIgnored private var shownTheme: ReaderTheme?
@@ -124,6 +134,7 @@ final class ReaderModel {
     isolated deinit {
         following?.cancel()
         pictureLoad?.cancel()
+        playerRevealTask?.cancel()
         #if DEBUG
         Self.logger.debug("Reader model released")
         #endif
@@ -236,12 +247,14 @@ final class ReaderModel {
         if place != nil { showPlace(on: surface) }
     }
 
-    /// The listening sentence when the book opens there (`revealNext`, once), else the
-    /// reader's place: a switch among the page turns keeps the place.
+    /// The listening sentence when the book opens there (`revealNext`, once), which the text
+    /// then follows (decision 64), else the reader's place: a switch among the page turns
+    /// keeps the place.
     private func showPlace(on surface: any ReaderSurface) {
         let reveals = revealNext
         revealNext = false
         if reveals, let listening {
+            readAlong.engage()
             surface.reveal(listening, as: .explicit)
         } else if let place {
             surface.show(place, mark: nil)
@@ -253,7 +266,7 @@ final class ReaderModel {
     /// surface while reading: as the text moves, comes to rest, or the sentence changes.
     func updateListeningOnScreen() {
         var onScreen = true
-        if phase == .reading, let listening, let surface { onScreen = surface.isShowing(listening, entirely: false) }
+        if phase == .reading, let listening, let surface { onScreen = surface.isShowing(listening) }
         if onScreen != listeningOnScreen { listeningOnScreen = onScreen }
     }
 
@@ -294,9 +307,10 @@ final class ReaderModel {
 
     // MARK: - Moving
 
+    /// The bottom bar's Previous / Next Chapter: the user's own move (read-along detaches).
     func goToChapter(_ index: Int) {
         guard (0..<chapterCount).contains(index) else { return }
-        noteUserMove()
+        userMovedText("chapter")
         surface?.show(TextPosition(chapterIndex: index), mark: nil)
     }
 
@@ -338,6 +352,7 @@ final class ReaderModel {
         app.services.coordinator.setReadingPlace(place, bookID: bookID)
         #if DEBUG
             ReturnBench.startIfAsked(self)
+            startFakePlayerSheetIfAsked()
         #endif
     }
 
@@ -389,8 +404,10 @@ extension ReaderModel: ReaderNavigating {
         app.setReaderAppearance(appearance)
     }
 
+    /// A jump from the contents, a bookmark or a search hit: the user's own move (read-along
+    /// detaches).
     func jump(to position: TextPosition, mark: Range<Int>?) {
-        noteUserMove()
+        userMovedText("jump")
         // The controls go, so the place jumped to (a page's first line, a marked search
         // hit) is not under the top bar.
         isChromeVisible = false

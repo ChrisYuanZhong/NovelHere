@@ -49,8 +49,8 @@ struct ScrubDisplay: Equatable {
 struct ScrubSession: Equatable {
     enum Effect: Equatable {
         /// The text moved for the first time: the reader counts it as the user's own move, so
-        /// the voice's next sentence does not move the text (auto-follow, requests-6 decision
-        /// 48).
+        /// read-along detaches (requests-10 decision 64) and the voice's next sentence does
+        /// not move the text.
         case stopFollowing
         /// Show this place: a page index, or a fraction of the range.
         case scrub(to: Double)

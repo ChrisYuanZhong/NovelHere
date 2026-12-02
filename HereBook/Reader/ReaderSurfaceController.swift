@@ -31,11 +31,31 @@ extension ReaderSurfaceController {
             bottom: max(own.bottom, windows.bottom, chrome.pinnedBottomInset), right: max(own.right, windows.right))
     }
 
-    /// Where text counts as on screen now (`ReadableBand`), in the view's y.
+    /// Where text counts as on screen now, and the band read-along follows in (`ReadableBand`),
+    /// in the view's y: above the reader's player sheet while it covers part of the text
+    /// (`playerSheetTop`).
     var readableBand: Range<CGFloat> {
+        let base = baseReadableBand
+        guard let sheetTop = playerSheetTop(over: base) else { return base }
+        return readableBand(sheetTop: sheetTop)
+    }
+
+    /// The readable band as if no player sheet were up.
+    var baseReadableBand: Range<CGFloat> { readableBand(sheetTop: nil) }
+
+    /// The reader's player sheet's top, in the view's y, while it covers the lower part of
+    /// the text over `base` (`SheetCover`; its frame comes in window points,
+    /// `ReaderModel.playerSheetFrame`); nil when no sheet is up or it does not count.
+    func playerSheetTop(over base: Range<CGFloat>) -> CGFloat? {
+        guard let frame = reader.playerSheetFrame else { return nil }
+        return SheetCover.top(of: view.convert(frame, from: nil), in: view.bounds.size, over: base)
+    }
+
+    private func readableBand(sheetTop: CGFloat?) -> Range<CGFloat> {
         ReadableBand.of(
             height: view.bounds.height, viewInsets: view.safeAreaInsets,
-            windowInsets: view.window?.safeAreaInsets ?? view.safeAreaInsets, bottomBarInset: chrome.bottomBarInset)
+            windowInsets: view.window?.safeAreaInsets ?? view.safeAreaInsets, bottomBarInset: chrome.bottomBarInset,
+            sheetTop: sheetTop)
     }
 }
 

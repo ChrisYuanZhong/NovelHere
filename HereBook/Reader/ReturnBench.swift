@@ -68,6 +68,9 @@
             ]
             for (name, range, place) in cases {
                 let mark = ListeningMark(chapterIndex: chapter, utf16Range: range, isActive: false)
+                // Detached first, so the paused sentence moving does not move the text
+                // (read-along follows a paused sentence that moves, decision 64).
+                reader.readAlong.userMoved(from: .away)
                 reader.listeningChanged(to: mark)
                 reader.jump(to: place, mark: nil)
                 try? await Task.sleep(for: .seconds(1.5))
@@ -77,7 +80,7 @@
                 try? await Task.sleep(for: .seconds(0.8))
                 let report = finish()
                 try? await Task.sleep(for: .seconds(0.4))
-                let shown = reader.surface?.isShowing(mark, entirely: false) == true
+                let shown = reader.surface?.isShowing(mark) == true
                 Self.logger.info(
                     """
                     Return bench (\(turn, privacy: .public)) \(name, privacy: .public): sentence \(chapter):\(range.lowerBound) of \(length), \
