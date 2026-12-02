@@ -22,10 +22,11 @@ import TTSPlanning
 /// it as an action of the button.
 struct PlayerTransportControls: View {
     @Environment(AppModel.self) private var model
-    /// Previous / Next Chapter under the row, the large player's: 0 shows them (large), 1
-    /// has them gone (compact), and between, their row closes from the bottom as a drag down
-    /// takes the large player toward compact (`PlayerCollapse`).
-    var collapse: CGFloat = 0
+    /// The large layout's share of the player (`PlayerCollapse.progress`): Previous / Next
+    /// Chapter show under the row at 1 (large) and are gone at 0 (compact); between, as the
+    /// sheet goes from one height to the other, their room opens under the row and then they
+    /// fade in, or fade out and then their room closes (`PlayerCollapse`).
+    var progress: CGFloat = 1
 
     /// Between each step button and the play/pause–Stop pair: they sit together in the
     /// middle, not spread to the edges.
@@ -55,24 +56,26 @@ struct PlayerTransportControls: View {
             .buttonStyle(.plain)
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
 
-            // Always there, its height and opacity going with the player's height (as the
-            // cover above, `FullPlayerView.collapsingHeader`), so the rows below slide with
-            // its bottom edge and never pass under it while it fades.
-            RevealedHeight(fraction: 1 - collapse) {
+            // Always there, its room going with the player's height (as the cover's above,
+            // `FullPlayerView.collapsingHeader`), so the rows below slide with its bottom
+            // edge; it shows only while its room is whole, so it is never cut by the edge.
+            RevealedHeight(fraction: PlayerCollapse.chapterRoom(progress)) {
                 chapterRow
                     .padding(.top, 20)
             }
             .clipped()
-            .opacity(Double(1 - min(max(collapse, 0), 1)))
-            .allowsHitTesting(collapse == 0)
-            .accessibilityHidden(collapse >= 1)
+            .opacity(PlayerCollapse.chapterOpacity(progress))
+            .allowsHitTesting(progress >= 1)
+            .accessibilityHidden(progress < 1)
         }
     }
 
+    /// Side by side while both fit the width, else stacked (the largest text sizes); chosen
+    /// by the width alone, never by a height offered.
     private var chapterRow: some View {
         let chapter = model.playing.chapterIndex ?? 0
         let chapterCount = model.playing.book?.chapterCount ?? 0
-        return ViewThatFits {
+        return ViewThatFits(in: .horizontal) {
             HStack {
                 chapterButtons(chapter: chapter, count: chapterCount, spacer: true)
             }

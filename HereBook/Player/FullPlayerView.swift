@@ -29,9 +29,10 @@ import SwiftUI
 /// after a Stop it stays up with Play, which starts at the reading progress.
 ///
 /// The reader's headphones open it compact; the mini player and 听书 open it large. A swipe
-/// up expands it, a swipe down goes to compact, then away; the large layout closes as the
-/// sheet is dragged down, the expand played backwards (decision 74, `PlayerCollapse`). In
-/// iPhone landscape the system shows the sheet full height, and the large layout shows.
+/// up expands it, a swipe down goes to compact, then away; between the two heights the
+/// layout follows the sheet's height under the finger, both ways, and the sheet's settle
+/// once let go (decision 76, `PlayerCollapse`). In iPhone landscape the system shows the
+/// sheet full height, and the large layout shows.
 /// While open, it reports its frame on screen and its height to whoever presented it (the
 /// reader keeps the text it follows above it). Over the reader the compact sheet is nonmodal
 /// (addendum A5, `PlayerOverReader`): the reader stays usable under it; elsewhere, and at
@@ -65,12 +66,24 @@ struct FullPlayerView: View {
     /// cover of the same root, which cannot come up while the sheet is still on screen.
     @State private var readerBookID: String?
     @State private var showsPlayFirst = false
-    /// A drag down from the large height under way: how far the large layout has closed
-    /// toward compact (`PlayerCollapse`).
-    @State private var drag = PlayerSheetDrag()
-    /// The cover and title block's room as laid out, frame by frame while it opens or closes:
-    /// at compact, anything left of it is a room a drag left open, closing.
-    @State private var headerRoom: CGFloat = 0
+    /// How far the layout is from compact (0) to large (1): the sheet's travel between its
+    /// heights, followed as a finger drags it and as it settles (`PlayerCollapse`,
+    /// `PlayerSheetFollow`).
+    @State private var follow: PlayerSheetFollow
+    /// The sheet's layout height as last reported while the layout follows it (nil while it
+    /// does not: a height reported in iPhone landscape is not one between the two heights).
+    @State private var sheetHeight: CGFloat?
+    /// Whether the sheet has reported a height yet: until then the layout is set, not
+    /// animated (the sheet opening shows its height's layout from its first frame).
+    @State private var hasHeight = false
+    /// The large height as measured in this sheet: the tallest report.
+    @State private var largeHeight: CGFloat?
+    /// The column's size as last laid out, measured once a settle is over.
+    @State private var lastColumnSize: CGSize?
+    /// The sheet's height as drawn while the system settles it (`PlayerSheetMotion`).
+    @State private var motion = PlayerSheetMotion()
+
+    private var travel: CGFloat { follow.travel }
 
     #if DEBUG
     private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Player")
@@ -87,6 +100,8 @@ struct FullPlayerView: View {
         onSheetFrame: ((CGRect?) -> Void)? = nil, onDetentChange: ((PlayerDetent) -> Void)? = nil
     ) {
         _detent = State(initialValue: opening)
+        _follow = State(initialValue: PlayerSheetFollow(travel: opening == .compact ? 0 : 1))
+        _largeHeight = State(initialValue: PlayerSheetHeight.rememberedLarge[screenHeight])
         self.screenHeight = screenHeight
         self.isNonmodalAtCompact = isNonmodalAtCompact
         self.onSheetFrame = onSheetFrame
@@ -112,12 +127,16 @@ struct FullPlayerView: View {
         // 27.1: the floating compact sheet reads 0.96 of its layout, as drawn).
         .background {
             // The sheet's layout height, which a drag between the heights changes as it
-            // goes: the large layout follows a drag down (`PlayerSheetDrag`).
+            // goes: the layout follows it (`PlayerCollapse`).
             Color.clear
                 .ignoresSafeArea()
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                     sheetHeightChanged(height)
                 }
+            // Where the system's spring of the sheet's height is read once it is let go.
+            PlayerSheetMarker(motion: motion)
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
             if let onSheetFrame {
                 Color.clear
                     .ignoresSafeArea()
@@ -154,8 +173,14 @@ struct FullPlayerView: View {
             await model.prepareToPlay(bookID: bookID, from: "Full player")
         }
         .onChange(of: showsCompactLayout, initial: true) { _, compact in
-            if compact { drag = PlayerSheetDrag() }
+            followSheet()
             onDetentChange?(compact ? .compact : .large)
+        }
+        .onChange(of: followsDrag) {
+            // A height reported while the layout did not follow (iPhone landscape) is not one
+            // between the two heights: the next report is.
+            sheetHeight = nil
+            followSheet()
         }
         #if DEBUG
         .onChange(of: compactHeight, initial: true) { _, height in
@@ -163,6 +188,7 @@ struct FullPlayerView: View {
         }
         #endif
         .onDisappear {
+            motion.stop()
             onSheetFrame?(nil)
             guard let bookID = readerBookID else { return }
             readerBookID = nil
@@ -182,18 +208,11 @@ struct FullPlayerView: View {
     }
 
     /// The compact detent: the column as measured, else as last measured at this text size
-    /// in this process, else the estimate, under the top bar; not capped while a room a drag
-    /// left open still closes, so the sheet holds the controls whole (`PlayerCollapse`).
+    /// in this process, else the estimate, under the top bar.
     private var compactHeight: CGFloat {
         PlayerSheetHeight.compact(
             column: columnHeight ?? PlayerSheetHeight.remembered[dynamicTypeSize] ?? PlayerSheetHeight.estimatedColumn,
-            bar: PlayerSheetHeight.bar, screenHeight: screenHeight, roomClosing: isRoomClosing)
-    }
-
-    /// At compact, part of the cover and title block's room is still laid out: a collapse let
-    /// go before the drag had closed it (`PlayerCollapse`).
-    private var isRoomClosing: Bool {
-        showsCompactLayout && headerRoom >= 1
+            bar: PlayerSheetHeight.bar, screenHeight: screenHeight)
     }
 
     private var selection: Binding<PresentationDetent> {
@@ -203,38 +222,119 @@ struct FullPlayerView: View {
     }
 
     /// The compact column laid out in the scroll view (`size` is `.zero` for the sheet's
-    /// first pass, which has no viewport yet): a measurement while the compact layout shows,
-    /// also frame by frame while a room a drag left open above it closes after a collapse, so
-    /// the sheet comes down with it (`PlayerCollapse`). Kept for the next open at this text
-    /// size once that room has closed, unless the notice or an error grows it now.
+    /// first pass, which has no viewport yet): a measurement while the compact layout shows
+    /// whole, at rest (not while a drag or a settle has part of the large layout in it). Kept
+    /// for the next open at this text size, unless the notice or an error grows it now.
     private func columnLaidOut(_ size: CGSize) {
-        guard showsCompactLayout, PlayerSheetHeight.accepts(width: size.width) else { return }
+        lastColumnSize = size
+        guard showsCompactLayout, travel == 0, !follow.isSettling, PlayerSheetHeight.accepts(width: size.width) else {
+            return
+        }
         columnHeight = size.height
-        if !isRoomClosing, PlaybackNotices.shared.shown == nil, model.playing.lastError == nil {
+        if PlaybackNotices.shared.shown == nil, model.playing.lastError == nil {
             PlayerSheetHeight.remembered[dynamicTypeSize] = size.height
         }
     }
 
-    /// Whether the large layout follows a drag down: it shows, and the drag can end at the
-    /// compact height (portrait, compact width, no page pushed); not under Reduce Motion.
+    /// Whether the layout follows the sheet's height between the two: the sheet has both
+    /// (portrait, compact width, no page pushed); not under Reduce Motion, where the layout
+    /// changes once, with the height.
     private var followsDrag: Bool {
-        !reduceMotion && !showsCompactLayout && horizontalSizeClass == .compact
+        !reduceMotion && horizontalSizeClass == .compact
             && PlayerDetent.showsCompactLayout(
                 at: .compact, hasPushedPage: !pages.isEmpty, isLandscapePhone: verticalSizeClass == .compact)
     }
 
-    /// The large layout closes with a drag down, step by step as the sheet's height changes;
-    /// let go back at large, it opens again, animated (the cover after its room,
-    /// `collapsingHeader`).
+    /// A report of the sheet's layout height. The tallest reported while the large height is
+    /// selected is that height (the system never stretches the sheet past it, and a drag
+    /// down from it reports less; the selection changes as the sheet is let go, before the
+    /// sheet's new height is reported), kept for later opens. The layout follows.
     private func sheetHeightChanged(_ height: CGFloat) {
-        var next = drag
-        next.measured(height: height, compactHeight: compactHeight, follows: followsDrag)
-        guard next != drag else { return }
-        if next.returnsToRest(from: drag) {
-            withAnimation(PlayerCollapse.animation) { drag = next }
-        } else {
-            drag = next
+        // The first report is the sheet opening: its layout is set, not animated.
+        defer { hasHeight = true }
+        guard followsDrag else {
+            sheetHeight = nil
+            followSheet()
+            return
         }
+        sheetHeight = height
+        if !showsCompactLayout, height > (largeHeight ?? 0), screenHeight == 0 || height < screenHeight {
+            largeHeight = height
+            PlayerSheetHeight.rememberedLarge[screenHeight] = height
+        }
+        followSheet()
+    }
+
+    /// The sheet's travel at a layout height, while the layout follows it.
+    private func followedTravel(atHeight height: CGFloat) -> CGFloat? {
+        guard let large = PlayerSheetTravel.largeHeight(measured: largeHeight, screenHeight: screenHeight) else {
+            return nil
+        }
+        return PlayerCollapse.travel(height: height, compact: compactHeight, large: large)
+    }
+
+    /// The layout goes where the sheet is: between the heights, as a finger drags it, at
+    /// once; let go, with the sheet as drawn, frame by frame, through the system's own spring
+    /// (`PlayerSheetFollow`, `PlayerSheetMotion`). Where the layout does not follow (iPhone
+    /// landscape, regular width, Reduce Motion, or no height reported since it began to), it
+    /// is the height's own, changed with it: at once under Reduce Motion and as the sheet
+    /// opens (before its first report), else in decision 65's expand timing.
+    private func followSheet() {
+        guard followsDrag, let sheetHeight, let next = followedTravel(atHeight: sheetHeight) else {
+            motion.stop()
+            let next: CGFloat = showsCompactLayout ? 0 : 1
+            guard next != travel || follow.isSettling else { return }
+            if hasHeight, !reduceMotion {
+                withAnimation(PlayerCollapse.animation) { follow.set(next) }
+            } else {
+                withoutAnimation { follow.set(next) }
+            }
+            log(next, settling: false)
+            return
+        }
+        let before = follow
+        var change = PlayerSheetFollow.Change.none
+        withoutAnimation { change = follow.report(next, animating: motion.isAnimatingHeight) }
+        switch change {
+        case .none:
+            break
+        case .still:
+            motion.stop()
+        case .settle:
+            // Not laid out anew in this update: the system runs it inside the sheet's own
+            // animation, which would carry the hosted UIKit views (the step buttons' menus)
+            // there in its spring while the rest of the row jumped (seen at AX5).
+            motion.follow { offset in
+                sheetDrawn(offset: offset)
+            }
+        }
+        if follow != before { log(next, settling: follow.isSettling) }
+    }
+
+    /// A frame of the sheet's settle: `offset` is how far its drawn height is from its layout
+    /// height when the frame shows; nil once the system's spring is over.
+    private func sheetDrawn(offset: CGFloat?) {
+        if let offset, let sheetHeight, let drawn = followedTravel(atHeight: sheetHeight + offset) {
+            withoutAnimation { follow.frame(drawn) }
+            return
+        }
+        motion.stop()
+        withoutAnimation { follow.settled() }
+        if let lastColumnSize { columnLaidOut(lastColumnSize) }
+        log(travel, settling: false)
+    }
+
+    private func withoutAnimation(_ change: () -> Void) {
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction, change)
+    }
+
+    private func log(_ next: CGFloat, settling: Bool) {
+        #if DEBUG
+        Self.logger.debug(
+            "Travel: \(next, format: .fixed(precision: 3)) at height \(sheetHeight ?? -1, format: .fixed(precision: 1)) (compact \(compactHeight, format: .fixed(precision: 0)), large \(largeHeight ?? -1, format: .fixed(precision: 1)))\(settling ? " settling" : "", privacy: .public)")
+        #endif
     }
 
     #if DEBUG
@@ -246,13 +346,6 @@ struct FullPlayerView: View {
     }
     #endif
 
-    /// The compact layout shows, or a drag down has closed the large one to the same column:
-    /// the title row is in the top bar and the state's word between the times, as the expand
-    /// takes them away when the room starts opening (`PlayerCollapse`).
-    private var looksCompact: Bool {
-        showsCompactLayout || drag.collapse >= 1
-    }
-
     // MARK: - Header row
 
     @ToolbarContentBuilder
@@ -261,13 +354,17 @@ struct FullPlayerView: View {
             Button(role: .close) { dismiss() }
         }
         if let book = model.playing.book {
-            if looksCompact {
-                ToolbarItem(placement: .principal) {
+            // Always there, fading out as the layout goes large (`PlayerCollapse`).
+            ToolbarItem(placement: .principal) {
+                PlayerTravelReader(travel: travel) { progress in
                     header(book, playing: model.playing)
+                        .opacity(PlayerCollapse.barOpacity(progress))
+                        .allowsHitTesting(progress == 0)
+                        .accessibilityHidden(progress > 0)
                 }
-                // No glass capsule behind the text (seen on iOS 27 with the reader's title).
-                .sharedBackgroundVisibility(.hidden)
             }
+            // No glass capsule behind the text (seen on iOS 27 with the reader's title).
+            .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 Button("Open in Reader", systemImage: "book") {
                     readerBookID = book.bookID
@@ -323,36 +420,30 @@ struct FullPlayerView: View {
 
     // MARK: - The player
 
-    /// One column for both heights, so the controls keep their identity: at large the cover
-    /// and the title block open above them and the voice, cloud status and buffer bar fade in
-    /// below; at compact they go again, the expand played backwards (`PlayerCollapse`). The
-    /// cover and title block are always there, their height opening and closing from their
-    /// top (`collapsingHeader`), so the controls slide with their bottom edge; the cover fades
-    /// in once its room is open and is gone before the room starts closing, so nothing of it
-    /// is ever cut by the closing edge or shows over the controls. `collapse` is 0 at large, 1
-    /// at compact, and between while a drag down closes the large layout.
+    /// One column for both heights, so the controls keep their identity: going large the
+    /// cover and title block's room opens above them and the voice, cloud status and buffer
+    /// bar fade in below; going compact they go again, the same way backwards. Every part is
+    /// a function of the large layout's share, `progress` (`PlayerCollapse`), which follows
+    /// the sheet's height: 0 at compact, 1 at large, between while a finger drags the sheet
+    /// or it settles. The cover and title block are always there, their room opening and
+    /// closing from its top (`collapsingHeader`), so the controls slide with its bottom edge.
     ///
-    /// Let go toward compact before the drag had closed the room, the column closes what is
-    /// left (after the cover has gone, if it had not) while the sheet comes down with it (the
-    /// compact height is the column as laid out). The column draws past the scroll view's
-    /// bounds meanwhile (the sheet clips it at its edge as drawn), so no frame in which the
-    /// sheet is drawn taller than it is laid out cuts the controls off, an empty sheet.
+    /// The column draws past the scroll view's bounds (the sheet clips it at its edge as
+    /// drawn), so no frame in which the sheet is drawn taller than it is laid out cuts the
+    /// controls off.
     private func player(_ book: OpenBook) -> some View {
         let playing = model.playing
-        let compact = showsCompactLayout
-        let collapse = compact ? 1 : drag.collapse
-        // Read as the compact layout comes in, before the drag starts over.
-        let change = compact && drag.fade < 1 ? PlayerCollapse.closingAfterFade : PlayerCollapse.animation
         return ScrollView {
-            VStack(spacing: 0) {
-                collapsingHeader(book, playing: playing, isCollapsed: compact, collapse: collapse)
-                column(playing, compact: compact, collapse: collapse)
+            PlayerTravelReader(travel: travel) { progress in
+                VStack(spacing: 0) {
+                    collapsingHeader(book, playing: playing, progress: progress)
+                    column(playing, progress: progress)
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, PlayerCollapse.length(PlayerCollapse.topPadding, at: progress))
+                .padding(.bottom, PlayerCollapse.length(PlayerCollapse.bottomPadding, at: progress))
             }
-            .padding(.horizontal, 24)
-            .padding(.top, PlayerCollapse.interpolate(PlayerCollapse.topPadding, collapse))
-            .padding(.bottom, PlayerCollapse.interpolate(PlayerCollapse.bottomPadding, collapse))
             .animation(.default, value: PlaybackNotices.shared.shown?.id)
-            .animation(reduceMotion ? nil : change, value: compact)
         }
         .scrollClipDisabled()
         .scrollBounceBehavior(.basedOnSize)
@@ -365,52 +456,47 @@ struct FullPlayerView: View {
         }
     }
 
-    /// The cover and the title block, with the large column's spacing under them. Collapsed
-    /// (compact), it is no height at all, clipped, transparent, untouchable and hidden from
-    /// VoiceOver; its height opens and closes from its top, laid out whole and clipped, so
-    /// nothing in it is squeezed as it goes. Its opacity is not animated with the height
-    /// (ORCH F4 polish: a cover fading with its room drew over the progress bar and Play;
-    /// requests-11: a title fading while its room closed was cut by the closing edge):
-    /// expanding, and let go back at large after a drag, it fades in after the room has
-    /// opened; a drag down fades it out over its first points with the room still whole, and
-    /// let go toward compact before that, whatever is left of it goes at once, quickly, the
-    /// room waiting for it (`PlayerCollapse`).
-    private func collapsingHeader(
-        _ book: OpenBook, playing: NowPlayingParts, isCollapsed: Bool, collapse: CGFloat
-    ) -> some View {
-        RevealedHeight(fraction: 1 - collapse) {
+    /// The cover and the title block, with the large column's spacing under them. At
+    /// compact it is no height at all, transparent, untouchable and hidden from VoiceOver.
+    /// Between, its room is `PlayerCollapse.headerShare` of its height, opening and closing
+    /// from its top, and the cover and title block are drawn at that scale from the room's
+    /// top, so they always fit it whole: they grow into it as it opens and never show past
+    /// its edge or over the controls (ORCH F4 polish: a cover fading with its room drew over
+    /// the progress bar and Play; requests-11: a title fading while its room closed was cut by
+    /// the closing edge). They are laid out at their full size, so nothing in them is
+    /// squeezed or wraps differently on the way.
+    private func collapsingHeader(_ book: OpenBook, playing: NowPlayingParts, progress: CGFloat) -> some View {
+        let share = PlayerCollapse.headerShare(progress)
+        return RevealedHeight(fraction: share) {
             VStack(spacing: 24) {
                 BookCoverView(bookID: book.bookID, side: 220)
                 titleBlock(book, playing: playing)
             }
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity)
-            .opacity(isCollapsed ? 0 : PlayerCollapse.opacity(drag.fade))
-            .animation(
-                reduceMotion ? nil : isCollapsed ? PlayerCollapse.coverFadeOut : PlayerCollapse.coverFadeIn,
-                value: isCollapsed)
-            // Back at rest after a drag: after the room, as expanding. A drag's own steps are
-            // followed as they come.
-            .animation(reduceMotion || !drag.isAtRest ? nil : PlayerCollapse.coverFadeIn, value: drag.isAtRest)
+            .scaleEffect(max(share, 0.001), anchor: .top)
+            .opacity(PlayerCollapse.headerOpacity(progress))
         }
         .clipped()
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-            headerRoom = height
-        }
-        .allowsHitTesting(!isCollapsed)
-        .accessibilityHidden(isCollapsed)
+        .allowsHitTesting(progress >= 1)
+        .accessibilityHidden(progress == 0)
     }
 
     /// The progress, the moves, the notice, Speed and Sleep Timer and the last error at both
-    /// heights; at large, the voice, cloud status and buffer bar under them.
-    private func column(_ playing: NowPlayingParts, compact: Bool, collapse: CGFloat) -> some View {
-        VStack(spacing: PlayerCollapse.interpolate(PlayerCollapse.spacing, collapse)) {
-            // With Show Sentence as Lyrics off, the large title block says the state.
+    /// heights; going large, the voice, cloud status and buffer bar under them.
+    private func column(_ playing: NowPlayingParts, progress: CGFloat) -> some View {
+        let lyrics = model.settings.showsSentenceLyrics
+        return VStack(spacing: PlayerCollapse.length(PlayerCollapse.spacing, at: progress)) {
+            // With Show Sentence as Lyrics off, the large title block says the state: the
+            // word between the times fades out as the player goes large, and its line of its
+            // own, at the larger text sizes, closes with it.
+            let showsWord = lyrics || PlayerCollapse.showsBarHeader(progress)
             PlayerChapterProgress(
-                stateWord: looksCompact || model.settings.showsSentenceLyrics
-                    ? PlayerStateText.word(for: playing.state) : nil)
+                stateWord: showsWord ? PlayerStateText.word(for: playing.state) : nil,
+                stateWordOpacity: lyrics ? 1 : PlayerCollapse.barOpacity(progress),
+                stateWordRoom: lyrics ? 1 : PlayerCollapse.barRoom(progress))
 
-            PlayerTransportControls(collapse: collapse)
+            PlayerTransportControls(progress: progress)
 
             if let notice = PlaybackNotices.shared.shown {
                 PlaybackNoticeBanner(
@@ -427,10 +513,11 @@ struct FullPlayerView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if !compact {
+            if progress > 0 {
                 lowerSection(playing)
-                    .opacity(PlayerCollapse.opacity(collapse))
-                    .transition(.opacity)
+                    .opacity(PlayerCollapse.lowerOpacity(progress))
+                    .allowsHitTesting(progress >= 1)
+                    .accessibilityHidden(progress < 1)
             }
         }
     }

@@ -26,18 +26,6 @@ struct PlayerSheetHeightTests {
         #expect(PlayerSheetHeight.compact(column: 600, bar: 70, screenHeight: 0) == 670)
     }
 
-    /// Decision 71: a collapse let go before the drag had closed the large layout's room
-    /// (a short flick) leaves part of it in the column, closing; the sheet holds it whole
-    /// meanwhile, so the controls never pass its bottom edge (logged at AX5: column 769.3
-    /// at the release, 327 at rest), and the cap is back once it has closed.
-    @Test func aRoomStillClosingIsNotCapped() {
-        #expect(PlayerSheetHeight.compact(column: 769.3, bar: 70, screenHeight: 874, roomClosing: true) == 840)
-        #expect(PlayerSheetHeight.compact(column: 409.3, bar: 70, screenHeight: 874, roomClosing: true) == 480)
-        #expect(PlayerSheetHeight.compact(column: 769.3, bar: 70, screenHeight: 874) == 480)
-        #expect(PlayerSheetHeight.compact(column: 327, bar: 70, screenHeight: 874, roomClosing: true) == 397)
-        #expect(PlayerSheetHeight.compact(column: 327, bar: 70, screenHeight: 874) == 397)
-    }
-
     @Test func aNarrowFirstPassIsNotAMeasurement() {
         #expect(!PlayerSheetHeight.accepts(width: 0))
         #expect(!PlayerSheetHeight.accepts(width: 48))

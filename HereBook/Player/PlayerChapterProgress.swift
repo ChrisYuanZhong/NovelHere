@@ -17,6 +17,13 @@ struct PlayerChapterProgress: View {
     @Environment(AppModel.self) private var model
     /// `PlayerStateText.word(for:)`, or nil where something else says it (听书's card).
     var stateWord: String?
+    /// The word fades out as the full player goes large when the large title block says the
+    /// state instead (Show Sentence as Lyrics off, decision 76).
+    var stateWordOpacity: Double = 1
+    /// Meanwhile its line of its own (the larger text sizes) closes, so the times and what is
+    /// under them rise with the fade rather than jump when the word goes (0 to 1, a share of
+    /// its height; `PlayerCollapse.barRoom`).
+    var stateWordRoom: CGFloat = 1
 
     var body: some View {
         let timing = model.playing.timing
@@ -28,13 +35,18 @@ struct PlayerChapterProgress: View {
                 }
                 // One layout for both heights, so the times keep their identity and slide
                 // with the column as the player changes height; the word comes and goes.
-                TimeRowLayout {
+                TimeRowLayout(wordRoom: stateWordRoom) {
                     Text(verbatim: PlayerFormat.duration(elapsed))
                         .layoutValue(key: TimeRowLayout.Role.self, value: .elapsed)
                     if let stateWord {
-                        Text(verbatim: stateWord)
-                            .multilineTextAlignment(.center)
-                            .layoutValue(key: TimeRowLayout.Role.self, value: .word)
+                        // On its own line, shown down to the height of its room.
+                        TopReveal {
+                            Text(verbatim: stateWord)
+                                .multilineTextAlignment(.center)
+                        }
+                        .clipped()
+                        .opacity(stateWordOpacity)
+                        .layoutValue(key: TimeRowLayout.Role.self, value: .word)
                     }
                     if let duration = timing.duration {
                         Text(verbatim: PlayerFormat.duration(duration))
@@ -69,6 +81,11 @@ struct PlayerChapterProgress: View {
 /// whole on one line; else (the largest text sizes, a longer word) the word goes on lines of
 /// its own above the times, centered, so it is never cut short. A layout rather than
 /// `ViewThatFits`, so the texts keep their identity when the word comes or goes.
+///
+/// `wordRoom` (0 to 1) is how much of the word's own lines, and the spacing under them, the
+/// row keeps (decision 76: closing as the word fades while the full player goes large); the
+/// word is offered that height, the rest of it hidden (`TopReveal`). Beside the times it
+/// takes no room of its own, and the room is not used.
 struct TimeRowLayout: Layout {
     /// Which text a subview is.
     enum Role: LayoutValueKey {
@@ -80,6 +97,20 @@ struct TimeRowLayout: Layout {
     var spacing: CGFloat = 8
     /// Between the word's own lines and the times under them.
     var lineSpacing: CGFloat = 2
+    /// The share of the word's own lines the row keeps.
+    var wordRoom: CGFloat = 1
+
+    init(spacing: CGFloat = 8, lineSpacing: CGFloat = 2, wordRoom: CGFloat = 1) {
+        self.spacing = spacing
+        self.lineSpacing = lineSpacing
+        self.wordRoom = wordRoom
+    }
+
+    /// The word's own lines' room over the times: their height and the spacing under them, in
+    /// proportion to `room`.
+    static func wordLinesRoom(word: CGFloat, lineSpacing: CGFloat, room: CGFloat) -> CGFloat {
+        (word + lineSpacing) * min(max(room, 0), 1)
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let parts = Parts(subviews)
@@ -89,7 +120,9 @@ struct TimeRowLayout: Layout {
             return CGSize(width: width, height: max(row, parts.word.map { $0.sizeThatFits(.unspecified).height } ?? 0))
         }
         let stacked = word.sizeThatFits(ProposedViewSize(width: width, height: nil))
-        return CGSize(width: width, height: stacked.height + lineSpacing + row)
+        return CGSize(
+            width: width,
+            height: Self.wordLinesRoom(word: stacked.height, lineSpacing: lineSpacing, room: wordRoom) + row)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -97,12 +130,11 @@ struct TimeRowLayout: Layout {
         var row = bounds
         if let word = parts.word, !parts.fitsInline(in: bounds.width, spacing: spacing) {
             let size = word.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+            let room = Self.wordLinesRoom(word: size.height, lineSpacing: lineSpacing, room: wordRoom)
             word.place(
                 at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top,
-                proposal: ProposedViewSize(width: bounds.width, height: size.height))
-            row = CGRect(
-                x: bounds.minX, y: bounds.minY + size.height + lineSpacing, width: bounds.width,
-                height: parts.timesHeight)
+                proposal: ProposedViewSize(width: bounds.width, height: max(room - lineSpacing, 0)))
+            row = CGRect(x: bounds.minX, y: bounds.minY + room, width: bounds.width, height: parts.timesHeight)
         } else if let word = parts.word {
             // Centered in the gap between the two times.
             let leading = bounds.minX + (parts.elapsed?.sizeThatFits(.unspecified).width ?? 0)
@@ -143,5 +175,29 @@ struct TimeRowLayout: Layout {
         func fitsInline(in width: CGFloat, spacing: CGFloat) -> Bool {
             inlineWidth(spacing: spacing) <= width
         }
+    }
+}
+
+/// Its content laid out whole from its top, at the width offered and its own height, and as
+/// tall as the height offered, at most the content's: clipped, it shows the content's top
+/// down to that height (the time row's word as its line closes).
+struct TopReveal: Layout {
+    /// Its height for an offered one (nil: none offered) and the content's own.
+    static func height(offered: CGFloat?, content: CGFloat) -> CGFloat {
+        guard let offered, offered.isFinite else { return content }
+        return min(max(offered, 0), content)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let size = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: size.width, height: Self.height(offered: proposal.height, content: size.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let content = subviews.first else { return }
+        content.place(
+            at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top,
+            proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
