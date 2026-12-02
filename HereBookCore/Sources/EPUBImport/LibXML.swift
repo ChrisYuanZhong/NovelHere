@@ -226,3 +226,44 @@ public struct LXNodeSequence: Sequence, IteratorProtocol {
         return LXNode(pointer: current, document: document)
     }
 }
+
+extension LXNode {
+    /// The element has at least one attribute. Most elements of a book have none, and the
+    /// style cascade skips its attribute lookups for them.
+    public var hasAttributes: Bool {
+        isElement && pointer.pointee.properties != nil
+    }
+
+    /// Every attribute of the element in document order: names as written (with a prefix,
+    /// "prefix:name"), values as text. Empty for other node types.
+    public var attributeList: [(name: String, value: String)] {
+        guard isElement else { return [] }
+        var result: [(name: String, value: String)] = []
+        var attribute = pointer.pointee.properties
+        while let current = attribute, result.count < 1024 {
+            defer { attribute = current.pointee.next }
+            guard let rawName = current.pointee.name else { continue }
+            var name = String(cString: rawName)
+            if let prefix = current.pointee.ns?.pointee.prefix {
+                name = String(cString: prefix) + ":" + name
+            }
+            var value = ""
+            var part = current.pointee.children
+            while let node = part {
+                if node.pointee.type == XML_TEXT_NODE || node.pointee.type == XML_CDATA_SECTION_NODE,
+                   let content = node.pointee.content {
+                    value += String(cString: content)
+                }
+                part = node.pointee.next
+            }
+            result.append((name, value))
+        }
+        return result
+    }
+
+    /// The parent element; nil at the root.
+    public var parentElement: LXNode? {
+        guard let parent = pointer.pointee.parent, parent.pointee.type == XML_ELEMENT_NODE else { return nil }
+        return LXNode(pointer: parent, document: document)
+    }
+}

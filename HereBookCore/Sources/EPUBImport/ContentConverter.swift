@@ -16,11 +16,29 @@ struct ConvertedDocument: Sendable {
     var leadingTypes: Set<String> = []
 }
 
+/// Where a document's linked style sheets come from: the book, which parses each one once.
+struct StylesheetSource {
+    /// A `<link rel="stylesheet">` href in the document to the parsed sheet and its name.
+    let linked: (_ href: String) -> (sheet: CSSStyleSheet, name: String)?
+    /// An `@import` href in the sheet named `from` (nil: a `<style>` element of the document)
+    /// to the parsed sheet and its name.
+    let imported: (_ href: String, _ from: String?) -> (sheet: CSSStyleSheet, name: String)?
+}
+
 /// Converts an XHTML content document into normalized text, style runs and attachments.
 ///
 /// The document is flattened into a raw string in which every block boundary and `<br>` is a
 /// "\n" and source line breaks are spaces. All offsets are recorded against that raw string and
 /// carried over to the normalized text with `TextNormalizer.normalizeWithOffsets`.
+///
+/// Headings, emphasis and strong come from the elements alone (`<h1>`...`<h6>`, `<em>` and
+/// `<i>`, `<strong>` and `<b>`), as they did before the book's styles were read: the reader
+/// draws them with Book Formatting off too, so no style sheet may add or remove them.
+///
+/// The book's formatting (decision 70) comes from the cascade of its style sheets, `<style>`
+/// elements, `style` attributes and presentational HTML, followed element by element
+/// (`BookStyleTracker`). It decides the other style runs only: the text, the attachments, the
+/// anchors and the heading, emphasis and strong runs are the same with or without it.
 struct ContentConverter {
     /// Resolves an href in the document to an archive entry name; nil if there is no such entry.
     let resolveResource: (String) -> String?
@@ -46,8 +64,16 @@ struct ContentConverter {
     private var strongDepth = 0
     private var preformattedDepth = 0
 
-    init(resolveResource: @escaping (String) -> String?) {
+    private var styles: BookStyleTracker
+    /// The style sheets ask where elements stand among their siblings.
+    private let needsChildPositions: Bool
+    /// Where the next element stands among its siblings, for `:first-child` and `:last-child`.
+    private var childPosition = (first: true, last: true)
+
+    init(resolveResource: @escaping (String) -> String?, cascade: CSSCascade = CSSCascade()) {
         self.resolveResource = resolveResource
+        styles = BookStyleTracker(cascade: cascade)
+        needsChildPositions = cascade.usesChildPositions
     }
 
     /// Returns nil only if neither parser can produce a document.
@@ -57,11 +83,27 @@ struct ContentConverter {
     /// had to recover from an error: recovery can silently stop early, so whichever parser
     /// yields more text wins, undecodable characters counting against it (the XML result on a
     /// tie).
-    static func convert(_ data: Data, resolveResource: @escaping (String) -> String?) -> ConvertedDocument? {
+    ///
+    /// `stylesheets` gives the sheets the document links; without it only `<style>` elements,
+    /// `style` attributes and presentational HTML style the text.
+    static func convert(
+        _ data: Data, resolveResource: @escaping (String) -> String?, stylesheets: StylesheetSource? = nil
+    ) -> ConvertedDocument? {
         let data = transcodingUndeclaredLegacyText(data)
         func convert(root: LXNode, from start: LXNode) -> ConvertedDocument {
-            var converter = ContentConverter(resolveResource: resolveResource)
-            converter.walk(start, depth: 0)
+            func walked(_ cascade: CSSCascade) -> ContentConverter {
+                var converter = ContentConverter(resolveResource: resolveResource, cascade: cascade)
+                converter.enterAncestors(of: start)
+                converter.walk(start, depth: 0)
+                return converter
+            }
+            var converter = walked(Self.cascade(of: root, body: start, stylesheets: stylesheets))
+            if converter.styles.spentMatchBudget {
+                // The sheets styled the elements before the budget ran out and none after:
+                // the whole document goes without them rather than half styled. The text is
+                // the same either way.
+                converter = walked(CSSCascade())
+            }
             var document = converter.finish()
             if let title = root.child(named: "head")?.child(named: "title")?.textContent {
                 let line = TextNormalizer.normalizeLine(title)
@@ -171,10 +213,86 @@ struct ContentConverter {
         root.name == "body" ? root : root.child(named: "body") ?? root.firstDescendant(named: "body")
     }
 
+    // MARK: Style sheets
+
+    /// Most `<link>` and `<style>` elements read per document.
+    static let maxStyleElements = 64
+
+    /// The cascade of the document's `<link rel="stylesheet">` and `<style>` elements, in
+    /// document order: those in `<head>`, then those that open `<body>` (as some converters
+    /// write them) before its first other element.
+    static func cascade(of root: LXNode, body: LXNode, stylesheets: StylesheetSource?) -> CSSCascade {
+        var elements: [LXNode] = []
+        func collect(_ node: LXNode, depth: Int) {
+            for child in node.children where child.isElement && elements.count < maxStyleElements {
+                switch child.name {
+                case "link", "style": elements.append(child)
+                default: if depth < 8 { collect(child, depth: depth + 1) }
+                }
+            }
+        }
+        if let head = root.child(named: "head") { collect(head, depth: 0) }
+        if body.name == "body" {
+            for child in body.children where child.isElement && elements.count < maxStyleElements {
+                let name = child.name
+                guard name == "link" || name == "style" else { break }
+                elements.append(child)
+            }
+        }
+
+        var cascade = CSSCascade()
+        let imported: (String, String?) -> (CSSStyleSheet, String?)? = { href, from in
+            stylesheets?.imported(href, from).map { ($0.sheet, $0.name) }
+        }
+        // Sheets are asked for (and parsed, unless the book's cache has them) only while the
+        // document can still apply more: a document linking many large sheets costs no more
+        // than its caps.
+        for element in elements where !cascade.isSaturated {
+            if let type = element.attribute("type")?.trimmingCharacters(in: .whitespaces).lowercased(),
+               !type.isEmpty, type != "text/css" { continue }
+            if let media = element.attribute("media"), !CSSStyleSheet.mediaMatches(CSSTokenizer.tokenize(media)[...]) {
+                continue
+            }
+            if element.name == "link" {
+                let relations = element.tokens("rel")
+                guard relations.contains("stylesheet"), !relations.contains("alternate"),
+                      let href = element.attribute("href"), let linked = stylesheets?.linked(href) else { continue }
+                cascade.add(linked.sheet, name: linked.name, importedSheet: imported)
+            } else {
+                let text = element.textContent
+                guard !text.isEmpty else { continue }
+                cascade.add(CSSStyleSheet(text: text), name: nil, importedSheet: imported)
+            }
+        }
+        return cascade
+    }
+
+    /// The elements above `start` (`<html>` above `<body>`), for selectors and inheritance.
+    private mutating func enterAncestors(of start: LXNode) {
+        var ancestors: [LXNode] = []
+        var node = start.parentElement
+        while let current = node, ancestors.count < LXNode.maxDepth {
+            ancestors.append(current)
+            node = current.parentElement
+        }
+        for ancestor in ancestors.reversed() {
+            styles.enter(ancestor, name: ancestor.name, role: .block, at: 0)
+        }
+    }
+
     // MARK: Tree walk
 
     private enum Role {
         case skip, block, heading(Int), emphasis, strong, lineBreak, image, svg, preformatted, inline
+
+        var styleRole: BookStyleTracker.Role {
+            switch self {
+            case .block, .preformatted: .block
+            case .heading: .heading
+            case .emphasis, .strong, .inline: .inline
+            case .skip, .lineBreak, .image, .svg: .other
+            }
+        }
     }
 
     private static func role(of name: String) -> Role {
@@ -222,17 +340,70 @@ struct ContentConverter {
         }
     }
 
+    /// Recursive with `walk` and `visitElement`, so its frame is kept small: nesting goes
+    /// `LXNode.maxDepth` deep on threads with small stacks.
     private mutating func visitChildren(of node: LXNode, depth: Int) {
-        for child in node.children {
+        let positions = needsChildPositions
+        var sawElement = false
+        var children = node.children
+        while let child = children.next() {
+            if positions, child.isElement {
+                childPosition = (!sawElement, !Self.hasElement(in: children))
+                sawElement = true
+            }
             walk(child, depth: depth + 1)
         }
     }
 
+    /// Whether the rest of a sibling sequence holds an element. Each call stops at the next
+    /// element, so a parent's children are looked ahead over about once in all.
+    @inline(never)
+    private static func hasElement(in rest: LXNodeSequence) -> Bool {
+        var rest = rest
+        while let node = rest.next() {
+            if node.isElement { return true }
+        }
+        return false
+    }
+
+    // Kept out of `visitElement`, whose frame is on the stack once per level of nesting.
+    @inline(never)
+    private mutating func enterStyle(_ node: LXNode, name: String, role: BookStyleTracker.Role) {
+        let position = childPosition
+        childPosition = (true, true)
+        styles.enter(
+            node, name: name, role: role, at: rawLength, afterSpace: rawEndsInSpace, isFirstChild: position.first,
+            isLastChild: position.last)
+    }
+
+    @inline(never)
+    private mutating func exitStyle() {
+        styles.exit(at: rawLength, afterSpace: rawEndsInSpace)
+    }
+
+    /// The raw text so far is empty or ends in what the normalizer collapses (a space or a
+    /// break).
+    private var rawEndsInSpace: Bool {
+        guard let last = raw.last else { return true }
+        switch last.value {
+        case 0x09...0x0D, 0x20, 0x85, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000: return true
+        default: return false
+        }
+    }
+
     private mutating func visitElement(_ node: LXNode, depth: Int) {
-        let role = Self.role(of: node.name)
+        let name = node.name
+        let role = Self.role(of: name)
+        if case .skip = role {
+            recordAnchor(node)
+            return
+        }
+        enterStyle(node, name: name, role: role.styleRole)
+        defer { exitStyle() }
+
         switch role {
         case .skip:
-            recordAnchor(node)
+            break   // Handled above, before the element's style.
 
         case .block, .preformatted:
             breakBlock()
@@ -351,15 +522,10 @@ struct ContentConverter {
         let normalized = TextNormalizer.normalizeWithOffsets(String(raw))
         var document = ConvertedDocument(text: normalized.text, leadingTypes: leadingTypes)
 
-        document.styleRuns = runs
-            .map { ChapterContent.StyleRun(range: normalized.range(forSourceRange: $0.range), kind: $0.kind) }
-            .filter { !$0.range.isEmpty }
-            // By start; an enclosing run before the runs inside it.
-            .sorted { a, b in
-                a.range.lowerBound != b.range.lowerBound
-                    ? a.range.lowerBound < b.range.lowerBound
-                    : a.range.upperBound > b.range.upperBound
-            }
+        let structureRuns = runs.map {
+            ChapterContent.StyleRun(range: normalized.range(forSourceRange: $0.range), kind: $0.kind)
+        }
+        document.styleRuns = styles.runs(in: normalized, rawLength: rawLength, structure: structureRuns)
 
         document.attachments = images.map {
             ChapterContent.Attachment(

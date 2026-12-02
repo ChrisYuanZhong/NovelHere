@@ -39,14 +39,28 @@ public enum HTMLConverter {
     ///     no such resource.
     ///   - loadStylesheet: the bytes of a stylesheet by the name `resolveResource` gave;
     ///     nil when it cannot be read. The book's styles are taken from these, from
-    ///     `<style>` elements and from `style` attributes (decision 70).
+    ///     `<style>` elements and from `style` attributes (decision 70). An `@import` in a
+    ///     sheet is resolved with `resolveResource` too.
+    ///   - stylesheetCache: where parsed sheets are kept by name. Pass one cache for all the
+    ///     documents of a book so each sheet is parsed once; without it every call parses
+    ///     the sheets its document links.
     /// - Returns: nil only when the bytes are no document at all.
     public static func convert(
         _ data: Data,
         resolveResource: @escaping (String) -> String?,
-        loadStylesheet: @escaping (String) -> Data? = { _ in nil }
+        loadStylesheet: @escaping (String) -> Data? = { _ in nil },
+        stylesheetCache: HTMLStylesheetCache? = nil
     ) -> HTMLDocument? {
-        guard let converted = ContentConverter.convert(data, resolveResource: resolveResource) else { return nil }
+        let cache = stylesheetCache ?? HTMLStylesheetCache()
+        func sheet(_ href: String) -> (sheet: CSSStyleSheet, name: String)? {
+            guard let name = resolveResource(href),
+                  let sheet = cache.sheet(named: name, load: { loadStylesheet(name) })
+            else { return nil }
+            return (sheet, name)
+        }
+        let stylesheets = StylesheetSource(linked: { sheet($0) }, imported: { href, _ in sheet(href) })
+        guard let converted = ContentConverter.convert(data, resolveResource: resolveResource, stylesheets: stylesheets)
+        else { return nil }
         return HTMLDocument(
             text: converted.text, styleRuns: converted.styleRuns, attachments: converted.attachments,
             anchors: converted.anchors, headingTitle: converted.headingTitle, documentTitle: converted.documentTitle)
