@@ -5,8 +5,9 @@ import ListeningCoordinator
 
 /// PLAN 8 `SetSleepTimer`: App Shortcut 4, "Audiobook sleep timer" / "听书定时关闭", and
 /// with an option, "Audiobook stop at end of chapter" / "听书本章结束后停止". With no option
-/// the length set on Settings → Siri Shortcuts runs (requests-4 decision 23). The
-/// coordinator fades out and pauses when it runs out.
+/// the app's one length runs (`SleepTimerLength`, requests-4 decision 23), the one the player
+/// and Settings → Siri Shortcuts show; a length said becomes it. The coordinator fades out
+/// and pauses when it runs out.
 struct SetSleepTimerIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Audiobook Sleep Timer"
     static let description = IntentDescription(
@@ -31,10 +32,13 @@ struct SetSleepTimerIntent: AudioPlaybackIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let setting = SleepTimerOption.setting(for: timer, length: SiriSleepTimerLength())
+        let length = SleepTimerLength()
+        let setting = SleepTimerOption.setting(for: timer, length: length)
         try await provider.perform(.setSleepTimer, option: timer?.diagnosticOption) { services throws(IntentFailure) in
             await services.coordinator.setSleepTimer(setting)
         }
+        // The one length the player and the Siri Shortcuts page show.
+        length.adopt(setting)
         return .result(dialog: IntentDialog(SleepTimerOption.reply(to: setting, in: systemContext.locale)))
     }
 }

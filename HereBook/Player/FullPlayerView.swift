@@ -587,11 +587,11 @@ struct FullPlayerView: View {
         ViewThatFits {
             HStack(spacing: 12) {
                 PlayerSpeedButton()
-                PlayerSleepTimerMenu()
+                PlayerSleepTimerButton()
             }
             VStack(spacing: 12) {
                 PlayerSpeedButton()
-                PlayerSleepTimerMenu()
+                PlayerSleepTimerButton()
             }
         }
         .buttonStyle(.bordered)

@@ -1,13 +1,19 @@
 import Foundation
+import ListeningCoordinator
 
-/// How long "Audiobook sleep timer" (said with no length) runs, set on Settings → Siri
-/// Shortcuts (requests-4 decision 23): 5 to 60 minutes in steps of 5, 15 by default.
+/// The app's one sleep timer length (requests-4 decision 23; owner, 2026-12-02: "only one
+/// sleep timer settings config in the entire app"): 5 to 60 minutes in steps of 5, 15 by
+/// default. The full player's sleep timer popover and Settings → Siri Shortcuts show and
+/// set this same value, and "Audiobook sleep timer" (said with no length) runs it. Every
+/// minutes timer set, by the player or by Siri with a length ("… 30 minutes"), becomes it
+/// (`adopt`), so both screens always show the length last set.
 ///
-/// Kept in the app's UserDefaults under `siri.sleepTimerMinutes` (plan C19): the intents
-/// run in the app process (`allowedExecutionTargets = .main`), so they read the same
-/// defaults as the settings page, and the coordinator's `SleepTimerSetting.minutes` takes
-/// any length, so nothing else needs to know about it.
-nonisolated struct SiriSleepTimerLength {
+/// Kept in the app's UserDefaults under `siri.sleepTimerMinutes` (plan C19; the name from
+/// when only Siri used it, kept so a stored length survives): the intents run in the app
+/// process (`allowedExecutionTargets = .main`), so they read the same defaults as the
+/// screens, and the coordinator's `SleepTimerSetting.minutes` takes any length, so nothing
+/// else needs to know about it.
+nonisolated struct SleepTimerLength {
     static let key = "siri.sleepTimerMinutes"
     static let range = 5...60
     static let step = 5
@@ -28,6 +34,12 @@ nonisolated struct SiriSleepTimerLength {
         nonmutating set {
             defaults.set(Self.normalized(Double(newValue)), forKey: Self.key)
         }
+    }
+
+    /// A minutes timer was set: its length (on the grid) is the length from now on. The
+    /// chapter settings and Off leave it as it is.
+    func adopt(_ setting: SleepTimerSetting?) {
+        if case .minutes(let minutes)? = setting { self.minutes = minutes }
     }
 
     /// `minutes` inside 5...60, rounded to the nearest 5 (halves round up); anything that

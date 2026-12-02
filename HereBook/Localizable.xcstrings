@@ -3659,17 +3659,6 @@
         }
       }
     },
-    "End of %lld Chapters" : {
-      "comment" : "Sleep timer option: stop after N chapters, the current one counted.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听完 %lld 章后"
-          }
-        }
-      }
-    },
     "End of Chapter" : {
       "comment" : "Sleep timer menu option.",
       "localizations" : {
@@ -8996,6 +8985,17 @@
         }
       }
     },
+    "Start Timer" : {
+      "comment" : "Sleep timer popover: starts the timer at the slider's length.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始定时"
+          }
+        }
+      }
+    },
     "Start of Book" : {
       "localizations" : {
         "en" : {
@@ -9122,6 +9122,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "停止试听"
+          }
+        }
+      }
+    },
+    "Stops at the end of this chapter" : {
+      "comment" : "Sleep timer popover: an end-of-chapter timer runs.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本章结束后停止"
+          }
+        }
+      }
+    },
+    "Stops in %@" : {
+      "comment" : "Sleep timer popover: the countdown of a minutes timer, such as “12:34”.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@后停止"
           }
         }
       }
@@ -10673,6 +10695,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重试"
+          }
+        }
+      }
+    },
+    "Turn Off" : {
+      "comment" : "Sleep timer popover: turns the running timer off.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消定时"
           }
         }
       }
