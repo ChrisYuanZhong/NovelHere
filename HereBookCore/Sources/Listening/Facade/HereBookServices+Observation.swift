@@ -80,6 +80,12 @@ extension HereBookServices {
         database.diagnostics.record(.intent(diagnostic))
     }
 
+    /// Records one of Apple's fonts matched (decision 77): at launch or on a tap, how it
+    /// ended and how long it took.
+    public func recordFont(_ diagnostic: FontDiagnostic) {
+        database.diagnostics.record(.font(diagnostic))
+    }
+
     /// The diagnostics log as UTF-8 text, one event per line, oldest first (PLAN 12; no book
     /// text, no key).
     public func exportDiagnostics() async throws(StorageError) -> Data {

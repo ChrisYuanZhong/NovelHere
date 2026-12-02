@@ -40,6 +40,7 @@ import TTSControl
             .startup(StartupDiagnostic(
                 trace: 9, kind: .start, stage: .permitGranted, milliseconds: 640, waitedFor: [.waitingForCheck])),
             .intent(IntentDiagnostic(.navigate, option: .bigStepBack, outcome: .done, milliseconds: 41)),
+            .font(FontDiagnostic(.matchEnded, family: 3, trigger: .launchRemembered, network: .other, outcome: .onDevice, milliseconds: 121)),
         ]
     }
 

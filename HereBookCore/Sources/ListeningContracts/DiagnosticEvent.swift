@@ -15,7 +15,7 @@ import TTSControl
 public enum DiagnosticEvent: Sendable, Equatable, Codable {
     /// The cases without their payloads: the column a log is filtered by.
     public enum Kind: String, Sendable, Hashable, Codable, CaseIterable {
-        case request, check, cloudState, networkPath, lifecycle, playback, storage, startup, intent
+        case request, check, cloudState, networkPath, lifecycle, playback, storage, startup, intent, font
     }
 
     /// A text request ended.
@@ -38,6 +38,8 @@ public enum DiagnosticEvent: Sendable, Equatable, Codable {
     /// An App Intent ran: from Siri, the Shortcuts app, Spotlight or the Action button
     /// (requests-9).
     case intent(IntentDiagnostic)
+    /// One of Apple's downloadable fonts was matched (decision 77).
+    case font(FontDiagnostic)
 
     public var kind: Kind {
         switch self {
@@ -50,6 +52,7 @@ public enum DiagnosticEvent: Sendable, Equatable, Codable {
         case .storage: .storage
         case .startup: .startup
         case .intent: .intent
+        case .font: .font
         }
     }
 }
@@ -59,7 +62,8 @@ public enum DiagnosticEvent: Sendable, Equatable, Codable {
 /// Implemented by `Storage` (the `diagnostic` table, stamped with the wall-clock time of
 /// the call, pruned to a bounded size) and by `InMemoryDiagnostics` in tests. Called by
 /// `Listening` (requests, checks, states, paths, lifecycle, playback), `AudioStore`
-/// (storage) and the app's App Intents through the facade (intents).
+/// (storage), and the app through the facade: its App Intents (intents) and its matches of
+/// Apple's fonts (fonts).
 ///
 /// Invariants: `record` returns at once, never throws and never blocks on the database; a
 /// failure to write a diagnostic is dropped silently. Events are kept in call order.

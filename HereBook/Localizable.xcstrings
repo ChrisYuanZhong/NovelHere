@@ -8068,6 +8068,40 @@
         }
       }
     },
+    "STKaiti" : {
+      "comment" : "The reader's font when it is Apple's STKaiti (华文楷体), which comes with the Kaiti download, and is not on the device: its name beside \"Not Downloaded\" (decision 77).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STKaiti"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "华文楷体"
+          }
+        }
+      }
+    },
+    "STSong" : {
+      "comment" : "The reader's font when it is Apple's STSong (华文宋体), which comes with the Songti download, and is not on the device: its name beside \"Not Downloaded\" (decision 77).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "STSong"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "华文宋体"
+          }
+        }
+      }
+    },
     "Sad" : {
       "comment" : "Azure speaking style (Advanced → Speaking Style).",
       "localizations" : {
