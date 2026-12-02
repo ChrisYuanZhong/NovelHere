@@ -5,7 +5,7 @@ import ReaderFonts
 /// How the sheets name a reader font: "System Font", a family by its localized name, an
 /// imported face by its full name. A family or face that is gone is named as stored (the
 /// reader sets the system font for it meanwhile); one of Apple's families not on the device
-/// by its catalog name (STKaiti and STSong too, decision 77). The word for a font that can't be used now goes beside it
+/// by its catalog name (STKaiti and STSong too, decision 79). The word for a font that can't be used now goes beside it
 /// (design-2 §5.3).
 enum ReaderFontName {
     static func of(_ font: ReaderFont, imported: [ImportedFont]) -> String {

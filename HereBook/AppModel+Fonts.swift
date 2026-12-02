@@ -8,7 +8,7 @@ import ReaderFonts
 enum ReaderFontAvailability: Equatable {
     case available
     /// One of Apple's fonts, not on the device (purged, or never downloaded here): the
-    /// catalog's, or one a download of the catalog's brings (STKaiti, decision 77).
+    /// catalog's, or one a download of the catalog's brings (STKaiti, decision 79).
     case notDownloaded
     /// Any other family the system no longer has.
     case unavailable
@@ -19,7 +19,7 @@ extension AppModel {
     /// Downloads one of Apple's fonts on the user's tap, then chooses it, unless the reader's
     /// font was changed meanwhile; the page is set again in it either way. A family outside
     /// the catalog (the reader's STKaiti, gone) downloads through the catalog family whose
-    /// download brings it (Kaiti SC), and stays the reader's font (decision 77).
+    /// download brings it (Kaiti SC), and stays the reader's font (decision 79).
     func downloadFont(_ family: String) {
         let fontAtTap = readerAppearance.font
         let download = AppleChineseFonts.catalogFamily(for: family) ?? family
@@ -33,7 +33,7 @@ extension AppModel {
         }
     }
 
-    /// Right after the facade launched, before the first screen is drawn (decision 77): the
+    /// Right after the facade launched, before the first screen is drawn (decision 79): the
     /// Apple fonts HereBook made usable on this device before are matched again, off the main
     /// actor and one at a time, the reader's font as the last process left it first
     /// (`FontDownloader.activateRemembered`); each match goes to the diagnostics log.
@@ -42,7 +42,7 @@ extension AppModel {
         fontDownloads.activateRemembered()
     }
 
-    /// At launch (decision 77), once the stored appearance is read: the stored font's
+    /// At launch (decision 79), once the stored appearance is read: the stored font's
     /// family, whatever it is, is matched so this process can use it (on the device: no
     /// network and no UI; purged: downloaded again on whatever network there is, shown in the
     /// font list, decision 34), ahead of the remembered ones still queued. The page is set

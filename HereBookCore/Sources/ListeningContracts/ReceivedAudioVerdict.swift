@@ -5,7 +5,7 @@
 /// It is judged from the audio alone, whatever the transport said (PLAN 6.7 "What an
 /// attempt costs"): every whole Azure answer ends in a long silence, so an answer whose
 /// audio stops without one ends cut. What that means depends on the transport (decision
-/// 78): URLSession reports a chunked HTTP/1.1 body that lost its end as a success
+/// 80): URLSession reports a chunked HTTP/1.1 body that lost its end as a success
 /// (`SynthesisCompletion.endOfBodyUnverified`), so there the cut may be the link's; where
 /// the transport saw the body end, the audio itself ends so.
 public enum ReceivedAudioVerdict: Sendable, Hashable, CaseIterable {
@@ -21,6 +21,6 @@ public enum ReceivedAudioVerdict: Sendable, Hashable, CaseIterable {
     /// Where the transport could not see the body's end (HTTP/1.x without a length) the
     /// answer may have lost it unseen: `startedThenDropped`, a loss of the link. Where it
     /// saw the end, the audio itself ends so: `cutAudio`, the content's verdict
-    /// (decision 78).
+    /// (decision 80).
     case cut
 }

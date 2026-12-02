@@ -42,7 +42,7 @@ struct ChapterPlans: Sendable {
     private(set) var nothingToSay: [ChapterKey: RangeSet<Int>] = [:]
     /// Ranges a voice gave nothing usable for that are not in the store: those whose
     /// `.unusable` row the store refused to write, and the sentences whose audio it gave
-    /// back cut twice in whole answers (`CutSentences`, decision 78: for this process only).
+    /// back cut twice in whole answers (`CutSentences`, decision 80: for this process only).
     /// Kept for the process so they are not sent to that voice again meanwhile.
     private var unrecorded: [AudioKeyOfAnyTitle: RangeSet<Int>] = [:]
 

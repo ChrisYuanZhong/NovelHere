@@ -161,7 +161,7 @@ public struct LinkMemory: Sendable, Equatable, Codable {
 
     /// Nothing is left to remember: the ladder is at level 0, no gap is open and no ceiling
     /// is in force (it has run out, PLAN 6.6's 10 minutes). Such a memory starts nothing
-    /// (decision 78: build 13 launched `degraded` from one 7 hours old).
+    /// (decision 80: build 13 launched `degraded` from one 7 hours old).
     public var isSpent: Bool {
         lossLevel <= 0 && gateOpensInSeconds == nil && (ceiling == nil || ceilingSecondsLeft <= 0)
     }

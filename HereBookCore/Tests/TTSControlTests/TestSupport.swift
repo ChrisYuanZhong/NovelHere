@@ -265,7 +265,7 @@ final class GateHarness {
 
     /// When rule 4's gap lets the next text request go (what `linkMemory` keeps of it); nil
     /// while no gap is open. Read so, because inside the gap the gate may ask for checks
-    /// (decision 78) and its wake time is then the next check's.
+    /// (decision 80) and its wake time is then the next check's.
     func lossGapEnd() -> TimeInterval? {
         gate.linkMemory(now: now).first { $0.host == Self.host.host }?.gateOpensInSeconds.map { now + $0 }
     }

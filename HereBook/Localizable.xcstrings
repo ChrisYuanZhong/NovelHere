@@ -8069,7 +8069,7 @@
       }
     },
     "STKaiti" : {
-      "comment" : "The reader's font when it is Apple's STKaiti (华文楷体), which comes with the Kaiti download, and is not on the device: its name beside \"Not Downloaded\" (decision 77).",
+      "comment" : "The reader's font when it is Apple's STKaiti (华文楷体), which comes with the Kaiti download, and is not on the device: its name beside \"Not Downloaded\" (decision 79).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8086,7 +8086,7 @@
       }
     },
     "STSong" : {
-      "comment" : "The reader's font when it is Apple's STSong (华文宋体), which comes with the Songti download, and is not on the device: its name beside \"Not Downloaded\" (decision 77).",
+      "comment" : "The reader's font when it is Apple's STSong (华文宋体), which comes with the Songti download, and is not on the device: its name beside \"Not Downloaded\" (decision 79).",
       "localizations" : {
         "en" : {
           "stringUnit" : {

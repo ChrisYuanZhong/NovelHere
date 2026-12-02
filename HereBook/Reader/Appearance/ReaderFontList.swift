@@ -19,7 +19,7 @@ import UniformTypeIdentifiers
 /// picker stays listed while it is the reader's font, and one that is gone says so ("Not
 /// Downloaded" for Apple's, with its download, "Unavailable" for any other). The Apple
 /// families downloaded before count as on the device while the launch makes them usable
-/// again (decision 77): no download icon flashes.
+/// again (decision 79): no download icon flashes.
 struct ReaderFontList: View {
     let reader: any ReaderNavigating
     @Environment(AppModel.self) private var model
@@ -182,7 +182,7 @@ struct ReaderFontList: View {
 
     /// The reader's family when the Chinese sections lack it: picked in the system picker,
     /// or gone from the system. One that comes with a download of Apple's (STKaiti with
-    /// Kaiti, decision 77) offers that download.
+    /// Kaiti, decision 79) offers that download.
     private var pickedFamilyOutsideList: FontRow? {
         guard case .family(let name) = reader.appearance.font, !sections.contains(name) else { return nil }
         guard let family = InstalledFontFamily(name: name) else {
@@ -306,7 +306,7 @@ private struct FontSections: Equatable {
 /// downloading, the row says what it waits for and the ring dims (decision 32). When the
 /// download finishes the font is chosen, unless another font was chosen meanwhile
 /// (`AppModel.downloadFont`). While the launch makes a font downloaded before usable again
-/// it shows no icon (decision 77); a tap then waits for that and chooses it.
+/// it shows no icon (decision 79); a tap then waits for that and chooses it.
 private struct DownloadableFontRow: View {
     let family: String
     /// The catalog family whose download it takes: `family`, or Kaiti SC for STKaiti.
@@ -371,7 +371,7 @@ private struct DownloadableFontRow: View {
         }
     }
 
-    /// Downloaded before and being made usable again at launch (decision 77), or usable
+    /// Downloaded before and being made usable again at launch (decision 79), or usable
     /// already while the list sets its rows again: no icon.
     private var isPresent: Bool {
         let fonts = model.fontDownloads

@@ -41,7 +41,7 @@ nonisolated struct CoreTextFontMatcher: FontMatching {
             let trace = FontMatchTrace(family: family)
         #endif
         // Started off the caller's thread, so that no match, the launch's included, does its
-        // work on the main actor (decision 77); the steps come on CoreText's queue anyway. In
+        // work on the main actor (decision 79); the steps come on CoreText's queue anyway. In
         // the order asked: CoreText runs them one after another.
         Self.starts.async {
             var attributes: [CFString: Any] = [kCTFontFamilyNameAttribute: family]

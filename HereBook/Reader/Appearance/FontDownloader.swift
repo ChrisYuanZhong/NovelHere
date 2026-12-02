@@ -10,7 +10,7 @@ import os
 /// a download on the user's tap with its progress, what it waits for when iOS holds it, and
 /// Cancel, and at launch the activation of the reader's family, of every family HereBook
 /// made usable on this device before, and of any other of Apple's downloads already on the
-/// device (decision 77). A family is on the device once this process can use it
+/// device (decision 79). A family is on the device once this process can use it
 /// (`UIFont.familyNames`, read again when the fonts change and when the app comes to the
 /// foreground, or matched in this process). Nothing here depends on the kind of network
 /// (decision 34); iOS itself downloads Apple's fonts over Wi-Fi only (decision 32).
@@ -36,7 +36,7 @@ final class FontDownloader {
     /// The downloads the font list shows, by family. A family not here is on the device or
     /// not downloaded.
     private(set) var downloads: [String: FontDownloadState] = [:]
-    /// The families being made usable at launch, quietly (decision 77): they count as present
+    /// The families being made usable at launch, quietly (decision 79): they count as present
     /// (no download icon, no "Not Downloaded") until their match ends, or downloads.
     private(set) var activating: Set<String> = []
     /// What a shown download's row says besides its ring, by family.
@@ -54,12 +54,12 @@ final class FontDownloader {
     @ObservationIgnored private let notifications: NotificationCenter
     @ObservationIgnored private let memory: FontMemory
     /// The Apple families HereBook made usable on this device, kept across processes
-    /// (decision 77): each family a match ended with on the device (a tap's, the launch's,
+    /// (decision 79): each family a match ended with on the device (a tap's, the launch's,
     /// the catalog probe's), and the families its download brings. iOS keeps the assets for
     /// the device; a new process matches them again at launch (`activateRemembered`). One iOS
     /// removed is forgotten.
     @ObservationIgnored private(set) var remembered: Set<String>
-    /// The reader's family as last seen (decision 77): kept for the next launch, which
+    /// The reader's family as last seen (decision 79): kept for the next launch, which
     /// matches its download before the other remembered ones.
     @ObservationIgnored private(set) var readerFamily: String?
     /// The families matched in this process: on the device even if the system's list
@@ -78,7 +78,7 @@ final class FontDownloader {
     @ObservationIgnored private var shown: Set<String> = []
     /// The running matches the user asked for: a failure shows the alert.
     @ObservationIgnored private var asked: Set<String> = []
-    /// The launch's matches not started yet, in order (decision 77): the remembered
+    /// The launch's matches not started yet, in order (decision 79): the remembered
     /// downloads, the reader's first, then the catalog probe's. One runs at a time
     /// (`queueBusy`); the reader's activation and a tap start the one they need at once.
     @ObservationIgnored private var queue: [Queued] = []
@@ -118,7 +118,7 @@ final class FontDownloader {
         usableAtStart = listed
         remembered = memory.load()
         readerFamily = memory.loadReaderFamily()
-        // Present until the launch matches them (decision 77): no download icon flashes, and
+        // Present until the launch matches them (decision 79): no download icon flashes, and
         // the reader's font reads no "Not Downloaded" meanwhile.
         activating = remembered.subtracting(registered)
         // Fonts that change outside the app, and on the way back to the foreground: it is
@@ -156,7 +156,7 @@ final class FontDownloader {
 
     /// Whether the reader can use the family now, as the sheets say it: one being made
     /// usable at launch counts as available, so no word flashes; one of Apple's that is gone,
-    /// STKaiti and STSong included, is "Not Downloaded" (decision 77); any other "Unavailable".
+    /// STKaiti and STSong included, is "Not Downloaded" (decision 79); any other "Unavailable".
     func availability(of family: String) -> ReaderFontAvailability {
         if isUsable(family) || activating.contains(family) { return .available }
         return AppleChineseFonts.catalogFamily(for: family) == nil ? .unavailable : .notDownloaded
@@ -210,7 +210,7 @@ final class FontDownloader {
         running[family]?.match.cancel()
     }
 
-    /// At launch, first of all (decision 77, design-2 §5.4): one match per remembered
+    /// At launch, first of all (decision 79, design-2 §5.4): one match per remembered
     /// download not usable yet, with the download refused, off the main actor and one at a
     /// time, the download of the reader's family as the last process left it first (its
     /// activation then joins it, `activateReaderFont`). On the device, a download is usable
@@ -280,7 +280,7 @@ final class FontDownloader {
         return isUsable(readerFamily) && !usableAtStart.contains(readerFamily)
     }
 
-    /// At launch, after the reader's font (decision 77; the owner's follow-up to
+    /// At launch, after the reader's font (decision 79; the owner's follow-up to
     /// requests-13): each other download of Apple's catalog that is neither remembered nor
     /// usable is matched once, with the download refused, after the remembered ones and one
     /// at a time, in the list's order. One on the device (downloaded before HereBook
@@ -317,7 +317,7 @@ final class FontDownloader {
     }
 
     /// The reader's family changed (or the launch read it): kept for the next launch, which
-    /// matches its download first (decision 77).
+    /// matches its download first (decision 79).
     func noteReaderFamily(_ family: String?) {
         guard family != readerFamily else { return }
         readerFamily = family
@@ -690,7 +690,7 @@ final class FontDownloader {
     }
 }
 
-/// What the fonts keep across processes (decision 77): the Apple families HereBook made
+/// What the fonts keep across processes (decision 79): the Apple families HereBook made
 /// usable on this device, and the reader's family, whose download the next launch matches
 /// first. The app's defaults, like its other preferences; memory in tests.
 struct FontMemory {

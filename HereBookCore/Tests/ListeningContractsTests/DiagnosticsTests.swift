@@ -407,7 +407,7 @@ import TTSControl
         #expect(IntentDiagnostic.Option.allCases.count == 11 + 9 + 4 + 5)
     }
 
-    // MARK: Fonts (decision 77)
+    // MARK: Fonts (decision 79)
 
     /// A font line names the family by its catalog code and everything else by fixed names.
     @Test func fontLinesAreCodesAndFixedNames() throws {

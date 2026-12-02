@@ -37,7 +37,7 @@ public struct AnalyzedAudio: Sendable {
     public static let minimumUsableSeconds: TimeInterval = 0.5
     /// The trailing silence a whole answer ends in at least, at 1x; divided by speeds above
     /// 1x (`minimumTrailingSilence(speed:)`). Azure pads every response with about 0.6 s
-    /// of listening time. Measured (decision 78; docs/spikes/streaming-decode.md, "Is the
+    /// of listening time. Measured (decision 80; docs/spikes/streaming-decode.md, "Is the
     /// response whole?"), as seconds at 1x (the silence times the speed): whole answers end
     /// in 0.584 to 0.848 s (48 answers at 96 kbit/s and 1x, 1.25x, 1.5x and 2x, through the
     /// app's transport and streaming analysis; 0.616 s and up in spike a at 48 kbit/s),

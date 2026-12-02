@@ -250,7 +250,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// start rule 4's gap ladder over on a link that is still bad. A remembered host starts
     /// `degraded`: a check, then one small piece, no sooner than the remembered gap allows.
     /// A memory with nothing left in it (`LinkMemory.isSpent`: level 0, its ceiling run out,
-    /// no gap) is passed over: the host starts as a cold start does (decision 78).
+    /// no gap) is passed over: the host starts as a cold start does (decision 80).
     /// Hosts may be registered before or after this call.
     public mutating func restoreLinkMemory(_ memory: [LinkMemory], now: TimeInterval) {
         stamp += 1
@@ -289,7 +289,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// 6. The gates of rule 4 (loss gap), `serverTrouble` and rule 6 (strict gap). While a
     ///    gate is closed no check runs either; the answer carries the time the gate opens.
     ///    The one early attempt of rule 4 lifts the loss gap for its check and its piece;
-    ///    if that check fails the gap stands again. One exception (decision 78): while the
+    ///    if that check fails the gap stands again. One exception (decision 80): while the
     ///    on-device voice stands in and rule 4's gap is the only gate, the free check runs
     ///    once a minute (and at once after a trigger), and three fast checks after a failed
     ///    one grant the early attempt (`finishCheck`), once per rung of the ladder; then
@@ -488,7 +488,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// - Failed (no answer, 429, certificate failure): `degraded`, with no loss recorded and
     ///   nothing counted against the limiter, the ledger or the governor. An early attempt
     ///   of rule 4 that this check was for is over: the gap stands again.
-    /// - Inside rule 4's gap (decision 78; checks run there only while the on-device voice
+    /// - Inside rule 4's gap (decision 80; checks run there only while the on-device voice
     ///   stands in): each check, passed or failed, puts the next a minute later. Three
     ///   consecutive fast passes after a failed check grant the early attempt; the two that
     ///   confirm the first follow 5 s apart. Fast passes with no failure before them grant
@@ -671,7 +671,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// | possibly sent | all lost | kept | loss: rules 4 and 6, `degraded` |
     /// | started then dropped | lost beyond the kept part | kept | loss: rules 4 and 6, `degraded` |
     /// | silent 200 | all lost | kept | rule 6 only; never re-sent to this voice |
-    /// | cut audio in a whole body | used | kept | as complete for the link; the part after the last sure sentence end is a hole again (decision 78) |
+    /// | cut audio in a whole body | used | kept | as complete for the link; the part after the last sure sentence end is a hole again (decision 80) |
     /// | complete | used | kept | success; "clean" if faster than playback |
     ///
     /// A loss "at the smallest size" (rule 4's gap) is judged by the piece that was sent:
@@ -1317,7 +1317,7 @@ struct HostLink: Sendable, Equatable {
     var roundTrips: [TimeInterval] = []
     var fastCheckStreak = 0
 
-    // Rule 4 with rule 2 (decision 78): checks inside the loss gap while the on-device
+    // Rule 4 with rule 2 (decision 80): checks inside the loss gap while the on-device
     // voice stands in.
     /// When the last check inside the gap ended, passed or failed; nil after a trigger.
     var lastGapCheckEndedAt: TimeInterval?
@@ -1362,7 +1362,7 @@ struct HostLink: Sendable, Equatable {
         lossGateUntil.map { $0 > now } ?? false
     }
 
-    /// When the next check inside the loss gap may start (decision 78): `interval` after the
+    /// When the next check inside the loss gap may start (decision 80): `interval` after the
     /// end of the previous one, passed or failed; `confirming` after it while fast passes
     /// that follow a failed check are confirming that the link came back; at once when none
     /// ran since the gap opened or since a trigger.
@@ -1393,7 +1393,7 @@ struct HostLink: Sendable, Equatable {
     }
 
     /// A trigger: the next check goes at once and the decay starts over (also inside the
-    /// loss gap, decision 78).
+    /// loss gap, decision 80).
     mutating func restartCheckSequence() {
         checkSequenceStartedAt = nil
         lastCheckEndedAt = nil

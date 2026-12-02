@@ -7,7 +7,7 @@ import os
 
 /// Apple's downloadable fonts in the reader (design-2 §5.4): the launch's activation of the
 /// reader's family (no network when the asset is on the device; a purged one downloaded
-/// again on any network, decision 34), of the families downloaded before (decision 77:
+/// again on any network, decision 34), of the families downloaded before (decision 79:
 /// remembered, matched again with the download refused, one at a time behind the reader's,
 /// forgotten when iOS removed them) and of the rest of the catalog (the probe: on the device
 /// is usable and remembered, nothing downloaded), a download on a tap with Cancel and its
@@ -215,7 +215,7 @@ struct FontActivationTests {
         #expect(device.matches.withLock { $0 }.isEmpty)
     }
 
-    // MARK: - What was downloaded before (decision 77)
+    // MARK: - What was downloaded before (decision 79)
 
     /// Each remembered download is matched once, with the download refused: on the device it
     /// is usable again without a tap, and nothing is downloaded.
@@ -430,7 +430,7 @@ struct FontActivationTests {
         #expect(defaults.object(forKey: FontMemory.readerKey) == nil)
     }
 
-    // MARK: - The reader's font first (decision 77)
+    // MARK: - The reader's font first (decision 79)
 
     /// The launch matches one remembered download at a time, the reader's (as the last
     /// process left it) first; the reader's Traditional face joins its download's match
@@ -490,7 +490,7 @@ struct FontActivationTests {
         #expect(memory.readerFamily == nil)
     }
 
-    // MARK: - The catalog probe (decision 77)
+    // MARK: - The catalog probe (decision 79)
 
     /// The update from a build that remembered nothing: the fonts downloaded under it are
     /// found by the probe after the reader's font, each download matched once in the list's
@@ -691,7 +691,7 @@ struct FontActivationTests {
     // MARK: - The catalog and the sections
 
     /// The families outside the catalog map to the catalog family whose download brings
-    /// them (decision 77; the iOS 27.2 font catalog).
+    /// them (decision 79; the iOS 27.2 font catalog).
     @Test func theCompanionMap() {
         #expect(AppleChineseFonts.catalogFamily(for: "STKaiti") == "Kaiti SC")
         #expect(AppleChineseFonts.catalogFamily(for: "STSong") == "Songti SC")

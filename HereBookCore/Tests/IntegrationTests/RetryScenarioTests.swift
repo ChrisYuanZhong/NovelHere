@@ -230,7 +230,7 @@ private let warmUp: TimeInterval = 300
         #expect(rig.lost(from: warmUp + 3600, to: warmUp + 7200) <= 450)
         #expect(rig.lost(from: warmUp + 7200, to: warmUp + 10800) <= 450)
         // Every text request had a passed check just before it. While the on-device voice
-        // stands in, the free check also runs inside the gaps, once a minute (decision 78);
+        // stands in, the free check also runs inside the gaps, once a minute (decision 80);
         // on this link it always passes, so it grants no early attempt and the gaps above are
         // the ladder's.
         let sent = rig.texts(from: warmUp, to: .infinity)

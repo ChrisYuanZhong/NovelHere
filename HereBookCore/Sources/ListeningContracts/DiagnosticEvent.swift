@@ -38,7 +38,7 @@ public enum DiagnosticEvent: Sendable, Equatable, Codable {
     /// An App Intent ran: from Siri, the Shortcuts app, Spotlight or the Action button
     /// (requests-9).
     case intent(IntentDiagnostic)
-    /// One of Apple's downloadable fonts was matched (decision 77).
+    /// One of Apple's downloadable fonts was matched (decision 79).
     case font(FontDiagnostic)
 
     public var kind: Kind {
@@ -161,7 +161,7 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
     /// Latency: from sending to the first audio byte, and to the end.
     public var firstByteSeconds: Double?
     public var totalSeconds: Double
-    /// What the decoder measured when it judged the audio cut (decision 78): set for every
+    /// What the decoder measured when it judged the audio cut (decision 80): set for every
     /// cut verdict (`cutAudio`, and `startedThenDropped` with no transport error), nil
     /// otherwise and in entries written before it existed.
     public var audioCut: AudioCutDiagnostic?
@@ -205,7 +205,7 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
 }
 
 /// What the decoder measured at the end of an answer whose audio it judged cut
-/// (`ReceivedAudioVerdict.cut`), so that the log says why (decision 78): the closing
+/// (`ReceivedAudioVerdict.cut`), so that the log says why (decision 80): the closing
 /// silence against the one a whole answer needs, or an end that did not decode. Numbers
 /// and a flag only.
 public struct AudioCutDiagnostic: Sendable, Equatable, Codable {

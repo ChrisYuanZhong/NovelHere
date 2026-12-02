@@ -41,7 +41,7 @@ import Testing
         #expect(abs(needed - 0.4 / speed) < 1e-12)
         #expect(needed <= shortestWhole * 0.7)
         #expect(needed > longestCut)
-        // The rule before decision 78 (0.5 s) left whole answers 0.05 to 0.08 s.
+        // The rule before decision 80 (0.5 s) left whole answers 0.05 to 0.08 s.
         #expect(shortestWhole - 0.5 / speed < 0.09)
     }
 

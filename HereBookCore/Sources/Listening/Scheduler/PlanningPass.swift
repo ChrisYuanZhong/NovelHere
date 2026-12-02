@@ -217,7 +217,7 @@ struct PlanningPass: Sendable {
 
     /// The sentence the listener is at (the first spoken one from the playhead) has no
     /// audio and none on its way. "上一句" moves the playhead to the sentence before; when
-    /// that one is such a hole it is bought before the back-fill behind it (decision 78: on
+    /// that one is such a hole it is bought before the back-fill behind it (decision 80: on
     /// 2026-12-01 at 22:56:52Z the back-fill went first, the playhead's piece came behind
     /// the seek pacing, and the 4 s grace gave the sentence to the on-device voice).
     private var playheadNeedsRequest: Bool {

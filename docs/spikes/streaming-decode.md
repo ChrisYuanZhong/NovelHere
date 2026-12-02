@@ -133,7 +133,7 @@ Shortest trailing silence of an audible whole response: **0.616 s**.
 
 **Threshold chosen: 0.5 s** (`AnalyzedAudio.minimumTrailingSilenceSeconds`): 0.116 s below the shortest whole response; 3.8% of these cuts end in at least that much silence and are judged whole.
 
-### Re-measured at 96 kbit/s and the listening speeds (decision 78, 2026-12-02)
+### Re-measured at 96 kbit/s and the listening speeds (decision 80, 2026-12-02)
 
 The owner's drive: one whole HTTP/2 answer (80,928 bytes, 47 characters, 1.25x) was judged cut five times with 0.5 s ÷ 1.25 = 0.40 s needed. Re-measured at the owner's settings: zh-CN-XiaoxiaoMultilingualNeural, `audio-24khz-96kbitrate-mono-mp3`, 12 synthetic one-sentence texts of 42–47 characters (periods, questions, exclamations, ellipses, quotes, a tone particle, laughter, no punctuation, a dash, and the chapter-end shape of the drive's sentence), at each of 1x (no prosody), 1.25x, 1.5x and 2x. Each request went through the app's own `AzureSpeechClient` (`RequestFactory`, `SynthesisTransfer`, `TransportEvidence`) with a `CloudGate` permit, and a `PieceAnalyzer` read the bytes while they arrived, as `SynthesisScheduler+Flights` does with the store's sink. 48 requests, 2,156 text characters (about 5,400 counted). Every answer was HTTP/2, `endOfBodyUnverified` false, decodable to its end. The streamed analysis gave the same silences as the analysis of the whole file for all 48.
 

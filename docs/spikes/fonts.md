@@ -24,7 +24,7 @@ Probe (each match canceled at `willBeginDownloading`; nothing was downloaded, an
 - CoreText reports no bytes while an asset downloads ("stalled" every 0.5 s, then `didFinishDownloading`), so the ring turns and the row gives the asset's size instead of a percentage that never moves.
 - Kaiti showed as two families, "Huawen Kaiti" and "Kaiti"; they are two families as iOS reports them, and the list keeps them apart (decision 36).
 
-## After an update (decision 77, 2026-12-02)
+## After an update (decision 79, 2026-12-02)
 
 - iOS keeps a downloaded font in its own asset store, which an update does not touch, but a process can use it only after matching it: a new process (an update, or any relaunch) sees none of the downloaded families in `UIFont.familyNames` until it matches one. A match of an asset on the device with the download refused takes about 0.15 s, downloads nothing and makes every family of that download usable (the Kaiti download brings Kaiti SC, Kaiti TC and STKaiti; Songti brings STSong).
 - HereBook remembers the families it made usable on the device, and the reader's family, and matches each remembered download again right after the launch, the reader's first, then the reader's family whatever it is (STKaiti through Kaiti SC). CoreText runs matches one at a time (about 0.15 s each), so HereBook starts the launch's one at a time too: the reader's font, or a tap, waits only for the match under way (started all at once, five remembered downloads put the reader's font 0.3 s after its first text). A remembered family not on the device stops at `willBeginDownloading` and is forgotten.

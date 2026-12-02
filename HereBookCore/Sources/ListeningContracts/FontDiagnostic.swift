@@ -1,6 +1,6 @@
 import Foundation
 
-/// One match of one of Apple's downloadable fonts (decision 77): its start and its end, so a
+/// One match of one of Apple's downloadable fonts (decision 79): its start and its end, so a
 /// device report shows whether a launch made the fonts downloaded before usable again, which
 /// ones iOS removed, and what a download did; and the end of the launch's catalog probe.
 /// Numbers and enums only: a family is its code in the app's font catalog (`family`), never

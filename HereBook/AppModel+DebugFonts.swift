@@ -9,7 +9,7 @@ import os
 ///
 /// | Argument | Effect |
 /// |---|---|
-/// | `-HBFontReport 1` | Right after the launch: logs what the process can see (every `UIFont.familyNames` family with its Chinese language tags, PingFang SC / TC, the PostScript names the system font relies on, and each catalog family's state, then the families remembered for the launch's matches and the reader's family they start with, decision 77) and writes it to Library/Caches/font-report.txt. The launch's catalog probe may still be under way. |
+/// | `-HBFontReport 1` | Right after the launch: logs what the process can see (every `UIFont.familyNames` family with its Chinese language tags, PingFang SC / TC, the PostScript names the system font relies on, and each catalog family's state, then the families remembered for the launch's matches and the reader's family they start with, decision 79) and writes it to Library/Caches/font-report.txt. The launch's catalog probe may still be under way. |
 /// | `-HBFontReport probe` | The same, then matches each catalog family not on the device and cancels at `willBeginDownloading`: "downloadable", "on the device" (matched without a download) or "unknown". Only Apple's font catalog is contacted; nothing is downloaded. |
 /// | `-HBFontDownloadFail 1` | Before the launch: every font match shows about 4 s of progress, then fails as a connection failure (Cancel Download, and the download's failure alert); nothing is contacted. |
 /// | `-HBFontDownloadFail stall` | Before the launch: every font match begins a 12.5 MB download, then sends only `stalled` every 0.5 s and never ends, as CoreText does while iOS holds a download (with `-HBFontNetwork`: the row's waiting line); nothing is contacted. |
@@ -70,8 +70,8 @@ enum DebugFonts {
     static func reportIfAsked(_ defaults: UserDefaults, remembered: Set<String>, readerFamily: String?) async {
         guard let mode = defaults.string(forKey: "HBFontReport"), mode == "1" || mode == "probe" else { return }
         var lines = await report()
-        lines.append("Remembered (decision 77): \(remembered.isEmpty ? "none" : remembered.sorted().joined(separator: ", "))")
-        lines.append("Reader's family kept for the launch (decision 77): \(readerFamily ?? "none")")
+        lines.append("Remembered (decision 79): \(remembered.isEmpty ? "none" : remembered.sorted().joined(separator: ", "))")
+        lines.append("Reader's family kept for the launch (decision 79): \(readerFamily ?? "none")")
         if mode == "probe" { lines += await probe() }
         for line in lines { logger.info("\(line, privacy: .public)") }
         if let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {

@@ -107,7 +107,7 @@ private struct Simulation {
     func checks(from start: TimeInterval, to end: TimeInterval) -> [TimeInterval] { checks.filter { $0.time >= start && $0.time < end }.map(\.time) }
     var isOnLocalVoice: Bool { localVoice }
 
-    /// The most checks the gate may ask for (decision 78): one before each text request, and
+    /// The most checks the gate may ask for (decision 80): one before each text request, and
     /// inside each gap after a loss, while the on-device voice stands in, one at the loss and
     /// then one a minute until the next text request.
     var mostChecksOnTheSchedule: Int {
@@ -535,7 +535,7 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
         #expect(sim.texts(from: 3600, to: 10_800).count <= 4)
         // Every check passed, one before each text request. With the on-device voice
         // standing in, the free check also runs inside the gaps, once a minute (decision
-        // 78). Passes with no failure before them grant no early attempt, so the waits above
+        // 80). Passes with no failure before them grant no early attempt, so the waits above
         // are those of the gap ladder.
         #expect(sim.checks.allSatisfy { $0.passed })
         #expect(sim.checks.count > sim.texts.count)
@@ -570,7 +570,7 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
         #expect(sim.texts.count <= 6)
         #expect(sim.lostCounted <= 1200)
         // The free check runs inside the gaps while the on-device voice stands in (decision
-        // 78), once a minute; on this link it always passes and grants nothing.
+        // 80), once a minute; on this link it always passes and grants nothing.
         #expect(sim.checks.allSatisfy { $0.passed })
         #expect(sim.checks.count <= sim.mostChecksOnTheSchedule)
     }

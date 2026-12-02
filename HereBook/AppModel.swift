@@ -381,7 +381,7 @@ extension AppModel {
     }
 
     /// The reader shows `appearance`; its font's family is kept for the next launch, which
-    /// makes it usable first (decision 77).
+    /// makes it usable first (decision 79).
     private func setShownAppearance(_ appearance: ReaderAppearance) {
         readerAppearance = appearance
         let family: String? = if case .family(let family) = appearance.font { family } else { nil }

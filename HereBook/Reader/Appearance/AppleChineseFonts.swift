@@ -78,17 +78,17 @@ nonisolated enum AppleChineseFonts {
         AppleChineseFont(family: "Yuppy TC", script: .traditional, catalogName: LocalizedStringResource("Yuppy TC", comment: "Font list: Apple's downloadable Chinese font family, shown until it is on the device (雅痞-繁).")),
     ]
 
-    /// Families Apple's downloads bring besides the catalog's (decision 77): legacy
+    /// Families Apple's downloads bring besides the catalog's (decision 79): legacy
     /// duplicates the list offers no download row for, listed like any installed family once
     /// on the device (decision 36's "Huawen Kaiti", 华文楷体), and named here for when the
     /// reader's font is one of them and not on the device.
     static let companions: [AppleChineseFont] = [
-        AppleChineseFont(family: "STKaiti", script: .simplified, catalogName: LocalizedStringResource("STKaiti", comment: "The reader's font when it is Apple's STKaiti (华文楷体), which comes with the Kaiti download, and is not on the device: its name beside \"Not Downloaded\" (decision 77).")),
-        AppleChineseFont(family: "STSong", script: .simplified, catalogName: LocalizedStringResource("STSong", comment: "The reader's font when it is Apple's STSong (华文宋体), which comes with the Songti download, and is not on the device: its name beside \"Not Downloaded\" (decision 77).")),
+        AppleChineseFont(family: "STKaiti", script: .simplified, catalogName: LocalizedStringResource("STKaiti", comment: "The reader's font when it is Apple's STKaiti (华文楷体), which comes with the Kaiti download, and is not on the device: its name beside \"Not Downloaded\" (decision 79).")),
+        AppleChineseFont(family: "STSong", script: .simplified, catalogName: LocalizedStringResource("STSong", comment: "The reader's font when it is Apple's STSong (华文宋体), which comes with the Songti download, and is not on the device: its name beside \"Not Downloaded\" (decision 79).")),
     ]
 
     /// The families each of Apple's downloads brings, the catalog's first: a match of any one
-    /// of them makes all of them usable in the process (decision 77; the iOS 27.2 font
+    /// of them makes all of them usable in the process (decision 79; the iOS 27.2 font
     /// catalog, `com_apple_MobileAsset_Font8`). A family not here comes alone.
     static let downloads: [[String]] = [
         ["PingFang SC", "PingFang TC", "PingFang HK", "PingFang MO"],
@@ -104,7 +104,7 @@ nonisolated enum AppleChineseFonts {
         ["Baoli SC", "Baoli TC"],
     ]
 
-    /// The families in the order of their codes in the diagnostics log (decision 77). Frozen:
+    /// The families in the order of their codes in the diagnostics log (decision 79). Frozen:
     /// a family is added at the end, none moved or removed, so every build's log reads the
     /// same.
     static let diagnosticOrder: [String] = [

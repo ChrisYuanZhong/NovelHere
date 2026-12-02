@@ -327,7 +327,7 @@ extension GateHarness {
         #expect(h.send("a", .possiblySent()) != nil)       // the early attempt is lost
         // Still level 4: 900 s from this loss, not 1,800, and never sooner than before.
         // (With the on-device voice standing in the gate asks for free checks inside the
-        // gap, decision 78, so the gap is read from the link's memory.)
+        // gap, decision 80, so the gap is read from the link's memory.)
         #expect(h.lossGapEnd() == h.now + 900)
         #expect(h.now + 900 >= fourthLoss + 900)
         // The next loss at the gate is the fifth of the ladder.

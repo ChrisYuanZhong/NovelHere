@@ -34,7 +34,7 @@ public struct AttemptReport: Sendable, Equatable {
     /// The transport saw the body end where the server ended it: HTTP/2 or HTTP/3, or a
     /// `Content-Length` (`SynthesisCompletion.endOfBodyUnverified` false). With no error and
     /// no cancel of ours, a cut verdict on such a body is about its audio, not the link
-    /// (decision 78).
+    /// (decision 80).
     public var transportEndedBody: Bool
 
     public init(
@@ -95,7 +95,7 @@ public enum AttemptOutcome: Sendable, Equatable {
     case startedThenDropped
     /// 200, and the transport saw the whole body arrive (`AttemptReport.transportEndedBody`,
     /// no error, no cancel of ours), but its audio does not end the way a whole answer does
-    /// (decision 78). A verdict on the content, not on the link: counted and used (the
+    /// (decision 80). A verdict on the content, not on the link: counted and used (the
     /// characters were received), no back-off. What the audio confirms is kept, the
     /// sentences after it are asked for again in the next piece of normal size, and a
     /// sentence judged so a second time is left to the next voice (`Listening`'s
@@ -275,7 +275,7 @@ public struct TextResult: Sendable, Equatable {
 
     public static let silentAudio = TextResult(outcome: .silentAudio)
 
-    /// 200, the whole body arrived, and its audio ends cut (decision 78): the link
+    /// 200, the whole body arrived, and its audio ends cut (decision 80): the link
     /// delivered, as for `complete`.
     public static func cutAudio(fasterThanPlayback: Bool = true) -> TextResult {
         TextResult(outcome: .cutAudio, deliveredFasterThanPlayback: fasterThanPlayback)
