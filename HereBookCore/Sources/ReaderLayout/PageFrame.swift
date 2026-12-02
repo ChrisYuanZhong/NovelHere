@@ -54,6 +54,8 @@ public final class PageFrame {
     public let pictures: [PagePicture]
     /// The same rects in the column's own coordinates, for drawing.
     let pictureRects: [CGRect]
+    /// The book's colors fitted to the marks drawn on this frame (`color(_:onMark:)`).
+    var markColors: [MarkColorKey: CGColor] = [:]
 
     /// The height of the column a page that does not fit (one line taller than the page) is
     /// laid out in; it is drawn cut off.

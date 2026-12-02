@@ -111,9 +111,12 @@ extension PageFrame {
     /// Draws the book's strikethroughs (`readerStrikethrough`) through the glyphs, in the
     /// column's own coordinates (y upward, as `drawText` draws the lines): a line across each
     /// struck run at about the middle of its capitals (and of Han characters), in its font's
-    /// underline thickness and its text color, raised or lowered with a super- or subscript.
-    /// A space hanging past the line's end is not struck.
-    func drawStrikethroughs(in context: CGContext) {
+    /// underline thickness and its text color (or the color `recolored` gives for the run's
+    /// attributes), raised or lowered with a super- or subscript. A space hanging past the
+    /// line's end is not struck.
+    func drawStrikethroughs(
+        in context: CGContext, recolored: ([NSAttributedString.Key: Any]) -> CGColor? = { _ in nil }
+    ) {
         guard !text.strikethroughs.isEmpty else { return }
         for (index, (line, origin)) in zip(ctLines, origins).enumerated()
         where BookFormatting.overlaps(lines[index].range, text.strikethroughs) {
@@ -133,7 +136,8 @@ extension PageFrame {
                 guard to > from else { continue }
                 // A run's attributes are the string's: its font a CTFont, its color a CGColor.
                 let font = attributes[.font].map { $0 as! CTFont } ?? text.style.body
-                let color = attributes[.coreTextForegroundColor].map { $0 as! CGColor } ?? text.style.textColor
+                let color = recolored(attributes)
+                    ?? attributes[.coreTextForegroundColor].map { $0 as! CGColor } ?? text.style.textColor
                 var position = CGPoint.zero
                 CTRunGetPositions(run, CFRange(location: 0, length: 1), &position)
                 let capHeight = CTFontGetCapHeight(font)

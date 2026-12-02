@@ -32,6 +32,10 @@ struct FormattedChapter {
 
     /// Adds a paragraph of `before`, `marked` and `after`, `kinds` covering `marked` alone.
     mutating func paragraph(_ before: String, marked: String, name: String, _ kinds: Kind..., after: String) {
+        paragraph(before, marked: marked, name: name, kinds, after: after)
+    }
+
+    mutating func paragraph(_ before: String, marked: String, name: String, _ kinds: [Kind], after: String) {
         let start = length + (paragraphs.isEmpty ? 0 : 1)
         let lower = start + before.utf16.count
         paragraph(before + marked + after)

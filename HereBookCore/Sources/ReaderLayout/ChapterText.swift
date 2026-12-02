@@ -70,6 +70,9 @@ public final class ChapterText: @unchecked Sendable {
     /// Where the book's strikethroughs are (`readerStrikethrough`), sorted and joined: the
     /// lines a page draws them on.
     let strikethroughs: [Range<Int>]
+    /// Where the book's colors other than grays are (`readerBookColor`), sorted and joined:
+    /// the text a mark over it draws again, fitted to the mark (`PageFrame`).
+    let bookColors: [Range<Int>]
     /// The sentences `SentenceSplitter` makes of `text`: the listening side's own
     /// (`PreparedChapter.sentences` has the same ranges).
     let sentences: [Sentence]
@@ -109,6 +112,7 @@ public final class ChapterText: @unchecked Sendable {
         attachments = built.attachments
         blocks = built.blocks
         strikethroughs = built.strikethroughs
+        bookColors = built.bookColors
         paragraphs = built.paragraphs
         pictures = built.attachments.reduce(into: [:]) { result, attachment in
             if let image = attachment.image { result[attachment.offset] = image.picture }

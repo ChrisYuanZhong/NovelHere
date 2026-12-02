@@ -9,7 +9,9 @@ import Foundation
 /// the appearance. The user's font, spacing, margins and heading sizes stay.
 ///
 /// - Colors: fitted to the page (`BookColorFitting`; inside boxes, to their tints laid over
-///   each other), 7:1 under Increase Contrast, and to the marks a sentence is drawn on.
+///   each other), 7:1 under Increase Contrast. Under an opaque mark (the sentence read
+///   aloud, a search hit, a selection) `PageFrame` draws the text again, each color fitted
+///   to that mark (`readerBookColor`), so the marks never pale the colors on the page.
 /// - Sizes: the body's size times the book's scale, clamped to `textScaleRange`, never in a
 ///   heading; the face, its emphasis and Bold Text's weight kept.
 /// - Underline: CoreText's. Strikethrough: a line `PageFrame` draws through the glyphs.
@@ -201,6 +203,7 @@ enum BookFormatting {
             let depths: [Int]
         }
         var colors: [Fitting: CGColor] = [:]
+        var sources: [ReaderColor: CGColor] = [:]
         let palette = style.palette
         for run in runs {
             let range = NSRange(run.range)
@@ -215,6 +218,15 @@ enum BookFormatting {
                     ).cgColor
                 colors[fitting] = color
                 text.addAttribute(.coreTextForegroundColor, value: color, range: range)
+                // What a mark over the run fits again (`PageFrame.redrawBookColors`); a gray is
+                // the theme's text, which reads on every mark.
+                if BookColorFitting.isNeutral(source) {
+                    text.removeAttribute(.readerBookColor, range: range)
+                } else {
+                    let marked = sources[source] ?? source.cgColor
+                    sources[source] = marked
+                    text.addAttribute(.readerBookColor, value: marked, range: range)
+                }
             case .underline:
                 guard spend(range) else { continue }
                 let single = NSNumber(value: CTUnderlineStyle.single.rawValue)

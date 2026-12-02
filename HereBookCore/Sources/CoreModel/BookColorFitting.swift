@@ -9,8 +9,11 @@ import Synchronization
 /// theme sets.
 ///
 /// A color is fitted to every surface it is drawn on (`Surface`), each with its own target:
-/// the page, or a box's tint, and the opaque marks a sentence is drawn on
-/// (`ReaderPalette.fittedBookColor`), so it reads wherever it shows.
+/// the page, or the tints of the boxes it is in (`ReaderPalette.fittedBookColor`). Where a
+/// sentence's opaque mark covers it (the sentence read aloud, a search hit, a selection), the
+/// reader draws it again fitted to that mark alone (`ReaderPalette.bookColor(_:onMark:
+/// increasedContrast:)`), so the page keeps the book's colors as vivid as the page allows,
+/// and the marked text still reads.
 ///
 /// Lightness and hue are OKLCH's (Björn Ottosson's Oklab in polar form, as CSS Color 4
 /// defines it): a lightness that follows how light a color looks, so a fitted red and a
@@ -267,7 +270,7 @@ extension ReaderPalette {
 
     /// A color of the book (`ChapterContent.StyleRun.Kind.color`) as it is drawn on this
     /// theme (`BookColorFitting`): on the page, or on `surface` where something is drawn
-    /// under the text (`bookBoxTint(depth:)`), and on every mark.
+    /// under the text (`bookBoxTint(depth:)`).
     public func fittedBookColor(_ color: ReaderColor, on surface: ReaderColor? = nil, increasedContrast: Bool)
         -> ReaderColor
     {
@@ -276,9 +279,10 @@ extension ReaderPalette {
 
     /// A color of the book as it is drawn on this theme where the run lies on each of
     /// `surfaces` (the page, the tint of the boxes it is in; the page for none): it reaches
-    /// `BookColorFitting.contrastTarget` on each of them, and AA's 4.5:1 on each mark a
-    /// sentence is drawn on (`textMarks`), as the theme's text does. The marks keep the text
-    /// at 4.5:1 and no more, Increase Contrast included, so that is their target too.
+    /// `BookColorFitting.contrastTarget` on each of them. The marks a sentence is drawn on
+    /// are not among them: the text under a mark is drawn again in
+    /// `bookColor(_:onMark:increasedContrast:)`, so a mark never pales the book's colors on
+    /// the rest of the page.
     public func fittedBookColor(_ color: ReaderColor, on surfaces: [ReaderColor], increasedContrast: Bool)
         -> ReaderColor
     {
@@ -286,14 +290,23 @@ extension ReaderPalette {
         let under = (surfaces.isEmpty ? [background] : surfaces).map {
             BookColorFitting.Surface($0, minimumContrast: target)
         }
-        let marks = textMarks.map { BookColorFitting.Surface($0, minimumContrast: Self.minimumContrast) }
-        return BookColorFitting.fitted(color, on: under + marks, text: text)
+        return BookColorFitting.fitted(color, on: under, text: text)
+    }
+
+    /// A color of the book as it is drawn where an opaque `mark` covers it (one of
+    /// `textMarks`, drawn over the page and any box): the same hue fitted to the mark alone,
+    /// at the page's target (`BookColorFitting.contrastTarget`: 4.5:1, or 7:1 under Increase
+    /// Contrast). The theme's text where no shade of the hue reaches it; the text keeps 4.5:1
+    /// on every mark.
+    public func bookColor(_ color: ReaderColor, onMark mark: ReaderColor, increasedContrast: Bool) -> ReaderColor {
+        let target = BookColorFitting.contrastTarget(increasedContrast: increasedContrast)
+        return BookColorFitting.fitted(color, on: [BookColorFitting.Surface(mark, minimumContrast: target)], text: text)
     }
 
     /// The opaque marks the reader draws under a sentence (`listeningHighlight`,
     /// `pausedListeningHighlight`, `searchHighlight`, `selectionHighlight`): the text of a
-    /// marked sentence, the book's colors in it included, is drawn on them instead of the
-    /// page or a box.
+    /// marked sentence is drawn on them instead of the page or a box, the book's colors in it
+    /// fitted to the mark (`bookColor(_:onMark:increasedContrast:)`).
     public var textMarks: [ReaderColor] {
         [listeningHighlight, pausedListeningHighlight, searchHighlight, selectionHighlight]
     }
