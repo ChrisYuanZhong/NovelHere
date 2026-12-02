@@ -198,13 +198,19 @@ import Testing
     }
 
     @Test func oneTypedHeadingInsideAHeadingStyleChapterIsText() throws {
-        // A long chapter under Heading 1 that quotes a line looking like a heading stays whole.
+        // A long chapter under Heading 1 that quotes a line looking like a heading starts no
+        // chapter there: it is only cut into parts, as every chapter too long for one is.
         let chapter = String(repeating: para(Self.longParagraph), count: 40) + para("Chapter 12") + para(Self.longParagraph)
         var builder = DOCXBuilder(body: para("One", style: "Heading1") + chapter + para("Two", style: "Heading1") + chapter)
         builder.styles = SampleDocument.styles
         let book = try builder.open()
         #expect(book.toc.map(\.title) == ["One", "Two"])
-        #expect(book.chapterCount == 2)
+        let titles = try (0..<book.chapterCount).map { try book.chapter(at: $0).title }
+        #expect(Set(titles) == ["One", "Two"])
+        for index in 0..<book.chapterCount {
+            let headings = try book.chapter(at: index).styleRuns.filter { if case .heading = $0.kind { true } else { false } }
+            #expect(headings.allSatisfy { $0.range.lowerBound == 0 })
+        }
     }
 
     @Test func titlePageInTitleStyleBeforeRuleChapters() throws {

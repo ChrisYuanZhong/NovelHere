@@ -29,21 +29,28 @@ struct DOCXChapterPlan: Sendable {
 /// 1. Paragraphs in a heading style start chapters: those at the top-most outline level
 ///    present (Heading 1, as a rule) and those in the Title style. A top-most level used only
 ///    once (the book's title in Heading 1 above chapters in Heading 2) takes the next level
-///    down with it (`chapterLevel(_:)`); chapter starts are all at contents level 0. Lower
+///    down with it (`chapterLevel(_:)`); these chapter starts are at contents level 0. Lower
 ///    outline levels stay inside their chapter as headings (h = outline level + 1) and
-///    contents entries.
+///    contents entries, except in a **part** (PLAN 4.9): a chapter longer than
+///    `maxChapterLength` whose next heading level holds at least `minimumPartChapters`
+///    headings naming chapters (`SectionTitle.namesChapter`: not signs alone, and not
+///    numbers inside a chapter, which are its scenes). Each heading of that level then starts
+///    a chapter one contents level below the part, and the part keeps its head (its heading
+///    and the text before the first of them) as a short chapter; a part's chapter may be a
+///    part again (`descendingParts`). So Heading 1 parts over Heading 2 chapters become their
+///    chapters when the parts are long, and stay whole when they are short.
 /// 2. A document without outline headings gets its chapter headings from the TXT importer's
 ///    rules (`ChapterRule.defaults`: 第X章, "Chapter 1", ...) over its paragraphs, as a TXT
 ///    book would, with the same treatment of volumes, repeated headings and contents lists.
 ///    So does untitled text before the first heading, and any stretch under a heading
-///    longer than `maxChapterLength` (which the heading styles would leave whole) when the
-///    rules find at least `minimumTypedChapters` headings in it: a manuscript with only its
-///    title in Heading 1, or its parts, above chapters typed as plain paragraphs. Chapters
-///    found under a heading used more than once (a part) are a level below it.
-/// 3. Untitled text (before the first heading, or a document with none), and chapters found
-///    by those rules, longer than `maxChapterLength` are cut into parts of about
-///    `splitLength` at paragraph boundaries, as TXT books are; chapters under a heading
-///    style are left whole, as EPUB chapters are.
+///    longer than `maxChapterLength` that the heading styles leave whole when the rules find
+///    at least `minimumTypedChapters` headings in it: a manuscript with only its title in
+///    Heading 1, or its parts, above chapters typed as plain paragraphs. Chapters found
+///    under a heading used more than once (a part) are a level below it.
+/// 3. Every chapter still longer than `maxChapterLength` (a chapter of scenes, a long part
+///    without chapters at a heading level, untitled text, chapters found by those rules) is
+///    cut into parts of about `splitLength` at paragraph boundaries, as TXT books are; only a
+///    contents list folded into the front matter stays whole.
 enum DOCXChapterPlanner {
     struct Options: Sendable {
         var rules = ChapterRule.defaults
@@ -59,6 +66,10 @@ enum DOCXChapterPlanner {
     /// Rule-found headings a long stretch under a heading style needs before they are taken
     /// for its chapters: one alone is more likely a line of the text that looks like one.
     static let minimumTypedChapters = 2
+    /// Headings naming chapters a long chapter needs at its next heading level to be a part.
+    static let minimumPartChapters = 2
+    /// Parts inside parts descended through at most.
+    static let maxPartDepth = 8
 
     private enum StartKind: Equatable {
         case title
@@ -72,6 +83,13 @@ enum DOCXChapterPlanner {
         var end: Int
         var title: String
         var kind: StartKind
+        /// The contents level of a heading-style chapter's entry: 0, or one more for each
+        /// part around it.
+        var level = 0
+
+        var outlineLevel: Int? {
+            if case .outline(let level) = kind { level } else { nil }
+        }
     }
 
     private struct Stretch {
@@ -119,18 +137,22 @@ enum DOCXChapterPlanner {
         let chapterLevel = chapterLevel(outlineLevels)
         // Blocks of the styled starts with typed chapters under them.
         var typedParents: Set<Int> = []
-        // Typed chapter starts under a heading used more than once: a part's chapters.
-        var partChapters: Set<Int> = []
+        // Typed chapter start -> the contents level its parent gives it: one below a heading
+        // used more than once (a part), else the parent's own.
+        var typedLevels: [Int: Int] = [:]
         if let chapterLevel {
+            var innerHeadings: [Start] = []
             for heading in styled {
                 switch heading.kind {
                 case .outline(let level) where level > chapterLevel:
                     for block in heading.block..<heading.end { headingLevels[block] = min(level + 1, 6) }
-                    inner[heading.block] = .init(title: heading.title, level: level - chapterLevel, block: heading.block)
+                    innerHeadings.append(heading)
                 default:
                     starts.append(heading)
                 }
             }
+            starts = descendingParts(starts, inner: &innerHeadings, blocks: blocks, options: options)
+            inner = innerEntries(innerHeadings, starts: starts, chapterLevel: chapterLevel)
             // Chapters typed as plain paragraphs in what the heading styles leave whole.
             let styledBlocks = Set(styled.flatMap { $0.block..<$0.end })
             var typed: [Start] = []
@@ -148,9 +170,8 @@ enum DOCXChapterPlanner {
                 typed += found
                 guard let parent else { continue }
                 typedParents.insert(parent.block)
-                if case .outline(let level) = parent.kind, outlineCounts[level, default: 0] > 1 {
-                    partChapters.formUnion(found.map(\.block))
-                }
+                let isPart = parent.outlineLevel.map { outlineCounts[$0, default: 0] > 1 } ?? false
+                for start in found { typedLevels[start.block] = parent.level + (isPart ? 1 : 0) }
             }
             starts = (starts + typed).sorted { $0.block < $1.block }
         } else {
@@ -173,20 +194,15 @@ enum DOCXChapterPlanner {
                 case .title:
                     break
                 case .outline(let outline):
-                    level = 0
+                    level = start.level
                     for block in start.block..<start.end { headingLevels[block] = min(outline + 1, 6) }
                 case .rule(let kind):
                     if kind == .volume { insideVolume = true }
-                    level = nested && insideVolume && kind == .chapter ? 1 : 0
-                    if partChapters.contains(start.block) { level += 1 }
+                    level = (nested && insideVolume && kind == .chapter ? 1 : 0) + typedLevels[start.block, default: 0]
                     for block in start.block..<start.end { headingLevels[block] = min(level + 1, 6) }
                 }
             }
-            let isWhole: Bool = switch stretch.start?.kind {
-            case .title, .outline: true
-            default: stretch.isContentsList
-            }
-            let parts = isWhole ? [stretch.blocks] : split(stretch.blocks, blocks: blocks, options: options)
+            let parts = stretch.isContentsList ? [stretch.blocks] : split(stretch.blocks, blocks: blocks, options: options)
             for (number, part) in parts.enumerated() {
                 var entries: [DOCXChapterPlan.Entry] = []
                 if let start = stretch.start {
@@ -232,6 +248,95 @@ enum DOCXChapterPlanner {
         let present = counts.keys.sorted()
         guard let top = present.first else { return nil }
         return present.first { counts[$0, default: 0] > 1 } ?? top
+    }
+
+    // MARK: Parts
+
+    /// `starts` with the chapters of every part among them added, in order (PLAN 4.9). A
+    /// heading's stretch (to the next start) is a part when it is longer than
+    /// `maxChapterLength` and its next heading level (the top-most of `inner` inside it)
+    /// holds at least `minimumPartChapters` headings that name chapters rather than scenes
+    /// (`SectionTitle.namesChapter`). Every heading of that level then starts a chapter one
+    /// contents level below the part and leaves `inner`, and is a part in turn when it is
+    /// one, `maxPartDepth` deep. `inner` is in block order, as is the result.
+    private static func descendingParts(
+        _ starts: [Start], inner: inout [Start], blocks: [DOCXBlock], options: Options
+    ) -> [Start] {
+        guard !inner.isEmpty else { return starts }
+        var promoted: Set<Int> = []
+        var result: [Start] = []
+        for (position, start) in starts.enumerated() {
+            let upper = position + 1 < starts.count ? starts[position + 1].block : blocks.count
+            descend(
+                start, upTo: upper, inner: inner, promoted: &promoted, blocks: blocks, options: options, depth: 0,
+                into: &result)
+        }
+        inner.removeAll { promoted.contains($0.block) }
+        return result
+    }
+
+    /// Adds `start` to `result`, and after it its chapters when its stretch, up to `upper`,
+    /// is a part.
+    private static func descend(
+        _ start: Start, upTo upper: Int, inner: [Start], promoted: inout Set<Int>, blocks: [DOCXBlock],
+        options: Options, depth: Int, into result: inout [Start]
+    ) {
+        result.append(start)
+        guard depth < maxPartDepth, let level = start.outlineLevel else { return }
+        // The headings inside the stretch, after its own: none of them promoted yet, as a
+        // promoted heading only ever bounds the stretches it is in.
+        let inside = inner[firstIndex(in: inner, atOrAfter: start.end)..<firstIndex(in: inner, atOrAfter: upper)]
+        guard let next = inside.compactMap(\.outlineLevel).filter({ $0 > level }).min() else { return }
+        let chapters = inside.filter { $0.outlineLevel == next }
+        let isChapter = SectionTitle.isChapter(start.title)
+        var named = 0
+        for chapter in chapters where named < minimumPartChapters {
+            if SectionTitle.namesChapter(chapter.title, underChapter: isChapter) { named += 1 }
+        }
+        guard named >= minimumPartChapters, length(of: start.block..<upper, in: blocks) > options.maxChapterLength else {
+            return
+        }
+        for (position, chapter) in chapters.enumerated() {
+            promoted.insert(chapter.block)
+            var chapter = chapter
+            chapter.level = start.level + 1
+            let end = position + 1 < chapters.count ? chapters[position + 1].block : upper
+            descend(
+                chapter, upTo: end, inner: inner, promoted: &promoted, blocks: blocks, options: options,
+                depth: depth + 1, into: &result)
+        }
+    }
+
+    /// The index of the first of `headings` (in block order) at `block` or after it.
+    private static func firstIndex(in headings: [Start], atOrAfter block: Int) -> Int {
+        var low = 0, high = headings.count
+        while low < high {
+            let middle = (low + high) / 2
+            if headings[middle].block < block { low = middle + 1 } else { high = middle }
+        }
+        return low
+    }
+
+    /// The contents entries of the headings inside chapters, by block: as many levels below
+    /// their chapter's entry as their outline level is below its heading's; below a
+    /// chapter-level heading, or with no heading-style chapter around them, below the
+    /// chapters' outline level.
+    private static func innerEntries(
+        _ headings: [Start], starts: [Start], chapterLevel: Int
+    ) -> [Int: DOCXChapterPlan.Entry] {
+        var entries: [Int: DOCXChapterPlan.Entry] = [:]
+        var position = -1
+        for heading in headings {
+            guard let outline = heading.outlineLevel else { continue }
+            while position + 1 < starts.count, starts[position + 1].block <= heading.block { position += 1 }
+            var base = (contents: 0, outline: chapterLevel)
+            if position >= 0, let startOutline = starts[position].outlineLevel, startOutline >= chapterLevel {
+                base = (starts[position].level, startOutline)
+            }
+            entries[heading.block] = .init(
+                title: heading.title, level: base.contents + max(outline - base.outline, 1), block: heading.block)
+        }
+        return entries
     }
 
     // MARK: Headings by the TXT rules
@@ -327,13 +432,16 @@ enum DOCXChapterPlanner {
     }
 
     /// A stretch longer than `maxChapterLength`, cut into parts of whole blocks of about
-    /// `splitLength`; a remainder under a quarter of it joins the last part.
+    /// `splitLength`. A part under a quarter of it takes the next block whatever its length
+    /// (a heading never stands alone before a paragraph longer than a part), and a remainder
+    /// that short joins the last part.
     private static func split(_ range: Range<Int>, blocks: [DOCXBlock], options: Options) -> [Range<Int>] {
         guard length(of: range, in: blocks) > options.maxChapterLength else { return [range] }
         var parts: [(range: Range<Int>, length: Int)] = []
         for index in range {
             let blockLength = length(of: index..<index + 1, in: blocks)
-            if let last = parts.last, last.length + 1 + blockLength <= options.splitLength {
+            if let last = parts.last,
+               last.length + 1 + blockLength <= options.splitLength || last.length < options.splitLength / 4 {
                 parts[parts.count - 1] = (last.range.lowerBound..<index + 1, last.length + 1 + blockLength)
             } else {
                 parts.append((index..<index + 1, blockLength))
