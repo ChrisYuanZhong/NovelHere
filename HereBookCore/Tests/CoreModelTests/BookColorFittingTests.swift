@@ -2,9 +2,10 @@ import Testing
 @testable import CoreModel
 
 /// The book's own colors fitted to the reader's page (decision 70, "Adapted to theme"):
-/// every fitted color reads at 4.5:1 (7:1 under Increase Contrast) on every theme, and at
-/// 4.5:1 on every mark a sentence is drawn on, keeps its hue, moves no further than it
-/// must, and grays become the theme's text.
+/// every fitted color reads at 4.5:1 (7:1 under Increase Contrast) on every theme, keeps
+/// its hue, moves no further than it must, and grays become the theme's text. The marks a
+/// sentence is drawn on do not pale it on the page: a color under a mark is fitted to that
+/// mark alone, at the same target.
 @Suite struct BookColorFittingTests {
     /// The colors of the owner's example book, chromatic and gray.
     static let bookColors: [UInt32] = [
@@ -90,14 +91,8 @@ import Testing
         }
     }
 
-    /// The least contrast of `color` on the page and on every mark, each against its
-    /// target: the margin left on the surface that asks the most.
-    static func leastContrast(_ color: ReaderColor, on palette: ReaderPalette) -> Double {
-        ([palette.background] + palette.textMarks).map { ReaderPalette.contrast(color, $0) }.min()!
-    }
-
-    /// Colors that already read, on the page and on the marks, are drawn as published; and a
-    /// fitted color reads, so fitting it again keeps it.
+    /// Colors that already read on the page are drawn as published; and a fitted color
+    /// reads, so fitting it again keeps it.
     @Test func aColorThatReadsIsKept() {
         let paper = ReaderTheme.paper.palette
         for hex in [0x191970, 0x8B2B22, 0x002FA7, 0x800000] as [UInt32] {
@@ -114,14 +109,13 @@ import Testing
     }
 
     /// A color that does not read moves just far enough: the result is barely over the
-    /// target on the surface that asks the most (the page or a mark), and on the side away
-    /// from the page.
+    /// target on the page, and on the side away from it.
     @Test func aColorMovesJustFarEnough() {
         let paper = ReaderTheme.paper.palette
         let red = ReaderColor(hex: 0xFF0000)
         #expect(ReaderPalette.contrast(red, paper.background) < 4.5)
         let fitted = paper.fittedBookColor(red, increasedContrast: false)
-        let contrast = Self.leastContrast(fitted, on: paper)
+        let contrast = ReaderPalette.contrast(fitted, paper.background)
         #expect(contrast >= 4.5 && contrast < 4.5 + BookColorFitting.roundingMargin + 0.05)
         #expect(OKLCH(fitted).lightness < OKLCH(red).lightness)
         // Under Increase Contrast it moves further, to 7:1 on the page.
@@ -134,37 +128,69 @@ import Testing
         let navy = ReaderColor(hex: 0x191970)
         let lifted = dark.fittedBookColor(navy, increasedContrast: false)
         #expect(OKLCH(lifted).lightness > OKLCH(navy).lightness)
-        let liftedContrast = Self.leastContrast(lifted, on: dark)
+        let liftedContrast = ReaderPalette.contrast(lifted, dark.background)
         #expect(liftedContrast >= 4.5 && liftedContrast < 4.5 + BookColorFitting.roundingMargin + 0.05)
-        // The dark themes' marks already ask for more than 7:1 on the page does.
         let further = dark.fittedBookColor(navy, increasedContrast: true)
-        #expect(ReaderPalette.contrast(further, dark.background) >= 7)
-        #expect(OKLCH(further).lightness >= OKLCH(lifted).lightness)
+        let furtherContrast = ReaderPalette.contrast(further, dark.background)
+        #expect(furtherContrast >= 7 && furtherContrast < 7 + BookColorFitting.roundingMargin + 0.05)
+        #expect(OKLCH(further).lightness > OKLCH(lifted).lightness)
+    }
+
+    /// The marks are not among the surfaces a color on the page is fitted to: on 深色 the
+    /// sentence read aloud's mark is lighter than the page, and fitting the page's colors to
+    /// it as well left every color a pale tint everywhere. Royal blue keeps its color there.
+    @Test(arguments: [false, true])
+    func theMarksDoNotPaleTheColorsOnThePage(increasedContrast: Bool) {
+        let target = BookColorFitting.contrastTarget(increasedContrast: increasedContrast)
+        for palette in Self.palettes {
+            for hex in Self.bookColors {
+                let color = ReaderColor(hex: hex)
+                let pageAlone = BookColorFitting.fitted(
+                    color, page: palette.background, text: palette.text, minimumContrast: target)
+                #expect(palette.fittedBookColor(color, increasedContrast: increasedContrast) == pageAlone)
+            }
+        }
+        let dark = ReaderTheme.dark.palette
+        let royalBlue = ReaderColor(hex: 0x4169E1)
+        let onPage = OKLCH(dark.fittedBookColor(royalBlue, increasedContrast: increasedContrast))
+        let onMark = OKLCH(
+            dark.bookColor(royalBlue, onMark: dark.listeningHighlight, increasedContrast: increasedContrast))
+        #expect(onPage.chroma > 0.1, "\(onPage)")
+        #expect(onMark.chroma < onPage.chroma)
     }
 
     /// A sentence read aloud, paused on, found or selected is drawn on an opaque mark, which
-    /// keeps the theme's text at 4.5:1 (Increase Contrast included): the book's colors in it
-    /// read there as the text does, though they are fitted to the page as well.
+    /// keeps the theme's text at 4.5:1: the book's colors under it are fitted to the mark
+    /// alone, at the page's target (7:1 under Increase Contrast), keeping their hue; the
+    /// theme's text only where no shade of the hue reaches it, which on the built-in themes
+    /// is never.
     @Test(arguments: [false, true])
-    func fittedColorsReadOnEveryMark(increasedContrast: Bool) {
+    func colorsUnderAMarkReadOnIt(increasedContrast: Bool) {
+        let target = increasedContrast ? 7.0 : 4.5
+        let builtIn = Set(ReaderTheme.named.map(\.palette))
         for palette in Self.palettes {
-            for hex in Self.bookColors where !Self.grays.contains(hex) {
-                let fitted = palette.fittedBookColor(ReaderColor(hex: hex), increasedContrast: increasedContrast)
-                let marks = [
-                    palette.listeningHighlight, palette.pausedListeningHighlight, palette.searchHighlight,
-                    palette.selectionHighlight,
-                ]
-                #expect(palette.textMarks == marks)
+            let marks = [
+                palette.listeningHighlight, palette.pausedListeningHighlight, palette.searchHighlight,
+                palette.selectionHighlight,
+            ]
+            #expect(palette.textMarks == marks)
+            for hex in Self.bookColors {
+                let source = ReaderColor(hex: hex)
                 for mark in marks where ReaderPalette.contrast(palette.text, mark) >= 4.5 {
-                    #expect(
-                        ReaderPalette.contrast(fitted, mark) >= 4.5,
-                        "\(String(hex, radix: 16)) on \(palette.background), mark \(mark)")
-                }
-                // In a box as well: the marks are opaque, drawn over its tint.
-                let inBox = palette.fittedBookColor(
-                    ReaderColor(hex: hex), on: palette.bookBoxTint, increasedContrast: increasedContrast)
-                for mark in marks where ReaderPalette.contrast(palette.text, mark) >= 4.5 {
-                    #expect(ReaderPalette.contrast(inBox, mark) >= 4.5)
+                    let label = "\(String(hex, radix: 16)) on \(palette.background), mark \(mark)"
+                    let drawn = palette.bookColor(source, onMark: mark, increasedContrast: increasedContrast)
+                    if Self.grays.contains(hex) {
+                        #expect(drawn == palette.text, "\(label)")
+                        continue
+                    }
+                    guard drawn != palette.text else {
+                        #expect(!builtIn.contains(palette), "\(label): fell back to the text color")
+                        continue
+                    }
+                    #expect(ReaderPalette.contrast(drawn, mark) >= target, "\(label)")
+                    if OKLCH(drawn).chroma > 0.02 {
+                        #expect(Self.hueDistance(OKLCH(drawn).hue, OKLCH(source).hue) < 3, "\(label)")
+                    }
                 }
             }
         }
@@ -206,9 +232,7 @@ import Testing
 
     @Test func fittingIsDeterministicAndKept() {
         let palette = ReaderTheme.eyeCareGreen.palette
-        let surfaces = ([palette.background] + palette.textMarks).map {
-            BookColorFitting.Surface($0, minimumContrast: 4.5)
-        }
+        let surfaces = [BookColorFitting.Surface(palette.background, minimumContrast: 4.5)]
         for hex in Self.bookColors {
             let color = ReaderColor(hex: hex)
             let first = palette.fittedBookColor(color, increasedContrast: false)

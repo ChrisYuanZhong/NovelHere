@@ -28,11 +28,13 @@ extension PageFrame {
     /// The blocks' parts on this frame, in text order (an enclosing block before the blocks
     /// in it). A block that goes on before or after the frame's lines is drawn to them on a
     /// page; with `reachingBeyond` (a slice, cut off at its band) it reaches past them, so
-    /// it meets the neighbor slice's part without a seam.
+    /// it meets the neighbor slice's part without a seam. Their offsets from the column's
+    /// edges, and a quotation's rule, take the column's `blockScale`, as their text does.
     func blockShapes(reachingBeyond: Bool) -> [BlockShape] {
         guard !text.blocks.isEmpty, let first = lines.first, let last = lines.last else { return [] }
         let shown = first.range.lowerBound..<last.range.upperBound
         let style = text.style
+        let scale = blockScale
         let far = max(pageSize.height, textRect.height)
         var shapes: [BlockShape] = []
         for block in text.blocks {
@@ -47,14 +49,14 @@ extension PageFrame {
             let reachDown: CGFloat = !endsHere && reachingBeyond ? far : 0
             switch block.kind {
             case .quote(let rule):
-                let width = style.quoteRuleWidth
-                let offset = block.leadingOffset + style.quoteRuleOffset
+                let width = style.quoteRuleWidth * scale
+                let offset = (block.leadingOffset + style.quoteRuleOffset) * scale
                 let x = style.isRightToLeft ? textRect.maxX - offset - width : textRect.minX + offset
                 let minY = lines[top].rect.minY - reachUp
                 let rect = CGRect(x: x, y: minY, width: width, height: lines[bottom].rect.maxY + reachDown - minY)
                 shapes.append(BlockShape(paint: .rule(rule), visible: rect, shape: rect, cornerRadius: 0))
             case .box(let fill, let frame):
-                let (leading, trailing) = (block.leadingOffset, block.trailingOffset)
+                let (leading, trailing) = (block.leadingOffset * scale, block.trailingOffset * scale)
                 let minX = textRect.minX + (style.isRightToLeft ? trailing : leading)
                 let maxX = textRect.maxX - (style.isRightToLeft ? leading : trailing)
                 guard maxX > minX else { continue }
@@ -111,9 +113,12 @@ extension PageFrame {
     /// Draws the book's strikethroughs (`readerStrikethrough`) through the glyphs, in the
     /// column's own coordinates (y upward, as `drawText` draws the lines): a line across each
     /// struck run at about the middle of its capitals (and of Han characters), in its font's
-    /// underline thickness and its text color, raised or lowered with a super- or subscript.
-    /// A space hanging past the line's end is not struck.
-    func drawStrikethroughs(in context: CGContext) {
+    /// underline thickness and its text color (or the color `recolored` gives for the run's
+    /// attributes), raised or lowered with a super- or subscript. A space hanging past the
+    /// line's end is not struck.
+    func drawStrikethroughs(
+        in context: CGContext, recolored: ([NSAttributedString.Key: Any]) -> CGColor? = { _ in nil }
+    ) {
         guard !text.strikethroughs.isEmpty else { return }
         for (index, (line, origin)) in zip(ctLines, origins).enumerated()
         where BookFormatting.overlaps(lines[index].range, text.strikethroughs) {
@@ -125,15 +130,15 @@ extension PageFrame {
                     ?? CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
                     - CGFloat(CTLineGetTrailingWhitespaceWidth(line))
                 visibleWidth = width
-                let range = CTRunGetStringRange(run)
-                let start = CTLineGetOffsetForStringIndex(line, range.location, nil)
-                let end = CTLineGetOffsetForStringIndex(line, range.location + range.length, nil)
-                let from = min(start, end)
-                let to = min(max(start, end), width)
+                // Where the run's glyphs are, in whichever direction it goes.
+                guard let extent = Self.extent(of: run) else { continue }
+                let from = extent.lowerBound
+                let to = min(extent.upperBound, width)
                 guard to > from else { continue }
                 // A run's attributes are the string's: its font a CTFont, its color a CGColor.
                 let font = attributes[.font].map { $0 as! CTFont } ?? text.style.body
-                let color = attributes[.coreTextForegroundColor].map { $0 as! CGColor } ?? text.style.textColor
+                let color = recolored(attributes)
+                    ?? attributes[.coreTextForegroundColor].map { $0 as! CGColor } ?? text.style.textColor
                 var position = CGPoint.zero
                 CTRunGetPositions(run, CFRange(location: 0, length: 1), &position)
                 let capHeight = CTFontGetCapHeight(font)

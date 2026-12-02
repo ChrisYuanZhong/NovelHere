@@ -40,6 +40,12 @@ extension NSAttributedString.Key {
     /// A line through the run (the book's strikethrough), drawn by `PageFrame`: CoreText
     /// draws none. Its value is `true`.
     static let readerStrikethrough = NSAttributedString.Key("HereBookReaderStrikethrough")
+    /// The book's own color of a run, as the book gives it (a `CGColor` in sRGB), on every
+    /// run of a color that is not a gray (`BookColorFitting.isNeutral`): what `PageFrame`
+    /// fits the run to again where an opaque mark covers it. The run's text color is the
+    /// color fitted to the page (`coreTextForegroundColor`). Its value depends on the book
+    /// alone, never the theme, so the runs it splits are the same on every theme.
+    static let readerBookColor = NSAttributedString.Key("HereBookReaderBookColor")
 }
 
 extension NSParagraphStyle {

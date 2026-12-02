@@ -67,9 +67,18 @@ public final class ChapterText: @unchecked Sendable {
     /// The book's set-off blocks (`BookFormatting`), drawn behind the text, in text order;
     /// none while the appearance does not show the book's formatting.
     let blocks: [BlockDecoration]
+    /// The paragraphs the book's blocks inset, sorted and joined: in a narrow column their
+    /// insets and first-line indent are scaled down (`blockScale(columnWidth:)`).
+    let insetParagraphs: [Range<Int>]
+    /// The most of a column one of `insetParagraphs` takes beside its text, in points: the
+    /// insets of the blocks it is in, on both sides, and its first-line indent.
+    let blockReach: CGFloat
     /// Where the book's strikethroughs are (`readerStrikethrough`), sorted and joined: the
     /// lines a page draws them on.
     let strikethroughs: [Range<Int>]
+    /// Where the book's colors other than grays are (`readerBookColor`), sorted and joined:
+    /// the text a mark over it draws again, fitted to the mark (`PageFrame`).
+    let bookColors: [Range<Int>]
     /// The sentences `SentenceSplitter` makes of `text`: the listening side's own
     /// (`PreparedChapter.sentences` has the same ranges).
     let sentences: [Sentence]
@@ -108,7 +117,10 @@ public final class ChapterText: @unchecked Sendable {
         self.style = style
         attachments = built.attachments
         blocks = built.blocks
+        insetParagraphs = built.insetParagraphs
+        blockReach = built.blockReach
         strikethroughs = built.strikethroughs
+        bookColors = built.bookColors
         paragraphs = built.paragraphs
         pictures = built.attachments.reduce(into: [:]) { result, attachment in
             if let image = attachment.image { result[attachment.offset] = image.picture }
@@ -124,6 +136,47 @@ public final class ChapterText: @unchecked Sendable {
             runsHash: Self.layoutRunsHash(content.styleRuns, showsBookFormatting: appearance.showsBookFormatting),
             appearance: layoutAppearance, fontScale: fontScale, fontName: style.fontName, language: language,
             imageSizes: pictures.mapValues(\.pixelSize))
+    }
+
+    /// The most of a column the book's blocks take beside their text, with the first-line
+    /// indent inside them.
+    static let maximumBlockShare: CGFloat = 0.5
+
+    /// How much of their insets the book's blocks keep in a column `width` wide, and of the
+    /// first-line indent inside them: all, or as much as keeps the deepest block's insets and
+    /// indent to `maximumBlockShare` of the column (three quotations one in another at 40 pt
+    /// in a phone's column would take more than all of it). The same for every block of the
+    /// chapter; the layout's strings (`LayoutString`, `PageFrame`) and the blocks' shapes
+    /// (`PageFrame.blockShapes`) all take it.
+    func blockScale(columnWidth width: CGFloat) -> CGFloat {
+        guard blockReach > 0, width > 0 else { return 1 }
+        return min(1, width * Self.maximumBlockShare / blockReach)
+    }
+
+    /// Sets the paragraphs of `insetParagraphs` in `string`, which holds the chapter's text
+    /// from `start` on with its attributes, at `scale` of their insets and first-line indent
+    /// (`blockScale(columnWidth:)`); nothing at 1.
+    func scaleBlockInsets(in string: NSMutableAttributedString, from start: Int, scale: CGFloat) {
+        guard scale < 1, !insetParagraphs.isEmpty else { return }
+        let end = start + string.length
+        // The first paragraph that ends after `start`.
+        var low = 0
+        var high = insetParagraphs.count
+        while low < high {
+            let middle = (low + high) / 2
+            if insetParagraphs[middle].upperBound <= start { low = middle + 1 } else { high = middle }
+        }
+        var scaled: [ObjectIdentifier: PlatformParagraphStyle] = [:]
+        for paragraph in insetParagraphs[low...] {
+            if paragraph.lowerBound >= end { break }
+            let local = (max(paragraph.lowerBound, start) - start)..<(min(paragraph.upperBound, end) - start)
+            string.enumerateAttribute(.paragraphStyle, in: NSRange(local)) { value, range, _ in
+                guard let style = value as? PlatformParagraphStyle else { return }
+                let made = scaled[ObjectIdentifier(style)] ?? BookFormatting.scaled(style, by: scale)
+                scaled[ObjectIdentifier(style)] = made
+                string.addAttribute(.paragraphStyle, value: made, range: range)
+            }
+        }
     }
 
     /// How far the book's boxes are drawn above the chapter's first line and below its last

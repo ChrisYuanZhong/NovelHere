@@ -20,9 +20,16 @@ struct ChapterStringBuilder {
     let paragraphs: ParagraphIndex
     /// The book's set-off blocks, in text order; none while its formatting is not shown.
     let blocks: [BlockDecoration]
+    /// The paragraphs the blocks inset, sorted and joined, and the most of a column one of
+    /// them takes beside its text (`BookFormatting.SetBlocks`).
+    let insetParagraphs: [Range<Int>]
+    let blockReach: CGFloat
     /// Where the book's strikethroughs are, sorted and joined; none while its formatting is
     /// not shown.
     let strikethroughs: [Range<Int>]
+    /// Where the book's colors other than grays are (`readerBookColor`), sorted and joined;
+    /// none while its formatting is not shown.
+    let bookColors: [Range<Int>]
 
     init(content: ChapterContent, style: TextStyle, pictureSizes: [String: CGSize]) {
         let text = NSMutableAttributedString(string: content.text, attributes: Self.bodyAttributes(style))
@@ -106,11 +113,21 @@ struct ChapterStringBuilder {
             }
         }
         attachments = placed
-        self.blocks = formatted.isEmpty
-            ? []
+        let set = formatted.isEmpty
+            ? nil
             : BookFormatting.setParagraphKinds(
                 formatted, blocks: blocks, in: text, style: style, paragraphs: paragraphs,
                 pictureParagraphs: pictureParagraphs)
+        self.blocks = set?.decorations ?? []
+        insetParagraphs = set?.insetParagraphs ?? []
+        blockReach = set?.reach ?? 0
+        var colored: [Range<Int>] = []
+        if !formatted.isEmpty {
+            text.enumerateAttribute(.readerBookColor, in: NSRange(location: 0, length: length)) { value, range, _ in
+                if value != nil, let range = Range(range) { colored.append(range) }
+            }
+        }
+        bookColors = BookFormatting.joined(colored)
         string = NSAttributedString(attributedString: text)
     }
 

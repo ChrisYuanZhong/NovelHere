@@ -39,8 +39,8 @@ struct ReaderBookFormattingTests {
     }
 
     /// What the loader sets a chapter with (`ChapterTextLoader.text`): the style's Increase
-    /// Contrast reaches the book's colors. On Paper the page's 7:1 asks more than the marks
-    /// do, so the two differ.
+    /// Contrast reaches the book's colors: on Paper the page's 7:1 asks more than its 4.5:1,
+    /// so the two differ.
     @Test func theStylesContrastReachesTheBooksColors() {
         let content = ChapterContent(
             title: "One", text: "红色的字",
