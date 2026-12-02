@@ -26,21 +26,28 @@ extension AppModel {
         UIApplication.shared.shortcutItems = menu?.shortcutItems ?? []
     }
 
-    /// Carries out an action chosen on the icon's menu, once launched: plays what "Audiobook
-    /// Continue" plays; Sleep Timer then sets the timer and shows the player, where it counts
-    /// down. A failure to play shows in the player as any play's does (`lastError`); with
-    /// nothing to continue (a menu left from before), nothing happens.
+    /// Carries out an action chosen on the icon's menu, once launched. While audio is heard,
+    /// what plays goes on untouched: Continue Listening does nothing more, and Sleep Timer
+    /// only sets the timer. Otherwise both play what "Audiobook Continue" plays, and Sleep
+    /// Timer then sets the timer. Sleep Timer shows the player, where the timer counts down.
+    /// A failure to play shows in the player as any play's does (`lastError`), and sets no
+    /// timer; with nothing to continue (a menu left from before), nothing happens.
     func perform(_ action: HomeScreenAction) async {
         guard let services = try? await ready() else { return }
-        do {
-            let plan = try await ContinueListeningIntent.plan(services)
-            _ = try await plan.run(services)
-        } catch {
-            Self.homeScreenLogger.info("\(action.logName, privacy: .public): not played (\(String(describing: error), privacy: .public))")
-            mirrorSnapshotNow()
-            return
+        // The coordinator's own state, not the mirror, which may not have caught up (C5).
+        if Self.isAudible(services.coordinator.snapshot.state) {
+            Self.homeScreenLogger.info("\(action.logName, privacy: .public): already playing")
+        } else {
+            do {
+                let plan = try await ContinueListeningIntent.plan(services)
+                _ = try await plan.run(services)
+            } catch {
+                Self.homeScreenLogger.info("\(action.logName, privacy: .public): not played (\(String(describing: error), privacy: .public))")
+                mirrorSnapshotNow()
+                return
+            }
+            Self.homeScreenLogger.info("\(action.logName, privacy: .public): playing")
         }
-        Self.homeScreenLogger.info("\(action.logName, privacy: .public): playing")
         if action == .sleepTimer {
             await services.coordinator.setSleepTimer(.minutes(SiriSleepTimerLength(defaults: defaults).minutes))
             showPlayerForHomeScreen()
@@ -89,11 +96,11 @@ extension HomeScreenMenu {
         ]
     }
 
-    /// "Listen for 15 min".
+    /// "Stop after 15 min".
     static func sleepSubtitle(minutes: Int) -> String {
         let time = PlayerFormat.minutes(minutes, width: .abbreviated)
         return String(
-            localized: "Listen for \(time)",
+            localized: "Stop after \(time)",
             comment: "Home Screen: under Sleep Timer on HereBook's icon menu; the length set on Settings → Siri Shortcuts, as “15 min” (decision 77).")
     }
 }

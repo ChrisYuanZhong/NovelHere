@@ -5492,17 +5492,6 @@
         }
       }
     },
-    "Listen for %@" : {
-      "comment" : "Home Screen: under Sleep Timer on HereBook's icon menu; the length set on Settings → Siri Shortcuts, as “15 min” (decision 77).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听%@"
-          }
-        }
-      }
-    },
     "Listening Status" : {
       "localizations" : {
         "en" : {
@@ -9155,6 +9144,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "停止试听"
+          }
+        }
+      }
+    },
+    "Stop after %@" : {
+      "comment" : "Home Screen: under Sleep Timer on HereBook's icon menu; %@ is the length set on Settings → Siri Shortcuts, as “15 min” (decision 77).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@后停止"
           }
         }
       }

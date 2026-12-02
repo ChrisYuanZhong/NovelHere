@@ -20,11 +20,11 @@ nonisolated enum HomeScreenAction: String, CaseIterable {
 /// - No book on the shelf, or books but none read, listened to or open: no actions (the
 ///   menu keeps the system's own items only).
 /// - Otherwise both: Continue Listening with the book's title under it, and Sleep Timer with
-///   how long it plays.
+///   when it stops.
 nonisolated struct HomeScreenMenu: Equatable {
     /// The title of the book Continue plays.
     var bookTitle: String
-    /// How long Sleep Timer plays.
+    /// When Sleep Timer stops, in minutes.
     var sleepMinutes: Int
 
     /// The menu, or nil when it has no actions.
