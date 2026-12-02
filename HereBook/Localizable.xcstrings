@@ -2498,7 +2498,7 @@
       }
     },
     "Continue Listening" : {
-      "comment" : "Home Screen: the action on HereBook's icon menu that plays the book read or listened to last (decision 77).",
+      "comment" : "Home Screen: the action on HereBook's icon menu that plays the book read or listened to last (decision 78).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3666,17 +3666,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "共情"
-          }
-        }
-      }
-    },
-    "End of %lld Chapters" : {
-      "comment" : "Sleep timer option: stop after N chapters, the current one counted.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "听完 %lld 章后"
           }
         }
       }
@@ -8668,17 +8657,6 @@
         }
       }
     },
-    "Sleep Timer on HereBook’s Home Screen icon uses this length too." : {
-      "comment" : "Siri Shortcuts page: under the Siri sleep timer's length slider; touching and holding the app icon offers Sleep Timer (decision 77).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "主屏幕上 HereBook 图标菜单中的“定时关闭”也使用此时长。"
-          }
-        }
-      }
-    },
     "Sleep timer off." : {
       "localizations" : {
         "en" : {
@@ -9018,6 +8996,17 @@
         }
       }
     },
+    "Start Timer" : {
+      "comment" : "Sleep timer popover: starts the timer at the slider's length.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始定时"
+          }
+        }
+      }
+    },
     "Start of Book" : {
       "localizations" : {
         "en" : {
@@ -9149,7 +9138,29 @@
       }
     },
     "Stop after %@" : {
-      "comment" : "Home Screen: under Sleep Timer on HereBook's icon menu; %@ is the length set on Settings → Siri Shortcuts, as “15 min” (decision 77).",
+      "comment" : "Home Screen: under Sleep Timer on HereBook's icon menu; %@ is the app's sleep timer length, as “15 min” (decision 78).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@后停止"
+          }
+        }
+      }
+    },
+    "Stops at the end of this chapter" : {
+      "comment" : "Sleep timer popover: an end-of-chapter timer runs.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本章结束后停止"
+          }
+        }
+      }
+    },
+    "Stops in %@" : {
+      "comment" : "Sleep timer popover: the countdown of a minutes timer, such as “12:34”.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -10070,6 +10081,17 @@
         }
       }
     },
+    "The player’s Sleep Timer and Sleep Timer on HereBook’s Home Screen icon use this length too." : {
+      "comment" : "Siri Shortcuts page: under the sleep timer length slider, the app's one length (decision 77); touching and holding the app icon offers Sleep Timer (decision 78).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放器和主屏幕 HereBook 图标菜单中的“定时关闭”也使用此时长。"
+          }
+        }
+      }
+    },
     "The region and key can't be changed. To use another key, add a new voice." : {
       "comment" : "Voice editor: the Account footer.",
       "localizations" : {
@@ -10706,6 +10728,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重试"
+          }
+        }
+      }
+    },
+    "Turn Off" : {
+      "comment" : "Sleep timer popover: turns the running timer off.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消定时"
           }
         }
       }

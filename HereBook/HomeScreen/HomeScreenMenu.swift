@@ -3,17 +3,17 @@ import Foundation
 import ListeningContracts
 import Storage
 
-/// The actions on the menu of HereBook's icon on the Home Screen (decision 77): touch and
+/// The actions on the menu of HereBook's icon on the Home Screen (decision 78): touch and
 /// hold the icon, then Continue Listening or Sleep Timer.
 nonisolated enum HomeScreenAction: String, CaseIterable {
     /// Plays what "Audiobook Continue" plays (`ContinuePlan`).
     case continueListening = "com.chriszhong.HereBook.continueListening"
     /// Continue Listening, then the sleep timer at the length set on Settings → Siri
-    /// Shortcuts (`SiriSleepTimerLength`).
+    /// Shortcuts (`SleepTimerLength`).
     case sleepTimer = "com.chriszhong.HereBook.sleepTimer"
 }
 
-/// What the icon's menu shows (decision 77). Dynamic, not in Info.plist: the actions are
+/// What the icon's menu shows (decision 78). Dynamic, not in Info.plist: the actions are
 /// there only while Continue has a book to play, and Continue Listening names that book.
 /// Pure: the app hands in the same values "Audiobook Continue" decides with.
 ///

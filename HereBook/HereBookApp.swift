@@ -4,7 +4,7 @@ import SwiftUI
 @main
 struct HereBookApp: App {
     @State private var model: AppModel
-    /// Names the scene delegate that receives the Home Screen icon's actions (decision 77).
+    /// Names the scene delegate that receives the Home Screen icon's actions (decision 78).
     @UIApplicationDelegateAdaptor(HereBookAppDelegate.self) private var appDelegate
     /// Tapped download notifications open 听书 (design-3 §5.7); kept for the app's life,
     /// since the notification center holds its delegate weakly.

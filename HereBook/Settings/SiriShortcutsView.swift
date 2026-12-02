@@ -234,36 +234,37 @@ private struct SiriMoveRow: View {
 }
 
 /// The length "Audiobook Sleep Timer" runs when no length is said: a stepped system slider,
-/// 5 to 60 minutes (its step ticks come with `step`), kept in `SiriSleepTimerLength`.
+/// 5 to 60 minutes (its step ticks come with `step`), kept in `SleepTimerLength`: the app's
+/// one length, which the full player's sleep timer popover shows and sets too.
 /// VoiceOver reads the slider alone: "Sleep Timer Length, 15 minutes" (the visible row
 /// above it says the same in short units).
 private struct SiriSleepTimerLengthRow: View {
-    @AppStorage(SiriSleepTimerLength.key) private var stored = SiriSleepTimerLength.defaultMinutes
+    @AppStorage(SleepTimerLength.key) private var stored = SleepTimerLength.defaultMinutes
 
     var body: some View {
-        let minutes = SiriSleepTimerLength.normalized(Double(stored))
+        let minutes = SleepTimerLength.normalized(Double(stored))
         VStack(alignment: .leading, spacing: 6) {
             LabeledContent("Length", value: PlayerFormat.minutes(minutes, width: .abbreviated))
                 .accessibilityHidden(true)
-            Slider(value: value, in: Self.bounds, step: Double(SiriSleepTimerLength.step)) {
+            Slider(value: value, in: Self.bounds, step: Double(SleepTimerLength.step)) {
                 Text("Sleep Timer Length")
             }
             .accessibilityValue(PlayerFormat.minutes(minutes))
-            Text("Sleep Timer on HereBook’s Home Screen icon uses this length too.", comment: "Siri Shortcuts page: under the Siri sleep timer's length slider; touching and holding the app icon offers Sleep Timer (decision 77).")
+            Text("The player’s Sleep Timer and Sleep Timer on HereBook’s Home Screen icon use this length too.", comment: "Siri Shortcuts page: under the sleep timer length slider, the app's one length (decision 77); touching and holding the app icon offers Sleep Timer (decision 78).")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
     }
 
     private static let bounds =
-        Double(SiriSleepTimerLength.range.lowerBound)...Double(SiriSleepTimerLength.range.upperBound)
+        Double(SleepTimerLength.range.lowerBound)...Double(SleepTimerLength.range.upperBound)
 
     /// The slider's value, on the grid as it is stored.
     private var value: Binding<Double> {
         Binding {
-            Double(SiriSleepTimerLength.normalized(Double(stored)))
+            Double(SleepTimerLength.normalized(Double(stored)))
         } set: { newValue in
-            let minutes = SiriSleepTimerLength.normalized(newValue)
+            let minutes = SleepTimerLength.normalized(newValue)
             if minutes != stored { stored = minutes }
         }
     }

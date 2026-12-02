@@ -375,7 +375,8 @@ struct FullPlayerView: View {
     }
 
     /// The compact header (decision 75): the chapter's title over the sentence read aloud,
-    /// like a song's title over its lyric, each on one line, truncated at the end; the book's
+    /// like a song's title over its lyric, each on one line, truncated at the end (a long
+    /// sentence shown a line at a time as it is read, `LyricLines`); the book's
     /// title stands in for an untitled chapter and its author for a sentence not known yet.
     /// A new sentence fades in. With Show Sentence as Lyrics off, the book's title over its
     /// author. Its type stops growing at xxxLarge (the top bar's height is fixed); held, it
@@ -384,7 +385,7 @@ struct FullPlayerView: View {
         let lyrics = model.settings.showsSentenceLyrics
         let title = lyrics ? Self.mainLine(book, playing: playing) : book.title
         let author = book.author.flatMap { $0.isEmpty ? nil : $0 }
-        let line = lyrics ? playing.sentenceText ?? author : author
+        let line = lyrics ? playing.sentenceLine ?? playing.sentenceText ?? author : author
         return VStack(spacing: 0) {
             Text(verbatim: title)
                 .font(.subheadline.weight(.semibold))
@@ -587,11 +588,11 @@ struct FullPlayerView: View {
         ViewThatFits {
             HStack(spacing: 12) {
                 PlayerSpeedButton()
-                PlayerSleepTimerMenu()
+                PlayerSleepTimerButton()
             }
             VStack(spacing: 12) {
                 PlayerSpeedButton()
-                PlayerSleepTimerMenu()
+                PlayerSleepTimerButton()
             }
         }
         .buttonStyle(.bordered)

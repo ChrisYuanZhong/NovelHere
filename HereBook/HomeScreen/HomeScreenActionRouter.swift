@@ -1,6 +1,6 @@
 import UIKit
 
-/// Hands the action chosen on the Home Screen icon's menu (decision 77) to the model. The
+/// Hands the action chosen on the Home Screen icon's menu (decision 78) to the model. The
 /// system gives it to the scene: in its connection options when the choice launched the app
 /// or made its window, else to `windowScene(_:performActionFor:)`. SwiftUI keeps its own
 /// window; the app delegate only names this scene delegate.

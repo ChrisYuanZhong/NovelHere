@@ -6,7 +6,7 @@ import Testing
 import UIKit
 @testable import HereBook
 
-/// The Home Screen icon's menu (decision 77): Continue Listening and Sleep Timer while
+/// The Home Screen icon's menu (decision 78): Continue Listening and Sleep Timer while
 /// "Audiobook Continue" has a book to play, with that book's title; nothing otherwise.
 struct HomeScreenMenuTests {
     private let start = Date(timeIntervalSinceReferenceDate: 800_000_000)

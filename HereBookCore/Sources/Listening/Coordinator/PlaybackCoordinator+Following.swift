@@ -176,17 +176,22 @@ extension PlaybackCoordinator {
         return (position, reading)
     }
 
-    /// `readPosition`, then the timer for the next boundary of the item. True when the
-    /// renderer gave a position.
+    /// `readPosition`, then the timer for the next boundary of the item, or for the next
+    /// line of the sentence when Show Sentence as Lyrics shows a long one a line at a time
+    /// and that comes first (decision 75). True when the renderer gave a position.
     @discardableResult
     func follow() async -> Bool {
         boundaryDeadline = nil
         defer { armTimer() }
         guard let (position, reading) = await readPosition() else { return false }
-        if let next = reading.nextBoundary, lifecycle.phase == .playing, stallSince == nil {
-            // The renderer plays at 1x: the item's seconds are the clock's (design-2 §1.7).
-            boundaryDeadline = now + max(next - position.seconds, Self.minimumBoundaryWait)
+        guard lifecycle.phase == .playing, stallSince == nil else { return true }
+        // The renderer plays at 1x: the item's seconds are the clock's (design-2 §1.7).
+        var wait = reading.nextBoundary.map { $0 - position.seconds }
+        if preferences.showsSentenceLyrics, let start = lyricLine()?.nextLineStart {
+            let toLine = start - playedSecondsInSentence
+            wait = min(wait ?? toLine, toLine)
         }
+        if let wait { boundaryDeadline = now + max(wait, Self.minimumBoundaryWait) }
         return true
     }
 

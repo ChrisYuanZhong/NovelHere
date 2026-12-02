@@ -136,7 +136,7 @@ final class AppModel {
     /// The book open in the reader, a full-screen cover over everything.
     var reader: ReaderRoute?
     var isFullPlayerPresented = false
-    /// Grows when a Home Screen action asks the reader to show its player (decision 77): the
+    /// Grows when a Home Screen action asks the reader to show its player (decision 78): the
     /// root's sheet cannot come up over the reader.
     var readerPlayerRequest = 0
     /// The first-run or consent screen, presented by the root.
@@ -159,7 +159,7 @@ final class AppModel {
     /// Files handed to the app ("Open in") before the launch finished.
     @ObservationIgnored var pendingImports: [URL] = []
     @ObservationIgnored var onboardingState = OnboardingState()
-    /// The Home Screen menu's inputs and its last value (decision 77, `AppModel+HomeScreen`):
+    /// The Home Screen menu's inputs and its last value (decision 78, `AppModel+HomeScreen`):
     /// every book's positions as last received, nil before the first; the books' list came.
     @ObservationIgnored var storedPositions: [String: BookPositions]?
     @ObservationIgnored var hasReceivedBooks = false

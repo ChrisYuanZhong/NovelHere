@@ -4,7 +4,7 @@ import ListeningCoordinator
 import OSLog
 import UIKit
 
-// The menu of HereBook's icon on the Home Screen (decision 77): kept up to date while the
+// The menu of HereBook's icon on the Home Screen (decision 78): kept up to date while the
 // app runs, and its actions carried out.
 extension AppModel {
     private static let homeScreenLogger = Logger(subsystem: "com.chriszhong.HereBook", category: "HomeScreen")
@@ -19,7 +19,7 @@ extension AppModel {
         let snapshot = nowPlaying
         let menu = HomeScreenMenu.make(
             openBookID: snapshot.book?.bookID, isPlaying: Self.isAudible(snapshot.state), positions: storedPositions,
-            books: books, sleepMinutes: SiriSleepTimerLength(defaults: defaults).minutes)
+            books: books, sleepMinutes: SleepTimerLength(defaults: defaults).minutes)
         guard menu != homeScreenMenu || !hasSetHomeScreenMenu else { return }
         homeScreenMenu = menu
         hasSetHomeScreenMenu = true
@@ -49,7 +49,7 @@ extension AppModel {
             Self.homeScreenLogger.info("\(action.logName, privacy: .public): playing")
         }
         if action == .sleepTimer {
-            await services.coordinator.setSleepTimer(.minutes(SiriSleepTimerLength(defaults: defaults).minutes))
+            await services.coordinator.setSleepTimer(.minutes(SleepTimerLength(defaults: defaults).minutes))
             showPlayerForHomeScreen()
         }
         mirrorSnapshotNow()
@@ -84,13 +84,13 @@ extension HomeScreenMenu {
                 type: HomeScreenAction.continueListening.rawValue,
                 localizedTitle: String(
                     localized: "Continue Listening",
-                    comment: "Home Screen: the action on HereBook's icon menu that plays the book read or listened to last (decision 77)."),
+                    comment: "Home Screen: the action on HereBook's icon menu that plays the book read or listened to last (decision 78)."),
                 localizedSubtitle: bookTitle, icon: UIApplicationShortcutIcon(systemImageName: "play.fill")),
             UIApplicationShortcutItem(
                 type: HomeScreenAction.sleepTimer.rawValue,
                 localizedTitle: String(
                     localized: "Sleep Timer",
-                    comment: "Home Screen: the action on HereBook's icon menu that plays the book read or listened to last and stops after the sleep timer's length (decision 77)."),
+                    comment: "Home Screen: the action on HereBook's icon menu that plays the book read or listened to last and stops after the sleep timer's length (decision 78)."),
                 localizedSubtitle: Self.sleepSubtitle(minutes: sleepMinutes),
                 icon: UIApplicationShortcutIcon(systemImageName: "moon.zzz")),
         ]
@@ -101,6 +101,6 @@ extension HomeScreenMenu {
         let time = PlayerFormat.minutes(minutes, width: .abbreviated)
         return String(
             localized: "Stop after \(time)",
-            comment: "Home Screen: under Sleep Timer on HereBook's icon menu; the length set on Settings → Siri Shortcuts, as “15 min” (decision 77).")
+            comment: "Home Screen: under Sleep Timer on HereBook's icon menu; the length set on Settings → Siri Shortcuts, as “15 min” (decision 78).")
     }
 }

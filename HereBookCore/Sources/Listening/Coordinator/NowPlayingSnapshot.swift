@@ -93,6 +93,88 @@ public enum NowPlayingLine {
     }
 }
 
+/// A long `NowPlayingLine` cut into lines shown one after another as the voice reads on
+/// (decision 75), each about what one line of the lock screen, a car's display or the
+/// compact player's header shows: 20 Chinese characters, or the 44 Latin characters as
+/// wide (the system font's average over English prose). Each line is filled: it ends after
+/// the word that crosses the width, kept whole even when its end will not show (owner:
+/// "it is ok for it to be a bit longer"), or (CJK) at the width, with punctuation and
+/// closing quotes kept on the line they follow; at an earlier clause's end only when that
+/// leaves the line nearly full.
+public enum LyricLines {
+    /// A line's width: 44 Latin characters of 5, or 20 CJK characters of 11 (a CJK
+    /// character is 2.2 Latin ones wide).
+    public static let maxWidth = 220
+
+    public static func split(_ line: String) -> [String] {
+        let characters = Array(line)
+        var lines: [String] = []
+        var start = 0
+        while start < characters.count {
+            while start < characters.count, characters[start] == " " { start += 1 }
+            guard start < characters.count else { break }
+            let end = lineEnd(from: start, in: characters)
+            lines.append(String(characters[start..<end]).trimmingCharacters(in: .whitespaces))
+            start = end
+        }
+        return lines.filter { !$0.isEmpty }
+    }
+
+    /// Where the line that starts at `start` ends.
+    private static func lineEnd(from start: Int, in characters: [Character]) -> Int {
+        // The first character past the width, and the last clause end before it.
+        var filled = 0
+        var index = start
+        var clause: (end: Int, filled: Int)?
+        while index < characters.count {
+            let next = filled + width(of: characters[index])
+            if next > maxWidth, index > start { break }
+            filled = next
+            index += 1
+            if index < characters.count, endsClause(before: index, in: characters) { clause = (index, filled) }
+        }
+        guard index < characters.count else { return index }
+        var end = index
+        if !isWide(characters[end]), characters[end] != " ", characters[end - 1] != " ", !isWide(characters[end - 1]) {
+            // The word that crosses the width stays whole.
+            while end < characters.count, characters[end] != " ", !isWide(characters[end]) { end += 1 }
+        }
+        // No line starts with punctuation or a closing quote.
+        while end < characters.count, clauseEnds.contains(characters[end]) || closers.contains(characters[end]) { end += 1 }
+        if end == characters.count || endsClause(before: end, in: characters) { return end }
+        // A clause's end in the line's last part: its last 40% where a cut would split a
+        // Chinese word, its last 20% where it falls between words.
+        let share = isWide(characters[index]) ? 0.6 : 0.8
+        if let clause, Double(clause.filled) >= Double(maxWidth) * share { return clause.end }
+        return end
+    }
+
+    /// A clause ends just before `index`: after CJK punctuation, or Latin punctuation
+    /// before a space, with any closing quotes after it.
+    private static func endsClause(before index: Int, in characters: [Character]) -> Bool {
+        var last = index - 1
+        while last > 0, closers.contains(characters[last]) { last -= 1 }
+        guard clauseEnds.contains(characters[last]) else { return false }
+        if clauseEnds.contains(characters[index]) || closers.contains(characters[index]) { return false }
+        return isWide(characters[last]) || characters[index] == " "
+    }
+
+    private static func width(of character: Character) -> Int {
+        isWide(character) ? 11 : 5
+    }
+
+    static func isWide(_ character: Character) -> Bool {
+        guard let value = character.unicodeScalars.first?.value else { return false }
+        return (0x1100...0x115F).contains(value) || (0x2E80...0xA4CF).contains(value)
+            || (0xAC00...0xD7A3).contains(value) || (0xF900...0xFAFF).contains(value)
+            || (0xFE30...0xFE4F).contains(value) || (0xFF00...0xFF60).contains(value)
+            || (0xFFE0...0xFFE6).contains(value) || (0x20000...0x3FFFD).contains(value)
+    }
+
+    private static let clauseEnds: Set<Character> = ["，", "、", "；", "：", "。", "！", "？", "…", ",", ";", ":", ".", "!", "?"]
+    private static let closers: Set<Character> = ["”", "’", "」", "』", "）", "》", "】", ")", "]", "\"", "'"]
+}
+
 /// The book that is open, as the player shows it.
 public struct OpenBook: Sendable, Equatable {
     public var bookID: String
@@ -136,6 +218,9 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
     /// Playing show under the chapter (decision 75). Nil while no book is open or the
     /// chapter's text is not loaded.
     public var sentenceText: String?
+    /// The line of `sentenceText` being read (`LyricLines`): what Now Playing and the
+    /// compact player show of it, one line at a time.
+    public var sentenceLine: String?
     public var state: PlayState
     public var voice: VoiceInUse?
     /// The speed the user set for the voice playing now, or the current voice while paused
@@ -184,7 +269,8 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
 
     public init(
         book: OpenBook? = nil, chapterIndex: Int? = nil, chapterTitle: String? = nil,
-        sentence: HighlightedSentence? = nil, sentenceText: String? = nil, state: PlayState = .idle,
+        sentence: HighlightedSentence? = nil, sentenceText: String? = nil, sentenceLine: String? = nil,
+        state: PlayState = .idle,
         voice: VoiceInUse? = nil,
         rate: Double = PlaybackRate.normal, speedVoice: SpeedVoice? = nil, speeds: VoiceSpeeds = VoiceSpeeds(),
         speedSupport: SpeedSupport = .full, chapterElapsedSeconds: TimeInterval = 0,
@@ -199,6 +285,7 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
         self.chapterTitle = chapterTitle
         self.sentence = sentence
         self.sentenceText = sentenceText
+        self.sentenceLine = sentenceLine
         self.state = state
         self.voice = voice
         self.rate = rate
