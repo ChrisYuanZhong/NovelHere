@@ -88,4 +88,28 @@ struct TextLanguageTests {
         let heaviest = CTFontCreateWithName("PingFangSC-Semibold" as CFString, 19, nil)
         #expect(CTFontCopyPostScriptName(TextStyle.oneWeightHeavier(heaviest)) as String == "PingFangSC-Semibold")
     }
+
+    /// Strong (and the book's bold) on Bold Text's heavier body is heavier still, slanted or
+    /// not, in the body's family. CoreText answers bold for the system font's medium with the
+    /// medium itself.
+    @Test func boldIsHeavierThanBoldTextsBody() {
+        func weight(_ font: CTFont) -> Double {
+            ((CTFontCopyTraits(font) as? [CFString: Any])?[kCTFontWeightTrait] as? NSNumber)?.doubleValue ?? 0
+        }
+        func isItalic(_ font: CTFont) -> Bool { CTFontGetSymbolicTraits(font).contains(.traitItalic) }
+        for language in [nil, "en", "zh-CN"] as [String?] {
+            let body = Fixture.text(language: language, boldText: true).style.body
+            for base in [body, TextStyle.adding(.traitItalic, to: body)] {
+                let bold = TextStyle.adding(.traitBold, to: base)
+                let names = "\(CTFontCopyPostScriptName(bold)) on \(CTFontCopyPostScriptName(base))"
+                #expect(weight(bold) > weight(base), "\(names)")
+                #expect(isItalic(bold) == isItalic(base), "\(names)")
+                #expect(CTFontCopyFamilyName(bold) as String == CTFontCopyFamilyName(base) as String, "\(names)")
+                #expect(CTFontGetSize(bold) == CTFontGetSize(base), "\(names)")
+            }
+        }
+        // A face with nothing heavier stays as it is.
+        let heaviest = CTFontCreateWithName("PingFangSC-Semibold" as CFString, 19, nil)
+        #expect(CTFontCopyPostScriptName(TextStyle.adding(.traitBold, to: heaviest)) as String == "PingFangSC-Semibold")
+    }
 }

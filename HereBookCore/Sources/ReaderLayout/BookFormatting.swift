@@ -10,6 +10,8 @@ import Foundation
 ///
 /// - Colors: fitted to the page (`BookColorFitting`; inside boxes, to their tints laid over
 ///   each other), 7:1 under Increase Contrast, and to the marks a sentence is drawn on.
+/// - Bold and italic: set with strong and emphasis (`ChapterStringBuilder`), on the face in
+///   use (Bold Text's weight included), so they keep the size they are in.
 /// - Sizes: the body's size times the book's scale, clamped to `textScaleRange`, never in a
 ///   heading; the face, its emphasis and Bold Text's weight kept.
 /// - Underline: CoreText's. Strikethrough: a line `PageFrame` draws through the glyphs.

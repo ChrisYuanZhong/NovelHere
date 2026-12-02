@@ -125,6 +125,26 @@ import Testing
         #expect(book.toc.map(\.chapterIndex) == [1, 2, 3, 4])
     }
 
+    /// MOBI 6 text, read with the HTML parser, gets the book's own bold and italic from its
+    /// `style` attributes and a browser's italic `cite` as KF8 and EPUB do; none in a heading.
+    @Test func styleAttributesGiveTheBooksBoldAndItalic() throws {
+        let template = """
+            <html><head></head><body><h2 style="font-style: italic">Verse <span style="font-weight: bold">One</span></h2>\
+            <p>A line <span style="font-weight: bold">set heavy</span> by the book, and <b>bold</b> by its element.</p>\
+            <p>Plain prose follows, regular and upright, long enough to be most of what the chapter holds.</p>\
+            <p>From <cite>A Named Work</cite>, <span style="font-style: oblique">leaning</span> at the end.</p>\
+            <mbp:pagebreak/>{{two}}<h1>Second</h1><p>Fin.</p></body></html>
+            """
+        let toc = [FixtureTOCEntry(title: "Second", place: "two")]
+        let book = try openBook(MOBI6Fixture.section(template: template, toc: toc).data())
+        let one = try book.chapter(at: 0)
+        #expect(one.text.hasPrefix("Verse One\nA line set heavy by the book, and bold by its element.\n"))
+        #expect(one.texts(of: .bold) == ["set heavy"])
+        #expect(one.texts(of: .italic) == ["A Named Work", "leaning"])
+        #expect(one.texts(of: .strong) == ["bold"])
+        #expect(!one.hasBoldOrItalicInAHeading)
+    }
+
     @Test func readsWindows1252Text() throws {
         let template = """
             <html><head></head><body><h1>Caf\u{E9}</h1><p>\u{201C}Quoted\u{201D} \u{2014} na\u{EF}ve \u{20AC}5 \u{2026}</p>\

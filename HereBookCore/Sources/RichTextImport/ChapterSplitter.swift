@@ -539,7 +539,7 @@ struct ChapterSplitter {
     }
 
     private static func chapter(_ slice: Slice, title: String, isFrontMatter: Bool) -> ChapterContent {
-        let runs = withoutScaleInHeadings(ChapterContent.StyleRun.stored(slice.runs, in: slice.text), in: slice.text)
+        let runs = withoutBookStyleInHeadings(ChapterContent.StyleRun.stored(slice.runs, in: slice.text), in: slice.text)
         return ChapterContent(
             title: title, text: slice.text, styleRuns: runs, attachments: slice.attachments, isFrontMatter: isFrontMatter)
     }
@@ -685,8 +685,10 @@ struct ChapterSplitter {
         return slices(of: units, runs: section.runs, attachments: section.attachments, at: ranges)
     }
 
-    /// Headings have the reader's own sizes: a size inside one is dropped.
-    private static func withoutScaleInHeadings(_ runs: [ChapterContent.StyleRun], in text: String) -> [ChapterContent.StyleRun] {
+    /// Headings have the reader's own size and weight: the book's own size, bold or italic
+    /// (decision 70) inside one is dropped. The EPUB converter makes none in its headings;
+    /// this also clears the paragraphs that became headings here.
+    private static func withoutBookStyleInHeadings(_ runs: [ChapterContent.StyleRun], in text: String) -> [ChapterContent.StyleRun] {
         let units = Array(text.utf16)
         // With the line breaks around them, so what is left of a run starts and ends on text.
         let headings = runs.compactMap { run -> Range<Int>? in
@@ -697,7 +699,10 @@ struct ChapterSplitter {
         }
         guard !headings.isEmpty else { return runs }
         return runs.flatMap { run -> [ChapterContent.StyleRun] in
-            guard case .textScale = run.kind else { return [run] }
+            switch run.kind {
+            case .textScale, .bold, .italic: break
+            default: return [run]
+            }
             var pieces = [run.range]
             for heading in headings where heading.overlaps(run.range) {
                 pieces = pieces.flatMap { piece -> [Range<Int>] in

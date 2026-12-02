@@ -68,20 +68,34 @@ public struct ChapterContent: Sendable, Equatable, Codable {
     public struct StyleRun: Sendable, Hashable, Codable {
         /// What a run marks.
         ///
-        /// `heading`, `emphasis` and `strong` are the structure every format has. The other
-        /// kinds are the book's own formatting (decision 70): what the source marks beyond
-        /// that, stored as published (source colors, sizes relative to the book's body
-        /// text). The reader fits them to the theme and the appearance at draw time, and
-        /// draws none of them while `ReaderAppearance.showsBookFormatting` is off. Listening
-        /// and search ignore them. The text is the same with or without them.
+        /// `heading`, `emphasis` and `strong` are the structure every format has, drawn
+        /// whatever the appearance says. The other kinds are the book's own formatting
+        /// (decision 70): what the source marks beyond that, stored as published (source
+        /// colors, sizes relative to the book's body text). The reader fits them to the theme
+        /// and the appearance at draw time, and draws none of them while
+        /// `ReaderAppearance.showsBookFormatting` is off. Listening and search ignore them.
+        /// The text is the same with or without them.
         ///
         /// Paragraph kinds (`alignment`, `noIndent`, `block`) cover whole paragraphs: an
         /// importer extends them to the paragraphs they touch.
         public enum Kind: Sendable, Hashable, Codable {
             /// `level` is 1...6, as in h1...h6.
             case heading(level: Int)
+            /// The document marks the text as emphasized (`<em>`, `<i>`, Markdown's `*`):
+            /// always drawn, slanted where the font has a slant.
             case emphasis
+            /// The document marks the text as important (`<strong>`, `<b>`): always drawn
+            /// bold.
             case strong
+            /// The book's own weight (decision 70): text its style sets at 600 or heavier
+            /// where its body text is lighter, beyond what `strong` marks. Drawn as `strong`
+            /// is, only while Book Formatting is on; never emitted inside a heading.
+            case bold
+            /// The book's own slant (decision 70): text its style sets italic or oblique
+            /// where its body text is upright, beyond what `emphasis` marks. Drawn as
+            /// `emphasis` is, only while Book Formatting is on; never emitted inside a
+            /// heading.
+            case italic
             /// The text's own color as published (opaque sRGB). Never emitted for text in the
             /// color of the book's body text.
             case color(ReaderColor)

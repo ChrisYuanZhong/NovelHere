@@ -139,8 +139,8 @@ public final class ChapterText: @unchecked Sendable {
     }
 
     /// A hash, for this process, of the runs that move characters: headings, emphasis and
-    /// strong, and with the book's formatting shown its sizes, scripts, alignment and
-    /// blocks. A block's accent is in it too: blocks of one kind merge only when their
+    /// strong, and with the book's formatting shown its bold, italic, sizes, scripts,
+    /// alignment and blocks. A block's accent is in it too: blocks of one kind merge only when their
     /// accents match (`BookFormatting.blocks`), which decides where a box's padding goes.
     /// Colors and lines leave every character where it is.
     static func layoutRunsHash(_ runs: [ChapterContent.StyleRun], showsBookFormatting: Bool) -> Int {
@@ -149,7 +149,7 @@ public final class ChapterText: @unchecked Sendable {
             switch run.kind {
             case .heading, .emphasis, .strong:
                 hasher.combine(run)
-            case .textScale, .superscript, .subscript, .alignment, .noIndent, .block:
+            case .bold, .italic, .textScale, .superscript, .subscript, .alignment, .noIndent, .block:
                 if showsBookFormatting { hasher.combine(run) }
             case .color, .underline, .strikethrough:
                 continue

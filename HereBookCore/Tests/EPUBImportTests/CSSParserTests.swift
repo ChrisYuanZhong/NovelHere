@@ -142,20 +142,74 @@ import CoreModel
         #expect(size("calc(1em + 2px)") == nil)
     }
 
-    @Test func fontShorthandSetsTheSizeOnly() {
-        // Weights and slants are not kept (emphasis and strong are the elements'), but they
-        // must be valid for the size to count.
+    @Test func fontShorthandSetsSlantWeightAndSize() {
         let declarations = CSSDeclarationParser.parse("font: italic bold 12px/1.5 serif")
-        #expect(declarations.map(\.property) == [.fontSize])
-        #expect(declarations.map(\.value) == [.length(CSSLength(value: 12, unit: .px))])
+        #expect(declarations.map(\.property) == [.fontStyle, .fontWeight, .fontSize])
+        #expect(declarations.map(\.value) == [.keyword(.italic), .weight(700), .length(CSSLength(value: 12, unit: .px))])
         #expect(CSSDeclarationParser.parse("font: 600 oblique small-caps 1em serif").map(\.value)
-            == [.length(CSSLength(value: 1, unit: .em))])
+            == [.keyword(.italic), .weight(600), .length(CSSLength(value: 1, unit: .em))])
+        // What the shorthand leaves out is reset.
+        #expect(CSSDeclarationParser.parse("font: small-caps 1em serif").map(\.value)
+            == [.keyword(.normal), .weight(400), .length(CSSLength(value: 1, unit: .em))])
+        #expect(CSSDeclarationParser.parse("font: bolder 1em serif").map(\.value)
+            == [.keyword(.normal), .keyword(.bolder), .length(CSSLength(value: 1, unit: .em))])
         #expect(CSSDeclarationParser.parse("font: heavy 12px serif").isEmpty)
         #expect(CSSDeclarationParser.parse("font: 1200 12px serif").isEmpty)
         // A family is required.
         #expect(CSSDeclarationParser.parse("font: 12px").isEmpty)
-        #expect(CSSDeclarationParser.parse("font: inherit").map(\.property) == [.fontSize])
-        #expect(CSSDeclarationParser.parse("font-weight: bold; font-style: italic").isEmpty)
+        #expect(CSSDeclarationParser.parse("font: inherit").map(\.property) == [.fontStyle, .fontWeight, .fontSize])
+    }
+
+    @Test func fontWeightAndStyle() {
+        func weight(_ text: String) -> CSSValue? {
+            let declarations = CSSDeclarationParser.parse("font-weight: \(text)")
+            return declarations.first { $0.property == .fontWeight }?.value
+        }
+        #expect(weight("normal") == .weight(400))
+        #expect(weight("bold") == .weight(700))
+        #expect(weight("BOLD") == .weight(700))
+        #expect(weight("bolder") == .keyword(.bolder))
+        #expect(weight("lighter") == .keyword(.lighter))
+        #expect(weight("100") == .weight(100))
+        #expect(weight("900") == .weight(900))
+        #expect(weight("550.4") == .weight(550))
+        #expect(weight("inherit") == .inherit)
+        #expect(weight("0") == nil)
+        #expect(weight("1001") == nil)
+        #expect(weight("heavy") == nil)
+        #expect(weight("bold 700") == nil)
+        #expect(weight("700px") == nil)
+
+        func slant(_ text: String) -> CSSValue? {
+            CSSDeclarationParser.parse("font-style: \(text)").first { $0.property == .fontStyle }?.value
+        }
+        #expect(slant("italic") == .keyword(.italic))
+        #expect(slant("oblique") == .keyword(.italic))
+        #expect(slant("oblique 10deg") == .keyword(.italic))
+        #expect(slant("oblique -0.1rad") == .keyword(.italic))
+        #expect(slant("oblique 0deg") == .keyword(.normal))
+        #expect(slant("normal") == .keyword(.normal))
+        #expect(slant("initial") == .initial)
+        #expect(slant("oblique 10px") == nil)
+        #expect(slant("italic bold") == nil)
+        #expect(slant("slanted") == nil)
+    }
+
+    /// CSS Fonts 4 §2.2: relative weights from the parent's, and both properties inherit.
+    @Test func relativeWeightsAndInheritance() {
+        #expect([50, 100, 349, 350, 549, 550, 749, 899, 900, 950].map(CSSCascade.bolder)
+            == [400, 400, 400, 700, 700, 900, 900, 900, 900, 950])
+        #expect([50, 100, 549, 550, 749, 750, 900].map(CSSCascade.lighter) == [50, 100, 100, 400, 400, 700, 700])
+        let path: [(String, String?)] = [("html", nil), ("body", nil), ("div", "box"), ("span", nil)]
+        let inherited = computedStyle(".box { font-weight: 800; font-style: oblique }", path: path)
+        #expect(inherited.fontWeight == 800 && inherited.italic)
+        let reset = computedStyle(".box { font-weight: 800; font-style: oblique } span { font: initial }", path: path)
+        #expect(reset.fontWeight == 400 && !reset.italic)
+        // A browser's own: <b> is bolder than what it is in, <em> italic, <th> bold.
+        #expect(computedStyle("", path: [("html", nil), ("body", nil), ("b", nil)]).fontWeight == 700)
+        #expect(computedStyle("p { font-weight: 600 }", path: [("html", nil), ("p", nil), ("b", nil)]).fontWeight == 900)
+        #expect(computedStyle("", path: [("html", nil), ("em", nil)]).italic)
+        #expect(computedStyle("", path: [("html", nil), ("th", nil)]).fontWeight == 700)
     }
 
     @Test func positionAndOffsets() {

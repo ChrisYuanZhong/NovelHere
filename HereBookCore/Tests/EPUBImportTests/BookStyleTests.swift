@@ -131,6 +131,9 @@ import CoreModel
         #expect(strong == ["strong", "plain", "outer light"])
         let emphasis = document.styleRuns.filter { $0.kind == .emphasis }.compactMap { text.substring(utf16Range: $0.range) }
         #expect(emphasis == ["upright"])
+        // The sheets' weights and slants are the book's own bold and italic instead.
+        #expect(document.texts(of: .bold) == ["css", "six"])
+        #expect(document.texts(of: .italic) == ["slant"])
     }
 
     @Test func boldInALightBodyIsStillStrong() throws {
@@ -139,14 +142,19 @@ import CoreModel
         #expect(document.kinds(at: "strongword") == [.strong])
     }
 
+    /// A browser's italic `cite`, `dfn`, `var` and `address` and bold `th` are the book's
+    /// own italic and bold, drawn with Book Formatting on only: never emphasis or strong.
     @Test func italicAndBoldDefaultsOfOtherElementsAreNotEmphasis() throws {
         let document = try convert(xhtml(body: Self.body + """
-            <p>— <cite>Hamlet</cite></p><table><tr><th>Year</th></tr></table><p><dfn>term</dfn> <var>x</var></p>
+            <p>— <cite>Hamlet</cite></p><table><tr><th>Year</th></tr></table><p><dfn>term</dfn> <var>qz</var></p>
             <address>An address</address>
             """))
         #expect(!document.styleRuns.contains { $0.kind == .emphasis || $0.kind == .strong })
-        // A header cell is centered, as a browser draws it: the book's formatting.
-        #expect(Set(document.kinds(at: "Year")) == [.alignment(.center), .noIndent])
+        // A header cell is centered and bold, as a browser draws it: the book's formatting.
+        #expect(Set(document.kinds(at: "Year")) == [.alignment(.center), .noIndent, .bold])
+        for needle in ["Hamlet", "term", "qz", "An address"] {
+            #expect(document.kinds(at: needle) == [.italic], "\(needle)")
+        }
     }
 
     /// A reset sheet (`font: inherit` on every element) leaves emphasis and strong as they are.
@@ -213,6 +221,135 @@ import CoreModel
         }
     }
 
+    // MARK: The book's own bold and italic
+
+    /// A class's weight or slant (the owner's book sets its colored spans bold) is the book's
+    /// bold or italic, beside its other formatting.
+    @Test func weightsAndSlantsAreTheBooksBoldAndItalic() throws {
+        let document = try styled("""
+            .num2 { color: #8b2b22; font-size: 1.05em; font-weight: bold } .heavy { font-weight: 900 }
+            .semi { font-weight: 600 } .medium { font-weight: 500 } .bolder { font-weight: bolder }
+            .it { font-style: italic } .ob { font-style: oblique 12deg } .flat { font-style: oblique 0deg }
+            .short { font: italic bold 1em serif } .reset { font: 1em serif } .bad { font-weight: 1200 }
+            """, Self.body + """
+            <p><span class='num2'>colored</span> <span class='heavy'>heavy</span> <span class='semi'>semi</span>
+            <span class='medium'>medium</span> <span class='bolder'>bolder</span> <span class='bad'>invalid</span></p>
+            <p><span class='it'>itals</span> <span class='ob'>oblique</span> <span class='flat'>upright</span>
+            <span class='short'>shorthand <span class='reset'>reset</span></span></p>
+            """)
+        #expect(Set(document.kinds(at: "colored")) == [color(0x8B2B22), .bold])
+        #expect(document.kinds(at: "heavy") == [.bold])
+        #expect(document.kinds(at: "semi") == [.bold])
+        #expect(document.kinds(at: "medium").isEmpty)
+        #expect(document.kinds(at: "bolder") == [.bold])
+        #expect(document.kinds(at: "invalid").isEmpty)
+        #expect(document.kinds(at: "itals") == [.italic])
+        #expect(document.kinds(at: "oblique") == [.italic])
+        #expect(document.kinds(at: "upright").isEmpty)
+        #expect(Set(document.kinds(at: "shorthand")) == [.bold, .italic])
+        // The shorthand sets the weight and slant it leaves out back to normal.
+        #expect(document.kinds(at: "reset").isEmpty)
+        #expect(!document.styleRuns.contains { $0.kind == .strong || $0.kind == .emphasis })
+    }
+
+    @Test func weightAndSlantAreInheritedAndCanBeReset() throws {
+        let document = try styled("""
+            .box { font-weight: bold; font-style: italic } .box .plain { font-weight: normal; font-style: normal }
+            .box .kept { font-weight: inherit; font-style: inherit } .box .initial { font: initial }
+            .box .light { font-weight: lighter }
+            """, Self.body + """
+            <div class='box'><p>outer <span class='plain'>plainword</span> <span class='kept'>keptword</span>
+            <span class='initial'>initword</span> <span class='light'>lightword</span></p></div>
+            """)
+        #expect(Set(document.kinds(at: "outer")) == [.bold, .italic])
+        #expect(document.kinds(at: "plainword").isEmpty)
+        #expect(Set(document.kinds(at: "keptword")) == [.bold, .italic])
+        #expect(document.kinds(at: "initword").isEmpty)
+        // Lighter than bold is normal (CSS Fonts 4).
+        #expect(document.kinds(at: "lightword") == [.italic])
+    }
+
+    /// Against the body: text as heavy or as slanted as most of the chapter is not set off.
+    @Test func aBoldOrItalicBodyHasNone() throws {
+        for css in [
+            "body { font-weight: bold; font-style: italic } .x { font-weight: 900; font-style: oblique }",
+            "div.most { font-weight: 700; font-style: italic } .x { font-weight: 800 }",
+        ] {
+            let document = try styled(css, "<div class='most'>\(Self.body)</div><p class='x'>marked</p><p>plain</p>")
+            #expect(!document.styleRuns.contains { $0.kind == .bold || $0.kind == .italic }, "\(css)")
+        }
+        // A light body: semibold is bold, normal is not.
+        let light = try styled(
+            "body { font-weight: 300 } .semi { font-weight: 600 } .normal { font-weight: normal }",
+            Self.body + "<p><span class='semi'>semi</span> <span class='normal'>normal</span></p>")
+        #expect(light.kinds(at: "semi") == [.bold])
+        #expect(light.kinds(at: "normal").isEmpty)
+    }
+
+    /// Headings are set in the reader's own weight: no bold or italic inside one.
+    @Test func headingsHaveNoBoldOrItalic() throws {
+        let document = try styled(
+            "h2 { font-weight: 900; font-style: italic } h2 .x { font-weight: bold; font-style: oblique; color: #b50a02 }",
+            "<h2>Title <span class='x'>part</span></h2>" + Self.body)
+        #expect(!document.styleRuns.contains { $0.kind == .bold || $0.kind == .italic })
+        #expect(document.kinds(at: "part") == [color(0xB50A02)])
+    }
+
+    /// Where a strong or emphasis element sets the text, the book's bold or italic leaves it:
+    /// no character is marked twice.
+    @Test func strongAndEmphasisAreNotMarkedAgain() throws {
+        let document = try styled(".b { font-weight: bold } .i { font-style: italic }", Self.body + """
+            <p><span class='b'>before <b>inside</b> after</span> <span class='i'>lean <em>emph</em> back</span>
+            <b><span class='b'>both</span></b> <em class='b'>heavy emphasis</em> <i>plain italic</i></p>
+            """)
+        #expect(document.texts(of: .bold) == ["before", "after", "heavy emphasis"])
+        #expect(document.texts(of: .italic) == ["lean", "back"])
+        #expect(document.texts(of: .strong) == ["inside", "both"])
+        #expect(document.texts(of: .emphasis) == ["emph", "heavy emphasis", "plain italic"])
+        for (own, element) in [(RunKind.bold, RunKind.strong), (.italic, .emphasis)] {
+            let elements = document.styleRuns.filter { $0.kind == element }.map(\.range)
+            for run in document.styleRuns where run.kind == own {
+                #expect(!elements.contains { $0.overlaps(run.range) }, "\(own)")
+            }
+        }
+    }
+
+    /// The reader slants emphasis and sets strong bold whatever the switch says, so their text
+    /// is not what the body's slant and weight are judged by: a chapter that is mostly an
+    /// `<i>` letter or `<b>` notice keeps the italic and bold its classes give the rest.
+    @Test func emphasisAndStrongTextIsNotTheBodysSlantOrWeight() throws {
+        let prose = String(repeating: "A long letter, set apart in its own element as a prologue might be. ", count: 15)
+        let css = ".i { font-style: italic } .b { font-weight: bold }"
+        for element in ["i", "em"] {
+            let document = try styled(css, """
+                <p><\(element)>\(prose)</\(element)></p><p>Then <span class='i'>classy</span> and upright.</p>
+                """)
+            #expect(document.texts(of: .italic) == ["classy"], "\(element)")
+            #expect(document.texts(of: .emphasis).count == 1, "\(element)")
+        }
+        for element in ["b", "strong"] {
+            let document = try styled(css, """
+                <p><\(element)>\(prose)</\(element)></p><p>Then <span class='b'>weighty</span> and plain.</p>
+                """)
+            #expect(document.texts(of: .bold) == ["weighty"], "\(element)")
+            #expect(document.texts(of: .strong).count == 1, "\(element)")
+        }
+        // Text outside them that is mostly slanted or bold still is the body.
+        let slantedBody = try styled(
+            "body { font-style: italic; font-weight: bold } .x { font-style: oblique; font-weight: 900 }", """
+                <p><i>\(prose)</i> <b>\(prose)</b></p><p>Then <span class='x'>marked</span> and the rest.</p>
+                """)
+        #expect(!slantedBody.styleRuns.contains { $0.kind == .bold || $0.kind == .italic })
+    }
+
+    /// The golden document's reset sheet (`font: inherit`) undoes a browser's italic `cite`,
+    /// `dfn` and `var` and bold `th`; what it leaves and what its classes set are the book's.
+    @Test func aResetSheetLeavesTheBooksOwnBoldAndItalic() throws {
+        let document = try convert(ConverterGolden.styledXHTML)
+        #expect(document.texts(of: .bold) == ["heavy", "styled"])
+        #expect(document.texts(of: .italic) == ["slanted", "An address", "styled"])
+    }
+
     // MARK: Paragraphs
 
     @Test func onlyCenterAndTrailingAlignmentAreKept() throws {
@@ -258,7 +395,8 @@ import CoreModel
             <div class='indent'><p>indented</p></div><div class='padded'><p>padded</p></div><div class='slight'><p>slight</p></div>
             """)
         #expect(document.kinds(at: "quoted") == [.block(.quote, accent: nil)])
-        #expect(document.kinds(at: "sung\nverse") == [.block(.quote, accent: ReaderColor(hex: 0xC0392B))])
+        // The song's slant is the book's italic, across its paragraphs.
+        #expect(document.kinds(at: "sung\nverse") == [.block(.quote, accent: ReaderColor(hex: 0xC0392B)), .italic])
         #expect(document.kinds(at: "indented") == [.block(.quote, accent: nil)])
         #expect(document.kinds(at: "padded") == [.block(.quote, accent: nil)])
         #expect(document.kinds(at: "slight").isEmpty)

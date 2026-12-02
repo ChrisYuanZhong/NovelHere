@@ -37,8 +37,10 @@ struct StylesheetSource {
 ///
 /// The book's formatting (decision 70) comes from the cascade of its style sheets, `<style>`
 /// elements, `style` attributes and presentational HTML, followed element by element
-/// (`BookStyleTracker`). It decides the other style runs only: the text, the attachments, the
-/// anchors and the heading, emphasis and strong runs are the same with or without it.
+/// (`BookStyleTracker`). It decides the other style runs only, the book's own bold and italic
+/// among them (a weight or slant its styles give text no strong or emphasis element covers):
+/// the text, the attachments, the anchors and the heading, emphasis and strong runs are the
+/// same with or without it.
 struct ContentConverter {
     /// Resolves an href in the document to an archive entry name; nil if there is no such entry.
     let resolveResource: (String) -> String?
@@ -290,7 +292,9 @@ struct ContentConverter {
             switch self {
             case .block, .preformatted: .block
             case .heading: .heading
-            case .emphasis, .strong, .inline: .inline
+            case .emphasis: .emphasis
+            case .strong: .strong
+            case .inline: .inline
             case .skip, .lineBreak, .image, .svg: .other
             }
         }

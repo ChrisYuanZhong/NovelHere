@@ -1,11 +1,12 @@
 import Foundation
 
 /// The properties the book's formatting is taken from (decision 70). Everything else a style
-/// sheet sets (fonts, weights and slants, line height, background images, shadows, widths,
-/// positions other than inline text moved up or down) is not kept: the reader's own
-/// appearance decides those, and emphasis and strong come from the elements.
+/// sheet sets (font families, line height, background images, shadows, widths, positions
+/// other than inline text moved up or down) is not kept: the reader's own appearance decides
+/// those. Weights and slants make the book's own bold and italic, never emphasis or strong,
+/// which come from the elements.
 enum CSSProperty: Int, CaseIterable, Sendable {
-    case color, fontSize, textAlign, textIndent
+    case color, fontSize, fontWeight, fontStyle, textAlign, textIndent
     case textDecorationLine, verticalAlign
     case marginLeft, paddingLeft
     case borderTopWidth, borderRightWidth, borderBottomWidth, borderLeftWidth
@@ -17,7 +18,7 @@ enum CSSProperty: Int, CaseIterable, Sendable {
     /// Inherited properties take the parent's value when nothing sets them.
     var isInherited: Bool {
         switch self {
-        case .color, .fontSize, .textAlign, .textIndent: true
+        case .color, .fontSize, .fontWeight, .fontStyle, .textAlign, .textIndent: true
         default: false
         }
     }
@@ -40,6 +41,12 @@ struct CSSLength: Sendable, Hashable {
 }
 
 enum CSSKeyword: Sendable, Hashable {
+    /// `font-style: normal`.
+    case normal
+    /// `font-weight: bolder` and `lighter`, relative to the parent's weight.
+    case bolder, lighter
+    /// `font-style: italic`, and `oblique` at any angle but 0.
+    case italic
     case superscript, `subscript`, baseline
     case left, right, center, justify, start, end
     case none, visible
@@ -56,6 +63,8 @@ enum CSSValue: Sendable, Hashable {
     case color(CSSColor)
     case currentColor
     case length(CSSLength)
+    /// A font weight, 1...1000 (`normal` is 400, `bold` 700).
+    case weight(Int)
     case keyword(CSSKeyword)
     case decorationLines(underline: Bool, lineThrough: Bool)
 }
@@ -146,6 +155,10 @@ enum CSSDeclarationParser {
             return [(.backgroundColor, backgroundColor(value))]
         case "font-size":
             return parts.count == 1 ? fontSize(parts[0]).map { [(.fontSize, $0)] } ?? [] : []
+        case "font-weight":
+            return parts.count == 1 ? fontWeight(parts[0]).map { [(.fontWeight, $0)] } ?? [] : []
+        case "font-style":
+            return fontStyle(parts).map { [(.fontStyle, $0)] } ?? []
         case "font":
             return font(parts)
         case "text-decoration", "text-decoration-line":
@@ -198,7 +211,10 @@ enum CSSDeclarationParser {
         switch name {
         case "color": return [.color]
         case "background-color", "background": return [.backgroundColor]
-        case "font-size", "font": return [.fontSize]
+        case "font-size": return [.fontSize]
+        case "font-weight": return [.fontWeight]
+        case "font-style": return [.fontStyle]
+        case "font": return [.fontStyle, .fontWeight, .fontSize]
         case "text-decoration", "text-decoration-line": return [.textDecorationLine]
         case "vertical-align": return [.verticalAlign]
         case "text-align": return [.textAlign]
@@ -350,9 +366,42 @@ enum CSSDeclarationParser {
         return length(part, negative: false).map(CSSValue.length)
     }
 
-    /// `font: [style || variant || weight || stretch]? size [/ line-height]? family`: the size
-    /// is kept, and the shorthand is valid only when the rest is.
+    /// `normal`, `bold`, `bolder`, `lighter` or a number from 1 to 1000 (CSS Fonts 4).
+    private static func fontWeight(_ part: ArraySlice<CSSToken>) -> CSSValue? {
+        if case .number(let value)? = part.first, part.count == 1 {
+            return value >= 1 && value <= 1000 ? .weight(Int(value.rounded())) : nil
+        }
+        switch keyword(part) {
+        case "normal": return .weight(400)
+        case "bold": return .weight(700)
+        case "bolder": return .keyword(.bolder)
+        case "lighter": return .keyword(.lighter)
+        default: return nil
+        }
+    }
+
+    /// `normal`, `italic`, or `oblique` with an optional angle: slanted at any angle but 0.
+    private static func fontStyle(_ parts: [ArraySlice<CSSToken>]) -> CSSValue? {
+        guard let first = parts.first.flatMap(keyword) else { return nil }
+        switch first {
+        case "normal" where parts.count == 1: return .keyword(.normal)
+        case "italic" where parts.count == 1: return .keyword(.italic)
+        case "oblique" where parts.count == 1: return .keyword(.italic)
+        case "oblique" where parts.count == 2:
+            guard case .dimension(let angle, let unit)? = parts[1].first, parts[1].count == 1,
+                  ["deg", "grad", "rad", "turn"].contains(unit), angle.isFinite
+            else { return nil }
+            return .keyword(angle == 0 ? .normal : .italic)
+        default: return nil
+        }
+    }
+
+    /// `font: [style || variant || weight || stretch]? size [/ line-height]? family`: the
+    /// slant, the weight and the size; a slant or weight left out is reset to normal. The
+    /// shorthand is valid only when all of it is.
     private static func font(_ parts: [ArraySlice<CSSToken>]) -> [(CSSProperty, CSSValue)] {
+        var style = CSSValue.keyword(.normal)
+        var weight = CSSValue.weight(400)
         var index = 0
         let stretches: Set<String> = [
             "ultra-condensed", "extra-condensed", "condensed", "semi-condensed", "semi-expanded", "expanded",
@@ -363,12 +412,15 @@ enum CSSDeclarationParser {
             if let word = keyword(part) {
                 if absoluteSizes[word] != nil || word == "larger" || word == "smaller" { break }
                 switch word {
-                case "normal", "small-caps", "italic", "oblique", "bold", "bolder", "lighter": break
+                case "normal", "small-caps": break
+                case "italic", "oblique": style = .keyword(.italic)
+                case "bold", "bolder", "lighter": weight = fontWeight(part) ?? weight
                 default:
                     guard stretches.contains(word) else { return [] }
                 }
-            } else if case .number(let value)? = part.first, part.count == 1 {
-                guard value >= 1, value <= 1000 else { return [] }
+            } else if case .number? = part.first, part.count == 1 {
+                guard let number = fontWeight(part) else { return [] }
+                weight = number
             } else {
                 break
             }
@@ -381,7 +433,7 @@ enum CSSDeclarationParser {
         }
         // A family must follow.
         guard index < parts.count else { return [] }
-        return [(.fontSize, size)]
+        return [(.fontStyle, style), (.fontWeight, weight), (.fontSize, size)]
     }
 
     private static func decorationLines(_ parts: [ArraySlice<CSSToken>], shorthand: Bool) -> CSSValue? {

@@ -6,6 +6,10 @@ struct CSSComputedStyle: Sendable, Hashable {
     // Inherited.
     var color = CSSColor.black
     var fontSize = CSSCascade.mediumFontSize
+    /// 1...1000; 400 is normal, 700 bold.
+    var fontWeight = 400
+    /// Italic or oblique.
+    var italic = false
     /// .left, .right, .center, .justify, .start or .end.
     var textAlign = CSSKeyword.start
     var textIndent = 0.0
@@ -188,6 +192,8 @@ struct CSSCascade {
         var style = CSSComputedStyle()
         style.color = parent.color
         style.fontSize = parent.fontSize
+        style.fontWeight = parent.fontWeight
+        style.italic = parent.italic
         style.textAlign = parent.textAlign
         style.textIndent = parent.textIndent
         style.underline = parent.underline
@@ -210,6 +216,20 @@ struct CSSCascade {
         case .color(let color)?: style.color = color
         case .initial?: style.color = .black
         default: break   // inherit, unset and currentColor: the parent's
+        }
+
+        switch value(.fontWeight) {
+        case .weight(let weight)?: style.fontWeight = weight
+        case .keyword(.bolder)?: style.fontWeight = bolder(parent.fontWeight)
+        case .keyword(.lighter)?: style.fontWeight = lighter(parent.fontWeight)
+        case .initial?: style.fontWeight = 400
+        default: break   // inherit and unset: the parent's
+        }
+
+        switch value(.fontStyle) {
+        case .keyword(.italic)?: style.italic = true
+        case .keyword(.normal)?, .initial?: style.italic = false
+        default: break
         }
 
         switch value(.textAlign) {
@@ -308,6 +328,16 @@ struct CSSCascade {
         }
         return result.isFinite ? result : 0
     }
+
+    /// CSS Fonts 4 §2.2: what `bolder` makes of the parent's weight.
+    static func bolder(_ weight: Int) -> Int {
+        weight < 350 ? 400 : weight < 550 ? 700 : max(weight, 900)
+    }
+
+    /// CSS Fonts 4 §2.2: what `lighter` makes of the parent's weight.
+    static func lighter(_ weight: Int) -> Int {
+        weight < 100 ? weight : weight < 550 ? 100 : weight < 750 ? 400 : 700
+    }
 }
 
 // MARK: Defaults
@@ -320,16 +350,21 @@ enum HTMLPresentation {
         CSSDeclaration(property: property, value: value, important: false)
     }
 
+    private static let italic = [declaration(.fontStyle, .keyword(.italic))]
+    private static let bolder = [declaration(.fontWeight, .keyword(.bolder))]
     private static let underline = [declaration(.textDecorationLine, .decorationLines(underline: true, lineThrough: false))]
     private static let lineThrough = [declaration(.textDecorationLine, .decorationLines(underline: false, lineThrough: true))]
 
     /// The user agent's defaults for an element. Headings get nothing: the reader sets them
     /// in its own heading style. Links get nothing either: the reader draws them as text.
-    /// Italics and bold are not kept from any style (`TextStyle`): emphasis and strong are
-    /// the elements'.
+    /// The slants and weights a browser gives make the book's own italic and bold where no
+    /// element's emphasis or strong already covers the text (`BookStyleRuns`); emphasis and
+    /// strong are the elements' whatever a style says.
     static func userAgentDefaults(_ name: String) -> [CSSDeclaration] {
         switch name {
-        case "th": return [declaration(.textAlign, .keyword(.center))]
+        case "em", "i", "cite", "var", "dfn", "address": return italic
+        case "b", "strong": return bolder
+        case "th": return [declaration(.fontWeight, .weight(700)), declaration(.textAlign, .keyword(.center))]
         case "u", "ins": return underline
         case "s", "strike", "del": return lineThrough
         case "sup": return [declaration(.verticalAlign, .keyword(.superscript))]

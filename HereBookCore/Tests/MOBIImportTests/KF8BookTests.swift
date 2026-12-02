@@ -86,6 +86,31 @@ import Testing
         #expect(throws: BookImportError.self) { try book.resource(named: "image:\(coverRecord + 2)") }
     }
 
+    /// The stylesheet flow's weights and slants are the book's own bold and italic (decision
+    /// 70), through the converter EPUB chapters go through; none in a heading, and `<b>` and
+    /// `<em>` stay the elements' strong and emphasis.
+    @Test func theStylesheetsBoldAndItalicAreTheBooks() throws {
+        let css = KF8Fixture.css + """
+             .calibre4 { font-weight: bold } .calibre5 { font-style: italic }
+            .calibre6 { font-weight: bold; font-style: italic }
+            """
+        var parts = KF8Fixture.parts
+        parts[3] = """
+            <h2 class="calibre6">{{two}}Chapter Two</h2><p>Second chapter, <span class="calibre4">first</span> part.</p>\
+            <p>{{twoB}}Part B <span class="calibre5">starts</span> here.</p>
+            """
+        let book = try openBook(KF8Fixture.section(parts: parts, css: css).data())
+        let two = try book.chapter(at: 3)
+        #expect(two.text == "Chapter Two\nSecond chapter, first part.\nPart B starts here.")
+        #expect(two.texts(of: .bold) == ["first"])
+        #expect(two.texts(of: .italic) == ["starts"])
+        #expect(!two.hasBoldOrItalicInAHeading)
+        let one = try book.chapter(at: 2)
+        #expect(one.texts(of: .strong) == ["bold"])
+        #expect(one.texts(of: .emphasis) == ["emphasis"])
+        #expect(!one.styleRuns.contains { $0.kind == .bold || $0.kind == .italic })
+    }
+
     @Test func aWrongFragmentNumberThatLeavesThePartIsOverruledByThePosition() throws {
         let layout = KF8Fixture.layout(parts: KF8Fixture.parts, fragmentSize: 48)
         let kf8Layout = try Self.readLayout(of: Fixtures.kf8)

@@ -2,11 +2,18 @@ import Foundation
 import CoreModel
 
 /// The look of a stretch of text, and of the paragraph it is in: what the style runs are
-/// made from (decision 70). Weight and slant are not among it: strong and emphasis come from
-/// the elements (`ContentConverter`).
+/// made from (decision 70). Its weight and slant make the book's own bold and italic, never
+/// strong and emphasis, which come from the elements (`ContentConverter`).
 struct TextStyle: Hashable {
     var color: CSSColor
     var fontSize: Double
+    /// 1...1000; 400 is normal.
+    var fontWeight: Int
+    var italic: Bool
+    /// Inside a `<strong>` or `<b>`, whose strong run already sets the text bold.
+    var inStrong: Bool
+    /// Inside an `<em>` or `<i>`, whose emphasis run already slants the text.
+    var inEmphasis: Bool
     var underline: Bool
     var lineThrough: Bool
     /// .superscript, .subscript or .baseline.
@@ -38,9 +45,17 @@ struct BlockDecoration {
 /// Follows the cascade through one document as the converter walks it: the computed style
 /// of every open element, and which stretches of the raw text have which `TextStyle`.
 struct BookStyleTracker {
-    /// How the converter treats an element.
+    /// How the converter treats an element. `emphasis` and `strong` are inline elements the
+    /// converter marks with runs of their own.
     enum Role {
-        case block, heading, inline, other
+        case block, heading, inline, emphasis, strong, other
+
+        var isInline: Bool {
+            switch self {
+            case .inline, .emphasis, .strong: true
+            case .block, .heading, .other: false
+            }
+        }
     }
 
     private let cascade: CSSCascade
@@ -53,6 +68,9 @@ struct BookStyleTracker {
         let textStyle: Int
         let paragraph: Paragraph
         let headingDepth: Int
+        /// In a strong or emphasis element, at any depth.
+        let inStrong: Bool
+        let inEmphasis: Bool
         let decoration: PendingDecoration?
         /// The last child without attributes and its style, for the next such child.
         var lastPlainChild: (name: String, role: Role, entry: Shared)?
@@ -125,12 +143,15 @@ struct BookStyleTracker {
         let base = CSSComputedStyle()
         let paragraph = Paragraph(alignment: base.textAlign, indented: false, inset: 0)
         let style = TextStyle(
-            color: base.color, fontSize: base.fontSize, underline: false, lineThrough: false, position: .baseline,
+            color: base.color, fontSize: base.fontSize, fontWeight: base.fontWeight, italic: base.italic,
+            inStrong: false, inEmphasis: false, underline: false, lineThrough: false, position: .baseline,
             inHeading: false, alignment: paragraph.alignment, indented: false, inset: 0)
         textStyles = [style]
         textStyleIndex = [style: 0]
         segments = [(0, 0, true)]
-        frames = [Frame(style: base, context: 0, textStyle: 0, paragraph: paragraph, headingDepth: 0, decoration: nil)]
+        frames = [Frame(
+            style: base, context: 0, textStyle: 0, paragraph: paragraph, headingDepth: 0, inStrong: false,
+            inEmphasis: false, decoration: nil)]
     }
 
     private var current: Frame { frames[frames.count - 1] }
@@ -210,7 +231,8 @@ struct BookStyleTracker {
         decoration?.start = offset
         frames.append(Frame(
             style: entry.style, context: entry.context, textStyle: entry.textStyle, paragraph: entry.paragraph,
-            headingDepth: parent.headingDepth + (role == .heading ? 1 : 0), decoration: decoration))
+            headingDepth: parent.headingDepth + (role == .heading ? 1 : 0), inStrong: parent.inStrong || role == .strong,
+            inEmphasis: parent.inEmphasis || role == .emphasis, decoration: decoration))
         setTextStyle(entry.textStyle, at: offset, afterSpace: afterSpace)
     }
 
@@ -268,8 +290,12 @@ struct BookStyleTracker {
             ? Paragraph(alignment: style.textAlign, indented: style.textIndent > 0, inset: (style.inset * 100).rounded() / 100)
             : parent.paragraph
         let inHeading = parent.headingDepth > 0 || role == .heading
+        // As `inHeading`, these follow from the parent's context and the role, which are in
+        // the share key: elements sharing a style share them.
         let textStyle = TextStyle(
-            color: style.color.composited(over: .white), fontSize: style.fontSize, underline: style.underline,
+            color: style.color.composited(over: .white), fontSize: style.fontSize, fontWeight: style.fontWeight,
+            italic: style.italic, inStrong: parent.inStrong || role == .strong,
+            inEmphasis: parent.inEmphasis || role == .emphasis, underline: style.underline,
             lineThrough: style.lineThrough, position: style.position, inHeading: inHeading,
             alignment: paragraph.alignment, indented: paragraph.indented, inset: paragraph.inset)
         let index: Int
@@ -282,7 +308,7 @@ struct BookStyleTracker {
         }
 
         var decoration: PendingDecoration?
-        let setsOff = role == .block || (role == .inline && style.display == .block)
+        let setsOff = role == .block || (role.isInline && style.display == .block)
         if setsOff, !inHeading, style.display != .none, !Self.neverSetOff.contains(name) {
             decoration = Self.decoration(of: style, name: name, page: pageColor)
         }
@@ -338,9 +364,10 @@ struct BookStyleTracker {
             textStyles: textStyles, segments: segments, decorations: decorations, rawLength: rawLength,
             bodyStyle: bodyStyle.map { style in
                 TextStyle(
-                    color: style.color.composited(over: .white), fontSize: style.fontSize, underline: false,
-                    lineThrough: false, position: .baseline, inHeading: false, alignment: style.textAlign,
-                    indented: style.textIndent > 0, inset: 0)
+                    color: style.color.composited(over: .white), fontSize: style.fontSize, fontWeight: style.fontWeight,
+                    italic: style.italic, inStrong: false, inEmphasis: false, underline: false, lineThrough: false,
+                    position: .baseline, inHeading: false, alignment: style.textAlign, indented: style.textIndent > 0,
+                    inset: 0)
             }
         ).runs(in: normalized, structure: structure)
     }

@@ -337,7 +337,8 @@ import Testing
         let base = Fixture.chapter()
         let length = base.text.utf16.count
         let kinds: [ChapterContent.StyleRun.Kind] = [
-            .heading(level: 2), .emphasis, .strong, .color(ReaderColor(hex: 0x4169E1)), .textScale(1.4), .textScale(0.5),
+            .heading(level: 2), .emphasis, .strong, .bold, .italic, .color(ReaderColor(hex: 0x4169E1)), .textScale(1.4),
+            .textScale(0.5),
             .textScale(.nan), .underline, .strikethrough, .superscript, .subscript, .alignment(.center),
             .alignment(.trailing), .noIndent, .block(.quote, accent: nil), .block(.box, accent: ReaderColor(hex: 0x8B2B22)),
         ]
