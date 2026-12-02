@@ -78,16 +78,17 @@ struct ContentConverter {
 
     /// Returns nil only if neither parser can produce a document.
     ///
-    /// The XML parser goes first and its result is final when the document is well-formed.
-    /// The HTML parser is consulted when the XML tree has no body, and also when the XML parser
-    /// had to recover from an error: recovery can silently stop early, so whichever parser
-    /// yields more text wins, undecodable characters counting against it (the XML result on a
-    /// tie).
+    /// For XHTML, the XML parser goes first and its result is final when the document is
+    /// well-formed. The HTML parser is consulted when the XML tree has no body, and also when
+    /// the XML parser had to recover from an error: recovery can silently stop early, so
+    /// whichever parser yields more text wins, undecodable characters counting against it (the
+    /// XML result on a tie). HTML that is never XHTML goes to the HTML parser alone.
     ///
     /// `stylesheets` gives the sheets the document links; without it only `<style>` elements,
     /// `style` attributes and presentational HTML style the text.
     static func convert(
-        _ data: Data, resolveResource: @escaping (String) -> String?, stylesheets: StylesheetSource? = nil
+        _ data: Data, resolveResource: @escaping (String) -> String?, stylesheets: StylesheetSource? = nil,
+        syntax: HTMLSyntax = .xhtml
     ) -> ConvertedDocument? {
         let data = transcodingUndeclaredLegacyText(data)
         func convert(root: LXNode, from start: LXNode) -> ConvertedDocument {
@@ -112,7 +113,7 @@ struct ContentConverter {
             return document
         }
 
-        let xml = LXDocument.parseXML(data)
+        let xml = syntax == .xhtml ? LXDocument.parseXML(data) : nil
         let xmlRoot = xml?.root
         var best: ConvertedDocument?
         if let xml, let root = xmlRoot, let body = findBody(root) {

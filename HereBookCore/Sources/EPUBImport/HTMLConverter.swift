@@ -29,6 +29,17 @@ public struct HTMLDocument: Sendable, Equatable {
     }
 }
 
+/// How a document's markup is read.
+public enum HTMLSyntax: Sendable {
+    /// XHTML, as EPUB books have it: the XML parser, and the HTML parser for a document the
+    /// XML parser cannot read whole.
+    case xhtml
+    /// HTML that is never XHTML (MOBI 6 books): the HTML parser alone. Read as XML, an
+    /// unquoted attribute value (`<a filepos=0000012345>`) would be text and what follows
+    /// its element lost, and an unclosed `<p>` would hold the paragraphs after it.
+    case html
+}
+
 /// The EPUB content converter, for other formats.
 public enum HTMLConverter {
     /// Converts one document the way an EPUB chapter is converted.
@@ -44,12 +55,14 @@ public enum HTMLConverter {
     ///   - stylesheetCache: where parsed sheets are kept by name. Pass one cache for all the
     ///     documents of a book so each sheet is parsed once; without it every call parses
     ///     the sheets its document links.
+    ///   - syntax: how the markup is read; XHTML unless the format's HTML never is.
     /// - Returns: nil only when the bytes are no document at all.
     public static func convert(
         _ data: Data,
         resolveResource: @escaping (String) -> String?,
         loadStylesheet: @escaping (String) -> Data? = { _ in nil },
-        stylesheetCache: HTMLStylesheetCache? = nil
+        stylesheetCache: HTMLStylesheetCache? = nil,
+        syntax: HTMLSyntax = .xhtml
     ) -> HTMLDocument? {
         let cache = stylesheetCache ?? HTMLStylesheetCache()
         func sheet(_ href: String) -> (sheet: CSSStyleSheet, name: String)? {
@@ -59,7 +72,8 @@ public enum HTMLConverter {
             return (sheet, name)
         }
         let stylesheets = StylesheetSource(linked: { sheet($0) }, imported: { href, _ in sheet(href) })
-        guard let converted = ContentConverter.convert(data, resolveResource: resolveResource, stylesheets: stylesheets)
+        guard let converted = ContentConverter.convert(
+            data, resolveResource: resolveResource, stylesheets: stylesheets, syntax: syntax)
         else { return nil }
         return HTMLDocument(
             text: converted.text, styleRuns: converted.styleRuns, attachments: converted.attachments,
