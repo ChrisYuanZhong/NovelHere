@@ -178,6 +178,8 @@ public final class PlaybackCoordinator {
 
     // MARK: Timers and tasks
 
+    /// The playing item's next sentence boundary, or the next lyric line's start if that
+    /// comes first (`follow`).
     var boundaryDeadline: TimeInterval?
     /// When the demand is sent again to tell the scheduler the time stayed (see
     /// `stayRampRefreshSeconds`).

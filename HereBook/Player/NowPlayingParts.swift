@@ -58,6 +58,9 @@ final class NowPlayingParts {
     /// The sentence read aloud, or where play resumes, on one line: the full player's fake
     /// lyric under the chapter (decision 75). Changes at each sentence.
     private(set) var sentenceText: String?
+    /// The line of `sentenceText` being read: what the compact header shows of a long one,
+    /// a line at a time (`LyricLines`).
+    private(set) var sentenceLine: String?
     private(set) var state = PlayState.idle
     private(set) var listening = Listening()
     private(set) var voice: VoiceInUse?
@@ -92,6 +95,7 @@ final class NowPlayingParts {
         set(\.chapterIndex, snapshot.chapterIndex)
         set(\.chapterTitle, snapshot.chapterTitle)
         set(\.sentenceText, snapshot.sentenceText)
+        set(\.sentenceLine, snapshot.sentenceLine)
         set(\.state, snapshot.state)
         set(\.listening, Listening(sentence: snapshot.sentence, hasPosition: snapshot.hasListeningPosition))
         set(\.voice, snapshot.voice)
