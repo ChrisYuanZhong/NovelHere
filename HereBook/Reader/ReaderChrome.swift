@@ -20,8 +20,9 @@ struct ReaderChrome: Equatable {
     /// for 回到朗读位置 and auto-follow (requests-6 decision 54, `ReadableBand`); the top
     /// bar is in the surfaces' own safe area.
     var bottomBarInset: CGFloat = 0
-    /// A sheet is up over the reader (the contents, the appearance, the player, Look Up):
-    /// the status bar's tap does nothing then (design.md §3).
+    /// A sheet that covers the reader is up (the contents, the appearance, Look Up, the
+    /// player at its large height): the status bar's tap does nothing then (design.md §3).
+    /// The compact player leaves the reader in use (decision 65), so it does not count.
     var sheetShown = false
 
     /// The footer's chapter title and page number are hidden: under bars that come and

@@ -14,14 +14,20 @@ import UIKit
 /// background, blur or edge effect in any page turn: its glass buttons float over the text,
 /// as in Photos. The bottom bar is the reader's own glass bar (`ReaderBottomBar`, the one
 /// exception to PLAN §10's standard glass): previous and next chapter around play/pause and
-/// the full player, whose capsule, held, stretches into the chapter scrubber. While a finger
+/// the full player, whose capsule, held, stretches into the chapter scrubber. The headphones
+/// open the full player compact, over the lower part of the text, which keeps the sentence
+/// read aloud above it (requests-10 decisions 64, 65); under it the reader stays usable (the
+/// compact sheet is nonmodal), and anything the reader presents of its own (Contents,
+/// Appearance, Look Up, an alert, closing the book) first closes the player, one sheet at a
+/// time (addendum A5, `PlayerOverReader`). While a finger
 /// scrubs, nothing else on the screen takes a touch. The cover asks for its page's light or
 /// dark, so the status bar, the bars and the sheets read on the page; the theme is resolved
 /// against the system's (`systemColorScheme`). With VoiceOver on the bars stay shown, and
 /// the text is laid out between them. While the book has a listening sentence (read aloud, or
 /// paused there and marked lighter) and no part of it is on screen, 回到朗读位置 brings the text
 /// back (requests-5 decisions 40, 41, requests-6 decision 47); it sits in the page's footer band, below
-/// the text, or above the bottom bar while that shows, and goes while a sheet is up. The
+/// the text, or above the bottom bar while that shows, or just above the compact player, and
+/// goes while any other sheet is up. The
 /// Play First notice (design-3 §8.9; decision 51, PLAN 6.11) takes the same place for its few seconds,
 /// unless 回到朗读位置 is there, and its button opens Play First. A theme being made in the
 /// appearance sheet (`AppModel.themeDraft`) shows on the page before it is named, and the
@@ -36,6 +42,7 @@ struct ReaderPage: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.legibilityWeight) private var legibilityWeight
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var longerSide: CGFloat = 0
     /// The screen's height and the bottom of its safe area (the home indicator's band),
     /// where the bottom bar and 回到朗读位置 go.
@@ -52,6 +59,17 @@ struct ReaderPage: View {
     @State private var isShowingAppearance = false
     /// The full player, presented here: the root's sheet cannot come up over this cover.
     @State private var isShowingPlayer = false
+    /// The height the full player opens at: compact over the text (requests-10 decision 65).
+    @State private var playerOpening = PlayerDetent.compact
+    /// The player's height while it is up, from its opening until its dismissal has
+    /// finished; nil otherwise. At compact the reader stays usable under it (addendum A5).
+    @State private var playerDetent: PlayerDetent?
+    /// The player sheet's top on screen, in whole points, for 回到朗读位置 above it: read only by
+    /// the button's line, so the sheet's moves do not draw the page again.
+    @State private var playerSheet = PlayerSheetPlacement()
+    /// What a reader action asked for while the player was up: it comes once the player's
+    /// dismissal has finished (one sheet at a time).
+    @State private var afterPlayer: AfterPlayer?
     /// Play First, from the notice's button.
     @State private var isShowingPlayFirst = false
     /// The bars' buttons are made a second after the text first shows (or at the first show,
@@ -139,8 +157,28 @@ struct ReaderPage: View {
             try? await Task.sleep(for: .seconds(1))
             hasShownControls = true
         }
+        #if DEBUG
+        // -HBOpenReaderPlayer: the player opens as the headphones open it, once per launch.
+        .task(id: isReading) {
+            guard isReading, let opening = DebugLaunch.readerPlayerOpening(.standard) else { return }
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, isReading, !isShowingSheet else { return }
+            if !reader.isChromeVisible { reader.surfaceTapped() }
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, !isShowingSheet else { return }
+            openPlayer(opening)
+        }
+        #endif
         .onChange(of: chrome, initial: true) { _, chrome in
             reader.setChrome(chrome)
+        }
+        // Look Up and the playback error come from the reader's own state: with the player
+        // up, it closes first, and they come once it is gone (one sheet at a time).
+        .onChange(of: reader.lookUpTerm?.id) { _, id in
+            if id != nil { closePlayerForPresentation() }
+        }
+        .onChange(of: reader.playbackError != nil) { _, hasError in
+            if hasError { closePlayerForPresentation() }
         }
         .onChange(of: listeningMark) { _, mark in
             reader.listeningChanged(to: mark)
@@ -175,8 +213,22 @@ struct ReaderPage: View {
         .sheet(isPresented: $isShowingAppearance) {
             ReaderAppearanceSheet(reader: reader)
         }
-        .sheet(isPresented: $isShowingPlayer) {
-            FullPlayerView()
+        // The player reports the frame it covers, so the text the voice reads stays above it,
+        // and its height: at compact it is nonmodal and the reader stays usable (addendum A5).
+        .sheet(isPresented: $isShowingPlayer, onDismiss: playerDismissed) {
+            FullPlayerView(
+                opening: playerOpening, screenHeight: screenHeight, isNonmodalAtCompact: true,
+                onSheetFrame: { frame in
+                    // A report after the dismissal finished (the sheet's own size at the
+                    // origin, once it left the window) is not a sheet over the text.
+                    guard playerDetent != nil else { return }
+                    reader.setPlayerSheet(frame)
+                    let top = PlayerOverReader.sheetTop(of: frame, screenHeight: screenHeight)
+                    if top != playerSheet.top { playerSheet.top = top }
+                },
+                onDetentChange: { detent in
+                    if playerDetent != nil { playerDetent = detent }
+                })
         }
         .sheet(isPresented: $isShowingPlayFirst) {
             PlayFirstSheet()
@@ -184,7 +236,7 @@ struct ReaderPage: View {
         // The Play First notice's feed: the snapshot's notice, and whether VoiceOver or
         // Switch Control keeps it up until dismissed.
         .playbackNoticeUpdates()
-        .sheet(item: $reader.lookUpTerm) { term in
+        .sheet(item: lookUpTerm) { term in
             // The dictionary closes itself with its own button, past SwiftUI's binding:
             // the term is cleared here, or the sheet would come back after the next one.
             LookUpView(term: term)
@@ -232,7 +284,7 @@ struct ReaderPage: View {
     private var bottomControls: some View {
         ZStack(alignment: .bottom) {
             if hasShownControls {
-                ReaderBottomBar(reader: reader) { isShowingPlayer = true }
+                ReaderBottomBar(reader: reader) { openPlayer() }
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bottomBarTop = $0 }
                     .padding(.bottom, barBottomPadding)
                     .opacity(showsControls ? 1 : 0)
@@ -240,9 +292,14 @@ struct ReaderPage: View {
                     .accessibilityHidden(!showsControls)
             }
             // 8 points between the button's capsule and the bar: the button is drawn 5
-            // points past its 18-point band on either side.
-            returnToListening
-                .padding(.bottom, footerBandBottom)
+            // points past its 18-point band on either side. Over the compact player, just above
+            // the sheet (addendum A5).
+            ReturnButtonLine(
+                sheet: playerSheet, isAbovePlayer: isUsableUnderPlayer, screenHeight: screenHeight,
+                footerBottom: footerBandBottom
+            ) {
+                returnToListening
+            }
             // The notice's card sits on the same line, 8 points above the bar, growing upward.
             playbackNotice
                 .padding(.horizontal, 16)
@@ -308,7 +365,7 @@ struct ReaderPage: View {
     @ToolbarContentBuilder
     private var controls: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button("Close", systemImage: "xmark") { reader.close() }
+            Button("Close", systemImage: "xmark") { present(.close) }
                 .allowsHitTesting(!reader.isScrubbing)
         }
         // The chapter's title in a glass capsule (as Photos shows its date): with no bar
@@ -324,7 +381,7 @@ struct ReaderPage: View {
         // with no title either shows "Contents". A control, not a heading: VoiceOver reads
         // "Contents", the title, "button".
         ToolbarItem(placement: .principal) {
-            Button { contentsPosition = reader.currentPosition } label: {
+            Button { present(.contents) } label: {
                 Text(capsuleTitle)
                     .font(Self.titleFont)
                     .lineLimit(1)
@@ -355,7 +412,7 @@ struct ReaderPage: View {
         ToolbarItemGroup(placement: .topBarTrailing) {
             bookmarkButton
                 .allowsHitTesting(!reader.isScrubbing)
-            Button("Appearance", systemImage: "textformat.size") { isShowingAppearance = true }
+            Button("Appearance", systemImage: "textformat.size") { present(.appearance) }
                 .allowsHitTesting(!reader.isScrubbing)
         }
     }
@@ -387,6 +444,72 @@ struct ReaderPage: View {
         }
     }
 
+    // MARK: - The player
+
+    /// The headphones (requests-10 decision 65): the full player, compact over the text, and
+    /// the listening sentence brought above it once the sheet settles when the reader wants
+    /// that (`playerWillOpen`). On an iPad at full width the sheet is a form sheet, which has
+    /// no heights: it opens large, as before.
+    private func openPlayer(_ opening: PlayerDetent? = nil) {
+        let opening = opening ?? (horizontalSizeClass == .regular ? .large : .compact)
+        playerOpening = opening
+        playerDetent = opening
+        reader.playerWillOpen()
+        isShowingPlayer = true
+    }
+
+    /// The player's dismissal has finished: the text has its whole band again, and what a
+    /// reader action asked for meanwhile comes now.
+    private func playerDismissed() {
+        reader.setPlayerSheet(nil)
+        playerDetent = nil
+        playerSheet.top = nil
+        let action = afterPlayer
+        afterPlayer = nil
+        if let action { perform(action) }
+    }
+
+    /// What the reader presents (or does) from its own controls while the player may be up.
+    enum AfterPlayer: Equatable {
+        case contents, appearance, close
+    }
+
+    /// One sheet at a time (HIG; addendum A5): with the player up, it closes first and the
+    /// action comes once its dismissal has finished.
+    private func present(_ action: AfterPlayer) {
+        switch PlayerOverReader.route(isPlayerPresented: playerDetent != nil, isPlayerShowing: isShowingPlayer) {
+        case .presentNow:
+            perform(action)
+        case .closePlayerFirst:
+            afterPlayer = action
+            isShowingPlayer = false
+        case .afterPlayer:
+            afterPlayer = action
+        }
+    }
+
+    private func perform(_ action: AfterPlayer) {
+        switch action {
+        case .contents: contentsPosition = reader.currentPosition
+        case .appearance: isShowingAppearance = true
+        case .close: reader.close()
+        }
+    }
+
+    /// Something the reader's state presents (Look Up, the playback error) is waiting: the
+    /// player goes first.
+    private func closePlayerForPresentation() {
+        if PlayerOverReader.route(isPlayerPresented: playerDetent != nil, isPlayerShowing: isShowingPlayer)
+            == .closePlayerFirst {
+            isShowingPlayer = false
+        }
+    }
+
+    /// The reader is usable under the player at its compact height (addendum A5).
+    private var isUsableUnderPlayer: Bool {
+        PlayerOverReader.isReaderUsable(under: playerDetent)
+    }
+
     // MARK: - State
 
     private var isReading: Bool { reader.phase == .reading }
@@ -394,20 +517,30 @@ struct ReaderPage: View {
     /// 回到朗读位置 (requests-5 decision 41, requests-6 decision 47), playing or paused, while
     /// no part of the listening sentence is on screen, and only for the page: not while a
     /// sheet covers it, where it could not be used and its color shows through the sheet's
-    /// glass like a selected row.
+    /// glass like a selected row. The compact player leaves the page usable: the button then
+    /// floats just above the sheet (addendum A5).
     private var showsReturnButton: Bool {
-        ReturnToListening.isShown(listening: reader.listening, isOnScreen: reader.listeningOnScreen, isShowingSheet: isShowingSheet)
+        ReturnToListening.isShown(
+            listening: reader.listening, isOnScreen: reader.listeningOnScreen, isShowingSheet: isCoveringSheetUp)
     }
 
     private var isShowingSheet: Bool {
-        contentsPosition != nil || isShowingAppearance || isShowingPlayer || isShowingPlayFirst || reader.lookUpTerm != nil
+        contentsPosition != nil || isShowingAppearance || playerDetent != nil || isShowingPlayFirst
+            || reader.lookUpTerm != nil
+    }
+
+    /// A sheet covers the page: any but the player at its compact height, under which the
+    /// reader stays usable (addendum A5).
+    private var isCoveringSheetUp: Bool {
+        contentsPosition != nil || isShowingAppearance || (playerDetent != nil && !isUsableUnderPlayer)
+            || isShowingPlayFirst || reader.lookUpTerm != nil
     }
 
     private var chrome: ReaderChrome {
         let barInset = showsControls ? bottomBarTop.map { max(screenHeight - $0, 0) } ?? 0 : 0
         return ReaderChrome(
             barsShown: showsControls, barsPinned: isVoiceOverOn, returnButtonShown: showsReturnButton,
-            pinnedBottomInset: isVoiceOverOn ? barInset : 0, bottomBarInset: barInset, sheetShown: isShowingSheet)
+            pinnedBottomInset: isVoiceOverOn ? barInset : 0, bottomBarInset: barInset, sheetShown: isCoveringSheetUp)
     }
 
     /// What the chapters' text is set from: a change sets them again.
@@ -446,8 +579,17 @@ struct ReaderPage: View {
         Binding(get: { contentsPosition != nil }, set: { if !$0 { contentsPosition = nil } })
     }
 
+    /// The playback error's alert, once no player is up (one presentation at a time).
     private var isShowingPlaybackError: Binding<Bool> {
-        Binding(get: { reader.playbackError != nil }, set: { if !$0 { reader.playbackError = nil } })
+        let isPlayerUp = playerDetent != nil
+        return Binding(
+            get: { reader.playbackError != nil && !isPlayerUp }, set: { if !$0 { reader.playbackError = nil } })
+    }
+
+    /// Look Up's term, once no player is up (one sheet at a time).
+    private var lookUpTerm: Binding<LookUpTerm?> {
+        let isPlayerUp = playerDetent != nil
+        return Binding(get: { isPlayerUp ? nil : reader.lookUpTerm }, set: { reader.lookUpTerm = $0 })
     }
 }
 
@@ -458,4 +600,24 @@ nonisolated private struct ScreenMetrics: Equatable, Sendable {
     var bottomSafeArea: CGFloat
     /// The width inside the side safe areas.
     var usableWidth: CGFloat
+}
+
+/// 回到朗读位置's line: just above the compact player's sheet while it is up (addendum A5),
+/// else the footer band's (`footerBottom`, from the screen's bottom edge). It reads the
+/// sheet's top itself, so a frame report per frame while the sheet moves draws this line
+/// again, not the reader's page.
+private struct ReturnButtonLine<Content: View>: View {
+    let sheet: PlayerSheetPlacement
+    let isAbovePlayer: Bool
+    let screenHeight: CGFloat
+    let footerBottom: CGFloat
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .padding(
+                .bottom,
+                PlayerOverReader.returnButtonBottom(
+                    sheetTop: isAbovePlayer ? sheet.top : nil, screenHeight: screenHeight, footerBottom: footerBottom))
+    }
 }

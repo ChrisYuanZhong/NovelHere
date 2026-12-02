@@ -150,6 +150,23 @@ import TTSPlanning
         #expect(PlayFirstOrder.default.sources == [.current, .buffer, .downloads])
         #expect(try await database.settings.value(for: ListeningSettings.onDeviceSpeed) == PlaybackRate.normal)
         #expect(try await database.settings.value(for: ListeningSettings.downloadNotifications) == true)
+        // requests-10 decision 66: the player's Go Back / Go Forward pair is drawn as arrows.
+        #expect(try await database.settings.value(for: ListeningSettings.stepButtonStyle) == .arrows)
+    }
+
+    /// Button Style (requests-10 decision 66) is stored by the choice's raw value under
+    /// `player.stepButtonStyle`; one this version does not know reads as the default.
+    @Test func stepButtonStyleRoundTripsAndAnUnknownValueIsTheDefault() async throws {
+        let (database, _) = try makeDatabase()
+        try await database.settings.set(.circularArrows, for: ListeningSettings.stepButtonStyle)
+        #expect(try await database.settings.value(for: ListeningSettings.stepButtonStyle) == .circularArrows)
+        #expect(try database.strings("SELECT value FROM settings WHERE key = 'player.stepButtonStyle'") == [#""circularArrows""#])
+        try await database.settings.set(.arrows, for: ListeningSettings.stepButtonStyle)
+        #expect(try await database.settings.value(for: ListeningSettings.stepButtonStyle) == .arrows)
+        for text in [#""circles""#, #""Arrows""#, "1", "true", #"["arrows"]"#, "circularArrows"] {
+            try database.execute("UPDATE settings SET value = '\(text)' WHERE key = 'player.stepButtonStyle'")
+            #expect(try await database.settings.value(for: ListeningSettings.stepButtonStyle) == .arrows, "\(text)")
+        }
     }
 
     /// Play First is stored by the choice's raw value; one this version does not know (an

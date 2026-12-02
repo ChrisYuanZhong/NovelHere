@@ -245,6 +245,9 @@ public struct ListeningSettingsValues: Sendable, Equatable {
     public var downloadNotifications: Bool
     /// Resume After Short Interruptions (requests-8 decision 60, default off).
     public var resumesAfterBriefInterruptions: Bool
+    /// Button Style (requests-10 decision 66, arrows by default): read by the full player
+    /// only.
+    public var stepButtonStyle: StepButtonStyle
 
     public init(
         buffer: BufferSettings = ListeningSettings.buffer.defaultValue,
@@ -257,7 +260,8 @@ public struct ListeningSettingsValues: Sendable, Equatable {
         steps: StepSettings = ListeningSettings.steps.defaultValue,
         playFirstOrder: PlayFirstOrder = ListeningSettings.playFirstOrder.defaultValue,
         downloadNotifications: Bool = ListeningSettings.downloadNotifications.defaultValue,
-        resumesAfterBriefInterruptions: Bool = ListeningSettings.resumesAfterBriefInterruptions.defaultValue
+        resumesAfterBriefInterruptions: Bool = ListeningSettings.resumesAfterBriefInterruptions.defaultValue,
+        stepButtonStyle: StepButtonStyle = ListeningSettings.stepButtonStyle.defaultValue
     ) {
         self.buffer = buffer
         self.localVoiceGrace = localVoiceGrace
@@ -270,6 +274,7 @@ public struct ListeningSettingsValues: Sendable, Equatable {
         self.playFirstOrder = playFirstOrder
         self.downloadNotifications = downloadNotifications
         self.resumesAfterBriefInterruptions = resumesAfterBriefInterruptions
+        self.stepButtonStyle = stepButtonStyle
     }
 }
 

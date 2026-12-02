@@ -926,6 +926,23 @@
         }
       }
     },
+    "Arrows" : {
+      "comment" : "Skip Steps → Button Style: the go-back and go-forward buttons drawn as ◀◀ ▶▶ arrows, with no number (requests-10).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrows"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "箭头"
+          }
+        }
+      }
+    },
     "Asia Pacific" : {
       "comment" : "Azure region group in the Add Voice region list (AzureRegion.Geography.name, shown through LocalizedStringKey). Research suggestion in the Azure portal's style; the region id is always shown next to a region.",
       "localizations" : {
@@ -1525,6 +1542,23 @@
         }
       }
     },
+    "Button Style" : {
+      "comment" : "Skip Steps → Buttons: the row and page that pick how the player's Go Back and Go Forward buttons look, arrows or circular arrows (requests-10).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Button Style"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按钮样式"
+          }
+        }
+      }
+    },
     "Buttons" : {
       "comment" : "Skip Steps section header: the steps of the player's Go Back / Go Forward buttons and of Previous / Next (requests-9).",
       "localizations" : {
@@ -2092,6 +2126,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "将自动选择语音。"
+          }
+        }
+      }
+    },
+    "Circular Arrows" : {
+      "comment" : "Skip Steps → Button Style: the go-back and go-forward buttons drawn as circular arrows, numbered with the step's seconds when the symbol has them (requests-10).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Circular Arrows"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "圆形箭头"
           }
         }
       }
@@ -7472,22 +7523,6 @@
         }
       }
     },
-    "Previous Sentence" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Previous Sentence"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上一句"
-          }
-        }
-      }
-    },
     "Pricing Tier" : {
       "localizations" : {
         "en" : {
@@ -9880,13 +9915,19 @@
         }
       }
     },
-    "The player’s Go Back and Go Forward buttons use these; touch and hold one to jump. Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car move like Go Back and Go Forward." : {
-      "comment" : "Skip Steps, footer of the Buttons section (requests-9).",
+    "The player’s Go Back and Go Forward buttons use these; touch and hold one to jump. Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car move like Go Back and Go Forward. Button Style sets how Go Back and Go Forward look in the player." : {
+      "comment" : "Skip Steps, footer of the Buttons section (requests-9; the last sentence, on Button Style, requests-10).",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The player’s Go Back and Go Forward buttons use these; touch and hold one to jump. Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car move like Go Back and Go Forward. Button Style sets how Go Back and Go Forward look in the player."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "播放器的“后退”和“前进”按钮使用这些步长，按住其中一个即可跳回或跳过。锁定屏幕、控制中心、CarPlay、耳机和车上的上一首、下一首按钮与“后退”“前进”相同。"
+            "value" : "播放器的“后退”和“前进”按钮使用这些步长，按住其中一个即可跳回或跳过。锁定屏幕、控制中心、CarPlay、耳机和车上的上一首、下一首按钮与“后退”“前进”相同。“按钮样式”决定播放器中“后退”和“前进”按钮的样子。"
           }
         }
       }

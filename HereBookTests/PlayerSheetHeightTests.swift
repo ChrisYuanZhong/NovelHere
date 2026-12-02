@@ -1,0 +1,116 @@
+import CoreGraphics
+import SwiftUI
+import Testing
+@testable import HereBook
+
+/// The full player's two heights (requests-10 decision 65): the compact detent fits the
+/// measured column under the measured top bar, stops at 55% of the screen, ignores
+/// SwiftUI's narrow first pass, and its selection follows the height.
+struct PlayerSheetHeightTests {
+    /// The estimate is the column measured on the iPhone 18 Pro simulator at the default
+    /// text size (three-button transport, no chapter buttons): 154 under the 70-point bar.
+    @Test func theCompactDetentFitsTheColumnUnderTheBar() {
+        #expect(PlayerSheetHeight.compact(column: 154, bar: 70, screenHeight: 874) == 224)
+        #expect(PlayerSheetHeight.compact(column: 154.3, bar: 70, screenHeight: 874) == 225)
+        #expect(PlayerSheetHeight.compact(
+            column: PlayerSheetHeight.estimatedColumn, bar: PlayerSheetHeight.bar, screenHeight: 874) == 224)
+        // At AX5 the column measured 388.3: under the cap.
+        #expect(PlayerSheetHeight.compact(column: 388.3, bar: 70, screenHeight: 874) == 459)
+    }
+
+    @Test func theCompactDetentStopsAtFiftyFivePercent() {
+        #expect(PlayerSheetHeight.compact(column: 600, bar: 70, screenHeight: 874) == 480)
+        #expect(PlayerSheetHeight.compact(column: 410, bar: 70, screenHeight: 874) == 480)
+        #expect(PlayerSheetHeight.compact(column: 409, bar: 70, screenHeight: 874) == 479)
+        // Not known yet: uncapped.
+        #expect(PlayerSheetHeight.compact(column: 600, bar: 70, screenHeight: 0) == 670)
+    }
+
+    @Test func aNarrowFirstPassIsNotAMeasurement() {
+        #expect(!PlayerSheetHeight.accepts(width: 0))
+        #expect(!PlayerSheetHeight.accepts(width: 48))
+        #expect(!PlayerSheetHeight.accepts(width: 199.5))
+        #expect(PlayerSheetHeight.accepts(width: 320))
+        #expect(PlayerSheetHeight.accepts(width: 402))
+    }
+
+    @Test func theSelectionFollowsTheHeight() {
+        #expect(PlayerDetent.compact.presentationDetent(compactHeight: 225) == .height(225))
+        #expect(PlayerDetent.compact.presentationDetent(compactHeight: 480) == .height(480))
+        #expect(PlayerDetent.large.presentationDetent(compactHeight: 225) == .large)
+        #expect(PlayerDetent(.height(300)) == .compact)
+        #expect(PlayerDetent(.height(225)) == .compact)
+        #expect(PlayerDetent(.medium) == .compact)
+        #expect(PlayerDetent(.large) == .large)
+    }
+}
+
+/// The compact player's progress row (requests-10 decision 65): the play state's word goes
+/// before the times in VoiceOver's value.
+struct PlayerChapterProgressTests {
+    @Test func noWordReadsTheTimesAlone() {
+        #expect(PlayerChapterProgress.accessibilityValueText(word: nil, elapsed: 75, duration: nil) == "1:15")
+        #expect(PlayerChapterProgress.accessibilityValueText(word: "", elapsed: 75, duration: nil) == "1:15")
+        let times = PlayerChapterProgress.accessibilityValueText(word: nil, elapsed: 1442, duration: 1456)
+        #expect(times.contains("24:02"))
+        #expect(times.contains("24:16"))
+    }
+
+    @Test func theWordComesFirst() {
+        let times = PlayerChapterProgress.accessibilityValueText(word: nil, elapsed: 1442, duration: 1456)
+        #expect(PlayerChapterProgress.accessibilityValueText(word: "Loading", elapsed: 1442, duration: 1456)
+            == "Loading · " + times)
+        #expect(PlayerChapterProgress.accessibilityValueText(word: "Finished", elapsed: 75, duration: nil)
+            == "Finished · 1:15")
+    }
+}
+
+/// The player over the reader (requests-10 addendum A5): nonmodal at compact, one sheet at a
+/// time, and 回到朗读位置 just above the compact sheet.
+struct PlayerOverReaderTests {
+    @Test func theReaderIsUsableOnlyUnderTheCompactPlayer() {
+        #expect(PlayerOverReader.isReaderUsable(under: .compact))
+        #expect(!PlayerOverReader.isReaderUsable(under: .large))
+        #expect(!PlayerOverReader.isReaderUsable(under: nil))
+    }
+
+    /// The compact sheet's top at 618.3 (h 224 on an 874-point screen, measured): the band's
+    /// bottom sits 270.7 points over the screen's bottom, so the capsule (5 points past its
+    /// band) ends 10 points above the sheet. The bars' footer line (89 points up: 28, the
+    /// 48-point bar and 13) is below it.
+    @Test func theReturnButtonSitsJustAboveTheSheet() {
+        let bottom = PlayerOverReader.returnButtonBottom(sheetTop: 618.3, screenHeight: 874, footerBottom: 89)
+        #expect(abs(bottom - 270.7) < 0.01)
+        let capsuleBottom = 874 - bottom + PlayerOverReader.returnButtonOverhang
+        #expect(abs(capsuleBottom - (618.3 - PlayerOverReader.returnButtonGap)) < 0.01)
+        // At the 55% cap (sheet top ≈ 392.6 at AX5) it rides higher with the sheet.
+        #expect(abs(PlayerOverReader.returnButtonBottom(sheetTop: 392.6, screenHeight: 874, footerBottom: 89) - 496.4) < 0.01)
+    }
+
+    /// With no sheet, or before the screen is measured, the button keeps its own line; a sheet
+    /// sliding away below that line (its reports go down to 876, off the screen) never takes
+    /// the button down onto the bottom bar or the home indicator.
+    @Test func theReturnButtonKeepsItsLineWithoutASheetAbove() {
+        #expect(PlayerOverReader.returnButtonBottom(sheetTop: nil, screenHeight: 874, footerBottom: 89) == 89)
+        #expect(PlayerOverReader.returnButtonBottom(sheetTop: 618.3, screenHeight: 0, footerBottom: 89) == 89)
+        #expect(PlayerOverReader.returnButtonBottom(sheetTop: 876.3, screenHeight: 874, footerBottom: 89) == 89)
+        #expect(PlayerOverReader.returnButtonBottom(sheetTop: 820, screenHeight: 874, footerBottom: 89) == 89)
+        // The bars hidden: the page's footer line, 34 points up, is lower still.
+        #expect(PlayerOverReader.returnButtonBottom(sheetTop: 820, screenHeight: 874, footerBottom: 34) == 69)
+    }
+
+    /// The compact sheet's reported frame (h 224) gives its top; the frame a sheet reports
+    /// once it has left the window, and no frame, give none.
+    @Test func theSheetTopIsABottomSheets() {
+        #expect(PlayerOverReader.sheetTop(of: CGRect(x: 8, y: 618.27, width: 386, height: 215.08), screenHeight: 874) == 618)
+        #expect(PlayerOverReader.sheetTop(of: CGRect(x: 16, y: 876.3, width: 386, height: 215.1), screenHeight: 874) == 876)
+        #expect(PlayerOverReader.sheetTop(of: CGRect(x: 0, y: 0, width: 402, height: 224), screenHeight: 874) == nil)
+        #expect(PlayerOverReader.sheetTop(of: nil, screenHeight: 874) == nil)
+    }
+
+    @Test func aPresentationWaitsForThePlayerToGo() {
+        #expect(PlayerOverReader.route(isPlayerPresented: false, isPlayerShowing: false) == .presentNow)
+        #expect(PlayerOverReader.route(isPlayerPresented: true, isPlayerShowing: true) == .closePlayerFirst)
+        #expect(PlayerOverReader.route(isPlayerPresented: true, isPlayerShowing: false) == .afterPlayer)
+    }
+}

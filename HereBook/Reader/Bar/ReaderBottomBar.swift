@@ -19,7 +19,8 @@ import SwiftUI
 /// adjustable "Position in Chapter" item instead. It owns the scrubber's three haptics.
 struct ReaderBottomBar: View {
     let reader: ReaderModel
-    /// Opens the full player (the reader presents it).
+    /// Opens the full player, compact over the text (the reader presents it, requests-10
+    /// decision 65).
     let showsPlayer: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

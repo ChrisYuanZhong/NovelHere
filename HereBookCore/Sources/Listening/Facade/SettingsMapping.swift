@@ -52,6 +52,7 @@ extension ListeningSettingsValues {
         Field(ListeningSettings.playFirstOrder, \.playFirstOrder),
         Field(ListeningSettings.downloadNotifications, \.downloadNotifications),
         Field(ListeningSettings.resumesAfterBriefInterruptions, \.resumesAfterBriefInterruptions),
+        Field(ListeningSettings.stepButtonStyle, \.stepButtonStyle),
     ]
 
     /// These values with `key`'s member set to `value`; the same values for a key that is

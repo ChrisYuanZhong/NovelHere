@@ -75,6 +75,11 @@ public enum ListeningSettings {
     /// (5 分钟) (requests-9). One row in the form of `StoredStepSettings`.
     public static let steps = SettingKey(
         "listening.steps", default: StepSettings(), stored: StoredStepSettings.init, value: \.settings)
+
+    /// Button Style / 按钮样式 (requests-10 decision 66): how the full player draws its Go Back
+    /// / Go Forward pair, arrows by default. The look only; stored as the choice's raw value,
+    /// and one this version does not know reads as the default.
+    public static let stepButtonStyle = SettingKey("player.stepButtonStyle", default: StepButtonStyle.default)
 }
 
 /// How `PlayFirstOrder` is kept in its row of `settings`: an array of raw values, each read

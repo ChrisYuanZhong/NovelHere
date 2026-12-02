@@ -1,26 +1,84 @@
 import Listening
 import ListeningCoordinator
+import OSLog
 import SwiftUI
 
-/// The full player, a sheet over the root (PLAN 10): cover, book and chapter, the time in
-/// the chapter, every move (sentence, 15 s, chapter), speed (a popover, design-2 §1.10) and
-/// sleep timer, the voice and the cloud's health with the retry tap, the buffer bar, the
-/// last failed command, and the way into the reader. The Play First notice shows under the
-/// transport controls and the "From download" status line under the voice (FINAL v4;
-/// design-3 §8.9); both open Play First. The voice row opens 语音配置 in the sheet's own
-/// stack, as 听书's does (requests-4 decision 29); Back returns to the player.
+/// The full player, a sheet (PLAN 10) at two heights (requests-10 decision 65):
+///
+/// - **Compact**, a control panel that ends just under Speed and Sleep Timer: the book's
+///   title and author in the top bar between Close and Open in Reader, the chapter's
+///   progress with the play state's word between the two times, go back, play/pause and go
+///   forward, then Speed and Sleep Timer. The Play First notice and the last failed command
+///   show there too, and the sheet grows while they do. Its height is the top bar's plus the
+///   column's, both measured as laid out (`PlayerSheetHeight`), at most 55% of the screen;
+///   the rest is a swipe up away.
+/// - **Large**, the whole player: cover, book and chapter, the time in the chapter, the moves
+///   (go back, play/pause, go forward; previous / next chapter), speed (a popover, design-2
+///   §1.10) and sleep timer, the voice and the cloud's health with the retry tap, the buffer
+///   bar, the last failed command. The Play First notice shows under the transport controls
+///   and the "From download" status line under the voice (FINAL v4; design-3 §8.9); both
+///   open Play First. The voice row opens 语音配置 in the sheet's own stack, as 听书's does
+///   (requests-4 decision 29); Back returns to the player, and while it is pushed only the
+///   large height is offered.
+///
+/// The reader's headphones open it compact; the mini player and 听书 open it large. A swipe
+/// up expands it, a swipe down goes to compact, then away. In iPhone landscape the system
+/// shows the sheet full height, and the large layout shows. While open, it reports its frame
+/// on screen and its height to whoever presented it (the reader keeps the text it follows
+/// above it). Over the reader the compact sheet is nonmodal (addendum A5, `PlayerOverReader`):
+/// the reader stays usable under it; elsewhere, and at the large height, it is modal.
 struct FullPlayerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var detent = PresentationDetent.large
+    /// The screen's height, for the compact height's cap; 0 while unknown (no cap).
+    private let screenHeight: CGFloat
+    /// The sheet's frame in window points, the floating sheet's scale included (what it
+    /// covers on screen), as it changes; nil once it is gone.
+    private let onSheetFrame: ((CGRect?) -> Void)?
+    /// The view under the sheet stays usable at the compact height (the reader's player).
+    private let isNonmodalAtCompact: Bool
+    /// The height whose layout shows, now and as it changes (compact only while the compact
+    /// layout shows: not in iPhone landscape).
+    private let onDetentChange: ((PlayerDetent) -> Void)?
+
+    @State private var detent: PlayerDetent
+    /// The compact column's height as last laid out while it showed: the sheet follows it
+    /// (the notice or an error grows it).
+    @State private var columnHeight: CGFloat?
+    /// The pages pushed in the sheet: the voice page is the one way in.
+    @State private var pages: [Page] = []
     /// The book to show in the reader once this sheet is gone: the reader is a full-screen
     /// cover of the same root, which cannot come up while the sheet is still on screen.
     @State private var readerBookID: String?
     @State private var showsPlayFirst = false
 
+    #if DEBUG
+    private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Player")
+    #endif
+
+    /// The pages the player pushes in its own stack.
+    enum Page: Hashable {
+        /// 语音配置 (`ConfigListView`), from the voice row.
+        case voices
+    }
+
+    init(
+        opening: PlayerDetent = .large, screenHeight: CGFloat = 0, isNonmodalAtCompact: Bool = false,
+        onSheetFrame: ((CGRect?) -> Void)? = nil, onDetentChange: ((PlayerDetent) -> Void)? = nil
+    ) {
+        _detent = State(initialValue: opening)
+        self.screenHeight = screenHeight
+        self.isNonmodalAtCompact = isNonmodalAtCompact
+        self.onSheetFrame = onSheetFrame
+        self.onDetentChange = onDetentChange
+    }
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $pages) {
             Group {
                 if let book = model.playing.book {
                     player(book)
@@ -28,23 +86,40 @@ struct FullPlayerView: View {
                     ContentUnavailableView("Nothing Playing", systemImage: "headphones")
                 }
             }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
-                }
-                if let book = model.playing.book {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button("Open in Reader", systemImage: "book") {
-                            readerBookID = book.bookID
-                            dismiss()
-                        }
-                    }
-                }
+            .navigationDestination(for: Page.self) { _ in
+                ConfigListView()
             }
+            .toolbar { toolbar }
             .navigationBarTitleDisplayMode(.inline)
         }
-        .presentationDetents([.medium, .large], selection: $detent)
+        // The visible sheet above its home indicator band, in window points (probed on iOS
+        // 27.1: the floating compact sheet reads 0.96 of its layout, as drawn).
+        .background {
+            if let onSheetFrame {
+                Color.clear
+                    .ignoresSafeArea()
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                        #if DEBUG
+                        Self.logger.debug(
+                            "Sheet frame: \(frame.minX, format: .fixed(precision: 1)), \(frame.minY, format: .fixed(precision: 1)), \(frame.width, format: .fixed(precision: 1)) × \(frame.height, format: .fixed(precision: 1))")
+                        #endif
+                        onSheetFrame(frame)
+                    }
+            }
+        }
+        // The selection is derived from `detent`, so a new compact height keeps compact
+        // selected and the sheet moves to it.
+        .presentationDetents(
+            pages.isEmpty ? [.height(compactHeight), .large] : [.large], selection: selection)
+        // A swipe up anywhere on the compact sheet expands it before anything scrolls.
+        .presentationContentInteraction(.resizes)
         .presentationDragIndicator(.visible)
+        // Over the reader: no dimming and the reader's touches at the compact height (the
+        // same detent value the detents use, so it follows the height); modal when large,
+        // and in iPhone landscape, where the system shows the sheet full height.
+        .presentationBackgroundInteraction(
+            isNonmodalAtCompact && pages.isEmpty && verticalSizeClass != .compact
+                ? .enabled(upThrough: .height(compactHeight)) : .automatic)
         .playbackNoticeUpdates()
         .sheet(isPresented: $showsPlayFirst) {
             PlayFirstSheet()
@@ -55,39 +130,134 @@ struct FullPlayerView: View {
             guard let bookID = model.playing.book?.bookID else { return }
             await model.prepareToPlay(bookID: bookID, from: "Full player")
         }
+        .onChange(of: showsCompactLayout, initial: true) { _, compact in
+            onDetentChange?(compact ? .compact : .large)
+        }
+        #if DEBUG
+        .onChange(of: compactHeight, initial: true) { _, height in
+            logCompactHeight(height)
+        }
+        #endif
         .onDisappear {
+            onSheetFrame?(nil)
             guard let bookID = readerBookID else { return }
             readerBookID = nil
             Task { await model.openReader(bookID: bookID) }
         }
     }
 
+    // MARK: - Heights
+
+    /// The compact layout shows at the compact height, except in iPhone landscape, where the
+    /// system shows the sheet full height.
+    private var showsCompactLayout: Bool {
+        detent == .compact && verticalSizeClass != .compact
+    }
+
+    /// The compact detent: the column as measured, else as last measured at this text size
+    /// in this process, else the estimate, under the top bar.
+    private var compactHeight: CGFloat {
+        PlayerSheetHeight.compact(
+            column: columnHeight ?? PlayerSheetHeight.remembered[dynamicTypeSize] ?? PlayerSheetHeight.estimatedColumn,
+            bar: PlayerSheetHeight.bar, screenHeight: screenHeight)
+    }
+
+    private var selection: Binding<PresentationDetent> {
+        Binding(
+            get: { detent.presentationDetent(compactHeight: compactHeight) },
+            set: { detent = PlayerDetent($0) })
+    }
+
+    /// The compact column laid out in the scroll view (`size` is `.zero` for the sheet's
+    /// first pass, which has no viewport yet): a measurement while the compact layout shows.
+    /// Kept for the next open at this text size, unless the notice or an error grows it now.
+    private func columnLaidOut(_ size: CGSize) {
+        guard showsCompactLayout, PlayerSheetHeight.accepts(width: size.width) else { return }
+        columnHeight = size.height
+        if PlaybackNotices.shared.shown == nil, model.playing.lastError == nil {
+            PlayerSheetHeight.remembered[dynamicTypeSize] = size.height
+        }
+    }
+
+    #if DEBUG
+    private func logCompactHeight(_ height: CGFloat) {
+        let column = columnHeight.map { String(format: "%.1f", $0) } ?? "–"
+        let cap = screenHeight > 0 ? String(format: "%.0f", (PlayerSheetHeight.maximumShare * screenHeight).rounded(.down)) : "none"
+        Self.logger.info(
+            "Compact height: column \(column, privacy: .public), bar \(PlayerSheetHeight.bar, format: .fixed(precision: 0)), cap \(cap, privacy: .public) → \(height, format: .fixed(precision: 0)) (\(String(describing: dynamicTypeSize), privacy: .public))")
+    }
+    #endif
+
+    // MARK: - Header row
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button(role: .close) { dismiss() }
+        }
+        if let book = model.playing.book {
+            if showsCompactLayout {
+                ToolbarItem(placement: .principal) {
+                    header(book)
+                }
+                // No glass capsule behind the text (seen on iOS 27 with the reader's title).
+                .sharedBackgroundVisibility(.hidden)
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button("Open in Reader", systemImage: "book") {
+                    readerBookID = book.bookID
+                    dismiss()
+                }
+            }
+        }
+    }
+
+    /// The compact header: the book's title over its author, each on one line, truncated at
+    /// the end. Its type stops growing at xxxLarge (the top bar's height is fixed); held, it
+    /// shows the title in the Large Content Viewer.
+    private func header(_ book: OpenBook) -> some View {
+        VStack(spacing: 0) {
+            Text(verbatim: book.title)
+                .font(.subheadline.weight(.semibold))
+            if let author = book.author, !author.isEmpty {
+                Text(verbatim: author)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .allowsTightening(true)
+        .multilineTextAlignment(.center)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityShowsLargeContentViewer {
+            Text(verbatim: book.title)
+        }
+    }
+
+    // MARK: - The player
+
+    /// One column for both heights, so the controls keep their identity: at large the cover
+    /// and the title block come in above them and the voice, cloud status and buffer bar
+    /// below (fading in once the sheet settles, while the controls slide down under the
+    /// cover), and they go again at compact.
     private func player(_ book: OpenBook) -> some View {
         let playing = model.playing
+        let compact = showsCompactLayout
         return ScrollView {
-            VStack(spacing: 24) {
-                // At the medium detent the controls come first; the cover needs the room.
-                if detent == .large {
+            VStack(spacing: compact ? 16 : 24) {
+                if !compact {
                     BookCoverView(bookID: book.bookID, side: 220)
+                        .transition(.opacity)
+                    titleBlock(book, playing: playing)
+                        .transition(.opacity)
                 }
 
-                VStack(spacing: 4) {
-                    Text(verbatim: book.title)
-                        .font(.title3.weight(.semibold))
-                    if let author = book.author, !author.isEmpty {
-                        Text(verbatim: author)
-                            .foregroundStyle(.secondary)
-                    }
-                    if let subtitle = PlayerStateText.subtitle(state: playing.state, chapterTitle: playing.chapterTitle) {
-                        Text(verbatim: subtitle)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .multilineTextAlignment(.center)
+                PlayerChapterProgress(stateWord: compact ? PlayerStateText.word(for: playing.state) : nil)
 
-                PlayerChapterProgress()
-
-                PlayerTransportControls()
+                PlayerTransportControls(showsChapterButtons: !compact)
 
                 if let notice = PlaybackNotices.shared.shown {
                     PlaybackNoticeBanner(
@@ -95,19 +265,7 @@ struct FullPlayerView: View {
                         onDismiss: { PlaybackNotices.shared.dismiss() })
                 }
 
-                // Side by side while both fit on one line each; stacked at the largest text
-                // sizes.
-                ViewThatFits {
-                    HStack(spacing: 12) {
-                        PlayerSpeedButton()
-                        PlayerSleepTimerMenu()
-                    }
-                    VStack(spacing: 12) {
-                        PlayerSpeedButton()
-                        PlayerSleepTimerMenu()
-                    }
-                }
-                .buttonStyle(.bordered)
+                speedAndSleepTimer
 
                 if let error = playing.lastError {
                     Label(error.message, systemImage: "exclamationmark.triangle")
@@ -116,20 +274,68 @@ struct FullPlayerView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                VStack(alignment: .leading, spacing: 16) {
-                    Divider()
-                    if let voice = playing.voice {
-                        voiceLink(voice)
-                    }
-                    PlayerCloudStatus()
-                    if PlayerBufferBar.isShown(in: model) {
-                        PlayerBufferBar()
-                    }
+                if !compact {
+                    lowerSection(playing)
+                        .transition(.opacity)
                 }
             }
             .padding(.horizontal, 24)
-            .padding(.vertical, 24)
+            .padding(.top, compact ? 8 : 24)
+            .padding(.bottom, compact ? 12 : 24)
             .animation(.default, value: PlaybackNotices.shared.shown?.id)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: compact)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        // The column's size, paddings included, as a local size (the floating compact
+        // sheet's global frames are scaled); none from the first pass, which has no viewport.
+        .onScrollGeometryChange(for: CGSize.self) { geometry in
+            geometry.containerSize.height > 0 ? geometry.contentSize : .zero
+        } action: { _, size in
+            columnLaidOut(size)
+        }
+    }
+
+    private func titleBlock(_ book: OpenBook, playing: NowPlayingParts) -> some View {
+        VStack(spacing: 4) {
+            Text(verbatim: book.title)
+                .font(.title3.weight(.semibold))
+            if let author = book.author, !author.isEmpty {
+                Text(verbatim: author)
+                    .foregroundStyle(.secondary)
+            }
+            if let subtitle = PlayerStateText.subtitle(state: playing.state, chapterTitle: playing.chapterTitle) {
+                Text(verbatim: subtitle)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .multilineTextAlignment(.center)
+    }
+
+    /// Side by side while both fit on one line each; stacked at the largest text sizes.
+    private var speedAndSleepTimer: some View {
+        ViewThatFits {
+            HStack(spacing: 12) {
+                PlayerSpeedButton()
+                PlayerSleepTimerMenu()
+            }
+            VStack(spacing: 12) {
+                PlayerSpeedButton()
+                PlayerSleepTimerMenu()
+            }
+        }
+        .buttonStyle(.bordered)
+    }
+
+    private func lowerSection(_ playing: NowPlayingParts) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Divider()
+            if let voice = playing.voice {
+                voiceLink(voice)
+            }
+            PlayerCloudStatus()
+            if PlayerBufferBar.isShown(in: model) {
+                PlayerBufferBar()
+            }
         }
     }
 
@@ -137,9 +343,7 @@ struct FullPlayerView: View {
     /// open), with a chevron like a list's navigation row. The link carries the status
     /// line's "Play First" action (design-3 §8.9), as 听书's does.
     private func voiceLink(_ voice: VoiceInUse) -> some View {
-        NavigationLink {
-            ConfigListView()
-        } label: {
+        NavigationLink(value: Page.voices) {
             HStack(spacing: 12) {
                 PlayerVoiceRow(voice: voice)
                 Image(systemName: "chevron.forward")

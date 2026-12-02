@@ -3,49 +3,59 @@ import ListeningCoordinator
 import SwiftUI
 import TTSPlanning
 
-/// The full player's moves: previous / next sentence, go back and go forward, play/pause,
-/// previous / next chapter. Every move goes to the coordinator, which lands it on a sentence
-/// start (PLAN 6.11: seconds are listening time at the current speed) and keeps playing if
-/// it was; a move that fails shows as the snapshot's `lastError`.
+/// The full player's moves: go back, play/pause, go forward (requests-10 decision 66: three
+/// buttons, the sentence buttons gone), and at the large height previous / next chapter
+/// under them (the compact player has none, decision 65). Every move goes to the
+/// coordinator, which lands it on a sentence start (PLAN 6.11: seconds are listening time at
+/// the current speed) and keeps playing if it was; a move that fails shows as the snapshot's
+/// `lastError`.
 ///
 /// Go back and go forward move by the buttons' Go Back / Go Forward step (Skip Steps →
 /// Buttons, 30 s by default; the same step Previous / Next does on the lock screen,
-/// requests-9), with the step's number in the symbol when SF Symbols draws it. A touch and
-/// hold opens a menu with Jump Back / Jump Forward, the buttons' Jump step; VoiceOver has it
-/// as an action of the button.
+/// requests-9). Button Style draws them as arrows (◀◀ ▶▶, the default) or as circular arrows
+/// with the step's number when SF Symbols draws it; VoiceOver reads the step in both. A touch
+/// and hold opens a menu with Jump Back / Jump Forward, the buttons' Jump step; VoiceOver has
+/// it as an action of the button.
 struct PlayerTransportControls: View {
     @Environment(AppModel.self) private var model
+    /// Previous / Next Chapter under the row: the large player's, not the compact one's.
+    var showsChapterButtons = true
+
+    /// Between each step button and play/pause: the three sit together in the middle, not
+    /// spread to the edges.
+    static let spacing: CGFloat = 40
 
     var body: some View {
-        let chapter = model.playing.chapterIndex ?? 0
-        let chapterCount = model.playing.book?.chapterCount ?? 0
         let steps = model.settings.steps
+        let style = model.settings.stepButtonStyle
         VStack(spacing: 20) {
-            HStack {
-                move("Previous Sentence", systemImage: "backward.fill", amount: 1, unit: .sentence, direction: .backward)
-                Spacer(minLength: 0)
-                stepButton(.backward, go: steps.goStep(.buttons), jump: steps.jumpStep(.buttons))
-                Spacer(minLength: 0)
+            HStack(spacing: Self.spacing) {
+                stepButton(.backward, go: steps.goStep(.buttons), jump: steps.jumpStep(.buttons), style: style)
                 PlayerPlayPauseButton(font: .system(.largeTitle))
-                Spacer(minLength: 0)
-                stepButton(.forward, go: steps.goStep(.buttons), jump: steps.jumpStep(.buttons))
-                Spacer(minLength: 0)
-                move("Next Sentence", systemImage: "forward.fill", amount: 1, unit: .sentence, direction: .forward)
+                stepButton(.forward, go: steps.goStep(.buttons), jump: steps.jumpStep(.buttons), style: style)
             }
             .font(.title2)
             .buttonStyle(.plain)
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
 
-            ViewThatFits {
-                HStack {
-                    chapterButtons(chapter: chapter, count: chapterCount, spacer: true)
-                }
-                VStack(alignment: .leading, spacing: 12) {
-                    chapterButtons(chapter: chapter, count: chapterCount, spacer: false)
-                }
+            if showsChapterButtons {
+                chapterRow
             }
-            .font(.subheadline)
         }
+    }
+
+    private var chapterRow: some View {
+        let chapter = model.playing.chapterIndex ?? 0
+        let chapterCount = model.playing.book?.chapterCount ?? 0
+        return ViewThatFits {
+            HStack {
+                chapterButtons(chapter: chapter, count: chapterCount, spacer: true)
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                chapterButtons(chapter: chapter, count: chapterCount, spacer: false)
+            }
+        }
+        .font(.subheadline)
     }
 
     @ViewBuilder
@@ -68,22 +78,8 @@ struct PlayerTransportControls: View {
         .disabled(chapter + 1 >= count)
     }
 
-    /// An icon-only button; the title is what VoiceOver says.
-    private func move(
-        _ title: LocalizedStringKey, systemImage: String, amount: Int, unit: SeekUnit, direction: SeekDirection
-    ) -> some View {
-        Button {
-            seek(amount: amount, unit: unit, direction: direction)
-        } label: {
-            Image(systemName: systemImage)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(.rect)
-        }
-        .accessibilityLabel(Text(title))
-    }
-
     /// Go back or go forward by the buttons' step; a touch and hold offers the Jump.
-    private func stepButton(_ direction: SeekDirection, go: SkipStep, jump: SkipStep) -> some View {
+    private func stepButton(_ direction: SeekDirection, go: SkipStep, jump: SkipStep, style: StepButtonStyle) -> some View {
         let back = direction == .backward
         let goLabel = back
             ? String(localized: "Go Back \(go.distance)", comment: "Full player: VoiceOver label of the go-back button, with the step (“Go Back 30 seconds”).")
@@ -96,7 +92,7 @@ struct PlayerTransportControls: View {
         return Menu {
             Button(jumpLabel, systemImage: jump.symbol(direction)) { navigate(jumpAction) }
         } label: {
-            Image(systemName: go.symbol(direction))
+            Image(systemName: style.symbol(direction, step: go))
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.rect)
         } primaryAction: {

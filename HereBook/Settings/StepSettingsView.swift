@@ -1,4 +1,5 @@
 import Listening
+import Storage
 import SwiftUI
 import TTSPlanning
 
@@ -8,12 +9,15 @@ import TTSPlanning
 /// - Buttons: the full player's go-back and go-forward buttons (a tap goes back or forward,
 ///   a touch and hold offers Jump), and Previous / Next everywhere else (the lock screen,
 ///   Control Center, CarPlay, headphones, the car's buttons, decision 59), which always
-///   moves like Go Back / Go Forward.
+///   moves like Go Back / Go Forward. Button Style (requests-10 decision 66) picks how the
+///   player draws the pair, arrows (the default) or circular arrows, on a page of its own
+///   whose options show their symbols as the player would.
 /// - Siri Only: what "Audiobook Go Back" and "Audiobook Jump Back" move by
 ///   (`NavigateIntent`), so no number is ever spoken. The Siri Shortcuts page opens the same
 ///   two editors.
 ///
-/// The page only reads `model.settings.steps`; the editors write.
+/// The page reads `model.settings`; the step editors write the steps and Button Style's page
+/// writes the style.
 struct StepSettingsView: View {
     @Environment(AppModel.self) private var model
 
@@ -23,10 +27,11 @@ struct StepSettingsView: View {
             Section {
                 StepSummaryRow(slot: .buttonsGo, steps: steps)
                 StepSummaryRow(slot: .buttonsJump, steps: steps)
+                buttonStyleRow
             } header: {
                 Text("Buttons", comment: "Skip Steps section header: the steps of the player's Go Back / Go Forward buttons and of Previous / Next (requests-9).")
             } footer: {
-                Text("The player’s Go Back and Go Forward buttons use these; touch and hold one to jump. Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car move like Go Back and Go Forward.", comment: "Skip Steps, footer of the Buttons section (requests-9).")
+                Text("The player’s Go Back and Go Forward buttons use these; touch and hold one to jump. Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car move like Go Back and Go Forward. Button Style sets how Go Back and Go Forward look in the player.", comment: "Skip Steps, footer of the Buttons section (requests-9; the last sentence, on Button Style, requests-10).")
             }
             Section {
                 StepSummaryRow(slot: .siriGo, steps: steps)
@@ -38,6 +43,74 @@ struct StepSettingsView: View {
             }
         }
         .navigationTitle("Skip Steps")
+    }
+
+    /// Button Style: a summary row, like the step rows, that opens its picker.
+    private var buttonStyleRow: some View {
+        NavigationLink {
+            StepButtonStyleView()
+        } label: {
+            LabeledContent {
+                Text(model.settings.stepButtonStyle.title)
+            } label: {
+                StepButtonStyleView.title
+            }
+        }
+    }
+}
+
+/// Button Style's page (requests-10 decision 66): the two styles, each with the pair of
+/// symbols the player draws in it for the buttons' Go Back / Go Forward step set now; the
+/// one in use checked. Saved through the facade, as the step editors save theirs.
+struct StepButtonStyleView: View {
+    @Environment(AppModel.self) private var model
+    @State private var pending = PendingChanges()
+
+    static let title = Text(
+        "Button Style",
+        comment: "Skip Steps → Buttons: the row and page that pick how the player's Go Back and Go Forward buttons look, arrows or circular arrows (requests-10).")
+
+    var body: some View {
+        let go = model.settings.steps.goStep(.buttons)
+        let selection = pending.setting(ListeningSettings.stepButtonStyle, in: model) { $0.stepButtonStyle }
+        Form {
+            Picker(selection: selection) {
+                ForEach(StepButtonStyle.allCases, id: \.self) { style in
+                    Label {
+                        Text(style.title)
+                    } icon: {
+                        HStack(spacing: 6) {
+                            Image(systemName: style.symbol(.backward, step: go))
+                            Image(systemName: style.symbol(.forward, step: go))
+                        }
+                        .foregroundStyle(.primary)
+                        .accessibilityHidden(true)
+                    }
+                    .labelStyle(StyleOptionLabelStyle())
+                    .tag(style)
+                }
+            } label: {
+                Self.title
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        }
+        .navigationTitle(Self.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .saveFailureAlert($pending.failure)
+    }
+}
+
+/// An option's symbols in a column of their own before its name, so the two names line up.
+private struct StyleOptionLabelStyle: LabelStyle {
+    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 64
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            configuration.icon
+                .frame(minWidth: iconWidth, alignment: .leading)
+            configuration.title
+        }
     }
 }
 

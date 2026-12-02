@@ -203,3 +203,16 @@ public struct StepSettings: Sendable, Hashable, Codable {
         }
     }
 }
+
+/// How the full player draws its Go Back / Go Forward pair (requests-10 decision 66; Skip
+/// Steps → Buttons → Button Style). The look only: both move by the buttons' Go Back / Go
+/// Forward step, and VoiceOver reads the same labels in both.
+public enum StepButtonStyle: String, Sendable, Hashable, Codable, CaseIterable {
+    /// ◀◀ ▶▶ (`backward.fill` / `forward.fill`), with no number: the default.
+    case arrows
+    /// The circular arrows, numbered with the step's seconds when SF Symbols draws them
+    /// (`gobackward.30`), else plain.
+    case circularArrows
+
+    public static let `default` = StepButtonStyle.arrows
+}

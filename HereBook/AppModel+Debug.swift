@@ -21,6 +21,7 @@ import OSLog
 /// | `-HBScrollBenchScrub 1` | With `-HBScrollBench 1`: the bench adds a scrub phase after its jumps (the place's chapter scrubbed 0 → 1 over 1 s, back to 0.3 over 0.5 s, then to 1 within 0.1 s, at 120 events a second, then a slow drag back for 1 s, a pixel of the track every 67 ms; frames behind the slider, the slow drag's move per frame and still frames, blank-slice frames, slices drawn at once per frame, renders canceled; log category ScrollBench). |
 /// | `-HBPagedBenchScrub 1` | In a paged turn: two seconds after the reader first comes to rest, a fast and a slow scrub driven through the reader's model as the bottom bar does (`PagedScrubBench`; turns animated and at once, their main-thread start time and duration, dropped frames, main-thread busy time, the wait from the finger's stop to the slider's page; log category PagedBench). |
 /// | `-HBPlay 1` | Starts playback once a book is open. |
+/// | `-HBOpenReaderPlayer 1\|large` | 3 s after the reader's text first shows: shows the bars and opens the reader's player as the headphones do (`large`: at the large detent), once per launch; log category Reader: the sheet's top and whether it counts, the player reveal, each follow with its band, line and target; category Player: the compact height (column, bar, cap). |
 /// | `-HBInitialTab library\|listen\|settings` | The tab shown first. |
 /// | `-HBShowFirstRun 1` | Shows the first-run screen whatever the library holds. |
 ///
@@ -91,6 +92,18 @@ enum DebugLaunch {
 
     static func runsScrollBench(_ defaults: UserDefaults) -> Bool {
         defaults.bool(forKey: "HBScrollBench")
+    }
+
+    /// The reader's player has been opened by `-HBOpenReaderPlayer` in this process.
+    private static var hasOpenedReaderPlayer = false
+
+    /// `-HBOpenReaderPlayer 1|large`: the height to open the reader's player at, the first
+    /// time it is asked in this process; nil without the argument, or once asked.
+    static func readerPlayerOpening(_ defaults: UserDefaults) -> PlayerDetent? {
+        guard !hasOpenedReaderPlayer, let value = defaults.string(forKey: "HBOpenReaderPlayer"), !value.isEmpty, value != "0"
+        else { return nil }
+        hasOpenedReaderPlayer = true
+        return value == "large" ? .large : .compact
     }
 
     static func resetDataIfAsked(_ defaults: UserDefaults) {

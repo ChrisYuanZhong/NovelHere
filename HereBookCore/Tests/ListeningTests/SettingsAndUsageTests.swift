@@ -365,6 +365,30 @@ import TTSPlanning
         #expect(next.services.coordinator.preferences.resumesAfterBriefInterruptions)
     }
 
+    /// Button Style (requests-10 decision 66): arrows by default, mirrored to the screens
+    /// when changed, kept for the next launch; it steers nothing in the pipeline.
+    @Test func stepButtonStyleIsSavedAndMirrored() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        var values = rig.services.settings().makeAsyncIterator()
+        let first = await ConfigImportTests.next(of: &values) { _ in true }
+        #expect(first?.stepButtonStyle == .arrows)
+        let preferences = rig.services.coordinator.preferences
+
+        try await rig.services.update(ListeningSettings.stepButtonStyle, to: .circularArrows)
+        let seen = await ConfigImportTests.next(of: &values) { $0.stepButtonStyle == .circularArrows }
+        #expect(seen != nil)
+        #expect(rig.services.coordinator.preferences == preferences)
+
+        let next = rig.relaunched()
+        defer { next.removeFiles() }
+        try await next.launch()
+        var nextValues = next.services.settings().makeAsyncIterator()
+        let kept = await ConfigImportTests.next(of: &nextValues) { _ in true }
+        #expect(kept?.stepButtonStyle == .circularArrows)
+    }
+
     /// Play First (requests-6 decision 51: an order) reaches the scheduler and the
     /// coordinator; the download notifications reach the download runner; both are kept for
     /// the next launch.
