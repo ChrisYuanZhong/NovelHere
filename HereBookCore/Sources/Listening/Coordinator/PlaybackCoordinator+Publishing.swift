@@ -178,7 +178,7 @@ extension PlaybackCoordinator {
         return NowPlayingInfo(
             bookID: book.bookID, bookTitle: book.outline.metadata.title, author: book.outline.metadata.author,
             chapterTitle: playheadChapterTitle ?? "",
-            sentence: preferences.showsSentenceLyrics ? NowPlayingLine.make(playheadText()) : nil,
+            sentence: preferences.showsSentenceLyrics ? lyricLine()?.text : nil,
             chapterIndex: playhead.chapterIndex,
             chapterCount: book.outline.chapters.count, elapsedSeconds: timing.elapsed, durationSeconds: timing.duration,
             rate: state == .playing ? audibleSpeed : 0, state: state, isOnDeviceVoice: playState == .onDeviceVoice)
@@ -187,8 +187,9 @@ extension PlaybackCoordinator {
     /// Publishes Now Playing when what it shows changed (state, chapter, the sentence, rate,
     /// the voice) or when `force` (a seek, a lifecycle step); the system moves the elapsed
     /// time on by itself in between. With Show Sentence as Lyrics on (decision 75), the
-    /// sentence makes it once per sentence while audio plays, each time with the elapsed
-    /// time read at the boundary. Nothing after a stop until the next open or play.
+    /// sentence's line makes it once per line while audio plays (once per sentence for a
+    /// short one), each time with the elapsed time read then. Nothing after a stop until
+    /// the next open or play.
     func publishNowPlaying(force: Bool, timing: ChapterTime? = nil) async {
         guard let info = nowPlayingInfo(timing: timing) else { return }
         if !force, let last = publishedNowPlaying, last.showsTheSame(as: info) { return }
@@ -226,7 +227,7 @@ extension PlaybackCoordinator {
                 bookID: book.bookID, title: book.outline.metadata.title, author: book.outline.metadata.author,
                 chapterCount: book.outline.chapters.count),
             chapterIndex: playhead.chapterIndex, chapterTitle: playheadChapterTitle, sentence: highlight,
-            sentenceText: NowPlayingLine.make(playheadText()), state: playState, voice: voiceInUse, rate: currentRate,
+            sentenceText: NowPlayingLine.make(playheadText()), sentenceLine: lyricLine()?.text, state: playState, voice: voiceInUse, rate: currentRate,
             speedVoice: speedVoice, speeds: preferences.speeds, speedSupport: speedSupport,
             chapterElapsedSeconds: timing.elapsed, chapterDurationSeconds: timing.duration, audibleSpeed: audibleSpeed,
             buffer: buffer, link: link,

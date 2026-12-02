@@ -104,12 +104,12 @@ import Testing
         #expect(changes.count == 0)
     }
 
-    /// Decision 70: the sentence's text is a part of its own, which the full player's fake
+    /// Decision 75: the sentence's text is a part of its own, which the full player's fake
     /// lyric reads; the mini player's book, state and chapter are not told of it.
     @Test func theSentenceTextIsAPartOfItsOwn() {
         func snapshot(_ text: String?) -> NowPlayingSnapshot {
             NowPlayingSnapshot(
-                book: Self.book, chapterIndex: 0, chapterTitle: "One", sentenceText: text, state: .playing,
+                book: Self.book, chapterIndex: 0, chapterTitle: "One", sentenceText: text, sentenceLine: text, state: .playing,
                 hasListeningPosition: true)
         }
         let parts = NowPlayingParts()
@@ -133,6 +133,7 @@ import Testing
         #expect(others.count == 0)
         #expect(lyric.count == 1)
         #expect(parts.sentenceText == "第二句。")
+        #expect(parts.sentenceLine == "第二句。")
     }
 
     /// The deadline of a minutes timer stays put while snapshots only confirm it (late by
