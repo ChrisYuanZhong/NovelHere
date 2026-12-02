@@ -17,7 +17,9 @@ import UniformTypeIdentifiers
 /// Each name on the device is shown in its own face, and choosing one sets it at once on the
 /// page above. The font in effect is always on the list: a family picked in the system
 /// picker stays listed while it is the reader's font, and one that is gone says so ("Not
-/// Downloaded" for Apple's, "Unavailable" for any other).
+/// Downloaded" for Apple's, with its download, "Unavailable" for any other). The Apple
+/// families downloaded before count as on the device while the launch makes them usable
+/// again (decision 77): no download icon flashes.
 struct ReaderFontList: View {
     let reader: any ReaderNavigating
     @Environment(AppModel.self) private var model
@@ -144,16 +146,17 @@ struct ReaderFontList: View {
     private func familyRow(_ family: FontRow) -> some View {
         if let sampleFontName = family.sampleFontName {
             row(.family(family.family), name: Text(verbatim: family.displayName), sampleFontName: sampleFontName)
-        } else if family.isDownloadable {
+        } else if let download = family.download {
             DownloadableFontRow(
-                family: family.family, displayName: family.displayName,
+                family: family.family, download: download, displayName: family.displayName,
                 isSelected: reader.appearance.font == .family(family.family))
         } else {
-            // The reader's family, gone from the system: named as stored.
+            // The reader's family, gone from the system: named as stored ("Unavailable" once
+            // the launch's match of it ended).
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: family.displayName)
-                    if let word = ReaderFontName.word(for: .unavailable) {
+                    if let word = ReaderFontName.word(for: model.availability(of: .family(family.family))) {
                         Text(verbatim: word).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -178,13 +181,16 @@ struct ReaderFontList: View {
     }
 
     /// The reader's family when the Chinese sections lack it: picked in the system picker,
-    /// or gone from the system.
+    /// or gone from the system. One that comes with a download of Apple's (STKaiti with
+    /// Kaiti, decision 77) offers that download.
     private var pickedFamilyOutsideList: FontRow? {
         guard case .family(let name) = reader.appearance.font, !sections.contains(name) else { return nil }
         guard let family = InstalledFontFamily(name: name) else {
-            return FontRow(family: name, displayName: name, sampleFontName: nil, isDownloadable: false)
+            return FontRow(
+                family: name, displayName: ReaderFontName.of(.family(name), imported: []), sampleFontName: nil,
+                download: AppleChineseFonts.catalogFamily(for: name))
         }
-        return FontRow(family: name, displayName: family.displayName, sampleFontName: family.sampleFontName, isDownloadable: false)
+        return FontRow(family: name, displayName: family.displayName, sampleFontName: family.sampleFontName, download: nil)
     }
 
     private func choose(_ font: ReaderFont) {
@@ -254,8 +260,9 @@ private struct FontRow: Identifiable, Equatable {
     let displayName: String
     /// The face its name is shown in; nil when the family is not on the device.
     let sampleFontName: String?
-    /// One of Apple's fonts, not on the device: a tap downloads it.
-    let isDownloadable: Bool
+    /// One of Apple's fonts, not on the device: a tap downloads this catalog family (itself,
+    /// or the one whose download brings it).
+    let download: String?
 
     var id: String { family }
 }
@@ -273,11 +280,11 @@ private struct FontSections: Equatable {
         var simplified: [FontRow] = []
         var traditional: [FontRow] = []
         for family in installed {
-            let row = FontRow(family: family.name, displayName: family.displayName, sampleFontName: family.sampleFontName, isDownloadable: false)
+            let row = FontRow(family: family.name, displayName: family.displayName, sampleFontName: family.sampleFontName, download: nil)
             if family.script == .traditional { traditional.append(row) } else { simplified.append(row) }
         }
         for font in catalog where !onDevice.contains(font.family) {
-            let row = FontRow(family: font.family, displayName: font.displayName, sampleFontName: nil, isDownloadable: true)
+            let row = FontRow(family: font.family, displayName: font.displayName, sampleFontName: nil, download: font.family)
             if font.script == .traditional { traditional.append(row) } else { simplified.append(row) }
         }
         let byName = { (lhs: FontRow, rhs: FontRow) in
@@ -298,22 +305,25 @@ private struct FontSections: Equatable {
 /// the asset is done, so the ring's fill waits for it); when the network keeps iOS from
 /// downloading, the row says what it waits for and the ring dims (decision 32). When the
 /// download finishes the font is chosen, unless another font was chosen meanwhile
-/// (`AppModel.downloadFont`).
+/// (`AppModel.downloadFont`). While the launch makes a font downloaded before usable again
+/// it shows no icon (decision 77); a tap then waits for that and chooses it.
 private struct DownloadableFontRow: View {
     let family: String
+    /// The catalog family whose download it takes: `family`, or Kaiti SC for STKaiti.
+    let download: String
     let displayName: String
     /// The reader's font, not on the device: "Not Downloaded" under its name.
     let isSelected: Bool
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if case .downloading(let fraction) = model.fontDownloads.state(of: family) {
-            let activity = model.fontDownloads.activity[family] ?? FontDownloadActivity()
+        if case .downloading(let fraction) = model.fontDownloads.state(of: download) {
+            let activity = model.fontDownloads.activity[download] ?? FontDownloadActivity()
             HStack {
                 label(caption: Self.caption(for: activity))
                 Spacer()
                 Button {
-                    model.fontDownloads.cancel(family)
+                    model.fontDownloads.cancel(download)
                 } label: {
                     // The 24-point ring in a 44-point target: a borderless button in a row
                     // takes touches on its label only.
@@ -329,6 +339,18 @@ private struct DownloadableFontRow: View {
                             "Downloading, \(Int((fraction * 100).rounded())) percent",
                             comment: "VoiceOver value of a font's download ring: the share downloaded (正在下载，42%)."))
             }
+        } else if isPresent {
+            Button {
+                model.downloadFont(family)
+            } label: {
+                HStack {
+                    label()
+                    Spacer()
+                    if isSelected { Checkmark() }
+                }
+            }
+            .tint(.primary)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
         } else {
             Button {
                 model.downloadFont(family)
@@ -349,10 +371,17 @@ private struct DownloadableFontRow: View {
         }
     }
 
+    /// Downloaded before and being made usable again at launch (decision 77), or usable
+    /// already while the list sets its rows again: no icon.
+    private var isPresent: Bool {
+        let fonts = model.fontDownloads
+        return fonts.activating.contains(family) || fonts.activating.contains(download) || fonts.isUsable(family)
+    }
+
     private func label(caption: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: displayName)
-            if isSelected, let word = ReaderFontName.word(for: .notDownloaded) {
+            if isSelected, !isPresent, let word = ReaderFontName.word(for: .notDownloaded) {
                 Text(verbatim: word).font(.footnote).foregroundStyle(.secondary)
             }
             if let caption {

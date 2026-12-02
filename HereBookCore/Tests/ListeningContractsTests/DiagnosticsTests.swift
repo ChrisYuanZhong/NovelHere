@@ -128,6 +128,10 @@ import TTSControl
             return .intent(IntentDiagnostic(
                 .continueListening, option: .lastParagraph, outcome: .failed, failure: .sessionActivationFailed,
                 code: 561_015_905, milliseconds: 5_000, inForeground: true))
+        case .font:
+            return .font(FontDiagnostic(
+                .matchEnded, family: 3, trigger: .launchReaderFont, network: .cellularOnly, outcome: .failed,
+                failure: .wifiRequired, milliseconds: 2_600, bytes: 66_061_376))
         }
     }
 
@@ -401,6 +405,36 @@ import TTSControl
         #expect(IntentDiagnostic.Intent.allCases.count == 16)
         #expect(IntentDiagnostic.Outcome.allCases.map(\.rawValue) == ["done", "failed", "overdue"])
         #expect(IntentDiagnostic.Option.allCases.count == 11 + 9 + 4 + 5)
+    }
+
+    // MARK: Fonts (decision 77)
+
+    /// A font line names the family by its catalog code and everything else by fixed names.
+    @Test func fontLinesAreCodesAndFixedNames() throws {
+        let event = DiagnosticEvent.font(FontDiagnostic(
+            .matchEnded, family: 3, trigger: .launchRemembered, network: .other, outcome: .neededDownload,
+            milliseconds: 118))
+        #expect(event.kind == .font)
+        #expect(stringFields(in: event) == [])
+        let json = String(decoding: try JSONEncoder().encode(event), as: UTF8.self)
+        #expect(json.contains(#""launchRemembered""#))
+        #expect(json.contains(#""neededDownload""#))
+        #expect(json.contains(#""family":3"#))
+        #expect(try JSONDecoder().decode(DiagnosticEvent.self, from: Data(json.utf8)) == event)
+        #expect(FontDiagnostic(.matchEnded, family: 0, trigger: .tap, network: .offline, milliseconds: -4).milliseconds == 0)
+        #expect(FontDiagnostic(.matchStarted, family: 0, trigger: .tap, network: .offline).milliseconds == nil)
+        #expect(FontDiagnostic.Trigger.allCases.map(\.rawValue) == ["launchReaderFont", "launchRemembered", "tap", "launchProbe"])
+        #expect(FontDiagnostic.Event.allCases.map(\.rawValue) == ["matchStarted", "matchEnded", "probeEnded"])
+        // The launch's catalog probe: one line with counts.
+        let probe = DiagnosticEvent.font(FontDiagnostic(
+            .probeEnded, family: 0, trigger: .launchProbe, network: .offline, milliseconds: 2_900, probed: 20, found: 2))
+        #expect(stringFields(in: probe) == [])
+        let probeJSON = String(decoding: try JSONEncoder().encode(probe), as: UTF8.self)
+        #expect(probeJSON.contains(#""probed":20"#) && probeJSON.contains(#""found":2"#))
+        #expect(try JSONDecoder().decode(DiagnosticEvent.self, from: Data(probeJSON.utf8)) == probe)
+        #expect(FontDiagnostic(.probeEnded, family: 0, trigger: .launchProbe, network: .other, probed: -1, found: -2).probed == 0)
+        #expect(
+            FontDiagnostic.Outcome.allCases.map(\.rawValue) == ["onDevice", "downloaded", "neededDownload", "failed", "canceled"])
     }
 
     // MARK: Startup trace (design-2 §2.4)

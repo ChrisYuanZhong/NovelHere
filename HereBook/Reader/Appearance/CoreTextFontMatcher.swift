@@ -21,6 +21,8 @@ nonisolated struct CoreTextFontMatcher: FontMatching {
 
     init() {}
 
+    private static let starts = DispatchQueue(label: "com.chriszhong.HereBook.FontMatch", qos: .userInitiated)
+
     func match(family: String, allowsDownload: @escaping @Sendable () -> Bool) -> FontMatch {
         let (events, continuation) = AsyncStream.makeStream(of: FontMatchEvent.self)
         let ended = OSAllocatedUnfairLock(initialState: false)
@@ -34,38 +36,46 @@ nonisolated struct CoreTextFontMatcher: FontMatching {
             continuation.yield(last)
             continuation.finish()
         }
-        var attributes: [CFString: Any] = [kCTFontFamilyNameAttribute: family]
         #if DEBUG
-            if allowsCellularDownload { attributes["CTFontAllowCellularDownloadAttribute" as CFString] = true }
+            let allowsCellularDownload = allowsCellularDownload
             let trace = FontMatchTrace(family: family)
         #endif
-        let descriptor = CTFontDescriptorCreateWithAttributes(attributes as CFDictionary)
-        let started = CTFontDescriptorMatchFontDescriptorsWithProgressHandler([descriptor] as CFArray, nil) { state, progress in
-            let parameters = progress as NSDictionary
+        // Started off the caller's thread, so that no match, the launch's included, does its
+        // work on the main actor (decision 77); the steps come on CoreText's queue anyway. In
+        // the order asked: CoreText runs them one after another.
+        Self.starts.async {
+            var attributes: [CFString: Any] = [kCTFontFamilyNameAttribute: family]
             #if DEBUG
-                trace.log(state, parameters)
+                if allowsCellularDownload { attributes["CTFontAllowCellularDownloadAttribute" as CFString] = true }
             #endif
-            // Canceled: false stops CoreText at its next step.
-            guard !ended.withLock({ $0 }) else { return false }
-            for event in Self.events(for: state, parameters: parameters) {
-                switch event {
-                case .willBeginDownloading:
-                    guard allowsDownload() else {
-                        end(.canceled)
-                        return false
+            let descriptor = CTFontDescriptorCreateWithAttributes(attributes as CFDictionary)
+            let started = CTFontDescriptorMatchFontDescriptorsWithProgressHandler([descriptor] as CFArray, nil) { state, progress in
+                let parameters = progress as NSDictionary
+                #if DEBUG
+                    trace.log(state, parameters)
+                #endif
+                // Canceled: false stops CoreText at its next step.
+                guard !ended.withLock({ $0 }) else { return false }
+                for event in Self.events(for: state, parameters: parameters) {
+                    switch event {
+                    case .willBeginDownloading:
+                        guard allowsDownload() else {
+                            end(.canceled)
+                            return false
+                        }
+                        continuation.yield(event)
+                    case .didFinish:
+                        end(.didFinish)
+                    default:
+                        continuation.yield(event)
                     }
-                    continuation.yield(event)
-                case .didFinish:
-                    end(.didFinish)
-                default:
-                    continuation.yield(event)
                 }
+                return true
             }
-            return true
-        }
-        if !started {
-            continuation.yield(.didFail(.other))
-            end(.didFinish)
+            if !started {
+                continuation.yield(.didFail(.other))
+                end(.didFinish)
+            }
         }
         return FontMatch(events: events, cancel: { end(.canceled) })
     }
