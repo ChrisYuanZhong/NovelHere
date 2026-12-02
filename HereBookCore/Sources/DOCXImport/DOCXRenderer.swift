@@ -19,9 +19,10 @@ import Foundation
 /// short rule ("———"), in smaller type (`textScale` 0.85), each opening with its mark. They
 /// are kept rather than dropped because they are the author's text (a translator's notes,
 /// say), and placed at the chapter's end, as EPUB books place theirs, so listening reaches
-/// them after the chapter rather than in the middle of a sentence. Word ties a note to one
-/// reference; a note referred to again is not written again, so a file cannot multiply its
-/// notes by repeating their references. A reference is "[n]" set as superscript, numbered
+/// them after the chapter rather than in the middle of a sentence; a chapter cut into parts
+/// that run on has them after its last part (`DOCXChapterPlan.Chapter.endsStretch`). Word
+/// ties a note to one reference; a note referred to again is not written again, so a file
+/// cannot multiply its notes by repeating their references. A reference is "[n]" set as superscript, numbered
 /// through the document, footnotes and endnotes in one series: the built-in TTS rules leave
 /// such a bracketed number out of the audio (`BuiltInTTSRules`).
 struct DOCXRenderer {
@@ -53,6 +54,8 @@ struct DOCXRenderer {
     private var noteNumbers: [DOCXNoteKey: Int] = [:]
     /// Notes already written, in an earlier chapter.
     private var writtenNotes: Set<DOCXNoteKey> = []
+    /// Notes the earlier parts of the stretch being written refer to, for its last part.
+    private var stretchNotes = NoteReferences()
 
     init(blocks: [DOCXBlock], notes: [DOCXNoteKey: [DOCXBlock]]) {
         self.blocks = blocks
@@ -113,7 +116,8 @@ struct DOCXRenderer {
         var builder = ChapterTextBuilder()
         var openParagraphKinds: [(kind: Kind, start: Int)] = []
         var paragraphEnd = 0
-        var chapterNotes = NoteReferences()
+        var chapterNotes = stretchNotes
+        stretchNotes = NoteReferences()
         let anchored = Set(chapter.entries.compactMap(\.block))
 
         func closeParagraphKinds(keeping kept: [Kind]) {
@@ -154,7 +158,12 @@ struct DOCXRenderer {
         }
         closeParagraphKinds(keeping: [])
 
-        // Notes first referred to here; one referred to in an earlier chapter is there.
+        // Notes first referred to in this stretch; one referred to in an earlier chapter is
+        // there. A part before the last passes them on.
+        guard chapter.endsStretch else {
+            stretchNotes = chapterNotes
+            return finish(builder, chapter)
+        }
         let newNotes = chapterNotes.keys.filter { notes[$0] != nil && !writtenNotes.contains($0) }
         writtenNotes.formUnion(newNotes)
         if !newNotes.isEmpty {
@@ -177,7 +186,13 @@ struct DOCXRenderer {
             builder.addRun(.noIndent, from: notesStart)
             builder.breakParagraph()
         }
+        return finish(builder, chapter)
+    }
 
+    /// The chapter `builder` holds, and its entries' offsets; nil when it has no text.
+    private func finish(
+        _ builder: ChapterTextBuilder, _ chapter: DOCXChapterPlan.Chapter
+    ) -> (content: ChapterContent, entryOffsets: [Int])? {
         let finished = builder.finish()
         guard !finished.text.isEmpty else { return nil }
         let offsets = chapter.entries.map { entry in entry.block.flatMap { finished.anchors[Self.anchor($0)] } ?? 0 }

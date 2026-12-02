@@ -58,10 +58,11 @@ let logicModules = [
     // PDF text, reflowed into paragraphs and chapters (PDFKit; decision 71); without an
     // outline, chapters come from TXTImport's chapter rules.
     Module(name: "PDFImport", uses: ["CoreModel", "TXTImport"]),
-    // FictionBook 2, plain or zipped, on EPUBImport's XML parser and ZIP reader (decision 72).
-    // The tests build their zipped fixtures as ZIP archives.
+    // FictionBook 2, plain or zipped, on EPUBImport's XML parser and ZIP reader (decision 72);
+    // TXTImport for what section titles say (a part's chapters, a chapter's scenes). The tests
+    // build their zipped fixtures as ZIP archives.
     Module(
-        name: "FB2Import", uses: ["CoreModel", "EPUBImport"],
+        name: "FB2Import", uses: ["CoreModel", "EPUBImport", "TXTImport"],
         testExternal: [.product(name: "ZIPFoundation", package: "ZIPFoundation")]
     ),
     // Word documents (Office Open XML), on EPUBImport's XML parser and ZIP reader (decision 72);
