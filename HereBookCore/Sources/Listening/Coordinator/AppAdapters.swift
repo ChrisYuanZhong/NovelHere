@@ -73,8 +73,9 @@ public struct NowPlayingInfo: Sendable, Equatable {
     /// The speed while playing, 0 otherwise.
     public var rate: Double
     public var state: NowPlayingState
-    /// The on-device voice is speaking: the app and Now Playing say so (PLAN 6.7 hand-off
-    /// step 5; `SystemNowPlaying` shows the app's label for it).
+    /// The on-device voice is speaking (PLAN 6.7 hand-off step 5). The app's players say
+    /// so; Now Playing no longer does (decision 75: the artist line is the sentence, or the
+    /// book and its author).
     public var isOnDeviceVoice: Bool
 
     public init(

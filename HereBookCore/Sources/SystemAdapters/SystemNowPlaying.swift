@@ -4,8 +4,8 @@ import MediaPlayer
 import UIKit
 
 /// `MPNowPlayingInfoCenter` as `NowPlayingPublishing` (PLAN 6.9): the chapter, the sentence
-/// (decision 75), the book, the book's cover, elapsed time, duration, rate and playback state, and while the
-/// on-device voice speaks the app's label for it (`NowPlayingDictionary`). The cover is
+/// (decision 75), the book, the book's cover, elapsed time, duration, rate and playback
+/// state (`NowPlayingDictionary`). The cover is
 /// read off the main actor, once per book, and kept, small, while that book is published.
 /// A publication never waits for it (the coordinator awaits `publish` while it opens a
 /// book): what is known is shown at once, and the cover is added once it is decoded.
@@ -21,16 +21,13 @@ public final class SystemNowPlaying: NowPlayingPublishing {
     }
 
     private let center: MPNowPlayingInfoCenter
-    private let onDeviceVoiceLabel: String?
     private var cover: Cover?
     /// Counts publications and clears: a cover decoded after a later one came is not added
     /// to an earlier one's values.
     private var generation: UInt64 = 0
 
-    /// - Parameter onDeviceVoiceLabel: the app's localized words for the on-device voice.
-    public init(onDeviceVoiceLabel: String? = nil) {
+    public init() {
         center = .default()
-        self.onDeviceVoiceLabel = onDeviceVoiceLabel
     }
 
     public func publish(_ info: NowPlayingInfo) async {
@@ -75,7 +72,7 @@ public final class SystemNowPlaying: NowPlayingPublishing {
     }
 
     private func show(_ info: NowPlayingInfo, artwork: MPMediaItemArtwork?) {
-        var values = NowPlayingDictionary.make(info, onDeviceVoiceLabel: onDeviceVoiceLabel)
+        var values = NowPlayingDictionary.make(info)
         if let artwork { values[MPMediaItemPropertyArtwork] = artwork }
         center.nowPlayingInfo = values
         center.playbackState = NowPlayingDictionary.playbackState(info.state)
