@@ -1427,6 +1427,17 @@
         }
       }
     },
+    "Book Formatting" : {
+      "comment" : "Appearance sheet: switch that draws the book's own formatting, its colors fitted to the theme, its sizes, alignment and set-off passages (decision 70; 原书样式).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原书样式"
+          }
+        }
+      }
+    },
     "Bookmark" : {
       "comment" : "Sentence menu: add a bookmark at this sentence (书签).",
       "localizations" : {
@@ -2356,6 +2367,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "收起%@"
+          }
+        }
+      }
+    },
+    "Colors, sizes and set-off text from the book, fitted to the theme." : {
+      "comment" : "Appearance sheet: footer under Book Formatting, what the switch draws (decision 70; 使用原书的颜色、字号和版式，并按主题调整，保持清晰易读。).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用原书的颜色、字号和版式，并按主题调整，保持清晰易读。"
           }
         }
       }
@@ -4443,18 +4465,18 @@
         }
       }
     },
-    "HereBook can open TXT and EPUB books." : {
+    "HereBook can open TXT, EPUB, MOBI, AZW3, PDF, FB2, DOCX, RTF, HTML and Markdown books." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook can open TXT and EPUB books."
+            "value" : "HereBook can open TXT, EPUB, MOBI, AZW3, PDF, FB2, DOCX, RTF, HTML and Markdown books."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook 可以打开 TXT 和 EPUB 格式的书。"
+            "value" : "HereBook 可以打开 TXT、EPUB、MOBI、AZW3、PDF、FB2、DOCX、RTF、HTML 和 Markdown 格式的书。"
           }
         }
       }
@@ -9727,6 +9749,23 @@
         }
       }
     },
+    "The file is locked with a password and can't be opened." : {
+      "comment" : "An import refused: a PDF or Word document encrypted with a password (PLAN 4.8, 4.9). HereBook does not ask for the password.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file is locked with a password and can't be opened."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件受密码保护，无法打开。"
+          }
+        }
+      }
+    },
     "The first request after you press play is small, so it arrives quickly and playback starts right away." : {
       "comment" : "Advanced: the First Request footer.",
       "localizations" : {
@@ -10136,6 +10175,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本章"
+          }
+        }
+      }
+    },
+    "This PDF is pictures of pages, like a scan, with no text to read. HereBook can't recognize text in pictures." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This PDF is pictures of pages, like a scan, with no text to read. HereBook can't recognize text in pictures."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 PDF 由页面图片组成（如扫描件），没有可读的文字。HereBook 无法识别图片中的文字。"
           }
         }
       }

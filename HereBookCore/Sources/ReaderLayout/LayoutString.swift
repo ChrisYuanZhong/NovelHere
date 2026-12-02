@@ -2,7 +2,9 @@ import CoreGraphics
 import Foundation
 
 /// A chapter set for one text column: its string with the space of every image
-/// (`ImageRun`), and the chapter divided into segments that no page crosses. A tall image
+/// (`ImageRun`) and the book's blocks inset as far as the column allows
+/// (`ChapterText.blockScale(columnWidth:)`), and the chapter divided into segments that no
+/// page crosses. A tall image
 /// alone in its paragraph (`ImageRun.hasOwnPage`) is a segment, and a page, of its own: the
 /// text before it ends a page there, the text after it starts a new one.
 struct LayoutString {
@@ -17,10 +19,12 @@ struct LayoutString {
     let segments: [Segment]
 
     init(text: ChapterText, column: CGSize) {
-        if text.attachments.isEmpty {
+        let scale = text.blockScale(columnWidth: column.width)
+        if text.attachments.isEmpty, scale >= 1 {
             string = text.string
         } else {
             let string = NSMutableAttributedString(attributedString: text.string)
+            text.scaleBlockInsets(in: string, from: 0, scale: scale)
             ImageRun.addRuns(for: text.attachments, in: 0..<text.length, to: string, column: column, style: text.style)
             self.string = string
         }

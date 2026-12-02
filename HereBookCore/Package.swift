@@ -51,6 +51,31 @@ let logicModules = [
         // System libxml2 (`import libxml2`); the SDK ships its module map.
         linkerSettings: [.linkedLibrary("xml2")]
     ),
+    // MOBI 6 and KF8 (AZW3) books: PalmDB records, PalmDOC and HUFF/CDIC text, KF8's
+    // skeleton and fragments, fed to the EPUB converter (decision 72). Written from public
+    // format descriptions only (PLAN 14).
+    Module(name: "MOBIImport", uses: ["CoreModel", "EPUBImport"]),
+    // PDF text, reflowed into paragraphs and chapters (PDFKit; decision 71); without an
+    // outline, chapters come from TXTImport's chapter rules.
+    Module(name: "PDFImport", uses: ["CoreModel", "TXTImport"]),
+    // FictionBook 2, plain or zipped, on EPUBImport's XML parser and ZIP reader (decision 72);
+    // TXTImport for what section titles say (a part's chapters, a chapter's scenes). The tests
+    // build their zipped fixtures as ZIP archives.
+    Module(
+        name: "FB2Import", uses: ["CoreModel", "EPUBImport", "TXTImport"],
+        testExternal: [.product(name: "ZIPFoundation", package: "ZIPFoundation")]
+    ),
+    // Word documents (Office Open XML), on EPUBImport's XML parser and ZIP reader (decision 72);
+    // TXTImport's chapter-heading rules for documents without heading styles. The tests build
+    // their documents as ZIP archives.
+    Module(
+        name: "DOCXImport", uses: ["CoreModel", "EPUBImport", "TXTImport"],
+        testExternal: [.product(name: "ZIPFoundation", package: "ZIPFoundation")]
+    ),
+    // RTF (the system's reader), single HTML files (the EPUB converter) and Markdown
+    // (Foundation's parser) (decision 72). TXTImport for its chapter-heading rules, which
+    // find chapters in documents that mark none.
+    Module(name: "RichTextImport", uses: ["CoreModel", "EPUBImport", "TXTImport"]),
     Module(name: "TTSConfig", uses: ["CoreModel"]),
     Module(name: "TTSControl", uses: ["CoreModel"]),
     Module(name: "TTSPlanning", uses: ["CoreModel"]),
@@ -113,7 +138,10 @@ let layerModules = [
     // Importing a file into the library and serving chapter text.
     Module(
         name: "BookLibrary",
-        uses: ["ListeningShared", "ListeningContracts", "CoreModel", "TXTImport", "EPUBImport", "TTSPlanning"],
+        uses: [
+            "ListeningShared", "ListeningContracts", "CoreModel", "TXTImport", "EPUBImport", "MOBIImport", "PDFImport",
+            "FB2Import", "DOCXImport", "RichTextImport", "TTSPlanning",
+        ],
         testUses: ["Storage"],
         // The tests build their EPUB fixtures as ZIP archives.
         testExternal: [.product(name: "ZIPFoundation", package: "ZIPFoundation")]

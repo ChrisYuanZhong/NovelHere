@@ -190,6 +190,10 @@ import Testing
         #expect(Fixture.text(fontScale: 1.1).layoutKey != base.layoutKey)
         #expect(Fixture.text(appearance: ReaderAppearance(lineSpacing: 0.6)).layoutKey != base.layoutKey)
         #expect(Fixture.text(Fixture.chapter(title: "别的")).layoutKey != base.layoutKey)
+        // The same text with other runs (a book restyled at launch, decision 70).
+        var restyled = Fixture.chapter()
+        restyled.styleRuns.append(.init(range: 4..<8, kind: .strong))
+        #expect(Fixture.text(restyled).layoutKey != base.layoutKey)
     }
 
     /// Scroll and Scroll (Infinite) set the text as the pages do (the column is the page's

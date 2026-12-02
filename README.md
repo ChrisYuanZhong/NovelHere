@@ -1,6 +1,6 @@
 # HereBook
 
-A native iOS e-book reader whose main feature is listening. It reads TXT and EPUB books aloud with Microsoft Azure neural text-to-speech, using a key the user supplies, and falls back to the voices installed on the device when cloud audio cannot be had. The interface is in English and Simplified Chinese.
+A native iOS e-book reader whose main feature is listening. It reads TXT, EPUB, MOBI, AZW3, PDF, FB2, DOCX, RTF, HTML and Markdown books aloud with Microsoft Azure neural text-to-speech, using a key the user supplies, and falls back to the voices installed on the device when cloud audio cannot be had. The interface is in English and Simplified Chinese.
 
 The product and technical plan is [PLAN.md](PLAN.md). It is the specification: read the relevant section before changing a module.
 
@@ -22,9 +22,14 @@ Modules in `HereBookCore` (one target each under `Sources/`, tests under `Tests/
 
 | Target | Role |
 |---|---|
-| `CoreModel` | Book and chapter model, text normalizer, sentence splitter, voice fingerprint, stable hashes, the legacy Chinese text encodings both importers read (`TextEncodings`), shared constants (request sizes, the retune ladder, Play First), the table of contents outline, reader appearance and themes, and `ByteCountText` (every size the app shows: "0 KB", never "Zero KB") |
+| `CoreModel` | Book and chapter model, text normalizer, sentence splitter, voice fingerprint, stable hashes, the legacy Chinese text encodings the importers read (`TextEncodings`), shared constants (request sizes, the retune ladder, Play First), the table of contents outline, reader appearance and themes, and `ByteCountText` (every size the app shows: "0 KB", never "Zero KB") |
 | `TXTImport` | TXT import: encoding detection, chapter detection |
-| `EPUBImport` | EPUB 2/3 import |
+| `EPUBImport` | EPUB 2/3 import, the HTML converter and CSS engine the HTML-based formats share (the book's own formatting) |
+| `MOBIImport` | MOBI and AZW3 (KF8) import from HereBook's own PalmDB reader |
+| `PDFImport` | PDF import as reflowed text through PDFKit |
+| `FB2Import` | FB2 and zipped FB2 import |
+| `DOCXImport` | Word (DOCX) import |
+| `RichTextImport` | RTF, single-file HTML and Markdown import |
 | `TTSConfig` | Cloud voice configs (the Azure model, the region table, the voice list), the iReadNote importer (tests and `-HBImportConfig` only), SSML with prosody rate and speaking language, request building, character counting |
 | `TTSControl` | `CloudGate` (the one place that decides whether anything may be sent to a cloud voice: no path, reachability check, sizes and gaps after a loss), rate limiter, usage ledger, per-config health, fallback rules |
 | `TTSPlanning` | Text rules before synthesis, request planning (what to buy next, under the caps the gate hands out), coverage of stored audio, buffer policy, seeking |
@@ -34,7 +39,7 @@ Modules in `HereBookCore` (one target each under `Sources/`, tests under `Tests/
 | `AudioCodec` | Streaming MP3 decoding to 24 kHz mono PCM, silence analysis, sentence aligner (PLAN §6.4), silent-response verdict, frame-accurate truncation |
 | `AudioStore` | Piece files under Application Support, crash-safe writes, reconciliation, coverage, pinning, retention and eviction |
 | `Playback` | AVAudioEngine renderer and on-device voices through AVSpeechSynthesizer. **The voice makes the speed; the renderer plays at 1x**: Azure gets the speed as the SSML prosody rate, and on-device voices speak at it through the measured `LocalSpeechRate` table |
-| `BookLibrary` | Book import (TXT, EPUB) into Application Support and storage, re-import that keeps positions and audio, chapter text for the reader and the listening pipeline |
+| `BookLibrary` | Book import (every format, told by content) into Application Support and storage, the restyle of books on the shelf when the importers' formatting changes, re-import that keeps positions and audio, chapter text for the reader and the listening pipeline |
 | `ReaderLayout` | CoreText pagination off the main thread, page frames and their drawing, sentence highlight rects, hit testing, Chinese detection for books with no language, the picture-theme veil |
 | `ReaderFonts` | Font import into `Application Support/Fonts` and registration with the app |
 | `ListeningShared` (`Sources/Listening/Shared`) | What the scheduler and the coordinator tell each other: the listening demand, chapter audio and coverage, link status, the book-text interface, a test clock |

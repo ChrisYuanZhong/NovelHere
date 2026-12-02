@@ -6,7 +6,8 @@ import ListeningShared
 import TTSPlanning
 import TXTImport
 
-/// The library (PLAN 2, 4.1-4.3, 11): imports TXT and EPUB files into the internal model,
+/// The library (PLAN 2, 4.1-4.4, 4.8, 4.9, 11): imports books of every format it reads (TXT,
+/// EPUB, MOBI/AZW3, PDF, FB2, DOCX, RTF, HTML, Markdown) into the internal model,
 /// serves chapter text one chapter at a time with its sentences and TTS text, and deletes
 /// books in the order the contracts require.
 ///
@@ -38,7 +39,7 @@ import TXTImport
 ///   (`ChapterRecord.content(inTextFile:)`).
 /// - **Outlines** of the `outlineLimit` most recently asked books are kept: a running
 ///   download asks for them once per stored piece. Book and chapter rows change only here
-///   (import, re-import, delete), and each of those drops the book's.
+///   (import, re-import, restyle, delete), and each of those drops the book's.
 /// - **TTS text** is `PreparedChapter.pipeline(rules:bookID:)` over the user's rules from
 ///   `ReplacementRuleSource` (the frozen built-in rules, then the book's and the global
 ///   rules; "显示 + 朗读" rules apply to TTS text only, the display text being frozen). The
@@ -54,8 +55,8 @@ public actor BookLibrary: BookTextSource {
     public static let defaultCacheBudgetBytes = 32 << 20
     /// Books whose `text.utf8` stays mapped: the one playing, the one read, the next.
     static let mappedBookLimit = 4
-    /// Books whose EPUB stays open for `resource(bookID:named:)`.
-    static let openedEPUBLimit = 2
+    /// Books whose source stays open for `resource(bookID:named:)`.
+    static let openedSourceLimit = 2
     /// Books whose outline is kept.
     static let outlineLimit = 8
 
@@ -71,7 +72,10 @@ public actor BookLibrary: BookTextSource {
 
     var preparedChapters: RecentlyUsed<ChapterKey, PreparedChapter>
     var mappedTexts = RecentlyUsed<String, Data>(budget: BookLibrary.mappedBookLimit)
-    var openedEPUBs = RecentlyUsed<String, EPUBBook>(budget: BookLibrary.openedEPUBLimit)
+    var openedSources = RecentlyUsed<String, any BookSource>(budget: BookLibrary.openedSourceLimit)
+    /// Sources being opened for `resource(bookID:named:)`, by book; `dropCaches` removes a
+    /// book's, so that a source opened across it is not kept.
+    var openingSources: [String: Task<(any BookSource)?, Never>] = [:]
     var outlines = RecentlyUsed<String, BookOutline>(budget: BookLibrary.outlineLimit)
     /// Every rule, as `ReplacementRuleSource` last returned them; nil until loaded and after
     /// `rulesChanged`.
@@ -124,22 +128,27 @@ public actor BookLibrary: BookTextSource {
 
     // MARK: - Import
 
-    /// Imports a TXT or EPUB file (PLAN 4.2, 4.3): copies it into a new book directory,
-    /// converts every chapter (`TXTBook`, `EPUBBook`), writes `text.utf8`, the cover and the
-    /// source hash, then inserts the rows.
+    /// Imports a book file (PLAN 4.1-4.4, 4.8, 4.9): copies it into a new book directory,
+    /// converts every chapter (`OpenedSource`: `TXTBook`, `EPUBBook`, `MOBIBook`, `PDFBook`,
+    /// ...), writes `text.utf8`, the cover and the source hash, then inserts the rows.
     ///
-    /// - The size is checked before the file is read (`.tooLarge`).
-    /// - The format is told by the content (an EPUB is a ZIP with an EPUB container), not
-    ///   by the extension; PDF and MOBI/AZW3 are `.unsupportedFormat`, anything else is
-    ///   read as TXT.
+    /// - The size is checked before the file is read, then against its format's own limit
+    ///   (`.tooLarge`); an FB2 book whose markup is over what its importer parses is
+    ///   `.tooLarge` too.
+    /// - The format is told by the content (`SourceInspection.format(of:)`), the name only
+    ///   where the content cannot tell (Markdown, HTML fragments); Topaz, KFX, PalmDOC and
+    ///   old Word files are `.unsupportedFormat`, a file named as a binary format that holds
+    ///   none is `.corrupt`, and anything else is read as TXT.
     /// - A file whose SHA-256 equals the source of a book in the library is not imported
     ///   again: `.duplicate(of:)` that book. Checked before converting and again when the
     ///   rows are inserted, so that of two imports of one file running at once (a double
     ///   tap, the same file shared twice) one is `.imported` and the other `.duplicate(of:)`
     ///   it.
-    /// - EPUB: DRM is refused before anything is converted (`EPUBBook` throws
-    ///   `.drmProtected`); the cover named by `BookMetadata.coverResource` is stored as
-    ///   `cover.<ext>`; front matter keeps its flag (`ChapterContent.isFrontMatter`).
+    /// - EPUB, MOBI/AZW3 and a PDF under a DRM scheme's security handler: DRM is refused
+    ///   before anything is converted (`.drmProtected`); a PDF or Word document encrypted
+    ///   with a password is `.passwordProtected`, a PDF of scanned pages `.scannedPDF`. The
+    ///   cover named by `BookMetadata.coverResource` is stored as `cover.<ext>`; front
+    ///   matter keeps its flag (`ChapterContent.isFrontMatter`).
     /// - TXT: `BookRecord.sourceEncoding` is the IANA name of the encoding used;
     ///   `.imported`'s `TXTDecoding` says whether it was guessed and bytes were replaced.
     /// - A book whose every chapter is empty is `.noText`; a chapter that cannot be
@@ -272,14 +281,14 @@ public actor BookLibrary: BookTextSource {
         try storedChapter(bookID: bookID, index: index).content
     }
 
-    /// Bytes of a resource of the book (an EPUB image named by an attachment), read from
-    /// the stored source. A resource the book does not have and a TXT book (which has none)
-    /// are `.resourceNotFound`; a stored source that cannot be opened is `.textUnavailable`.
-    /// Only opening the book runs on the actor: the picture is inflated off it, so that
-    /// playback's chapter requests do not wait for it.
+    /// Bytes of a resource of the book (an image named by an attachment), read from the
+    /// stored source. A resource the book does not have and a book of a format without
+    /// any (TXT, RTF, PDF) are `.resourceNotFound`; a stored source that cannot be opened
+    /// is `.textUnavailable`. Neither opening the book nor reading the picture blocks the
+    /// actor, so that playback's chapter requests do not wait for them.
     @concurrent
     public nonisolated func resource(bookID: String, named name: String) async throws(BookTextError) -> Data {
-        let book = try await openedEPUB(ofBook: bookID)
+        let book = try await openedSource(ofBook: bookID)
         do {
             return try book.resource(named: name)
         } catch {

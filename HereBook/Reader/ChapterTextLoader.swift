@@ -303,9 +303,16 @@ final class ChapterTextLoader {
     private nonisolated static func set(
         _ content: ChapterContent, pictureSizes: [String: CGSize], chapter: Int, style: ReaderTextStyle
     ) async -> ReaderChapter {
-        let text = ChapterText(
-            content: content, appearance: style.appearance, palette: style.palette, language: style.language,
-            pictureSizes: pictureSizes, boldText: style.boldText)
+        let text = text(of: content, pictureSizes: pictureSizes, style: style)
         return ReaderChapter(index: chapter, title: content.title, text: text)
+    }
+
+    /// A chapter's text set in `style`: everything of the style that sets text reaches it.
+    nonisolated static func text(
+        of content: ChapterContent, pictureSizes: [String: CGSize], style: ReaderTextStyle
+    ) -> ChapterText {
+        ChapterText(
+            content: content, appearance: style.appearance, palette: style.palette, language: style.language,
+            pictureSizes: pictureSizes, boldText: style.boldText, increasedContrast: style.increasedContrast)
     }
 }

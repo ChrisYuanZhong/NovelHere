@@ -33,8 +33,9 @@ extension HereBookServices {
 
     /// The book on the shelf that `book`, just imported, may be an earlier file of (PLAN 2:
     /// "re-import of an updated file keeps position and audio"): another book of the same
-    /// format, title and author, the most recently imported first. Nil when there is none or
-    /// the list cannot be read. A file byte for byte the same is `.duplicate` already.
+    /// format (MOBI and AZW3 count as one, `BookFormat.isSameKind`), title and author, the
+    /// most recently imported first. Nil when there is none or the list cannot be read. A
+    /// file byte for byte the same is `.duplicate` already.
     public func earlierVersion(of book: BookRecord) async -> BookRecord? {
         await Self.earlierVersion(of: book, books: database.books)
     }
@@ -45,7 +46,7 @@ extension HereBookServices {
         guard let books = try? repository.books() else { return nil }
         return books
             .filter {
-                $0.id != book.id && $0.format == book.format && $0.metadata.title == book.metadata.title
+                $0.id != book.id && $0.format.isSameKind(as: book.format) && $0.metadata.title == book.metadata.title
                     && $0.metadata.author == book.metadata.author
             }
             .max { $0.importedAt < $1.importedAt }

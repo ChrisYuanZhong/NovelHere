@@ -133,16 +133,23 @@ final class TestAudioRemover: BookAudioRemoving {
 }
 
 /// Storage's catalog with failures on demand, telling the test when a book's rows are
-/// deleted.
+/// deleted, when a book's chapter rows are read and before a restyle is written.
 final class TestCatalog: BookCatalog {
     struct InjectedFailure: Error {}
 
     enum Step: Hashable, Sendable {
-        case insert, replace, read, delete
+        case insert, replace, read, delete, restyle
+    }
+
+    private struct State {
+        var failing: Set<Step> = []
+        var onDelete: (@Sendable (String) -> Void)?
+        var onChapters: (@Sendable (String) -> Void)?
+        var onRestyle: (@Sendable (String) -> Void)?
     }
 
     let base: BookRepository
-    private let state = Mutex<(failing: Set<Step>, onDelete: (@Sendable (String) -> Void)?)>(([], nil))
+    private let state = Mutex(State())
 
     init(base: BookRepository) {
         self.base = base
@@ -154,6 +161,22 @@ final class TestCatalog: BookCatalog {
 
     func onDelete(_ observe: @escaping @Sendable (String) -> Void) {
         state.withLock { $0.onDelete = observe }
+    }
+
+    /// Called with the book id when every chapter row of a book is read, before they are.
+    func onChapters(_ observe: (@Sendable (String) -> Void)?) {
+        state.withLock { $0.onChapters = observe }
+    }
+
+    /// Called with the book id when a restyle is written, before it is.
+    func onRestyle(_ observe: (@Sendable (String) -> Void)?) {
+        state.withLock { $0.onRestyle = observe }
+    }
+
+    func restyle(bookID: String, from expectedVersion: Int, to version: Int, chapters: [ChapterRestyle]) throws -> Int? {
+        state.withLock { $0.onRestyle }?(bookID)
+        try check(.restyle)
+        return try base.restyle(bookID: bookID, from: expectedVersion, to: version, chapters: chapters)
     }
 
     private func check(_ step: Step) throws {
@@ -186,6 +209,7 @@ final class TestCatalog: BookCatalog {
     }
 
     func chapters(bookID: String) throws -> [ChapterRecord] {
+        state.withLock { $0.onChapters }?(bookID)
         try check(.read)
         return try base.chapters(bookID: bookID)
     }

@@ -32,7 +32,7 @@ struct LibraryView: View {
                 .navigationTitle("Library")
                 .toolbar { toolbar }
         }
-        .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: [.plainText, .epub], allowsMultipleSelection: true) {
+        .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: BookFileTypes.importable, allowsMultipleSelection: true) {
             result in
             if case .success(let urls) = result {
                 Task { await importer.importFiles(urls, into: model) }

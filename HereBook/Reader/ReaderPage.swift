@@ -44,6 +44,7 @@ struct ReaderPage: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.legibilityWeight) private var legibilityWeight
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var longerSide: CGFloat = 0
     /// The screen's height and the bottom of its safe area (the home indicator's band),
@@ -571,7 +572,8 @@ struct ReaderPage: View {
             reader.appearance.font, imported: app.importedFonts, isUsable: { app.fontDownloads.isUsable($0) })
         return ReaderTextStyle(
             appearance: reader.appearance, palette: theme.palette, language: reader.book?.metadata.language,
-            displayScale: displayScale, longerSide: longerSide, font: font, boldText: legibilityWeight == .bold)
+            displayScale: displayScale, longerSide: longerSide, font: font, boldText: legibilityWeight == .bold,
+            increasedContrast: colorSchemeContrast == .increased)
     }
 
     /// The theme being made in the appearance sheet, shown before it is named (design-2

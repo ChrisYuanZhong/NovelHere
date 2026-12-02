@@ -73,6 +73,14 @@ struct BookDetailsView: View {
         switch book.format {
         case .txt: "TXT"
         case .epub: "EPUB"
+        case .mobi: "MOBI"
+        case .azw3: "AZW3"
+        case .pdf: "PDF"
+        case .fb2: "FB2"
+        case .docx: "DOCX"
+        case .rtf: "RTF"
+        case .html: "HTML"
+        case .markdown: "Markdown"
         }
     }
 }

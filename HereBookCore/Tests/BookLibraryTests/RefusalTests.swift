@@ -57,23 +57,29 @@ import Testing
         zip.add("word/document.xml", "<document/>")
         try await expectRefusal(.corrupt, importing: try zip.archiveData(), named: "a.epub")
 
-        // Under another name the same files are what their content says.
-        try await expectRefusal(.unsupportedFormat, importing: try zip.archiveData(), named: "a.docx")
+        // Under another name the same files are what their content says: named as a Word
+        // document, a damaged one (no content types).
+        try await expectRefusal(.corrupt, importing: try zip.archiveData(), named: "a.docx")
         let fixture = try LibraryFixture()
+        // An HTML page is HTML by its content, whatever the name.
         let book = try await fixture.importNew(try fixture.write(html, named: "download.txt"))
-        #expect(book.format == .txt)
+        #expect(book.format == .html)
     }
 
     @Test func otherFormatsAreUnsupported() async throws {
-        // A ZIP that is no EPUB.
+        // A ZIP that holds no book.
         var zip = EPUBArchiveBuilder(withContainer: false)
         zip.add("word/document.xml", "<document/>")
         try await expectRefusal(.unsupportedFormat, importing: try zip.archiveData(), named: "a.zip")
-        // PDF, whatever the name says.
-        try await expectRefusal(.unsupportedFormat, importing: Data("%PDF-1.7\n%âãÏÓ\n".utf8), named: "a.txt")
-        // MOBI / AZW3: a PalmDB whose type and creator are BOOKMOBI.
+    }
+
+    /// PDF and MOBI are told by their content, whatever the name says, and a broken one is
+    /// damaged.
+    @Test func brokenPDFAndMOBIFilesAreCorrupt() async throws {
+        try await expectRefusal(.corrupt, importing: Data("%PDF-1.7\n%âãÏÓ\n".utf8), named: "a.txt")
+        // A PalmDB whose type and creator are BOOKMOBI, and nothing of a book after them.
         let mobi = Data(repeating: 0x41, count: 60) + Data("BOOKMOBI".utf8) + Data(repeating: 0, count: 100)
-        try await expectRefusal(.unsupportedFormat, importing: mobi, named: "a.azw3")
+        try await expectRefusal(.corrupt, importing: mobi, named: "a.azw3")
     }
 
     @Test func aMissingFileIsUnreadable() async throws {

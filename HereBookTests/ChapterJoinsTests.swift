@@ -5,7 +5,7 @@ import Testing
 @testable import HereBook
 
 /// Which chapters the scrolling reader joins as one text: the parts a TXT stretch was cut
-/// into, never EPUB chapters.
+/// into, and those of the formats whose importers cut text the same way; never EPUB chapters.
 struct ChapterJoinsTests {
     private func book(_ format: BookFormat, chapters: Int, toc: [TOCEntry]) -> BookRecord {
         BookRecord(
@@ -39,6 +39,21 @@ struct ChapterJoinsTests {
         let joins = ChapterJoins(book(.txt, chapters: 4, toc: (0..<4).map { TOCEntry(title: "", chapterIndex: $0) }))
         #expect((0..<4).map(joins.continuesPrevious) == [false, true, true, true])
         #expect(joins.stretch(containing: 2) == 0...3)
+    }
+
+    /// Decision 72: PDF, DOCX, RTF, HTML and Markdown importers cut text without headings
+    /// into parts as TXT's does, and their parts run on; EPUB, MOBI, AZW3 and FB2 chapters
+    /// never do, untitled or not.
+    @Test func theFormatsCutIntoPartsRunOnAndTheOthersDoNot() {
+        let untitled = (0..<3).map { TOCEntry(title: "", chapterIndex: $0) }
+        for format in BookFormat.allCases {
+            let joins = ChapterJoins(book(format, chapters: 3, toc: untitled))
+            let runsOn: Bool = switch format {
+            case .txt, .pdf, .docx, .rtf, .html, .markdown: true
+            case .epub, .mobi, .azw3, .fb2: false
+            }
+            #expect((0..<3).map(joins.continuesPrevious) == [false, runsOn, runsOn], "\(format)")
+        }
     }
 
     @Test func epubChaptersAndUnknownOnesStandAlone() {

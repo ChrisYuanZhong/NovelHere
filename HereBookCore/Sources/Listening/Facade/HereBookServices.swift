@@ -47,6 +47,11 @@ import TTSPlanning
 /// 7. The imported fonts registered for the process (`FontLibrary.registerAll`), in a task of
 ///    its own that the launch does not wait for (`importedFonts()` does).
 ///
+/// Once the app's own launch work is done it starts the restyle of books imported before
+/// the book's own formatting was kept (`restyleBooksInBackground`, decision 70), at
+/// background priority, which nothing waits for; it runs only while the app is in the
+/// foreground.
+///
 /// Measured in the simulator with the 576-chapter test book on the shelf: the launch took
 /// 327-352 ms while it waited for the renderer's graph (about 220 ms of it) and 111-129 ms
 /// since; retention, the Keychain and directory clean-up take 1-4 ms each and stay in it.
@@ -201,6 +206,16 @@ public final class HereBookServices {
     let readingPositions: ReadingPositionWriter
     /// The observations of launch step 6; they end with the object.
     var observers: [Task<Void, Never>] = []
+    /// The latest run of the restyle of books imported before the book's own formatting was
+    /// kept (`restyleBooksInBackground`, decision 70), under way or ended; it ends with the
+    /// object.
+    var restyle: Task<BookLibrary.RestyleSummary, Never>?
+    /// Where that restyle stands this launch.
+    var restyleState = RestyleState.notAsked
+    /// Runs of the restyle started this launch: tells a run's end from an older one's.
+    var restyleRuns = 0
+    /// The scene is in the background, as the last `handle(_:)` said: the restyle waits.
+    var isInBackground = false
     /// Every listening setting as last read: one observation of the rows (launch step 6)
     /// for every reader of `settings()`.
     let settingsValues = StreamBroadcaster<ListeningSettingsValues>(replay: .latest, buffering: .newest)
@@ -266,6 +281,7 @@ public final class HereBookServices {
 
     isolated deinit {
         for observer in observers { observer.cancel() }
+        restyle?.cancel()
         let runner = downloadRunner
         Task { await runner.stop() }
     }

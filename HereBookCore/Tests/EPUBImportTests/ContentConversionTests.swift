@@ -35,10 +35,14 @@ import CoreModel
     @Test func styleRunOffsetsAreCorrectAfterNormalization() throws {
         let document = try convert(Self.sample)
         let text = document.text
+        // The paragraphs are red (the <style> element), so the heading is the exception: it
+        // keeps its black. The footnote marker is in <sup>.
         #expect(document.styleRuns == [
             .init(range: try #require(text.utf16Range(of: "Chapter One")), kind: .heading(level: 1)),
+            .init(range: try #require(text.utf16Range(of: "Chapter One")), kind: .color(ReaderColor(hex: 0x000000))),
             .init(range: try #require(text.utf16Range(of: "very bold idea")), kind: .emphasis),
             .init(range: try #require(text.utf16Range(of: "bold")), kind: .strong),
+            .init(range: try #require(text.utf16Range(of: "[1]")), kind: .superscript),
         ])
     }
 

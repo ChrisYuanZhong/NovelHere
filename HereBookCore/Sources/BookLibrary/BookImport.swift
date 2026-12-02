@@ -1,6 +1,8 @@
 import CoreModel
+import FB2Import
 import Foundation
 import ListeningContracts
+import RichTextImport
 import TXTImport
 
 /// How to import one file.
@@ -42,9 +44,19 @@ public struct BookImportOptions: Sendable {
         self.maxTXTBytes = maxTXTBytes
     }
 
-    /// The limit for a file of this format.
+    /// The limit for a file of this format: TXT's own, and for FB2, RTF, HTML and Markdown
+    /// the most their importers read (they hold the whole document in memory, several times
+    /// its size), so a larger file is `.tooLarge` rather than refused as broken. A zipped
+    /// FB2 book is held to its document's limit too: its book entry is no smaller.
     func maxBytes(for format: BookFormat) -> Int64 {
-        format == .txt ? min(maxSourceBytes, maxTXTBytes) : maxSourceBytes
+        switch format {
+        case .txt: min(maxSourceBytes, maxTXTBytes)
+        case .fb2: min(maxSourceBytes, Int64(FB2Book.maxDocumentSize))
+        case .rtf: min(maxSourceBytes, Int64(RTFBook.maxFileSize))
+        case .html: min(maxSourceBytes, Int64(HTMLBook.maxFileSize))
+        case .markdown: min(maxSourceBytes, Int64(MarkdownBook.maxFileSize))
+        case .epub, .mobi, .azw3, .pdf, .docx: maxSourceBytes
+        }
     }
 }
 
@@ -113,21 +125,29 @@ public struct TXTDecoding: Sendable, Equatable {
 public enum BookImportFailure: Error, Equatable, Sendable {
     /// The file could not be read (missing, no permission, I/O error).
     case unreadable
-    /// Not a TXT or an EPUB (MOBI/AZW3 is M7), or a ZIP archive that is no EPUB and is not
-    /// named as one.
+    /// Of no format HereBook reads (decision 72): a ZIP archive that holds no book, an old
+    /// binary Word file (whatever its name says), Topaz, KFX and PalmDOC files.
     case unsupportedFormat
-    /// PLAN 4.3: "此书受 DRM 保护，无法打开".
+    /// PLAN 4.3: "此书受 DRM 保护，无法打开" (EPUB, MOBI/AZW3, and a PDF under a security
+    /// handler other than the standard password one, such as Adobe's ADEPT).
     case drmProtected
-    /// The container was recognized but is broken; also a file named `.epub` whose content
-    /// is no EPUB (not a ZIP archive, or one without an EPUB container).
+    /// A PDF or Word document that is encrypted: it needs a password to open, which HereBook
+    /// does not ask for (PLAN 4.8, 4.9: refused as locked).
+    case passwordProtected
+    /// The container was recognized but is broken; also a file named as a binary format
+    /// (`.epub`, `.pdf`, `.mobi`, `.docx`, ...) whose content is not of it.
     case corrupt
     /// Larger than the limit for its format (`BookImportOptions.maxSourceBytes`,
-    /// `.maxTXTBytes`), which `limitBytes` is.
+    /// `.maxTXTBytes`), or than its importer reads once the file is opened (an FB2 book's
+    /// markup, the document inflated from a `.fb2.zip`); `limitBytes` is that limit.
     case tooLarge(limitBytes: Int64)
     /// TXT: no encoding could be determined; the user may pick one and import again.
     case encodingUndetermined
     /// The book has no text at all.
     case noText
+    /// A PDF whose pages are pictures (a scan) with no text: HereBook does not recognize
+    /// text in pictures (decision 71).
+    case scannedPDF
     /// The importing task was canceled.
     case canceled
     /// The catalog refused the rows or could not be written.
@@ -144,6 +164,8 @@ public enum BookImportFailure: Error, Equatable, Sendable {
         case .unreadable: .unreadable
         case .unsupportedFormat: .unsupportedFormat
         case .drmProtected: .drmProtected
+        case .passwordProtected: .passwordProtected
+        case .tooLarge(let limitBytes): .tooLarge(limitBytes: Int64(limitBytes))
         case .malformed, .chapterOutOfRange, .resourceNotFound: .corrupt
         case .encodingUndetermined: .encodingUndetermined
         }

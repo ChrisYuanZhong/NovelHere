@@ -7,7 +7,9 @@ import TXTImport
 /// part under the one before as the next paragraph, with no chapter's room between them,
 /// and Scroll keeps the parts of one stretch together as it keeps a chapter
 /// (`stretch(containing:)`). Pages are unchanged: each part begins a page, as a chapter does.
-/// EPUB chapters never run on.
+/// PDF, DOCX, RTF, HTML and Markdown books are cut the same way (decision 72): text without
+/// headings, and DOCX, RTF, HTML and Markdown chapters over 20,000 characters; EPUB,
+/// MOBI/AZW3 and FB2 chapters never run on.
 struct ChapterJoins: Equatable {
     /// For each chapter, whether it runs on from the one before.
     private let continues: [Bool]
@@ -15,14 +17,15 @@ struct ChapterJoins: Equatable {
     private let firsts: [Int]
     private let lasts: [Int]
 
-    /// The chapters of a book; nil, or a book that is not TXT, has none joined.
+    /// The chapters of a book; nil, or a book of a format that is not cut into parts, has
+    /// none joined.
     init(_ book: BookRecord?) {
         guard let book else {
             self.init(continues: [])
             return
         }
         self.init(
-            continues: book.format == .txt
+            continues: book.format.isCutIntoParts
                 ? TXTBook.continuations(chapterCount: book.chapterCount, toc: book.toc)
                 : Array(repeating: false, count: book.chapterCount))
     }
@@ -54,5 +57,17 @@ struct ChapterJoins: Equatable {
     func stretch(containing index: Int) -> ClosedRange<Int> {
         guard continues.indices.contains(index) else { return index...index }
         return firsts[index]...lasts[index]
+    }
+}
+
+extension BookFormat {
+    /// The importer cuts long stretches of text without headings into parts of about 6,000
+    /// characters, as TXT's does, and tells them apart in the table of contents the same way
+    /// (`TXTBook.continuations`).
+    fileprivate var isCutIntoParts: Bool {
+        switch self {
+        case .txt, .pdf, .docx, .rtf, .html, .markdown: true
+        case .epub, .mobi, .azw3, .fb2: false
+        }
     }
 }

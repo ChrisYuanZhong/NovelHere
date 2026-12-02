@@ -162,6 +162,34 @@ import Testing
         #expect(await engine.layoutsStarted == 4)
     }
 
+    /// The launch's restyle (decision 70) gives a chapter new runs under the same text; the
+    /// reader that reads it again gets pages laid out with them, not the ones kept for the
+    /// old runs.
+    @Test func aChapterRestyledUnderTheSameTextIsLaidOutAgain() async throws {
+        let engine = PageLayoutEngine()
+        let old = Fixture.text(Self.longChapter)
+        let oldPages = await engine.pagination(of: old, in: Fixture.phone)
+        var content = Self.longChapter
+        let second = try #require(Self.secondParagraph)
+        content.styleRuns.append(.init(range: second, kind: .heading(level: 1)))
+        let restyled = Fixture.text(content)
+        #expect(restyled.text == old.text)
+
+        #expect(await engine.cachedLayout(of: restyled, in: Fixture.phone) == nil)
+        let restyledPages = await engine.pagination(of: restyled, in: Fixture.phone)
+        #expect(await engine.layoutsStarted == 2)
+        #expect(restyledPages.pages != oldPages.pages)
+        #expect(await PageLayoutEngine().pagination(of: restyled, in: Fixture.phone) == restyledPages)
+    }
+
+    /// The UTF-16 range of `longChapter`'s second paragraph (the first after its heading).
+    static var secondParagraph: Range<Int>? {
+        let paragraphs = longChapter.text.components(separatedBy: "\n")
+        guard paragraphs.count > 2 else { return nil }
+        let start = paragraphs[0].utf16.count + 1
+        return start..<start + paragraphs[1].utf16.count
+    }
+
     @Test func theLeastRecentlyUsedPaginationIsDropped() async {
         let engine = PageLayoutEngine(cacheLimit: 2)
         let texts = [19.0, 20, 21].map { Fixture.text(size: $0) }

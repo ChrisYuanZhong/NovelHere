@@ -66,12 +66,76 @@ public struct ChapterContent: Sendable, Equatable, Codable {
     public static let attachmentPlaceholder: Character = "\u{FFFC}"
 
     public struct StyleRun: Sendable, Hashable, Codable {
+        /// What a run marks.
+        ///
+        /// `heading`, `emphasis` and `strong` are the structure every format has, drawn
+        /// whatever the appearance says. The other kinds are the book's own formatting
+        /// (decision 70): what the source marks beyond that, stored as published (source
+        /// colors, sizes relative to the book's body text). The reader fits them to the theme
+        /// and the appearance at draw time, and draws none of them while
+        /// `ReaderAppearance.showsBookFormatting` is off. Listening and search ignore them.
+        /// The text is the same with or without them.
+        ///
+        /// Paragraph kinds (`alignment`, `noIndent`, `block`) cover whole paragraphs: an
+        /// importer extends them to the paragraphs they touch.
         public enum Kind: Sendable, Hashable, Codable {
             /// `level` is 1...6, as in h1...h6.
             case heading(level: Int)
+            /// The document marks the text as emphasized (`<em>`, `<i>`, Markdown's `*`):
+            /// always drawn, slanted where the font has a slant.
             case emphasis
+            /// The document marks the text as important (`<strong>`, `<b>`): always drawn
+            /// bold.
             case strong
+            /// The book's own weight (decision 70): text its style sets at 600 or heavier
+            /// where its body text is lighter, beyond what `strong` marks. Drawn as `strong`
+            /// is, only while Book Formatting is on; never emitted inside a heading.
+            case bold
+            /// The book's own slant (decision 70): text its style sets italic or oblique
+            /// where its body text is upright, beyond what `emphasis` marks. Drawn as
+            /// `emphasis` is, only while Book Formatting is on; never emitted inside a
+            /// heading.
+            case italic
+            /// The text's own color as published (opaque sRGB). Never emitted for text in the
+            /// color of the book's body text.
+            case color(ReaderColor)
+            /// Size relative to the book's body text (1 is the body's size), as published,
+            /// within `StyleRun.textScaleRange`; never emitted inside a heading (headings
+            /// have the reader's own sizes) or within `textScaleTolerance` of 1.
+            case textScale(Double)
+            case underline
+            case strikethrough
+            /// Raised and smaller: footnote markers, ordinals.
+            case superscript
+            /// Lowered and smaller: chemical formulas.
+            case `subscript`
+            /// Paragraph kind: how the paragraphs' lines are aligned.
+            case alignment(ParagraphAlignment)
+            /// Paragraph kind: no first-line indent (centered lines, verse, signatures,
+            /// notes set flush).
+            case noIndent
+            /// Paragraph kind: the paragraphs are set off from the body (a quotation, verse,
+            /// a letter, a boxed note). `accent` is the color the source draws its rule or
+            /// frame in, as published, when it has one.
+            case block(BlockKind, accent: ReaderColor?)
         }
+
+        public enum ParagraphAlignment: String, Sendable, Hashable, Codable {
+            case leading, center, trailing, justified
+        }
+
+        public enum BlockKind: String, Sendable, Hashable, Codable {
+            /// Inset, with a rule on the leading side: quotations, verse, letters.
+            case quote
+            /// Inset and framed or tinted: notes, sidebars, quoted documents.
+            case box
+        }
+
+        /// The sizes kept (owner, 2026-12-01: "clamped 0.75–1.5×"). A source size outside
+        /// is brought to the nearer end.
+        public static let textScaleRange: ClosedRange<Double> = 0.75...1.5
+        /// A size this close to the body's is the body's: no run.
+        public static let textScaleTolerance = 0.05
 
         /// UTF-16 offsets into `ChapterContent.text`.
         public var range: Range<Int>
@@ -134,7 +198,14 @@ public enum BookImportError: Error, Equatable, Sendable {
     /// The file could not be read at all (missing, no permission, I/O error).
     case unreadable
     case unsupportedFormat
+    /// Locked by a rights-management scheme (EPUB, MOBI/AZW3, a PDF under a security handler
+    /// other than the standard password one).
     case drmProtected
+    /// Encrypted with a password, which HereBook does not ask for (PDF, Word).
+    case passwordProtected
+    /// Larger than the importer reads, `limitBytes` being its limit; found only once the
+    /// file is opened (an FB2 book's markup, or the document inflated from a ZIP).
+    case tooLarge(limitBytes: Int)
     /// The container was recognized but is broken; the payload is a diagnostic, not UI text.
     case malformed(String)
     /// No text encoding could be determined (TXT).

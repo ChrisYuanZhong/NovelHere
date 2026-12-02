@@ -5,7 +5,8 @@ import ZIPFoundation
 
 /// Read-only view of the EPUB's ZIP container. Entries are read into memory by exact name
 /// and never written to disk, so names that no file system would accept are harmless.
-final class EPUBArchive: Sendable {
+/// Public for the other ZIP-based formats (DOCX, zipped FB2), which need the same limits.
+public final class EPUBArchive: Sendable {
     /// ZIPFoundation's archive is not thread-safe and not Sendable: it only lives behind the lock.
     private struct State {
         let archive: Archive
@@ -14,20 +15,20 @@ final class EPUBArchive: Sendable {
 
     private let state: Mutex<State>
     /// Exact entry names of all files.
-    let names: Set<String>
+    public let names: Set<String>
     /// Forgiving lookup key -> exact name, for references that differ in case, NFC/NFD or slashes.
     private let foldedNames: [String: String]
 
     /// Largest container, package, navigation or content document that is inflated. Parsing
     /// a content document takes many times its size in memory, and real ones stay far below
     /// this (a whole long novel in a single file is about 20 MB).
-    static let maxDocumentSize = 32 * 1024 * 1024
+    public static let maxDocumentSize = 32 * 1024 * 1024
     /// Largest image or other resource handed out.
-    static let maxResourceSize = 128 * 1024 * 1024
+    public static let maxResourceSize = 128 * 1024 * 1024
 
     private static let legacyNameEncodings = [TextEncodings.gb18030, TextEncodings.big5]
 
-    init(url: URL) throws {
+    public init(url: URL) throws {
         guard FileManager.default.isReadableFile(atPath: url.path) else {
             throw BookImportError.unreadable
         }
@@ -52,12 +53,12 @@ final class EPUBArchive: Sendable {
         state = Mutex(State(archive: archive, entries: entries))
     }
 
-    func contains(_ name: String) -> Bool {
+    public func contains(_ name: String) -> Bool {
         names.contains(name)
     }
 
     /// The exact entry name for a path, tolerating case, normalization form and slash differences.
-    func canonicalName(for path: String) -> String? {
+    public func canonicalName(for path: String) -> String? {
         names.contains(path) ? path : foldedNames[Self.fold(path)]
     }
 
@@ -76,11 +77,18 @@ final class EPUBArchive: Sendable {
         return names.isEmpty ? [entry.path] : names
     }
 
+    /// The inflated size an entry's header declares; nil for no such entry. A hint for
+    /// choosing between entries without inflating them: `data(named:limit:)` does not trust
+    /// it, and counts the bytes.
+    public func declaredSize(of name: String) -> UInt64? {
+        state.withLock { state in state.entries[name]?.uncompressedSize }
+    }
+
     private struct LargerThanDeclared: Error {}
 
     /// Inflates one entry. The size in the entry's header is not trusted: bytes are counted as
     /// they come out, and an entry that is over `limit`, or longer than it declared, is refused.
-    func data(named name: String, limit: Int = EPUBArchive.maxDocumentSize) throws -> Data {
+    public func data(named name: String, limit: Int = EPUBArchive.maxDocumentSize) throws -> Data {
         try state.withLock { state in
             guard let entry = state.entries[name] else {
                 throw BookImportError.resourceNotFound(name)
@@ -105,15 +113,15 @@ final class EPUBArchive: Sendable {
         }
     }
 
-    struct Target: Equatable {
-        var entryName: String
-        var fragment: String?
+    public struct Target: Equatable, Sendable {
+        public var entryName: String
+        public var fragment: String?
     }
 
     /// Resolves an href found in `base` (an entry name) to an existing entry.
     /// The fragment is split off, the path percent-decoded and "./" and "../" collapsed.
     /// Returns nil for external URLs and for paths that are not in the archive.
-    func resolve(href: String, relativeTo base: String) -> Target? {
+    public func resolve(href: String, relativeTo base: String) -> Target? {
         let trimmed = href.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
@@ -147,7 +155,7 @@ final class EPUBArchive: Sendable {
     }
 
     /// Joins a relative path onto the directory of `base`; a leading "/" means the archive root.
-    static func join(_ path: String, relativeTo base: String) -> String {
+    public static func join(_ path: String, relativeTo base: String) -> String {
         var components: [Substring] = []
         if !path.hasPrefix("/") {
             // Some packers write entry names with backslashes (the lookup accepts either).

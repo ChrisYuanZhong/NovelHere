@@ -27,6 +27,16 @@ public final class EPUBBook: BookSource {
     /// chapter before it asks for `toc`, which then has none to convert again.
     private let foundAnchors = Mutex<[Int: [String: Int]]>([:])
     private let resolvedTOC = Mutex<[TOCEntry]?>(nil)
+    /// The book's style sheets, each parsed once for all the chapters that link it.
+    private let stylesheets = HTMLStylesheetCache()
+    /// The entry an href in a directory resolved to (nil: none): chapters in one folder link
+    /// the same sheets, and resolving an href in the archive costs more than looking it up.
+    private let resolvedSheets = Mutex<[String: String?]>([:])
+    private static let maxResolvedSheets = 1024
+
+    /// Largest style sheet entry read (`CSSStyleSheet.maxTextSize`): a sheet can carry fonts as
+    /// data URLs ahead of its rules.
+    static let maxStylesheetEntrySize = CSSStyleSheet.maxTextSize
 
     /// - Throws: `BookImportError.unreadable`, `.unsupportedFormat` (not a ZIP, or no EPUB container),
     ///   `.drmProtected`, or `.malformed`.
@@ -146,7 +156,9 @@ public final class EPUBBook: BookSource {
         try archive.data(named: name, limit: EPUBArchive.maxResourceSize)
     }
 
-    private func convert(at index: Int) throws -> ConvertedDocument {
+    /// One spine item converted. `linkingStylesheets: false` leaves the linked style sheets
+    /// out (the tests compare: only the style runs may differ).
+    func convert(at index: Int, linkingStylesheets: Bool = true) throws -> ConvertedDocument {
         guard spine.indices.contains(index) else {
             throw BookImportError.chapterOutOfRange(index)
         }
@@ -159,12 +171,40 @@ public final class EPUBBook: BookSource {
         let data = try archive.data(named: item.entryName)
         guard !data.isEmpty else { return ConvertedDocument() }
         let archive = archive
-        let converted = ContentConverter.convert(data) { href in
-            archive.resolve(href: href, relativeTo: item.entryName)?.entryName
-        }
+        let converted = ContentConverter.convert(
+            data,
+            resolveResource: { href in archive.resolve(href: href, relativeTo: item.entryName)?.entryName },
+            stylesheets: linkingStylesheets ? stylesheetSource(for: item.entryName) : nil)
         guard let converted else {
             throw BookImportError.malformed("unparseable content document: \(item.entryName)")
         }
         return converted
+    }
+
+    /// The style sheets a content document links, resolved in the archive (an `@import`
+    /// relative to the sheet that has it) and parsed once per book.
+    private func stylesheetSource(for document: String) -> StylesheetSource {
+        let archive = archive
+        let cache = stylesheets
+        func sheet(_ href: String, relativeTo base: String) -> (sheet: CSSStyleSheet, name: String)? {
+            // "#..." would be the document (or sheet) itself.
+            guard !href.trimmingCharacters(in: .whitespaces).hasPrefix("#") else { return nil }
+            let directory = base.lastIndex(where: { $0 == "/" || $0 == "\\" }).map { base[..<$0] } ?? ""
+            let key = directory + "\u{0}" + href
+            let name: String?
+            if let known = resolvedSheets.withLock({ $0[key] }) {
+                name = known
+            } else {
+                name = archive.resolve(href: href, relativeTo: base)?.entryName
+                resolvedSheets.withLock { if $0.count < Self.maxResolvedSheets { $0[key] = name } }
+            }
+            guard let name,
+                  let sheet = cache.sheet(named: name, load: { try? archive.data(named: name, limit: Self.maxStylesheetEntrySize) })
+            else { return nil }
+            return (sheet, name)
+        }
+        return StylesheetSource(
+            linked: { sheet($0, relativeTo: document) },
+            imported: { sheet($0, relativeTo: $1 ?? document) })
     }
 }

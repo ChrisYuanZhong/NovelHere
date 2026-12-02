@@ -3,11 +3,13 @@ import ReaderFonts
 import UIKit
 
 /// What the reader sets a chapter's text from besides the chapter itself
-/// (`ReaderLayout.ChapterText`'s inputs, PLAN 4.5 "Appearance"): the appearance, the colors
-/// of the theme in effect, the book's language (the system font's Chinese glyph forms and
-/// line breaking), the system's Bold Text, and the screen, since images are decoded no
-/// larger than it can show them. The font's use in this process is part of it (`FontUse`):
-/// a face that registers after the reader opened is found only when the text is set again.
+/// (`ReaderLayout.ChapterText`'s inputs, PLAN 4.5 "Appearance"): the appearance (its Book
+/// Formatting switch included, decision 70), the colors of the theme in effect, the book's
+/// language (the system font's Chinese glyph forms and line breaking), the system's Bold
+/// Text and Increase Contrast (the book's colors are fitted to 7:1 under it), and the
+/// screen, since images are decoded no larger than it can show them. The font's use in this
+/// process is part of it (`FontUse`): a face that registers after the reader opened is
+/// found only when the text is set again.
 ///
 /// It holds only what changes the text, so an equal style is the same text: keeping the
 /// screen on and the page turn are left out of the appearance (as `ChapterText` leaves them
@@ -51,10 +53,13 @@ nonisolated struct ReaderTextStyle: Sendable, Hashable {
     var font: FontUse
     /// Bold Text is on (Settings, Accessibility): the body is set one weight heavier.
     var boldText: Bool
+    /// Increase Contrast is on (Settings, Accessibility): the book's own colors are fitted
+    /// to 7:1 on the page rather than 4.5:1. Colors only: it lays out alike.
+    var increasedContrast: Bool
 
     init(
         appearance: ReaderAppearance, palette: ReaderPalette, language: String?, displayScale: CGFloat,
-        longerSide: CGFloat, font: FontUse, boldText: Bool
+        longerSide: CGFloat, font: FontUse, boldText: Bool, increasedContrast: Bool = false
     ) {
         self.appearance = Self.textAppearance(appearance)
         self.palette = palette
@@ -62,6 +67,7 @@ nonisolated struct ReaderTextStyle: Sendable, Hashable {
         imageMaxPixels = (longerSide * displayScale).rounded(.up)
         self.font = font
         self.boldText = boldText
+        self.increasedContrast = increasedContrast
     }
 
     /// The appearance as far as it sets the text: the page turn and keeping the screen on
@@ -74,12 +80,15 @@ nonisolated struct ReaderTextStyle: Sendable, Hashable {
     }
 
     /// The other style sets every character where this one does: it differs only in the
-    /// theme's colors (`ChapterText.LayoutKey` leaves them out), so the pages laid out for
-    /// one are the other's (a color dragged across the picker).
+    /// theme's colors or Increase Contrast, which colors the book's text only
+    /// (`ChapterText.LayoutKey` leaves them out), so the pages laid out for one are the
+    /// other's (a color dragged across the picker). The Book Formatting switch moves
+    /// characters: it is part of the appearance compared.
     func laysOutLike(_ other: ReaderTextStyle) -> Bool {
         var same = other
         same.palette = palette
         same.appearance.theme = appearance.theme
+        same.increasedContrast = increasedContrast
         return same == self
     }
 

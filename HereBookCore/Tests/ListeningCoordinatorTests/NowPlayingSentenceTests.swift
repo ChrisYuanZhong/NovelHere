@@ -48,9 +48,10 @@ import TTSPlanning
         #expect(harness.nowPlaying.infos.last?.sentence == Fixture.sentence(0, 0))
     }
 
-    /// Show Sentence as Lyrics off: Now Playing shows the author as before decision 75 and
-    /// is not published again at each sentence; turned on, the sentence comes at once.
-    @Test func turnedOffNowPlayingShowsTheAuthorAndKeepsStill() async throws {
+    /// Show Sentence as Lyrics off: Now Playing is given no sentence (it shows the book and
+    /// its author) and is not published again at each sentence; turned on, the sentence
+    /// comes at once.
+    @Test func turnedOffNowPlayingHasNoSentenceAndKeepsStill() async throws {
         let harness = Harness(preferences: ListeningPreferences(showsSentenceLyrics: false))
         _ = await harness.store(chapter: 0, [0..<3, 3..<6])
         await harness.start()

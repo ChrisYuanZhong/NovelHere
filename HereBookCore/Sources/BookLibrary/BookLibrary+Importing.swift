@@ -41,7 +41,8 @@ extension BookLibrary {
         BookRecord(
             id: bookID, metadata: source.metadata, format: source.format,
             sourceFileName: BookFiles.sourceFileName(for: source.format.rawValue), sourceEncoding: source.sourceEncoding,
-            toc: staged.toc, chapterCount: staged.chapters.count, importedAt: dates.now())
+            toc: staged.toc, chapterCount: staged.chapters.count, importedAt: dates.now(),
+            styleVersion: Self.currentStyleVersion)
     }
 
     /// Moves a new book's staged directory to `<bookID>/` and inserts its rows, on the
