@@ -87,6 +87,9 @@ struct StepButtonStyleView: View {
                         .accessibilityHidden(true)
                     }
                     .labelStyle(StyleOptionLabelStyle())
+                    // Before the row's spacer: the name takes the room the checkmark leaves
+                    // rather than half of it, so it stays whole at the larger text sizes.
+                    .layoutPriority(1)
                     .tag(style)
                 }
             } label: {
@@ -101,15 +104,25 @@ struct StepButtonStyleView: View {
     }
 }
 
-/// An option's symbols in a column of their own before its name, so the two names line up.
+/// An option's symbols in a column of their own before its name, so the two names line up;
+/// at the accessibility text sizes, above its name, which then has the row's whole width and
+/// stays whole.
 private struct StyleOptionLabelStyle: LabelStyle {
     @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 64
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 12) {
-            configuration.icon
-                .frame(minWidth: iconWidth, alignment: .leading)
-            configuration.title
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                configuration.icon
+                configuration.title
+            }
+        } else {
+            HStack(spacing: 12) {
+                configuration.icon
+                    .frame(minWidth: iconWidth, alignment: .leading)
+                configuration.title
+            }
         }
     }
 }

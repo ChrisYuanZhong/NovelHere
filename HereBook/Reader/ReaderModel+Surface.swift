@@ -1,6 +1,5 @@
 import CoreModel
 import Listening
-import OSLog
 import QuartzCore
 import SwiftUI
 import UIKit
@@ -56,28 +55,12 @@ extension ReaderModel {
     }
 
     /// A surface's text came to rest, moved by the user or not: the place is saved,
-    /// 回到朗读位置 follows what is on screen, VoiceOver's "Position in Chapter" reads the
-    /// new place, and detached read-along follows again when the rest left the sentence in
-    /// place (`ReadAlong.rested`, decision 64).
+    /// 回到朗读位置 follows what is on screen, and VoiceOver's "Position in Chapter" reads the
+    /// new place. A rest never makes read-along follow again (decision 64).
     func surfaceSettled(at place: TextPosition, title: String, visible: ClosedRange<Int>) {
         settled(at: place, title: title, visible: visible)
         updateListeningOnScreen()
         surfaceSpanChanged(surface?.scrubSpan())
-        // Also with no listening sentence: the user's move is over all the same.
-        guard readAlong.mode == .detached, let surface else { return }
-        let spot = listening.map { surface.followSpot(of: $0) } ?? .away
-        #if DEBUG
-            let engaged = readAlong.rested(at: spot)
-            if engaged {
-                Self.logger.info("Read-along: detached → following (rest, \(Self.describe(spot), privacy: .public))")
-            } else if case .line(let top, let band) = spot {
-                let why = FollowLine.isInUpperThird(top: top, of: band) ? "moved down" : "not in the upper third"
-                Self.logger.info(
-                    "Read-along: stays detached at rest (\(why, privacy: .public), \(Self.describe(spot), privacy: .public))")
-            }
-        #else
-            readAlong.rested(at: spot)
-        #endif
     }
 
     /// The sentence menu's action on the selection it was made for, in the chapter it was

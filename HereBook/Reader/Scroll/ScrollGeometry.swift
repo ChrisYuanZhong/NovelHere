@@ -123,9 +123,12 @@ struct ScrollGeometry: Equatable {
     /// Following's offset (read-along, requests-10 decision 64): the sentence's first line at
     /// its target in the follow band `readable` (screen y), on the line a fifth of the way
     /// down, raised for a sentence too tall to end above the band's bottom from there
-    /// (`FollowLine.target`). A chapter without text is shown from its top.
+    /// (`FollowLine.target`), as far as the strip's end and the `room` under it allow
+    /// (`sheetRoom`: the book's last lines rise above the reader's player sheet). A chapter
+    /// without text is shown from its top.
     func followOffset(
-        for sentence: ListeningMark, in strip: ScrollStrip, columns: [Int: ChapterColumn], band readable: Range<CGFloat>
+        for sentence: ListeningMark, in strip: ScrollStrip, columns: [Int: ChapterColumn], band readable: Range<CGFloat>,
+        room: CGFloat = 0
     ) -> CGFloat? {
         let start = TextPosition(chapterIndex: sentence.chapterIndex, utf16Offset: sentence.utf16Range.lowerBound)
         guard let (block, column, line) = locate(start, in: strip, columns: columns) else {
@@ -133,7 +136,18 @@ struct ScrollGeometry: Equatable {
         }
         let height = lastLine(of: sentence, in: column).map { column.lines[$0].bottom - line.top } ?? (line.bottom - line.top)
         let target = FollowLine.target(in: readable, sentenceHeight: height)
-        return clamped((block.stripY(line.top) - target).rounded(), in: strip)
+        return clamped((block.stripY(line.top) - target).rounded(), in: strip, room: room)
+    }
+
+    /// Whether going to `target` moves the text from `offset`: always while the target is
+    /// not known (nil: its chapter or line is not laid out where the text is, so it is read
+    /// first), else when it is half a point away or more. Back to Listening Position shows
+    /// only while its reveal would move the text (requests-10): never at the strip's end with
+    /// the sentence as high as it can go, nor at the book's start with a chapter's title under
+    /// the top bar.
+    static func moves(from offset: CGFloat, to target: CGFloat?) -> Bool {
+        guard let target else { return true }
+        return abs(target - offset) >= 0.5
     }
 
     /// The sentence on screen at `offset`, from its first line's top to its last line's
@@ -181,10 +195,43 @@ struct ScrollGeometry: Equatable {
         return bottom > offset + readable.lowerBound && top < offset + readable.upperBound
     }
 
-    /// The offset kept between the strip's top and its bottom less a screen.
-    func clamped(_ offset: CGFloat, in strip: ScrollStrip) -> CGFloat {
-        min(max(offset, 0), max((strip.height - screen).rounded(.down), 0))
+    /// The offset kept between the strip's top and its bottom less a screen, and the `room`
+    /// under the strip's end (`sheetRoom`, `room(sheetRoom:keeping:in:)`).
+    func clamped(_ offset: CGFloat, in strip: ScrollStrip, room: CGFloat = 0) -> CGFloat {
+        min(max(offset, 0), maxOffset(in: strip, room: room))
     }
+
+    /// The farthest offset: the strip's bottom less a screen, with `room` under the strip's
+    /// end; never above the strip's top.
+    func maxOffset(in strip: ScrollStrip, room: CGFloat = 0) -> CGFloat {
+        max((strip.height - screen + room).rounded(.down), 0)
+    }
+
+    // MARK: - Room under the strip's end (requests-10, the reader's compact player)
+
+    /// The room under the strip's end while the reader's player sheet covers the lower part
+    /// of the text, its top at `sheetTop` (screen y; nil: no sheet, or one that does not
+    /// count, `SheetCover`): enough for the last line, which otherwise ends at the band's
+    /// bottom at the strip's end, to end `FollowLine.margin` above the sheet. So following, the
+    /// headphones, Back to Listening Position and the finger can bring the book's last lines
+    /// (in Scroll, a chapter's) above the sheet. Whole points.
+    func sheetRoom(sheetTop: CGFloat?) -> CGFloat {
+        guard let sheetTop else { return 0 }
+        return max((band.maxY - sheetTop + FollowLine.margin).rounded(.up), 0)
+    }
+
+    /// The room kept under the strip's end: the sheet's (`sheetRoom`), and at least what the
+    /// offset uses now, so the sheet going large or away never moves the text; the rest of
+    /// it goes once the text rests above it. An offset less than half a point past the
+    /// strip's end (the scroll view's own end, on the pixel grid) uses none. Whole points.
+    func room(sheetRoom: CGFloat, keeping offset: CGFloat, in strip: ScrollStrip) -> CGFloat {
+        let end = strip.height - screen
+        guard offset > 0, offset - end >= Self.roomSlack else { return max(sheetRoom, 0) }
+        return max(sheetRoom, (offset.rounded(.up) - end).rounded(.up))
+    }
+
+    /// Less than this past the strip's end is the end itself.
+    static let roomSlack: CGFloat = 0.5
 
     // MARK: - A chapter's range (the scrubber and the status bar's tap; design.md §1.8, §3)
 

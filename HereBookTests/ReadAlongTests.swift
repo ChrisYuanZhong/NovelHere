@@ -2,16 +2,15 @@ import CoreGraphics
 import Testing
 @testable import HereBook
 
-/// requests-10 decision 64: read-along. While it follows, every change of the listening
-/// sentence moves the text unless held; the user's own move detaches it; a rest of the user's
-/// move with the sentence in the band's upper third (not after a move back to re-read), the
-/// voice catching up with what is shown once the text is at rest, and the explicit reveals
-/// follow again. The band is the reader's with the bars and the compact player (116..<580)
-/// unless noted.
+/// requests-10 decision 64: read-along, the owner's rule to the letter ("if user didn't
+/// scroll the text since the last auto scroll, auto scroll on next sentence change"). While
+/// it follows, every change of the listening sentence moves the text unless held; the user's
+/// own move detaches it, and only an explicit action (Play, Read from Here, Back to Listening
+/// Position, the headphones, the book opening at the sentence) follows again.
 struct ReadAlongTests {
-    private let band: Range<CGFloat> = 116..<580
     private let first = ListeningMark(chapterIndex: 3, utf16Range: 100..<140, isActive: true)
     private let second = ListeningMark(chapterIndex: 3, utf16Range: 140..<190, isActive: true)
+    private let third = ListeningMark(chapterIndex: 3, utf16Range: 190..<230, isActive: true)
 
     private var following: ReadAlong {
         var readAlong = ReadAlong()
@@ -19,30 +18,17 @@ struct ReadAlongTests {
         return readAlong
     }
 
-    /// The user's move from `spot` is under way: its rest has not come yet.
-    private func moved(from spot: FollowSpot = .away) -> ReadAlong {
+    private var detached: ReadAlong {
         var readAlong = following
-        readAlong.userMoved(from: spot)
+        readAlong.userMoved()
         return readAlong
-    }
-
-    /// The user's move from `spot` came to rest with the sentence off screen: detached.
-    private func detached(from spot: FollowSpot = .away) -> ReadAlong {
-        var readAlong = moved(from: spot)
-        readAlong.rested(at: .away)
-        return readAlong
-    }
-
-    private func line(_ top: CGFloat) -> FollowSpot {
-        .line(top: top, band: band)
     }
 
     @Test func followsEverySentenceWhileFollowing() {
         var readAlong = following
-        #expect(readAlong.sentenceChanged(from: first, to: second, spot: .away, isHeld: false) == .follow)
+        #expect(readAlong.sentenceChanged(from: first, to: second, isHeld: false) == .follow)
         #expect(readAlong.mode == .following)
-        let third = ListeningMark(chapterIndex: 3, utf16Range: 190..<230, isActive: true)
-        #expect(readAlong.sentenceChanged(from: second, to: third, spot: .away, isHeld: false) == .follow)
+        #expect(readAlong.sentenceChanged(from: second, to: third, isHeld: false) == .follow)
         #expect(readAlong.mode == .following)
     }
 
@@ -50,138 +36,61 @@ struct ReadAlongTests {
     /// is not owed; the mode stays, and the next change asks again.
     @Test func aHoldSkipsTheChangeAndKeepsFollowing() {
         var readAlong = following
-        #expect(readAlong.sentenceChanged(from: first, to: second, spot: .away, isHeld: true) == nil)
+        #expect(readAlong.sentenceChanged(from: first, to: second, isHeld: true) == nil)
         #expect(readAlong.mode == .following)
-        let third = ListeningMark(chapterIndex: 3, utf16Range: 190..<230, isActive: true)
-        #expect(readAlong.sentenceChanged(from: second, to: third, spot: .away, isHeld: false) == .follow)
+        #expect(readAlong.sentenceChanged(from: second, to: third, isHeld: false) == .follow)
     }
 
-    @Test func aUserMoveDetaches() {
+    /// The user's move detaches, and nothing but an explicit action follows again: no
+    /// sentence change, read aloud or moved while paused, wherever the voice or the text is.
+    @Test func aUserMoveDetachesUntilAnExplicitAction() {
         var readAlong = following
-        readAlong.userMoved(from: line(209))
+        readAlong.userMoved()
         #expect(readAlong.mode == .detached)
-        #expect(readAlong.moveStart == line(209))
-        #expect(readAlong.isUserMoving)
-        #expect(readAlong.sentenceChanged(from: first, to: second, spot: line(400), isHeld: false) == nil)
+        #expect(readAlong.sentenceChanged(from: first, to: second, isHeld: false) == nil)
+        #expect(readAlong.sentenceChanged(from: second, to: third, isHeld: false) == nil)
+        #expect(readAlong.sentenceChanged(from: second.paused, to: third.paused, isHeld: false) == nil)
         #expect(readAlong.mode == .detached)
-    }
-
-    /// A move forward, or one that brings the sentence back from above or below the screen,
-    /// following again at its rest in the upper third (116 to 270.7).
-    @Test func aRestInTheUpperThirdFollowsAgain() {
-        var pushedUp = moved(from: line(500))
-        #expect(pushedUp.rested(at: line(260)) == true)
-        #expect(pushedUp.mode == .following)
-        #expect(pushedUp.moveStart == nil)
-        #expect(!pushedUp.isUserMoving)
-        var fromAway = moved(from: .away)
-        #expect(fromAway.rested(at: line(200)) == true)
-        #expect(fromAway.mode == .following)
-        var fromAbove = moved(from: line(-300))
-        #expect(fromAbove.rested(at: line(250)) == true)
-        #expect(fromAbove.mode == .following)
-        // Following already: a rest changes nothing.
-        var readAlong = following
-        #expect(readAlong.rested(at: line(500)) == false)
+        // Another move changes nothing.
+        readAlong.userMoved()
+        #expect(readAlong.mode == .detached)
+        // Back to Listening Position, Read from Here, the headphones, the book opening at the
+        // sentence: an explicit reveal, then every change is followed again.
+        readAlong.engage()
         #expect(readAlong.mode == .following)
+        #expect(readAlong.sentenceChanged(from: third, to: second, isHeld: false) == .follow)
     }
 
-    /// A move that carried the sentence down the screen (back to re-read) never follows
-    /// again at its rest; within 4 points it is no move down. Below the upper third, no rest
-    /// follows again.
-    @Test func aMoveBackToReReadStaysDetached() {
-        var readAlong = moved(from: line(209))
-        #expect(readAlong.rested(at: line(250)) == false)
-        #expect(readAlong.mode == .detached)
-        #expect(!readAlong.isUserMoving)
-        #expect(readAlong.rested(at: line(212)) == true)
-        #expect(readAlong.mode == .following)
-        var pushed = moved(from: line(500))
-        #expect(pushed.rested(at: line(300)) == false)
-        #expect(pushed.mode == .detached)
-    }
-
-    @Test func aRestAwayOrOnAnotherPageStaysDetached() {
-        var readAlong = moved()
-        #expect(readAlong.rested(at: .away) == false)
-        #expect(readAlong.mode == .detached)
-        #expect(readAlong.rested(at: .onPage) == true)
-        #expect(readAlong.mode == .following)
-    }
-
-    /// Detached, a change whose sentence starts at or above the line (208.8 + 8) or on the
-    /// page shown follows again, and is followed; while held, it follows again but moves
-    /// nothing.
-    @Test func theVoiceCatchingUpFollowsAgain() {
-        var caughtUp = detached()
-        #expect(caughtUp.sentenceChanged(from: first, to: second, spot: line(150), isHeld: false) == .follow)
-        #expect(caughtUp.mode == .following)
-        var below = detached()
-        #expect(below.sentenceChanged(from: first, to: second, spot: line(230), isHeld: false) == nil)
-        #expect(below.mode == .detached)
-        var onPage = detached()
-        #expect(onPage.sentenceChanged(from: first, to: second, spot: .onPage, isHeld: false) == .follow)
-        #expect(onPage.mode == .following)
-        var held = detached()
-        #expect(held.sentenceChanged(from: first, to: second, spot: line(150), isHeld: true) == nil)
-        #expect(held.mode == .following)
-        // Above the band is not caught up.
-        var above = detached()
-        #expect(above.sentenceChanged(from: first, to: second, spot: line(100), isHeld: false) == nil)
-        #expect(above.mode == .detached)
-    }
-
-    /// Mid-drag, mid-fling, mid-turn or while a jump's chapter loads, the sentence passing
-    /// the line is not the voice catching up: following then would pull the text back from
-    /// where the user takes it. The move's rest decides, and after it the voice catches up.
-    @Test func theVoiceCatchesUpOnlyWithTheTextAtRest() {
-        var readAlong = moved(from: line(209))
-        #expect(readAlong.sentenceChanged(from: first, to: second, spot: line(150), isHeld: false) == nil)
-        #expect(readAlong.sentenceChanged(from: first, to: second, spot: .onPage, isHeld: true) == nil)
-        #expect(readAlong.mode == .detached)
-        #expect(readAlong.isUserMoving)
-        // A read-ahead: the move carried the sentence above the screen, and it rests there.
-        #expect(readAlong.rested(at: line(-200)) == false)
-        #expect(!readAlong.isUserMoving)
-        #expect(readAlong.sentenceChanged(from: first, to: second, spot: line(-170), isHeld: false) == nil)
-        // The voice reaches the part above the line.
-        #expect(readAlong.sentenceChanged(from: first, to: second, spot: line(150), isHeld: false) == .follow)
-        #expect(readAlong.mode == .following)
-        // Playback starting reveals whatever the move.
-        var starting = moved(from: line(209))
-        #expect(starting.sentenceChanged(from: first.paused, to: first, spot: .away, isHeld: true) == .reveal)
-        #expect(!starting.isUserMoving)
-    }
-
-    /// Playback starting, from any control: an explicit reveal, and following, whatever the
-    /// mode, the hold or where the sentence is.
+    /// Playback starting, from any control (Play): an explicit reveal, and following, whatever
+    /// the mode or the hold.
     @Test func playbackStartingRevealsAndFollowsWhateverTheState() {
-        var readAlong = moved(from: line(209))
-        #expect(readAlong.sentenceChanged(from: first.paused, to: second, spot: .away, isHeld: true) == .reveal)
+        var readAlong = detached
+        #expect(readAlong.sentenceChanged(from: first.paused, to: second, isHeld: true) == .reveal)
         #expect(readAlong.mode == .following)
         var opened = ReadAlong()
-        #expect(opened.sentenceChanged(from: nil, to: first, spot: .away, isHeld: true) == .reveal)
+        #expect(opened.sentenceChanged(from: nil, to: first, isHeld: true) == .reveal)
         #expect(opened.mode == .following)
-        var resumed = detached()
-        #expect(resumed.sentenceChanged(from: first.paused, to: first, spot: .away, isHeld: false) == .reveal)
+        var resumed = detached
+        #expect(resumed.sentenceChanged(from: first.paused, to: first, isHeld: false) == .reveal)
+        #expect(resumed.mode == .following)
     }
 
     /// A skip while paused (Go Back, a chapter button, Siri, the lock screen) is followed
     /// while following, so the listener sees where it landed; detached, nothing moves.
     @Test func aPausedSentenceMovingFollowsOnlyWhileFollowing() {
         var readAlong = following
-        #expect(readAlong.sentenceChanged(from: first.paused, to: second.paused, spot: .away, isHeld: false) == .follow)
-        var away = detached()
-        #expect(away.sentenceChanged(from: first.paused, to: second.paused, spot: .away, isHeld: false) == nil)
+        #expect(readAlong.sentenceChanged(from: first.paused, to: second.paused, isHeld: false) == .follow)
+        var away = detached
+        #expect(away.sentenceChanged(from: first.paused, to: second.paused, isHeld: false) == nil)
         #expect(away.mode == .detached)
     }
 
     @Test func nothingMovesForAPauseOrTheSameSentence() {
-        for start in [following, detached(from: line(150))] {
+        for start in [following, detached] {
             var readAlong = start
-            #expect(readAlong.sentenceChanged(from: first, to: first.paused, spot: line(150), isHeld: false) == nil)
-            #expect(readAlong.sentenceChanged(from: first, to: first, spot: line(150), isHeld: false) == nil)
-            #expect(readAlong.sentenceChanged(from: nil, to: first.paused, spot: line(150), isHeld: false) == nil)
+            #expect(readAlong.sentenceChanged(from: first, to: first.paused, isHeld: false) == nil)
+            #expect(readAlong.sentenceChanged(from: first, to: first, isHeld: false) == nil)
+            #expect(readAlong.sentenceChanged(from: nil, to: first.paused, isHeld: false) == nil)
             #expect(readAlong.mode == start.mode)
         }
     }
@@ -190,30 +99,28 @@ struct ReadAlongTests {
     @Test func theNextChapterFollowsByTheSameRule() {
         let next = ListeningMark(chapterIndex: 4, utf16Range: 0..<30, isActive: true)
         var readAlong = following
-        #expect(readAlong.sentenceChanged(from: second, to: next, spot: .away, isHeld: false) == .follow)
+        #expect(readAlong.sentenceChanged(from: second, to: next, isHeld: false) == .follow)
         #expect(readAlong.mode == .following)
-        var away = detached()
-        #expect(away.sentenceChanged(from: second, to: next, spot: .away, isHeld: false) == nil)
-        var shown = detached()
-        #expect(shown.sentenceChanged(from: second, to: next, spot: line(150), isHeld: false) == .follow)
+        var away = detached
+        #expect(away.sentenceChanged(from: second, to: next, isHeld: false) == nil)
         // The same range in another chapter is another sentence.
         let sameRange = ListeningMark(chapterIndex: 4, utf16Range: 140..<190, isActive: true)
         var other = following
-        #expect(other.sentenceChanged(from: second, to: sameRange, spot: .away, isHeld: false) == .follow)
+        #expect(other.sentenceChanged(from: second, to: sameRange, isHeld: false) == .follow)
     }
 
-    @Test func engageIsExplicit() {
-        var readAlong = moved(from: line(400))
-        #expect(readAlong.moveStart != nil)
-        readAlong.engage()
-        #expect(readAlong.mode == .following)
-        #expect(readAlong.moveStart == nil)
-        #expect(!readAlong.isUserMoving)
+    /// Detached until the text first follows: a book opened at its reading position follows
+    /// at its first explicit action.
+    @Test func itStartsDetached() {
         #expect(ReadAlong().mode == .detached)
+        var opened = ReadAlong()
+        #expect(opened.sentenceChanged(from: first, to: second, isHeld: false) == nil)
+        opened.engage()
+        #expect(opened.mode == .following)
     }
 }
 
-/// The read-along line and its zones (decision 64), in screen points.
+/// The read-along line (decision 64), in screen points.
 struct FollowLineTests {
     private func near(_ value: CGFloat, _ expected: CGFloat) -> Bool {
         abs(value - expected) < 0.001
@@ -263,42 +170,22 @@ struct FollowLineTests {
         // The continuous style moves the first two.
         #expect(FollowLine.needsMove(top: 500, bottom: 554, in: band, style: .continuous))
     }
-
-    @Test func theUpperThirdAndTheLineZones() {
-        let band: Range<CGFloat> = 116..<580
-        #expect(FollowLine.isInUpperThird(top: 116, of: band))
-        #expect(FollowLine.isInUpperThird(top: 270, of: band))
-        #expect(!FollowLine.isInUpperThird(top: 271, of: band))
-        #expect(!FollowLine.isInUpperThird(top: 115.4, of: band))
-        #expect(FollowLine.isAtOrAboveLine(top: 216.8, of: band))
-        #expect(!FollowLine.isAtOrAboveLine(top: 217, of: band))
-        #expect(!FollowLine.isAtOrAboveLine(top: 115.4, of: band))
-        #expect(FollowSpot.line(top: 216.8, band: band).isCaughtUp)
-        #expect(!FollowSpot.line(top: 217, band: band).isCaughtUp)
-        #expect(FollowSpot.onPage.isCaughtUp)
-        #expect(!FollowSpot.away.isCaughtUp)
-    }
 }
 
 /// The reader's headphones (requests-10): whether opening the player brings the sentence
 /// above it.
 struct PlayerRevealTests {
-    /// This book heard: always, even scrolled far away (the owner's words).
-    @Test func heardHereAlwaysRevealsTheSentence() {
-        #expect(PlayerReveal.wanted(isOpenHere: true, isAudible: true, isOnScreen: true))
-        #expect(PlayerReveal.wanted(isOpenHere: true, isAudible: true, isOnScreen: false))
+    /// This book open for listening, playing or paused: always, even with the sentence
+    /// scrolled far off screen (the owner's words).
+    @Test func thisBooksSentenceIsAlwaysRevealed() {
+        #expect(PlayerReveal.wanted(isOpenHere: true, hasSentence: true))
     }
 
-    /// Paused: the lighter highlight is lifted above the sheet only while it is on screen.
-    @Test func pausedRevealsOnlyASentenceOnScreen() {
-        #expect(PlayerReveal.wanted(isOpenHere: true, isAudible: false, isOnScreen: true))
-        #expect(!PlayerReveal.wanted(isOpenHere: true, isAudible: false, isOnScreen: false))
-    }
-
-    /// Another book's player, or none: nothing moves.
-    @Test func anotherBookNeverReveals() {
-        #expect(!PlayerReveal.wanted(isOpenHere: false, isAudible: true, isOnScreen: true))
-        #expect(!PlayerReveal.wanted(isOpenHere: false, isAudible: false, isOnScreen: true))
+    /// Another book's player, or none, or no sentence here: nothing moves.
+    @Test func anotherBookOrNoSentenceNeverReveals() {
+        #expect(!PlayerReveal.wanted(isOpenHere: false, hasSentence: true))
+        #expect(!PlayerReveal.wanted(isOpenHere: true, hasSentence: false))
+        #expect(!PlayerReveal.wanted(isOpenHere: false, hasSentence: false))
     }
 }
 

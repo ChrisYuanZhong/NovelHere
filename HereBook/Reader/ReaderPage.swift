@@ -278,18 +278,22 @@ struct ReaderPage: View {
     /// 回到朗读位置 over the bottom bar. The bar is made the first time the controls show
     /// and then kept, faded out, untouchable and hidden from VoiceOver while they are
     /// hidden (design.md §1.2's keep-alive fallback: making it at each show cost more than a
-    /// 120 Hz frame, measured). It sits where the system's bottom bar sat, its bottom 6
-    /// points into the home indicator's band; with the bars hidden the button sits in the
-    /// page's footer band.
+    /// 120 Hz frame, measured), and likewise while the compact player covers it (its glass
+    /// would show through the sheet's, and VoiceOver would reach its buttons under it), in
+    /// place, so the band the text follows in does not change. It sits where the system's
+    /// bottom bar sat, its bottom 6 points into the home indicator's band; with the bars
+    /// hidden the button sits in the page's footer band.
     private var bottomControls: some View {
         ZStack(alignment: .bottom) {
             if hasShownControls {
+                let showsBar = showsControls && !isUsableUnderPlayer
                 ReaderBottomBar(reader: reader) { openPlayer() }
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bottomBarTop = $0 }
                     .padding(.bottom, barBottomPadding)
-                    .opacity(showsControls ? 1 : 0)
-                    .allowsHitTesting(showsControls)
-                    .accessibilityHidden(!showsControls)
+                    .opacity(showsBar ? 1 : 0)
+                    .allowsHitTesting(showsBar)
+                    .accessibilityHidden(!showsBar)
+                    .animation(.easeInOut(duration: 0.2), value: isUsableUnderPlayer)
             }
             // 8 points between the button's capsule and the bar: the button is drawn 5
             // points past its 18-point band on either side. Over the compact player, just above
@@ -515,13 +519,14 @@ struct ReaderPage: View {
     private var isReading: Bool { reader.phase == .reading }
 
     /// 回到朗读位置 (requests-5 decision 41, requests-6 decision 47), playing or paused, while
-    /// no part of the listening sentence is on screen, and only for the page: not while a
-    /// sheet covers it, where it could not be used and its color shows through the sheet's
-    /// glass like a selected row. The compact player leaves the page usable: the button then
-    /// floats just above the sheet (addendum A5).
+    /// no part of the listening sentence is on screen and a tap would move the text, and only
+    /// for the page: not while a sheet covers it, where it could not be used and its color
+    /// shows through the sheet's glass like a selected row. The compact player leaves the page
+    /// usable: the button then floats just above the sheet (addendum A5).
     private var showsReturnButton: Bool {
         ReturnToListening.isShown(
-            listening: reader.listening, isOnScreen: reader.listeningOnScreen, isShowingSheet: isCoveringSheetUp)
+            listening: reader.listening, isOnScreen: reader.listeningOnScreen, revealMoves: reader.returnMovesText,
+            isShowingSheet: isCoveringSheetUp)
     }
 
     private var isShowingSheet: Bool {

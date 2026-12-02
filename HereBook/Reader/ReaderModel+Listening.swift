@@ -80,31 +80,24 @@ extension ReaderModel {
     /// follows from then on. Another sentence, read aloud or moved while paused by a control,
     /// moves the text as read-along says (requests-10 decision 64, `ReadAlong`): while it
     /// follows, unless held (a finger, the menu, a scrub, the second after a touch: nothing
-    /// owed); while detached, only once the voice caught up with what is shown, the user's
-    /// move having come to rest. Pausing keeps the text where it is. 回到朗读位置 follows what
-    /// is on screen at once (decision 47).
+    /// owed); never once the user moved the text, until an explicit action follows again.
+    /// Pausing keeps the text where it is. 回到朗读位置 follows what is on screen at once
+    /// (decision 47).
     func listeningChanged(to mark: ListeningMark?) {
         let previous = listening
         listening = mark
         rememberListening(mark)
-        // Where the new sentence is is looked for before anything moves or is painted.
+        // The text moves before the new sentence is painted.
         if let mark, let surface {
-            let wasFollowing = readAlong.mode == .following
-            // Only detached text at rest can be caught up with.
-            let asksSpot = !wasFollowing && !readAlong.isUserMoving
-            let spot = asksSpot ? surface.followSpot(of: mark) : .away
-            let isHeld = surface.isMenuUp || !touch.isQuiet(at: CACurrentMediaTime())
             #if DEBUG
-                let wasMoving = readAlong.isUserMoving
-                let before = asksSpot ? spot : surface.followSpot(of: mark)
+                let wasFollowing = readAlong.mode == .following
             #endif
-            let move = readAlong.sentenceChanged(from: previous, to: mark, spot: spot, isHeld: isHeld)
+            let isHeld = surface.isMenuUp || !touch.isQuiet(at: CACurrentMediaTime())
+            let move = readAlong.sentenceChanged(from: previous, to: mark, isHeld: isHeld)
             if let move { surface.reveal(mark, as: move == .reveal ? .explicit : .follow) }
             #if DEBUG
                 if previous != mark {
-                    logTransition(
-                        to: mark, move: move, wasFollowing: wasFollowing, wasMoving: wasMoving, isHeld: isHeld,
-                        spot: before)
+                    logTransition(to: mark, move: move, wasFollowing: wasFollowing, isHeld: isHeld)
                 }
             #endif
         }
@@ -121,22 +114,17 @@ extension ReaderModel {
 
     /// The user moved the text (a drag or fling, a page turn, the status bar's tap, a scrub
     /// that moved, VoiceOver's scroll or Position in Chapter, a jump, a chapter button):
-    /// read-along detaches, keeping where the sentence was as the move began (decision 64),
-    /// and the quiet second starts again. A reveal the headphones armed is not made.
+    /// read-along detaches until an explicit action (decision 64), and the quiet second
+    /// starts again. A reveal the headphones armed is not made.
     func userMovedText(_ why: StaticString) {
         noteSurfaceActivity()
         disarmPlayerReveal(because: "the user moved the text")
-        let spot = listening.flatMap { surface?.followSpot(of: $0) } ?? .away
         #if DEBUG
-            let wasFollowing = readAlong.mode == .following
-        #endif
-        readAlong.userMoved(from: spot)
-        #if DEBUG
-            if wasFollowing {
-                Self.logger.info(
-                    "Read-along: following → detached (\(why.description, privacy: .public), \(Self.describe(spot), privacy: .public))")
+            if readAlong.mode == .following {
+                Self.logger.info("Read-along: following → detached (\(why.description, privacy: .public))")
             }
         #endif
+        readAlong.userMoved()
     }
 
     /// Something of the user's on the surface began or ended (a lift, the end of a fling or
@@ -147,39 +135,22 @@ extension ReaderModel {
     }
 
     #if DEBUG
-        /// What a change of the listening sentence did to the text, by offsets and points only
-        /// (no book text), for the simulator checks of decision 64: the mode, the decision, and
-        /// where the sentence's first line was in the follow band.
-        private func logTransition(
-            to mark: ListeningMark, move: AutoFollow.Move?, wasFollowing: Bool, wasMoving: Bool, isHeld: Bool,
-            spot: FollowSpot
-        ) {
+        /// What a change of the listening sentence did to the text, by offsets only (no book
+        /// text), for the simulator checks of decision 64: the mode and the decision (the
+        /// surface logs where the sentence was in the follow band).
+        private func logTransition(to mark: ListeningMark, move: AutoFollow.Move?, wasFollowing: Bool, isHeld: Bool) {
             let what: String
             switch move {
             case .reveal: what = "revealed"
-            case .follow: what = wasFollowing ? "followed" : "caught up, followed"
-            case nil: what = isHeld && (wasFollowing || (!wasMoving && spot.isCaughtUp)) ? "held" : "left alone"
+            case .follow: what = "followed"
+            case nil: what = wasFollowing && isHeld ? "held" : "left alone"
             }
-            let mode =
-                readAlong.mode == .following ? "following" : wasMoving ? "detached, the user's move under way" : "detached"
+            let mode = readAlong.mode == .following ? "following" : "detached"
             Self.logger.info(
                 """
                 Listening sentence \(mark.chapterIndex):\(mark.utf16Range.lowerBound)\(mark.isActive ? "" : " (paused)", privacy: .public): \
-                text \(what, privacy: .public) (\(mode, privacy: .public), \(Self.describe(spot), privacy: .public))
+                text \(what, privacy: .public) (\(mode, privacy: .public))
                 """)
-        }
-
-        /// A spot by its numbers: "band 116–580, line 209, top 247", "on its page", "away".
-        static func describe(_ spot: FollowSpot) -> String {
-            switch spot {
-            case .away: return "away"
-            case .onPage: return "on its page"
-            case .line(let top, let band):
-                let line = Int(FollowLine.line(in: band).rounded())
-                let lower = Int(band.lowerBound.rounded())
-                let upper = Int(band.upperBound.rounded())
-                return "band \(lower)–\(upper), line \(line), top \(Int(top.rounded()))"
-            }
         }
     #endif
 

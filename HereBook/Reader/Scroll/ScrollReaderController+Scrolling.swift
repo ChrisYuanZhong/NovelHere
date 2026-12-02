@@ -86,7 +86,8 @@ extension ScrollReaderController: UIScrollViewDelegate {
     @discardableResult
     func follow(_ sentence: ListeningMark) -> Bool {
         guard let geometry,
-            let offset = geometry.followOffset(for: sentence, in: strip, columns: blockColumns, band: readableBand)
+            let offset = geometry.followOffset(
+                for: sentence, in: strip, columns: blockColumns, band: readableBand, room: bottomRoom)
         else {
             return false
         }
@@ -121,7 +122,8 @@ extension ScrollReaderController: UIScrollViewDelegate {
         }
         isGliding = true
         let current = scrollView.contentOffset.y
-        let start = geometry.clamped(ReturnGlide.startOffset(from: current, to: offset, screen: geometry.screen), in: strip)
+        let start = geometry.clamped(
+            ReturnGlide.startOffset(from: current, to: offset, screen: geometry.screen), in: strip, room: bottomRoom)
         // Drawn before the screen is next drawn (`ReadingScrollView.tile`).
         if abs(start - current) >= 0.5 { scrollView.contentOffset = CGPoint(x: 0, y: start) }
         returnGlide = ReturnGlide(from: start, to: offset, start: CACurrentMediaTime())
@@ -182,6 +184,8 @@ extension ScrollReaderController: UIScrollViewDelegate {
         guard let geometry, !strip.blocks.isEmpty, target == nil, stripLayout == layoutCount else { return }
         syncStrip()
         applyWindow()
+        // The room the player sheet left behind goes as far as the text no longer uses it.
+        updateRoom()
         let live = livePlace
         if !keepsAnchor || anchor == nil, let live { anchor = live }
         guard let anchor else { return }

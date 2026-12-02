@@ -12,29 +12,25 @@ import UIKit
 // above the sheet once the sheet settles (`playerWillOpen`). Nothing moves the text when the
 // sheet moves or goes: the next change of the sentence uses the new band.
 extension ReaderModel {
-    /// The reader's headphones are about to open the player (before the sheet is presented,
-    /// so `listeningOnScreen` still describes the text without it): a reveal of the listening
-    /// sentence is armed when this book is open for listening and heard, or paused with its
-    /// sentence on screen (`PlayerReveal`). It is made once, when the sheet's frame has not
-    /// changed for 150 ms, or after 0.6 s with no frame at all (`PlayerRevealTiming`); the
-    /// sheet going, or the user moving the text before then (the compact sheet leaves the
-    /// reader usable), drops it.
+    /// The reader's headphones are about to open the player (before the sheet is presented):
+    /// a reveal of the listening sentence is armed whenever this book is the one open for
+    /// listening, playing or paused, wherever its sentence is (`PlayerReveal`). It is made
+    /// once, when the sheet's frame has not changed for 150 ms, or after 0.6 s with no frame
+    /// at all (`PlayerRevealTiming`); the sheet going, or the user moving the text before then
+    /// (the compact sheet leaves the reader usable), drops it.
     func playerWillOpen() {
         let isOpenHere = app.playing.book?.bookID == bookID
-        guard phase == .reading, listening != nil,
-            PlayerReveal.wanted(isOpenHere: isOpenHere, isAudible: isPlayingHere, isOnScreen: listeningOnScreen)
-        else {
+        guard phase == .reading, PlayerReveal.wanted(isOpenHere: isOpenHere, hasSentence: listening != nil) else {
             #if DEBUG
                 let why =
                     phase != .reading ? "not reading"
-                    : listening == nil ? "no listening sentence"
-                    : !isOpenHere ? "another book or none open for listening" : "paused, off screen"
+                    : listening == nil ? "no listening sentence" : "another book or none open for listening"
                 Self.logger.info("Player reveal: skipped (\(why, privacy: .public))")
             #endif
             return
         }
         #if DEBUG
-            Self.logger.info("Player reveal: armed (\(self.isPlayingHere ? "heard" : "paused, on screen", privacy: .public))")
+            Self.logger.info("Player reveal: armed (\(self.isPlayingHere ? "heard" : "paused", privacy: .public))")
         #endif
         runPlayerReveal(playerReveal.arm(), why: "fallback")
     }
@@ -47,6 +43,7 @@ extension ReaderModel {
         let previous = playerSheetFrame
         if frame != previous {
             playerSheetFrame = frame
+            surface?.playerSheetMoved()
             updateListeningOnScreen()
             #if DEBUG
                 logPlayerSheet(frame)

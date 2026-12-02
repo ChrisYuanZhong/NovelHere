@@ -68,6 +68,17 @@ struct PlayerChapterProgressTests {
 /// The player over the reader (requests-10 addendum A5): nonmodal at compact, one sheet at a
 /// time, and 回到朗读位置 just above the compact sheet.
 struct PlayerOverReaderTests {
+    /// The compact layout, and the reader told compact, only at the compact height with no
+    /// page pushed (the voice page offers only the large height, modal: rotated from
+    /// landscape to portrait with it pushed, the reader must not be told compact) and not in
+    /// iPhone landscape.
+    @Test func aPushedPageOrLandscapeIsNeverCompact() {
+        #expect(PlayerDetent.showsCompactLayout(at: .compact, hasPushedPage: false, isLandscapePhone: false))
+        #expect(!PlayerDetent.showsCompactLayout(at: .compact, hasPushedPage: true, isLandscapePhone: false))
+        #expect(!PlayerDetent.showsCompactLayout(at: .compact, hasPushedPage: false, isLandscapePhone: true))
+        #expect(!PlayerDetent.showsCompactLayout(at: .large, hasPushedPage: false, isLandscapePhone: false))
+    }
+
     @Test func theReaderIsUsableOnlyUnderTheCompactPlayer() {
         #expect(PlayerOverReader.isReaderUsable(under: .compact))
         #expect(!PlayerOverReader.isReaderUsable(under: .large))

@@ -149,9 +149,12 @@ struct FullPlayerView: View {
     // MARK: - Heights
 
     /// The compact layout shows at the compact height, except in iPhone landscape, where the
-    /// system shows the sheet full height.
+    /// system shows the sheet full height, and while a page is pushed in the sheet's stack,
+    /// which offers only the large height (and is modal): the reader under it is then told
+    /// large, not compact.
     private var showsCompactLayout: Bool {
-        detent == .compact && verticalSizeClass != .compact
+        PlayerDetent.showsCompactLayout(
+            at: detent, hasPushedPage: !pages.isEmpty, isLandscapePhone: verticalSizeClass == .compact)
     }
 
     /// The compact detent: the column as measured, else as last measured at this text size
@@ -240,44 +243,17 @@ struct FullPlayerView: View {
     // MARK: - The player
 
     /// One column for both heights, so the controls keep their identity: at large the cover
-    /// and the title block come in above them and the voice, cloud status and buffer bar
-    /// below (fading in once the sheet settles, while the controls slide down under the
-    /// cover), and they go again at compact.
+    /// and the title block open above them and the voice, cloud status and buffer bar fade in
+    /// below; at compact they go again. The cover and title block are always there, their
+    /// height and opacity animated together (`collapsingHeader`), so the controls slide with
+    /// their bottom edge and never pass under a fading cover.
     private func player(_ book: OpenBook) -> some View {
         let playing = model.playing
         let compact = showsCompactLayout
         return ScrollView {
-            VStack(spacing: compact ? 16 : 24) {
-                if !compact {
-                    BookCoverView(bookID: book.bookID, side: 220)
-                        .transition(.opacity)
-                    titleBlock(book, playing: playing)
-                        .transition(.opacity)
-                }
-
-                PlayerChapterProgress(stateWord: compact ? PlayerStateText.word(for: playing.state) : nil)
-
-                PlayerTransportControls(showsChapterButtons: !compact)
-
-                if let notice = PlaybackNotices.shared.shown {
-                    PlaybackNoticeBanner(
-                        notice: notice, onPlayFirst: { showsPlayFirst = true },
-                        onDismiss: { PlaybackNotices.shared.dismiss() })
-                }
-
-                speedAndSleepTimer
-
-                if let error = playing.lastError {
-                    Label(error.message, systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                if !compact {
-                    lowerSection(playing)
-                        .transition(.opacity)
-                }
+            VStack(spacing: 0) {
+                collapsingHeader(book, playing: playing, isCollapsed: compact)
+                column(playing, compact: compact)
             }
             .padding(.horizontal, 24)
             .padding(.top, compact ? 8 : 24)
@@ -292,6 +268,55 @@ struct FullPlayerView: View {
             geometry.containerSize.height > 0 ? geometry.contentSize : .zero
         } action: { _, size in
             columnLaidOut(size)
+        }
+    }
+
+    /// The cover and the title block, with the large column's spacing under them. Collapsed
+    /// (compact), it is no height at all, clipped, transparent, untouchable and hidden from
+    /// VoiceOver; between the two its height shrinks or grows with its opacity, from its top.
+    private func collapsingHeader(_ book: OpenBook, playing: NowPlayingParts, isCollapsed: Bool) -> some View {
+        VStack(spacing: 24) {
+            BookCoverView(bookID: book.bookID, side: 220)
+            titleBlock(book, playing: playing)
+        }
+        .padding(.bottom, 24)
+        // Its own height whatever the frame offers, so nothing in it is squeezed as it goes.
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .frame(height: isCollapsed ? 0 : nil, alignment: .top)
+        .clipped()
+        .opacity(isCollapsed ? 0 : 1)
+        .allowsHitTesting(!isCollapsed)
+        .accessibilityHidden(isCollapsed)
+    }
+
+    /// The progress, the moves, the notice, Speed and Sleep Timer and the last error at both
+    /// heights; at large, the voice, cloud status and buffer bar under them.
+    private func column(_ playing: NowPlayingParts, compact: Bool) -> some View {
+        VStack(spacing: compact ? 16 : 24) {
+            PlayerChapterProgress(stateWord: compact ? PlayerStateText.word(for: playing.state) : nil)
+
+            PlayerTransportControls(showsChapterButtons: !compact)
+
+            if let notice = PlaybackNotices.shared.shown {
+                PlaybackNoticeBanner(
+                    notice: notice, onPlayFirst: { showsPlayFirst = true },
+                    onDismiss: { PlaybackNotices.shared.dismiss() })
+            }
+
+            speedAndSleepTimer
+
+            if let error = playing.lastError {
+                Label(error.message, systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if !compact {
+                lowerSection(playing)
+                    .transition(.opacity)
+            }
         }
     }
 
@@ -324,6 +349,9 @@ struct FullPlayerView: View {
             }
         }
         .buttonStyle(.bordered)
+        // Moved as one piece while the player changes height, so the sleep timer's countdown
+        // ticking mid-move does not land it where it is going.
+        .geometryGroup()
     }
 
     private func lowerSection(_ playing: NowPlayingParts) -> some View {

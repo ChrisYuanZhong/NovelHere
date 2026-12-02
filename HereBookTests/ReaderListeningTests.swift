@@ -104,13 +104,25 @@ import UIKit
     @Test func backToListeningShowsWheneverTheSentenceIsOffScreenPlayingOrPaused() {
         let playing = ListeningMark(chapterIndex: 2, utf16Range: 40..<60, isActive: true)
         for mark in [playing, playing.paused] {
-            #expect(ReturnToListening.isShown(listening: mark, isOnScreen: false, isShowingSheet: false))
+            #expect(ReturnToListening.isShown(listening: mark, isOnScreen: false, revealMoves: true, isShowingSheet: false))
             // Partly on screen (a line of it at an edge, or the page it runs on to).
-            #expect(!ReturnToListening.isShown(listening: mark, isOnScreen: true, isShowingSheet: false))
-            #expect(!ReturnToListening.isShown(listening: mark, isOnScreen: false, isShowingSheet: true))
+            #expect(!ReturnToListening.isShown(listening: mark, isOnScreen: true, revealMoves: true, isShowingSheet: false))
+            #expect(!ReturnToListening.isShown(listening: mark, isOnScreen: false, revealMoves: true, isShowingSheet: true))
         }
-        #expect(!ReturnToListening.isShown(listening: nil, isOnScreen: false, isShowingSheet: false))
-        #expect(!ReturnToListening.isShown(listening: nil, isOnScreen: true, isShowingSheet: false))
+        #expect(!ReturnToListening.isShown(listening: nil, isOnScreen: false, revealMoves: true, isShowingSheet: false))
+        #expect(!ReturnToListening.isShown(listening: nil, isOnScreen: true, revealMoves: true, isShowingSheet: false))
+    }
+
+    /// requests-10: never a button that does nothing. Off screen, but its reveal would not
+    /// move the text (the book's last lines as high as the strip's end and the room under it
+    /// let them go, a chapter's title under the top bar at the book's start, the page holding
+    /// the sentence's start shown with its line behind the bars): hidden.
+    @Test func backToListeningHidesWhileItsRevealWouldNotMoveTheText() {
+        let mark = ListeningMark(chapterIndex: 0, utf16Range: 0..<12, isActive: true)
+        #expect(!ReturnToListening.isShown(listening: mark, isOnScreen: false, revealMoves: false, isShowingSheet: false))
+        #expect(
+            !ReturnToListening.isShown(listening: mark.paused, isOnScreen: false, revealMoves: false, isShowingSheet: false))
+        #expect(ReturnToListening.isShown(listening: mark, isOnScreen: false, revealMoves: true, isShowingSheet: false))
     }
 
     // MARK: - Where a book opens (decision 40)

@@ -165,7 +165,8 @@ extension ScrollReaderController {
         case .layout:
             return geometry.anchorOffset(for: target.position, in: strip, columns: blockColumns)
         case .follow(let sentence):
-            return geometry.followOffset(for: sentence, in: strip, columns: blockColumns, band: readableBand)
+            return geometry.followOffset(
+                for: sentence, in: strip, columns: blockColumns, band: readableBand, room: bottomRoom)
         case .chapterEnd:
             guard let block = strip.block(chapter: target.position.chapterIndex), block.extent.tail != nil else { return nil }
             return geometry.clamped((block.bottom - geometry.screen).rounded(), in: strip)
@@ -209,7 +210,7 @@ extension ScrollReaderController {
         let drawn = scrollView.drawnAtOnce
         let offset = offset(for: target) ?? 0
         let shown = target.glide.map { travel in
-            let range = geometry.clamped(0, in: strip)...geometry.clamped(strip.height, in: strip)
+            let range = geometry.clamped(0, in: strip)...geometry.clamped(strip.height, in: strip, room: bottomRoom)
             return ReturnGlide.startOffset(to: offset, travel: travel, screen: geometry.screen, within: range)
         } ?? offset
         isShifting = true
@@ -436,11 +437,11 @@ extension ScrollReaderController {
 
     /// The offset may move with the strip now: not during our own animated scroll
     /// (following, to a chapter's start, or a return's glide), nor while the text is pulled
-    /// past its ends (bouncing).
+    /// past its ends (bouncing); the room under the strip's end (`bottomRoom`) is not past it.
     var canShiftNow: Bool {
         let y = scrollView.contentOffset.y
         return !isAnimatingFollow && !isAnimatingToStart && !isGliding && y >= 0
-            && y <= max(strip.height - scrollView.bounds.height, 0)
+            && y <= max(strip.height - scrollView.bounds.height + bottomRoom, 0)
     }
 
     /// A block's size from its column (`ScrollGeometry.extent`), joined to the chapter above

@@ -14,6 +14,13 @@ enum PlayerDetent: Equatable {
     func presentationDetent(compactHeight: CGFloat) -> PresentationDetent {
         self == .large ? .large : .height(compactHeight)
     }
+
+    /// Whether the compact layout shows, and the presenter (the reader) is told compact: at
+    /// the compact height, with no page pushed in the sheet's stack (which offers only the
+    /// large height, modal), and not in iPhone landscape (the sheet shows full height there).
+    static func showsCompactLayout(at detent: PlayerDetent, hasPushedPage: Bool, isLandscapePhone: Bool) -> Bool {
+        detent == .compact && !hasPushedPage && !isLandscapePhone
+    }
 }
 
 /// How tall the compact detent is: the sheet's top bar (grabber and the header row) plus

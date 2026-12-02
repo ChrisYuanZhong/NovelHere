@@ -70,7 +70,7 @@
                 let mark = ListeningMark(chapterIndex: chapter, utf16Range: range, isActive: false)
                 // Detached first, so the paused sentence moving does not move the text
                 // (read-along follows a paused sentence that moves, decision 64).
-                reader.readAlong.userMoved(from: .away)
+                reader.readAlong.userMoved()
                 reader.listeningChanged(to: mark)
                 reader.jump(to: place, mark: nil)
                 try? await Task.sleep(for: .seconds(1.5))

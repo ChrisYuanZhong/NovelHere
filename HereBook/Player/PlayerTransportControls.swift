@@ -28,7 +28,7 @@ struct PlayerTransportControls: View {
     var body: some View {
         let steps = model.settings.steps
         let style = model.settings.stepButtonStyle
-        VStack(spacing: 20) {
+        VStack(spacing: 0) {
             HStack(spacing: Self.spacing) {
                 stepButton(.backward, go: steps.goStep(.buttons), jump: steps.jumpStep(.buttons), style: style)
                 PlayerPlayPauseButton(font: .system(.largeTitle))
@@ -38,9 +38,17 @@ struct PlayerTransportControls: View {
             .buttonStyle(.plain)
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
 
-            if showsChapterButtons {
-                chapterRow
-            }
+            // Always there, its height and opacity going with the player's height (as the
+            // cover above, `FullPlayerView.collapsingHeader`), so the rows below slide with
+            // its bottom edge and never pass under it while it fades.
+            chapterRow
+                .padding(.top, 20)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(height: showsChapterButtons ? nil : 0, alignment: .top)
+                .clipped()
+                .opacity(showsChapterButtons ? 1 : 0)
+                .allowsHitTesting(showsChapterButtons)
+                .accessibilityHidden(!showsChapterButtons)
         }
     }
 

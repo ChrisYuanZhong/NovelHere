@@ -172,7 +172,7 @@ struct ScrollGeometryTests {
     }
 
     /// A sentence starting on the line, or between the band's top and the line, is left where
-    /// it is (a backward skip, or the voice catching up, is never pulled down).
+    /// it is (a backward skip is never pulled down).
     @Test func aSentenceOnTheLineOrAboveIsLeftWhereItIs() throws {
         let setup = one
         let mark = sentence(500..<520)
@@ -241,6 +241,90 @@ struct ScrollGeometryTests {
         // And the player sheet: a sentence under it is off screen.
         #expect(!geometry.isShowing(mark, in: setup.strip, columns: setup.columns, offset: 1_574 - 580, readable: compact))
         #expect(geometry.isShowing(mark, in: setup.strip, columns: setup.columns, offset: 1_574 - 579, readable: compact))
+    }
+
+    // MARK: - The room under the strip's end (requests-10, the compact player)
+
+    /// The book's last sentence (lines 98 and 99: strip 3,014 to 3,068) under the compact
+    /// sheet (its top at 580): with no room the strip's end (2,256) keeps it under the sheet
+    /// and Back to Listening Position's reveal would not move the text; with the sheet's
+    /// room (812 − 580 + 12) following lifts its last line to 12 points above the sheet.
+    @Test func theRoomLetsTheBooksLastLinesRiseAboveTheSheet() throws {
+        let setup = one
+        let last = sentence(980..<1_000)
+        #expect(geometry.sheetRoom(sheetTop: nil) == 0)
+        #expect(geometry.sheetRoom(sheetTop: 900) == 0)
+        let room = geometry.sheetRoom(sheetTop: 580)
+        #expect(room == 244)
+        #expect(geometry.maxOffset(in: setup.strip) == 2_256)
+        #expect(geometry.maxOffset(in: setup.strip, room: room) == 2_500)
+        // No room: clamped at the strip's end, the sentence still under the sheet, and a
+        // reveal from there moves nothing (the dead button this fixes).
+        let clamped = try #require(followOffset(last, band: compact, in: setup))
+        #expect(clamped == 2_256)
+        #expect(!geometry.isShowing(last, in: setup.strip, columns: setup.columns, offset: clamped, readable: compact))
+        #expect(!ScrollGeometry.moves(from: 2_256, to: clamped))
+        // The sheet's room: lifted, its last line ending 12 points above the sheet.
+        let lifted = try #require(
+            geometry.followOffset(for: last, in: setup.strip, columns: setup.columns, band: compact, room: room))
+        #expect(lifted == 2_500)
+        #expect(span(last, at: lifted, in: setup) == 514...568)
+        #expect(geometry.isShowing(last, in: setup.strip, columns: setup.columns, offset: lifted, readable: compact))
+        #expect(ScrollGeometry.moves(from: 2_256, to: lifted))
+        // Mid-book the room changes nothing.
+        #expect(
+            geometry.followOffset(for: sentence(500..<520), in: setup.strip, columns: setup.columns, band: compact, room: room)
+                == 1_365)
+        #expect(geometry.clamped(3_000, in: setup.strip, room: room) == 2_500)
+    }
+
+    /// A chapter short enough that its last line already ends above the sheet gets no room
+    /// to scroll by (Scroll, one chapter).
+    @Test func aShortChapterNeedsNoRoom() {
+        let short = column(lines: 12)
+        var strip = ScrollStrip()
+        strip.reset(chapter: 0, extent(short))
+        #expect(strip.height == 490)
+        #expect(geometry.maxOffset(in: strip, room: geometry.sheetRoom(sheetTop: 580)) == 0)
+        // Under a sheet at 400 its last line (428) needs 40 points: 812 − 400 + 12 − 384.
+        #expect(geometry.maxOffset(in: strip, room: geometry.sheetRoom(sheetTop: 400)) == 40)
+    }
+
+    /// The sheet gone large or away: the room stays as far as the text uses it, so nothing
+    /// moves (no jump), and goes as the text rests higher; an offset pulled above the top
+    /// keeps none.
+    @Test func theRoomTheSheetLeavesGoesOnlyAsTheTextAllows() {
+        let strip = one.strip
+        #expect(geometry.room(sheetRoom: 0, keeping: 2_500, in: strip) == 244)
+        #expect(geometry.maxOffset(in: strip, room: 244) == 2_500)
+        #expect(geometry.room(sheetRoom: 0, keeping: 2_400, in: strip) == 144)
+        #expect(geometry.room(sheetRoom: 0, keeping: 2_256, in: strip) == 0)
+        #expect(geometry.room(sheetRoom: 0, keeping: 1_000, in: strip) == 0)
+        #expect(geometry.room(sheetRoom: 0, keeping: -30, in: strip) == 0)
+        // At the scroll view's own end (pixel-rounded), no room.
+        #expect(geometry.room(sheetRoom: 0, keeping: 2_256.33, in: strip) == 0)
+        // A glide's offset on the pixel grid stays reachable.
+        let kept = geometry.room(sheetRoom: 0, keeping: 2_400 + 1.0 / 3, in: strip)
+        #expect(geometry.maxOffset(in: strip, room: kept) >= 2_400 + 1.0 / 3)
+        // With the sheet up, its own room at least.
+        #expect(geometry.room(sheetRoom: 244, keeping: 1_000, in: strip) == 244)
+        #expect(geometry.room(sheetRoom: 244, keeping: 2_600, in: strip) == 344)
+    }
+
+    /// At the book's start, a chapter's title under the top bar (line 0 at 74, the bars'
+    /// band starting at 116): the strip's top keeps it there, so Back to Listening Position
+    /// would move nothing and does not show.
+    @Test func atTheBooksStartATitleUnderTheTopBarIsAsHighAsItGoes() throws {
+        let setup = one
+        let title = sentence(0..<10)
+        #expect(!geometry.isShowing(title, in: setup.strip, columns: setup.columns, offset: 0, readable: bars))
+        let offset = try #require(followOffset(title, band: bars, in: setup))
+        #expect(offset == 0)
+        #expect(!ScrollGeometry.moves(from: 0, to: offset))
+        // Not laid out where the text is: the reveal reads it first, so it moves.
+        #expect(ScrollGeometry.moves(from: 0, to: nil))
+        #expect(!ScrollGeometry.moves(from: 100, to: 100.4))
+        #expect(ScrollGeometry.moves(from: 100, to: 100.5))
     }
 
     /// A sentence too tall to end above the band's bottom from the line is raised until it

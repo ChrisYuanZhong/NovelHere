@@ -66,7 +66,8 @@ extension ScrollReaderController: ReaderSurface {
         // A neighbor ready to join joins first.
         applyWindow()
         guard blocks[sentence.chapterIndex]?.layout == layoutCount, stripLayout == layoutCount, let geometry,
-            let offset = geometry.followOffset(for: sentence, in: strip, columns: blockColumns, band: readableBand)
+            let offset = geometry.followOffset(
+                for: sentence, in: strip, columns: blockColumns, band: readableBand, room: bottomRoom)
         else {
             go(to: following)
             return
@@ -137,17 +138,27 @@ extension ScrollReaderController: ReaderSurface {
             sentence, in: strip, columns: blockColumns, offset: scrollView.contentOffset.y, readable: readableBand) ?? false
     }
 
-    /// Its first line's top on screen and the readable band; `.away` while its chapter or
-    /// first line is not laid out where the text is.
-    func followSpot(of sentence: ListeningMark) -> FollowSpot {
-        guard let geometry,
-            let span = geometry.screenSpan(of: sentence, in: strip, columns: blockColumns, offset: scrollView.contentOffset.y)
-        else { return .away }
-        return .line(top: span.lowerBound, band: readableBand)
-    }
-
     var place: TextPosition? {
         keepsAnchor ? anchor : (livePlace ?? anchor)
+    }
+
+    /// The reader's player sheet came, moved or went: the room under the strip's end follows
+    /// it (`updateRoom`); nothing else moves.
+    func playerSheetMoved() {
+        updateRoom()
+    }
+
+    /// Whether Back to Listening Position's reveal would move the text now (`Reveal.back`):
+    /// it would unless the sentence is laid out where the text is and the text already
+    /// stands where the reveal puts it, as near as the strip's ends and the room under it
+    /// allow (a chapter's title under the top bar at the book's start). Always while a
+    /// chapter is on its way.
+    func revealMoves(_ sentence: ListeningMark) -> Bool {
+        guard let geometry, target == nil, stripLayout == layoutCount, blocks[sentence.chapterIndex]?.layout == layoutCount
+        else { return true }
+        let offset = geometry.followOffset(
+            for: sentence, in: strip, columns: blockColumns, band: readableBand, room: bottomRoom)
+        return ScrollGeometry.moves(from: scrollView.contentOffset.y, to: offset)
     }
 
     func releaseMemory() {

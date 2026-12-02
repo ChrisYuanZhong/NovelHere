@@ -113,6 +113,10 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     var returnGlide: ReturnGlide?
     /// Moves the text each display frame of the glide; its target is a weak proxy.
     var glideLink: CADisplayLink?
+    /// The room under the strip's end (requests-10): the scroll view's bottom inset, and what
+    /// following and Back to Listening Position may use, so the last lines can rise above
+    /// the reader's compact player (`updateRoom`).
+    private(set) var bottomRoom: CGFloat = 0
 
     // The bottom bar's scrub (`+Scrub`, design.md §1.8 "Scroll").
     /// A finger scrubs the chapter on screen: only the scrub moves the text, nothing is
@@ -216,12 +220,14 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         scrollView.frame = view.bounds
         scrollView.contentSize = CGSize(width: view.bounds.width, height: strip.height)
         updateGeometry()
+        updateRoom()
     }
 
     /// The top bar came or went too: what it covers is not on screen (requests-6 decision 54).
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         updateGeometry()
+        updateRoom()
         if isAttached { reader.surfaceVisibleTextChanged() }
     }
 
@@ -265,6 +271,7 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         self.geometry = geometry
         scrollView.overscan = (ScrollGeometry.overscanScreens * geometry.screen).rounded()
         layOutAgain(keepingColumns: false)
+        updateRoom()
         return true
     }
 
@@ -330,7 +337,7 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         if !keepsAnchor, let live = livePlace { anchor = live }
         if anchor != nil { keepsAnchor = true }
         applyWindow()
-        setOffset(geometry.clamped(scrollView.contentOffset.y, in: strip))
+        setOffset(geometry.clamped(scrollView.contentOffset.y, in: strip, room: bottomRoom))
         settle()
     }
 
@@ -354,6 +361,39 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         if chrome.barsPinned != old.barsPinned || (chrome.barsPinned && chrome.pinnedBottomInset != old.pinnedBottomInset) {
             updateGeometry()
         }
+        // Whether the player sheet counts depends on the band the bars leave (`SheetCover`).
+        updateRoom()
+    }
+
+    // MARK: - The room under the text (requests-10)
+
+    /// The room under the strip's end follows the reader's player sheet: while the compact
+    /// sheet covers the lower part of the text, the book's last lines (in Scroll, a
+    /// chapter's) can rise above it (`ScrollGeometry.sheetRoom`), by following, the
+    /// headphones, Back to Listening Position or the finger. The room the sheet leaves behind
+    /// (gone large or away) goes only as far as the text at rest does not use it
+    /// (`ScrollGeometry.room`), so the text the user reads never jumps; while the finger,
+    /// momentum, a scrub or our own animation has the text, the room only grows.
+    func updateRoom() {
+        guard let geometry else { return }
+        let sheet = geometry.sheetRoom(sheetTop: playerSheetTop(over: baseReadableBand))
+        let isMoving = scrollView.isTracking || scrollView.isDecelerating || isAnimatingFollow || isAnimatingToStart
+            || isGliding || isScrubbing
+        let room: CGFloat
+        if isMoving {
+            room = max(sheet, bottomRoom)
+        } else {
+            // Text still pulled past the end keeps no more room than it is in.
+            let offset = min(scrollView.contentOffset.y, strip.height + bottomRoom - geometry.screen)
+            room = geometry.room(sheetRoom: sheet, keeping: offset, in: strip)
+        }
+        guard room != bottomRoom else { return }
+        #if DEBUG
+            Self.logger.info("Room under the text: \(Int(self.bottomRoom)) → \(Int(room)) pt (sheet \(Int(sheet)))")
+        #endif
+        bottomRoom = room
+        // The scroll view's inset is ours (`contentInsetAdjustmentBehavior` is `.never`).
+        scrollView.contentInset.bottom = room
     }
 
     func setListening(_ sentence: ListeningMark?) {

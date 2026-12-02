@@ -41,10 +41,17 @@ protocol ReaderSurface: AnyObject {
     /// under it above it.
     func isShowing(_ sentence: ListeningMark) -> Bool
 
-    /// Where the sentence is now, for read-along (decision 64): the pages, `.onPage` when the
-    /// page shown holds its start; the scrolling text, its first line's top and the readable
-    /// band; else `.away`.
-    func followSpot(of sentence: ListeningMark) -> FollowSpot
+    /// Whether Back to Listening Position's reveal (`Reveal.back`) would move the text now:
+    /// not when the text already stands as near the sentence as it can (the scrolling text at
+    /// a strip's end, or a chapter's title under the top bar at the book's start; the page
+    /// holding the sentence's start shown). The button shows only while it would
+    /// (requests-10).
+    func revealMoves(_ sentence: ListeningMark) -> Bool
+
+    /// The reader's player sheet came, moved or went (`ReaderModel.playerSheetFrame`): the
+    /// scrolling text keeps room under its end for the last lines to rise above the compact
+    /// sheet. Nothing moves.
+    func playerSheetMoved()
 
     /// The sentence menu is up over the text: read-along leaves the text alone under it.
     var isMenuUp: Bool { get }

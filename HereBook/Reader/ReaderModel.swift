@@ -43,6 +43,10 @@ final class ReaderModel {
     /// false. Set only when it changes (`updateListeningOnScreen`): a scroll frame that
     /// changes nothing renders nothing.
     private(set) var listeningOnScreen = true
+    /// Back to Listening Position's reveal would move the text (`ReaderSurface.revealMoves`),
+    /// asked while the sentence is off screen; true otherwise. The button shows only while it
+    /// would (requests-10): never as a control that does nothing.
+    private(set) var returnMovesText = true
     /// Where listening stopped in this book while another book, or none, is open for
     /// listening: read from storage when the reader opened, then the last sentence the
     /// coordinator showed here (`ListeningMark.shown`'s `stored`).
@@ -266,8 +270,13 @@ final class ReaderModel {
     /// surface while reading: as the text moves, comes to rest, or the sentence changes.
     func updateListeningOnScreen() {
         var onScreen = true
-        if phase == .reading, let listening, let surface { onScreen = surface.isShowing(listening) }
+        var moves = true
+        if phase == .reading, let listening, let surface {
+            onScreen = surface.isShowing(listening)
+            if !onScreen { moves = surface.revealMoves(listening) }
+        }
         if onScreen != listeningOnScreen { listeningOnScreen = onScreen }
+        if moves != returnMovesText { returnMovesText = moves }
     }
 
     /// The theme in effect (the appearance's, or the system's while none is picked) on the

@@ -21,15 +21,17 @@ enum ReaderPlay: Equatable {
 }
 
 /// When 回到朗读位置 / Back to Listening Position shows (requests-5 decision 41, requests-6
-/// decisions 47, 54).
+/// decisions 47, 54, requests-10).
 enum ReturnToListening {
     /// Whenever the book has a listening sentence and no part of it is on screen, playing or
     /// paused, also while the text is still moving (a drag, a fling, a scrub): it goes as soon
     /// as any of the sentence is back in view. On screen is the readable band
-    /// (`ReadableBand`): a sentence only under the Dynamic Island, over the home indicator or
-    /// behind the bars shown is off screen. Never for a book with no listening position, and
-    /// not while a sheet covers the page.
-    static func isShown(listening: ListeningMark?, isOnScreen: Bool, isShowingSheet: Bool) -> Bool {
-        listening != nil && !isOnScreen && !isShowingSheet
+    /// (`ReadableBand`): a sentence only under the Dynamic Island, over the home indicator,
+    /// behind the bars shown or under the reader's compact player is off screen. Never for a
+    /// book with no listening position, never while its reveal would not move the text
+    /// (`revealMoves`: the text already stands as near the sentence as it can), and not
+    /// while a sheet covers the page.
+    static func isShown(listening: ListeningMark?, isOnScreen: Bool, revealMoves: Bool, isShowingSheet: Bool) -> Bool {
+        listening != nil && !isOnScreen && revealMoves && !isShowingSheet
     }
 }
