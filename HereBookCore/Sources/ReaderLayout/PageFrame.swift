@@ -108,6 +108,9 @@ public final class PageFrame {
         var origins = [CGPoint](repeating: .zero, count: ctLines.count)
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
         origins = origins.map { CGPoint(x: $0.x, y: $0.y - lift) }
+        if text.style.isRightToLeft, !text.blocks.isEmpty {
+            origins = Self.placedFromTheTrailingInset(origins, of: ctLines, in: string)
+        }
         if page.isImagePage { origins = Self.centered(origins, of: ctLines, in: column) }
         self.ctLines = ctLines
         self.origins = origins
@@ -164,6 +167,50 @@ public final class PageFrame {
     public var visibleRange: Range<Int> {
         guard let first = lines.first, let last = lines.last else { return page.range.lowerBound..<page.range.lowerBound }
         return first.range.lowerBound..<last.range.upperBound
+    }
+
+    /// How far CoreText sets a line of a right-to-left paragraph with a tail indent (0 or
+    /// negative, from the trailing edge: the left) left of where that indent puts it, per
+    /// point of the indent. It sets the line's left end at the indent's value, not its
+    /// distance from the left, so twice the indent too far left: out of the box it is inset
+    /// in, and the column. Measured once rather than assumed, in case CoreText changes.
+    static let rightToLeftTailDrift: CGFloat = {
+        let style = PlatformMutableParagraphStyle()
+        style.baseWritingDirection = .rightToLeft
+        style.alignment = .natural
+        let indent: CGFloat = 10
+        style.tailIndent = -indent
+        // A Hebrew letter, in CoreText's default font: right-to-left, so the line sits
+        // against the right edge.
+        let string = NSAttributedString(string: "\u{05D0}", attributes: [.paragraphStyle: style])
+        let width: CGFloat = 100
+        let frame = CTFramesetterCreateFrame(
+            CTFramesetterCreateWithAttributedString(string), CFRange(location: 0, length: 0),
+            CGPath(rect: CGRect(x: 0, y: 0, width: width, height: 100), transform: nil), nil)
+        guard let line = (CTFrameGetLines(frame) as? [CTLine])?.first else { return 0 }
+        var origin = CGPoint.zero
+        CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 1), &origin)
+        let right = origin.x + CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        return ((width - right) / indent).rounded()
+    }()
+
+    /// The lines of right-to-left paragraphs with a tail indent (a box's in a right-to-left
+    /// book: `BookFormatting` sets those paragraphs' direction) moved to where the indent
+    /// puts them (`rightToLeftTailDrift`). Their width is CoreText's, so the lines break as
+    /// the paginator's do.
+    private static func placedFromTheTrailingInset(
+        _ origins: [CGPoint], of lines: [CTLine], in string: NSAttributedString
+    ) -> [CGPoint] {
+        let drift = rightToLeftTailDrift
+        guard drift != 0 else { return origins }
+        return zip(lines, origins).map { line, origin in
+            let start = CTLineGetStringRange(line).location
+            guard start < string.length,
+                let style = string.attribute(.paragraphStyle, at: start, effectiveRange: nil) as? PlatformParagraphStyle,
+                style.baseWritingDirection == .rightToLeft, style.tailIndent < 0
+            else { return origin }
+            return CGPoint(x: origin.x - style.tailIndent * drift, y: origin.y)
+        }
     }
 
     /// A picture page's lines moved down so they sit in the middle of the column.

@@ -130,11 +130,10 @@ extension PageFrame {
                     ?? CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
                     - CGFloat(CTLineGetTrailingWhitespaceWidth(line))
                 visibleWidth = width
-                let range = CTRunGetStringRange(run)
-                let start = CTLineGetOffsetForStringIndex(line, range.location, nil)
-                let end = CTLineGetOffsetForStringIndex(line, range.location + range.length, nil)
-                let from = min(start, end)
-                let to = min(max(start, end), width)
+                // Where the run's glyphs are, in whichever direction it goes.
+                guard let extent = Self.extent(of: run) else { continue }
+                let from = extent.lowerBound
+                let to = min(extent.upperBound, width)
                 guard to > from else { continue }
                 // A run's attributes are the string's: its font a CTFont, its color a CGColor.
                 let font = attributes[.font].map { $0 as! CTFont } ?? text.style.body

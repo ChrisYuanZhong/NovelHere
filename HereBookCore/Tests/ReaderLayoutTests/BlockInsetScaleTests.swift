@@ -161,6 +161,52 @@ import Testing
         #expect(rulesSeen >= 3)
     }
 
+    /// The same blocks in a right-to-left book, whose quotations are inset from the right and
+    /// whose box is inset from both sides, the left one by the paragraph's tail indent (which
+    /// CoreText sets twice too far left in a right-to-left paragraph, out of the box and the
+    /// column): every line in the column, the blocks' lines inside the box, the deepest
+    /// quotation's lines (but its first) up to all the insets from the right; slices as pages.
+    @Test(arguments: [19.0, 40], [false, true])
+    func rightToLeftBlocksStayInTheColumnAndTheBox(size: Double, box: Bool) async throws {
+        let chapter = Self.nested(box: box)
+        let text = ChapterText(
+            content: chapter.content, appearance: ReaderAppearance(fontSize: size), palette: Fixture.palette,
+            language: "ar")
+        #expect(text.style.isRightToLeft)
+        let column = Self.narrow.textRect
+        let style = text.style
+        let scale = text.blockScale(columnWidth: column.width)
+        let boxInset = box ? scale * style.boxInset : 0
+        let q3 = chapter.range("q3")
+        var pageLines: [Range<Int>: CGRect] = [:]
+        var inset = 0
+        var deepest: [CGFloat] = []
+        for page in await Self.pages(text, Self.narrow) {
+            let frame = PageFrame(text: text, page: page, spec: Self.narrow)
+            for line in frame.lines {
+                pageLines[line.range] = line.rect
+                #expect(line.rect.minX >= column.minX - 0.5 && line.rect.maxX <= column.maxX + 0.5, "\(line.rect)")
+                guard BookFormatting.overlaps(line.range, text.insetParagraphs) else { continue }
+                #expect(line.rect.minX >= column.minX + boxInset - 0.5, "\(line.rect)")
+                inset += 1
+                guard q3.contains(line.range.lowerBound), line.range.lowerBound != q3.lowerBound else { continue }
+                deepest.append(column.maxX - line.rect.maxX)
+            }
+        }
+        #expect(inset > 10 && deepest.count > 2)
+        let insets = scale * 3 * style.quoteInset + boxInset
+        #expect(deepest.allSatisfy { $0 >= insets - 0.5 }, "\(deepest) for \(insets)")
+        #expect(deepest.contains { abs($0 - insets) < 1 }, "\(deepest) for \(insets)")
+        let columnLayout = ColumnFixture.column(text, Self.narrow)
+        for range in columnLayout.slices(overlapping: columnLayout.top..<columnLayout.bottom, height: 300) {
+            let slice = ColumnSlice(text: text, column: columnLayout, slice: range, spec: Self.narrow)
+            for line in slice.lines {
+                let rect = try #require(pageLines[line.range], "\(line.range)")
+                #expect(abs(line.rect.minX - rect.minX) < 0.01 && abs(line.rect.width - rect.width) < 0.01)
+            }
+        }
+    }
+
     /// At the reader's usual sizes nothing is scaled: the strings are the chapter's own.
     @Test func atUsualSizesTheBlocksKeepTheirInsets() {
         let chapter = Self.nested(box: true)

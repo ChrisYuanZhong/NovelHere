@@ -27,9 +27,10 @@ struct PlacedMark {
         }
     }
 
-    /// Fills `rects` as `CGContext.fill(_:)` does, at a fraction of the cost: the whole device
-    /// pixels inside each rect at once, which CoreGraphics fills without working out how much
-    /// of each pixel is covered, and only the thin strips around them antialiased.
+    /// Fills `rects` (of one opaque color) as `CGContext.fill(_:)` does, at a fraction of the
+    /// cost: the whole device pixels inside each rect at once, which CoreGraphics fills
+    /// without working out how much of each pixel is covered, and only the thin strips around
+    /// them antialiased.
     static func fill(_ rects: [CGRect], in context: CGContext) {
         var inner: [CGRect] = []
         var edges: [CGRect] = []
@@ -47,8 +48,38 @@ struct PlacedMark {
             edges.append(CGRect(x: whole.maxX, y: whole.minY, width: rect.maxX - whole.maxX, height: whole.height))
         }
         context.fill(inner)
-        // One by one: CoreGraphics works out the coverage over all the rects of a call at once.
-        for edge in edges where edge.width > 0 && edge.height > 0 { context.fill(edge) }
+        for group in groupedByPixel(edges.filter { $0.width > 0 && $0.height > 0 }, in: context) {
+            // One rect alone the faster way.
+            if group.count == 1 { context.fill(group[0]) } else { context.fill(group) }
+        }
+    }
+
+    /// `strips` in groups that share no device pixel with one another. CoreGraphics works
+    /// out the coverage over all the rects of a call at once, so strips are filled one by
+    /// one, except those that share a pixel: lines that touch (Line Spacing 0%) end and start
+    /// inside a row of pixels, and filled one after the other, the second would cover only
+    /// its part of what the first left, the page showing through between the lines; filled
+    /// in one call their coverage adds up, as filling the rects at once does. The strips of
+    /// one rect share none.
+    static func groupedByPixel(_ strips: [CGRect], in context: CGContext) -> [[CGRect]] {
+        guard strips.count > 1 else { return strips.map { [$0] } }
+        let pixels = strips.map { PageFrame.pixelsTouched(by: $0, in: context) }
+        // Each strip's group, by the first strip of it; few strips, so pair by pair.
+        var group = Array(strips.indices)
+        func root(_ index: Int) -> Int {
+            var index = index
+            while group[index] != index { index = group[index] }
+            return index
+        }
+        for first in strips.indices {
+            for second in strips.indices[(first + 1)...] where pixels[first].intersects(pixels[second]) {
+                let (one, other) = (root(first), root(second))
+                if one != other { group[max(one, other)] = min(one, other) }
+            }
+        }
+        var groups: [[CGRect]] = Array(repeating: [], count: strips.count)
+        for index in strips.indices { groups[root(index)].append(strips[index]) }
+        return groups.filter { !$0.isEmpty }
     }
 
     /// Some of its rects meet, or nearly touch, some of `other`'s: filling one again may
@@ -153,6 +184,20 @@ extension PageFrame {
         return context.convertToUserSpace(CGRect(x: left, y: bottom, width: right - left, height: top - bottom))
     }
 
+    /// The device pixels `rect` (user space) covers some of, in device space, inset by a
+    /// quarter of a pixel: two such rects intersect when they share a pixel, not when they
+    /// only touch along a pixel's edge. An edge within a hair of a pixel's (a rect of
+    /// `wholePixels` converted back) is on it.
+    static func pixelsTouched(by rect: CGRect, in context: CGContext) -> CGRect {
+        let device = context.convertToDeviceSpace(rect).standardized
+        let hair = 1e-6
+        let left = (device.minX + hair).rounded(.down)
+        let bottom = (device.minY + hair).rounded(.down)
+        let right = max((device.maxX - hair).rounded(.up), left + 1)
+        let top = max((device.maxY - hair).rounded(.up), bottom + 1)
+        return CGRect(x: left, y: bottom, width: right - left, height: top - bottom).insetBy(dx: 0.25, dy: 0.25)
+    }
+
     /// A color of the book (`readerBookColor`) as it is drawn on `mark`, kept for the frame.
     func color(_ source: CGColor, onMark mark: ReaderColor) -> CGColor {
         let key = MarkColorKey(source: source, mark: mark)
@@ -171,7 +216,7 @@ extension PageFrame {
     private func redrawLine(at index: Int, recolored: (CGColor) -> CGColor, in context: CGContext) {
         let line = ctLines[index]
         let origin = origins[index]
-        var underlines: [(range: CFRange, color: CGColor)] = []
+        var underlines: [(run: CTRun, color: CGColor)] = []
         var isUnderlined = false
         context.saveGState()
         defer { context.restoreGState() }
@@ -187,7 +232,7 @@ extension PageFrame {
             if let source = attributes[NSAttributedString.Key.readerBookColor] {
                 let color = recolored(source as! CGColor)
                 Self.drawGlyphs(of: run, at: origin, color: color, in: context)
-                if underlined { underlines.append((CTRunGetStringRange(run), color)) }
+                if underlined { underlines.append((run, color)) }
             } else {
                 context.textMatrix = .identity
                 context.textPosition = origin
@@ -224,9 +269,10 @@ extension PageFrame {
 
     /// Draws CoreText's underlines of `line` alone, as `CTLineDraw` draws them (gaps at
     /// descenders included) but with invisible glyphs: in each run's own color, and those of
-    /// `recolored` in the color given, painted over the underline where their run is.
+    /// the runs of `recolored` in the color given, painted over the underline where the run
+    /// is.
     static func drawUnderlines(
-        of line: CTLine, at origin: CGPoint, recolored: [(range: CFRange, color: CGColor)], in context: CGContext
+        of line: CTLine, at origin: CGPoint, recolored: [(run: CTRun, color: CGColor)], in context: CGContext
     ) {
         context.saveGState()
         defer { context.restoreGState() }
@@ -240,21 +286,50 @@ extension PageFrame {
         var ascent: CGFloat = 0
         var descent: CGFloat = 0
         let width = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
-        // Below the baseline, and further down than any underline is (a font's underline is
-        // in its descent): the layer is no bigger than the underlines need.
-        let top = origin.y
+        // From a little above the highest of its runs' baselines (a raised run's underline is
+        // raised with it, across the line's baseline: a note's reference, `BookFormatting`'s
+        // superscript) to further down than any underline is (a font's underline is in its
+        // descent): the layer is no bigger than the underlines need.
+        var raise: CGFloat = 0
+        for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] where CTRunGetGlyphCount(run) > 0 {
+            var position = CGPoint.zero
+            CTRunGetPositions(run, CFRange(location: 0, length: 1), &position)
+            raise = max(raise, position.y)
+        }
+        let top = origin.y + raise + descent / 2
         let bottom = origin.y - descent - ascent / 2
         let band = CGRect(x: origin.x - ascent, y: bottom, width: width + ascent * 2, height: top - bottom)
         context.beginTransparencyLayer(in: band, auxiliaryInfo: nil)
         CTLineDraw(line, context)
         context.setBlendMode(.sourceIn)
-        for (range, color) in recolored {
-            let start = CTLineGetOffsetForStringIndex(line, range.location, nil)
-            let end = CTLineGetOffsetForStringIndex(line, range.location + range.length, nil)
+        for (run, color) in recolored {
+            guard let extent = Self.extent(of: run) else { continue }
             context.setFillColor(color)
-            context.fill(CGRect(x: origin.x + min(start, end), y: bottom, width: abs(end - start), height: top - bottom))
+            let width = extent.upperBound - extent.lowerBound
+            context.fill(CGRect(x: origin.x + extent.lowerBound, y: bottom, width: width, height: top - bottom))
         }
         context.endTransparencyLayer()
+    }
+
+    /// Where a run's glyphs are along its line, from the line's origin: from the leftmost
+    /// glyph's position to the end of the rightmost one's advance, where CoreText set them.
+    /// A run of the other direction than its line's (an Arabic word in an English line) is
+    /// where the line's order puts it, which the carets of its string's ends
+    /// (`CTLineGetOffsetForStringIndex`) are not. Nil for a run without glyphs.
+    static func extent(of run: CTRun) -> Range<CGFloat>? {
+        let count = CTRunGetGlyphCount(run)
+        guard count > 0 else { return nil }
+        var positions = [CGPoint](repeating: .zero, count: count)
+        var advances = [CGSize](repeating: .zero, count: count)
+        CTRunGetPositions(run, CFRange(location: 0, length: 0), &positions)
+        CTRunGetAdvances(run, CFRange(location: 0, length: 0), &advances)
+        var left = CGFloat.infinity
+        var right = -CGFloat.infinity
+        for (position, advance) in zip(positions, advances) {
+            left = min(left, position.x, position.x + advance.width)
+            right = max(right, position.x, position.x + advance.width)
+        }
+        return left < right ? left..<right : nil
     }
 }
 

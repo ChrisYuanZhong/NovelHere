@@ -247,12 +247,16 @@ import Testing
     }
 
     /// A mark is filled as its whole pixels and the strips around them: what filling its
-    /// rects at once draws, edges included, at any scale and offset.
+    /// rects at once draws, edges included, at any scale and offset; lines that touch inside
+    /// a row of pixels (Line Spacing 0%), or overlap, included.
     @Test(arguments: [1.0, 2, 3])
     func aMarkIsFilledAsCoreGraphicsFillsIt(scale: Double) {
         let rects = [
             CGRect(x: 20.37, y: 10.6, width: 140.21, height: 23.94), CGRect(x: 20.37, y: 42.55, width: 61.08, height: 23.94),
             CGRect(x: 3.5, y: 70, width: 0.2, height: 0.3), CGRect(x: 90, y: 80, width: 30, height: 10),
+            // Touching, then overlapping.
+            CGRect(x: 100, y: 50.2, width: 60, height: 12.17), CGRect(x: 95, y: 62.37, width: 50, height: 12.17),
+            CGRect(x: 165, y: 20.3, width: 30, height: 10.4), CGRect(x: 162, y: 30.45, width: 33, height: 10.4),
         ]
         let size = CGSize(width: 200, height: 100)
         func drawn(_ fill: (CGContext) -> Void) -> [UInt8] {
