@@ -191,6 +191,11 @@ struct ReaderPage: View {
         .onChange(of: reader.app.listeningStop) { _, stop in
             if stop?.bookID == reader.bookID { reader.listeningStopped() }
         }
+        // Sleep Timer on the Home Screen icon's menu (decision 77): the player, where the
+        // timer counts down, unless another sheet is up (one sheet at a time).
+        .onChange(of: reader.app.readerPlayerRequest) {
+            if !isShowingSheet { presentPlayer(nil) }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { reader.saveNow() }
             if phase == .background, !isMemoryReleased {

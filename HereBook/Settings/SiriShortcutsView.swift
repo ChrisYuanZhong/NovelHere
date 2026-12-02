@@ -249,6 +249,9 @@ private struct SiriSleepTimerLengthRow: View {
                 Text("Sleep Timer Length")
             }
             .accessibilityValue(PlayerFormat.minutes(minutes))
+            Text("Sleep Timer on HereBook’s Home Screen icon uses this length too.", comment: "Siri Shortcuts page: under the Siri sleep timer's length slider; touching and holding the app icon offers Sleep Timer (decision 77).")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 

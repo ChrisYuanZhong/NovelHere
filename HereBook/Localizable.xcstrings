@@ -2497,6 +2497,17 @@
         }
       }
     },
+    "Continue Listening" : {
+      "comment" : "Home Screen: the action on HereBook's icon menu that plays the book read or listened to last (decision 77).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续听书"
+          }
+        }
+      }
+    },
     "Continue with %@" : {
       "comment" : "Download button after its voice was removed or turned off: go on with this voice (design-3 §6.6).",
       "localizations" : {
@@ -5477,6 +5488,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "听书"
+          }
+        }
+      }
+    },
+    "Listen for %@" : {
+      "comment" : "Home Screen: under Sleep Timer on HereBook's icon menu; the length set on Settings → Siri Shortcuts, as “15 min” (decision 77).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "听%@"
           }
         }
       }
@@ -8653,6 +8675,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "定时关闭时长"
+          }
+        }
+      }
+    },
+    "Sleep Timer on HereBook’s Home Screen icon uses this length too." : {
+      "comment" : "Siri Shortcuts page: under the Siri sleep timer's length slider; touching and holding the app icon offers Sleep Timer (decision 77).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主屏幕上 HereBook 图标菜单中的“定时关闭”也使用此时长。"
           }
         }
       }
