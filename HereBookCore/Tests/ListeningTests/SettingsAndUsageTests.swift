@@ -411,6 +411,25 @@ import TTSPlanning
         #expect(next.services.coordinator.preferences.showsSentenceLyrics == false)
     }
 
+    /// Line Length (decision 75): 18 Chinese characters by default, the splitter's own
+    /// default; a change reaches the coordinator and is kept for the next launch.
+    @Test func lineLengthIsSavedAndPushed() async throws {
+        #expect(ListeningSettings.lyricLineWidth.defaultValue == LyricLines.defaultWidth)
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        #expect(rig.services.coordinator.preferences.lyricLineWidth == LyricLines.defaultWidth)
+
+        let wider = 24 * LyricLines.wideWidth
+        try await rig.services.update(ListeningSettings.lyricLineWidth, to: wider)
+        #expect(rig.services.coordinator.preferences.lyricLineWidth == wider)
+
+        let next = rig.relaunched()
+        defer { next.removeFiles() }
+        try await next.launch()
+        #expect(next.services.coordinator.preferences.lyricLineWidth == wider)
+    }
+
     /// Play First (requests-6 decision 51: an order) reaches the scheduler and the
     /// coordinator; the download notifications reach the download runner; both are kept for
     /// the next launch.

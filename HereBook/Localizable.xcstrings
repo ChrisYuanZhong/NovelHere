@@ -204,6 +204,35 @@
         }
       }
     },
+    "%lld Chinese characters" : {
+      "comment" : "Reading Aloud settings: Line Length in Chinese, counted in Chinese characters (shown only in Chinese).",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Chinese character"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Chinese characters"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个汉字"
+          }
+        }
+      }
+    },
     "%lld chapters left" : {
       "comment" : "Sleep timer: playback stops at the end of the N-th chapter from here, the current one included (N >= 2).",
       "localizations" : {
@@ -216,7 +245,7 @@
       }
     },
     "%lld characters" : {
-      "comment" : "Advanced: a request size.",
+      "comment" : "Reading Aloud settings: Line Length in English, counted in Latin characters (shown only in English).",
       "localizations" : {
         "en" : {
           "variations" : {
@@ -239,7 +268,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld 字"
+            "value" : "%lld 个字符"
           }
         }
       }
@@ -5449,6 +5478,23 @@
         }
       }
     },
+    "Line Length" : {
+      "comment" : "Reading Aloud settings: how much of a long sentence the player and the lock screen show at a time.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Line Length"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每行长度"
+          }
+        }
+      }
+    },
     "Line Spacing" : {
       "localizations" : {
         "en" : {
@@ -10071,18 +10117,19 @@
         }
       }
     },
-    "The player and the lock screen show the sentence being read under the chapter title, like a song’s lyrics." : {
+    "The player and the lock screen show the sentence being read under the chapter title, like a song’s lyrics. A long sentence is shown a line at a time, each line about Line Length long." : {
+      "comment" : "Reading Aloud settings: footer under Show Sentence as Lyrics and Line Length.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The player and the lock screen show the sentence being read under the chapter title, like a song’s lyrics."
+            "value" : "The player and the lock screen show the sentence being read under the chapter title, like a song’s lyrics. A long sentence is shown a line at a time, each line about Line Length long."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "播放器和锁定屏幕会在章节名下方显示正在朗读的句子，就像歌词一样。"
+            "value" : "播放器和锁定屏幕会在章节名下方显示正在朗读的句子，就像歌词一样。较长的句子会逐行显示，每行约为“每行长度”所设的长度。"
           }
         }
       }

@@ -85,6 +85,10 @@ public enum ListeningSettings {
     /// player and Now Playing show the chapter over the sentence read aloud, like a song's
     /// title over its lyric; off, the book and its author as before.
     public static let showsSentenceLyrics = SettingKey("player.showsSentenceLyrics", default: true)
+    /// Line Length (decision 75): how much of a long sentence Now Playing and the compact
+    /// player show at a time, in fifths of a Latin character (a Chinese character is 11):
+    /// 198, 18 Chinese characters or 40 Latin ones (`LyricLines.defaultWidth`).
+    public static let lyricLineWidth = SettingKey("player.lyricLineWidth", default: 198)
 }
 
 /// How `PlayFirstOrder` is kept in its row of `settings`: an array of raw values, each read

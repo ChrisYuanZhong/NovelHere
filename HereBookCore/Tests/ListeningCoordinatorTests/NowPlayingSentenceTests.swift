@@ -78,7 +78,8 @@ import TTSPlanning
     /// here), woken by the boundary timer; the large player keeps the whole sentence.
     @Test func aLongSentenceIsShownALineAtATime() async throws {
         let long = "春天来了，河边的柳树发出新芽，孩子们在田野里奔跑，老人们坐在门口晒太阳。"
-        let lines = ["春天来了，河边的柳树发出新芽，", "孩子们在田野里奔跑，老人们坐在门口晒太阳。"]
+        // 18 Chinese characters to a line, the default.
+        let lines = ["春天来了，河边的柳树发出新芽，", "孩子们在田野里奔跑，老人们坐在门口晒", "太阳。"]
         #expect(LyricLines.split(long) == lines)
         let chapter = ChapterContent(
             title: "Chapter 0", text: long + Fixture.sentence(0, 1) + Fixture.sentence(0, 2), styleRuns: [])
@@ -102,8 +103,15 @@ import TTSPlanning
         #expect(harness.nowPlaying.infos.last?.sentence == lines[1])
         #expect(harness.coordinator.snapshot.sentenceLine == lines[1])
         #expect(harness.nowPlaying.infos.count == published + 1)
-        // The last line: next is the sentence's boundary, 2 s and more on.
-        #expect(try #require(harness.coordinator.boundaryDeadline) >= started + 2)
+        // The third at 33 of 36: 1.83 s.
+        #expect(try abs(#require(harness.coordinator.boundaryDeadline) - (started + 2.0 * 33 / 36)) < 1e-6)
+
+        // A new Line Length takes effect at once: 20 characters keep the rest on one line.
+        await harness.coordinator.apply(ListeningPreferences(lyricLineWidth: 20 * LyricLines.wideWidth))
+        await harness.settle()
+        #expect(harness.nowPlaying.infos.last?.sentence == "孩子们在田野里奔跑，老人们坐在门口晒太阳。")
+        await harness.coordinator.apply(ListeningPreferences())
+        await harness.settle()
 
         // Paused, nothing is due.
         await harness.coordinator.pause()

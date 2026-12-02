@@ -1,12 +1,13 @@
 import Listening
+import ListeningCoordinator
 import Storage
 import SwiftUI
 import TTSControl
 
 /// 朗读: chapter titles and front matter (PLAN 6.11), how long to wait for the cloud voice
 /// before the on-device voice reads ("缓冲用尽时", PLAN 6.7), Resume After Short
-/// Interruptions (requests-8 decision 60), Show Sentence as Lyrics (decision 75), and the
-/// way to 跳转步长 (PLAN 8). PLAN 6.6's usage reminder has no setting here until something
+/// Interruptions (requests-8 decision 60), Show Sentence as Lyrics and its Line Length
+/// (decision 75), and the way to 跳转步长 (PLAN 8). PLAN 6.6's usage reminder has no setting here until something
 /// shows the reminder.
 struct ReadingAloudSettingsView: View {
     @Environment(AppModel.self) private var model
@@ -51,8 +52,10 @@ struct ReadingAloudSettingsView: View {
                 Toggle(
                     "Show Sentence as Lyrics",
                     isOn: pending.setting(ListeningSettings.showsSentenceLyrics, in: model) { $0.showsSentenceLyrics })
+                lineLength
+                    .disabled(!model.settings.showsSentenceLyrics)
             } footer: {
-                Text("The player and the lock screen show the sentence being read under the chapter title, like a song’s lyrics.")
+                Text("The player and the lock screen show the sentence being read under the chapter title, like a song’s lyrics. A long sentence is shown a line at a time, each line about Line Length long.")
             }
             Section {
                 NavigationLink("Skip Steps") {
@@ -62,5 +65,27 @@ struct ReadingAloudSettingsView: View {
         }
         .navigationTitle("Reading Aloud")
         .saveFailureAlert($pending.failure)
+    }
+
+    /// Line Length (decision 75), counted in the app language's characters: Chinese ones
+    /// in Chinese (18 by default), Latin ones in English (40, as wide).
+    private var lineLength: some View {
+        let width = pending.setting(ListeningSettings.lyricLineWidth, in: model) { $0.lyricLineWidth }
+        let unit = Self.countsChinese ? LyricLines.wideWidth : LyricLines.latinWidth
+        let range = LyricLines.widths
+        let count = Binding<Int>(
+            get: { Int((Double(width.wrappedValue) / Double(unit)).rounded()) },
+            set: { width.wrappedValue = min(max($0 * unit, range.lowerBound), range.upperBound) })
+        let counts = Int((Double(range.lowerBound) / Double(unit)).rounded(.up))...(range.upperBound / unit)
+        return StepperRow(
+            title: Text("Line Length"), value: count, in: counts, step: 1,
+            shown: Self.countsChinese
+                ? String(localized: "\(count.wrappedValue) Chinese characters")
+                : String(localized: "\(count.wrappedValue) characters"))
+    }
+
+    /// The app runs in Chinese: Line Length counts Chinese characters.
+    private static var countsChinese: Bool {
+        (Bundle.main.preferredLocalizations.first ?? "en").hasPrefix("zh")
     }
 }
