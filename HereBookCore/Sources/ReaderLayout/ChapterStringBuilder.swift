@@ -43,6 +43,10 @@ struct ChapterStringBuilder {
             case .heading: continue
             case .emphasis: Self.add(.traitItalic, to: text, in: NSRange(range))
             case .strong: Self.add(.traitBold, to: text, in: NSRange(range))
+            // The book's own formatting (decision 70) is drawn by `BookFormatting`.
+            case .color, .textScale, .underline, .strikethrough, .superscript, .subscript, .alignment, .noIndent,
+                .block:
+                continue
             }
         }
 

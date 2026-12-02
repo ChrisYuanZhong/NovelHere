@@ -23,9 +23,23 @@ import Foundation
 // exists once its rows do: the files are written first, the rows in one transaction after,
 // and a directory without a book row is removed at the next launch.
 
+/// The raw values are stored and name the source copy (`source.<rawValue>`).
 public enum BookFormat: String, Sendable, Hashable, Codable, CaseIterable {
     case txt
     case epub
+    /// MOBI 6 (PalmDB, the older Mobipocket text); a file that also holds a KF8 book is `azw3`.
+    case mobi
+    /// KF8, also inside a combined MOBI file.
+    case azw3
+    /// Reflowed text (decision 71).
+    case pdf
+    /// FictionBook 2, plain or zipped (.fb2.zip).
+    case fb2
+    case docx
+    case rtf
+    /// A single HTML or XHTML file.
+    case html
+    case markdown = "md"
 }
 
 /// One imported book (PLAN 11 `book`).

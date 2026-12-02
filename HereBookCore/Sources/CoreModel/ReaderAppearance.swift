@@ -28,6 +28,10 @@ public struct ReaderAppearance: Sendable, Hashable, Codable {
     /// The screen does not lock while a book is open in the reader.
     public var keepsScreenOn: Bool
     public var pageTurn: PageTurn
+    /// The book's own formatting (decision 70: its colors fitted to the theme, its sizes,
+    /// alignment and set-off blocks; `ChapterContent.StyleRun.Kind`) is drawn. Off, the
+    /// text is set in the appearance alone, with headings, emphasis and strong as before.
+    public var showsBookFormatting: Bool
 
     public static let fontSizeRange: ClosedRange<Double> = 12...40
     public static let lineSpacingRange: ClosedRange<Double> = 0...1.5
@@ -39,7 +43,8 @@ public struct ReaderAppearance: Sendable, Hashable, Codable {
     public init(
         theme: ReaderTheme? = nil, font: ReaderFont = .system, fontSize: Double = 19, lineSpacing: Double = 0.45,
         paragraphSpacing: Double = 0.75, horizontalMargin: Double = 20, indentsFirstLine: Bool = true,
-        justifies: Bool = true, keepsScreenOn: Bool = false, pageTurn: PageTurn = .infiniteScroll
+        justifies: Bool = true, keepsScreenOn: Bool = false, pageTurn: PageTurn = .infiniteScroll,
+        showsBookFormatting: Bool = true
     ) {
         self.theme = theme
         self.font = font
@@ -51,6 +56,7 @@ public struct ReaderAppearance: Sendable, Hashable, Codable {
         self.justifies = justifies
         self.keepsScreenOn = keepsScreenOn
         self.pageTurn = pageTurn
+        self.showsBookFormatting = showsBookFormatting
     }
 
     /// The theme in effect: the user's, or the system's appearance's (纸张 in light mode,

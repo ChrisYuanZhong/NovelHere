@@ -87,6 +87,8 @@ struct StoredReaderAppearance: Codable, Equatable {
     /// again; an absent or unknown value reads as the default, Scroll (Infinite)
     /// (decision 33).
     var pageTurn: String?
+    /// `ReaderAppearance.showsBookFormatting`; absent (a build before decision 70) is on.
+    var showsBookFormatting: Bool?
 
     struct StoredColor: Codable, Equatable {
         var red: Double
@@ -134,6 +136,7 @@ struct StoredReaderAppearance: Codable, Equatable {
         justifies = appearance.justifies
         keepsScreenOn = appearance.keepsScreenOn
         pageTurn = appearance.pageTurn.rawValue
+        showsBookFormatting = appearance.showsBookFormatting
     }
 
     init(from decoder: any Decoder) throws {
@@ -155,6 +158,7 @@ struct StoredReaderAppearance: Codable, Equatable {
         justifies = try? container.decodeIfPresent(Bool.self, forKey: .justifies)
         keepsScreenOn = try? container.decodeIfPresent(Bool.self, forKey: .keepsScreenOn)
         pageTurn = try? container.decodeIfPresent(String.self, forKey: .pageTurn)
+        showsBookFormatting = try? container.decodeIfPresent(Bool.self, forKey: .showsBookFormatting)
     }
 
     var appearance: ReaderAppearance {
@@ -166,7 +170,8 @@ struct StoredReaderAppearance: Codable, Equatable {
             horizontalMargin: horizontalMargin ?? defaults.horizontalMargin,
             indentsFirstLine: indentsFirstLine ?? defaults.indentsFirstLine, justifies: justifies ?? defaults.justifies,
             keepsScreenOn: keepsScreenOn ?? defaults.keepsScreenOn,
-            pageTurn: pageTurn.flatMap(PageTurn.init(rawValue:)) ?? defaults.pageTurn)
+            pageTurn: pageTurn.flatMap(PageTurn.init(rawValue:)) ?? defaults.pageTurn,
+            showsBookFormatting: showsBookFormatting ?? defaults.showsBookFormatting)
     }
 
     /// A theme this version does not know, or one without what it needs, is "follow the

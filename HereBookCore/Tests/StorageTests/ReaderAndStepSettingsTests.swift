@@ -37,7 +37,7 @@ import TTSPlanning
         let (database, _) = try makeDatabase()
         try await database.settings.set(ReaderAppearance(), for: ReaderSettings.appearance)
         #expect(try database.strings(Self.appearanceRow) == [
-            #"{"font":"system","fontSize":19,"horizontalMargin":20,"indentsFirstLine":true,"justifies":true,"keepsScreenOn":false,"lineSpacing":0.45,"pageTurn":"infiniteScroll","paragraphSpacing":0.75}"#,
+            #"{"font":"system","fontSize":19,"horizontalMargin":20,"indentsFirstLine":true,"justifies":true,"keepsScreenOn":false,"lineSpacing":0.45,"pageTurn":"infiniteScroll","paragraphSpacing":0.75,"showsBookFormatting":true}"#,
         ])
         let picture = UserTheme(
             id: UUID(uuidString: "0A1B2C3D-0000-4000-8000-000000000001")!, name: "Night Photo",
@@ -49,7 +49,7 @@ import TTSPlanning
             horizontalMargin: 32, indentsFirstLine: false, justifies: false, keepsScreenOn: true, pageTurn: .curl)
         try await database.settings.set(mine, for: ReaderSettings.appearance)
         #expect(try database.strings(Self.appearanceRow) == [
-            #"{"basedOn":"dark","font":"imported","fontName":"LXGWWenKai-Regular","fontSize":22,"horizontalMargin":32,"indentsFirstLine":false,"justifies":false,"keepsScreenOn":true,"lineSpacing":0.6,"pageTurn":"curl","paragraphSpacing":1,"textColor":{"blue":0.5,"green":1,"red":1},"theme":"user","themeColor":{"blue":1,"green":0.25,"red":0.5},"themeID":"0A1B2C3D-0000-4000-8000-000000000001","themeImage":"a.jpg","themeName":"Night Photo"}"#,
+            #"{"basedOn":"dark","font":"imported","fontName":"LXGWWenKai-Regular","fontSize":22,"horizontalMargin":32,"indentsFirstLine":false,"justifies":false,"keepsScreenOn":true,"lineSpacing":0.6,"pageTurn":"curl","paragraphSpacing":1,"showsBookFormatting":true,"textColor":{"blue":0.5,"green":1,"red":1},"theme":"user","themeColor":{"blue":1,"green":0.25,"red":0.5},"themeID":"0A1B2C3D-0000-4000-8000-000000000001","themeImage":"a.jpg","themeName":"Night Photo"}"#,
         ])
         #expect(try await database.settings.value(for: ReaderSettings.appearance) == mine)
 
@@ -57,8 +57,27 @@ import TTSPlanning
             id: UUID(uuidString: "0A1B2C3D-0000-4000-8000-000000000002")!, name: nil, page: .color(ReaderColor(hex: 0x336699)))
         try await database.settings.set(ReaderAppearance(theme: .user(color)), for: ReaderSettings.appearance)
         #expect(try database.strings(Self.appearanceRow) == [
-            #"{"font":"system","fontSize":19,"horizontalMargin":20,"indentsFirstLine":true,"justifies":true,"keepsScreenOn":false,"lineSpacing":0.45,"pageTurn":"infiniteScroll","paragraphSpacing":0.75,"theme":"user","themeColor":{"blue":0.6,"green":0.4,"red":0.2},"themeID":"0A1B2C3D-0000-4000-8000-000000000002"}"#,
+            #"{"font":"system","fontSize":19,"horizontalMargin":20,"indentsFirstLine":true,"justifies":true,"keepsScreenOn":false,"lineSpacing":0.45,"pageTurn":"infiniteScroll","paragraphSpacing":0.75,"showsBookFormatting":true,"theme":"user","themeColor":{"blue":0.6,"green":0.4,"red":0.2},"themeID":"0A1B2C3D-0000-4000-8000-000000000002"}"#,
         ])
+    }
+
+    /// Book formatting (decision 70) is on unless the user turned it off; a row written
+    /// before it existed reads as on.
+    @Test func bookFormattingIsOnUnlessTurnedOff() async throws {
+        let (database, _) = try makeDatabase()
+        try database.execute(#"""
+            INSERT INTO settings (key, value) VALUES ('reader.appearance', '{"font":"system","fontSize":21}')
+            """#)
+        let old = try await database.settings.value(for: ReaderSettings.appearance)
+        #expect(old.showsBookFormatting)
+        #expect(old.fontSize == 21)
+
+        let off = ReaderAppearance(showsBookFormatting: false)
+        try await database.settings.set(off, for: ReaderSettings.appearance)
+        #expect(try database.strings(Self.appearanceRow) == [
+            #"{"font":"system","fontSize":19,"horizontalMargin":20,"indentsFirstLine":true,"justifies":true,"keepsScreenOn":false,"lineSpacing":0.45,"pageTurn":"infiniteScroll","paragraphSpacing":0.75,"showsBookFormatting":false}"#,
+        ])
+        #expect(try await database.settings.value(for: ReaderSettings.appearance) == off)
     }
 
     /// Build 1's single custom theme, read by this version: the unnamed user theme with the
@@ -93,7 +112,7 @@ import TTSPlanning
         let infinite = ReaderAppearance(pageTurn: .infiniteScroll)
         try await database.settings.set(infinite, for: ReaderSettings.appearance)
         #expect(try database.strings(Self.appearanceRow) == [
-            #"{"font":"system","fontSize":19,"horizontalMargin":20,"indentsFirstLine":true,"justifies":true,"keepsScreenOn":false,"lineSpacing":0.45,"pageTurn":"infiniteScroll","paragraphSpacing":0.75}"#,
+            #"{"font":"system","fontSize":19,"horizontalMargin":20,"indentsFirstLine":true,"justifies":true,"keepsScreenOn":false,"lineSpacing":0.45,"pageTurn":"infiniteScroll","paragraphSpacing":0.75,"showsBookFormatting":true}"#,
         ])
         #expect(try await database.settings.value(for: ReaderSettings.appearance) == infinite)
     }

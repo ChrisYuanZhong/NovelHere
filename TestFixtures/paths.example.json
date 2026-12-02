@@ -1,3 +1,7 @@
 {
-  "testEPUB": "/absolute/path/to/your/test-book.epub"
+  "testEPUB": "/absolute/path/to/your/test-book.epub",
+  "testMOBIBooks": [
+    "/absolute/path/to/a-book.mobi",
+    "/absolute/path/to/another-book.azw3"
+  ]
 }

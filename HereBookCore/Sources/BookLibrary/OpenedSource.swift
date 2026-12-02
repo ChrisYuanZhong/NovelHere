@@ -37,6 +37,9 @@ struct OpenedSource: Sendable {
             var metadata = book.metadata
             if let title { metadata.title = title }
             return OpenedSource(book: book, format: .epub, metadata: metadata, sourceEncoding: nil, txtDecoding: nil)
+        case .mobi, .azw3, .pdf, .fb2, .docx, .rtf, .html, .markdown:
+            // Wired once their importers are in (decisions 70-72).
+            throw .unsupportedFormat
         case .txt:
             let book: TXTBook
             do {

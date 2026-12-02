@@ -51,6 +51,19 @@ let logicModules = [
         // System libxml2 (`import libxml2`); the SDK ships its module map.
         linkerSettings: [.linkedLibrary("xml2")]
     ),
+    // MOBI 6 and KF8 (AZW3) books: PalmDB records, PalmDOC and HUFF/CDIC text, KF8's
+    // skeleton and fragments, fed to the EPUB converter (decision 72). Written from public
+    // format descriptions only (PLAN 14).
+    Module(name: "MOBIImport", uses: ["CoreModel", "EPUBImport"]),
+    // PDF text, reflowed into paragraphs and chapters (PDFKit; decision 71).
+    Module(name: "PDFImport", uses: ["CoreModel"]),
+    // FictionBook 2, plain or zipped, on EPUBImport's XML parser and ZIP reader (decision 72).
+    Module(name: "FB2Import", uses: ["CoreModel", "EPUBImport"]),
+    // Word documents (Office Open XML), on EPUBImport's XML parser and ZIP reader (decision 72).
+    Module(name: "DOCXImport", uses: ["CoreModel", "EPUBImport"]),
+    // RTF (the system's reader), single HTML files (the EPUB converter) and Markdown
+    // (Foundation's parser) (decision 72).
+    Module(name: "RichTextImport", uses: ["CoreModel", "EPUBImport"]),
     Module(name: "TTSConfig", uses: ["CoreModel"]),
     Module(name: "TTSControl", uses: ["CoreModel"]),
     Module(name: "TTSPlanning", uses: ["CoreModel"]),
@@ -113,7 +126,10 @@ let layerModules = [
     // Importing a file into the library and serving chapter text.
     Module(
         name: "BookLibrary",
-        uses: ["ListeningShared", "ListeningContracts", "CoreModel", "TXTImport", "EPUBImport", "TTSPlanning"],
+        uses: [
+            "ListeningShared", "ListeningContracts", "CoreModel", "TXTImport", "EPUBImport", "MOBIImport", "PDFImport",
+            "FB2Import", "DOCXImport", "RichTextImport", "TTSPlanning",
+        ],
         testUses: ["Storage"],
         // The tests build their EPUB fixtures as ZIP archives.
         testExternal: [.product(name: "ZIPFoundation", package: "ZIPFoundation")]
