@@ -40,6 +40,16 @@ public enum BookFormat: String, Sendable, Hashable, Codable, CaseIterable {
     /// A single HTML or XHTML file.
     case html
     case markdown = "md"
+
+    /// MOBI or AZW3: one family of Kindle books, which of the two decided by the file's
+    /// content (a combined or KF8 file is AZW3 whatever its name), so an updated file of a
+    /// book may well be the other one.
+    public var isMOBIFamily: Bool { self == .mobi || self == .azw3 }
+
+    /// The same format, MOBI and AZW3 counting as one (`isMOBIFamily`).
+    public func isSameKind(as other: BookFormat) -> Bool {
+        self == other || (isMOBIFamily && other.isMOBIFamily)
+    }
 }
 
 /// One imported book (PLAN 11 `book`).

@@ -37,6 +37,32 @@ import Testing
         #expect(await rig.services.earlierVersion(of: newer) == nil)
     }
 
+    /// MOBI and AZW3 are one family whose member the file's content decides (a KF8 file
+    /// named `.mobi` is AZW3), so an updated file in the other one finds the book too; any
+    /// other format does not.
+    @Test func mobiAndAZW3FindEachOther() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        func insert(_ format: BookFormat, title: String = "山路", author: String? = "某人") throws -> BookRecord {
+            let book = BookRecord(
+                id: UUID().uuidString, metadata: BookMetadata(title: title, author: author), format: format,
+                sourceFileName: "source.\(format.rawValue)", toc: [], chapterCount: 1, importedAt: rig.dates.now())
+            let content = ChapterContent(title: "一", text: "山路很窄。")
+            try rig.database.books.insert(book, chapters: [ChapterRecord(bookID: book.id, index: 0, content: content, byteOffset: 0)])
+            return book
+        }
+        let mobi = try insert(.mobi)
+        let azw3 = try insert(.azw3)
+        let epub = try insert(.epub)
+        let otherAuthor = try insert(.azw3, author: "别人")
+
+        #expect(await rig.services.earlierVersion(of: azw3)?.id == mobi.id)
+        #expect(await rig.services.earlierVersion(of: mobi)?.id == azw3.id)
+        #expect(await rig.services.earlierVersion(of: epub) == nil)
+        #expect(await rig.services.earlierVersion(of: otherAuthor) == nil)
+    }
+
     /// The earlier book takes the new file: its id, its reading position, one more
     /// chapter; the new copy is gone.
     @Test func replacingKeepsTheEarlierBookAndItsPosition() async throws {

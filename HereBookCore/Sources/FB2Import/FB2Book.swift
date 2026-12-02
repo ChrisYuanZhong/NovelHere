@@ -24,8 +24,10 @@ public final class FB2Book: BookSource {
     struct Limits: Sendable {
         /// `FB2Book.maxDocumentSize`; smaller in tests.
         var maxDocumentBytes = FB2Book.maxDocumentSize
-        /// The largest markup parsed: the document without its binaries. Parsing takes many
-        /// times the markup's size in memory, so it gets an EPUB content document's limit.
+        /// The largest markup parsed: the document without its binaries, in UTF-8. Parsing
+        /// takes many times the markup's size in memory, so it gets an EPUB content
+        /// document's limit; a longer book is `.tooLarge` with this limit (one in a legacy
+        /// encoding reaches it smaller: Cyrillic doubles in UTF-8).
         var maxMarkupBytes = EPUBArchive.maxDocumentSize
         /// The largest image handed out, decoded; larger binaries are left out.
         var maxResourceBytes = 32 << 20
@@ -43,7 +45,8 @@ public final class FB2Book: BookSource {
     public var chapterCount: Int { chapters.count }
 
     /// - Throws: `BookImportError.unreadable`, `.unsupportedFormat` (neither FB2 nor a ZIP
-    ///   holding one), or `.malformed` (a broken document, or one with no text).
+    ///   holding one), `.tooLarge` (the document, or its markup, over `Limits`), or
+    ///   `.malformed` (a broken document, or one with no text).
     public convenience init(url: URL) throws {
         try self.init(url: url, limits: Limits())
     }
@@ -54,7 +57,11 @@ public final class FB2Book: BookSource {
             throw BookImportError.unsupportedFormat
         }
         let (markup, extracted) = FB2Binaries.extract(from: FB2Encoding.utf8Document(data))
-        guard markup.count <= limits.maxMarkupBytes else { throw BookImportError.malformed("FB2 document too large") }
+        // A long book of text alone can have more markup than this while its file is under
+        // the document's limit: too large, not broken.
+        guard markup.count <= limits.maxMarkupBytes else {
+            throw BookImportError.tooLarge(limitBytes: limits.maxMarkupBytes)
+        }
         guard let document = LXDocument.parseXML(markup), let root = document.root, root.name == "fictionbook" else {
             throw BookImportError.malformed("unparseable FB2 document")
         }
@@ -128,7 +135,7 @@ public final class FB2Book: BookSource {
             return try bookEntryData(in: EPUBArchive(url: url), limits: limits)
         }
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
-        guard size <= limits.maxDocumentBytes else { throw BookImportError.malformed("FB2 document too large") }
+        guard size <= limits.maxDocumentBytes else { throw BookImportError.tooLarge(limitBytes: limits.maxDocumentBytes) }
         do {
             return try Data(contentsOf: url, options: .mappedIfSafe)
         } catch {
@@ -137,7 +144,9 @@ public final class FB2Book: BookSource {
     }
 
     /// The largest `.fb2` entry of the archive (only one, almost always), by the size its
-    /// header declares: only that one is inflated, or the next when it cannot be read.
+    /// header declares: only that one is inflated, or the next when it cannot be read. An
+    /// entry that declares more than the document's limit is too large (not inflated), as the
+    /// plain file would be; when no entry can be read, the largest one's error is thrown.
     private static func bookEntryData(in archive: EPUBArchive, limits: Limits) throws -> Data {
         let candidates = bookEntryCandidates(in: archive).prefix(limits.maxArchiveCandidates)
         guard !candidates.isEmpty else { throw BookImportError.unsupportedFormat }
@@ -148,6 +157,10 @@ public final class FB2Book: BookSource {
             .map { candidates[candidates.startIndex + $0] }
         var firstError: (any Error)?
         for name in largestFirst {
+            if let size = archive.declaredSize(of: name), size > UInt64(max(limits.maxDocumentBytes, 0)) {
+                firstError = firstError ?? BookImportError.tooLarge(limitBytes: limits.maxDocumentBytes)
+                continue
+            }
             do {
                 return try archive.data(named: name, limit: limits.maxDocumentBytes)
             } catch {

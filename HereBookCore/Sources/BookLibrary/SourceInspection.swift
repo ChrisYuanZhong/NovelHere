@@ -142,7 +142,7 @@ enum SourceInspection {
     /// its content says it is damaged rather than of another kind.
     static func isNamed(_ url: URL, as format: BookFormat) -> Bool {
         let named = namedFormat(of: url)
-        return named == format || (named?.isMOBIFamily == true && format.isMOBIFamily)
+        return named?.isSameKind(as: format) == true
     }
 
     static let hashChunkBytes = 1 << 20
@@ -174,6 +174,4 @@ extension BookFormat {
         case .txt, .html, .markdown: false
         }
     }
-
-    var isMOBIFamily: Bool { self == .mobi || self == .azw3 }
 }

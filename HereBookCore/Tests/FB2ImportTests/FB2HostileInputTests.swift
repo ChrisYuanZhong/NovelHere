@@ -44,9 +44,13 @@ import Testing
         let book = try FB2Fixture.open(Data(small.utf8), limits: limits)
         #expect(try book.chapter(at: 0).text == "Short text.")
         #expect(try book.resource(named: "p20.png") == Data(repeating: 20, count: 3_000))
+        // A long book of text alone is too large, not broken.
         let long = FB2Fixture.document(bodies: "<body><section>\(String(repeating: "<p>a</p>", count: 600))</section></body>")
-        #expect(throws: BookImportError.malformed("FB2 document too large")) {
+        #expect(throws: BookImportError.tooLarge(limitBytes: 4_000)) {
             try FB2Fixture.open(Data(long.utf8), limits: limits)
+        }
+        #expect(throws: BookImportError.tooLarge(limitBytes: 4_000)) {
+            try FB2Fixture.open(try FB2Fixture.zip([("long.fb2", Data(long.utf8))]), fileName: "long.fb2.zip", limits: limits)
         }
     }
 
@@ -86,16 +90,23 @@ import Testing
         #expect(FB2Book.decodeBase64(Data(broken.utf8)) == data)
     }
 
-    @Test func documentOverTheLimitIsRefused() {
+    /// Plain or zipped, a document over the limit is too large, not broken; the zipped one
+    /// is not inflated.
+    @Test func documentOverTheLimitIsTooLarge() throws {
         var limits = FB2Book.Limits()
         limits.maxDocumentBytes = 100
         let document = FB2Fixture.document(bodies: "<body><p>Text.</p></body>")
-        #expect(throws: BookImportError.malformed("FB2 document too large")) {
+        #expect(throws: BookImportError.tooLarge(limitBytes: 100)) {
             try FB2Fixture.open(Data(document.utf8), limits: limits)
         }
-        #expect(throws: BookImportError.self) {
+        #expect(throws: BookImportError.tooLarge(limitBytes: 100)) {
             try FB2Fixture.open(try FB2Fixture.zip([("book.fb2", Data(document.utf8))]), fileName: "b.zip", limits: limits)
         }
+        // A smaller book entry under the limit is still read.
+        limits.maxDocumentBytes = document.utf8.count
+        let longer = FB2Fixture.document(bodies: "<body><p>Text, and more of it.</p></body>")
+        let both = try FB2Fixture.zip([("longer.fb2", Data(longer.utf8)), ("book.fb2", Data(document.utf8))])
+        #expect(try FB2Fixture.open(both, fileName: "b.zip", limits: limits).chapter(at: 0).text == "Text.")
     }
 
     @Test func deepNestingEnds() throws {

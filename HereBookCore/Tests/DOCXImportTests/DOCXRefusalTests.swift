@@ -61,12 +61,13 @@ import Testing
         #expect(throws: BookImportError.unsupportedFormat) { try DOCXFixture.open(doc, fileName: "old.doc") }
     }
 
-    @Test func encryptedPackageIsProtected() {
+    /// Office encrypts a document with a password: locked, not DRM (PLAN 4.9).
+    @Test func encryptedPackageNeedsAPassword() {
         let encrypted = Self.compoundFile(names: [
             "Root Entry", "\u{06}DataSpaces", "Version", "DataSpaceMap", "DataSpaceInfo", "TransformInfo",
             "EncryptionInfo", "EncryptedPackage",
         ])
-        #expect(throws: BookImportError.drmProtected) { try DOCXFixture.open(encrypted, fileName: "locked.docx") }
+        #expect(throws: BookImportError.passwordProtected) { try DOCXFixture.open(encrypted, fileName: "locked.docx") }
     }
 
     @Test func brokenCompoundFilesAreUnsupported() {
@@ -85,7 +86,7 @@ import Testing
             #expect(throws: BookImportError.unsupportedFormat) { try DOCXFixture.open(data) }
         }
         // Followed correctly, the same chain does reach it.
-        #expect(throws: BookImportError.drmProtected) { try DOCXFixture.open(Self.compoundFile(names: names)) }
+        #expect(throws: BookImportError.passwordProtected) { try DOCXFixture.open(Self.compoundFile(names: names)) }
     }
 
     @Test func mutatedCompoundFilesNeverCrash() {

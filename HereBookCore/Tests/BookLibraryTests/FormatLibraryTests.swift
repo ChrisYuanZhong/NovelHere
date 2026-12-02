@@ -298,6 +298,36 @@ import Testing
         try fixture.expectEmpty()
     }
 
+    /// A PDF under a security handler other than the standard password one is DRM, with
+    /// PLAN 4.3's wording: PDFKit reads it as if it were not encrypted, and its pages, which
+    /// it cannot decode, would make it a scan. Here the system's own encrypted PDF names
+    /// Adobe's policy server as its handler (the same length, so the file stays whole).
+    @Test func aPDFUnderAnotherSecurityHandlerIsDRM() async throws {
+        let fixture = try LibraryFixture()
+        var data = try Self.passwordPDF()
+        let standard = try #require(data.range(of: Data("/Filter /Standard /V 4".utf8)))
+        data.replaceSubrange(standard, with: Data("/Filter/Adobe.APS /V 4".utf8))
+        let url = try fixture.write(data, named: "lent.pdf")
+        await #expect(throws: BookImportFailure.drmProtected) { try await fixture.library.importBook(from: url) }
+        try fixture.expectEmpty()
+    }
+
+    /// PLAN 4.9: an old binary Word file is unsupported whatever its name says, not damaged;
+    /// what is no Word file at all, named as one, is damaged.
+    @Test func anOldWordFileIsUnsupportedWhateverItsName() async throws {
+        let fixture = try LibraryFixture()
+        let doc = Self.compoundFile(names: ["Root Entry", "WordDocument", "1Table"])
+        for name in ["old.docx", "old.dotx", "old.doc", "old"] {
+            let url = try fixture.write(doc, named: name)
+            await #expect(throws: BookImportFailure.unsupportedFormat, "\(name)") {
+                try await fixture.library.importBook(from: url)
+            }
+        }
+        let junk = try fixture.write(Data("<html><body>Not found</body></html>".utf8), named: "junk.docx")
+        await #expect(throws: BookImportFailure.corrupt) { try await fixture.library.importBook(from: junk) }
+        try fixture.expectEmpty()
+    }
+
     /// Kindle heads count as binary by any control character, not only a NUL among the
     /// first 16 bytes: a Topaz head need not have one, and nor need the bytes after KFX's
     /// DRM wrapper.
@@ -337,6 +367,26 @@ import Testing
         try handle.close()
         #expect(BookImportOptions().maxBytes(for: .fb2) == 128 << 20)
         await #expect(throws: BookImportFailure.tooLarge(limitBytes: 128 << 20)) {
+            try await fixture.library.importBook(from: url)
+        }
+        try fixture.expectEmpty()
+    }
+
+    /// A long FB2 book of text alone, under the 128 MB its file may have, has more markup than
+    /// the 32 MB the importer parses: too large, not damaged. (Made up of one repeated
+    /// paragraph.)
+    @Test func aLongFB2OfTextAloneIsTooLarge() async throws {
+        let fixture = try LibraryFixture()
+        let paragraph = Data("<p>The road ran on over the hills, and the walkers kept to it until the light went.</p>\n".utf8)
+        var document = Data(#"<?xml version="1.0" encoding="utf-8"?>"#.utf8)
+        document += Data(#"<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"><body><section>"#.utf8)
+        let count = (32 << 20) / paragraph.count + 1
+        document.reserveCapacity(document.count + count * paragraph.count + 64)
+        for _ in 0..<count { document += paragraph }
+        document += Data("</section></body></FictionBook>".utf8)
+        #expect(document.count > 32 << 20 && Int64(document.count) < BookImportOptions().maxBytes(for: .fb2))
+        let url = try fixture.write(document, named: "long.fb2")
+        await #expect(throws: BookImportFailure.tooLarge(limitBytes: 32 << 20)) {
             try await fixture.library.importBook(from: url)
         }
         try fixture.expectEmpty()

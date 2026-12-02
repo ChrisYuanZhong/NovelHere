@@ -126,9 +126,10 @@ public enum BookImportFailure: Error, Equatable, Sendable {
     /// The file could not be read (missing, no permission, I/O error).
     case unreadable
     /// Of no format HereBook reads (decision 72): a ZIP archive that holds no book, an old
-    /// binary Word `.doc`, Topaz, KFX and PalmDOC files.
+    /// binary Word file (whatever its name says), Topaz, KFX and PalmDOC files.
     case unsupportedFormat
-    /// PLAN 4.3: "此书受 DRM 保护，无法打开" (EPUB, MOBI/AZW3).
+    /// PLAN 4.3: "此书受 DRM 保护，无法打开" (EPUB, MOBI/AZW3, and a PDF under a security
+    /// handler other than the standard password one, such as Adobe's ADEPT).
     case drmProtected
     /// A PDF or Word document that is encrypted: it needs a password to open, which HereBook
     /// does not ask for (PLAN 4.8, 4.9: refused as locked).
@@ -137,7 +138,8 @@ public enum BookImportFailure: Error, Equatable, Sendable {
     /// (`.epub`, `.pdf`, `.mobi`, `.docx`, ...) whose content is not of it.
     case corrupt
     /// Larger than the limit for its format (`BookImportOptions.maxSourceBytes`,
-    /// `.maxTXTBytes`), which `limitBytes` is.
+    /// `.maxTXTBytes`), or than its importer reads once the file is opened (an FB2 book's
+    /// markup, the document inflated from a `.fb2.zip`); `limitBytes` is that limit.
     case tooLarge(limitBytes: Int64)
     /// TXT: no encoding could be determined; the user may pick one and import again.
     case encodingUndetermined
@@ -162,6 +164,8 @@ public enum BookImportFailure: Error, Equatable, Sendable {
         case .unreadable: .unreadable
         case .unsupportedFormat: .unsupportedFormat
         case .drmProtected: .drmProtected
+        case .passwordProtected: .passwordProtected
+        case .tooLarge(let limitBytes): .tooLarge(limitBytes: Int64(limitBytes))
         case .malformed, .chapterOutOfRange, .resourceNotFound: .corrupt
         case .encodingUndetermined: .encodingUndetermined
         }

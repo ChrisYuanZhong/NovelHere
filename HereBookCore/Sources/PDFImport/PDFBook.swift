@@ -75,9 +75,10 @@ public final class PDFBook: BookSource {
     }
 
     /// - Throws: `BookImportError.unreadable` (the file cannot be read), `.unsupportedFormat`
-    ///   (no PDF header), `.drmProtected` (a password is needed to open it; restrictions
-    ///   set by an owner password, such as no copying, do not stop reading), `.malformed`
-    ///   (a PDF PDFKit cannot open, or one without pages).
+    ///   (no PDF header), `.passwordProtected` (a password is needed to open it; restrictions
+    ///   set by an owner password, such as no copying, do not stop reading), `.drmProtected`
+    ///   (encrypted under a security handler other than the standard one: a DRM scheme such
+    ///   as Adobe's ADEPT), `.malformed` (a PDF PDFKit cannot open, or one without pages).
     public convenience init(url: URL) throws {
         try self.init(url: url, limits: Limits())
     }
@@ -91,11 +92,18 @@ public final class PDFBook: BookSource {
             throw BookImportError.unreadable
         }
         guard PDFFileFacts.looksLikePDF(data.prefix(1_024)) else { throw BookImportError.unsupportedFormat }
+        // PDFKit opens only the standard handler's files. One under another handler it reads
+        // as if it were not encrypted ("unsupported security handler"), pages it cannot
+        // decode and all, so the file's own encryption dictionary decides.
+        if let handler = PDFFileFacts.securityHandler(data), handler != PDFFileFacts.standardSecurityHandler {
+            throw BookImportError.drmProtected
+        }
         guard let document = Self.openDocument(data) else {
-            throw PDFFileFacts.mentionsEncryption(data) ? BookImportError.drmProtected : BookImportError.malformed("unparseable PDF")
+            throw PDFFileFacts.mentionsEncryption(data)
+                ? BookImportError.passwordProtected : BookImportError.malformed("unparseable PDF")
         }
         if document.isLocked {
-            throw BookImportError.drmProtected
+            throw BookImportError.passwordProtected
         }
         guard document.pageCount > 0 else { throw BookImportError.malformed("no pages") }
 

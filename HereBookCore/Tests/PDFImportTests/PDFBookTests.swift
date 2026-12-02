@@ -25,11 +25,77 @@ import Testing
 
     // MARK: Refusals
 
-    @Test func aPasswordToOpenIsDRM() throws {
+    /// The standard security handler with a password to open: locked, not DRM (PLAN 4.8).
+    @Test func aPasswordToOpenIsLocked() throws {
         let data = try Self.written(Self.simpleBook(), options: [.userPasswordOption: "secret", .ownerPasswordOption: "owner"])
-        #expect(throws: BookImportError.drmProtected) {
+        #expect(throws: BookImportError.passwordProtected) {
             try PDFFixtures.withBook(data) { _ in }
         }
+    }
+
+    /// Any other security handler is a DRM scheme (Adobe's ADEPT, FileOpen, a certificate).
+    /// PDFKit reads such a file as if it were not encrypted, so the file's own encryption
+    /// dictionary decides, wherever it is.
+    @Test func anotherSecurityHandlerIsDRM() throws {
+        for handler in ["EBX_HANDLER", "FOPN_foweb", "Adobe.PubSec"] {
+            #expect(throws: BookImportError.drmProtected, "\(handler)") {
+                try PDFFixtures.withBook(PDFFixtures.encrypted(handler: handler)) { _ in }
+            }
+        }
+        #expect(throws: BookImportError.drmProtected) {
+            try PDFFixtures.withBook(PDFFixtures.encrypted(handler: "EBX_HANDLER", direct: true)) { _ in }
+        }
+    }
+
+    @Test func theSecurityHandlerIsTheEncryptionDictionarysOwnFilter() throws {
+        let locked = try Self.written(Self.simpleBook(), options: [.userPasswordOption: "secret", .ownerPasswordOption: "owner"])
+        #expect(PDFFileFacts.securityHandler(locked) == PDFFileFacts.standardSecurityHandler)
+        #expect(PDFFileFacts.securityHandler(try Self.simpleBook()) == nil)
+        #expect(PDFFileFacts.securityHandler(PDFFixtures.encrypted(handler: "EBX_HANDLER")) == "EBX_HANDLER")
+        #expect(PDFFileFacts.securityHandler(PDFFixtures.encrypted(handler: "EBX_HANDLER", direct: true)) == "EBX_HANDLER")
+        // A nested dictionary's key, and "/Filter" in a string, an array or a comment, are
+        // not the dictionary's own; a name's #xx escapes are decoded.
+        let tricky = """
+            /CF << /StdCF << /Filter /Inner >> >> /Note (a >> b \\) /Filter /InString (c)) \
+            /Recipients [ /Filter <3E3E> ] % /Filter /InComment
+
+            """
+        #expect(PDFFileFacts.securityHandler(PDFFixtures.encrypted(handler: "FOPN#5Ffoweb", extra: tricky)) == "FOPN_foweb")
+        // `/Encrypt` pointing at a stream is no encryption dictionary.
+        var stream = PDFFixtures.encrypted(handler: "EBX_HANDLER")
+        let reference = try #require(stream.range(of: Data("/Encrypt 5 0 R".utf8)))
+        stream.replaceSubrange(reference, with: Data("/Encrypt 4 0 R".utf8))
+        #expect(PDFFileFacts.securityHandler(stream) == nil)
+    }
+
+    @Test func theEncryptionDictionaryIsItsObjectsLastDefinition() {
+        func handler(_ text: String) -> String? { PDFFileFacts.securityHandler(Data(text.utf8)) }
+        let trailer = "trailer << /Root 1 0 R /Encrypt 5 0 R >>"
+        // "15 0 obj" is not object 5.
+        #expect(handler("%PDF-1.4\n15 0 obj << /Filter /Wrong >> endobj\n\(trailer)") == nil)
+        #expect(handler("%PDF-1.4\n5 0 obj << /Filter /Right >> endobj\n15 0 obj << /Filter /Wrong >> endobj\n\(trailer)")
+            == "Right")
+        // An incremental update's definition wins over the first.
+        #expect(handler("""
+            %PDF-1.4
+            5 0 obj << /Filter /Standard >> endobj
+            5 0 obj
+            <</Filter/EBX_HANDLER>>
+            endobj
+            \(trailer)
+            """) == "EBX_HANDLER")
+        // A key of the dictionary itself is no `/Encrypt`.
+        #expect(handler("%PDF-1.4\ntrailer << /EncryptMetadata false >>") == nil)
+        #expect(handler("%PDF-1.4\ntrailer << /Encrypt 5 0 R >>") == nil)
+    }
+
+    /// A file that names `/Encrypt` over and over looks the dictionary up once per end of
+    /// the file, not once per mention (each look-up reads the whole file).
+    @Test(.timeLimit(.minutes(1))) func repeatedEncryptionMentionsAreLookedUpOnce() {
+        var data = Data("%PDF-1.4\n".utf8) + Data(repeating: 0x20, count: 4 << 20)
+        let mention = Data("/Encrypt 7 0 R\n".utf8)
+        for _ in 0..<(PDFFileFacts.encryptionScanBytes / mention.count) { data += mention }
+        #expect(PDFFileFacts.securityHandler(data) == nil)
     }
 
     /// An owner password that forbids copying and changes does not stop reading.

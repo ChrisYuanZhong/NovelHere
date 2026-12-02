@@ -133,7 +133,8 @@ public actor BookLibrary: BookTextSource {
     /// ...), writes `text.utf8`, the cover and the source hash, then inserts the rows.
     ///
     /// - The size is checked before the file is read, then against its format's own limit
-    ///   (`.tooLarge`).
+    ///   (`.tooLarge`); an FB2 book whose markup is over what its importer parses is
+    ///   `.tooLarge` too.
     /// - The format is told by the content (`SourceInspection.format(of:)`), the name only
     ///   where the content cannot tell (Markdown, HTML fragments); Topaz, KFX, PalmDOC and
     ///   old Word files are `.unsupportedFormat`, a file named as a binary format that holds
@@ -143,10 +144,11 @@ public actor BookLibrary: BookTextSource {
     ///   rows are inserted, so that of two imports of one file running at once (a double
     ///   tap, the same file shared twice) one is `.imported` and the other `.duplicate(of:)`
     ///   it.
-    /// - EPUB and MOBI/AZW3: DRM is refused before anything is converted (`.drmProtected`);
-    ///   an encrypted PDF or Word document is `.passwordProtected`, a PDF of scanned pages
-    ///   `.scannedPDF`. The cover named by `BookMetadata.coverResource` is stored as
-    ///   `cover.<ext>`; front matter keeps its flag (`ChapterContent.isFrontMatter`).
+    /// - EPUB, MOBI/AZW3 and a PDF under a DRM scheme's security handler: DRM is refused
+    ///   before anything is converted (`.drmProtected`); a PDF or Word document encrypted
+    ///   with a password is `.passwordProtected`, a PDF of scanned pages `.scannedPDF`. The
+    ///   cover named by `BookMetadata.coverResource` is stored as `cover.<ext>`; front
+    ///   matter keeps its flag (`ChapterContent.isFrontMatter`).
     /// - TXT: `BookRecord.sourceEncoding` is the IANA name of the encoding used;
     ///   `.imported`'s `TXTDecoding` says whether it was guessed and bytes were replaced.
     /// - A book whose every chapter is empty is `.noText`; a chapter that cannot be

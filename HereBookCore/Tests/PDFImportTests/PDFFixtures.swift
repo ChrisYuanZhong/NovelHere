@@ -294,6 +294,44 @@ enum PDFFixtures {
         try withFile(data) { try body(PDFBook(url: $0)) }
     }
 
+    /// A one-page PDF written byte by byte whose trailer names an encryption dictionary under
+    /// `handler` ("Standard" for a password, any other name for a DRM scheme), with `extra`
+    /// entries in it before the handler. Its page's content is bytes no reader without the
+    /// key can decode, as an encrypted file's are. With `direct`, the dictionary is in the
+    /// trailer itself rather than an object of its own.
+    static func encrypted(handler: String, extra: String = "", direct: Bool = false) -> Data {
+        let dictionary = "<< \(extra)/Filter /\(handler) /V 2 /R 3 /Length 128 >>"
+        let content = (0..<64).map { UInt8(truncatingIfNeeded: $0 &* 151 &+ 17) }
+        var objects: [Data] = [
+            Data("<< /Type /Catalog /Pages 2 0 R >>".utf8),
+            Data("<< /Type /Pages /Kids [3 0 R] /Count 1 >>".utf8),
+            Data("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 600] /Contents 4 0 R >>".utf8),
+            Data("<< /Length \(content.count) /Filter /FlateDecode >>\nstream\n".utf8) + Data(content)
+                + Data("\nendstream".utf8),
+        ]
+        if !direct { objects.append(Data(dictionary.utf8)) }
+        var file = Data("%PDF-1.6\n".utf8)
+        var offsets: [Int] = []
+        for (index, object) in objects.enumerated() {
+            offsets.append(file.count)
+            file += Data("\(index + 1) 0 obj\n".utf8) + object + Data("\nendobj\n".utf8)
+        }
+        let crossReference = file.count
+        file += Data("xref\n0 \(objects.count + 1)\n0000000000 65535 f \n".utf8)
+        for offset in offsets { file += Data(String(format: "%010d 00000 n \n", offset).utf8) }
+        let encrypt = direct ? dictionary : "\(objects.count) 0 R"
+        file += Data("""
+            trailer
+            << /Size \(objects.count + 1) /Root 1 0 R /Encrypt \(encrypt) \
+            /ID [<00112233445566778899AABBCCDDEEFF> <00112233445566778899AABBCCDDEEFF>] >>
+            startxref
+            \(crossReference)
+            %%EOF
+
+            """.utf8)
+        return file
+    }
+
     /// The document with an outline added through PDFKit and written out again. PDFKit
     /// writes an outline only for a document it assembled itself, so the pages are copied
     /// into a new one first.

@@ -75,6 +75,10 @@ struct OpenedSource: Sendable {
             let book: DOCXBook
             do {
                 book = try DOCXBook(url: url)
+            } catch BookImportError.unsupportedFormat where isCompoundFile(url) {
+                // An old binary Word file (or another Office file of that kind) is a format
+                // HereBook does not open, whatever its name says (PLAN 4.9): not damaged.
+                throw .unsupportedFormat
             } catch {
                 throw refusal(error, of: url, as: .docx)
             }
@@ -124,21 +128,27 @@ struct OpenedSource: Sendable {
     /// The failure an importer's refusal of `url` stands for:
     /// - a document without a line of text (`malformed("no text")`, the importers' one
     ///   malformed file that is not broken) is `.noText`;
-    /// - a PDF or Word document the importer calls protected is encrypted, and needs a
-    ///   password (`.passwordProtected`); DRM is what EPUB and MOBI/AZW3 books have;
     /// - a file of another kind is damaged when its name says it is of this one (a ZIP
     ///   that is no EPUB, named `.epub`), of another kind otherwise.
+    ///
+    /// The importers tell a password (PDF, Word: `.passwordProtected`) from DRM themselves.
     static func refusal(_ error: any Error, of url: URL, as format: BookFormat) -> BookImportFailure {
         if case BookImportError.malformed(let reason) = error, reason == "no text" { return .noText }
         let failure = failure(for: error)
         switch failure {
-        case .drmProtected where format == .pdf || format == .docx:
-            return .passwordProtected
         case .unsupportedFormat where SourceInspection.isNamed(url, as: format):
             return .corrupt
         default:
             return failure
         }
+    }
+
+    /// The file starts as an OLE compound file does: an old binary Office file, which
+    /// `SourceInspection` hands to the Word importer.
+    private static func isCompoundFile(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        return DOCXBook.isCompoundFile(head: (try? handle.read(upToCount: 8)) ?? Data())
     }
 
     /// The failure an importer's error stands for: a `CancellationError` (PDF stops its

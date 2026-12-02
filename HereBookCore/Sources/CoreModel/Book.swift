@@ -184,7 +184,14 @@ public enum BookImportError: Error, Equatable, Sendable {
     /// The file could not be read at all (missing, no permission, I/O error).
     case unreadable
     case unsupportedFormat
+    /// Locked by a rights-management scheme (EPUB, MOBI/AZW3, a PDF under a security handler
+    /// other than the standard password one).
     case drmProtected
+    /// Encrypted with a password, which HereBook does not ask for (PDF, Word).
+    case passwordProtected
+    /// Larger than the importer reads, `limitBytes` being its limit; found only once the
+    /// file is opened (an FB2 book's markup, or the document inflated from a ZIP).
+    case tooLarge(limitBytes: Int)
     /// The container was recognized but is broken; the payload is a diagnostic, not UI text.
     case malformed(String)
     /// No text encoding could be determined (TXT).

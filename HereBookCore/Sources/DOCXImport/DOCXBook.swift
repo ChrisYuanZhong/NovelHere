@@ -15,7 +15,7 @@ import Foundation
 ///
 /// An old binary Word file (`.doc`, an OLE compound file) is `.unsupportedFormat`; a
 /// password-protected document, which Office saves as an encrypted compound file, is
-/// `.drmProtected`.
+/// `.passwordProtected`.
 public final class DOCXBook: BookSource {
     public let metadata: BookMetadata
     public let toc: [TOCEntry]
@@ -25,7 +25,7 @@ public final class DOCXBook: BookSource {
     public var chapterCount: Int { chapters.count }
 
     /// - Throws: `BookImportError.unreadable`, `.unsupportedFormat` (no Word document, or an
-    ///   old `.doc`), `.drmProtected` (an encrypted document), or `.malformed` (a broken
+    ///   old `.doc`), `.passwordProtected` (an encrypted document), or `.malformed` (a broken
     ///   document, or one with no text).
     public init(url: URL) throws {
         guard FileManager.default.isReadableFile(atPath: url.path) else { throw BookImportError.unreadable }
@@ -38,7 +38,7 @@ public final class DOCXBook: BookSource {
             throw BookImportError.unreadable
         }
         if CompoundFile.isCompoundFile(head: head) {
-            throw CompoundFile.holdsEncryptedPackage(url) ? BookImportError.drmProtected : BookImportError.unsupportedFormat
+            throw CompoundFile.holdsEncryptedPackage(url) ? BookImportError.passwordProtected : BookImportError.unsupportedFormat
         }
 
         let archive = try EPUBArchive(url: url)
