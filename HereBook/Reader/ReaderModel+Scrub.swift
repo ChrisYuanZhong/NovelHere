@@ -7,8 +7,8 @@ import QuartzCore
 // surface's text (by page, or by scroll), and the lift ends it with one save. The scrub moves
 // only the text: the voice plays on, 回到朗读位置 appears once the listening sentence leaves
 // the screen (requests-6 decision 47), read-along leaves the text alone while it lasts and
-// for a second after (decision 48), and a scrub that moved the text detaches read-along
-// (decision 64).
+// for a second after (decision 48), and a scrub that moved the text is the user's move:
+// read-along detaches until its rest decides (decisions 64, 70).
 extension ReaderModel {
     #if DEBUG
     private static let scrubLogger = Logger(subsystem: "com.chriszhong.HereBook", category: "Scrub")
@@ -81,7 +81,8 @@ extension ReaderModel {
 
     /// VoiceOver's "Position in Chapter" adjustment: a page (or a tenth of the chapter's
     /// range) forward or back, as one begin / scrub / end on the surface, so it saves once
-    /// and counts as the user's move like a scrub (read-along detaches). No haptic.
+    /// and counts as the user's move like a scrub (read-along detaches until its rest
+    /// decides). No haptic.
     func adjustChapterPosition(forward: Bool) {
         guard phase == .reading, !isScrubbing, let surface, let span = surface.scrubSpan(),
             let position = span.position, span.upperBound > 0

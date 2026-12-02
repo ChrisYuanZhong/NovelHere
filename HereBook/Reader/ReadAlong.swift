@@ -53,20 +53,31 @@ enum FollowLine {
         }
     }
 
+    /// A first line whose top is `top` starts inside the band (requests-11 decision 70: the
+    /// voice reached what is shown): not above its top, beyond `edgeSlack`, nor at or below
+    /// its bottom.
+    static func startsInside(top: CGFloat, of band: Range<CGFloat>) -> Bool {
+        top >= band.lowerBound - edgeSlack && top < band.upperBound
+    }
+
     private static func height(of band: Range<CGFloat>) -> CGFloat {
         band.upperBound - band.lowerBound
     }
 }
 
-/// Whether the reader's text follows the voice (requests-10, decision 64). While it follows,
-/// every change of the listening sentence moves the text as `FollowLine` says, unless held
-/// (a finger, the menu, a scrub, the second after a touch: that change is let go, nothing
-/// owed). The user's own move detaches it, and it stays detached, wherever the text comes to
-/// rest and whatever the voice reaches, until an explicit action follows again (`engage`):
+/// Whether the reader's text follows the voice (requests-10 decision 64, requests-11 decision
+/// 70). While it follows, every change of the listening sentence moves the text as
+/// `FollowLine` says, unless held (a finger, the menu, a scrub, the second after a touch: that
+/// change is let go, nothing owed). The user's own move detaches it while the move lasts
+/// (`isUserMoving`: nothing follows mid-drag, mid-fling, mid-turn or while a jump's page is on
+/// its way), and the text's rest after it decides (`textRested`): the listening sentence on
+/// screen follows again, so the next change moves the text as usual; off screen stays
+/// detached, the text where the user put it. Detached, the voice reaching what is shown
+/// follows again too: a change to a sentence that starts on screen, with the text at rest and
+/// quiet, is followed (`sentenceChanged`). An explicit action follows at once (`engage`):
 /// Play (playback starting, from any control), Read from Here, Back to Listening Position,
-/// the reader's headphones, or the book opening at the sentence. The owner's rule, to the
-/// letter: "if user didn't scroll the text since the last auto scroll, auto scroll on next
-/// sentence change".
+/// the reader's headphones, or the book opening at the sentence. The owner (requests-11):
+/// "the auto scroll on every sentence change won't work if I scrolled the text myself".
 struct ReadAlong: Equatable {
     enum Mode: Equatable {
         case following
@@ -75,36 +86,68 @@ struct ReadAlong: Equatable {
 
     /// Detached until the text first follows: the book opening at the listening sentence
     /// engages through its reveal; one opened at its reading position stays detached until
-    /// an explicit action.
+    /// an explicit action, a user's move resting with the sentence on screen, or the voice
+    /// reaching what is shown.
     private(set) var mode = Mode.detached
+    /// A move of the user's is under way, from its start until the text comes to rest
+    /// (detached meanwhile): where the sentence is mid-move is not where the move leaves it.
+    private(set) var isUserMoving = false
 
     /// An explicit reveal: the text follows from now on.
     mutating func engage() {
         mode = .following
+        isUserMoving = false
     }
 
     /// The user moved the text (a drag or fling, a page turn, the status bar's tap, a scrub
     /// that moved, VoiceOver's scroll or Position in Chapter, a jump, a chapter button):
-    /// detached until an explicit action.
+    /// detached until the move's rest decides (`textRested`).
     mutating func userMoved() {
         mode = .detached
+        isUserMoving = true
     }
 
-    /// The listening sentence changed from `previous` to `mark`: playback starting (from
-    /// any control) reveals it and follows; another sentence, read aloud or moved while
-    /// paused, is followed while following and not held, and never while detached. Pausing,
-    /// resuming the same sentence's mark and nil → paused move nothing.
-    mutating func sentenceChanged(from previous: ListeningMark?, to mark: ListeningMark, isHeld: Bool) -> AutoFollow.Move? {
+    /// The text came to rest; `listeningOnScreen`: some of the listening sentence is on
+    /// screen (Back to Listening Position's test: in the follow band, above the reader's
+    /// compact player when it is up; in the paged turns, on the page shown). After the
+    /// user's move it decides: on screen, following again; off screen (or no sentence),
+    /// detached. Any other rest (following's own move, a reveal's glide, a new layout)
+    /// changes nothing. True when it decided.
+    @discardableResult
+    mutating func textRested(listeningOnScreen: Bool) -> Bool {
+        guard isUserMoving else { return false }
+        isUserMoving = false
+        mode = listeningOnScreen ? .following : .detached
+        return true
+    }
+
+    /// The listening sentence changed from `previous` to `mark`: playback starting (from any
+    /// control) reveals it and follows; another sentence, read aloud or moved while paused,
+    /// is followed while following and not held. Detached at rest (not during the user's
+    /// move), the change to a sentence that starts on screen (`startsOnScreen`: the voice
+    /// reached what is shown) follows again and is followed, unless held; any other change
+    /// moves nothing. Pausing, resuming the same sentence's mark and nil → paused move
+    /// nothing.
+    mutating func sentenceChanged(
+        from previous: ListeningMark?, to mark: ListeningMark, startsOnScreen: Bool, isHeld: Bool
+    ) -> AutoFollow.Move? {
         if previous?.isActive != true, mark.isActive {
             engage()
             return .reveal
         }
         guard let previous, previous.chapterIndex != mark.chapterIndex || previous.utf16Range != mark.utf16Range,
-            mode == .following, !isHeld
+            !isHeld
         else {
             return nil
         }
-        return .follow
+        switch mode {
+        case .following:
+            return .follow
+        case .detached:
+            guard !isUserMoving, startsOnScreen else { return nil }
+            mode = .following
+            return .follow
+        }
     }
 }
 

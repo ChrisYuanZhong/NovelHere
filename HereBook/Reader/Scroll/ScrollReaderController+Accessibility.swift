@@ -45,7 +45,7 @@ extension ScrollReaderController: ScrollReadingSource {
             ? geometry.bandForward(from: offset, in: strip, columns: blockColumns)
             : geometry.bandBackward(from: offset, in: strip, columns: blockColumns)
         if let next {
-            // The user's own move: read-along detaches (decision 64).
+            // The user's own move: read-along detaches until the rest decides (decision 70).
             reader.surfaceBeganMoving()
             announcesFrom = from.chapterIndex
             setOffset(next)

@@ -17,7 +17,7 @@ extension ScrollReaderController: UIScrollViewDelegate {
     }
 
     /// The finger takes the text: the place is live from now on, the menu goes, our own
-    /// animation stops, and read-along detaches (decision 64).
+    /// animation stops, and read-along detaches until the text rests (decision 70).
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         keepsAnchor = false
         isAnimatingFollow = false
@@ -47,9 +47,12 @@ extension ScrollReaderController: UIScrollViewDelegate {
         settle()
     }
 
+    /// Our own animation reached its end: a rest. Not when we stopped it to move on
+    /// (`isStoppingOwnAnimation`): the move that follows reports its own rest.
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
         isAnimatingFollow = false
         isAnimatingToStart = false
+        guard !isStoppingOwnAnimation else { return }
         settle()
     }
 
@@ -70,13 +73,18 @@ extension ScrollReaderController: UIScrollViewDelegate {
     }
 
     /// Stops our own animated scroll (following the voice, to a chapter's start, or an
-    /// explicit reveal's glide) where it is.
+    /// explicit reveal's glide) where it is, with no rest reported there: UIKit ends the
+    /// animation at once (`scrollViewDidEndScrollingAnimation`), but every caller moves the
+    /// text on and reports its own rest. A rest here would decide a user's jump or chapter
+    /// move at the place it left (decision 70), and mark a search hit on the old screen.
     func stopOwnScrollAnimation() {
         endReturnGlide()
         guard isAnimatingFollow || isAnimatingToStart else { return }
         isAnimatingFollow = false
         isAnimatingToStart = false
+        isStoppingOwnAnimation = true
         scrollView.setContentOffset(scrollView.contentOffset, animated: false)
+        isStoppingOwnAnimation = false
     }
 
     /// Scrolls so the sentence's first line is at its target in the readable band (a fifth of

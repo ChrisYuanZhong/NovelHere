@@ -187,6 +187,16 @@ extension ScrollReaderController: ReaderSurface {
             sentence, in: strip, columns: blockColumns, offset: scrollView.contentOffset.y, readable: readableBand) ?? false
     }
 
+    /// Its first line's top in the readable band (`FollowLine.startsInside`); false while it
+    /// is not laid out where the text is.
+    func startsOnScreen(_ sentence: ListeningMark) -> Bool {
+        let offset = scrollView.contentOffset.y
+        guard let span = geometry?.screenSpan(of: sentence, in: strip, columns: blockColumns, offset: offset) else {
+            return false
+        }
+        return FollowLine.startsInside(top: span.lowerBound, of: readableBand)
+    }
+
     var place: TextPosition? {
         keepsAnchor ? anchor : (livePlace ?? anchor)
     }
