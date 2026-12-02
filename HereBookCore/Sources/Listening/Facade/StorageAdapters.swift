@@ -12,9 +12,12 @@ import TTSPlanning
 // One adapter per protocol, forwarding and nothing else, so the modules depend on no
 // concrete store they do not need.
 
-/// `ListeningPositionStore` over the `.listening` rows of `PositionRepository`.
+/// `ListeningPositionStore` over the `position` table (`PositionRepository`): the
+/// `.listening` rows, and both kinds for Stop (decision 68), whose reading write takes its
+/// chapter's text hash from `books`.
 struct StoragePositionStore: ListeningPositionStore {
     let positions: PositionRepository
+    let books: BookRepository
 
     func save(_ position: StoredListeningPosition, bookID: String) async throws {
         try await positions.save(
@@ -25,6 +28,28 @@ struct StoragePositionStore: ListeningPositionStore {
         try await positions.position(bookID: bookID, kind: .listening).map {
             StoredListeningPosition(position: $0.position, chapterTextHash: $0.chapterTextHash)
         }
+    }
+
+    func positions(bookID: String) async throws -> StoredBookPositions {
+        let both = try await positions.positions(bookID: bookID)
+        return StoredBookPositions(reading: both.reading.map(Self.dated), listening: both.listening.map(Self.dated))
+    }
+
+    /// A chapter that is gone (the book deleted or re-imported meanwhile) leaves the reading
+    /// position as it is: only the delete runs.
+    func clear(bookID: String, reading: StopReading?) async throws {
+        var write: ConditionalReadingWrite?
+        if let reading, let chapter = try books.chapter(bookID: bookID, index: reading.position.chapterIndex) {
+            write = ConditionalReadingWrite(
+                position: reading.position, chapterTextHash: chapter.textHash, ifUnchangedSince: reading.ifUnchangedSince)
+        }
+        try await positions.clearListening(bookID: bookID, reading: write)
+    }
+
+    private static func dated(_ saved: SavedPosition) -> DatedPosition {
+        DatedPosition(
+            stored: StoredListeningPosition(position: saved.position, chapterTextHash: saved.chapterTextHash),
+            savedAt: saved.updatedAt)
     }
 }
 

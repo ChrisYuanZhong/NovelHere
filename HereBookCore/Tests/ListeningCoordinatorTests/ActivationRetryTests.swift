@@ -339,6 +339,36 @@ import TTSPlanning
         #expect(harness.coordinator.activationRetry == nil)
     }
 
+    /// After the app's Stop the book has no listening position (decision 68): a play of it
+    /// that the system refuses shows nothing on the lock screen or CarPlay, whose Play would
+    /// be ignored there (`RemoteGate`): not while it is retried, not when the retries give
+    /// up, nor after a refusal reported at once. Now Playing comes back once audio starts.
+    @Test func aRefusedPlayAfterStopShowsNoNowPlayingUntilAudioStarts() async throws {
+        let harness = try await CoordinatorLifecycleTests.playing()
+        await harness.coordinator.stopListening(bookID: Fixture.bookID, readerPlace: nil, from: .fullPlayer)
+        await harness.settle()
+        let published = harness.nowPlaying.infos.count
+        let play = await refusedPlay(harness)
+        #expect(harness.nowPlaying.infos.count == published)
+        await harness.advance(by: 0.5)
+        await harness.advance(by: 1)
+        await #expect(throws: Self.refusedError) { try await play.value(harness) }
+        #expect(entries(harness, .activationRetryGaveUp).count == 1)
+        #expect(harness.nowPlaying.infos.count == published)
+        #expect(!harness.coordinator.snapshot.hasListeningPosition)
+        harness.session.fail(with: .activationFailed(code: 561_017_449))
+        await #expect(throws: PlaybackError.sessionActivationFailed(code: 561_017_449)) {
+            try await harness.coordinator.play()
+        }
+        #expect(harness.nowPlaying.infos.count == published)
+        harness.session.fail(with: nil)
+        try await harness.coordinator.play()
+        await harness.settle()
+        #expect(harness.coordinator.snapshot.hasListeningPosition)
+        #expect(harness.nowPlaying.infos.count > published)
+        #expect(harness.nowPlaying.infos.last?.bookID == Fixture.bookID)
+    }
+
     // MARK: - A play during a resume's retries
 
     /// A play while a refused resume is retried, refused too (build 9: a play 4.5 s after

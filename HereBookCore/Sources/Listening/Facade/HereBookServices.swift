@@ -207,11 +207,11 @@ public final class HereBookServices {
     /// The settings as last read or saved here: what a save (`update`) changes one member of.
     var latestSettings: ListeningSettingsValues
     /// Every book's reading and listening positions, newest first, as last read: one
-    /// observation of each kind (launch step 6) for every reader (`positions()`,
-    /// `latestActivity()`, the resume reserve), not one per reader; the listening position
-    /// is saved at every sentence.
-    let readingPositionRows = StreamBroadcaster<[SavedPosition]>(replay: .latest, buffering: .newest)
-    let listeningPositionRows = StreamBroadcaster<[SavedPosition]>(replay: .latest, buffering: .newest)
+    /// observation of both kinds in one read (launch step 6, decision 68) for every reader
+    /// (`positions()`, `latestActivity()`, the resume reserve), not one per reader; the
+    /// listening position is saved at every sentence. A Stop's delete and write reach every
+    /// reader as one value.
+    let positionRows = StreamBroadcaster<PositionRows>(replay: .latest, buffering: .newest)
     /// Downloads for offline listening (design-3 §4–§7): the state machine, the queue, the
     /// background task and the notifications.
     let downloadRunner: DownloadRunner

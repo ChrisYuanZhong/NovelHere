@@ -92,7 +92,8 @@ extension HereBookServices {
             PlaybackCoordinator.Dependencies(
                 scheduler: scheduler, bookText: library, pieces: StoredPieceAudio(store: audioStore),
                 renderer: environment.makeRenderer(), localVoices: environment.localVoices,
-                positions: StoragePositionStore(positions: database.positions), session: environment.session,
+                positions: StoragePositionStore(positions: database.positions, books: database.books),
+                session: environment.session,
                 nowPlaying: CoverFillingNowPlaying(inner: environment.nowPlaying, library: library),
                 remoteCommands: environment.remoteCommands, backgroundTasks: environment.backgroundTasks,
                 diagnostics: database.diagnostics, clock: environment.clock),
@@ -193,9 +194,8 @@ extension HereBookServices {
         let repositories = (configs: database.cloudConfigs, rules: database.replacementRules, positions: database.positions)
         let configs = storage.lasting { repositories.configs.observe() }
         let rules = storage.lasting { repositories.rules.observe() }
-        let reading = storage.lasting { repositories.positions.observeRecent(.reading, limit: Self.everyBook) }
-        let listening = storage.lasting { repositories.positions.observeRecent(.listening, limit: Self.everyBook) }
-        let (readingRows, listeningRows) = (readingPositionRows, listeningPositionRows)
+        let positions = storage.lasting { repositories.positions.observeAll(limit: Self.everyBook) }
+        let positionRows = positionRows
         let snapshots = coordinator.snapshots()
         observers = [
             Task { [weak self] in
@@ -212,13 +212,15 @@ extension HereBookServices {
             Task { [weak self] in
                 for await list in rules { await self?.push(list) }
             },
-            Task {
-                for await rows in reading { readingRows.yield(rows) }
-            },
             Task { [weak self] in
-                for await rows in listening {
-                    listeningRows.yield(rows)
-                    await self?.scheduler.setResumePositions(Self.resumePositions(Array(rows.prefix(Self.resumeReserveBooks))))
+                var listening: [SavedPosition]?
+                for await rows in positions {
+                    positionRows.yield(rows)
+                    // The resume reserve follows the listening rows only.
+                    guard rows.listening != listening else { continue }
+                    listening = rows.listening
+                    await self?.scheduler.setResumePositions(
+                        Self.resumePositions(Array(rows.listening.prefix(Self.resumeReserveBooks))))
                 }
             },
             Task { [weak self] in

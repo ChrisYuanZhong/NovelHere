@@ -73,6 +73,12 @@ final class NowPlayingParts {
     private(set) var lastError: PlaybackError?
     private(set) var source: PlayingSource?
     private(set) var notice: SourceNotice?
+    /// The open book has a listening position (its listening progress): the players' Stop
+    /// shows (decision 68).
+    private(set) var hasListeningPosition = false
+    /// The open book is being listened to: it has a listening position, or audio for it is
+    /// heard or on its way. The mini player and 听书's card show only then (decision 68).
+    private(set) var isListened = false
 
     /// How far the deadline may drift (the snapshot's delivery delay) before it is moved.
     static let deadlineTolerance: TimeInterval = 1
@@ -113,6 +119,9 @@ final class NowPlayingParts {
         set(\.lastError, snapshot.lastError)
         set(\.source, snapshot.source)
         set(\.notice, snapshot.notice)
+        let hasPosition = snapshot.book != nil && snapshot.hasListeningPosition
+        set(\.hasListeningPosition, hasPosition)
+        set(\.isListened, snapshot.book != nil && (hasPosition || AppModel.isAudible(snapshot.state)))
     }
 
     /// Assigns only a new value, so observers of an unchanged part are not told.

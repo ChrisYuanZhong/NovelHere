@@ -97,7 +97,10 @@ import TTSPlanning
         let written = harness.positions.saves.map(\.position.utf16Offset)
         let starts = chapter.sentences.map(\.sentence.range.lowerBound)
         #expect(written.last == starts[4])
-        #expect(Set(written) == Set(starts[1...4]))
+        // The first: the book had no listening position, and audio starting gives it one
+        // (decision 68).
+        #expect(written.first == starts[0])
+        #expect(Set(written) == Set(starts[0...4]))
         #expect(harness.positions.saves.allSatisfy { $0.chapterTextHash == chapter.textHash })
     }
 

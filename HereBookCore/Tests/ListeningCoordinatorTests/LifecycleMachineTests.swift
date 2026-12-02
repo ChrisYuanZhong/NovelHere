@@ -41,6 +41,38 @@ import Testing
         #expect(machine.handle(.pause, now: 6, keepReadySeconds: 20).isEmpty)
     }
 
+    /// Decision 68: the app's Stop ends as a stop does, without saving the position, which
+    /// it deletes instead; from an interruption it ends the interruption's claim.
+    @Test func stopListeningEndsLikeAStopWithoutSaving() {
+        let ending: [Effect] = [
+            .pauseRenderer, .stopRenderer, .cancelGraceWindow, .endBackgroundTask, .deactivateSession, .clearNowPlaying,
+        ]
+        var playing = Self.playing()
+        #expect(playing.handle(.stopListening, now: 1, keepReadySeconds: 20) == ending)
+        #expect(playing.phase == .stopped)
+
+        var paused = Self.playing()
+        _ = paused.handle(.pause, now: 1, keepReadySeconds: 20)
+        #expect(paused.handle(.stopListening, now: 2, keepReadySeconds: 20) == ending)
+        #expect(paused.phase == .stopped)
+
+        var interrupted = Self.playing()
+        _ = interrupted.handle(.system(.interruptionBegan()), now: 1, keepReadySeconds: 20)
+        #expect(interrupted.handle(.stopListening, now: 2, keepReadySeconds: 20) == ending)
+        #expect(interrupted.phase == .stopped)
+        // Its end resumes nothing.
+        #expect(interrupted.handle(.system(.interruptionEnded(shouldResume: true)), now: 3, keepReadySeconds: 20).isEmpty)
+
+        var stopped = LifecycleMachine()
+        _ = stopped.handle(.open, now: 0, keepReadySeconds: 20)
+        #expect(stopped.handle(.stopListening, now: 1, keepReadySeconds: 20) == ending)
+        #expect(stopped.phase == .stopped)
+
+        var idle = LifecycleMachine()
+        #expect(idle.handle(.stopListening, now: 0, keepReadySeconds: 20).isEmpty)
+        #expect(idle.phase == .idle)
+    }
+
     @Test func theGraceWindowReleasesDecodedAudioAndEndsTheTask() {
         var machine = Self.playing()
         _ = machine.handle(.pause, now: 5, keepReadySeconds: 20)

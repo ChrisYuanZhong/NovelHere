@@ -368,6 +368,13 @@ public struct LifecycleDiagnostic: Sendable, Equatable, Codable {
         case remoteCommand
         /// The command could not be carried out; `code` as for `remoteCommand`.
         case remoteCommandFailed
+        /// The command was not carried out because the open book has no listening position
+        /// (stopped in the app, or never listened to, decision 68): a play, toggle or move;
+        /// `code` as for `remoteCommand`.
+        case remoteCommandIgnored
+        /// The app's Stop cleared a book's listening position (decision 68): `code` where it
+        /// was pressed (1 the reader's bar, 2 the mini player, 3 the full player, 4 Listen).
+        case listeningCleared
         /// The system refused to activate the session for a resume or a play with `'!pla'`
         /// (`AVAudioSessionErrorCodeCannotStartPlaying`), and the activation will be tried
         /// again: `code` the retry's number (1 for the first), `seconds` when it is due,

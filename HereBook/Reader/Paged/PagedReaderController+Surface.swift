@@ -16,9 +16,11 @@ extension PagedReaderController: ReaderSurface {
         go(to: target, direction: direction(to: target), animated: false, keepsAnchor: true)
     }
 
-    /// Turns to the page where the sentence starts, unless that page is shown; a turn to
-    /// the page next to it is animated, a longer move is not, but Back to Listening Position
-    /// always plays one turn toward the sentence's page (decision 58). Never while a finger
+    /// Turns to the page where the sentence starts, unless that page is shown; a follow to
+    /// the page next to it is animated, a longer one is not, and every explicit reveal (Play,
+    /// Read from Here, the headphones, Back to Listening Position: decisions 58, 69) plays one
+    /// turn toward the sentence's page whenever a page is shown (`RevealPlan.pageTurnAnimated`;
+    /// at once with the app not in front, where no frame is drawn). Never while a finger
     /// scrubs. Read-along does not turn while a finger turns a page, a menu is up, a turn
     /// animates or a jump waits for its page (`PagedFollow`): that change is let go
     /// (requests-6 decision 48, requests-10 decision 64). With the reader's player sheet up,
@@ -47,7 +49,9 @@ extension PagedReaderController: ReaderSurface {
         }
         if let current, current.shows(target, in: chapters) { return }
         if let waiting, waiting.page.target == target { return }
-        let animated = kind == .back || isNextOrPrevious(target)
+        let animated = RevealPlan.pageTurnAnimated(
+            kind: kind, isShowingPage: current?.shown != nil, isNeighbor: isNextOrPrevious(target),
+            canAnimate: view.window?.windowScene?.activationState == .foregroundActive)
         go(to: target, direction: direction(to: target), animated: animated, keepsAnchor: false)
     }
 
@@ -87,6 +91,8 @@ extension PagedReaderController: ReaderSurface {
     func playerSheetMoved() {}
 
     var isMenuUp: Bool { current?.isMenuUp == true }
+
+    var showsPages: Bool { true }
 
     var place: TextPosition? { anchor }
 }

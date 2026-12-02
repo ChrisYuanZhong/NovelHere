@@ -174,13 +174,13 @@ extension ScrollReaderController {
     }
 
     /// The target's chapter is in the strip that far: the offset moves there at once, or
-    /// glides there (Back to Listening Position).
+    /// glides there (an explicit reveal, decision 69).
     private func moveTo(_ target: Target) {
         guard let offset = offset(for: target) else { return }
         self.target = nil
         placeAfter(target)
         if target.glide != nil {
-            glide(to: offset)
+            glide(to: offset, sentence: target.position)
             return
         }
         setOffset(offset)
@@ -189,9 +189,9 @@ extension ScrollReaderController {
 
     /// The target's chapter alone in the strip, the target where it goes, then the window
     /// fills around it. The slices it shows are drawn before the screen is next drawn
-    /// (`ReadingScrollView.tile`), so a jump never shows the page without its text. Back to
-    /// Listening Position shows the chapter a screen short of the target, on the side the
-    /// text comes from, and glides from there (decision 58).
+    /// (`ReadingScrollView.tile`), so a jump never shows the page without its text. An
+    /// explicit reveal shows the chapter a screen short of the target, on the side the text
+    /// comes from, and glides from there (decisions 58, 69).
     func resetStrip(to chapter: ScrollChapter, for target: Target) {
         guard let geometry, let column = chapter.column else { return }
         let start = CACurrentMediaTime()
@@ -224,7 +224,7 @@ extension ScrollReaderController {
         logDrawn(scrollView.drawnAtOnce - drawn, since: drawing)
         placeAfter(target)
         if abs(shown - offset) >= 0.5 {
-            glide(to: offset)
+            glide(to: offset, sentence: target.position)
         } else {
             settle()
         }

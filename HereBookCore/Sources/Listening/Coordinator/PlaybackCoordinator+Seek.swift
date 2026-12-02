@@ -13,6 +13,10 @@ extension PlaybackCoordinator {
     /// landed on.
     func performSeek(_ request: SeekRequest) async throws(PlaybackError) {
         guard book != nil else { throw .noBookOpen }
+        // A book with no listening position sits where the reader is (decision 68, C13): a
+        // step or a chapter button moves from the place read to, wherever the reader went
+        // since the playhead was last put there.
+        await performPlaceAtReadingPlace()
         if lifecycle.phase == .playing {
             openTrace(.seek)
             await follow()
@@ -150,8 +154,11 @@ extension PlaybackCoordinator {
 
     /// Moves playback to `target` (a seek, a tap, a track step), or where audio can be
     /// entered for it (`landing(for:forward:)`): what was queued is thrown away and assembly
-    /// starts there; it plays on if it was playing.
-    func move(to target: SentencePosition, forward: Bool) async {
+    /// starts there; it plays on if it was playing. A move is a deliberate move of the
+    /// listening position (decision 39): it is written (`submits`), so a book with none has
+    /// one from here (decision 68), except for a play's move to the reader's place, which
+    /// writes it once audio starts.
+    func move(to target: SentencePosition, forward: Bool, submits: Bool = true) async {
         await cancelFade()
         await dropQueue()
         hasEnded = false
@@ -169,7 +176,7 @@ extension PlaybackCoordinator {
         lastRestart = nil
         ramp = .seek(anchor: landing)
         traceStage(.chapterReady)
-        submitPosition()
+        if submits { submitPosition() }
         trimChapters()
         await fillQueue()
         await afterFill()

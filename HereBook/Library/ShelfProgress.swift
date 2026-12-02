@@ -5,8 +5,8 @@ import ListeningContracts
 import ListeningShared
 import Observation
 
-/// The progress line under each book ("第3章 时间 · 12%"): the chapter of the newer of the
-/// book's stored reading and listening positions (`ShelfPositions`), by its title, and how
+/// The progress line under each book ("第3章 时间 · 12%"): the chapter of the book's listening
+/// position, else its reading position (`ShelfPositions`, decision 68), by its title, and how
 /// far that is into the book's text. Both come from the library's outline, read once per
 /// book (off the main actor) and kept for the life of the library tab, one observable
 /// outline per book: a row's line follows its own book only, so loading one book's outline

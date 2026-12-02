@@ -44,8 +44,14 @@ extension PlaybackCoordinator {
         let sentence = place.offset.flatMap { chapter.sentenceIndex(containing: $0) } ?? 0
         resetPlayback(at: SentencePosition(chapterIndex: chapter.index, sentenceIndex: sentence))
         if start == .resume {
-            let resumedAt = book?.storedPosition(of: playhead)
+            // Only a book that has a listening position resumes one (decision 68).
+            let resumedAt = place.isListeningPosition ? book?.storedPosition(of: playhead) : nil
             book?.resumedAt = resumedAt
+        } else {
+            // A place chosen (a chapter, a place in the text, the start): the listening
+            // position at once, so the row, the library and a relaunch agree with what the
+            // player and the reader show (decision 68).
+            submitPosition()
         }
         isHandedOff = false
         hasEnded = false
@@ -60,7 +66,13 @@ extension PlaybackCoordinator {
         stayed.reset(now: now)
         await refreshAudio(chapter: chapter.index)
         _ = lifecycle.handle(.open, now: now, keepReadySeconds: preferences.keepReadySeconds)
-        showsNowPlaying = true
+        // A book with no listening position is not on the lock screen (decision 68): what
+        // the book before it published goes; a play shows it.
+        showsNowPlaying = place.isListeningPosition
+        if !showsNowPlaying, publishedNowPlaying != nil {
+            publishedNowPlaying = nil
+            await dependencies.nowPlaying.clear()
+        }
         refreshExpectedVoice()
         await publishNowPlaying(force: true)
         await sendDemand(force: true)
@@ -69,7 +81,9 @@ extension PlaybackCoordinator {
 
     /// The chapter `start` names and, for a place inside it, the display-text offset (nil:
     /// the chapter's start); and whether that is a listening position (`BookSession
-    /// .hasListeningPosition`): every start but a resume with nothing stored.
+    /// .hasListeningPosition`): every start but a resume with no listening position, which
+    /// sits at the reading progress (decision 68: the reader's place in this book, else the
+    /// stored reading position, else the first chapter to listen to).
     private func startPlace(
         for start: OpenPosition, in outline: BookOutline
     ) async throws(PlaybackError) -> (chapter: Int, offset: Int?, isListeningPosition: Bool) {
@@ -78,12 +92,16 @@ extension PlaybackCoordinator {
         let first = outline.firstChapterToListen(skippingFrontMatter: preferences.skipsFrontMatter) ?? 0
         switch start {
         case .resume:
-            guard let stored = try await storedPosition(bookID: outline.bookID) else { return (first, nil, false) }
+            guard let stored = try await storedPosition(bookID: outline.bookID) else {
+                let place = await readingProgress(in: outline) ?? (first, nil)
+                return (place.chapter, place.offset, false)
+            }
             let place = Self.resumePlace(of: stored, in: outline) ?? (first, nil)
             return (place.chapter, place.offset, true)
         case .chapterStart:
             let stored = try await storedPosition(bookID: outline.bookID)
-            return (stored.flatMap { Self.resumePlace(of: $0, in: outline)?.chapter } ?? first, nil, true)
+            if let chapter = stored.flatMap({ Self.resumePlace(of: $0, in: outline)?.chapter }) { return (chapter, nil, true) }
+            return (await readingProgress(in: outline)?.chapter ?? first, nil, true)
         case .bookStart:
             return (first, nil, true)
         case .chapter(let index):
@@ -116,12 +134,31 @@ extension PlaybackCoordinator {
         return indexHolds ? (index, nil) : nil
     }
 
+    /// Where a book with no listening position sits (decision 68): the reader's place in it
+    /// (`setReadingPlace`), else its stored reading position, resolved as a listening one is;
+    /// nil with neither (or a read that fails: the first chapter is then a harmless place,
+    /// nothing being written for it).
+    private func readingProgress(in outline: BookOutline) async -> (chapter: Int, offset: Int?)? {
+        if let place = readingPlace(of: outline.bookID), outline.chapters.indices.contains(place.chapterIndex) {
+            return (place.chapterIndex, place.utf16Offset)
+        }
+        guard let reading = (try? await dependencies.positions.positions(bookID: outline.bookID))?.reading else {
+            return nil
+        }
+        return Self.resumePlace(of: reading.stored, in: outline)
+    }
+
     /// The newest listening position of a book: the one still on its way to the store, or
-    /// the stored one; nil when the book has none. A read that fails is
-    /// `.bookUnavailable(.storage)`, not "none": the open would start at the book's start
-    /// and the next boundary would write that over the position.
+    /// the stored one; nil when the book has none, or Stop cleared it in this process (the
+    /// writer's `.cleared`: not read from the store, where a pending or failed clear may still
+    /// show it). A read that fails is `.bookUnavailable(.storage)`, not "none": the open would
+    /// start at the book's start and the next boundary would write that over the position.
     func storedPosition(bookID: String) async throws(PlaybackError) -> StoredListeningPosition? {
-        if let latest = positionWriter.latest(bookID: bookID) { return latest }
+        switch positionWriter.latest(bookID: bookID) {
+        case .position(let latest)?: return latest
+        case .cleared?: return nil
+        case nil: break
+        }
         do {
             return try await dependencies.positions.position(bookID: bookID)
         } catch {

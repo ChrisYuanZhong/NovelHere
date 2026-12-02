@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreModel
 import Testing
 @testable import HereBook
 
@@ -72,6 +73,62 @@ struct ReturnGlideTests {
 /// reader-ui-1: a chapter of the scrolling reader that failed to read is not read again by the
 /// window's own joins and warms, but a target in it (a jump, a reveal) reads it again, so the
 /// target never waits with nothing on screen.
+/// Decision 69 (C7, C11, C20): how every reveal moves the text, one pure decision.
+struct RevealPlanTests {
+    private let sentence = TextPosition(chapterIndex: 3, utf16Offset: 40)
+    private let band: CGFloat = 700
+
+    private func scroll(
+        _ kind: Reveal, distance: CGFloat?, glidingTo: TextPosition? = nil, canAnimate: Bool = true
+    ) -> RevealPlan {
+        RevealPlan.scroll(
+            kind: kind, sentence: sentence, distance: distance, bandHeight: band, glidingTo: glidingTo,
+            canAnimate: canAnimate)
+    }
+
+    @Test func everyExplicitRevealGlides() {
+        #expect(scroll(.explicit, distance: 874) == .glide)
+        #expect(scroll(.explicit, distance: -5 * 874) == .glide)
+        #expect(scroll(.explicit, distance: nil) == .glide)
+    }
+
+    /// The second reveal of one Play leaves the glide alone; another sentence glides anew.
+    @Test func aSecondRevealOfTheSentenceGlidedToIsNone() {
+        #expect(scroll(.explicit, distance: 300, glidingTo: sentence) == .none)
+        #expect(scroll(.explicit, distance: nil, glidingTo: sentence) == .none)
+        #expect(scroll(.explicit, distance: 300, glidingTo: TextPosition(chapterIndex: 3, utf16Offset: 90)) == .glide)
+    }
+
+    @Test func withoutAnimationEveryMoveIsAtOnce() {
+        #expect(scroll(.explicit, distance: 874, canAnimate: false) == .atOnce)
+        #expect(scroll(.explicit, distance: nil, canAnimate: false) == .atOnce)
+        #expect(scroll(.follow, distance: 100, canAnimate: false) == .atOnce)
+    }
+
+    @Test func underHalfAPointNothingMoves() {
+        #expect(scroll(.explicit, distance: 0.3) == .none)
+        #expect(scroll(.follow, distance: -0.4) == .none)
+    }
+
+    /// Read-along keeps decision 64's moves: animated under a band and a half, else at once.
+    @Test func followingIsAnimatedOnlyWhenShort() {
+        #expect(scroll(.follow, distance: 1.4 * band) == .animated)
+        #expect(scroll(.follow, distance: 1.6 * band) == .atOnce)
+        #expect(scroll(.follow, distance: nil) == .atOnce)
+        #expect(scroll(.follow, distance: 100, glidingTo: sentence) == .animated)
+    }
+
+    @Test func thePagesTurnOnceForAnExplicitReveal() {
+        #expect(RevealPlan.pageTurnAnimated(kind: .explicit, isShowingPage: true, isNeighbor: false, canAnimate: true))
+        // The book opening: nothing shown yet.
+        #expect(!RevealPlan.pageTurnAnimated(kind: .explicit, isShowingPage: false, isNeighbor: false, canAnimate: true))
+        #expect(!RevealPlan.pageTurnAnimated(kind: .follow, isShowingPage: true, isNeighbor: false, canAnimate: true))
+        #expect(RevealPlan.pageTurnAnimated(kind: .follow, isShowingPage: true, isNeighbor: true, canAnimate: true))
+        // The app not in front.
+        #expect(!RevealPlan.pageTurnAnimated(kind: .explicit, isShowingPage: true, isNeighbor: true, canAnimate: false))
+    }
+}
+
 struct FailedChaptersTests {
     @Test func theWindowLeavesAFailedChapterAlone() {
         var failed = FailedChapters()

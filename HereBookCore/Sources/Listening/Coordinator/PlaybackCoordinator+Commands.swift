@@ -79,12 +79,14 @@ extension PlaybackCoordinator {
         record(.playRequested)
         await cancelFade()
         guard lifecycle.phase != .playing else { return playStart }
-        // Never listened to: playback starts where the reader is (requests-5 decision 38),
-        // as the reader's own play does, from any play (the lock screen, the players, Siri).
-        // A place that cannot be read (its chapter gone) leaves the playhead where it is.
+        // No listening position: playback starts where the reader is (requests-5 decision
+        // 38), as the reader's own play does, from any play (the lock screen, the players,
+        // Siri). Nothing is written for that move: the listening position comes once audio
+        // starts (`resumeAudio`, decision 68). A place that cannot be read (its chapter gone)
+        // leaves the playhead where it is.
         if let start = unheardStart(), let target = try? await sentence(at: start, passingOverFrontMatter: false) {
             previousSentenceRequested = false
-            await move(to: target, forward: false)
+            await move(to: target, forward: false, submits: false)
         }
         openTrace(.start)
         if hasEnded {
@@ -113,8 +115,11 @@ extension PlaybackCoordinator {
             await send(early, force: true)
             await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: true))
         }
-        // After a stop Now Playing was cleared; playing shows it again.
-        showsNowPlaying = true
+        // After a stop Now Playing was cleared; playing shows it again. A book with no listening
+        // position shows it once audio starts (`resumeAudio`), with the position: a play that
+        // fails, or is refused and retried, leaves it off the lock screen and CarPlay, whose
+        // Play it would ignore (`RemoteGate`, decision 68).
+        if book?.hasListeningPosition == true { showsNowPlaying = true }
         do throws(PlaybackError) {
             try await perform(.play)
         } catch {
@@ -130,7 +135,8 @@ extension PlaybackCoordinator {
     }
 
     /// The reader's place (`setReadingPlace`) when the open book is that one and has no
-    /// listening position; else nil.
+    /// listening position (never listened to, or stopped in the app: decision 68); else nil.
+    /// Such a book otherwise starts where it sits: its reading progress (`startPlace`).
     private func unheardStart() -> TextPosition? {
         guard let book, !book.hasListeningPosition, let readingPlace, readingPlace.bookID == book.bookID else {
             return nil
@@ -149,8 +155,15 @@ extension PlaybackCoordinator {
 
     /// After the renderer started (play, an interruption's end): what was queued before the
     /// pause plays on; with nothing queued, assembly starts at the playhead. The caller has
-    /// dropped what was queued with settings changed since (`dropQueueIfStale`).
+    /// dropped what was queued with settings changed since (`dropQueueIfStale`). A book with
+    /// no listening position gets one here, the playhead (decision 68): a play makes it once
+    /// audio starts, never one that fails; Now Playing shows from here too.
     func resumeAudio() async {
+        if book?.hasListeningPosition == false {
+            submitPosition()
+            showsNowPlaying = true
+            await publishNowPlaying(force: true)
+        }
         if queue.isEmpty, speech.pending == nil {
             assembly = .fresh(at: playhead)
             await fillQueue()
@@ -244,6 +257,91 @@ extension PlaybackCoordinator {
         clearRetune()
         await sendDemand(force: true)
         await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
+    }
+
+    /// `stopListening` inside the gate (decision 68): the stored positions are read after
+    /// the writer has written what it holds, the reading write decided (`StopReadingPlace`),
+    /// and the clear handed to the writer, in order with every listening save. The open book
+    /// stops without saving its position, keeps open with none, and sits at the reading
+    /// progress; another book's row only is cleared, the open book playing on.
+    func performStopListening(bookID: String, readerPlace: TextPosition?, from place: ListeningStopPlace) async {
+        record(.listeningCleared, code: place.diagnosticCode)
+        await positionWriter.flushed()
+        // A read that fails counts as neither position: the delete still goes.
+        let stored = try? await dependencies.positions.positions(bookID: bookID)
+        let isOpen = book?.bookID == bookID
+        let outline: BookOutline?
+        if isOpen {
+            outline = book?.outline
+        } else {
+            outline = try? await dependencies.bookText.outline(bookID: bookID)
+        }
+        let resolve = { (dated: DatedPosition?) -> TextPosition? in
+            guard let dated, let outline, let place = Self.resumePlace(of: dated.stored, in: outline) else { return nil }
+            return TextPosition(chapterIndex: place.chapter, utf16Offset: place.offset ?? 0)
+        }
+        let listening: TextPosition?
+        let listeningSavedAt: Date?
+        if isOpen, let book {
+            let heard = book.hasListeningPosition ? book.storedPosition(of: playhead) : nil
+            listening = heard?.position
+            // The stored row's date when it is the playhead's; nil: not written yet (newer).
+            listeningSavedAt = heard != nil && stored?.listening?.stored == heard ? stored?.listening?.savedAt : nil
+        } else {
+            listening = resolve(stored?.listening)
+            listeningSavedAt = stored?.listening?.savedAt
+        }
+        let reading = resolve(stored?.reading)
+        let write = StopReadingPlace.decide(
+            readerPlace: readerPlace, listening: listening, listeningSavedAt: listeningSavedAt, reading: reading,
+            readingSavedAt: stored?.reading?.savedAt)
+        positionWriter.clear(
+            bookID: bookID, reading: write.map { StopReading(position: $0, ifUnchangedSince: stored?.reading?.savedAt) })
+        guard isOpen else { return }
+        await cancelFade()
+        try? await perform(.stopListening)
+        clearWaiting()
+        speech.discardAhead()
+        clearRetune()
+        stayed.setAudible(false, now: now)
+        sleepTimer = nil
+        notice = nil
+        noticeDeadline = nil
+        hasEnded = false
+        book?.hasListeningPosition = false
+        book?.resumedAt = nil
+        if let at = write ?? reading {
+            readingPlace = (bookID, at)
+            await placeUnheard(at: at)
+        }
+        armTimer()
+        await sendDemand(force: true)
+        await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
+    }
+
+    /// `placeAtReadingPlace` inside the gate: only for an open book with no listening
+    /// position that is not heard (nor interrupted) and has no play being retried.
+    func performPlaceAtReadingPlace() async {
+        guard let book, !book.hasListeningPosition, activationRetry == nil, let start = unheardStart() else { return }
+        switch lifecycle.phase {
+        case .idle, .stopped, .pausedReady, .pausedCold: await placeUnheard(at: start)
+        case .playing, .interrupted: return
+        }
+    }
+
+    /// Moves the playhead of a book with no listening position to the sentence that holds
+    /// `position`, writing nothing (decision 68): Stop's reading progress, and the reader's
+    /// place. A chapter that cannot be read leaves the playhead where it is.
+    func placeUnheard(at position: TextPosition) async {
+        guard let target = try? await sentence(at: position, passingOverFrontMatter: false), target != playhead else {
+            return
+        }
+        if !queue.isEmpty { await dropQueue() }
+        resetPlayback(at: target)
+        seekGeneration &+= 1
+        stayed.reset(now: now)
+        await refreshAudio(chapter: target.chapterIndex)
+        trimChapters()
     }
 
     func performClose() async {
@@ -342,10 +440,12 @@ extension PlaybackCoordinator {
     /// no book was open) and never played or moved keeps its row as it was, so its date
     /// does not move it up the library's Recently Read (PLAN 10). A book opened elsewhere
     /// (a chapter, a place in the text) has its place written, as before.
+    /// A book with no listening position writes none (decision 68).
     func submitPositionIfMoved() {
-        guard let book, let stored = book.storedPosition(of: playhead),
-            stored != (positionWriter.latest(bookID: book.bookID) ?? book.resumedAt)
-        else { return }
+        guard let book, book.hasListeningPosition, let stored = book.storedPosition(of: playhead) else { return }
+        var handedIn: StoredListeningPosition?
+        if case .position(let position)? = positionWriter.latest(bookID: book.bookID) { handedIn = position }
+        guard stored != (handedIn ?? book.resumedAt) else { return }
         positionWriter.submit(stored, bookID: book.bookID)
     }
 }

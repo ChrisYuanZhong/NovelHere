@@ -3,13 +3,14 @@ import Foundation
 import Observation
 import Storage
 
-/// Each book's latest position for the shelf, one observable value per book (the newer of
-/// its stored reading and listening positions). The facade's stream changes at every
-/// sentence while a book plays; a value is assigned only when it changed, so only the rows
-/// whose position moved re-render, not the whole shelf.
+/// Each book's progress for the shelf, one observable value per book: the listening
+/// position, else the reading position (decision 68: a book with listening progress opens
+/// and plays there). The facade's stream changes at every sentence while a book plays; a
+/// value is assigned only when it changed, so only the rows whose position moved re-render,
+/// not the whole shelf.
 @Observable
 final class ShelfPositions {
-    /// One book's latest position.
+    /// One book's progress.
     @Observable
     final class Mark {
         fileprivate(set) var position: TextPosition?
@@ -31,14 +32,15 @@ final class ShelfPositions {
             mark.position = nil
         }
         for (bookID, saved) in positions {
-            let latest = Self.latest(saved)
+            let progress = Self.progress(saved)
             let mark = mark(for: bookID)
-            if mark.position != latest { mark.position = latest }
+            if mark.position != progress { mark.position = progress }
         }
     }
 
-    /// The position the user moved last, reading or listening.
-    private static func latest(_ positions: BookPositions) -> TextPosition? {
-        [positions.reading, positions.listening].compactMap(\.self).max { $0.updatedAt < $1.updatedAt }?.position
+    /// The listening position, else the reading position (decision 68); nil with neither
+    /// ("Not started").
+    static func progress(_ positions: BookPositions) -> TextPosition? {
+        positions.listening?.position ?? positions.reading?.position
     }
 }

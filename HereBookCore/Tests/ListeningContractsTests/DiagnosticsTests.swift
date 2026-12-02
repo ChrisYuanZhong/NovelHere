@@ -163,6 +163,19 @@ import TTSControl
         }
     }
 
+    /// Decision 68's two lifecycle events, with their codes.
+    @Test func listeningClearedAndRemoteCommandIgnoredRoundTrip() throws {
+        for event in [
+            DiagnosticEvent.lifecycle(LifecycleDiagnostic(.listeningCleared, code: 3)),
+            .lifecycle(LifecycleDiagnostic(.remoteCommandIgnored, code: 1, route: [.carAudio])),
+        ] {
+            let data = try JSONEncoder().encode(event)
+            #expect(try JSONDecoder().decode(DiagnosticEvent.self, from: data) == event)
+        }
+        #expect(LifecycleDiagnostic.Event.listeningCleared.rawValue == "listeningCleared")
+        #expect(LifecycleDiagnostic.Event.remoteCommandIgnored.rawValue == "remoteCommandIgnored")
+    }
+
     @Test func requestEventCarriesOutcomeStatusRetryAfterAndLatency() throws {
         let event = try Self.requestEvent()
         #expect(event.config == .hashed("01K7ZZ4S2NJ15D0BCJK1X6EH7N"))

@@ -61,8 +61,10 @@ extension HereBookServices {
         try await coordinator.navigate(action, from: .siri)
     }
 
-    /// Where listening is in the open book; nil when no book is open.
+    /// Where listening is in the open book; nil when no book is open. A book with no
+    /// listening position is first placed at the reader's place in it (decision 68).
     public func readingStatus() async -> ReadingStatus? {
+        await coordinator.placeAtReadingPlace()
         guard let progress = await coordinator.listeningProgress() else { return nil }
         let snapshot = coordinator.snapshot
         guard let book = snapshot.book, book.bookID == progress.bookID else { return nil }
@@ -74,9 +76,11 @@ extension HereBookServices {
             link: snapshot.link, usage: await currentUsage(activeConfigID: snapshot.link.activeConfigID))
     }
 
-    /// The sentence being read, or that play will start at; nil when no book is open.
+    /// The sentence being read, or that play will start at; nil when no book is open. A book
+    /// with no listening position is first placed at the reader's place in it (decision 68).
     public func currentSentenceText() async -> String? {
-        await coordinator.currentSentenceText()
+        await coordinator.placeAtReadingPlace()
+        return await coordinator.currentSentenceText()
     }
 
     /// This period's usage of the key the config uses, read once (as `usage()` shows it).

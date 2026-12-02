@@ -17,7 +17,9 @@
     /// dropped (a display frame the link missed), when the text came to rest, and whether the
     /// sentence is then on screen (log category ReturnBench). The scrolling text also logs
     /// each glide (`GlideTrace`: its distance, the part set at once, its frames, those
-    /// dropped and those with a slice still blank).
+    /// dropped and those with a slice still blank). `-HBReturnBench double` (decision 69):
+    /// each case reveals twice, 30 ms apart, as one Play's two reveals do; the log counts the
+    /// glides started (expected 1 in the scrolling text).
     final class ReturnBench {
         private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "ReturnBench")
         private static var hasRun = false
@@ -30,11 +32,15 @@
         private var tapped: CFTimeInterval = 0
         private var restedAfter: Double?
 
+        private var revealsTwice = false
+
         static func startIfAsked(_ reader: ReaderModel) {
-            guard !hasRun, UserDefaults.standard.bool(forKey: "HBReturnBench") else { return }
+            let mode = UserDefaults.standard.string(forKey: "HBReturnBench")
+            guard !hasRun, mode == "double" || UserDefaults.standard.bool(forKey: "HBReturnBench") else { return }
             hasRun = true
             let bench = ReturnBench()
             bench.reader = reader
+            bench.revealsTwice = mode == "double"
             Task { await bench.run() }
         }
 
@@ -75,10 +81,16 @@
                 reader.jump(to: place, mark: nil)
                 try? await Task.sleep(for: .seconds(1.5))
                 let offScreen = !reader.listeningOnScreen
+                let glidesBefore = ScrollReaderController.glideCount
                 measure()
                 reader.returnToListening()
+                if revealsTwice {
+                    try? await Task.sleep(for: .milliseconds(30))
+                    reader.returnToListening()
+                }
                 try? await Task.sleep(for: .seconds(0.8))
-                let report = finish()
+                var report = finish()
+                if revealsTwice { report += ", \(ScrollReaderController.glideCount - glidesBefore) glides" }
                 try? await Task.sleep(for: .seconds(0.4))
                 let shown = reader.surface?.isShowing(mark) == true
                 Self.logger.info(

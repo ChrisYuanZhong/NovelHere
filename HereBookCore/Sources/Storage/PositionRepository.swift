@@ -38,6 +38,37 @@ public struct BookPositions: Sendable, Equatable {
     }
 }
 
+/// Every position of every kind, as one read of the table sees them (decision 68): the library
+/// follows both kinds in one observation, so a Stop's delete and write (one transaction)
+/// reach it as one value, never one kind changed without the other.
+public struct PositionRows: Sendable, Equatable {
+    /// Most recently updated first.
+    public var reading: [SavedPosition]
+    /// Most recently updated first.
+    public var listening: [SavedPosition]
+
+    public init(reading: [SavedPosition] = [], listening: [SavedPosition] = []) {
+        self.reading = reading
+        self.listening = listening
+    }
+}
+
+/// The reading position a Stop writes with its delete (decision 68): its place and its
+/// chapter's text hash, stamped now, unless the row changed since `ifUnchangedSince` (a
+/// reading save that landed after Stop read the row wins). Nil `ifUnchangedSince`: only when
+/// the book has no reading row.
+public struct ConditionalReadingWrite: Sendable, Equatable {
+    public var position: TextPosition
+    public var chapterTextHash: String
+    public var ifUnchangedSince: Date?
+
+    public init(position: TextPosition, chapterTextHash: String, ifUnchangedSince: Date?) {
+        self.position = position
+        self.chapterTextHash = chapterTextHash
+        self.ifUnchangedSince = ifUnchangedSince
+    }
+}
+
 /// The `position` table. Called by the reader (reading position) and by `Listening`, which
 /// writes the playhead at every sentence boundary (PLAN 6.11) and reads it to resume.
 public struct PositionRepository: Sendable {
@@ -69,6 +100,43 @@ public struct PositionRepository: Sendable {
         return saved
     }
 
+    /// Stop (decision 68): deletes the book's listening position and, with `reading`, sets
+    /// its reading position there, stamped with the database's `DateSource`, unless the row
+    /// was updated after `reading.ifUnchangedSince` (or, with that nil, the book has a reading
+    /// row): one transaction. Nothing to delete is not an error; a book with no row deletes
+    /// nothing and throws `StorageError.unknownBook` only for the reading write.
+    public func clearListening(bookID: String, reading: ConditionalReadingWrite?) async throws(StorageError) {
+        let now = core.dateSource.now().stored
+        try await core.asyncWrite { db in
+            try db.execute(
+                sql: "DELETE FROM position WHERE bookID = ? AND kind = ?",
+                arguments: [bookID, PositionKind.listening.rawValue])
+            guard let reading else { return }
+            let insert = """
+                INSERT INTO position (bookID, kind, chapterIndex, utf16Offset, chapterTextHash, updatedAt)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """
+            var arguments: StatementArguments = [
+                bookID, PositionKind.reading.rawValue, reading.position.chapterIndex, reading.position.utf16Offset,
+                reading.chapterTextHash, now,
+            ]
+            if let since = reading.ifUnchangedSince {
+                arguments += [since.stored]
+                try db.execute(
+                    sql: insert + """
+
+                        ON CONFLICT (bookID, kind) DO UPDATE SET
+                            chapterIndex = excluded.chapterIndex, utf16Offset = excluded.utf16Offset,
+                            chapterTextHash = excluded.chapterTextHash, updatedAt = excluded.updatedAt
+                        WHERE position.updatedAt <= ?
+                        """,
+                    arguments: arguments)
+            } else {
+                try db.execute(sql: insert + "\nON CONFLICT (bookID, kind) DO NOTHING", arguments: arguments)
+            }
+        }
+    }
+
     public func position(bookID: String, kind: PositionKind) async throws(StorageError) -> SavedPosition? {
         try await core.asyncRead { db in
             try Row.fetchOne(
@@ -97,7 +165,21 @@ public struct PositionRepository: Sendable {
         core.observe { try Self.fetchRecent($0, kind: kind, limit: limit) }
     }
 
+    /// Every book's positions of both kinds in one read (at most `limit` of each), now and
+    /// after every change to a position: the library's one observation (decision 68).
+    public func observeAll(limit: Int) -> AsyncStream<PositionRows> {
+        core.observe { try Self.fetchAll($0, limit: limit) }
+    }
+
     // MARK: - Rows
+
+    private static func fetchAll(_ db: Database, limit: Int) throws -> PositionRows {
+        let all = try Row.fetchAll(db, sql: "SELECT * FROM position ORDER BY updatedAt DESC, bookID").map(position)
+        let cap = max(0, limit)
+        return PositionRows(
+            reading: Array(all.lazy.filter { $0.kind == .reading }.prefix(cap)),
+            listening: Array(all.lazy.filter { $0.kind == .listening }.prefix(cap)))
+    }
 
     private static func fetchPositions(_ db: Database, bookID: String) throws -> BookPositions {
         let all = try Row.fetchAll(db, sql: "SELECT * FROM position WHERE bookID = ?", arguments: [bookID])

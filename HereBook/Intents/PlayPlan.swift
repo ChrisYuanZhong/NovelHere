@@ -5,7 +5,8 @@ import ListeningCoordinator
 /// What PLAN 8's `PlayBook` does with its parameters. "Continue" with no book plays the
 /// book open for listening from its playhead (the launch opens the one listened to last,
 /// PLAN 7); a book that is not the open one, or a start other than 继续, is opened there
-/// first (`PlaybackCoordinator.open`, which never plays by itself), then played.
+/// first (`PlaybackCoordinator.open`, which never plays by itself), then played. 继续 is the
+/// listening position, else the reading progress (decision 68: `OpenPosition.resume`).
 nonisolated struct PlayPlan: Equatable {
     struct Opening: Equatable {
         var bookID: String

@@ -33,14 +33,58 @@ public struct StoredListeningPosition: Sendable, Equatable {
     }
 }
 
+/// A stored position with when it was saved (decision 68: Stop compares the two kinds'
+/// dates, `LastProgress`).
+public struct DatedPosition: Sendable, Equatable {
+    public var stored: StoredListeningPosition
+    public var savedAt: Date
+
+    public init(stored: StoredListeningPosition, savedAt: Date) {
+        self.stored = stored
+        self.savedAt = savedAt
+    }
+}
+
+/// Both of a book's positions as stored, with their dates.
+public struct StoredBookPositions: Sendable, Equatable {
+    public var reading: DatedPosition?
+    public var listening: DatedPosition?
+
+    public init(reading: DatedPosition? = nil, listening: DatedPosition? = nil) {
+        self.reading = reading
+        self.listening = listening
+    }
+}
+
+/// The reading position Stop writes with its delete (decision 68): `position`, unless the
+/// book's reading row changed since `ifUnchangedSince` (nil: unless the book has one), so a
+/// reading save that lands after Stop read the row wins.
+public struct StopReading: Sendable, Equatable {
+    public var position: TextPosition
+    public var ifUnchangedSince: Date?
+
+    public init(position: TextPosition, ifUnchangedSince: Date?) {
+        self.position = position
+        self.ifUnchangedSince = ifUnchangedSince
+    }
+}
+
 /// The listening position of each book (PLAN 6.11: written at every sentence boundary;
-/// reading and listening positions are separate). Implemented in the facade over
-/// `Storage.PositionRepository` (kind `.listening`) and by in-memory fakes in tests.
+/// reading and listening positions are separate), and Stop's clear of it (decision 68).
+/// Implemented in the facade over `Storage.PositionRepository` and by in-memory fakes in
+/// tests.
 ///
-/// Invariant: `save` is one transaction that survives the death of the process once it
-/// returns. The coordinator calls it only from its position writer, a task that is never
-/// canceled (a GRDB call from a canceled task does not run at all).
+/// Invariant: `save` and `clear` are each one transaction that survives the death of the
+/// process once it returns. The coordinator calls them only from its position writer, a task
+/// that is never canceled (a GRDB call from a canceled task does not run at all).
 public protocol ListeningPositionStore: Sendable {
     func save(_ position: StoredListeningPosition, bookID: String) async throws
     func position(bookID: String) async throws -> StoredListeningPosition?
+    /// Both of a book's positions as stored, with when each was saved: Stop, and a resume
+    /// with no listening position.
+    func positions(bookID: String) async throws -> StoredBookPositions
+    /// Stop: deletes the listening position and, with `reading`, sets the reading position
+    /// there (its chapter's hash, stamped now) unless that row changed since
+    /// `ifUnchangedSince`; one transaction. Nothing to delete is not an error.
+    func clear(bookID: String, reading: StopReading?) async throws
 }

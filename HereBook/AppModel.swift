@@ -19,17 +19,20 @@ import SystemAdapters
 ///
 /// - Every area: `services` (only in views shown once launched, which all area views are),
 ///   `nowPlaying` (the whole snapshot) or, for a view that shows only some of it, `playing`
-///   (its parts, each observed alone), `settings`, `togglePlayPause()`, and from Shared the
+///   (its parts, each observed alone), `settings`, `togglePlayPause()`, the app's Stop
+///   (`stopListening(bookID:readerPlace:from:)`, `stopOpenBook(from:)`, decision 68) and
+///   `listeningStop` (raised after each), and from Shared the
 ///   `message` / `attentionText` / `offersRetry` helpers for errors and the cloud's state and
 ///   `BookCoverView`.
 /// - Library (`LibraryView`, `ReaderView`): `books`, `latestActivity` (each book's latest
-///   read, listen or import, for the Recently Read order), `shelf` (each book's latest
-///   position, observed per book), `isImportingBook`, `bookImporter` (every import, the
+///   read, listen or import, for the Recently Read order), `shelf` (each book's progress, its listening
+///   position else its reading position, observed per book), `isImportingBook`, `bookImporter` (every import, the
 ///   picker's and "Open in"'s), `openReader(bookID:)`, `closeReader()`; `services.deleteBook`
 ///   and `services.library` (outline, covers, the source file, chapters, resources); the
 ///   reader saves and reads its position with `services.saveReadingPosition` /
-///   `services.readingPosition`, and presents `FullPlayerView` in a sheet of its own (the
-///   root's sheet cannot come up over the cover).
+///   `services.readingPosition`, opens its book for listening with `openForReader(bookID:)`,
+///   and presents `FullPlayerView` in a sheet of its own (the root's sheet cannot come up
+///   over the cover).
 /// - Reader (`Reader/`, and its sheets through `ReaderNavigating`): `readerAppearance` and
 ///   `setReaderAppearance(_:)`, `importedFonts` and `fontsChanged()`; `services` for
 ///   bookmarks, search, fonts and theme pictures. The page shows `themeDraft` over the
@@ -86,9 +89,9 @@ final class AppModel {
     /// listening saves (PLAN 10 "Library sort"). The facade publishes it only when the
     /// books' order by it changes, not at every sentence heard, so the shelf re-sorts then.
     private(set) var latestActivity: [String: Date] = [:]
-    /// Each book's latest position (reading or listening, whichever moved last), one
-    /// observable value per book: a row of the shelf follows its own book only, so the
-    /// listening position, which moves at every sentence, re-renders one row.
+    /// Each book's progress (its listening position, else its reading position: decision
+    /// 68), one observable value per book: a row of the shelf follows its own book only, so
+    /// the listening position, which moves at every sentence, re-renders one row.
     let shelf = ShelfPositions()
     /// The downloads, mirrored from the facade (design-3 §9), with their actions.
     let downloads = DownloadsModel()
@@ -99,6 +102,9 @@ final class AppModel {
     private(set) var nowPlaying = NowPlayingSnapshot.idle
     /// The snapshot's parts, each observed alone and assigned only when it changes.
     let playing = NowPlayingParts()
+    /// Raised after every Stop in the app (decision 68, `stopListening`): the reader showing
+    /// that book forgets its marks (`ReaderModel.listeningStopped()`).
+    private(set) var listeningStop: ListeningStop?
     private(set) var usage: [UsageMeter] = []
     /// When the user agreed to the cloud voice; nil while they have not (PLAN 14).
     private(set) var cloudConsent: Date?
@@ -161,6 +167,8 @@ final class AppModel {
     /// first: an echo of an older one arriving after a newer one was set is not shown.
     @ObservationIgnored private var unechoedAppearances: [ReaderAppearance] = []
     private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Launch")
+    /// The app's Stop (decision 68), with the player's other logs (offsets only).
+    fileprivate static let playerLogger = Logger(subsystem: "com.chriszhong.HereBook", category: "Player")
 
     /// Makes the system's adapters (PLAN 7: at app start, not in a view, so the remote
     /// command handlers exist on a background launch with no window). `start()` launches.
@@ -287,6 +295,50 @@ final class AppModel {
             },
         ]
     }
+}
+
+// Stop (requests-10b/10c, decision 68).
+extension AppModel {
+    /// Stop in the app: stops `bookID` if it is the book open for listening and clears its
+    /// listening position. `readerPlace`: the reader's kept reading progress when the reader
+    /// calls; when a reader shows the book and another control stops it (the compact player
+    /// over the reader), the coordinator's place for that book (the reader's last rest,
+    /// `readingPlace(of:)`). Then brings the mirror up to date and tells the reader.
+    func stopListening(bookID: String, readerPlace: TextPosition?, from place: ListeningStopPlace) async {
+        let coordinator = services.coordinator
+        let readerPlace = readerPlace ?? (reader?.bookID == bookID ? coordinator.readingPlace(of: bookID) : nil)
+        #if DEBUG
+            let reading = readerPlace.map { "\($0.chapterIndex):\($0.utf16Offset)" } ?? "kept"
+            Self.playerLogger.info(
+                "Stop Listening: book \(bookID, privacy: .public) from \(String(describing: place), privacy: .public), reading \(reading, privacy: .public)")
+        #endif
+        await services.stopListening(bookID: bookID, readerPlace: readerPlace, from: place)
+        // The mirror now, not when the stream's task runs: a reader told of the Stop must not
+        // see the paused sentence.
+        mirrorSnapshotNow()
+        listeningStop = ListeningStop(bookID: bookID, id: (listeningStop?.id ?? 0) &+ 1)
+    }
+
+    /// The players' Stop: the book open for listening.
+    func stopOpenBook(from place: ListeningStopPlace) async {
+        guard let bookID = services.coordinator.snapshot.book?.bookID else { return }
+        await stopListening(bookID: bookID, readerPlace: nil, from: place)
+    }
+
+    /// The coordinator's snapshot in the mirror at once (after a command whose result the
+    /// caller reads next), not when the stream's task runs.
+    func mirrorSnapshotNow() {
+        let snapshot = services.coordinator.snapshot
+        nowPlaying = snapshot
+        playing.update(snapshot)
+    }
+}
+
+/// One Stop in the app (`AppModel.listeningStop`): the book, and a count so two Stops of the
+/// same book are two changes.
+struct ListeningStop: Equatable {
+    let bookID: String
+    let id: Int
 }
 
 extension AppModel {

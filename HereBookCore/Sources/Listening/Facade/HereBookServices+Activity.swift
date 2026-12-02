@@ -18,8 +18,7 @@ extension HereBookServices {
     /// another (its first sentence saves the listening position) moves it first and yields.
     public func latestActivity() -> AsyncStream<[String: Date]> {
         let books = storage.lasting { [books = database.books] in books.observeBooks() }
-        let reading = readingPositionRows.subscribe()
-        let listening = listeningPositionRows.subscribe()
+        let positions = positionRows.subscribe()
         return CombinedStream.make(
             LatestActivityFold(),
             sources: [
@@ -31,18 +30,13 @@ extension HereBookServices {
                         }
                     }
                 },
+                // Both kinds from one read (decision 68): a Stop's delete and reading write
+                // come as one value, so the order never shows one without the other.
                 { update in
-                    for await rows in reading {
+                    for await rows in positions {
                         update {
-                            $0.reading = rows
-                            $0.refresh()
-                        }
-                    }
-                },
-                { update in
-                    for await rows in listening {
-                        update {
-                            $0.listening = rows
+                            $0.reading = rows.reading
+                            $0.listening = rows.listening
                             $0.refresh()
                         }
                     }

@@ -216,4 +216,57 @@ import Testing
         #expect(LatestActivityFold.order(dates) == [second.id, third.id, first.id])
         #expect(dates[second.id] == read.updatedAt)
     }
+
+    /// C4: Stop's delete and reading write are one transaction, read by one observation:
+    /// from Stop until idle, every yield of `latestActivity()` keeps the book first and every
+    /// yield of `positions()` shows both changes or neither.
+    @Test func everyYieldAfterAStopKeepsTheBookFirst() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        let other = try await rig.importBook(TestContent.book + "\n尾声\n")
+        rig.dates.advance(by: 10)
+        let book = try await rig.importBook()
+        rig.dates.advance(by: 10)
+        try await rig.services.coordinator.open(bookID: book.id, at: .chapter(1))
+        await rig.services.coordinator.positionsWritten()
+        let listened = try #require(try await rig.database.positions.position(bookID: book.id, kind: .listening))
+
+        let activity = Recorder()
+        let positions = Mutex<[[String: BookPositions]]>([])
+        let activityStream = rig.services.latestActivity()
+        let positionStream = rig.services.positions()
+        let recording = [
+            Task { for await value in activityStream { activity.append(value) } },
+            Task { for await value in positionStream { positions.withLock { $0.append(value) } } },
+        ]
+        defer { for task in recording { task.cancel() } }
+        let first = try #require(await activity.values(count: 1).last)
+        #expect(LatestActivityFold.order(first).first == book.id)
+        while positions.withLock({ $0.isEmpty }) { try await Task.sleep(for: .milliseconds(1)) }
+        let positionsBefore = positions.withLock { $0.count }
+
+        rig.dates.advance(by: 10)
+        let place = TextPosition(chapterIndex: 2, utf16Offset: 4)
+        await rig.services.stopListening(bookID: book.id, readerPlace: place, from: .miniPlayer)
+        await rig.services.coordinator.positionsWritten()
+        await rig.settle()
+        try await Task.sleep(for: .milliseconds(200))
+
+        for value in await activity.values(count: 1) {
+            #expect(LatestActivityFold.order(value).first == book.id)
+            #expect(value[other.id] != nil)
+        }
+        let after = positions.withLock { Array($0.dropFirst(positionsBefore)) }
+        #expect(!after.isEmpty)
+        for value in after {
+            let mine = value[book.id]
+            // Both or neither: never the listening row gone with the old reading row.
+            #expect((mine?.listening == nil) == (mine?.reading?.position == place))
+        }
+        let last = try #require(after.last?[book.id])
+        #expect(last.listening == nil)
+        #expect(last.reading?.position == place)
+        #expect(try #require(last.reading?.updatedAt) > listened.updatedAt)
+    }
 }

@@ -117,8 +117,17 @@ extension PlaybackCoordinator {
     /// failed only once its retries give up (`ActivationRetry`). Every remote command lets
     /// go a refused resume or play still being retried, except one that plays, which
     /// decides in `performPlay` (a resume's retries go on for it if it is refused too).
+    ///
+    /// While the open book has no listening position (stopped in the app, or never listened
+    /// to), a play or a move is ignored and recorded (`RemoteGate`, decision 68): a car's play
+    /// on connecting, or a tap on AirPods, never restarts a book the listener stopped.
     private func performRemote(_ remote: RemoteCommand) async {
         record(.remoteCommand, code: remote.diagnosticCode, route: await dependencies.session.route())
+        let isPlaceholder = book.map { !$0.hasListeningPosition } ?? false
+        guard RemoteGate.accepts(remote, isPlaceholder: isPlaceholder) else {
+            record(.remoteCommandIgnored, code: remote.diagnosticCode)
+            return
+        }
         switch remote {
         case .play, .togglePlayPause: break
         default: await cancelActivationRetry()

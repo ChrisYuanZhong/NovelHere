@@ -69,8 +69,8 @@ extension ScrollReaderController: UIScrollViewDelegate {
         scrollView.contentOffset = CGPoint(x: 0, y: offset)
     }
 
-    /// Stops our own animated scroll (following the voice, to a chapter's start, or Back to
-    /// Listening Position's glide) where it is.
+    /// Stops our own animated scroll (following the voice, to a chapter's start, or an
+    /// explicit reveal's glide) where it is.
     func stopOwnScrollAnimation() {
         endReturnGlide()
         guard isAnimatingFollow || isAnimatingToStart else { return }
@@ -80,9 +80,9 @@ extension ScrollReaderController: UIScrollViewDelegate {
     }
 
     /// Scrolls so the sentence's first line is at its target in the readable band (a fifth of
-    /// the way down, `ScrollGeometry.followOffset`): animated for a move under a band and a
-    /// half without Reduce Motion, else at once. The place is live after it. False when the
-    /// text is already there.
+    /// the way down, `ScrollGeometry.followOffset`) as read-along does (`RevealPlan.scroll`):
+    /// animated for a move under a band and a half, else at once. The place is live after it.
+    /// False when the text is already there.
     @discardableResult
     func follow(_ sentence: ListeningMark) -> Bool {
         guard let geometry,
@@ -91,36 +91,37 @@ extension ScrollReaderController: UIScrollViewDelegate {
         else {
             return false
         }
-        keepsAnchor = false
-        let distance = abs(offset - scrollView.contentOffset.y)
-        guard distance >= 0.5 else { return false }
-        if distance < 1.5 * geometry.band.height, !UIAccessibility.isReduceMotionEnabled, view.window != nil {
-            isAnimatingFollow = true
-            scrollView.setContentOffset(CGPoint(x: 0, y: offset), animated: true)
-        } else {
-            setOffset(offset)
-            settle()
-        }
+        let position = sentence.start
+        let plan = RevealPlan.scroll(
+            kind: .follow, sentence: position, distance: offset - scrollView.contentOffset.y,
+            bandHeight: geometry.band.height, glidingTo: nil, canAnimate: canAnimateReveal)
+        guard plan != .none else { return false }
+        move(to: offset, sentence: position, as: plan, stopped: false)
         return true
     }
 
-    // MARK: - Back to Listening Position (requests-7 decision 58)
+    // MARK: - The explicit reveals' glide (decisions 58, 69)
 
-    /// Glides the text to `offset` (`ReturnGlide`): in the same time however far, from where
-    /// it is, or, from farther than the glide's reach, from a screen short of it, set at once.
-    /// The place is live after it, and its end is a rest. While it lasts, changes above the
-    /// screen wait (`canShiftNow`), so the offsets stay those of the strip it began in. At once
-    /// under Reduce Motion.
-    func glide(to offset: CGFloat) {
+    /// Glides the text to `offset` (`ReturnGlide`), bringing `sentence` into view: in the same
+    /// time however far, from where it is, or, from farther than the glide's reach, from a
+    /// screen short of it, set at once. The place is live after it, and its end is a rest.
+    /// While it lasts, changes above the screen wait (`canShiftNow`), so the offsets stay
+    /// those of the strip it began in. At once under Reduce Motion and with the app not in
+    /// front (`canAnimateReveal`).
+    func glide(to offset: CGFloat, sentence: TextPosition) {
         guard let geometry else { return }
         stopOwnScrollAnimation()
         keepsAnchor = false
-        guard !UIAccessibility.isReduceMotionEnabled, view.window != nil else {
+        guard canAnimateReveal else {
             setOffset(offset)
             settle()
             return
         }
         isGliding = true
+        glideSentence = sentence
+        #if DEBUG
+            Self.glideCount += 1
+        #endif
         let current = scrollView.contentOffset.y
         let start = geometry.clamped(
             ReturnGlide.startOffset(from: current, to: offset, screen: geometry.screen), in: strip, room: bottomRoom)
@@ -163,6 +164,7 @@ extension ScrollReaderController: UIScrollViewDelegate {
         glideLink?.invalidate()
         glideLink = nil
         returnGlide = nil
+        glideSentence = nil
         isGliding = false
         #if DEBUG
             glideTrace = nil
@@ -232,7 +234,7 @@ extension ScrollReaderController: UIScrollViewDelegate {
 }
 
 #if DEBUG
-    /// What one glide did, for the simulator check of decision 58: its distance, the part set
+    /// What one glide did, for the simulator checks of decisions 58 and 69: its distance, the part set
     /// at once, its frames, those dropped (a display frame the link missed) and those with a
     /// slice on screen still blank.
     struct GlideTrace {

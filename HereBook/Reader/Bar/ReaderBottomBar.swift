@@ -3,7 +3,11 @@ import OSLog
 import SwiftUI
 
 /// The reader's bottom bar (design.md §1.2–§1.4, §1.9, §1.13–§1.15): ‹ previous chapter |
-/// ▶︎ 🎧 in a glass capsule | next chapter ›. A custom glass bar, not the system's bottom
+/// ▶︎ ■ 🎧 in a glass capsule | next chapter ›, Stop (■, decision 68) only while the book has
+/// listening progress: the capsule is 159 × 48 with it, 106 × 48 without, centered, its items
+/// shrinking on narrow widths so the glass shapes never merge (`CapsuleLayout`). Stop's coming
+/// and going animates the capsule's width; Play/Pause's own symbol changes at once. After a
+/// Stop, VoiceOver's focus moves to Play. A custom glass bar, not the system's bottom
 /// toolbar, because its center turns into the chapter scrubber: holding the capsule for
 /// 100 ms, or dragging sideways on it straight away, stretches its glass into a full-width
 /// track and pushes the chapter buttons off the screen (the owner's push, not a fade), and
@@ -39,10 +43,12 @@ struct ReaderBottomBar: View {
     @State private var holdRelease: Task<Void, Never>?
     /// The full-width bar on screen.
     @State private var barFrame = CGRect.zero
+    /// VoiceOver's focus goes to Play after a Stop.
+    @AccessibilityFocusState private var isPlayFocused: Bool
 
     static let sideMargin: CGFloat = 28
     static let circleSize: CGFloat = 48
-    /// Each of the capsule's two buttons.
+    /// Each of the capsule's buttons at full width (`CapsuleLayout` narrows them).
     static let capsuleItem = CGSize(width: 53, height: 48)
     /// The line inside the stretched track starts this far from its ends.
     static let lineInset: CGFloat = 20
@@ -136,6 +142,9 @@ struct ReaderBottomBar: View {
                     .glassEffect(.regular.interactive(), in: .capsule)
                     .glassEffectID("center", in: glass)
                     .glassEffectTransition(reduceMotion ? .materialize : .matchedGeometry)
+                    // Stop's coming and going: the glass's width animates with the items it
+                    // holds, so its edges and the items move in one motion.
+                    .animation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.3), value: showsStop)
             }
         }
         // The gap between the two icons takes the hold too, enabled or not.
@@ -148,34 +157,81 @@ struct ReaderBottomBar: View {
         .onDisappear { touchEnded() }
     }
 
+    /// Play/Pause, Stop (while the book has listening progress), Position in Chapter (with
+    /// VoiceOver), Now Playing. Stop's insertion and the capsule's width animate (`center`);
+    /// Play/Pause's symbol does not (`PlayPauseSymbol`): only its position moves.
     private var capsule: some View {
-        HStack(spacing: 0) {
-            playPause
+        let showsStop = self.showsStop
+        let width = itemWidth
+        return HStack(spacing: 0) {
+            playPause(width: width)
+            if showsStop {
+                Button("Stop Listening", systemImage: "stop.fill") { stopTapped() }
+                    .modifier(CapsuleItem(width: width))
+                    .accessibilityHint(Text("Clears this book's listening position."))
+                    .disabled(!isReading)
+                    .transition(stopTransition)
+            }
             if isVoiceOverOn { positionInChapter }
             Button("Now Playing", systemImage: "headphones") {
                 guard !didHold else { return }
                 showsPlayer()
             }
-            .disabled(reader.app.playing.book == nil)
-            .modifier(CapsuleItem())
+            .disabled(!isReading)
+            .modifier(CapsuleItem(width: width))
         }
     }
 
-    @ViewBuilder
-    private var playPause: some View {
-        if reader.isPlayingHere {
-            Button("Pause", systemImage: "pause.fill") { togglePlayback() }
-                .modifier(CapsuleItem())
-        } else {
-            Button("Play", systemImage: "play.fill") { togglePlayback() }
-                .disabled(!isReading)
-                .modifier(CapsuleItem())
+    /// One button whose title and symbol follow the play state, so inside the capsule's
+    /// animation only its position moves (the owner: "the play button still flips between a
+    /// triangle and a pause icon").
+    private func playPause(width: CGFloat) -> some View {
+        let isPlaying = reader.isPlayingHere
+        return Button {
+            togglePlayback()
+        } label: {
+            Label {
+                Text(isPlaying ? LocalizedStringKey("Pause") : LocalizedStringKey("Play"))
+            } icon: {
+                PlayPauseSymbol(isPlaying: isPlaying)
+            }
         }
+        .disabled(!isPlaying && !isReading)
+        .modifier(CapsuleItem(width: width))
+        .accessibilityFocused($isPlayFocused)
+    }
+
+    /// Stop shows while the book has listening progress (decision 68), hidden otherwise.
+    private var showsStop: Bool { reader.hasListeningProgress }
+
+    /// Each capsule item's width for the bar's width now (`CapsuleLayout`).
+    private var itemWidth: CGFloat {
+        guard barFrame.width > 0 else { return Self.capsuleItem.width }
+        return CapsuleLayout.itemWidth(barWidth: barFrame.width, items: showsStop ? 3 : 2)
+    }
+
+    /// Stop fades in (and scales, unless Reduce Motion is on) in its own place, between Play
+    /// and Now Playing as they part. The items are laid out from the capsule's leading edge,
+    /// which moves out as the capsule widens: a Stop coming or going would ride along with it,
+    /// across Now Playing, so its transition offsets it back by as much (`CapsuleLayout.edgeShift`).
+    private var stopTransition: AnyTransition {
+        let shift = barFrame.width > 0 ? CapsuleLayout.edgeShift(barWidth: barFrame.width) : Self.capsuleItem.width / 2
+        let appearance: AnyTransition = reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.6))
+        return appearance.combined(with: .offset(x: -shift))
     }
 
     private func togglePlayback() {
         guard !didHold else { return }
         Task { await reader.playOrPause() }
+    }
+
+    /// The reader's Stop (decision 68): no confirmation; VoiceOver's focus then goes to Play.
+    private func stopTapped() {
+        guard !didHold else { return }
+        Task {
+            await reader.stopListening()
+            isPlayFocused = true
+        }
     }
 
     /// VoiceOver's alternative to the hold (design.md §1.15): an adjustable item with the
@@ -240,15 +296,24 @@ struct ReaderBottomBar: View {
     }
 
     /// A firm tap that the hold had already turned into the scrubber (`ScrubGesture.tapGrace`):
-    /// the button the touch went down on acts, as its own tap would have. The capsule sits in
-    /// the bar's middle, play/pause on its leading half.
+    /// the button the touch went down on acts, as its own tap would have (`CapsuleHit`: the
+    /// capsule sits in the bar's middle, its items from the leading side).
     private func tapped(atX x: CGFloat) {
-        let onLeadingHalf = layoutDirection == .rightToLeft ? x > barFrame.midX : x < barFrame.midX
-        if onLeadingHalf {
+        let hit = CapsuleHit.item(
+            atX: x, midX: barFrame.midX, showsStop: showsStop, itemWidth: itemWidth,
+            rightToLeft: layoutDirection == .rightToLeft)
+        switch hit {
+        case .playPause:
             guard reader.isPlayingHere || isReading else { return }
             Task { await reader.playOrPause() }
-        } else {
-            guard reader.app.playing.book != nil else { return }
+        case .stop:
+            guard isReading else { return }
+            Task {
+                await reader.stopListening()
+                isPlayFocused = true
+            }
+        case .nowPlaying:
+            guard isReading else { return }
             showsPlayer()
         }
     }
@@ -320,21 +385,76 @@ struct ReaderBottomBar: View {
     static let iconFont = Font.system(size: 21, weight: .medium)
 }
 
-/// One of the capsule's two buttons: an icon at the system bar's size, which Dynamic Type
-/// leaves alone. No Large Content Viewer here (design.md §1.2's fallback, decided on the
+/// One of the capsule's buttons: an icon at the system bar's size, which Dynamic Type
+/// leaves alone, `width` wide (`CapsuleLayout`). No Large Content Viewer here (design.md §1.2's fallback, decided on the
 /// simulator at AX5): its own long press took the capsule's hold, so the scrubber never
 /// opened and the viewer followed the finger instead; with the 100 ms hold (requests-4
 /// decision 28) the viewer could not open before the scrubber anyway. At large sizes
 /// play/pause and Now Playing stay reachable through the full player and VoiceOver; the
 /// chapter buttons keep their viewer.
 private struct CapsuleItem: ViewModifier {
+    var width = ReaderBottomBar.capsuleItem.width
+
     func body(content: Content) -> some View {
         content
             .labelStyle(.iconOnly)
             .font(ReaderBottomBar.iconFont)
-            .frame(width: ReaderBottomBar.capsuleItem.width, height: ReaderBottomBar.capsuleItem.height)
+            .frame(width: width, height: ReaderBottomBar.capsuleItem.height)
             .contentShape(Rectangle())
             .buttonStyle(.plain)
             .dynamicTypeSize(.large)
+    }
+}
+
+/// The capsule's Play/Pause symbol: both glyphs always there, the one not shown at no
+/// opacity, switched with no animation (`animation(nil) { … }` scopes that to the opacity
+/// alone), so a play state that changes inside the capsule's Stop animation swaps at once
+/// while the symbol's position still moves with the capsule. A label whose symbol name
+/// changed inside that animation cross-faded the two glyphs, even with
+/// `contentTransition(.identity)` (seen on iOS 27).
+private struct PlayPauseSymbol: View {
+    let isPlaying: Bool
+
+    var body: some View {
+        ZStack {
+            Image(systemName: "play.fill")
+                .animation(nil) { $0.opacity(isPlaying ? 0 : 1) }
+            Image(systemName: "pause.fill")
+                .animation(nil) { $0.opacity(isPlaying ? 1 : 0) }
+        }
+    }
+}
+
+/// The capsule's items' width (decision 68, C21): 53 points each, narrowed on narrow bars so
+/// 12 points stay between the capsule and each chapter circle (the glass container merges
+/// shapes closer than 8), never under 44. Pure.
+enum CapsuleLayout {
+    static let gapToCircles: CGFloat = 12
+    static let minimumWidth: CGFloat = 44
+
+    static func itemWidth(barWidth: CGFloat, items: Int) -> CGFloat {
+        let room = barWidth - 2 * ReaderBottomBar.sideMargin - 2 * ReaderBottomBar.circleSize - 2 * gapToCircles
+        return min(ReaderBottomBar.capsuleItem.width, max(minimumWidth, room / CGFloat(max(items, 1))))
+    }
+
+    /// How far each end of the centered capsule moves when Stop comes or goes: half the width
+    /// it adds (Stop, and the other items narrowing on a narrow bar).
+    static func edgeShift(barWidth: CGFloat) -> CGFloat {
+        (3 * itemWidth(barWidth: barWidth, items: 3) - 2 * itemWidth(barWidth: barWidth, items: 2)) / 2
+    }
+}
+
+/// Which capsule button a firm tap that the hold turned into the scrubber lands on (pure).
+/// Items leading → trailing: play/pause, Stop (while shown), Now Playing, centered on the
+/// bar's middle.
+enum CapsuleHit: Equatable {
+    case playPause, stop, nowPlaying
+
+    static func item(atX x: CGFloat, midX: CGFloat, showsStop: Bool, itemWidth: CGFloat, rightToLeft: Bool) -> CapsuleHit {
+        let items: [CapsuleHit] = showsStop ? [.playPause, .stop, .nowPlaying] : [.playPause, .nowPlaying]
+        let width = itemWidth * CGFloat(items.count)
+        let fromLeading = rightToLeft ? (midX + width / 2) - x : x - (midX - width / 2)
+        let index = Int((fromLeading / max(itemWidth, 1)).rounded(.down))
+        return items[min(max(index, 0), items.count - 1)]
     }
 }

@@ -108,9 +108,11 @@ import TTSPlanning
         #expect(seconds.highlighted == seconds.sentence(0, 4))
     }
 
+    /// The book has a listening position (opened at its start): a book with none ignores
+    /// remote moves (decision 68, `RemoteGateTests`).
     @Test func remoteTracksAreTrackSteps() async throws {
         let harness = await Self.harness(preferences: Self.buttonsParagraphSiriSentence)
-        try await harness.coordinator.open(bookID: Fixture.bookID)
+        try await harness.coordinator.open(bookID: Fixture.bookID, at: .bookStart)
         await harness.coordinator.handle(.remoteCommand(.nextTrack))
         #expect(harness.highlighted == harness.sentence(0, 3))
         await harness.coordinator.handle(.remoteCommand(.previousTrack))
@@ -123,7 +125,7 @@ import TTSPlanning
     /// hold, one Previous / Next step (the buttons' Go Back / Go Forward) at its end.
     @Test func remoteSeeksStepOnceWhenTheyEnd() async throws {
         let harness = await Self.harness(preferences: Self.buttonsParagraphSiriSentence)
-        try await harness.coordinator.open(bookID: Fixture.bookID)
+        try await harness.coordinator.open(bookID: Fixture.bookID, at: .bookStart)
         await harness.coordinator.handle(.remoteCommand(.seekForward(.began)))
         #expect(harness.highlighted == harness.sentence(0, 0))
         await harness.coordinator.handle(.remoteCommand(.seekForward(.ended)))

@@ -80,7 +80,11 @@ import TTSPlanning
 ///   write of a pause or stop is the sentence playing at that moment.
 /// - No item is played twice after a seek, an engine reset or a hand-off (`stop()` before
 ///   enqueueing again; ids of removed items are forgotten).
-/// - The session is deactivated and Now Playing cleared only by `stop()` and `closeBook()`.
+/// - The session is deactivated only by `stop()`, `stopListening` and `closeBook()`; Now
+///   Playing is cleared only by them and by an open of a book with no listening position
+///   (decision 68: such a book shows none).
+/// - A book with no listening position (never listened to, or stopped in the app) writes
+///   none until a play's audio starts or the playhead is moved (decision 68).
 /// - Opening the app never starts audio: `open` leaves playback paused.
 @MainActor
 public final class PlaybackCoordinator {
@@ -305,21 +309,65 @@ public final class PlaybackCoordinator {
         try await command { () async throws(PlaybackError) in try await self.performOpen(bookID: bookID, at: start) }
     }
 
-    /// Where the reader is in a book: its page's first character, or the first line below the
-    /// scrolling text's top (requests-5 decision 38). While that book is open with no
-    /// listening position (`NowPlayingSnapshot.hasListeningPosition`), every play starts at
-    /// the sentence that holds it rather than at the book's start; once the book has one,
-    /// the place is not used, so reading elsewhere never moves where listening resumes
-    /// (decision 39). Kept until the next place; a place in another book is not used. Nothing
-    /// is read or bought for it.
+    /// Where the reader is in a book: its reading progress (requests-5 decision 38,
+    /// decision 68). While that book is open with no listening position
+    /// (`NowPlayingSnapshot.hasListeningPosition`), every play starts at the sentence that
+    /// holds it rather than at the book's start, and the open book sits there
+    /// (`placeAtReadingPlace`); once the book has one, the place is not used, so reading
+    /// elsewhere never moves where listening resumes (decision 39). Kept until the next
+    /// place; a place in another book is not used. Nothing is read or bought for it.
     public func setReadingPlace(_ position: TextPosition, bookID: String) {
         readingPlace = (bookID, position)
     }
 
+    /// The reader's last place in `bookID` (`setReadingPlace`), nil for another book.
+    public func readingPlace(of bookID: String) -> TextPosition? {
+        guard let readingPlace, readingPlace.bookID == bookID else { return nil }
+        return readingPlace.position
+    }
+
+    /// The open book with no listening position follows the reader (decision 68): when it is
+    /// not audible and the reader's place in it is in another sentence than the playhead, the
+    /// playhead moves there. Nothing is written. The reader's opening and headphones call it,
+    /// and Where Am I and Get Current Sentence before they read.
+    public func placeAtReadingPlace() async {
+        await shielded {
+            await self.performPlaceAtReadingPlace()
+            await self.refreshOutputs()
+        }
+    }
+
+    /// Stop in the app (requests-10b/10c, decision 68): when `bookID` is the open book, it
+    /// stops (the renderer, the session, Now Playing and the sleep timer go) and stays open
+    /// with no listening position, its playhead at the reading progress; in any case the
+    /// book's listening position is deleted and its reading position written as
+    /// `StopReadingPlace` decides (`readerPlace`: the reader's reading progress when a reader
+    /// shows the book), in one transaction. Everything is read and decided inside the gate,
+    /// so a command given meanwhile runs after it. The remote stop and `stop()` keep the
+    /// listening position.
+    public func stopListening(bookID: String, readerPlace: TextPosition?, from place: ListeningStopPlace) async {
+        await infallibleCommand {
+            await self.performStopListening(bookID: bookID, readerPlace: readerPlace, from: place)
+        }
+    }
+
+    /// Returns once every listening position (and Stop's clear) handed to the writer so far
+    /// is written.
+    public func positionsWritten() async {
+        await positionWriter.flushed()
+    }
+
+    /// Stop cleared the book's listening position in this process, and nothing was saved
+    /// since: a pending or failed clear is not read back from the store.
+    public func isListeningCleared(bookID: String) -> Bool {
+        positionWriter.latest(bookID: bookID) == .cleared
+    }
+
     /// Plays from the playhead: activates the session, starts the renderer, checks it runs,
     /// queues audio. Returns once committed (see `PlayStart`), within 5 s. A play command
-    /// for the scheduler (`.playbackCommand(startsPlayback: true)`). A book never listened
-    /// to starts where the reader is (`setReadingPlace`).
+    /// for the scheduler (`.playbackCommand(startsPlayback: true)`). A book with no listening
+    /// position starts where the reader is (`setReadingPlace`), else where it sits, and has
+    /// one once audio starts (decision 68): a play that fails makes none.
     ///
     /// Committed means queued: nothing here waits for audio to arrive or for an on-device
     /// render to finish, only for the session and the renderer to answer. When the system
@@ -358,8 +406,9 @@ public final class PlaybackCoordinator {
     }
 
     /// Stops playback: saves the position, stops the renderer, deactivates the session and
-    /// clears Now Playing (PLAN 7: the only command besides `closeBook` that does). The book
-    /// stays open.
+    /// clears Now Playing (PLAN 7: with `stopListening` and `closeBook`, the only commands
+    /// that do). The book stays open and keeps its listening position: the remote stop and
+    /// Audiobook Stop (only the app's Stop removes it, `stopListening`, decision 68).
     public func stop() async {
         await infallibleCommand { await self.performStop() }
     }

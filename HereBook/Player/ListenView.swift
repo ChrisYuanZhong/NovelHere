@@ -2,7 +2,8 @@ import Listening
 import ListeningCoordinator
 import SwiftUI
 
-/// 听书 (PLAN 10): the book being heard (or a way to the library when none is open), its
+/// 听书 (PLAN 10): the book being heard (or a way to the library when none is listened to:
+/// a book with no listening position, never listened to or stopped, shows none, decision 68), its
 /// buffer and Download for Offline…, the voice and the cloud's health, the Play First notice,
 /// the downloads (design-3 §8.2), and the usage meter of every key. The voice row, whichever
 /// voice it shows, opens 语音配置 in this tab's own stack: the cloud voice configurations
@@ -18,7 +19,7 @@ struct ListenView: View {
         let notices = PlaybackNotices.shared
         NavigationStack {
             List {
-                if let book = playing.book {
+                if let book = playing.book, playing.isListened {
                     Section {
                         PlayerNowPlayingCard(book: book)
                         Button {

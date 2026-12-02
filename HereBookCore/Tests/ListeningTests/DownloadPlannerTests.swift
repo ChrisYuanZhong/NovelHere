@@ -40,29 +40,30 @@ import TTSPlanning
         #expect(choice.defaultKind == .beginning)
     }
 
-    @Test func oneTheOtherOrBothPositionsAndTheLaterIsTheDefault() {
+    /// Decision 68: a book with a listening position opens and plays there, so the
+    /// listening position is the default whenever the book has one; the reading position
+    /// stays in the menu.
+    @Test func oneTheOtherOrBothPositionsAndTheListeningOneIsTheDefault() {
         let listening = Self.placed(.listening, 10, Self.early)
         let reading = Self.placed(.reading, 500, Self.late)
         #expect(DownloadPlanner.starts(listening: listening, reading: nil, beginning: Self.beginning).starts == [listening])
         #expect(DownloadPlanner.starts(listening: nil, reading: reading, beginning: Self.beginning).defaultKind == .reading)
-        // Both, on different sentences: a menu, the later one first chosen.
+        // Both, on different sentences: a menu, the listening one chosen however newer the
+        // reading one is.
         let both = DownloadPlanner.starts(listening: listening, reading: reading, beginning: Self.beginning)
         #expect(both.starts == [listening, reading])
-        #expect(both.defaultKind == .reading)
+        #expect(both.defaultKind == .listening)
         let readEarlier = Self.placed(.reading, 500, Self.early.addingTimeInterval(-60))
         #expect(DownloadPlanner.starts(listening: listening, reading: readEarlier, beginning: Self.beginning).defaultKind
             == .listening)
-        // A tie goes to listening.
-        let tie = Self.placed(.reading, 500, Self.early)
-        #expect(DownloadPlanner.starts(listening: listening, reading: tie, beginning: Self.beginning).defaultKind == .listening)
     }
 
-    @Test func bothOnTheSameSentenceIsOneStartNamedByTheLater() {
+    @Test func bothOnTheSameSentenceIsOneStartNamedByTheListeningOne() {
         let listening = Self.placed(.listening, 10, Self.early)
         let reading = Self.placed(.reading, 10, Self.late)
         let choice = DownloadPlanner.starts(listening: listening, reading: reading, beginning: Self.beginning)
-        #expect(choice.starts == [reading])
-        #expect(choice.defaultKind == .reading)
+        #expect(choice.starts == [listening])
+        #expect(choice.defaultKind == .listening)
     }
 
     // MARK: - The voice (design-3 §3.4)

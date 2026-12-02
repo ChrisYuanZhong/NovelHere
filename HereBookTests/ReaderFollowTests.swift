@@ -229,6 +229,5 @@ struct PagedFollowTests {
     @Test func onlyAutoFollowIsNotExplicit() {
         #expect(!Reveal.follow.isExplicit)
         #expect(Reveal.explicit.isExplicit)
-        #expect(Reveal.back.isExplicit)
     }
 }

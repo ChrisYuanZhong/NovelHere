@@ -3,6 +3,7 @@ import Foundation
 import ListeningContracts
 import Storage
 import Synchronization
+import ListeningCoordinator
 import Testing
 @testable import Listening
 
@@ -72,6 +73,57 @@ import Testing
         #expect(saved.reading?.position == TextPosition(chapterIndex: 1, utf16Offset: 4))
         #expect(saved.listening?.position == TextPosition(chapterIndex: 0, utf16Offset: 9))
         #expect(try #require(saved.reading?.updatedAt) >= (try #require(saved.listening?.updatedAt)))
+    }
+
+    /// Decision 68: the app's Stop deletes the listening row and writes the reader's place as
+    /// the reading row, in one transaction, after the reader's pending saves.
+    @Test func stopListeningWritesTheReadingPlaceAndClearsTheListeningRow() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        let book = try await rig.importBook()
+        try await rig.services.coordinator.open(bookID: book.id, at: .chapter(1))
+        await rig.services.coordinator.positionsWritten()
+        #expect(try await rig.database.positions.position(bookID: book.id, kind: .listening) != nil)
+        // A save handed in just before lands first; Stop's place, stamped later, wins.
+        await rig.services.saveReadingPosition(TextPosition(chapterIndex: 0, utf16Offset: 1), bookID: book.id)
+        rig.dates.advance(by: 5)
+        let place = TextPosition(chapterIndex: 2, utf16Offset: 12)
+        await rig.services.stopListening(bookID: book.id, readerPlace: place, from: .reader)
+        await rig.services.coordinator.positionsWritten()
+        #expect(try await rig.database.positions.position(bookID: book.id, kind: .listening) == nil)
+        let reading = try #require(try await rig.database.positions.position(bookID: book.id, kind: .reading))
+        #expect(reading.position == place)
+        #expect(reading.chapterTextHash == (try rig.database.books.chapter(bookID: book.id, index: 2))?.textHash)
+        #expect(!rig.snapshot.hasListeningPosition)
+        #expect(rig.snapshot.chapterIndex == 2)
+        #expect(try await rig.services.listeningPosition(bookID: book.id) == nil)
+        #expect(try await rig.services.savedPositions(bookID: book.id).listening == nil)
+    }
+
+    /// C15: a clear still pending, or one that failed to write, is not read back.
+    @Test func listeningPositionSeesAPendingOrFailedClear() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        let book = try await rig.importBook()
+        let other = try await rig.importBook(TestContent.book + "\n尾声\n")
+        let hash = try #require(try rig.database.books.chapter(bookID: other.id, index: 1)?.textHash)
+        try await rig.database.positions.save(
+            TextPosition(chapterIndex: 1, utf16Offset: 3), kind: .listening, bookID: other.id, chapterTextHash: hash)
+        try await rig.services.coordinator.open(bookID: book.id, at: .chapter(1))
+        #expect(try await rig.services.listeningPosition(bookID: other.id) != nil)
+        // The clear of the book not open: the facade waits for the writer, then reads none.
+        await rig.services.stopListening(bookID: other.id, readerPlace: nil, from: .reader)
+        #expect(try await rig.services.listeningPosition(bookID: other.id) == nil)
+        #expect(try await rig.services.savedPositions(bookID: other.id).listening == nil)
+        // A row written behind the writer's back (as a failed delete would leave it) is still
+        // not read back in this process.
+        try await rig.database.positions.save(
+            TextPosition(chapterIndex: 1, utf16Offset: 3), kind: .listening, bookID: other.id, chapterTextHash: hash)
+        #expect(rig.services.coordinator.isListeningCleared(bookID: other.id))
+        #expect(try await rig.services.listeningPosition(bookID: other.id) == nil)
+        #expect(try await rig.services.savedPositions(bookID: other.id).listening == nil)
     }
 
     /// Positions handed in while a write runs replace each other: the latest one is written

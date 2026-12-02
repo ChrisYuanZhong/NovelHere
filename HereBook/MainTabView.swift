@@ -2,7 +2,8 @@ import ListeningCoordinator
 import SwiftUI
 
 /// The root once launched (PLAN 10): 书架 / 听书 / 设置, the tab bar minimizing on scroll,
-/// the mini player above it while a book is open, and everything the root presents: the
+/// the mini player above it while the open book is listened to (decision 68), and everything
+/// the root presents: the
 /// reader as a full-screen cover (told the system's light or dark, since it sets its page's),
 /// the full player as a sheet (opening large, as before requests-10), and the first-run and
 /// consent screens. (A failed book import is the library's alert: every import goes through
@@ -38,7 +39,7 @@ struct MainTabView: View {
                     screenHeight = height
                 }
         }
-        .tabViewBottomAccessory(isEnabled: model.playing.book != nil) {
+        .tabViewBottomAccessory(isEnabled: model.playing.isListened) {
             MiniPlayerView()
         }
         .fullScreenCover(item: $model.reader) { route in

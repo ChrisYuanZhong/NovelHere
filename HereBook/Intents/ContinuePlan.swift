@@ -13,8 +13,12 @@ import Storage
 ///   to the smaller id, so the choice never depends on dictionary order.
 /// - The place: its listening position whenever it has one (`.resume`), wherever it was
 ///   read since, as every play does (requests-5 decision 39: only 从这里朗读 moves where
-///   listening resumes); a book never listened to starts at its reading position
-///   (`Start.reading`, decision 38).
+///   listening resumes); a book with none (never listened to, or stopped in the app,
+///   decision 68) starts at its reading progress (`Start.reading`): opened with `.resume` too,
+///   which for such a book is the reader's place in it, else its reading position, and
+///   writes nothing before the play (C16, C17). After a Stop the stopped book is the newest
+///   activity (Stop stamps its reading position), so Continue plays it from there, even
+///   while another book has a listening position.
 /// - No positions at all: the open book, where it is. No book at all: `.noBookOpen`.
 /// - While audio plays, nothing moves: "continue" keeps playing what plays.
 nonisolated struct ContinuePlan: Equatable {
@@ -22,15 +26,19 @@ nonisolated struct ContinuePlan: Equatable {
     enum Start: Equatable {
         /// The stored listening position (`OpenPosition.resume`).
         case listening
-        /// The reading position, resolved when the plan runs (`HereBookServices
-        /// .readingPosition`, which follows a re-import); the stored one is kept here for
-        /// the tests and the log.
+        /// The reading progress: the coordinator's resume of a book with no listening
+        /// position (`OpenPosition.resume`, which follows a re-import); the stored reading
+        /// position is kept here for the tests and the log.
         case reading(TextPosition)
     }
 
     struct Opening: Equatable {
         var bookID: String
         var start: Start
+
+        /// Where the coordinator opens it: `.resume` for both starts (decision 68: a book
+        /// with no listening position resumes at its reading progress, writing nothing).
+        var openPosition: OpenPosition { .resume }
     }
 
     /// The book that plays.
@@ -83,27 +91,14 @@ nonisolated struct ContinuePlan: Equatable {
         return .reading(reading.position)
     }
 
-    /// Opens if the plan says so, then plays; returns what the play committed to. A reading
-    /// position whose chapter is gone (`readingPosition` gives nil) or cannot be read falls
-    /// back to the listening position. `retryingRefusal`: as
-    /// `PlaybackCoordinator.play(retryingRefusal:)` (`startingAudio`).
+    /// Opens if the plan says so, then plays; returns what the play committed to.
+    /// `retryingRefusal`: as `PlaybackCoordinator.play(retryingRefusal:)` (`startingAudio`).
     @MainActor
     func run(_ services: HereBookServices, retryingRefusal: Bool = true) async throws(IntentFailure) -> PlayStart {
         let coordinator = services.coordinator
         if let opening {
-            let position: OpenPosition
-            switch opening.start {
-            case .listening:
-                position = .resume
-            case .reading:
-                if let place = try? await services.readingPosition(bookID: opening.bookID) {
-                    position = .text(place)
-                } else {
-                    position = .resume
-                }
-            }
             try await IntentFailure.command { () async throws(PlaybackError) in
-                try await coordinator.open(bookID: opening.bookID, at: position)
+                try await coordinator.open(bookID: opening.bookID, at: opening.openPosition)
             }
         }
         return try await IntentFailure.command { () async throws(PlaybackError) in

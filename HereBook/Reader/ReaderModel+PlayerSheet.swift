@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Listening
 import ListeningCoordinator
 import OSLog
 import UIKit
@@ -19,7 +20,9 @@ extension ReaderModel {
     /// at all (`PlayerRevealTiming`); the sheet going, or the user moving the text before then
     /// (the compact sheet leaves the reader usable), drops it.
     func playerWillOpen() {
-        let isOpenHere = app.playing.book?.bookID == bookID
+        // The coordinator's own state, not the mirror: the headphones may have just opened
+        // this book (`openForReader`), C5.
+        let isOpenHere = app.services.coordinator.snapshot.book?.bookID == bookID
         guard phase == .reading, PlayerReveal.wanted(isOpenHere: isOpenHere, hasSentence: listening != nil) else {
             #if DEBUG
                 let why =

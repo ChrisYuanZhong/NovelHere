@@ -21,6 +21,8 @@ import OSLog
 /// | `-HBScrollBenchScrub 1` | With `-HBScrollBench 1`: the bench adds a scrub phase after its jumps (the place's chapter scrubbed 0 → 1 over 1 s, back to 0.3 over 0.5 s, then to 1 within 0.1 s, at 120 events a second, then a slow drag back for 1 s, a pixel of the track every 67 ms; frames behind the slider, the slow drag's move per frame and still frames, blank-slice frames, slices drawn at once per frame, renders canceled; log category ScrollBench). |
 /// | `-HBPagedBenchScrub 1` | In a paged turn: two seconds after the reader first comes to rest, a fast and a slow scrub driven through the reader's model as the bottom bar does (`PagedScrubBench`; turns animated and at once, their main-thread start time and duration, dropped frames, main-thread busy time, the wait from the finger's stop to the slider's page; log category PagedBench). |
 /// | `-HBPlay 1` | Starts playback once a book is open. |
+/// | `-HBStopAfter <seconds>` | After `-HBPlay`: that many seconds later, the open book is stopped once as the mini player's Stop does (`stopOpenBook(from: .miniPlayer)`, decision 68; log category Player). |
+/// | `-HBRemotePlayAfter <seconds>` | That many seconds after the launch automation, one remote play reaches the coordinator as the lock screen's would (`services.handle(.remoteCommand(.play))`), also with the app in the background (decision 68's remote gate, decision 69's reveal at once; log category DebugLaunch). |
 /// | `-HBOpenReaderPlayer 1\|large` | 3 s after the reader's text first shows: shows the bars and opens the reader's player as the headphones do (`large`: at the large detent), once per launch; log category Reader: the sheet's top and whether it counts, the player reveal, each follow with its band, line and target; category Player: the compact height (column, bar, cap). |
 /// | `-HBInitialTab library\|listen\|settings` | The tab shown first. |
 /// | `-HBShowFirstRun 1` | Shows the first-run screen whatever the library holds. |
@@ -78,7 +80,7 @@ import OSLog
 /// | `-HBShowNoticeHold 1` | With `-HBShowNotice`: the notice stays until Dismiss, as under VoiceOver or Switch Control (which the simulator lacks). |
 /// | `-HBNoticeAXProbe list\|invoke` | 3 s after a screen with the notice appears: logs every accessibility element with custom actions (label, action names); `invoke` also performs the "Play First" action of the status line's element, as VoiceOver's actions rotor would (log category NoticeDebug). |
 enum DebugLaunch {
-    private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "DebugLaunch")
+    fileprivate static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "DebugLaunch")
     /// The reset runs once per process, not again on a retried launch.
     private static var hasReset = false
 
@@ -166,10 +168,38 @@ extension AppModel {
         if defaults.bool(forKey: "HBPlay"), services.coordinator.snapshot.book != nil {
             _ = try? await services.coordinator.play()
         }
+        runDebugStopIfAsked(services)
         #if targetEnvironment(simulator)
             await runDebugListening(services)
         #endif
         await runDebugDownloads(services)
+    }
+}
+extension AppModel {
+    /// `-HBStopAfter <seconds>` and `-HBRemotePlayAfter <seconds>` (decision 68): each once,
+    /// that many seconds from now, in a task of its own (the automation goes on).
+    fileprivate func runDebugStopIfAsked(_ services: HereBookServices) {
+        if let seconds = defaults.string(forKey: "HBStopAfter").flatMap(Double.init), seconds >= 0 {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(seconds))
+                DebugLaunch.log("Debug: Stop from the mini player")
+                await self?.stopOpenBook(from: .miniPlayer)
+            }
+        }
+        if let seconds = defaults.string(forKey: "HBRemotePlayAfter").flatMap(Double.init), seconds >= 0 {
+            Task {
+                try? await Task.sleep(for: .seconds(seconds))
+                DebugLaunch.log("Debug: a remote play")
+                await services.handle(.remoteCommand(.play))
+            }
+        }
+    }
+}
+
+extension DebugLaunch {
+    /// A line in the automation's log (category DebugLaunch).
+    static func log(_ message: StaticString) {
+        logger.info("\(message.description, privacy: .public)")
     }
 }
 #endif

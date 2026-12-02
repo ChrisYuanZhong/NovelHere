@@ -7,19 +7,23 @@ import SwiftUI
 ///
 /// - **Compact**, a control panel that ends just under Speed and Sleep Timer: the book's
 ///   title and author in the top bar between Close and Open in Reader, the chapter's
-///   progress with the play state's word between the two times, go back, play/pause and go
-///   forward, then Speed and Sleep Timer. The Play First notice and the last failed command
+///   progress with the play state's word between the two times, go back, play/pause and Stop
+///   (decision 68: while the book has a listening position; its room kept), go forward, then
+///   Speed and Sleep Timer. The Play First notice and the last failed command
 ///   show there too, and the sheet grows while they do. Its height is the top bar's plus the
 ///   column's, both measured as laid out (`PlayerSheetHeight`), at most 55% of the screen;
 ///   the rest is a swipe up away.
 /// - **Large**, the whole player: cover, book and chapter, the time in the chapter, the moves
-///   (go back, play/pause, go forward; previous / next chapter), speed (a popover, design-2
+///   (go back, play/pause and Stop, go forward; previous / next chapter), speed (a popover, design-2
 ///   §1.10) and sleep timer, the voice and the cloud's health with the retry tap, the buffer
 ///   bar, the last failed command. The Play First notice shows under the transport controls
 ///   and the "From download" status line under the voice (FINAL v4; design-3 §8.9); both
 ///   open Play First. The voice row opens 语音配置 in the sheet's own stack, as 听书's does
 ///   (requests-4 decision 29); Back returns to the player, and while it is pushed only the
 ///   large height is offered.
+///
+/// It shows any open book, one with no listening position too (Play, no Stop; decision 68):
+/// after a Stop it stays up with Play, which starts at the reading progress.
 ///
 /// The reader's headphones open it compact; the mini player and 听书 open it large. A swipe
 /// up expands it, a swipe down goes to compact, then away. In iPhone landscape the system
@@ -245,8 +249,13 @@ struct FullPlayerView: View {
     /// One column for both heights, so the controls keep their identity: at large the cover
     /// and the title block open above them and the voice, cloud status and buffer bar fade in
     /// below; at compact they go again. The cover and title block are always there, their
-    /// height and opacity animated together (`collapsingHeader`), so the controls slide with
-    /// their bottom edge and never pass under a fading cover.
+    /// height animated on the way to large (`collapsingHeader`), so the controls slide down
+    /// with their bottom edge, and the cover fades in only once its room is open. On the way
+    /// to compact the column changes at once, with nothing animated: the sheet is already laid
+    /// out at the compact height while the system still moves it down, so the controls stand
+    /// under the top bar and ride down with the sheet's top. A header shrinking meanwhile
+    /// would push them below the sheet's bottom edge, an empty sheet for about 100 ms; and the
+    /// cover never shows over them.
     private func player(_ book: OpenBook) -> some View {
         let playing = model.playing
         let compact = showsCompactLayout
@@ -259,7 +268,7 @@ struct FullPlayerView: View {
             .padding(.top, compact ? 8 : 24)
             .padding(.bottom, compact ? 12 : 24)
             .animation(.default, value: PlaybackNotices.shared.shown?.id)
-            .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: compact)
+            .animation(reduceMotion || compact ? nil : .smooth(duration: 0.35), value: compact)
         }
         .scrollBounceBehavior(.basedOnSize)
         // The column's size, paddings included, as a local size (the floating compact
@@ -273,7 +282,10 @@ struct FullPlayerView: View {
 
     /// The cover and the title block, with the large column's spacing under them. Collapsed
     /// (compact), it is no height at all, clipped, transparent, untouchable and hidden from
-    /// VoiceOver; between the two its height shrinks or grows with its opacity, from its top.
+    /// VoiceOver; expanding, its height grows from its top. Its opacity is not animated with
+    /// the height (ORCH F4 polish: the sheet's own move drew the fading cover over the
+    /// progress bar and Play): collapsing, it is gone in the first frame, its height with it
+    /// (`player`); expanding, it fades in after the height has opened.
     private func collapsingHeader(_ book: OpenBook, playing: NowPlayingParts, isCollapsed: Bool) -> some View {
         VStack(spacing: 24) {
             BookCoverView(bookID: book.bookID, side: 220)
@@ -283,12 +295,18 @@ struct FullPlayerView: View {
         // Its own height whatever the frame offers, so nothing in it is squeezed as it goes.
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
+        .opacity(isCollapsed ? 0 : 1)
+        .animation(
+            isCollapsed || reduceMotion ? nil : .easeIn(duration: 0.2).delay(Self.headerFadeDelay), value: isCollapsed)
         .frame(height: isCollapsed ? 0 : nil, alignment: .top)
         .clipped()
-        .opacity(isCollapsed ? 0 : 1)
         .allowsHitTesting(!isCollapsed)
         .accessibilityHidden(isCollapsed)
     }
+
+    /// Expanding, the cover fades in once the column's height animation (0.35 s) is nearly
+    /// done, so it never shows over controls still on their way down.
+    static let headerFadeDelay: Double = 0.3
 
     /// The progress, the moves, the notice, Speed and Sleep Timer and the last error at both
     /// heights; at large, the voice, cloud status and buffer bar under them.

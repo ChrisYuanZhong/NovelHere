@@ -18,27 +18,61 @@ extension ReaderModel {
         app.playing.book?.bookID == bookID && AppModel.isAudible(app.playing.state)
     }
 
+    /// The reader's book has listening progress (decision 68, `ListeningProgress`): the bar's
+    /// Stop shows. Open for listening here: its listening position; else a stored one.
+    var hasListeningProgress: Bool {
+        ListeningProgress.isShown(
+            isOpenHere: app.playing.book?.bookID == bookID, openHasPosition: app.playing.hasListeningPosition,
+            stored: storedListening)
+    }
+
     /// Pauses this book, or starts it (requests-5 decisions 38, 39, `ReaderPlay`): a book with
-    /// a listening position resumes it wherever the reader is, and the text goes there; a
-    /// book never listened to starts at the reader's place (the top line, or the
-    /// page's first line). When another book, or none, is open for listening, this one is
-    /// opened first, at its own listening position.
+    /// a listening position resumes it wherever the reader is, and the text glides there
+    /// (decision 69); a book with none (never listened to, or stopped: decision 68) starts at
+    /// the reader's place (the top line, or the first sentence that starts on the page) and
+    /// has one once audio starts: nothing is written for a play that fails. When another
+    /// book, or none, is open for listening, this one is opened first, at its own listening
+    /// position.
     func playOrPause() async {
         if ReaderPlay.choice(snapshot: app.services.coordinator.snapshot, bookID: bookID) == .pause {
             await app.services.coordinator.pause()
             return
         }
         let bookID = bookID
-        let place = currentPosition
+        let start = await playStart()
         await play { coordinator async throws(PlaybackError) in
             if coordinator.snapshot.book?.bookID != bookID {
                 try await coordinator.open(bookID: bookID, at: .resume)
             }
             if ReaderPlay.choice(snapshot: coordinator.snapshot, bookID: bookID) == .fromReadingPlace {
-                try await coordinator.seek(to: place)
+                // Not a seek, which would write a listening position before the play could
+                // fail (C16): the play moves there itself (`unheardStart`).
+                coordinator.setReadingPlace(start, bookID: bookID)
             }
             try await coordinator.play()
         }
+    }
+
+    /// Where the reader's Play starts with no listening progress: the scrolling text's top
+    /// line (`currentPosition`); in the pages the first sentence that starts on the page
+    /// shown (`ReaderPlayStart`, C6), so the reveal turns no page back. The page's own first
+    /// character decides, not the reader's place, which a jump or a new layout keeps mid-page.
+    private func playStart() async -> TextPosition {
+        let position = currentPosition
+        let page = surface?.showsPages == true && chapterIndex == position.chapterIndex ? visibleOffsets : nil
+        let texts = texts
+        return await ReaderPlayStart.start(place: position, page: page) { offset in
+            try? await texts.sentenceRange(chapter: position.chapterIndex, containing: offset)
+        }
+    }
+
+    /// The reader's Stop (decision 68): the book stops if it is the one heard, its listening
+    /// position goes, and the reading progress is the reader's kept one
+    /// (`ReadingProgressKeeper.placeNow`: also mid-fling).
+    func stopListening() async {
+        let live = surface?.place ?? place
+        let readerPlace = progress?.placeNow(live: live) ?? live ?? currentPosition
+        await app.stopListening(bookID: bookID, readerPlace: readerPlace, from: .reader)
     }
 
     /// 从这里朗读: the sentence that holds `position`, then play. The only way to move the
@@ -56,16 +90,21 @@ extension ReaderModel {
     }
 
     /// Runs the commands, then brings the sentence they play into view at once, whoever
-    /// touched the text (decision 48: Play and Read from Here always move it), from the
-    /// coordinator's own snapshot: the reader's `listening` comes a moment later through the
-    /// app's stream. The text follows it from then on (decision 64). A failure is shown with
-    /// the shared wording (`PlaybackError.message`).
+    /// touched the text (decision 48: Play and Read from Here always move it; decision 69: it
+    /// glides there), from the coordinator's own snapshot: the reader's `listening` comes a
+    /// moment later through the app's stream, whose reveal of the same sentence leaves the
+    /// glide alone (`RevealPlan`). The text follows it from then on (decision 64). A failure
+    /// is shown with the shared wording (`PlaybackError.message`).
     private func play(_ commands: (PlaybackCoordinator) async throws(PlaybackError) -> Void) async {
         let coordinator = app.services.coordinator
         do throws(PlaybackError) {
             try await commands(coordinator)
             if let playing = ListeningMark.shown(in: coordinator.snapshot, bookID: bookID, stored: storedListening) {
                 revealListening(playing, as: .explicit)
+                // Heard now: the text follows the voice, and where it stands is the reading
+                // progress (decision 68), also before the glide's own rest (the mirror may not
+                // say audible yet).
+                if playing.isActive, let live = surface?.place { progress?.rested(at: live, isAudible: true) }
             }
         } catch {
             playbackError = error
@@ -94,7 +133,11 @@ extension ReaderModel {
             #endif
             let isHeld = surface.isMenuUp || !touch.isQuiet(at: CACurrentMediaTime())
             let move = readAlong.sentenceChanged(from: previous, to: mark, isHeld: isHeld)
-            if let move { surface.reveal(mark, as: move == .reveal ? .explicit : .follow) }
+            if let move {
+                // A paused sentence moved by a control is shown, not read to (decision 68).
+                if !mark.isActive { progress?.pausedReveal() }
+                surface.reveal(mark, as: move == .reveal ? .explicit : .follow)
+            }
             #if DEBUG
                 if previous != mark {
                     logTransition(to: mark, move: move, wasFollowing: wasFollowing, isHeld: isHeld)
@@ -106,9 +149,12 @@ extension ReaderModel {
     }
 
     /// An explicit reveal of `mark` (Play, Read from Here, Back to Listening Position, the
-    /// reader's headphones): the text follows the voice from now on (decision 64).
+    /// reader's headphones): the text glides there (decision 69) and follows the voice from
+    /// now on (decision 64). A paused sentence's reveal does not move the reading progress
+    /// (decision 68).
     func revealListening(_ mark: ListeningMark, as kind: Reveal) {
         readAlong.engage()
+        if !mark.isActive { progress?.pausedReveal() }
         surface?.reveal(mark, as: kind)
     }
 
@@ -125,6 +171,8 @@ extension ReaderModel {
             }
         #endif
         readAlong.userMoved()
+        // Where the text comes to rest is the reading progress (decision 68).
+        progress?.userMovedText()
     }
 
     /// Something of the user's on the surface began or ended (a lift, the end of a fling or
@@ -165,11 +213,11 @@ extension ReaderModel {
 
     /// 回到朗读位置: the sentence comes into view at once, even while the text is still
     /// moving from a fling (requests-6 decision 53), always animated however far it is
-    /// (decision 58, `Reveal.back`), and the text follows it from then on (decision 64); the
-    /// button goes once it is on screen.
+    /// (decision 58; every explicit reveal, decision 69), and the text follows it from then on
+    /// (decision 64); the button goes once it is on screen.
     func returnToListening() {
         guard let listening else { return }
         Self.logger.info("Back to Listening Position: to \(listening.chapterIndex):\(listening.utf16Range.lowerBound)")
-        revealListening(listening, as: .back)
+        revealListening(listening, as: .explicit)
     }
 }

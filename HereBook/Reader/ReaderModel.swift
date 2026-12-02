@@ -49,8 +49,9 @@ final class ReaderModel {
     private(set) var returnMovesText = true
     /// Where listening stopped in this book while another book, or none, is open for
     /// listening: read from storage when the reader opened, then the last sentence the
-    /// coordinator showed here (`ListeningMark.shown`'s `stored`).
-    private(set) var storedListening: ListeningMark?
+    /// coordinator showed here (`ListeningMark.shown`'s `stored`); emptied by a Stop
+    /// (decision 68).
+    private(set) var stored = StoredListening()
     var playbackError: PlaybackError?
     /// A selection to look up (查询), presented by the page.
     var lookUpTerm: LookUpTerm?
@@ -67,6 +68,10 @@ final class ReaderModel {
     /// Where the reader is: where the book opened, then wherever the text last came to
     /// rest. Nil until the book opens; the surface starts here.
     @ObservationIgnored private(set) var place: TextPosition?
+    /// The reading progress (decision 68): where the user last moved the text, or where it
+    /// followed the voice while heard; not where a paused sentence's reveal put it. Saved at
+    /// every rest and handed to Stop. Nil until the book opens.
+    @ObservationIgnored var progress: ReadingProgressKeeper?
     /// The book opens at the listening sentence: the first `showPlace` brings it into view
     /// (an explicit reveal) instead of showing `place`.
     @ObservationIgnored var revealNext = false
@@ -165,11 +170,15 @@ final class ReaderModel {
         if isFirst { Task { await open() } }
     }
 
-    /// At the sentence being read aloud when this book is playing; else at its last progress,
-    /// the later of its reading and listening positions (requests-5 decision 40,
-    /// `ReaderOpening`): at the listening sentence, marked, or at the reading position, with
-    /// 回到朗读位置 while the sentence is off screen; else at the start. The bookmarks are
-    /// followed from here until the reader closes.
+    /// The paused sentence kept for this book (`stored`), as `ListeningMark.shown` takes it.
+    var storedListening: ListeningMark? { stored.mark }
+
+    /// Decision 68: at the sentence being read aloud when this book is heard; else, whenever
+    /// the book has a listening position, at its listening sentence, marked, wherever it was
+    /// read since (`ReaderOpening`), keeping the reading progress where it was read to when
+    /// that is the later (`ReadingProgressKeeper`); else at its reading position, nothing
+    /// marked; else at the start. The bookmarks are followed from here until the reader
+    /// closes.
     private func open() async {
         followBookmarks()
         let isOpenHere = app.playing.book?.bookID == bookID
@@ -178,6 +187,7 @@ final class ReaderModel {
             listening = mark
             revealNext = true
             place = mark.start
+            progress = ReadingProgressKeeper(opened: mark.start, keeping: nil)
         } else {
             let reading: TextPosition?
             do throws(StorageError) {
@@ -190,17 +200,27 @@ final class ReaderModel {
             }
             // Where listening stopped: the open book's sentence, or the stored position of a
             // book not open for listening (unreadable counts as none: the reader still opens).
+            let generation = stored.generation
             var listeningPlace = mark?.start
             if !isOpenHere { listeningPlace = try? await app.services.listeningPosition(bookID: bookID) }
             let saved = (try? await app.services.savedPositions(bookID: bookID)) ?? BookPositions()
-            let opening = ReaderOpening.choose(positions: saved, hasListeningPosition: listeningPlace != nil, isPlaying: false)
-            if opening == .listening, let listeningPlace {
+            let opening = ReaderOpening.choose(
+                hasListeningPosition: listeningPlace != nil, isAudible: false, positions: saved, resolvedReading: reading)
+            if case .listening(let kept) = opening, let listeningPlace {
                 revealNext = true
                 place = listeningPlace
+                progress = ReadingProgressKeeper(opened: listeningPlace, keeping: kept)
             } else {
-                place = reading ?? TextPosition(chapterIndex: 0)
+                let start = reading ?? TextPosition(chapterIndex: 0)
+                place = start
+                progress = ReadingProgressKeeper(opened: start, keeping: nil)
             }
-            if !isOpenHere, let listeningPlace { Task { await markStoredListening(at: listeningPlace) } }
+            #if DEBUG
+                logOpening(opening, listening: listeningPlace)
+            #endif
+            if !isOpenHere, let listeningPlace {
+                Task { await markStoredListening(at: listeningPlace, generation: generation) }
+            }
             // As it is now: the coordinator may have opened the book meanwhile.
             listening = ListeningMark.shown(in: app.playing, bookID: bookID, stored: storedListening)
         }
@@ -208,21 +228,52 @@ final class ReaderModel {
         if let surface { showPlace(on: surface) }
     }
 
+    #if DEBUG
+        /// Where the book opened and why (offsets only).
+        private func logOpening(_ opening: ReaderOpening, listening: TextPosition?) {
+            let what: String
+            switch opening {
+            case .listening(let kept):
+                let keeping = kept.map { "\($0.chapterIndex):\($0.utf16Offset)" } ?? "none"
+                what = "listening sentence \(listening.map { "\($0.chapterIndex):\($0.utf16Offset)" } ?? "?"), keeping \(keeping)"
+            case .reading:
+                what = "reading position"
+            }
+            Self.logger.info("Reader opened at the \(what, privacy: .public)")
+        }
+    #endif
+
     /// The stored listening position's sentence (the listening side's own sentences, found
     /// in the chapter's text whatever the style it is set in), marked paused. Not over a
-    /// sentence the coordinator showed meanwhile. A chapter that cannot be read marks none.
-    private func markStoredListening(at position: TextPosition) async {
-        guard let range = try? await texts.sentenceRange(chapter: position.chapterIndex, containing: position.utf16Offset),
-            storedListening == nil
+    /// sentence the coordinator showed meanwhile, nor after a Stop (`StoredListening`). A
+    /// chapter that cannot be read marks none.
+    private func markStoredListening(at position: TextPosition, generation: Int) async {
+        guard let range = try? await texts.sentenceRange(chapter: position.chapterIndex, containing: position.utf16Offset)
         else { return }
-        storedListening = ListeningMark(chapterIndex: position.chapterIndex, utf16Range: range, isActive: false)
+        stored.read(ListeningMark(chapterIndex: position.chapterIndex, utf16Range: range, isActive: false), at: generation)
     }
 
     /// Keeps the last sentence the coordinator showed in this book, for when another book
-    /// is opened for listening (`ListeningMark.shown`).
+    /// is opened for listening (`ListeningMark.shown`), while this book has a listening
+    /// position.
     func rememberListening(_ mark: ListeningMark?) {
-        guard let mark, app.playing.book?.bookID == bookID, storedListening != mark.paused else { return }
-        storedListening = mark.paused
+        stored.remember(
+            mark, isOpenHere: app.playing.book?.bookID == bookID, hasPosition: app.playing.hasListeningPosition)
+    }
+
+    /// Listening stopped in this book (any Stop in the app, decision 68): no mark, no
+    /// prompt, read-along off, the headphones' reveal dropped. Sets nil itself, never from
+    /// the mirror. The reading progress stays (a held one until the next move of the text).
+    func listeningStopped() {
+        stored.stopped()
+        readAlong = ReadAlong()
+        disarmPlayerReveal(because: "listening stopped")
+        listening = nil
+        surface?.paintListening(nil)
+        updateListeningOnScreen()
+        #if DEBUG
+            Self.logger.info("Listening stopped: no mark, read-along detached")
+        #endif
     }
 
     private func followBookmarks() {
@@ -333,9 +384,11 @@ final class ReaderModel {
         Task { await services.saveReadingPosition(position, bookID: bookID) }
     }
 
-    /// The scene is going away or the reader closes.
+    /// The scene is going away or the reader closes: the reading progress
+    /// (`ReadingProgressKeeper.placeNow`: the live place mid-fling, unless held).
     func saveNow() {
-        guard let position = surface?.place ?? place else { return }
+        let live = surface?.place ?? place
+        guard let position = progress?.placeNow(live: live) ?? live else { return }
         saveReadingPosition(position)
     }
 
@@ -355,10 +408,21 @@ final class ReaderModel {
         chapterIndex = place.chapterIndex
         chapterTitle = title
         visibleOffsets = visible
-        saveReadingPosition(place)
+        // The reading progress moves with the user's moves and with following while heard,
+        // not with a paused sentence's reveal (decision 68).
+        var progress = progress ?? ReadingProgressKeeper(opened: place, keeping: nil)
+        progress.rested(at: place, isAudible: isPlayingHere)
+        self.progress = progress
+        saveReadingPosition(progress.place)
         // Where a play starts while the book has no listening position, from any control
-        // (requests-5 decision 38).
-        app.services.coordinator.setReadingPlace(place, bookID: bookID)
+        // (requests-5 decision 38), and where such a book sits (decision 68): open for
+        // listening that way, it moves there at each rest (C13, nothing written), so the
+        // player over the text shows the place read to.
+        let coordinator = app.services.coordinator
+        coordinator.setReadingPlace(progress.place, bookID: bookID)
+        if ReaderBookOpen.decide(snapshot: coordinator.snapshot, readerBookID: bookID) == .refreshPlace {
+            Task { await coordinator.placeAtReadingPlace() }
+        }
         #if DEBUG
             ReturnBench.startIfAsked(self)
             startFakePlayerSheetIfAsked()

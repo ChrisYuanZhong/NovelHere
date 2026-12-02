@@ -27,8 +27,11 @@ extension ScrollReaderController: ReaderSurface {
     /// (requests-6 decisions 48, 53) closes the menu and stops a fling or our own animation
     /// where it is, then moves, so the first tap on 回到朗读位置 works while the text still
     /// glides. In another chapter: scrolled to when in the strip, else shown as a jump is.
-    /// Back to Listening Position always glides there (decision 58, `glide(to:)`); from a
-    /// chapter not in the strip, from a screen short of it on the side the text comes from.
+    /// How it moves is `RevealPlan.scroll`: every explicit reveal glides there (decisions
+    /// 58, 69, `glide(to:sentence:)`), from a chapter not in the strip from a screen short of
+    /// it on the side the text comes from; a second explicit reveal of the sentence a glide
+    /// is heading to leaves that glide alone; with the app not in front, or under Reduce
+    /// Motion, it is set at once.
     func reveal(_ sentence: ListeningMark, as kind: Reveal) {
         guard !isScrubbing else { return }
         let position = TextPosition(chapterIndex: sentence.chapterIndex, utf16Offset: sentence.utf16Range.lowerBound)
@@ -40,7 +43,18 @@ extension ScrollReaderController: ReaderSurface {
             go(to: following)
             return
         }
-        if kind == .back { following.glide = travel(to: position) }
+        let canAnimate = canAnimateReveal
+        // The second reveal of one Play (the reader's own and the snapshot's): one glide.
+        if RevealPlan.scroll(
+            kind: kind, sentence: position, distance: nil, bandHeight: 0, glidingTo: glidingTo, canAnimate: canAnimate)
+            == .none
+        {
+            #if DEBUG
+                Self.logger.info("Reveal: a glide already goes to \(position.chapterIndex):\(position.utf16Offset)")
+            #endif
+            return
+        }
+        if kind.isExplicit, canAnimate { following.glide = travel(to: position) }
         // Already on its way to the chapter: it goes to this sentence instead (a chapter that
         // could not be read is read again below).
         if let target, target.position.chapterIndex == sentence.chapterIndex, case .follow = target.kind,
@@ -72,12 +86,47 @@ extension ScrollReaderController: ReaderSurface {
             go(to: following)
             return
         }
-        if kind == .back, abs(offset - scrollView.contentOffset.y) >= 0.5 {
-            glide(to: offset)
-        } else if !follow(sentence), stopped {
-            // Already there once stopped: the stopped fling comes to rest here.
+        let plan = RevealPlan.scroll(
+            kind: kind, sentence: position, distance: offset - scrollView.contentOffset.y,
+            bandHeight: geometry.band.height, glidingTo: nil, canAnimate: canAnimate)
+        #if DEBUG
+            Self.logger.info(
+                "Reveal (\(kind.isExplicit ? "explicit" : "follow", privacy: .public)): \(String(describing: plan), privacy: .public), \(Int(offset - self.scrollView.contentOffset.y)) pt")
+        #endif
+        move(to: offset, sentence: position, as: plan, stopped: stopped)
+    }
+
+    /// Carries out a reveal's plan: the glide, the animated follow, the offset at once, or
+    /// (already there) a stopped fling coming to rest where it is.
+    func move(to offset: CGFloat, sentence: TextPosition, as plan: RevealPlan, stopped: Bool) {
+        switch plan {
+        case .glide:
+            glide(to: offset, sentence: sentence)
+        case .animated:
+            keepsAnchor = false
+            isAnimatingFollow = true
+            scrollView.setContentOffset(CGPoint(x: 0, y: offset), animated: true)
+        case .atOnce:
+            keepsAnchor = false
+            setOffset(offset)
             settle()
+        case .none:
+            if stopped { settle() }
         }
+    }
+
+    /// Whether a reveal may be animated now (decisions 58, 64, 69): not under Reduce Motion,
+    /// and only while the view is in a window whose scene is in front. In the background (the
+    /// lock screen, Siri, a car) display frames never come, so every move is made at once.
+    var canAnimateReveal: Bool {
+        !UIAccessibility.isReduceMotionEnabled && view.window?.windowScene?.activationState == .foregroundActive
+    }
+
+    /// The sentence the glide under way, or a glide waiting for its chapter, takes the text to.
+    var glidingTo: TextPosition? {
+        if let glideSentence { return glideSentence }
+        if let target, target.glide != nil { return target.position }
+        return nil
     }
 
     /// Whether the sentence moves (`FollowLine.needsMove` in the readable band): always while
@@ -142,13 +191,16 @@ extension ScrollReaderController: ReaderSurface {
         keepsAnchor ? anchor : (livePlace ?? anchor)
     }
 
+    /// The scrolling text shows no pages.
+    var showsPages: Bool { false }
+
     /// The reader's player sheet came, moved or went: the room under the strip's end follows
     /// it (`updateRoom`); nothing else moves.
     func playerSheetMoved() {
         updateRoom()
     }
 
-    /// Whether Back to Listening Position's reveal would move the text now (`Reveal.back`):
+    /// Whether Back to Listening Position's reveal would move the text now (`Reveal.explicit`):
     /// it would unless the sentence is laid out where the text is and the text already
     /// stands where the reveal puts it, as near as the strip's ends and the room under it
     /// allow (a chapter's title under the top bar at the book's start). Always while a

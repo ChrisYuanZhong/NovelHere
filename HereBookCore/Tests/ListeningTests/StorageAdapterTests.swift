@@ -50,7 +50,7 @@ import TTSPlanning
 
     @Test func listeningPositionsGoToTheListeningRow() async throws {
         let stores = try Stores()
-        let store = StoragePositionStore(positions: stores.database.positions)
+        let store = StoragePositionStore(positions: stores.database.positions, books: stores.database.books)
         #expect(try await store.position(bookID: "book") == nil)
         let saved = StoredListeningPosition(position: TextPosition(chapterIndex: 0, utf16Offset: 4), chapterTextHash: "h")
         try await store.save(saved, bookID: "book")

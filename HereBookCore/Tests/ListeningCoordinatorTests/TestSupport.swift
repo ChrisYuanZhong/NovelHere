@@ -222,22 +222,38 @@ final class FakePieces: PieceAudioSource {
     var played: [[UUID]] { state.withLock { $0.played } }
 }
 
-/// Positions in memory. Like the GRDB store, a read refuses to run in a canceled task; a
-/// read may also be scripted to fail.
+/// Positions in memory, both kinds with their dates (a clock of its own: each write a second
+/// after the last). Like the GRDB store, a read refuses to run in a canceled task; a read may
+/// also be scripted to fail, a clear to fail, and `positions(bookID:)` to wait until released.
 final class MemoryPositions: ListeningPositionStore {
     struct ReadFailed: Error {}
+    struct ClearFailed: Error {}
 
     private struct State {
         var positions: [String: StoredListeningPosition] = [:]
+        var listeningDates: [String: Date] = [:]
+        var reading: [String: DatedPosition] = [:]
         var saves: [StoredListeningPosition] = []
+        var clears: [(bookID: String, reading: StopReading?)] = []
         var failsReads = false
+        var failsClears = false
+        var holdsPositions = false
+        var held: [CheckedContinuation<Void, Never>] = []
+        var clock = Date(timeIntervalSince1970: 2_000_000)
     }
 
     private let state = Mutex(State())
 
+    /// The next write's date.
+    private static func tick(_ state: inout State) -> Date {
+        state.clock = state.clock.addingTimeInterval(1)
+        return state.clock
+    }
+
     func save(_ position: StoredListeningPosition, bookID: String) async throws {
         state.withLock {
             $0.positions[bookID] = position
+            $0.listeningDates[bookID] = Self.tick(&$0)
             $0.saves.append(position)
         }
     }
@@ -248,11 +264,76 @@ final class MemoryPositions: ListeningPositionStore {
         return state.withLock { $0.positions[bookID] }
     }
 
-    var saves: [StoredListeningPosition] { state.withLock { $0.saves } }
+    func positions(bookID: String) async throws -> StoredBookPositions {
+        if state.withLock({ $0.holdsPositions }) {
+            await withCheckedContinuation { continuation in state.withLock { $0.held.append(continuation) } }
+        }
+        try Task.checkCancellation()
+        if state.withLock({ $0.failsReads }) { throw ReadFailed() }
+        return state.withLock { state in
+            StoredBookPositions(
+                reading: state.reading[bookID],
+                listening: state.positions[bookID].map {
+                    DatedPosition(stored: $0, savedAt: state.listeningDates[bookID] ?? state.clock)
+                })
+        }
+    }
 
-    func set(_ position: StoredListeningPosition, bookID: String) { state.withLock { $0.positions[bookID] = position } }
+    func clear(bookID: String, reading: StopReading?) async throws {
+        try state.withLock { state in
+            state.clears.append((bookID, reading))
+            if state.failsClears { throw ClearFailed() }
+            state.positions[bookID] = nil
+            state.listeningDates[bookID] = nil
+            guard let reading else { return }
+            if let row = state.reading[bookID] {
+                guard let since = reading.ifUnchangedSince, row.savedAt <= since else { return }
+            }
+            let stored = StoredListeningPosition(position: reading.position, chapterTextHash: "reading")
+            state.reading[bookID] = DatedPosition(stored: stored, savedAt: Self.tick(&state))
+        }
+    }
+
+    var saves: [StoredListeningPosition] { state.withLock { $0.saves } }
+    var clears: [(bookID: String, reading: StopReading?)] { state.withLock { $0.clears } }
+    var listening: [String: StoredListeningPosition] { state.withLock { $0.positions } }
+
+    func readingPosition(bookID: String) -> DatedPosition? { state.withLock { $0.reading[bookID] } }
+
+    /// The listening position, saved now.
+    func set(_ position: StoredListeningPosition, bookID: String) {
+        state.withLock {
+            $0.positions[bookID] = position
+            $0.listeningDates[bookID] = Self.tick(&$0)
+        }
+    }
+
+    /// The reading position, saved now (after every write before it).
+    func setReading(_ position: TextPosition, hash: String = "reading", bookID: String) {
+        state.withLock {
+            $0.reading[bookID] = DatedPosition(
+                stored: StoredListeningPosition(position: position, chapterTextHash: hash), savedAt: Self.tick(&$0))
+        }
+    }
 
     func failReads(_ fails: Bool) { state.withLock { $0.failsReads = fails } }
+    func failClears(_ fails: Bool) { state.withLock { $0.failsClears = fails } }
+
+    /// `positions(bookID:)` waits until `releasePositions`.
+    func holdPositions() { state.withLock { $0.holdsPositions = true } }
+
+    func releasePositions() {
+        let held = state.withLock { state in
+            defer {
+                state.holdsPositions = false
+                state.held = []
+            }
+            return state.held
+        }
+        for continuation in held { continuation.resume() }
+    }
+
+    var heldPositionReads: Int { state.withLock { $0.held.count } }
 }
 
 final class RecordingSession: AudioSessionControlling {

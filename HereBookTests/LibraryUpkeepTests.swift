@@ -1,6 +1,7 @@
 import CoreModel
 import Foundation
 import Observation
+import Storage
 import Testing
 @testable import HereBook
 
@@ -72,5 +73,56 @@ import Testing
         progress.keep(only: ["a"])
         #expect(progress.outline(for: "a") === kept)
         #expect(progress.outline(for: "b").titles.isEmpty)
+    }
+}
+
+/// Decision 68 (default 4): the shelf shows the listening position's progress, else the
+/// reading position's; "Not started" with neither.
+@MainActor struct ShelfPositionsTests {
+    private static let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+
+    private static func saved(_ kind: PositionKind, chapter: Int, minutes: Double) -> SavedPosition {
+        SavedPosition(
+            bookID: "a", kind: kind, position: TextPosition(chapterIndex: chapter), chapterTextHash: "h",
+            updatedAt: start.addingTimeInterval(minutes * 60))
+    }
+
+    @Test func theListeningPositionElseTheReadingOne() {
+        let listening = Self.saved(.listening, chapter: 2, minutes: 1)
+        let newerReading = Self.saved(.reading, chapter: 7, minutes: 5)
+        #expect(ShelfPositions.progress(BookPositions(reading: newerReading, listening: listening)) == listening.position)
+        #expect(ShelfPositions.progress(BookPositions(reading: newerReading)) == newerReading.position)
+        #expect(ShelfPositions.progress(BookPositions()) == nil)
+    }
+
+    @Test func aStopMovesTheLineToTheReadingPosition() {
+        let shelf = ShelfPositions()
+        let listening = Self.saved(.listening, chapter: 2, minutes: 1)
+        let reading = Self.saved(.reading, chapter: 7, minutes: 5)
+        shelf.update(["a": BookPositions(reading: reading, listening: listening)])
+        #expect(shelf.mark(for: "a").position == listening.position)
+        shelf.update(["a": BookPositions(reading: reading)])
+        #expect(shelf.mark(for: "a").position == reading.position)
+    }
+}
+
+/// Decision 68's two strings are in the catalog with their zh-Hans and a comment.
+struct StopStringsTests {
+    @Test func stopListeningHasItsChineseAndAComment() throws {
+        let path = try #require(Bundle.main.path(forResource: "zh-Hans", ofType: "lproj"))
+        let bundle = try #require(Bundle(path: path))
+        #expect(bundle.localizedString(forKey: "Stop Listening", value: "\u{0}", table: nil) == "停止朗读")
+        #expect(bundle.localizedString(forKey: "Clears this book's listening position.", value: "\u{0}", table: nil)
+            == "清除本书的朗读位置。")
+        // The source catalog, beside the tests in the repository (the simulator reads the
+        // Mac's files).
+        let catalog = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("HereBook/Localizable.xcstrings")
+        let data = try Data(contentsOf: catalog)
+        let strings = try #require((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["strings"] as? [String: Any])
+        for key in ["Stop Listening", "Clears this book's listening position."] {
+            let entry = try #require(strings[key] as? [String: Any], "\(key)")
+            #expect(!((entry["comment"] as? String) ?? "").isEmpty, "\(key)")
+        }
     }
 }

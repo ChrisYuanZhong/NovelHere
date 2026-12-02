@@ -1,10 +1,12 @@
 import ListeningCoordinator
 import SwiftUI
 
-/// The mini player in the tab view's bottom accessory (PLAN 10), shown while a book is open.
+/// The mini player in the tab view's bottom accessory (PLAN 10), shown while the open book is
+/// listened to (it has a listening position, or audio is on its way: decision 68).
 /// Expanded above the tab bar it shows the cover, the book and, under it, the chapter (with
 /// "On-device voice" or another state worth saying); inline beside the minimized tab bar,
-/// only the book. Tapping it opens the full player; the button plays and pauses.
+/// only the book. Tapping it opens the full player; the buttons play and pause, and stop
+/// (Stop Listening, decision 68: the accessory goes with the listening position).
 struct MiniPlayerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
@@ -38,6 +40,7 @@ struct MiniPlayerView: View {
             .accessibilityHint(Text("Shows the player"))
 
             PlayerPlayPauseButton(font: .body)
+            PlayerStopButton(place: .miniPlayer, font: .body)
         }
         .padding(.horizontal, isInline ? 8 : 16)
         // The accessory has the system's fixed height: past this size the two lines no

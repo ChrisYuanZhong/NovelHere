@@ -28,9 +28,10 @@ enum DownloadPlanner {
     // MARK: Where it starts (design-3 §3.3)
 
     /// The start choices and the default: both positions when they map to different
-    /// sentences (a menu), with the later `updatedAt` as the default (the listening position
-    /// on a tie); one position when there is one, or when both are on the same sentence (the
-    /// later one names it); the beginning when there is none.
+    /// sentences (a menu), the listening position the default whenever the book has one
+    /// (decision 68: a book with a listening position opens and plays there); one position
+    /// when there is one, or when both are on the same sentence (the listening one names it);
+    /// the beginning when there is none.
     static func starts(listening: Placed?, reading: Placed?, beginning: Placed) -> (starts: [Placed], defaultKind: DownloadPlan.Start.Kind) {
         switch (listening, reading) {
         case (nil, nil):
@@ -38,16 +39,9 @@ enum DownloadPlanner {
         case (let one?, nil), (nil, let one?):
             return ([one], one.kind)
         case (let listening?, let reading?):
-            let later = isLater(reading, than: listening) ? reading : listening
-            if listening.position == reading.position { return ([later], later.kind) }
-            return ([listening, reading], later.kind)
+            if listening.position == reading.position { return ([listening], listening.kind) }
+            return ([listening, reading], listening.kind)
         }
-    }
-
-    private static func isLater(_ one: Placed, than other: Placed) -> Bool {
-        guard let date = one.updatedAt else { return false }
-        guard let otherDate = other.updatedAt else { return true }
-        return date > otherDate
     }
 
     // MARK: The voice (design-3 §3.4)

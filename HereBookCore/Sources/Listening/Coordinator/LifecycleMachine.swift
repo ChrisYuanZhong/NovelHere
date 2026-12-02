@@ -16,8 +16,8 @@ import Foundation
 ///   interruption sets "user paused"; on the end with `shouldResume`, resume only if it was
 ///   playing and not user-paused.
 /// - Media-services reset: rebuild the graph; an engine reset while paused never plays.
-/// - Explicit stop and closing the book are the only ways to deactivate the session and
-///   clear Now Playing.
+/// - Explicit stop, Stop Listening (the app's Stop, decision 68) and closing the book are
+///   the only ways to deactivate the session and clear Now Playing.
 /// - Every background task begun is ended, also on expiration.
 ///
 /// Internal: the coordinator's implementer may reshape it; its tests are the acceptance.
@@ -57,6 +57,9 @@ struct LifecycleMachine: Sendable, Equatable {
         case play
         case pause
         case stop
+        /// The app's Stop (decision 68): as `stop`, without saving the position, which Stop
+        /// deletes instead. From an interruption it ends the interruption's claim.
+        case stopListening
         case closeBook
         case system(SystemEvent)
         case graceWindowElapsed
@@ -105,6 +108,10 @@ struct LifecycleMachine: Sendable, Equatable {
             guard phase != .idle else { return [] }
             phase = .stopped
             return Self.endingEffects
+        case .stopListening:
+            guard phase != .idle else { return [] }
+            phase = .stopped
+            return Self.endingEffects.filter { $0 != .savePosition }
         case .closeBook:
             guard phase != .idle else { return [] }
             phase = .idle
@@ -149,7 +156,8 @@ struct LifecycleMachine: Sendable, Equatable {
         }
     }
 
-    /// Stop and close: the only effects that deactivate the session and clear Now Playing.
+    /// Stop and close (and Stop Listening, without `.savePosition`): the only effects that
+    /// deactivate the session and clear Now Playing.
     private static let endingEffects: [Effect] = [
         .savePosition, .pauseRenderer, .stopRenderer, .cancelGraceWindow, .endBackgroundTask,
         .deactivateSession, .clearNowPlaying,

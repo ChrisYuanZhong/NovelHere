@@ -129,9 +129,11 @@ extension PlaybackCoordinator {
         error as? RendererError ?? .engineStartFailed(code: (error as NSError).code)
     }
 
-    /// The last write of a pause or stop: the sentence playing at this moment.
+    /// The last write of a pause or stop: the sentence playing at this moment. A book with
+    /// no listening position writes none (decision 68).
     private func savePlaybackPosition() async {
         if lifecycle.phase != .idle { _ = await readPosition() }
+        guard book?.hasListeningPosition == true else { return }
         submitPosition()
     }
 

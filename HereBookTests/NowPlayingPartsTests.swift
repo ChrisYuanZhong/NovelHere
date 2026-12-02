@@ -66,6 +66,44 @@ import Testing
         #expect(parts.state == .paused)
     }
 
+    /// Decision 68: the players' Stop and the mini player / 听书's card follow two stored parts.
+    @Test func theListeningPartsFollowThePositionAndTheState() {
+        func parts(book: OpenBook?, state: PlayState, hasPosition: Bool) -> NowPlayingParts {
+            let parts = NowPlayingParts()
+            parts.update(NowPlayingSnapshot(book: book, state: state, hasListeningPosition: hasPosition), now: Self.start)
+            return parts
+        }
+        let none = parts(book: nil, state: .idle, hasPosition: false)
+        #expect(!none.hasListeningPosition && !none.isListened)
+        let placeholder = parts(book: Self.book, state: .paused, hasPosition: false)
+        #expect(!placeholder.hasListeningPosition && !placeholder.isListened)
+        let loading = parts(book: Self.book, state: .loading, hasPosition: false)
+        #expect(!loading.hasListeningPosition && loading.isListened)
+        let paused = parts(book: Self.book, state: .paused, hasPosition: true)
+        #expect(paused.hasListeningPosition && paused.isListened)
+    }
+
+    /// C10: a sentence change does not redraw the tab view or 听书.
+    @Test func aSentenceChangeDoesNotNotifyIsListened() {
+        func snapshot(sentence: Int) -> NowPlayingSnapshot {
+            NowPlayingSnapshot(
+                book: Self.book, chapterIndex: 0, sentence: HighlightedSentence(
+                    chapterIndex: 0, sentenceIndex: sentence, utf16Range: (sentence * 10)..<(sentence * 10 + 10)),
+                state: .playing, hasListeningPosition: true)
+        }
+        let parts = NowPlayingParts()
+        parts.update(snapshot(sentence: 1), now: Self.start)
+        let changes = ObservationCounter()
+        withObservationTracking {
+            _ = parts.isListened
+            _ = parts.hasListeningPosition
+        } onChange: {
+            changes.increment()
+        }
+        parts.update(snapshot(sentence: 2), now: Self.start.addingTimeInterval(1))
+        #expect(changes.count == 0)
+    }
+
     /// The deadline of a minutes timer stays put while snapshots only confirm it (late by
     /// their delivery), and moves when the timer's end moves.
     @Test func theSleepTimerDeadlineMovesOnlyWithTheTimer() throws {

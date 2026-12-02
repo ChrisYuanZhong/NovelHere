@@ -8,10 +8,13 @@ import TTSPlanning
 /// Where `PlaybackCoordinator.open` starts a book (PLAN 8 `PlayBook`: from 继续 / 本章开头 /
 /// 全书开头).
 public enum OpenPosition: Sendable, Equatable {
-    /// The stored listening position (the book's start when there is none, or when its
-    /// chapter's text hash no longer matches: then the start of that chapter).
+    /// The stored listening position (when its chapter's text hash no longer matches: the
+    /// start of that chapter); the reading progress when there is none (the reader's place in
+    /// the book, else its reading position), else the book's start (decision 68). Only this
+    /// start opens a book with no listening position; every other is one, written at once.
     case resume
-    /// The start of the chapter of the stored listening position.
+    /// The start of the chapter of the stored listening position, else of the reading
+    /// progress.
     case chapterStart
     /// The start of the book: the first chapter to listen to
     /// (`BookOutline.firstChapterToListen(skippingFrontMatter:)`).

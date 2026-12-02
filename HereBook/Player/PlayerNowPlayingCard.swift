@@ -2,14 +2,18 @@ import Listening
 import ListeningCoordinator
 import SwiftUI
 
-/// 听书's now-playing card: cover, book, chapter, progress in the chapter and play/pause;
-/// tapping it opens the full player. A command that failed is said under it.
+/// 听书's now-playing card: cover, book, chapter, progress in the chapter, play/pause and Stop
+/// (decision 68); tapping it opens the full player. At accessibility text sizes the two
+/// buttons sit in a row under the book, so the text keeps the card's width. A command that
+/// failed is said under it.
 struct PlayerNowPlayingCard: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let book: OpenBook
 
     var body: some View {
         let playing = model.playing
+        let buttonsBelow = dynamicTypeSize.isAccessibilitySize
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Button {
@@ -44,7 +48,10 @@ struct PlayerNowPlayingCard: View {
                 .buttonStyle(.plain)
                 .accessibilityHint(Text("Shows the player"))
 
-                PlayerPlayPauseButton(font: .title)
+                if !buttonsBelow { buttons }
+            }
+            if buttonsBelow {
+                HStack(spacing: 24) { buttons }
             }
             PlayerChapterProgress()
             if let error = playing.lastError {
@@ -54,5 +61,11 @@ struct PlayerNowPlayingCard: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        PlayerPlayPauseButton(font: .title)
+        PlayerStopButton(place: .listen, font: .title)
     }
 }

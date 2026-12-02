@@ -41,7 +41,7 @@ protocol ReaderSurface: AnyObject {
     /// under it above it.
     func isShowing(_ sentence: ListeningMark) -> Bool
 
-    /// Whether Back to Listening Position's reveal (`Reveal.back`) would move the text now:
+    /// Whether Back to Listening Position's reveal (`Reveal.explicit`) would move the text now:
     /// not when the text already stands as near the sentence as it can (the scrolling text at
     /// a strip's end, or a chapter's title under the top bar at the book's start; the page
     /// holding the sentence's start shown). The button shows only while it would
@@ -55,6 +55,10 @@ protocol ReaderSurface: AnyObject {
 
     /// The sentence menu is up over the text: read-along leaves the text alone under it.
     var isMenuUp: Bool { get }
+
+    /// The text is shown in pages (the reader's Play with no listening progress starts at the
+    /// first sentence that starts on the page, `ReaderPlayStart`).
+    var showsPages: Bool { get }
 
     /// The reader's place now: the first character of the page the reader turned to (of
     /// the first line below the reading top, in the scrolling text), or the character jumped
@@ -104,20 +108,16 @@ enum Reveal: Equatable {
     /// Read-along (requests-10 decision 64, after requests-6 decision 48): never fights the
     /// user. Nothing moves while a finger, momentum, a turn's animation, a scrub, the menu
     /// or a jump still waiting for its page has the text, and a move refused is not made
-    /// later; a short move is animated. Under Reduce Motion or VoiceOver the scrolling text
-    /// moves in steps (`FollowLine.Style.step`).
+    /// later; a short move is animated, a longer one is not. Under Reduce Motion or VoiceOver
+    /// the scrolling text moves in steps (`FollowLine.Style.step`).
     case follow
-    /// Play, Read from Here, the book opening at the sentence, the reader's headphones
-    /// (decisions 39, 53, 64): the menu
-    /// closes and a fling or the surface's own animation stops, to move at once, or, while a
-    /// page turns, as soon as the turn ends; only a scrub refuses it. A short move is
-    /// animated, a longer one is not.
+    /// Play, Read from Here, the reader's headphones, Back to Listening Position, the book
+    /// opening at the sentence (decisions 39, 53, 58, 64, 69): the menu closes, a fling or our
+    /// own animation stops, and the text glides there (`ReturnGlide`), or once a page turn ends
+    /// turns one page toward it; with nothing on screen yet, or the app not in front, it is
+    /// placed at once (`RevealPlan`). Only a scrub refuses it.
     case explicit
-    /// Back to Listening Position (decisions 53, 58): explicit, and always animated however
-    /// far the sentence is. The scrolling text glides there in a fixed time
-    /// (`ReturnGlide`); the pages play one turn toward the sentence's page.
-    case back
 
     /// Moves whatever the user is doing (all but read-along's following).
-    var isExplicit: Bool { self != .follow }
+    var isExplicit: Bool { self == .explicit }
 }

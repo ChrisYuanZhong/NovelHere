@@ -1,8 +1,50 @@
 import CoreGraphics
+import CoreModel
 import QuartzCore
 import SwiftUI
 
-/// Back to Listening Position's move in the scrolling text (requests-7 decision 58): always
+/// How a reveal moves the text (decisions 58, 64, 69). Pure: the surfaces carry it out.
+enum RevealPlan: Equatable {
+    /// Nothing moves (already there, or a glide already heads to the sentence).
+    case none
+    /// `ReturnGlide`: every explicit reveal.
+    case glide
+    /// UIKit's animated scroll: read-along's short follows.
+    case animated
+    /// Set at once: read-along's long follows, and every move that cannot be animated.
+    case atOnce
+
+    /// The scrolling text.
+    /// - Parameters:
+    ///   - distance: from the text's offset to the sentence's follow offset (`room:
+    ///     bottomRoom`); nil when the sentence is not laid out where the text is.
+    ///   - glidingTo: the sentence a glide under way takes the text to.
+    ///   - canAnimate: not Reduce Motion, the view in a window, its scene foreground-active.
+    static func scroll(
+        kind: Reveal, sentence: TextPosition, distance: CGFloat?, bandHeight: CGFloat, glidingTo: TextPosition?,
+        canAnimate: Bool
+    ) -> RevealPlan {
+        // The second reveal of one Play: the glide under way goes on.
+        if kind.isExplicit, glidingTo == sentence { return .none }
+        if let distance, abs(distance) < 0.5 { return .none }
+        guard canAnimate else { return .atOnce }
+        if kind.isExplicit { return .glide }
+        guard let distance, abs(distance) < 1.5 * bandHeight else { return .atOnce }
+        return .animated
+    }
+
+    /// The pages: whether the turn to the sentence's page is animated. An explicit reveal
+    /// plays one turn toward it whenever a page is shown (none: the book opening), a follow
+    /// only to the page next to it. `canAnimate`: in a window, the scene foreground-active;
+    /// Reduce Motion is not an input (the page-turn style draws its turns, the None style at
+    /// once).
+    static func pageTurnAnimated(kind: Reveal, isShowingPage: Bool, isNeighbor: Bool, canAnimate: Bool) -> Bool {
+        canAnimate && ((kind.isExplicit && isShowingPage) || isNeighbor)
+    }
+}
+
+/// Every explicit reveal's move in the scrolling text (requests-7 decision 58, decision 69:
+/// Play, Read from Here, the headphones, Back to Listening Position): always
 /// animated, in the same time however far the sentence is (`duration`, ease-in-out), so a far
 /// one simply moves faster. The animation covers at most `reachScreens`: from farther (a long
 /// way through the chapter, or from a chapter that is not laid out where the text is) the

@@ -3,9 +3,13 @@ import ListeningCoordinator
 import SwiftUI
 import TTSPlanning
 
-/// The full player's moves: go back, play/pause, go forward (requests-10 decision 66: three
-/// buttons, the sentence buttons gone), and at the large height previous / next chapter
-/// under them (the compact player has none, decision 65). Every move goes to the
+/// The full player's moves: go back, play/pause and Stop, go forward (requests-10 decision
+/// 66: the sentence buttons gone; decision 68: Stop after Play, the two a pair 20 points
+/// apart, the step buttons 40 points from the pair), and at the large height previous / next
+/// chapter under them (the compact player has none, decision 65). Stop shows only while the
+/// open book has a listening position, and keeps its room while hidden, so Play never moves
+/// (it then sits about 32 points left of the row's center); after a Stop, VoiceOver's focus
+/// goes to Play. Every move goes to the
 /// coordinator, which lands it on a sentence start (PLAN 6.11: seconds are listening time at
 /// the current speed) and keeps playing if it was; a move that fails shows as the snapshot's
 /// `lastError`.
@@ -21,9 +25,14 @@ struct PlayerTransportControls: View {
     /// Previous / Next Chapter under the row: the large player's, not the compact one's.
     var showsChapterButtons = true
 
-    /// Between each step button and play/pause: the three sit together in the middle, not
-    /// spread to the edges.
+    /// Between each step button and the play/pause–Stop pair: they sit together in the
+    /// middle, not spread to the edges.
     static let spacing: CGFloat = 40
+    /// Between play/pause and Stop, which read as one control (decision 68).
+    static let pairSpacing: CGFloat = 20
+
+    /// VoiceOver's focus goes to Play after a Stop.
+    @AccessibilityFocusState private var isPlayFocused: Bool
 
     var body: some View {
         let steps = model.settings.steps
@@ -31,7 +40,13 @@ struct PlayerTransportControls: View {
         VStack(spacing: 0) {
             HStack(spacing: Self.spacing) {
                 stepButton(.backward, go: steps.goStep(.buttons), jump: steps.jumpStep(.buttons), style: style)
-                PlayerPlayPauseButton(font: .system(.largeTitle))
+                HStack(spacing: Self.pairSpacing) {
+                    PlayerPlayPauseButton(font: .system(.largeTitle))
+                        .accessibilityFocused($isPlayFocused)
+                    PlayerStopButton(place: .fullPlayer, font: .title2, keepsRoomWhenHidden: true) {
+                        isPlayFocused = true
+                    }
+                }
                 stepButton(.forward, go: steps.goStep(.buttons), jump: steps.jumpStep(.buttons), style: style)
             }
             .font(.title2)

@@ -1,6 +1,7 @@
 import CoreModel
 import Foundation
 import ListeningContracts
+import ListeningCoordinator
 import Storage
 
 // The reader's position (PLAN 4.1, 6.11: reading and listening positions are kept apart) and
@@ -26,20 +27,37 @@ extension HereBookServices {
     /// Where listening stopped in the book, found again as `readingPosition` finds the
     /// reading position; nil when the book has none, or its chapter is gone and no chapter
     /// has its text. What the reader marks for a book not open for listening (requests-5
-    /// decision 40). As stored: a position the coordinator has still to write is not in it.
+    /// decision 40). After the listening positions handed to the coordinator's writer so far
+    /// are written; none for a book Stop cleared in this process, also while that clear is
+    /// pending or after it failed (decision 68).
     public func listeningPosition(bookID: String) async throws(StorageError) -> TextPosition? {
-        guard let saved = try await database.positions.position(bookID: bookID, kind: .listening) else { return nil }
+        await coordinator.positionsWritten()
+        guard !coordinator.isListeningCleared(bookID: bookID),
+            let saved = try await database.positions.position(bookID: bookID, kind: .listening)
+        else { return nil }
         return try await Self.resolve(saved, books: database.books)
     }
 
     /// The book's reading and listening positions as stored, with when each was saved, after
-    /// the reading positions handed in so far are written: the reader opens at the later one
-    /// (requests-5 decision 40). Not resolved; `readingPosition` and `listeningPosition` are.
+    /// the positions handed in so far (reading and listening) are written: the reader keeps
+    /// its reading progress by them (decision 68, `LastProgress`). No listening position for
+    /// a book Stop cleared in this process. Not resolved; `readingPosition` and
+    /// `listeningPosition` are.
     public func savedPositions(bookID: String) async throws(StorageError) -> BookPositions {
         await readingPositions.flushed()
+        await coordinator.positionsWritten()
         let reading = try await database.positions.position(bookID: bookID, kind: .reading)
-        let listening = try await database.positions.position(bookID: bookID, kind: .listening)
+        let listening = coordinator.isListeningCleared(bookID: bookID)
+            ? nil : try await database.positions.position(bookID: bookID, kind: .listening)
         return BookPositions(reading: reading, listening: listening)
+    }
+
+    /// Stop in the app (requests-10b/10c, decision 68): the reader's reading saves handed in
+    /// so far land first, then the coordinator reads, decides and writes inside its gate
+    /// (`PlaybackCoordinator.stopListening`). Nothing is read here.
+    public func stopListening(bookID: String, readerPlace: TextPosition?, from place: ListeningStopPlace) async {
+        await readingPositions.flushed()
+        await coordinator.stopListening(bookID: bookID, readerPlace: readerPlace, from: place)
     }
 
     /// Keeps the reader's position with its chapter's text hash. Returns at once: the write
@@ -51,18 +69,20 @@ extension HereBookServices {
 
     /// Every book's reading and listening positions by book id, for the library's progress:
     /// now and after every change of a position (the listening one changes at every sentence
-    /// while playing). As stored, not resolved; `readingPosition` resolves.
+    /// while playing), both kinds from one read (decision 68). As stored, not resolved;
+    /// `readingPosition` resolves.
     public func positions() -> AsyncStream<[String: BookPositions]> {
-        let reading = readingPositionRows.subscribe()
-        let listening = listeningPositionRows.subscribe()
+        let rows = positionRows.subscribe()
         return CombinedStream.make(
             PositionsFold(),
             sources: [
                 { update in
-                    for await rows in reading { update { $0.reading = rows } }
-                },
-                { update in
-                    for await rows in listening { update { $0.listening = rows } }
+                    for await rows in rows {
+                        update {
+                            $0.reading = rows.reading
+                            $0.listening = rows.listening
+                        }
+                    }
                 },
             ],
             output: { $0.output })

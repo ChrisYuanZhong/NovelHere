@@ -125,7 +125,7 @@ import UIKit
         #expect(ReturnToListening.isShown(listening: mark, isOnScreen: false, revealMoves: true, isShowingSheet: false))
     }
 
-    // MARK: - Where a book opens (decision 40)
+    // MARK: - Where a book opens (decision 68; decision 40's comparison keeps the progress)
 
     private let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
@@ -135,34 +135,130 @@ import UIKit
             chapterTextHash: "hash", updatedAt: start.addingTimeInterval(minutes * 60))
     }
 
-    @Test func aBookOpensAtTheLaterOfItsTwoPositions() {
+    /// A book with a listening position opens at it wherever it was read since, keeping the
+    /// reading position as the reading progress only when it is the last progress.
+    @Test func aBookWithAListeningPositionOpensAtIt() {
         let listening = saved(.listening, chapter: 4, offset: 4_000, minutes: 10)
-        // Listened to last: at the listening sentence.
+        // Listened to last: at the listening sentence, nothing kept.
         let earlierReading = BookPositions(reading: saved(.reading, chapter: 9, minutes: 5), listening: listening)
-        #expect(ReaderOpening.choose(positions: earlierReading, hasListeningPosition: true, isPlaying: false) == .listening)
-        // Read on elsewhere since: at the reading position.
+        #expect(ReaderOpening.choose(
+            hasListeningPosition: true, isAudible: false, positions: earlierReading,
+            resolvedReading: TextPosition(chapterIndex: 9)) == .listening(keeping: nil))
+        // Read on elsewhere since: still at the listening sentence, keeping where it was read.
         for reading in [
             saved(.reading, chapter: 4, offset: 4_500, minutes: 12), saved(.reading, chapter: 2, minutes: 12),
-            saved(.reading, chapter: 4, offset: 4_000 - ReaderOpening.samePlaceWindow - 1, minutes: 12),
+            saved(.reading, chapter: 4, offset: 4_000 - LastProgress.samePlaceWindow - 1, minutes: 12),
         ] {
             let positions = BookPositions(reading: reading, listening: listening)
-            #expect(ReaderOpening.choose(positions: positions, hasListeningPosition: true, isPlaying: false) == .reading)
-            // Unless it is playing: the reader follows the voice.
-            #expect(ReaderOpening.choose(positions: positions, hasListeningPosition: true, isPlaying: true) == .listening)
+            #expect(ReaderOpening.choose(
+                hasListeningPosition: true, isAudible: false, positions: positions, resolvedReading: reading.position)
+                == .listening(keeping: reading.position))
+            // Audible: the reader follows the voice, nothing kept.
+            #expect(ReaderOpening.choose(
+                hasListeningPosition: true, isAudible: true, positions: positions, resolvedReading: reading.position)
+                == .listening(keeping: nil))
         }
         // The top of the page that showed the sentence, saved after it: the same place.
         let samePage = BookPositions(reading: saved(.reading, chapter: 4, offset: 3_400, minutes: 12), listening: listening)
-        #expect(ReaderOpening.choose(positions: samePage, hasListeningPosition: true, isPlaying: false) == .listening)
+        #expect(ReaderOpening.choose(
+            hasListeningPosition: true, isAudible: false, positions: samePage,
+            resolvedReading: TextPosition(chapterIndex: 4, utf16Offset: 3_400)) == .listening(keeping: nil))
     }
 
-    @Test func aBookWithOneKindOfPositionOpensThere() {
+    @Test func aBookWithNoListeningPositionOpensAtItsReadingPosition() {
         let reading = BookPositions(reading: saved(.reading, chapter: 3, minutes: 5))
-        #expect(ReaderOpening.choose(positions: reading, hasListeningPosition: false, isPlaying: false) == .reading)
-        let listening = BookPositions(listening: saved(.listening, chapter: 3, minutes: 5))
-        #expect(ReaderOpening.choose(positions: listening, hasListeningPosition: true, isPlaying: false) == .listening)
-        // A listening position still to be written is the newest.
-        #expect(ReaderOpening.choose(positions: reading, hasListeningPosition: true, isPlaying: false) == .listening)
-        #expect(ReaderOpening.choose(positions: BookPositions(), hasListeningPosition: false, isPlaying: false) == .reading)
+        #expect(ReaderOpening.choose(
+            hasListeningPosition: false, isAudible: false, positions: reading, resolvedReading: nil) == .reading)
+        #expect(ReaderOpening.choose(
+            hasListeningPosition: false, isAudible: false, positions: BookPositions(), resolvedReading: nil) == .reading)
+        // A listening position still to be written is the newest: nothing kept.
+        #expect(ReaderOpening.choose(
+            hasListeningPosition: true, isAudible: false, positions: reading,
+            resolvedReading: TextPosition(chapterIndex: 3)) == .listening(keeping: nil))
+        // Heard without a stored position yet: followed.
+        #expect(ReaderOpening.choose(
+            hasListeningPosition: false, isAudible: true, positions: reading, resolvedReading: nil)
+            == .listening(keeping: nil))
+    }
+
+    // MARK: - Listening progress (decision 68, C25)
+
+    @Test func theReadersStopShowsWhileTheBookHasListeningProgress() {
+        let stored = ListeningMark(chapterIndex: 1, utf16Range: 0..<4, isActive: false)
+        #expect(ListeningProgress.isShown(isOpenHere: true, openHasPosition: true, stored: nil))
+        #expect(!ListeningProgress.isShown(isOpenHere: true, openHasPosition: false, stored: stored))
+        #expect(ListeningProgress.isShown(isOpenHere: false, openHasPosition: false, stored: stored))
+        #expect(!ListeningProgress.isShown(isOpenHere: false, openHasPosition: true, stored: nil))
+    }
+
+    /// With no listening progress there is no mark, so no Back to Listening Position.
+    @Test func noMarkNoReturnPrompt() {
+        #expect(!ReturnToListening.isShown(listening: nil, isOnScreen: false, revealMoves: true, isShowingSheet: false))
+    }
+
+    @Test func theReadersBookReplacesOnlyAPlaceholder() {
+        #expect(ReaderBookOpen.decide(openBookID: nil, isPlaceholder: false, readerBookID: "a") == .open)
+        #expect(ReaderBookOpen.decide(openBookID: "b", isPlaceholder: true, readerBookID: "a") == .open)
+        #expect(ReaderBookOpen.decide(openBookID: "a", isPlaceholder: true, readerBookID: "a") == .refreshPlace)
+        #expect(ReaderBookOpen.decide(openBookID: "b", isPlaceholder: false, readerBookID: "a") == .keep)
+        #expect(ReaderBookOpen.decide(openBookID: "a", isPlaceholder: false, readerBookID: "a") == .keep)
+    }
+
+    /// C13: from the coordinator's snapshot, as the reader's opening, its headphones and each
+    /// of its rests decide. Only the reader's own book, open with no listening position and
+    /// not heard, is placed at the reader's place (each rest moves it there, so the compact
+    /// player over the text shows the place read to and its steps move from it).
+    @Test func theReadersRestsPlaceOnlyItsOwnPlaceholder() {
+        let a = OpenBook(bookID: "a", title: "A", author: nil, chapterCount: 3)
+        let b = OpenBook(bookID: "b", title: "B", author: nil, chapterCount: 3)
+        func decide(_ book: OpenBook?, _ state: PlayState, hasPosition: Bool) -> ReaderBookOpen {
+            ReaderBookOpen.decide(
+                snapshot: NowPlayingSnapshot(book: book, state: state, hasListeningPosition: hasPosition), readerBookID: "a")
+        }
+        #expect(decide(a, .paused, hasPosition: false) == .refreshPlace)
+        #expect(decide(a, .idle, hasPosition: false) == .refreshPlace)
+        #expect(decide(a, .paused, hasPosition: true) == .keep)
+        // Heard (or on its way): it has its listening position, or will at once.
+        #expect(decide(a, .loading, hasPosition: false) == .keep)
+        #expect(decide(a, .playing, hasPosition: true) == .keep)
+        #expect(decide(b, .paused, hasPosition: false) == .open)
+        #expect(decide(b, .paused, hasPosition: true) == .keep)
+        #expect(decide(nil, .idle, hasPosition: false) == .open)
+    }
+
+    /// C6: in the page turns, Play with no listening progress starts at the first sentence
+    /// that starts on the page shown.
+    @Test func thePagesPlayFromTheFirstSentenceThatStartsOnThePage() {
+        // Begun on the page before, ending on this one: the next sentence's start.
+        #expect(ReaderPlayStart.pageOffset(pageStart: 100, pageEnd: 400, sentenceHoldingStart: 80..<130) == 130)
+        // Starting at the page's start: the page's start.
+        #expect(ReaderPlayStart.pageOffset(pageStart: 100, pageEnd: 400, sentenceHoldingStart: 100..<130) == 100)
+        // One sentence running through the page: the page's start.
+        #expect(ReaderPlayStart.pageOffset(pageStart: 100, pageEnd: 400, sentenceHoldingStart: 80..<450) == 100)
+        // Unknown: the page's start.
+        #expect(ReaderPlayStart.pageOffset(pageStart: 100, pageEnd: 400, sentenceHoldingStart: nil) == 100)
+    }
+
+    /// C6 with the reader's place mid-page (a search hit, a bookmark, a new layout or a switch
+    /// from Scroll keeps it where it was put): still the first sentence that starts on the
+    /// page, never the sentence after the one holding the place.
+    @Test func thePagesPlayFromThePagesFirstSentenceWhereverThePlaceIsOnIt() async {
+        let sentences = [0..<4894, 4894..<4988, 4988..<5080, 5080..<5178, 5178..<5276, 5276..<5659, 5659..<5800]
+        let sentence: (Int) async -> Range<Int>? = { offset in sentences.first { $0.contains(offset) } }
+        let page = 4917...5755
+        let pageStart = TextPosition(chapterIndex: 1, utf16Offset: 4988)
+        // A search hit inside a sentence that starts on the page, past its first sentence.
+        #expect(await ReaderPlayStart.start(place: TextPosition(chapterIndex: 1, utf16Offset: 5244), page: page, sentence: sentence) == pageStart)
+        // A place at the page's last sentence (opened where listening stopped).
+        #expect(await ReaderPlayStart.start(place: TextPosition(chapterIndex: 1, utf16Offset: 5659), page: page, sentence: sentence) == pageStart)
+        // The page's first character.
+        #expect(await ReaderPlayStart.start(place: TextPosition(chapterIndex: 1, utf16Offset: 4917), page: page, sentence: sentence) == pageStart)
+        // A page that starts with a sentence, the place below it: the page's start.
+        let place = TextPosition(chapterIndex: 0, utf16Offset: 26)
+        #expect(await ReaderPlayStart.start(place: place, page: 0...250, sentence: { _ in 0..<8 }) == TextPosition(chapterIndex: 0))
+        // The scrolling text (no page) or a page that does not hold the place: the place.
+        #expect(await ReaderPlayStart.start(place: place, page: nil, sentence: sentence) == place)
+        #expect(await ReaderPlayStart.start(place: place, page: 300...500, sentence: sentence) == place)
     }
 }
 

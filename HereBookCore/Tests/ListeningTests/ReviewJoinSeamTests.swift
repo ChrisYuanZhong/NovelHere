@@ -268,6 +268,8 @@ final class SeamPieces: PieceAudioSource {
 final class SeamPositions: ListeningPositionStore {
     func save(_ position: StoredListeningPosition, bookID: String) async throws {}
     func position(bookID: String) async throws -> StoredListeningPosition? { nil }
+    func positions(bookID: String) async throws -> StoredBookPositions { StoredBookPositions() }
+    func clear(bookID: String, reading: StopReading?) async throws {}
 }
 
 /// Review measurement: how long the voice's own pauses at sentence-final punctuation are in

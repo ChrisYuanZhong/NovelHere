@@ -126,6 +126,20 @@ struct ContinuePlanTests {
         #expect(continued.opening == .init(bookID: "b", start: .reading(reading.position)))
     }
 
+    /// Decision 68: after a Stop the stopped book (its reading position stamped then, its
+    /// listening position gone) is the newest activity: it plays from its reading progress,
+    /// opened with `.resume`, though another book has a listening position.
+    @Test func aStoppedBookPlaysFromItsReadingPosition() throws {
+        let reading = saved("a", .reading, chapter: 4, offset: 12, minutes: 30)
+        let continued = try plan(open: "a", [
+            "a": BookPositions(reading: reading),
+            "b": BookPositions(listening: saved("b", .listening, chapter: 1, minutes: 20)),
+        ])
+        #expect(continued.bookID == "a")
+        #expect(continued.opening == .init(bookID: "a", start: .reading(reading.position)))
+        #expect(continued.opening?.openPosition == .resume)
+    }
+
     // MARK: - Nothing stored, nothing open, already playing
 
     @Test func withNoPositionsTheOpenBookPlaysWhereItIs() throws {

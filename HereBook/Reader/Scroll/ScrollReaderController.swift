@@ -39,8 +39,8 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     struct Target: Equatable {
         var position: TextPosition
         var kind: TargetKind
-        /// Back to Listening Position (decision 58): once the chapter is shown, the text
-        /// glides to the target from a screen short of it on the side it comes from.
+        /// An explicit reveal (decisions 58, 69): once the chapter is shown, the text glides
+        /// to the target from a screen short of it on the side it comes from.
         var glide: ReturnGlide.Travel?
     }
 
@@ -107,10 +107,13 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     /// An explicit reveal is stopping a fling where it is (requests-6 decision 53): the end
     /// of the momentum that this reports is not a rest, since the reveal moves on at once.
     var isStoppingMomentum = false
-    /// Back to Listening Position's glide (decision 58, `+Scrolling`) is under way: changes
+    /// An explicit reveal's glide (decisions 58, 69, `+Scrolling`) is under way: changes
     /// above the screen wait for its end, as for following.
     var isGliding = false
     var returnGlide: ReturnGlide?
+    /// The sentence the glide under way brings into view: a second explicit reveal of it
+    /// leaves the glide alone (`RevealPlan`).
+    var glideSentence: TextPosition?
     /// Moves the text each display frame of the glide; its target is a weak proxy.
     var glideLink: CADisplayLink?
     /// The room under the strip's end (requests-10): the scroll view's bottom inset, and what
@@ -157,6 +160,8 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     #if DEBUG
         /// The glide under way, measured (`GlideTrace`).
         var glideTrace: GlideTrace?
+        /// Glides started in this process (`-HBReturnBench double` counts them).
+        static var glideCount = 0
         /// The scripted scroll of `-HBScrollBench 1` (`+Bench`).
         var bench: ScrollBench?
         /// Strip changes that moved the offset, and their sum, for the bench.
@@ -212,6 +217,21 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         view.addGestureRecognizer(SurfaceTouchRecognizer { [weak reader] began, ended in
             reader?.surfaceTouches(began: began, ended: ended)
         })
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(sceneEnteredBackground(_:)), name: UIScene.didEnterBackgroundNotification,
+            object: nil)
+    }
+
+    /// The scene went to the background mid-glide (decision 69): no display frame comes
+    /// there, so the glide ends at its target at once and the text rests, and nothing waits
+    /// for it (following, the window's release).
+    @objc private func sceneEnteredBackground(_ notification: Notification) {
+        guard let scene = notification.object as? UIScene, scene === view.window?.windowScene,
+            let glide = returnGlide
+        else { return }
+        endReturnGlide()
+        setOffset(glide.to)
+        settle()
     }
 
     override func viewDidLayoutSubviews() {

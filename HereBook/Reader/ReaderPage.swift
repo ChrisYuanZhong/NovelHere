@@ -13,8 +13,9 @@ import UIKit
 /// glass capsule that opens the contents, a bookmark here, the appearance; it has no
 /// background, blur or edge effect in any page turn: its glass buttons float over the text,
 /// as in Photos. The bottom bar is the reader's own glass bar (`ReaderBottomBar`, the one
-/// exception to PLAN §10's standard glass): previous and next chapter around play/pause and
-/// the full player, whose capsule, held, stretches into the chapter scrubber. The headphones
+/// exception to PLAN §10's standard glass): previous and next chapter around play/pause, Stop
+/// (while the book has listening progress, decision 68) and the full player, whose capsule,
+/// held, stretches into the chapter scrubber. The headphones
 /// open the full player compact, over the lower part of the text, which keeps the sentence
 /// read aloud above it (requests-10 decisions 64, 65); under it the reader stays usable (the
 /// compact sheet is nonmodal), and anything the reader presents of its own (Contents,
@@ -23,7 +24,8 @@ import UIKit
 /// scrubs, nothing else on the screen takes a touch. The cover asks for its page's light or
 /// dark, so the status bar, the bars and the sheets read on the page; the theme is resolved
 /// against the system's (`systemColorScheme`). With VoiceOver on the bars stay shown, and
-/// the text is laid out between them. While the book has a listening sentence (read aloud, or
+/// the text is laid out between them. A Stop of this book anywhere in the app takes its marks
+/// away at once (decision 68). While the book has a listening sentence (read aloud, or
 /// paused there and marked lighter) and no part of it is on screen, 回到朗读位置 brings the text
 /// back (requests-5 decisions 40, 41, requests-6 decision 47); it sits in the page's footer band, below
 /// the text, or above the bottom bar while that shows, or just above the compact player, and
@@ -182,6 +184,11 @@ struct ReaderPage: View {
         }
         .onChange(of: listeningMark) { _, mark in
             reader.listeningChanged(to: mark)
+        }
+        // Any Stop in the app of this book (decision 68): its marks go at once, whatever the
+        // mirror still says.
+        .onChange(of: reader.app.listeningStop) { _, stop in
+            if stop?.bookID == reader.bookID { reader.listeningStopped() }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { reader.saveNow() }
@@ -450,11 +457,20 @@ struct ReaderPage: View {
 
     // MARK: - The player
 
-    /// The headphones (requests-10 decision 65): the full player, compact over the text, and
-    /// the listening sentence brought above it once the sheet settles when the reader wants
-    /// that (`playerWillOpen`). On an iPad at full width the sheet is a form sheet, which has
-    /// no heights: it opens large, as before.
+    /// The headphones (requests-10 decision 65): the reader's book is opened for listening
+    /// when no book with a listening position is (`openForReader`, decision 68), then the
+    /// full player, compact over the text, and the listening sentence brought above it once
+    /// the sheet settles when the reader wants that (`playerWillOpen`). On an iPad at full
+    /// width the sheet is a form sheet, which has no heights: it opens large, as before.
     private func openPlayer(_ opening: PlayerDetent? = nil) {
+        Task {
+            await reader.app.openForReader(bookID: reader.bookID)
+            presentPlayer(opening)
+        }
+    }
+
+    private func presentPlayer(_ opening: PlayerDetent?) {
+        guard !isShowingPlayer else { return }
         let opening = opening ?? (horizontalSizeClass == .regular ? .large : .compact)
         playerOpening = opening
         playerDetent = opening
