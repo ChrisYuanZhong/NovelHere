@@ -53,6 +53,8 @@ public final class MOBIBook: BookSource {
     }
 
     private let state = Mutex(State())
+    /// The book's stylesheets, parsed once for all its parts (KF8 parts link the same few).
+    private let stylesheets = HTMLStylesheetCache()
 
     /// - Throws: `BookImportError.unreadable`; `.unsupportedFormat` for anything that is not
     ///   a PalmDB book ("BOOKMOBI"), Topaz and KFX among them; `.drmProtected`; `.malformed`.
@@ -347,7 +349,8 @@ public final class MOBIBook: BookSource {
         // attribute values (`filepos`, `align`) the XML parser would take for text.
         // Nil only for no bytes at all (an empty part): an empty chapter.
         return HTMLConverter.convert(
-            data, resolveResource: resolve, loadStylesheet: loadStylesheet, syntax: isKF8 ? .xhtml : .html)
+            data, resolveResource: resolve, loadStylesheet: loadStylesheet, stylesheetCache: stylesheets,
+            syntax: isKF8 ? .xhtml : .html)
             ?? HTMLDocument()
     }
 

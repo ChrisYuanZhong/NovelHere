@@ -129,10 +129,12 @@ struct OpenedSource: Sendable {
         return failure == .unsupportedFormat && SourceInspection.isNamed(url, as: format) ? .corrupt : failure
     }
 
-    /// The failure an importer's error stands for; an error that is not an import error
-    /// (none is thrown today) is taken for a broken file.
+    /// The failure an importer's error stands for: a `CancellationError` (PDF stops its
+    /// pass over the pages when the task is canceled) is `.canceled`; any other error that
+    /// is not an import error is taken for a broken file.
     static func failure(for error: any Error) -> BookImportFailure {
-        (error as? BookImportError).map(BookImportFailure.init) ?? .corrupt
+        if error is CancellationError { return .canceled }
+        return (error as? BookImportError).map(BookImportFailure.init) ?? .corrupt
     }
 }
 

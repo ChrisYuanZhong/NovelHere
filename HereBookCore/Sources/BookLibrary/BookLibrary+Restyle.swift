@@ -150,7 +150,10 @@ extension BookLibrary {
         }
         let source: OpenedSource
         do {
-            source = try OpenedSource.open(url, as: book.format, title: nil, txtEncoding: nil, chapterRules: [])
+            // The rules imports use, so text the importer cuts by them (RTF, HTML, Markdown)
+            // is cut into the same chapters again.
+            source = try OpenedSource.open(
+                url, as: book.format, title: nil, txtEncoding: nil, chapterRules: BookImportOptions().chapterRules)
         } catch {
             return await sourceFailed(book, code: Self.diagnosticCode(for: error))
         }
