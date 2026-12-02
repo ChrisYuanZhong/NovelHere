@@ -56,7 +56,7 @@ import CoreModel
         // Chapter headings (h2.head): the number is in div.biaoti1 (white, on a picture), the
         // title in "div.biaoti2 p" (black); the heading centers both. The h2.head rule's
         // #b50a02 is overridden for all of the text, as in a browser. Their bold is the
-        // sheet's, which is not kept: strong is the elements'.
+        // sheet's, which is not kept inside a heading: the reader sets headings in its own.
         let ninth = try chapter(containing: "第9章\n")
         #expect(ninth.kinds(at: "第9章") == [.alignment(.center), color(0xFFFFFF)])
         let titleStart = try #require(ninth.range(of: "第9章\n")).upperBound
@@ -82,7 +82,19 @@ import CoreModel
             }
             #expect(!colored.isEmpty, "\(String(hex, radix: 16))")
             #expect(sized.count * 2 < colored.count, "\(String(hex, radix: 16))")
+            // All three are `font-weight: bold`: the book's bold, beside their color, where no
+            // strong element already sets them bold. (A note inside one, span.mark, is set
+            // lighter.)
+            let bold = colored.filter { document, run in document.covers(run.range, with: [.bold, .strong]) }
+            let ownBold = colored.filter { document, run in document.covers(run.range, with: [.bold]) }
+            #expect(bold.count * 100 >= colored.count * 99, "\(String(hex, radix: 16)): \(bold.count) of \(colored.count)")
+            #expect(ownBold.count * 10 >= colored.count * 9, "\(String(hex, radix: 16))")
         }
+        // No bold or italic in a heading.
+        #expect(!allRuns.contains { document, run in
+            (run.kind == .bold || run.kind == .italic)
+                && document.styleRuns.contains { if case .heading = $0.kind { $0.range.overlaps(run.range) } else { false } }
+        })
         // span.num4's 1.05em is within the tolerance, as is every size that near the body's.
         #expect(!allRuns.contains { if case .textScale(let scale) = $0.run.kind { abs(scale - 1) <= 0.05 } else { false } })
         #expect(runs(of: color(0x4169E1)).contains { $0.document.coversWholeParagraphs($0.run.range) })
@@ -128,6 +140,16 @@ extension ConvertedDocument {
             case .heading, .emphasis, .strong: true
             default: false
             }
+        }
+    }
+
+    /// Every character of `range` but spaces and breaks is in a run of one of `kinds`.
+    func covers(_ range: Range<Int>, with kinds: Set<RunKind>) -> Bool {
+        var covered = IndexSet()
+        for run in styleRuns where kinds.contains(run.kind) { covered.insert(integersIn: run.range) }
+        let units = Array(text.utf16)
+        return range.clamped(to: 0..<units.count).allSatisfy { offset in
+            units[offset] == 0x20 || units[offset] == 0x0A || covered.contains(offset)
         }
     }
 

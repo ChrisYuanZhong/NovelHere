@@ -66,10 +66,12 @@ import Testing
         #expect(CTFontGetSize(text.font(at: Self.chapter.range("huge").lowerBound)) == 29)  // clamped to 1.5
         #expect(CTFontGetSize(text.font(at: Self.chapter.range("almost").lowerBound)) == 19)  // within the tolerance
         #expect(CTFontGetSize(text.font(at: Self.chapter.range("body").lowerBound)) == 19)
-        // Strong keeps its weight at the new size.
-        let strong = text.font(at: Self.chapter.range("strongLarge").lowerBound)
-        #expect(CTFontGetSize(strong) == 25)  // 19 x 1.3, rounded
-        #expect(CTFontGetSymbolicTraits(strong).contains(.traitBold))
+        // Strong, and the book's bold, keep their weight at the new size.
+        for name in ["strongLarge", "boldLarge"] {
+            let font = text.font(at: Self.chapter.range(name).lowerBound)
+            #expect(CTFontGetSize(font) == 25, "\(name)")  // 19 x 1.3, rounded
+            #expect(CTFontGetSymbolicTraits(font).contains(.traitBold), "\(name)")
+        }
         // The user's size sets it: at 24 pt, 1.2 is 29 pt.
         let larger = Fixture.formatted(Self.chapter.content, size: 24)
         #expect(CTFontGetSize(larger.font(at: Self.chapter.range("large").lowerBound)) == 29)
@@ -94,6 +96,50 @@ import Testing
         #expect(
             CTFontCopyPostScriptName(bold.font(at: offset)) as String
                 != CTFontCopyPostScriptName(regular.font(at: offset)) as String)
+    }
+
+    /// The book's bold and italic are set as strong and emphasis are (the size kept, Bold
+    /// Text's weight beneath), only while its formatting is shown; strong and emphasis are
+    /// set either way.
+    @Test(arguments: [false, true])
+    func boldAndItalicAreSetAsStrongAndEmphasisAre(boldText: Bool) {
+        // English, so the system font has a slant.
+        var chapter = FormattedChapter()
+        chapter.paragraph("A plain sentence opens the chapter, set in the body face.", name: "body")
+        chapter.paragraph("The book sets ", marked: "these words", name: "bold", .bold, after: " heavier than the rest.")
+        chapter.paragraph("The document marks ", marked: "these words", name: "strong", .strong, after: " as strong.")
+        chapter.paragraph("The book slants ", marked: "this phrase", name: "italic", .italic, after: " a little.")
+        chapter.paragraph("The document marks ", marked: "this phrase", name: "emphasis", .emphasis, after: " as emphasis.")
+        chapter.paragraph("And ", marked: "both at once", name: "both", .bold, .italic, after: " for good measure.")
+        func name(_ font: CTFont) -> String { CTFontCopyPostScriptName(font) as String }
+        func traits(_ font: CTFont) -> CTFontSymbolicTraits { CTFontGetSymbolicTraits(font) }
+
+        let on = Fixture.formatted(chapter.content, boldText: boldText)
+        let off = Fixture.formatted(chapter.content, shows: false, boldText: boldText)
+        let body = on.font(at: chapter.range("body").lowerBound)
+        let bold = on.font(at: chapter.range("bold").lowerBound)
+        let italic = on.font(at: chapter.range("italic").lowerBound)
+        let both = on.font(at: chapter.range("both").lowerBound)
+        #expect(name(bold) == name(on.font(at: chapter.range("strong").lowerBound)))
+        #expect(name(italic) == name(on.font(at: chapter.range("emphasis").lowerBound)))
+        #expect(traits(italic).contains(.traitItalic) && traits(both).contains(.traitItalic))
+        if !boldText {
+            #expect(traits(bold).contains(.traitBold) && !traits(body).contains(.traitBold))
+            #expect(traits(both).contains(.traitBold) && !traits(italic).contains(.traitBold))
+        }
+        #expect([bold, italic, both].allSatisfy { CTFontGetSize($0) == CTFontGetSize(body) })
+        // The text around them is the body's.
+        #expect(name(on.font(at: chapter.range("bold").upperBound)) == name(body))
+
+        // Off: the body's face, while strong and emphasis stay.
+        for place in ["bold", "italic", "both"] {
+            #expect(name(off.font(at: chapter.range(place).lowerBound)) == name(body), "\(place)")
+        }
+        #expect(name(off.font(at: chapter.range("strong").lowerBound)) == name(on.font(at: chapter.range("strong").lowerBound)))
+        #expect(
+            name(off.font(at: chapter.range("emphasis").lowerBound))
+                == name(on.font(at: chapter.range("emphasis").lowerBound)))
+        #expect(off.string.isEqual(to: Fixture.formatted(chapter.structureOnly, shows: false, boldText: boldText).string))
     }
 
     @Test func underlineAndStrikethroughAreMarked() {
@@ -367,6 +413,14 @@ import Testing
         // Off, only the structure counts.
         let off = Fixture.formatted(Self.chapter.content, shows: false)
         #expect(Fixture.formatted(resized, shows: false).layoutKey == off.layoutKey)
+        // The book's bold and italic move characters too (their glyphs are wider or
+        // narrower), and only while shown.
+        for kind in [ChapterContent.StyleRun.Kind.bold, .italic] {
+            var marked = Self.chapter.content
+            marked.styleRuns.append(ChapterContent.StyleRun(range: 5..<9, kind: kind))
+            #expect(Fixture.formatted(marked).layoutKey != on.layoutKey, "\(kind)")
+            #expect(Fixture.formatted(marked, shows: false).layoutKey == off.layoutKey, "\(kind)")
+        }
 
         // A block's accent decides whether boxes side by side are one, which moves the
         // paragraphs between them.

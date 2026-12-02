@@ -8,9 +8,10 @@ import Foundation
 /// neither indented nor justified, with a paragraph's space before them; emphasis and
 /// strong on top of whatever size they are in; an image alone in its paragraph centered.
 ///
-/// While the appearance shows the book's formatting, its colors, sizes, lines, scripts,
-/// alignment and set-off blocks are set on top (`BookFormatting`); with it off, the string
-/// is exactly what it was before the book's formatting was kept.
+/// While the appearance shows the book's formatting, its bold and italic are set as strong
+/// and emphasis are, and its colors, sizes, lines, scripts, alignment and set-off blocks on
+/// top (`BookFormatting`); with it off, the string is exactly what it was before the book's
+/// formatting was kept.
 ///
 /// Paragraph styles always cover whole paragraphs, as CoreText requires.
 struct ChapterStringBuilder {
@@ -36,7 +37,8 @@ struct ChapterStringBuilder {
             return NSRange(location: lower, length: upper - lower)
         }
 
-        // Headings first, so emphasis inside a heading keeps the heading's size.
+        // Headings first, so emphasis inside a heading keeps the heading's size. The book's own
+        // bold and italic go with strong and emphasis, before its sizes, which keep the face.
         let runs = content.styleRuns.compactMap { run in Self.clamped(run.range, to: length).map { (run.kind, $0) } }
         for case (.heading(let level), let range) in runs {
             text.addAttribute(.font, value: style.heading(level: level), range: NSRange(range))
@@ -52,6 +54,9 @@ struct ChapterStringBuilder {
             case .heading: continue
             case .emphasis: Self.add(.traitItalic, to: text, in: NSRange(range))
             case .strong: Self.add(.traitBold, to: text, in: NSRange(range))
+            case .italic where style.showsBookFormatting: Self.add(.traitItalic, to: text, in: NSRange(range))
+            case .bold where style.showsBookFormatting: Self.add(.traitBold, to: text, in: NSRange(range))
+            case .italic, .bold: continue
             // The book's own formatting (decision 70) is set by `BookFormatting`.
             case .color, .textScale, .underline, .strikethrough, .superscript, .subscript, .alignment, .noIndent,
                 .block:
@@ -121,7 +126,8 @@ struct ChapterStringBuilder {
         return attributes
     }
 
-    /// Emphasis and strong keep the size of the text they are in.
+    /// Emphasis and strong, and the book's italic and bold, keep the size of the text they are
+    /// in.
     private static func add(_ trait: CTFontSymbolicTraits, to text: NSMutableAttributedString, in range: NSRange) {
         text.enumerateAttribute(.font, in: range) { value, subrange, _ in
             guard let value else { return }

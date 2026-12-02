@@ -460,7 +460,8 @@ struct ChapterSplitter {
         for (index, piece) in pieces.enumerated() {
             let stretch = stretches[piece.stretch]
             let text = String(decoding: units[piece.range], as: UTF16.self)
-            let runs = Self.withoutScaleInHeadings(ChapterContent.StyleRun.stored(runsPerPiece[index], in: text), in: text)
+            let runs = Self.withoutBookStyleInHeadings(
+                ChapterContent.StyleRun.stored(runsPerPiece[index], in: text), in: text)
             let isFrontMatter = stretch.isContentsList
                 || (!stretch.isHeaded && piece.stretch == 0 && piece.partCount == 1 && pieces.count > 1
                     && piece.range.count <= Self.frontMatterMaxLength)
@@ -524,8 +525,10 @@ struct ChapterSplitter {
         return positions
     }
 
-    /// Headings have the reader's own sizes: a size inside one is dropped.
-    private static func withoutScaleInHeadings(_ runs: [ChapterContent.StyleRun], in text: String) -> [ChapterContent.StyleRun] {
+    /// Headings have the reader's own size and weight: the book's own size, bold or italic
+    /// (decision 70) inside one is dropped. The EPUB converter makes none in its headings;
+    /// this also clears the paragraphs that became headings here.
+    private static func withoutBookStyleInHeadings(_ runs: [ChapterContent.StyleRun], in text: String) -> [ChapterContent.StyleRun] {
         let units = Array(text.utf16)
         // With the line breaks around them, so what is left of a run starts and ends on text.
         let headings = runs.compactMap { run -> Range<Int>? in
@@ -536,7 +539,10 @@ struct ChapterSplitter {
         }
         guard !headings.isEmpty else { return runs }
         return runs.flatMap { run -> [ChapterContent.StyleRun] in
-            guard case .textScale = run.kind else { return [run] }
+            switch run.kind {
+            case .textScale, .bold, .italic: break
+            default: return [run]
+            }
             var pieces = [run.range]
             for heading in headings where heading.overlaps(run.range) {
                 pieces = pieces.flatMap { piece -> [Range<Int>] in

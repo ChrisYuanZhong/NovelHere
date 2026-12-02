@@ -3,10 +3,10 @@ import CoreModel
 
 /// Turns a document's styled stretches into style runs (decision 70).
 ///
-/// Only what differs from the document's own body text is kept: the reference color and size
-/// are the ones most of its characters outside headings have (the body's, in a document with
-/// no such text), so a book that sets all its paragraphs in #333 at 1.1em gets no runs for
-/// them.
+/// Only what differs from the document's own body text is kept: the reference color, size,
+/// weight and slant are the ones most of its characters outside headings have (the body's,
+/// in a document with no such text), so a book that sets all its paragraphs in #333 at 1.1em
+/// gets no runs for them, and one whose body is bold or italic gets no bold or italic.
 ///
 /// A run follows the text in order and lasts as long as the text keeps its kind: across the
 /// spaces and paragraph breaks inside a styled element, and not across those outside it, as
@@ -65,13 +65,16 @@ struct BookStyleRuns {
 
         // The reference: what most of the body text looks like.
         var colors: [UInt32: Int] = [:], sizes: [Double: Int] = [:], insets: [Double: Int] = [:]
-        var indented = 0, flush = 0, bodyCharacters = 0
+        var weights: [Int: Int] = [:]
+        var indented = 0, flush = 0, bodyCharacters = 0, slanted = 0
         for stretch in stretches where stretch.characters > 0 && !stretch.style.inHeading {
             let style = stretch.style, count = stretch.characters
             bodyCharacters += count
             colors[style.color.sortKey, default: 0] += count
             sizes[style.fontSize, default: 0] += count
             insets[style.inset, default: 0] += count
+            weights[style.fontWeight, default: 0] += count
+            if style.italic { slanted += count }
             if Self.trailingOrCentered(style.alignment) == nil {
                 if style.indented { indented += count } else { flush += count }
             }
@@ -85,12 +88,16 @@ struct BookStyleRuns {
         let referenceSize = (hasBody ? mostCommon(sizes) : nil) ?? bodyStyle?.fontSize ?? CSSCascade.mediumFontSize
         let referenceInset = (hasBody ? mostCommon(insets) : nil) ?? 0
         let indentsParagraphs = hasBody ? indented > flush : bodyStyle?.indented ?? false
+        let reference = Reference(
+            color: referenceColor, size: referenceSize,
+            isBold: ((hasBody ? mostCommon(weights) : nil) ?? bodyStyle?.fontWeight ?? 400) >= Self.boldWeight,
+            isItalic: hasBody ? 2 * slanted > bodyCharacters : bodyStyle?.italic ?? false)
 
         // Text kinds, following the stretches.
         var textRuns: [ChapterContent.StyleRun] = []
         var open: [(kind: Kind, range: Range<Int>)] = []
         for stretch in stretches {
-            let kinds = textKinds(of: stretch.style, referenceColor: referenceColor, referenceSize: referenceSize)
+            let kinds = textKinds(of: stretch.style, reference: reference)
             open.removeAll { run in
                 guard !kinds.contains(run.kind) else { return false }
                 textRuns.append(ChapterContent.StyleRun(range: run.range, kind: run.kind))
@@ -145,13 +152,30 @@ struct BookStyleRuns {
         }
     }
 
-    /// The text kinds a style has against the reference.
-    private func textKinds(of style: TextStyle, referenceColor: CSSColor, referenceSize: Double) -> [Kind] {
+    /// What most of the body text looks like.
+    private struct Reference {
+        var color: CSSColor
+        var size: Double
+        var isBold: Bool
+        var isItalic: Bool
+    }
+
+    /// The lightest weight that is bold (CSS's semibold).
+    static let boldWeight = 600
+
+    /// The text kinds a style has against the reference. Bold and italic are the book's own:
+    /// never in a heading (the reader sets headings in its own weight), and not where a
+    /// strong or emphasis element already sets the text so.
+    private func textKinds(of style: TextStyle, reference: Reference) -> [Kind] {
         var kinds: [Kind] = []
-        if style.color != referenceColor { kinds.append(.color(style.color.readerColor)) }
-        if !style.inHeading, referenceSize > 0, let scale = Self.scale(style.fontSize / referenceSize) {
+        if style.color != reference.color { kinds.append(.color(style.color.readerColor)) }
+        if !style.inHeading, reference.size > 0, let scale = Self.scale(style.fontSize / reference.size) {
             kinds.append(.textScale(scale))
         }
+        if !style.inHeading, !reference.isBold, !style.inStrong, style.fontWeight >= Self.boldWeight {
+            kinds.append(.bold)
+        }
+        if !style.inHeading, !reference.isItalic, !style.inEmphasis, style.italic { kinds.append(.italic) }
         if style.underline { kinds.append(.underline) }
         if style.lineThrough { kinds.append(.strikethrough) }
         if style.position == .superscript { kinds.append(.superscript) }
@@ -362,6 +386,8 @@ extension ChapterContent.StyleRun.Kind {
         case .strikethrough: "9"
         case .superscript: "a"
         case .subscript: "b"
+        case .bold: "c"
+        case .italic: "d"
         }
     }
 }

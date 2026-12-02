@@ -97,9 +97,16 @@ func checkInvariants(_ book: some BookSource, sourceLocation: SourceLocation = #
             }
         }
         for run in chapter.styleRuns {
-            guard case .textScale(let scale) = run.kind else { continue }
-            #expect(ChapterContent.StyleRun.textScaleRange.contains(scale), sourceLocation: sourceLocation)
-            #expect(abs(scale - 1) > ChapterContent.StyleRun.textScaleTolerance, sourceLocation: sourceLocation)
+            switch run.kind {
+            case .textScale(let scale):
+                #expect(ChapterContent.StyleRun.textScaleRange.contains(scale), sourceLocation: sourceLocation)
+                #expect(abs(scale - 1) > ChapterContent.StyleRun.textScaleTolerance, sourceLocation: sourceLocation)
+            case .bold, .italic:
+                break
+            default:
+                continue
+            }
+            // Headings have the reader's own size and weight.
             #expect(!headings.contains { $0.overlaps(run.range) }, sourceLocation: sourceLocation)
         }
         for attachment in chapter.attachments {

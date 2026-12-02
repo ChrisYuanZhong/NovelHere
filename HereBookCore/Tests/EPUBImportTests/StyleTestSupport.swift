@@ -41,6 +41,11 @@ extension ConvertedDocument {
     }
 
     func range(of needle: String) -> Range<Int>? { text.utf16Range(of: needle) }
+
+    /// The text of each run of `kind`, in order.
+    func texts(of kind: RunKind) -> [String] {
+        styleRuns.filter { $0.kind == kind }.compactMap { text.substring(utf16Range: $0.range).map(String.init) }
+    }
 }
 
 func color(_ hex: UInt32) -> RunKind { .color(ReaderColor(hex: hex)) }

@@ -215,6 +215,26 @@ import TXTImport
         try checkInvariants(book)
     }
 
+    /// The book's own bold and italic come through the EPUB converter, and leave the
+    /// paragraphs that the chapter rules make headings.
+    @Test func theBooksBoldAndItalic() throws {
+        let css = "<style>.title { font-weight: bold; font-style: italic } .b { font-weight: 700 } .i { font-style: oblique }</style>"
+        let body = """
+            <p class="title">第一章 风起</p><p>夜色深沉，<span class="b">灯火</span>未熄，<span class="i">风声</span>渐起。</p>
+            <p class="title">第二章 远行</p><p>第二天清晨，他<b>出发</b>了，没有回头。</p>
+            """
+        let book = try open(page(head: css, lang: "zh-CN", body: body))
+        #expect(book.toc.map(\.title) == ["第一章 风起", "第二章 远行"])
+        let first = try book.chapter(at: 0)
+        #expect(first.texts(of: .heading(level: 1)) == ["第一章 风起"])
+        #expect(first.texts(of: .bold) == ["灯火"])
+        #expect(first.texts(of: .italic) == ["风声"])
+        let second = try book.chapter(at: 1)
+        #expect(second.texts(of: .strong) == ["出发"])
+        #expect(!second.styleRuns.contains { $0.kind == .bold || $0.kind == .italic })
+        try checkInvariants(book)
+    }
+
     @Test func refusals() throws {
         #expect(throws: BookImportError.malformed("no text")) { try open(page(body: "<p>   </p>")) }
         #expect(throws: BookImportError.unreadable) {

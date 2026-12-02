@@ -89,7 +89,28 @@ import CoreModel
             Run(range: 0..<1, kind: .block(.box, accent: ReaderColor(hex: 0xC0392B))),
             Run(range: 0..<1, kind: .block(.quote, accent: nil)),
             Run(range: 0..<1, kind: .subscript),
+            Run(range: 0..<1, kind: .bold),
+            Run(range: 0..<1, kind: .italic),
         ]
         #expect(try JSONDecoder().decode([Run].self, from: JSONEncoder().encode(new)) == new)
+    }
+
+    /// The book's own weight and slant are kinds of their own, apart from the document's
+    /// strong and emphasis: rows written before them (decision 70's first runs included)
+    /// decode as they were, and the new kinds keep their names in stored JSON.
+    @Test func boldAndItalicAreKindsOfTheirOwn() throws {
+        let stored = #"[{"range":[0,4],"kind":{"emphasis":{}}},{"range":[0,4],"kind":{"color":{"_0":{"red":1,"green":0,"blue":0}}}},"#
+            + #"{"range":[5,9],"kind":{"bold":{}}},{"range":[5,9],"kind":{"italic":{}}},{"range":[6,7],"kind":{"strong":{}}}]"#
+        let decoded = try JSONDecoder().decode([Run].self, from: Data(stored.utf8))
+        #expect(decoded.map(\.kind) == [
+            .emphasis, .color(ReaderColor(red: 1, green: 0, blue: 0)), .bold, .italic, .strong,
+        ])
+        let encoded = try JSONEncoder().encode([Run(range: 5..<9, kind: .bold), Run(range: 5..<9, kind: .italic)])
+        let objects = try #require(JSONSerialization.jsonObject(with: encoded) as? [[String: Any]])
+        #expect(objects.compactMap { ($0["kind"] as? [String: Any])?.keys.first } == ["bold", "italic"])
+        #expect(Run.Kind.bold != .strong && Run.Kind.italic != .emphasis)
+        #expect(!Run.Kind.bold.isParagraphKind && !Run.Kind.italic.isParagraphKind)
+        // Character kinds: `stored` keeps them where they are.
+        #expect(Run.stored([Run(range: 2..<4, kind: .bold)], in: "ab cd\nef") == [Run(range: 2..<4, kind: .bold)])
     }
 }

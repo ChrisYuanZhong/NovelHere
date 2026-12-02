@@ -5,7 +5,9 @@ extension ChapterContent.StyleRun.Kind {
     public var isParagraphKind: Bool {
         switch self {
         case .alignment, .noIndent, .block: true
-        case .heading, .emphasis, .strong, .color, .textScale, .underline, .strikethrough, .superscript, .subscript: false
+        case .heading, .emphasis, .strong, .bold, .italic, .color, .textScale, .underline, .strikethrough, .superscript,
+             .subscript:
+            false
         }
     }
 }
