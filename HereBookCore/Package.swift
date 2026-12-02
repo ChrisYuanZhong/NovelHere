@@ -55,8 +55,9 @@ let logicModules = [
     // skeleton and fragments, fed to the EPUB converter (decision 72). Written from public
     // format descriptions only (PLAN 14).
     Module(name: "MOBIImport", uses: ["CoreModel", "EPUBImport"]),
-    // PDF text, reflowed into paragraphs and chapters (PDFKit; decision 71).
-    Module(name: "PDFImport", uses: ["CoreModel"]),
+    // PDF text, reflowed into paragraphs and chapters (PDFKit; decision 71); without an
+    // outline, chapters come from TXTImport's chapter rules.
+    Module(name: "PDFImport", uses: ["CoreModel", "TXTImport"]),
     // FictionBook 2, plain or zipped, on EPUBImport's XML parser and ZIP reader (decision 72).
     Module(name: "FB2Import", uses: ["CoreModel", "EPUBImport"]),
     // Word documents (Office Open XML), on EPUBImport's XML parser and ZIP reader (decision 72).
