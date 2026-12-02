@@ -133,10 +133,27 @@ Shortest trailing silence of an audible whole response: **0.616 s**.
 
 **Threshold chosen: 0.5 s** (`AnalyzedAudio.minimumTrailingSilenceSeconds`): 0.116 s below the shortest whole response; 3.8% of these cuts end in at least that much silence and are judged whole.
 
+### Re-measured at 96 kbit/s and the listening speeds (decision 78, 2026-12-02)
+
+The owner's drive: one whole HTTP/2 answer (80,928 bytes, 47 characters, 1.25x) was judged cut five times with 0.5 s ÷ 1.25 = 0.40 s needed. Re-measured at the owner's settings: zh-CN-XiaoxiaoMultilingualNeural, `audio-24khz-96kbitrate-mono-mp3`, 12 synthetic one-sentence texts of 42–47 characters (periods, questions, exclamations, ellipses, quotes, a tone particle, laughter, no punctuation, a dash, and the chapter-end shape of the drive's sentence), at each of 1x (no prosody), 1.25x, 1.5x and 2x. Each request went through the app's own `AzureSpeechClient` (`RequestFactory`, `SynthesisTransfer`, `TransportEvidence`) with a `CloudGate` permit, and a `PieceAnalyzer` read the bytes while they arrived, as `SynthesisScheduler+Flights` does with the store's sink. 48 requests, 2,156 text characters (about 5,400 counted). Every answer was HTTP/2, `endOfBodyUnverified` false, decodable to its end. The streamed analysis gave the same silences as the analysis of the whole file for all 48.
+
+| Speed | Whole answers: closing silence (s) | × speed (s) | Old need 0.5 ÷ speed (s) | New need 0.4 ÷ speed (s) | Cuts inside speech: longest closing silence (s) |
+|---|---|---|---|---|---|
+| 1x | 0.584–0.796 | 0.584–0.796 | 0.500 | 0.400 | 0.270 (7,828 cuts) |
+| 1.25x | 0.470–0.630 | 0.587–0.787 | 0.400 | 0.320 | 0.228 (6,246 cuts) |
+| 1.5x | 0.404–0.548 | 0.606–0.822 | 0.333 | 0.267 | 0.206 (5,190 cuts) |
+| 2x | 0.300–0.424 | 0.600–0.848 | 0.250 | 0.200 | 0.144 (3,864 cuts) |
+
+- The closing silence shrinks with the speed in proportion: × speed it is 0.58–0.85 s at every speed, so a threshold divided by the speed keeps its share. Below 1x it is longer (0.914–1.292 s at 0.6x, 48 kbit/s), and the 1x figure stands.
+- The cuts: every answer cut after every frame from frame 5 to where its closing silence begins, at the frame boundary and 144 bytes into the next frame, analyzed whole. These one-sentence answers have comma pauses but no sentence pause; cuts inside speech or a comma pause ended in at most 0.31 s ÷ the speed. (A cut inside a pause between sentences is not told from a whole answer by any threshold below the pause, as above.)
+- **Threshold chosen: 0.4 s at 1x, divided by speeds above 1x** (`AnalyzedAudio.minimumTrailingSilenceSeconds`, `minimumTrailingSilence(speed:)`): at most 0.68 of the shortest whole answer's silence at every speed, above every cut inside speech. With it, 5.4% of spike a's 5,730 cuts at 1x end in at least the threshold and are judged whole (3.8% at 0.5 s): cuts late in a sentence pause or in the final padding, which matter only where the transport cannot see a cut (HTTP/1.x without a length).
+- Whether the drive's own sentence ends in a short silence or an end that does not decode is not known: its text was not sent. Every cut verdict now logs both (`RequestDiagnostic.audioCut`).
+- Azure gave the same audio for the same text: the 12 answers at 1.25x had the r13 answers' lengths and silences to the frame.
+
 ## Not measured
 
 - A device (the decoder is a system component and may differ there). The simulator runs the Mac's decoder.
 - Stereo streams, MPEG-1 streams (32 kHz and above), streams with padding frames, VBR streams, and real responses at 16 or 48 kHz: no such audio was at hand.
 - Memory use.
-- The trailing silence of other voices, languages, speaking styles, `prosody` rates and output formats: every figure above is one zh-CN voice at the default rate.
+- The trailing silence of other voices, languages, speaking styles and output formats: every figure above is one zh-CN voice (at the default rate at 48 kbit/s, and at 1x to 2x at 96 kbit/s).
 - What a response cut on HTTP/2 or by a proxy looks like in its audio: the cuts above are made by truncating the files.

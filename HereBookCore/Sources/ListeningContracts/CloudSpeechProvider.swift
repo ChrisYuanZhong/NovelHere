@@ -283,9 +283,10 @@ public struct SynthesisCompletion: Sendable, Equatable {
     public var responseIsNotAudio: Bool
     /// A 2xx audio answer ended without an error, and nothing at the transport level
     /// proves that its body is whole (`TransportEvidence.endOfBodyUnverified`: HTTP/1.x
-    /// without `Content-Length`). For the log: the outcome is decided by the audio in
-    /// every case (`outcome(audio:)`), because a cut body is not always visible to the
-    /// transport even where this is false.
+    /// without `Content-Length`). The audio is judged in every case (`outcome(audio:)`);
+    /// this decides what a cut verdict means: with it, the body may have lost its end
+    /// unseen and the cut is the link's (`startedThenDropped`); without it the transport
+    /// saw the body end, and the cut is the audio's (`cutAudio`, decision 78).
     public var endOfBodyUnverified: Bool
     /// `TransportEvidence.wasResent`: CFNetwork sent the request more than once, which
     /// PLAN 6.7 rule 5 says must not happen. The report already reads it as fully sent.
@@ -337,9 +338,11 @@ public struct SynthesisCompletion: Sendable, Equatable {
     /// - Parameter audio: the decoder's verdict on the audio of a 2xx answer
     ///   (`AnalyzedAudio.verdict(speed:)`); the caller supplies it, the provider cannot. It
     ///   counts only for a 2xx audio answer that the transport reported complete: `.cut`
-    ///   makes it `.startedThenDropped` (then `TextResult.dropped` with what the salvage
-    ///   kept, and the gate and the ledger book the rest as lost), `.silentOrTooShort`
-    ///   `.silentAudio`. The default, `.whole`, is for endings with no audio to judge.
+    ///   makes it `.cutAudio` when the transport saw the body end (`endOfBodyUnverified`
+    ///   false: the content's verdict, decision 78), else `.startedThenDropped` (then
+    ///   `TextResult.dropped` with what the salvage kept, and the gate and the ledger book
+    ///   the rest as lost); `.silentOrTooShort` makes it `.silentAudio`. The default,
+    ///   `.whole`, is for endings with no audio to judge.
     public func outcome(audio: ReceivedAudioVerdict = .whole) -> AttemptOutcome {
         if let localFailure { return .neverSent(localFailure.neverSentCause) }
         if responseIsNotAudio, let status = report.httpStatus, (200..<300).contains(status) {
@@ -348,6 +351,7 @@ public struct SynthesisCompletion: Sendable, Equatable {
         var report = report
         report.audioIsSilentOrTooShort = audio == .silentOrTooShort
         report.audioIsCut = audio == .cut
+        report.transportEndedBody = !endOfBodyUnverified
         let outcome = AttemptClassifier.classify(report)
         if outcome == .neverSent(.noPath), unavailableReason?.isRequestRestriction == true {
             return .neverSent(.canceled)

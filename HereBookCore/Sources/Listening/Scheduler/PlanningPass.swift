@@ -192,7 +192,7 @@ struct PlanningPass: Sendable {
             case .nothing: return nil
             }
         }
-        if listener.previousSentenceRequested, case .request = backfill(pressed: true, caps: .none) {
+        if listener.previousSentenceRequested, !playheadNeedsRequest, case .request = backfill(pressed: true, caps: .none) {
             return (.backfill(pressed: true), .interactive)
         }
         var before: TimeInterval = 0
@@ -213,6 +213,21 @@ struct PlanningPass: Sendable {
             return (.backfill(pressed: false), priority)
         }
         return nil
+    }
+
+    /// The sentence the listener is at (the first spoken one from the playhead) has no
+    /// audio and none on its way. "上一句" moves the playhead to the sentence before; when
+    /// that one is such a hole it is bought before the back-fill behind it (decision 78: on
+    /// 2026-12-01 at 22:56:52Z the back-fill went first, the playhead's piece came behind
+    /// the seek pacing, and the 4 s grace gave the sentence to the on-device voice).
+    private var playheadNeedsRequest: Bool {
+        guard let first = chapters.first, first.view.chapter.chapterIndex == listener.playhead.chapterIndex else {
+            return false
+        }
+        let sentences = first.coverage.sentences
+        var index = max(listener.playhead.sentenceIndex, 0)
+        while index < sentences.count, sentences[index].isSkipped { index += 1 }
+        return first.coverage.needsRequest(index, inFlight: first.inFlight + first.excluded)
     }
 
     // MARK: - The decision

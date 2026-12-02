@@ -146,6 +146,9 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// 400 / 415 answers per piece and voice (`PieceErrorPolicy`), until the book's text
     /// changes or the book is forgotten.
     var rejections: [RejectionKey: Int] = [:]
+    /// Decision 78: cut verdicts on whole answers per sentence and voice, until the book's
+    /// text changes or the book is forgotten.
+    var cutSentences = CutSentences()
     var succeededConfigs: Set<String> = []
     /// Audio of complete pieces per voice: seconds, characters and pieces.
     var measuredAudio: [VoiceFingerprint: MeasuredAudio] = [:]
@@ -449,6 +452,7 @@ public actor SynthesisScheduler: SynthesisScheduling {
         checkHeldStoreSoon()
         plans.forgetBook(bookID)
         rejections = rejections.filter { $0.key.chapter.bookID != bookID }
+        cutSentences.forgetBook(bookID)
         downloadTextChanged(bookID: bookID)
         announcedChapters = announcedChapters.filter { $0.bookID != bookID }
         audioChanged(inBook: bookID)

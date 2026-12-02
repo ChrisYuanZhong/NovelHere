@@ -174,7 +174,14 @@ import TTSControl
         #expect(completion.outcome() == .complete)
         #expect(completion.outcome(audio: .whole) == .complete)
         #expect(completion.outcome(audio: .silentOrTooShort) == .silentAudio)
-        #expect(completion.outcome(audio: .cut) == .startedThenDropped)
+        // Decision 78: the transport saw this body end (the default `endOfBodyUnverified`
+        // false: HTTP/2, HTTP/3 or a length), so a cut is the audio's verdict, not the link's.
+        #expect(completion.outcome(audio: .cut) == .cutAudio)
+        // Where only the audio could say whether the body ended, a cut stays a drop.
+        var unverified = completion
+        unverified.endOfBodyUnverified = true
+        #expect(unverified.outcome(audio: .cut) == .startedThenDropped)
+        #expect(unverified.outcome(audio: .whole) == .complete)
         // The verdict does not turn a rejected request into a silent or a cut one.
         let rejected = Self.completion(AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 400))
         for verdict in ReceivedAudioVerdict.allCases {

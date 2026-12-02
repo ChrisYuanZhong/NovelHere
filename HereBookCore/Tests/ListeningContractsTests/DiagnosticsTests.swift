@@ -89,7 +89,9 @@ import TTSControl
         let settlement = try #require(settled)
         return RequestDiagnostic(
             configID: "01K7ZZ4S2NJ15D0BCJK1X6EH7N", session: SessionKey(host: token.host, session: token.session),
-            purpose: .interactive, characters: 40, completion: completion, settlement: settlement)
+            purpose: .interactive, characters: 40, completion: completion, settlement: settlement,
+            audioCut: AudioCutDiagnostic(
+                audioSeconds: 6.744, closingSilenceSeconds: 0.38, neededSilenceSeconds: 0.32, endUndecodable: false))
     }
 
     /// One event of every kind, with every optional filled. The switch has no default: a
@@ -269,6 +271,26 @@ import TTSControl
             == ["configUnusable", "secretStoreUnavailable", "nothingToSay", "sessionRetired", "spendGuard"])
     }
 
+    /// Decision 78: a cut verdict says why in its log line, in whole milliseconds: the audio's
+    /// length, the silence it ends in, the silence a whole answer needs, and whether its end
+    /// decoded. Nothing of it for other endings, and entries written before it still read.
+    @Test func aCutVerdictSaysWhy() throws {
+        let cut = AudioCutDiagnostic(audioSeconds: 6.7444, closingSilenceSeconds: 0.3796, neededSilenceSeconds: 0.32, endUndecodable: false)
+        #expect(cut.audioMilliseconds == 6_744 && cut.closingSilenceMilliseconds == 380 && cut.neededSilenceMilliseconds == 320)
+        #expect(!cut.endUndecodable)
+        let unanalyzed = AudioCutDiagnostic(audioSeconds: nil, closingSilenceSeconds: nil, neededSilenceSeconds: 0.4, endUndecodable: true)
+        #expect(unanalyzed.audioMilliseconds == nil && unanalyzed.closingSilenceMilliseconds == nil && unanalyzed.endUndecodable)
+        let event = try Self.requestEvent()
+        #expect(event.audioCut == cut)
+        let json = String(decoding: try JSONEncoder().encode(DiagnosticEvent.request(event)), as: UTF8.self)
+        #expect(json.contains("\"closingSilenceMilliseconds\":380"))
+        // An entry of an earlier build has no such field.
+        var older = try JSONSerialization.jsonObject(with: JSONEncoder().encode(event)) as? [String: Any] ?? [:]
+        older["audioCut"] = nil
+        let decoded = try JSONDecoder().decode(RequestDiagnostic.self, from: JSONSerialization.data(withJSONObject: older))
+        #expect(decoded.audioCut == nil && decoded.outcome == event.outcome)
+    }
+
     @Test func everyAttemptOutcomeHasAName() {
         typealias Outcome = RequestDiagnostic.Outcome
         var seen: Set<Outcome> = []
@@ -278,7 +300,8 @@ import TTSControl
         #expect(Outcome(.neverSent(.tls)) == .neverSentTLS)
         let others: [(AttemptOutcome, Outcome)] = [
             (.notFullySent, .notFullySent), (.httpStatus(429), .httpStatus), (.possiblySent, .possiblySent),
-            (.startedThenDropped, .startedThenDropped), (.silentAudio, .silentAudio), (.complete, .complete),
+            (.startedThenDropped, .startedThenDropped), (.cutAudio, .cutAudio), (.silentAudio, .silentAudio),
+            (.complete, .complete),
         ]
         for (outcome, name) in others {
             #expect(Outcome(outcome) == name)

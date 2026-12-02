@@ -3,10 +3,11 @@
 /// `SynthesisCompletion.outcome(audio:)`.
 ///
 /// It is judged from the audio alone, whatever the transport said (PLAN 6.7 "What an
-/// attempt costs"). URLSession reports a chunked HTTP/1.1 body that lost its end as a
-/// success (`SynthesisCompletion.endOfBodyUnverified`), and nothing proves that HTTP/2 or
-/// a proxy never does the same; every whole Azure answer ends in a long silence, so an
-/// answer whose audio stops without one was cut.
+/// attempt costs"): every whole Azure answer ends in a long silence, so an answer whose
+/// audio stops without one ends cut. What that means depends on the transport (decision
+/// 78): URLSession reports a chunked HTTP/1.1 body that lost its end as a success
+/// (`SynthesisCompletion.endOfBodyUnverified`), so there the cut may be the link's; where
+/// the transport saw the body end, the audio itself ends so.
 public enum ReceivedAudioVerdict: Sendable, Hashable, CaseIterable {
     /// Audible, decodable to its end, and ending in the trailing silence every whole
     /// answer has: the response arrived whole.
@@ -15,8 +16,11 @@ public enum ReceivedAudioVerdict: Sendable, Hashable, CaseIterable {
     /// a whole answer under ~0.5 s. A loss, and the text is never sent to this voice again.
     case silentOrTooShort
     /// Audible, but the audio stops without that trailing silence, or stops being
-    /// decodable part way: the answer did not arrive whole although the transport saw no
-    /// error. `startedThenDropped`: kept up to its last high-confidence sentence end
+    /// decodable part way. Kept up to its last high-confidence sentence end
     /// (`AnalyzedAudio.salvage()`), and only the sentences after it are asked for again.
+    /// Where the transport could not see the body's end (HTTP/1.x without a length) the
+    /// answer may have lost it unseen: `startedThenDropped`, a loss of the link. Where it
+    /// saw the end, the audio itself ends so: `cutAudio`, the content's verdict
+    /// (decision 78).
     case cut
 }

@@ -35,12 +35,17 @@ public struct SalvageCut: Sendable, Equatable {
 public struct AnalyzedAudio: Sendable {
     /// Audio shorter than this is not a spoken answer (PLAN 6.7: "under ~0.5 s").
     public static let minimumUsableSeconds: TimeInterval = 0.5
-    /// The shortest trailing silence a whole answer ends in. Azure pads every response
-    /// with about 0.64 s. Measured on the responses of spike a (docs/spikes/streaming-decode.md,
-    /// "Is the response whole?"): 0.616 to 1.302 s in the whole ones; of 5,730 cuts of them,
-    /// 3.8% end in at least 0.5 s, those late in a pause between sentences or in the final
-    /// padding. A cut late in a sentence pause is therefore taken for a whole answer.
-    public static let minimumTrailingSilenceSeconds: TimeInterval = 0.5
+    /// The trailing silence a whole answer ends in at least, at 1x; divided by speeds above
+    /// 1x (`minimumTrailingSilence(speed:)`). Azure pads every response with about 0.6 s
+    /// of listening time. Measured (decision 78; docs/spikes/streaming-decode.md, "Is the
+    /// response whole?"), as seconds at 1x (the silence times the speed): whole answers end
+    /// in 0.584 to 0.848 s (48 answers at 96 kbit/s and 1x, 1.25x, 1.5x and 2x, through the
+    /// app's transport and streaming analysis; 0.616 s and up in spike a at 48 kbit/s),
+    /// cuts inside speech and comma pauses in at most 0.31 s. 0.4 s sits between the two
+    /// with room on both sides. A cut late in a sentence pause or in the final padding is
+    /// still taken for a whole answer (5.4% of spike a's 5,730 cuts at 1x; 3.8% at the
+    /// 0.5 s used before).
+    public static let minimumTrailingSilenceSeconds: TimeInterval = 0.4
 
     public let sentences: [AlignmentSentence]
     /// Canonical samples in the whole frames that were received.
@@ -110,13 +115,19 @@ public struct AnalyzedAudio: Sendable {
         silences.last.flatMap { $0.endSample >= sampleCount ? $0.duration : nil } ?? 0
     }
 
+    /// The closing silence a whole answer synthesized at `speed` (the SSML prosody rate)
+    /// ends in at least: `minimumTrailingSilenceSeconds` divided by speeds above 1x. The
+    /// server's closing silence shrinks with the speed in proportion (measured 0.300 to
+    /// 0.424 s at 2x, 0.584 to 0.796 s at 1x), so the margin keeps its share at every speed.
+    public static func minimumTrailingSilence(speed: Double) -> TimeInterval {
+        minimumTrailingSilenceSeconds / max(speed.isFinite ? speed : 1, 1)
+    }
+
     /// The audio, synthesized at `speed` (the SSML prosody rate), ends the way every whole
     /// answer does: decodable to its end, and in a silence of at least
-    /// `minimumTrailingSilenceSeconds` divided by speeds above 1x. The server's closing
-    /// silence shrinks with the speed (about 0.43 s at 1.5x).
+    /// `minimumTrailingSilence(speed:)`.
     public func endsLikeAWholeAnswer(speed: Double) -> Bool {
-        let minimum = Self.minimumTrailingSilenceSeconds / max(speed.isFinite ? speed : 1, 1)
-        return decodeError == nil && trailingSilence >= minimum
+        decodeError == nil && trailingSilence >= Self.minimumTrailingSilence(speed: speed)
     }
 
     /// What the audio, synthesized at `speed`, says about a 2xx answer that the transport

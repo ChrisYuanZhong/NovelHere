@@ -68,6 +68,8 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
         public var lossGapLadder = RetryDefaults.lossGapLadder
         public var earlyAttemptSpacingSeconds = RetryDefaults.earlyAttemptSpacingSeconds
         public var fastChecksForEarlyAttempt = RetryDefaults.fastChecksForEarlyAttempt
+        public var gapCheckIntervalSeconds = RetryDefaults.gapCheckIntervalSeconds
+        public var gapRecoveryCheckIntervalSeconds = RetryDefaults.gapRecoveryCheckIntervalSeconds
         public var serverGapLadder = RetryDefaults.serverGapLadder
         public var briefOfflineSeconds = RetryDefaults.briefOfflineSeconds
         public var hostSilenceBeforeCheckSeconds = RetryDefaults.hostSilenceBeforeCheckSeconds
@@ -247,10 +249,12 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// Puts back what `linkMemory` returned before the app ended, so a relaunch does not
     /// start rule 4's gap ladder over on a link that is still bad. A remembered host starts
     /// `degraded`: a check, then one small piece, no sooner than the remembered gap allows.
+    /// A memory with nothing left in it (`LinkMemory.isSpent`: level 0, its ceiling run out,
+    /// no gap) is passed over: the host starts as a cold start does (decision 78).
     /// Hosts may be registered before or after this call.
     public mutating func restoreLinkMemory(_ memory: [LinkMemory], now: TimeInterval) {
         stamp += 1
-        for entry in memory {
+        for entry in memory where !entry.isSpent {
             let host = HostKey(entry.host)
             var link = links[host] ?? HostLink()
             link.lossLevel = min(max(link.lossLevel, entry.lossLevel), policy.lossGapLadder.count)
@@ -285,7 +289,11 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// 6. The gates of rule 4 (loss gap), `serverTrouble` and rule 6 (strict gap). While a
     ///    gate is closed no check runs either; the answer carries the time the gate opens.
     ///    The one early attempt of rule 4 lifts the loss gap for its check and its piece;
-    ///    if that check fails the gap stands again.
+    ///    if that check fails the gap stands again. One exception (decision 78): while the
+    ///    on-device voice stands in and rule 4's gap is the only gate, the free check runs
+    ///    once a minute (and at once after a trigger), and three fast checks after a failed
+    ///    one grant the early attempt (`finishCheck`), once per rung of the ladder; then
+    ///    the checks stop until the rung changes. No text goes on a timer.
     /// 7. Rule 2: a check first - always outside `healthy`, and in `healthy` when a check is
     ///    owed (cold start, resume, new network) or no byte arrived from the host for 10 s.
     ///    A passed check is valid for 5 s.
@@ -382,6 +390,22 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             gates.append((until, .governor))
         }
         if let latest = gates.max(by: { $0.until < $1.until }) {
+            // Decision 78: the check is free, so while the on-device voice stands in for
+            // the cloud voice inside rule 4's gap, it runs once a minute. A passed one sends
+            // no text; three fast ones after a failed one are the early attempt's trigger
+            // ("the link has come back"), once per rung of the ladder: once they have
+            // granted it, checks stop until the rung changes or the gap opens.
+            if gates.count == 1, latest.reason == .lossBackoff, purpose != .buffering, demand.localVoiceActive,
+               !link.hasSpentGapAttempt {
+                if link.checkInFlight != nil { return .sendNothing(.checkInFlight, wakeAt: nil) }
+                let at = max(
+                    link.nextCheckTime(now: now, cadence: cadence),
+                    link.nextGapCheckTime(
+                        now: now, interval: policy.gapCheckIntervalSeconds,
+                        confirming: policy.gapRecoveryCheckIntervalSeconds))
+                if at > now { return .sendNothing(.lossBackoff, wakeAt: min(at, latest.until)) }
+                return .runReachabilityCheck(checkPermit(host: entry.host, link: link, isForced: false))
+            }
             return .sendNothing(latest.reason, wakeAt: latest.until)
         }
 
@@ -464,6 +488,13 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// - Failed (no answer, 429, certificate failure): `degraded`, with no loss recorded and
     ///   nothing counted against the limiter, the ledger or the governor. An early attempt
     ///   of rule 4 that this check was for is over: the gap stands again.
+    /// - Inside rule 4's gap (decision 78; checks run there only while the on-device voice
+    ///   stands in): each check, passed or failed, puts the next a minute later. Three
+    ///   consecutive fast passes after a failed check grant the early attempt; the two that
+    ///   confirm the first follow 5 s apart. Fast passes with no failure before them grant
+    ///   nothing: on a link whose checks pass and whose audio does not arrive, they say
+    ///   nothing new. They grant it once per rung of the gap ladder
+    ///   (`HostLink.hasSpentGapAttempt`).
     /// - 5xx: `serverTrouble`.
     /// - A certificate failure is a `configError` for every enabled config on the host
     ///   that has never succeeded (a wrong host; PLAN 6.7 state table) and network trouble
@@ -512,6 +543,8 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
         }
         if result == .noPath { staleReportOverrideEnded(now: now) }
         guard var link = links[token.host] else { return verdict }
+        let inLossGap = link.isInLossGap(now: now)
+        if inLossGap { link.lastGapCheckEndedAt = now }
         switch verdict {
         case .passed(let roundTrip):
             let median = ReachabilityCheck.median(of: link.roundTrips)
@@ -525,7 +558,10 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             }
             if ReachabilityCheck.isFast(roundTrip: roundTrip, median: median) {
                 link.fastCheckStreak += 1
-                if link.fastCheckStreak >= policy.fastChecksForEarlyAttempt {
+                if inLossGap {
+                    link.noteFastCheckInGap(
+                        now: now, needed: policy.fastChecksForEarlyAttempt, spacing: policy.earlyAttemptSpacingSeconds)
+                } else if link.fastCheckStreak >= policy.fastChecksForEarlyAttempt {
                     link.fastCheckStreak = 0
                     link.grantEarlyAttempt(now: now, spacing: policy.earlyAttemptSpacingSeconds)
                 }
@@ -537,6 +573,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
 
         case .failed:
             link.fastCheckStreak = 0
+            if inLossGap { link.gapCheckFailed = true }
             link.lastCheckEndedAt = now
             // Rule 4: the early attempt an event granted ends with its check.
             link.earlyAttemptCredit = false
@@ -634,6 +671,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// | possibly sent | all lost | kept | loss: rules 4 and 6, `degraded` |
     /// | started then dropped | lost beyond the kept part | kept | loss: rules 4 and 6, `degraded` |
     /// | silent 200 | all lost | kept | rule 6 only; never re-sent to this voice |
+    /// | cut audio in a whole body | used | kept | as complete for the link; the part after the last sure sentence end is a hole again (decision 78) |
     /// | complete | used | kept | success; "clean" if faster than playback |
     ///
     /// A loss "at the smallest size" (rule 4's gap) is judged by the piece that was sent:
@@ -666,12 +704,16 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             ticket: token.ticket, followUp: .requestAgainThroughGate, wasRateLimited: false)
         var endedGovernorMode: WasteGovernor.Mode?
 
-        if result.outcome != .complete, path == .none { requestFailedWhileOffline = true }
+        if result.outcome != .complete, result.outcome != .cutAudio, path == .none { requestFailedWhileOffline = true }
 
         switch result.outcome {
-        case .complete:
+        case .complete, .cutAudio:
+            // Decision 78: audio that ends cut in a body the transport saw end whole is a
+            // verdict on the content. The link delivered: no loss, no gap, no smaller piece.
+            // The characters were received; what the audio does not confirm is asked for
+            // again in the next piece.
             settlement.usage.received = reserved
-            settlement.followUp = .stored
+            settlement.followUp = result.outcome == .complete ? .stored : .requestAgainThroughGate
             link.noteByte(now: now, session: token.session)
             health?.recordSuccess(now: now)
             link.endUnsentSequence()
@@ -1275,6 +1317,26 @@ struct HostLink: Sendable, Equatable {
     var roundTrips: [TimeInterval] = []
     var fastCheckStreak = 0
 
+    // Rule 4 with rule 2 (decision 78): checks inside the loss gap while the on-device
+    // voice stands in.
+    /// When the last check inside the gap ended, passed or failed; nil after a trigger.
+    var lastGapCheckEndedAt: TimeInterval?
+    /// A check inside the gap failed since the gap opened or since the early attempt the
+    /// last three fast checks granted: fast checks now say the link came back.
+    var gapCheckFailed = false
+    /// The rung of the gap ladder (`lossLevel`) at which checks inside the gap last granted
+    /// the early attempt. They grant it once per rung: a link whose text is always lost and
+    /// whose checks fail and pass in turn (patchy cellular) is otherwise sent a paid piece
+    /// every 70 s or so, on the check schedule (review finding voice-code-2). With it, the
+    /// steady state with every text lost stays rule 6's 2 requests an hour.
+    var gapAttemptGrantedAtLevel: Int?
+
+    /// The checks inside the gap have granted their early attempt at this rung: they stop
+    /// until the rung changes or the gap opens.
+    var hasSpentGapAttempt: Bool {
+        gapAttemptGrantedAtLevel == lossLevel
+    }
+
     /// Nothing has been learned about the host in this process: no check passed, no byte
     /// arrived, nothing was lost.
     var isUntouched: Bool {
@@ -1295,10 +1357,47 @@ struct HostLink: Sendable, Equatable {
         return time
     }
 
-    /// A trigger: the next check goes at once and the decay starts over.
+    /// Rule 4's gap is closed at `now`.
+    func isInLossGap(now: TimeInterval) -> Bool {
+        lossGateUntil.map { $0 > now } ?? false
+    }
+
+    /// When the next check inside the loss gap may start (decision 78): `interval` after the
+    /// end of the previous one, passed or failed; `confirming` after it while fast passes
+    /// that follow a failed check are confirming that the link came back; at once when none
+    /// ran since the gap opened or since a trigger.
+    func nextGapCheckTime(now: TimeInterval, interval: TimeInterval, confirming: TimeInterval) -> TimeInterval {
+        guard let ended = lastGapCheckEndedAt else { return now }
+        return max(now, ended + (gapCheckFailed && fastCheckStreak > 0 ? confirming : interval))
+    }
+
+    /// A fast check passed inside the loss gap (`fastCheckStreak` already counts it). After
+    /// a failed check it is evidence that the link came back: the `needed`-th in a row
+    /// grants the early attempt (at most once per `spacing`; until it can be granted, each
+    /// further fast pass asks again), once per rung of the ladder (`hasSpentGapAttempt`).
+    mutating func noteFastCheckInGap(now: TimeInterval, needed: Int, spacing: TimeInterval) {
+        guard gapCheckFailed, fastCheckStreak >= needed, !hasSpentGapAttempt else { return }
+        grantEarlyAttempt(now: now, spacing: spacing)
+        if earlyAttemptCredit {
+            gapCheckFailed = false
+            fastCheckStreak = 0
+            gapAttemptGrantedAtLevel = lossLevel
+        }
+    }
+
+    /// A gap opened, started again or ended: the checks inside it start from nothing.
+    mutating func forgetGapChecks() {
+        lastGapCheckEndedAt = nil
+        gapCheckFailed = false
+        fastCheckStreak = 0
+    }
+
+    /// A trigger: the next check goes at once and the decay starts over (also inside the
+    /// loss gap, decision 78).
     mutating func restartCheckSequence() {
         checkSequenceStartedAt = nil
         lastCheckEndedAt = nil
+        lastGapCheckEndedAt = nil
         endUnsentSequence()
     }
 
@@ -1417,6 +1516,7 @@ struct HostLink: Sendable, Equatable {
         lossLevel = min(lossLevel + 1, ladder.count)
         lossGateUntil = now + ladder[lossLevel - 1]
         earlyAttemptCredit = false
+        forgetGapChecks()
     }
 
     /// A lost early attempt: "the ladder position is kept". The gap of the level the
@@ -1428,12 +1528,19 @@ struct HostLink: Sendable, Equatable {
         }
         lossGateUntil = max(lossGateUntil ?? now, now + ladder[min(lossLevel, ladder.count) - 1])
         earlyAttemptCredit = false
+        // A lost early attempt: another one from checks needs a new failure first, and
+        // after one that checks granted they grant none at this rung
+        // (`gapAttemptGrantedAtLevel` is kept), so the link is not tried again on the check
+        // schedule.
+        forgetGapChecks()
     }
 
     /// A clean success means text flows, so no gap is open after it.
     mutating func openLossGate() {
         lossGateUntil = nil
         earlyAttemptCredit = false
+        forgetGapChecks()
+        gapAttemptGrantedAtLevel = nil
     }
 
     /// One level back per clean success of a piece of the smallest size or more.

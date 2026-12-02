@@ -25,6 +25,8 @@ extension SynthesisScheduler {
         /// TTS characters of what was stored (`stored`): the whole piece, or the salvaged
         /// sentences. A download's progress counts them (`DownloadEvent.stored`).
         var storedCharacters = 0
+        /// The decoder's figures when it judged the audio cut, for the request's log line.
+        var audioCut: AudioCutDiagnostic?
     }
 
     func startPump(_ id: UInt64) {
@@ -204,11 +206,14 @@ extension SynthesisScheduler {
             dependencies.diagnostics.record(.request(RequestDiagnostic(
                 configID: flight.config.id, session: SessionKey(host: flight.token.host, session: flight.token.session),
                 purpose: flight.purpose, characters: flight.piece.characterCount, completion: completion,
-                settlement: settlement)))
-            let cleanSuccess = settlement.outcome == .complete && ending.result.deliveredFasterThanPlayback
+                settlement: settlement, audioCut: ending.audioCut)))
+            let delivered = settlement.outcome == .complete || settlement.outcome == .cutAudio
+            let cleanSuccess = delivered && ending.result.deliveredFasterThanPlayback
             if settlement.usage.lost > 0 || cleanSuccess { saveLinkMemory() }
         }
-        if ending.result.outcome == .complete {
+        if ending.result.outcome == .complete || ending.result.outcome == .cutAudio {
+            // A cut answer has no whole audio to measure the pace on (`wholeAudio` is nil),
+            // but it says the config works.
             await noteSuccess(flight, analysis: ending.wholeAudio)
         }
         if ending.stored != nil { await applyRetentionIfDue() }
@@ -229,6 +234,11 @@ extension SynthesisScheduler {
         let judgesAudio = transportComplete && flight.storeLoss == nil
         // Audio at a server rate above 1x ends in a shorter silence (`verdict(speed:)`).
         let verdict: ReceivedAudioVerdict = judgesAudio ? (analysis?.verdict(speed: flight.speed) ?? .cut) : .whole
+        // Decision 78: every cut verdict says why in the request's log line.
+        let audioCut = verdict == .cut ? AudioCutDiagnostic(
+            audioSeconds: analysis?.duration, closingSilenceSeconds: analysis?.trailingSilence,
+            neededSilenceSeconds: AnalyzedAudio.minimumTrailingSilence(speed: flight.speed),
+            endUndecodable: analysis.map { $0.decodeError != nil } ?? true) : nil
         let outcome = completion.outcome(audio: verdict)
         switch outcome {
         case .complete:
@@ -253,7 +263,11 @@ extension SynthesisScheduler {
                 return await endLocally(failed, completion: completion, analysis: analysis)
             }
         case .startedThenDropped:
-            return await salvage(flight, analysis: analysis)
+            var ending = await salvage(flight, analysis: analysis)
+            ending.audioCut = audioCut
+            return ending
+        case .cutAudio:
+            return await keepWhatTheAudioConfirms(flight, completion: completion, analysis: analysis, audioCut: audioCut)
         case .silentAudio:
             if let sink = flight.sink, await !endSink(sink, .unusable, in: flight.chapter) {
                 plans.addUnrecordedExclusion(flight.piece.sentenceRange, in: flight.chapter, fingerprint: flight.config.fingerprint)
@@ -324,6 +338,27 @@ extension SynthesisScheduler {
         return false
     }
 
+    /// Decision 78: the whole answer arrived and its audio ends cut. What the audio confirms
+    /// is kept as after a drop (rule 5); for the link it is a delivered response
+    /// (`TextResult.cutAudio`), so the sentences after the kept part go into the next piece
+    /// of normal size. The sentence the audio stops confirming in has one cut verdict more
+    /// (`CutSentences`; the ones after it, which the audio may never have reached, none). At
+    /// its second it is not asked of this voice again in this process: the next voice, else
+    /// the on-device voice, reads it, as after a silent 200.
+    private func keepWhatTheAudioConfirms(
+        _ flight: RequestFlight, completion: SynthesisCompletion, analysis: AnalyzedAudio?, audioCut: AudioCutDiagnostic?
+    ) async -> Ending {
+        let kept = await keepConfirmedPart(of: flight, analysis: analysis)
+        if let cut = CutSentences.cutSentence(in: flight.piece.sentenceRange, keptEnd: kept.end, sentences: flight.sentences),
+           cutSentences.record(cut, in: flight.chapter, sentences: flight.sentences, fingerprint: flight.config.fingerprint) {
+            plans.addUnrecordedExclusion(cut..<cut + 1, in: flight.chapter, fingerprint: flight.config.fingerprint)
+        }
+        let audioSeconds = analysis?.duration ?? Double(flight.piece.characterCount) * flight.secondsPerCharacter
+        let result = TextResult.cutAudio(fasterThanPlayback: completion.timing.deliveredFasterThanPlayback(
+            audioSeconds: audioSeconds, rate: PlaybackRate.normal))
+        return Ending(result: result, stored: kept.stored, storedCharacters: kept.characters, audioCut: audioCut)
+    }
+
     /// Rule 5 after a cut: the received part is kept up to its last sure sentence end, and
     /// only the sentences after it become a hole again.
     private func salvage(_ flight: RequestFlight, analysis: AnalyzedAudio?) async -> Ending {
@@ -338,11 +373,11 @@ extension SynthesisScheduler {
 
     /// Ends the sink with the sentences up to the last sure sentence end of the bytes that
     /// reached it (`fail(keeping:)`), or with nothing. Counted and display characters of
-    /// what was stored.
+    /// what was stored, and the end of its sentence range (nil when nothing was stored).
     private func keepConfirmedPart(
         of flight: RequestFlight, analysis: AnalyzedAudio?
-    ) async -> (stored: StoredPiece?, counted: Int, characters: Int) {
-        guard let sink = flight.sink else { return (nil, 0, 0) }
+    ) async -> (stored: StoredPiece?, counted: Int, characters: Int, end: Int?) {
+        guard let sink = flight.sink else { return (nil, 0, 0, nil) }
         let cut = analysis?.salvage()
         let planner = PiecePlanner(
             sentences: flight.sentences, requestSize: flight.config.config.requestSize,
@@ -358,10 +393,10 @@ extension SynthesisScheduler {
             await endSink(sink, .discarded, in: flight.chapter)
             stored = nil
         }
-        guard stored != nil else { return (nil, 0, 0) }
+        guard stored != nil else { return (nil, 0, 0, nil) }
         return (
             stored, salvage.keptBillable { BillableCounter.count(text: $0, config: flight.config.azure) },
-            salvage.kept?.characterCount ?? 0)
+            salvage.kept?.characterCount ?? 0, salvage.kept?.sentenceRange.upperBound)
     }
 
     /// A 400 / 415: re-sanitized and retried once (the range is a hole again), then handed

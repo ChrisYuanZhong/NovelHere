@@ -229,8 +229,13 @@ private let warmUp: TimeInterval = 300
         #expect(rig.lost(from: warmUp, to: warmUp + 3600) - firstLoss <= 1200)
         #expect(rig.lost(from: warmUp + 3600, to: warmUp + 7200) <= 450)
         #expect(rig.lost(from: warmUp + 7200, to: warmUp + 10800) <= 450)
-        // Every text request had a passed check just before it.
-        #expect(rig.checks(from: warmUp, to: .infinity) <= rig.texts(from: warmUp, to: .infinity).count + 2)
+        // Every text request had a passed check just before it. While the on-device voice
+        // stands in, the free check also runs inside the gaps, once a minute (decision 78);
+        // on this link it always passes, so it grants no early attempt and the gaps above are
+        // the ladder's.
+        let sent = rig.texts(from: warmUp, to: .infinity)
+        #expect(sent.allSatisfy { text in rig.checks.contains { $0.passed && $0.time <= text.time && $0.time >= text.time - 5 } })
+        #expect(rig.checks.filter { $0.time >= warmUp }.allSatisfy { $0.passed })
         await rig.expectInvariants()
         report("check passes, no audio arrives, 3 h", "hour 1: \(rig.summary(from: warmUp, to: warmUp + 3600)) "
             + "(first loss \(firstLoss)); hour 2: \(rig.summary(from: warmUp + 3600, to: warmUp + 7200)); "

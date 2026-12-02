@@ -87,7 +87,7 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
     /// `AttemptOutcome`, flattened.
     public enum Outcome: String, Sendable, Hashable, Codable, CaseIterable {
         case neverSentNoPath, neverSentDNS, neverSentConnection, neverSentTLS, neverSentPolicy, neverSentCanceled
-        case notFullySent, httpStatus, possiblySent, startedThenDropped, silentAudio, complete
+        case notFullySent, httpStatus, possiblySent, startedThenDropped, cutAudio, silentAudio, complete
 
         public init(_ outcome: AttemptOutcome) {
             self = switch outcome {
@@ -101,6 +101,7 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
             case .httpStatus: .httpStatus
             case .possiblySent: .possiblySent
             case .startedThenDropped: .startedThenDropped
+            case .cutAudio: .cutAudio
             case .silentAudio: .silentAudio
             case .complete: .complete
             }
@@ -156,6 +157,10 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
     /// Latency: from sending to the first audio byte, and to the end.
     public var firstByteSeconds: Double?
     public var totalSeconds: Double
+    /// What the decoder measured when it judged the audio cut (decision 78): set for every
+    /// cut verdict (`cutAudio`, and `startedThenDropped` with no transport error), nil
+    /// otherwise and in entries written before it existed.
+    public var audioCut: AudioCutDiagnostic?
 
     /// From what the scheduler holds when a request is settled.
     ///
@@ -163,9 +168,10 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
     ///   - configID: hashed here; the id itself is not stored.
     ///   - settlement: of `CloudGate.finishText`; its outcome includes the decoder's
     ///     verdict on the audio (silent, cut), which `completion` cannot know.
+    ///   - audioCut: the decoder's figures, when it judged the audio cut.
     public init(
         configID: String, session: SessionKey, purpose: TextPurpose, characters: Int,
-        completion: SynthesisCompletion, settlement: TextSettlement
+        completion: SynthesisCompletion, settlement: TextSettlement, audioCut: AudioCutDiagnostic? = nil
     ) {
         config = .hashed(configID)
         host = DiagnosticLabel(orHashOf: session.host.host)
@@ -190,6 +196,38 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
         retryAfterSeconds = completion.hints.retryAfter
         firstByteSeconds = completion.timing.firstByteSeconds
         totalSeconds = completion.timing.totalSeconds
+        self.audioCut = audioCut
+    }
+}
+
+/// What the decoder measured at the end of an answer whose audio it judged cut
+/// (`ReceivedAudioVerdict.cut`), so that the log says why (decision 78): the closing
+/// silence against the one a whole answer needs, or an end that did not decode. Numbers
+/// and a flag only.
+public struct AudioCutDiagnostic: Sendable, Equatable, Codable {
+    /// Milliseconds of audio decoded, at 1x; nil when the analysis did not finish.
+    public var audioMilliseconds: Int?
+    /// Milliseconds of silence the audio ends in; nil when the analysis did not finish.
+    public var closingSilenceMilliseconds: Int?
+    /// The closing silence a whole answer needs at the audio's speed, in milliseconds.
+    public var neededSilenceMilliseconds: Int
+    /// The bytes stopped being decodable before their end, or the analysis did not finish.
+    public var endUndecodable: Bool
+
+    /// - Parameters:
+    ///   - audioSeconds: `AnalyzedAudio.duration`; nil without an analysis.
+    ///   - closingSilenceSeconds: `AnalyzedAudio.trailingSilence`; nil without an analysis.
+    ///   - neededSilenceSeconds: `AnalyzedAudio.minimumTrailingSilence(speed:)`.
+    ///   - endUndecodable: `AnalyzedAudio.decodeError` is set, or there is no analysis.
+    public init(audioSeconds: Double?, closingSilenceSeconds: Double?, neededSilenceSeconds: Double, endUndecodable: Bool) {
+        audioMilliseconds = audioSeconds.map(Self.milliseconds)
+        closingSilenceMilliseconds = closingSilenceSeconds.map(Self.milliseconds)
+        neededSilenceMilliseconds = Self.milliseconds(neededSilenceSeconds)
+        self.endUndecodable = endUndecodable
+    }
+
+    private static func milliseconds(_ seconds: Double) -> Int {
+        seconds.isFinite ? Int((max(0, seconds) * 1000).rounded()) : 0
     }
 }
 

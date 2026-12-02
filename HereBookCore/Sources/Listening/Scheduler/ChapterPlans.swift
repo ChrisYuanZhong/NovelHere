@@ -40,8 +40,10 @@ struct ChapterPlans: Sendable {
     /// Ranges the provider refused as having nothing to say (`LocalRequestFailure.nothingToSay`),
     /// per chapter; kept for the process, for every voice.
     private(set) var nothingToSay: [ChapterKey: RangeSet<Int>] = [:]
-    /// Ranges a voice gave nothing usable for whose `.unusable` row the store refused to
-    /// write: kept for the process so they are not sent to that voice again meanwhile.
+    /// Ranges a voice gave nothing usable for that are not in the store: those whose
+    /// `.unusable` row the store refused to write, and the sentences whose audio it gave
+    /// back cut twice in whole answers (`CutSentences`, decision 78: for this process only).
+    /// Kept for the process so they are not sent to that voice again meanwhile.
     private var unrecorded: [AudioKeyOfAnyTitle: RangeSet<Int>] = [:]
 
     /// The chapters whose sentences or coverage were used last: every entry of `sentences`

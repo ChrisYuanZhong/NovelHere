@@ -25,6 +25,33 @@ import Testing
         #expect(audio.verdict(speed: 1) == .whole)
     }
 
+    /// Decision 78, measured at the owner's 96 kbit/s through the app's transport and its
+    /// streaming analysis (docs/spikes/streaming-decode.md): the shortest closing silence of
+    /// 12 whole answers at each speed, and the longest silence a cut inside speech or a
+    /// comma pause ended in. The threshold keeps a third of the shortest whole answer's
+    /// silence as margin and stays above every such cut.
+    @Test(arguments: [
+        (speed: 1.0, shortestWhole: 0.584, longestCut: 0.270),
+        (speed: 1.25, shortestWhole: 0.470, longestCut: 0.228),
+        (speed: 1.5, shortestWhole: 0.404, longestCut: 0.206),
+        (speed: 2.0, shortestWhole: 0.300, longestCut: 0.144),
+    ])
+    func theThresholdSitsBetweenWholeAnswersAndCutsAtEverySpeed(speed: Double, shortestWhole: Double, longestCut: Double) {
+        let needed = AnalyzedAudio.minimumTrailingSilence(speed: speed)
+        #expect(abs(needed - 0.4 / speed) < 1e-12)
+        #expect(needed <= shortestWhole * 0.7)
+        #expect(needed > longestCut)
+        // The rule before decision 78 (0.5 s) left whole answers 0.05 to 0.08 s.
+        #expect(shortestWhole - 0.5 / speed < 0.09)
+    }
+
+    /// Below 1x the closing silence is longer, and the 1x figure stands.
+    @Test func belowOneTimesTheOneTimesFigureStands() {
+        #expect(AnalyzedAudio.minimumTrailingSilence(speed: 0.6) == AnalyzedAudio.minimumTrailingSilenceSeconds)
+        #expect(AnalyzedAudio.minimumTrailingSilence(speed: .nan) == AnalyzedAudio.minimumTrailingSilenceSeconds)
+        #expect(AnalyzedAudio.minimumTrailingSilenceSeconds == 0.4)
+    }
+
     /// design-2 §1.7: the server's closing silence shrinks with the prosody rate (about
     /// 0.43 s at 1.5x), so the silence a whole answer ends in is divided by speeds above 1x.
     @Test func theClosingSilenceIsDividedBySpeedsAboveOneTimes() async throws {

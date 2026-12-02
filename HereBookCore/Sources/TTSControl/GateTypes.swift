@@ -158,6 +158,13 @@ public struct LinkMemory: Sendable, Equatable, Codable {
         if copy.ceilingSecondsLeft == 0 { copy.ceiling = nil }
         return copy
     }
+
+    /// Nothing is left to remember: the ladder is at level 0, no gap is open and no ceiling
+    /// is in force (it has run out, PLAN 6.6's 10 minutes). Such a memory starts nothing
+    /// (decision 78: build 13 launched `degraded` from one 7 hours old).
+    public var isSpent: Bool {
+        lossLevel <= 0 && gateOpensInSeconds == nil && (ceiling == nil || ceilingSecondsLeft <= 0)
+    }
 }
 
 /// What one config's own state keeps across a relaunch (design-3 §6.4): the run of 429

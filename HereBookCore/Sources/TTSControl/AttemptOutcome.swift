@@ -27,9 +27,15 @@ public struct AttemptReport: Sendable, Equatable {
     /// A complete 200 whose audio is under ~0.5 s or has no sample above -50 dBFS.
     public var audioIsSilentOrTooShort: Bool
     /// A 200 that ended without an error, whose audio does not end the way a whole answer
-    /// does (the decoder's verdict): the body was cut where the transport could not see
-    /// it. Read as `startedThenDropped`; it wins over `audioIsSilentOrTooShort`.
+    /// does (the decoder's verdict). It wins over `audioIsSilentOrTooShort`. Read as
+    /// `startedThenDropped` (the body was cut where the transport could not see it) unless
+    /// the transport saw the body end (`transportEndedBody`): then `cutAudio`.
     public var audioIsCut: Bool
+    /// The transport saw the body end where the server ended it: HTTP/2 or HTTP/3, or a
+    /// `Content-Length` (`SynthesisCompletion.endOfBodyUnverified` false). With no error and
+    /// no cancel of ours, a cut verdict on such a body is about its audio, not the link
+    /// (decision 78).
+    public var transportEndedBody: Bool
 
     public init(
         urlErrorCode: Int? = nil,
@@ -39,7 +45,8 @@ public struct AttemptReport: Sendable, Equatable {
         bytesReceived: Int = 0,
         canceledByUs: Bool = false,
         audioIsSilentOrTooShort: Bool = false,
-        audioIsCut: Bool = false
+        audioIsCut: Bool = false,
+        transportEndedBody: Bool = false
     ) {
         self.urlErrorCode = urlErrorCode
         self.requestStarted = requestStarted
@@ -49,6 +56,7 @@ public struct AttemptReport: Sendable, Equatable {
         self.canceledByUs = canceledByUs
         self.audioIsSilentOrTooShort = audioIsSilentOrTooShort
         self.audioIsCut = audioIsCut
+        self.transportEndedBody = transportEndedBody
     }
 }
 
@@ -85,6 +93,14 @@ public enum AttemptOutcome: Sendable, Equatable {
     /// 200 received, then the stream ended early. Assumed counted in full: a loss for the
     /// sentences that were not recovered (the caller says how much was kept).
     case startedThenDropped
+    /// 200, and the transport saw the whole body arrive (`AttemptReport.transportEndedBody`,
+    /// no error, no cancel of ours), but its audio does not end the way a whole answer does
+    /// (decision 78). A verdict on the content, not on the link: counted and used (the
+    /// characters were received), no back-off. What the audio confirms is kept, the
+    /// sentences after it are asked for again in the next piece of normal size, and a
+    /// sentence judged so a second time is left to the next voice (`Listening`'s
+    /// `CutSentences`).
+    case cutAudio
     /// 200 and complete, but silent or far too short. Counted in full (documented): a
     /// loss, and the text is never re-sent to the same voice.
     case silentAudio
@@ -136,9 +152,10 @@ public enum AttemptClassifier {
     ]
 
     /// The metrics decide first, the code second:
-    /// 1. A status arrived: a non-2xx status is `httpStatus`; a 2xx that then failed, or
-    ///    whose audio was cut (`audioIsCut`), is `startedThenDropped`; a complete 2xx is
-    ///    `silentAudio` or `complete`.
+    /// 1. A status arrived: a non-2xx status is `httpStatus`; a 2xx that then failed is
+    ///    `startedThenDropped`; a 2xx whose audio was cut (`audioIsCut`) is `cutAudio` when
+    ///    the transport saw its body end (`transportEndedBody`), else `startedThenDropped`;
+    ///    a complete 2xx is `silentAudio` or `complete`.
     /// 2. No status, body fully written: `possiblySent`, whatever the code says (the client
     ///    cannot tell whether the server received it).
     /// 3. No status, the request never started or the code is one that precedes sending
@@ -148,7 +165,8 @@ public enum AttemptClassifier {
         let failed = report.urlErrorCode != nil || report.canceledByUs
         if let status = report.httpStatus {
             guard (200..<300).contains(status) else { return .httpStatus(status) }
-            if failed || report.audioIsCut { return .startedThenDropped }
+            if failed { return .startedThenDropped }
+            if report.audioIsCut { return report.transportEndedBody ? .cutAudio : .startedThenDropped }
             return report.audioIsSilentOrTooShort ? .silentAudio : .complete
         }
         if report.bodyFullySent { return .possiblySent }
@@ -173,6 +191,8 @@ public enum AttemptClassifier {
             AttemptCost(characters: .wholeRequestLost, refundsLimiterSlot: false, backoff: .loss)
         case .startedThenDropped:
             AttemptCost(characters: .unreceivedPartLost, refundsLimiterSlot: false, backoff: .loss)
+        case .cutAudio:
+            AttemptCost(characters: .used, refundsLimiterSlot: false, backoff: .none)
         case .silentAudio:
             AttemptCost(characters: .wholeRequestLost, refundsLimiterSlot: false, backoff: .wasteOnly)
         case .complete:
@@ -209,8 +229,8 @@ public struct TextResult: Sendable, Equatable {
     /// `startedThenDropped`: characters of text the response delivered before it stopped.
     /// Rule 3: the next piece is no larger than this.
     public var deliveredCharacters: Int
-    /// `complete`: the response arrived faster than playback consumes it. Only then is a
-    /// success "clean" (rule 4).
+    /// `complete`, `cutAudio`: the response arrived faster than playback consumes it. Only
+    /// then is a success "clean" (rule 4).
     public var deliveredFasterThanPlayback: Bool
     /// The request was canceled under rule 5 because its network went away. It counts for
     /// rule 6 but not as a consecutive loss for rule 4.
@@ -254,6 +274,12 @@ public struct TextResult: Sendable, Equatable {
     }
 
     public static let silentAudio = TextResult(outcome: .silentAudio)
+
+    /// 200, the whole body arrived, and its audio ends cut (decision 78): the link
+    /// delivered, as for `complete`.
+    public static func cutAudio(fasterThanPlayback: Bool = true) -> TextResult {
+        TextResult(outcome: .cutAudio, deliveredFasterThanPlayback: fasterThanPlayback)
+    }
 
     public static func http(_ status: Int, hints: ServerHints = .none) -> TextResult {
         TextResult(outcome: .httpStatus(status), hints: hints)
