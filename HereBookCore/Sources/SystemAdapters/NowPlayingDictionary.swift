@@ -11,6 +11,13 @@ import MediaPlayer
 /// 6.7 hand-off step 5), so a listener with the phone locked is told the voice changed.
 /// Times are audio seconds at 1x; the system extrapolates the elapsed time with the rate,
 /// which the coordinator sets to 0 unless audio is heard.
+///
+/// No chapter number or chapter count (requests-10, decision 67): with a chapter count over
+/// 1, MediaRemote turns CarPlay's steering-wheel next / previous ("in context" commands)
+/// into next / previous chapter commands, which `MPRemoteCommandCenter` has no public
+/// handler for, so every press was rejected before reaching the app (the owner's drive,
+/// 2026-12-01: 21 of 21). Without it they arrive as next / previous track, which HereBook
+/// handles with the buttons' Go Back / Go Forward step (decision 59).
 enum NowPlayingDictionary {
     /// Between the author and the on-device voice's label on the artist line.
     static let artistSeparator = " · "
@@ -21,8 +28,6 @@ enum NowPlayingDictionary {
         var values: [String: Any] = [
             MPMediaItemPropertyTitle: info.chapterTitle,
             MPMediaItemPropertyAlbumTitle: info.bookTitle,
-            MPNowPlayingInfoPropertyChapterNumber: info.chapterIndex,
-            MPNowPlayingInfoPropertyChapterCount: info.chapterCount,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: info.elapsedSeconds,
             MPNowPlayingInfoPropertyPlaybackRate: info.rate,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,

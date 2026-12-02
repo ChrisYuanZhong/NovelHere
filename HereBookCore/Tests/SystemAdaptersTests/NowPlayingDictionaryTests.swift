@@ -15,13 +15,20 @@ import Testing
         #expect(values[MPMediaItemPropertyTitle] as? String == "第一章")
         #expect(values[MPMediaItemPropertyArtist] as? String == "鲁迅")
         #expect(values[MPMediaItemPropertyAlbumTitle] as? String == "故乡")
-        #expect(values[MPNowPlayingInfoPropertyChapterNumber] as? Int == 2)
-        #expect(values[MPNowPlayingInfoPropertyChapterCount] as? Int == 6)
         #expect(values[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double == 12.5)
         #expect(values[MPMediaItemPropertyPlaybackDuration] as? Double == 300)
         #expect(values[MPNowPlayingInfoPropertyPlaybackRate] as? Double == 1.5)
         #expect(values[MPNowPlayingInfoPropertyDefaultPlaybackRate] as? Double == 1)
         #expect(values[MPNowPlayingInfoPropertyMediaType] as? UInt == MPNowPlayingInfoMediaType.audio.rawValue)
+    }
+
+    /// Decision 67: no chapter count or number, so CarPlay's steering-wheel next / previous
+    /// arrive as track commands, which the app handles, not as chapter commands, which it
+    /// cannot receive.
+    @Test func noChapterCountSoCarButtonsArriveAsTrackCommands() {
+        let values = NowPlayingDictionary.make(Self.info)
+        #expect(values[MPNowPlayingInfoPropertyChapterCount] == nil)
+        #expect(values[MPNowPlayingInfoPropertyChapterNumber] == nil)
     }
 
     @Test func whatIsUnknownIsLeftOut() {
