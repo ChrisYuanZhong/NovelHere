@@ -17,8 +17,10 @@ import AppKit
 /// (6.8 million characters) reads in about 0.75 s at a peak of about 135 MB; what the
 /// conversion holds is bounded by `maxCharacters` and `maxRuns`.
 ///
-/// Images are not kept in this version: a picture in the RTF leaves no trace in the text.
-/// Neither are footnotes and endnotes: the reader drops `{\footnote …}` groups, mark and text.
+/// Footnotes and endnotes, which the reader drops, are taken out of the RTF before it reads
+/// it and read after the text (`RTFNotes`): the text refers to them by "[n]", raised, and
+/// they follow the chapter that first does, as DOCX's do. Images are not kept in this
+/// version: a picture in the RTF leaves no trace in the text.
 public final class RTFBook: BookSource {
     /// Largest file opened, as for TXT. What the import holds grows with the characters and
     /// the runs of formatting rather than with the bytes (`maxCharacters`, `maxRuns`): 64 MB
@@ -65,7 +67,7 @@ public final class RTFBook: BookSource {
         let string: NSAttributedString
         do {
             string = try NSAttributedString(
-                data: input, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: &attributes)
+                data: input.rtf, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: &attributes)
         } catch {
             throw BookImportError.malformed("the RTF reader refused the file")
         }
@@ -73,7 +75,10 @@ public final class RTFBook: BookSource {
         guard string.length <= maxCharacters else {
             throw BookImportError.malformed("longer than \(maxCharacters) characters")
         }
-        let document = try RTFConverter.convert(string, rules: HeadingRules(rules: chapterRules), maxRuns: maxRuns)
+        let notes = RTFNotes.resolve(string, notes: input.notes)
+        let document = try RTFConverter.convert(
+            notes.body, rules: HeadingRules(rules: chapterRules), maxRuns: maxRuns, references: notes.references,
+            notes: notes.notes)
         guard !document.text.isEmpty else { throw BookImportError.malformed("no text") }
         let split = ChapterSplitter.split(document, settings: ChapterSplitter.Settings(rules: chapterRules))
         chapters = split.chapters

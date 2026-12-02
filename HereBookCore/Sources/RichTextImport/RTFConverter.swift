@@ -29,9 +29,25 @@ import AppKit
 /// - A line break inside a paragraph (`\line`, which the reader makes U+2028) ends a line of
 ///   the text but not the paragraph: the paragraph's style, heading and list item go on
 ///   across it.
+/// - Footnotes and endnotes (`RTFNotes`): a reference is "[n]", raised, with the kinds of the
+///   text around it (nothing for a custom mark, which the text has already written), and
+///   takes no part in finding the body's style or headings; a note's text keeps what differs
+///   from the body in its characters (no sizes: notes have their own, nor paragraph kinds).
 ///
 /// Images (the reader's attachments) are not kept in this version.
 struct RTFConverter {
+    /// A reference to a note in the reader's string (`RTFNotes.resolve`): the note's number
+    /// (nil for a marker of a note that is not there, which is dropped), and whether the
+    /// text gets its "[n]" (false for a custom mark).
+    struct NoteReference: Sendable, Equatable {
+        var number: Int?
+        var writesMark: Bool
+    }
+
+    /// The attribute `RTFNotes.resolve` gives each reference's marker: its index in the
+    /// references.
+    static let noteReferenceKey = NSAttributedString.Key("com.chriszhong.herebook.noteReference")
+
     /// A paragraph this much larger than the body (or more) may be a heading.
     static let headingScale = 1.15
     /// Longest paragraph, in UTF-16 units, taken for a heading by its size.
@@ -54,6 +70,8 @@ struct RTFConverter {
         var isStruckThrough = false
         /// 1 raised, -1 lowered, 0 on the baseline.
         var script = 0
+        /// A note reference's marker: its index in `references`.
+        var noteReference: Int?
     }
 
     private struct Paragraph {
@@ -70,11 +88,13 @@ struct RTFConverter {
         var headIndent: CGFloat = 0
         var listMarker: String?
         var headingLevel: Int?
+        var hasNoteReference = false
     }
 
     private let units: [UInt16]
     private var runs: [Run] = []
     private var paragraphs: [Paragraph] = []
+    private var references: [NoteReference] = []
 
     private var bodySize: Double?
     private var bodyColor: UInt32 = 0
@@ -83,16 +103,36 @@ struct RTFConverter {
     private var bodyFirstLineIndent: CGFloat = 0
     private var bodyHeadIndent: CGFloat = 0
 
-    /// - Throws: `BookImportError.malformed` when the string has more than `maxRuns` runs.
-    static func convert(_ string: NSAttributedString, rules: HeadingRules, maxRuns: Int = .max) throws -> RichDocument {
+    /// - Parameters:
+    ///   - references: what the string's note markers are (`RTFNotes.Resolved`).
+    ///   - notes: note number -> the note's text.
+    /// - Throws: `BookImportError.malformed` when the string and the notes have more than
+    ///   `maxRuns` runs.
+    static func convert(
+        _ string: NSAttributedString, rules: HeadingRules, maxRuns: Int = .max, references: [NoteReference] = [],
+        notes: [Int: NSAttributedString] = [:]
+    ) throws -> RichDocument {
         var converter = Self(units: Array(string.string.utf16))
+        converter.references = references
         guard converter.readRuns(of: string, limit: maxRuns) else {
             throw BookImportError.malformed("more than \(maxRuns) runs of formatting")
         }
         converter.readParagraphs(of: string)
         converter.findBodyStyle()
         converter.findHeadings(rules: rules)
-        return converter.build()
+        var bodies: [Int: RichDocument] = [:]
+        var runsLeft = maxRuns - converter.runs.count
+        for (number, note) in notes.sorted(by: { $0.key < $1.key }) {
+            var noteConverter = Self(units: Array(note.string.utf16))
+            guard noteConverter.readRuns(of: note, limit: runsLeft) else {
+                throw BookImportError.malformed("more than \(maxRuns) runs of formatting")
+            }
+            runsLeft -= noteConverter.runs.count
+            noteConverter.readParagraphs(of: note)
+            noteConverter.takeBodyStyle(of: converter)
+            bodies[number] = noteConverter.buildNote()
+        }
+        return converter.build(notes: bodies)
     }
 
     private init(units: [UInt16]) {
@@ -124,6 +164,7 @@ struct RTFConverter {
             if let color = attributes[.foregroundColor] as? PlatformColor {
                 run.color = PlatformText.rgb(of: color)
             }
+            run.noteReference = attributes[Self.noteReferenceKey] as? Int
             run.isUnderlined = (attributes[.underlineStyle] as? NSNumber).map { $0.intValue != 0 } ?? false
             run.isStruckThrough = (attributes[.strikethroughStyle] as? NSNumber).map { $0.intValue != 0 } ?? false
             if let superscript = (attributes[Self.superscriptKey] as? NSNumber)?.intValue, superscript != 0 {
@@ -180,7 +221,10 @@ struct RTFConverter {
                 let segment = max(runs[index].range.lowerBound, range.lowerBound)..<min(runs[index].range.upperBound, range.upperBound)
                 if !segment.isEmpty {
                     paragraph.segments.append((segment, index))
-                    let weight = segment.reduce(0) { $0 + (Self.isWhitespace(units[$1]) ? 0 : 1) }
+                    paragraph.hasNoteReference = paragraph.hasNoteReference || runs[index].noteReference != nil
+                    // A reference's marker is no text of the paragraph's.
+                    let weight = runs[index].noteReference != nil
+                        ? 0 : segment.reduce(0) { $0 + (Self.isWhitespace(units[$1]) ? 0 : 1) }
                     paragraph.weight += weight
                     if let size = runs[index].size { sizeWeights[Self.rounded(size), default: 0] += weight }
                     if runs[index].isBold { boldWeight += weight }
@@ -227,6 +271,7 @@ struct RTFConverter {
         for paragraph in paragraphs {
             for segment in paragraph.segments {
                 let run = runs[segment.run]
+                guard run.noteReference == nil else { continue }
                 let weight = segment.range.reduce(0) { $0 + (Self.isWhitespace(units[$1]) ? 0 : 1) }
                 guard weight > 0 else { continue }
                 total += weight
@@ -261,7 +306,7 @@ struct RTFConverter {
             let isLarger = bodySize.map { $0 > 0 && (paragraph.size ?? 0) >= $0 * Self.headingScale } ?? false
             let isBoldLine = paragraph.isAllBold && !bodyIsBold && paragraph.weight <= rules.maxTitleLength
             guard isLarger || isBoldLine, paragraph.range.count <= 4 * Self.maxHeadingLength else { continue }
-            let text = RichDocument.title(of: String(decoding: units[paragraph.range], as: UTF16.self))
+            let text = RichDocument.title(of: text(of: paragraph))
             guard SpeakableText.hasSpeakableContent(text) else { continue }
             if isLarger, let size = paragraph.size, text.utf16.count <= Self.maxHeadingLength {
                 sizeHeadings.append((index, size))
@@ -281,17 +326,43 @@ struct RTFConverter {
         }
     }
 
+    /// A paragraph's text, without its note references' markers.
+    private func text(of paragraph: Paragraph) -> String {
+        guard paragraph.hasNoteReference else { return String(decoding: units[paragraph.range], as: UTF16.self) }
+        var text: [UInt16] = []
+        for segment in paragraph.segments where runs[segment.run].noteReference == nil { text += units[segment.range] }
+        return String(decoding: text, as: UTF16.self)
+    }
+
     // MARK: Building
 
-    private func build() -> RichDocument {
+    /// - Parameter notes: note number -> the note's text (`buildNote()`).
+    private func build(notes: [Int: RichDocument]) -> RichDocument {
         var builder = ChapterTextBuilder()
         var merger = RunMerger()
+        var noteReferences = RichDocument.NoteReferences()
+        /// The reader may give one marker as several runs; it is written once.
+        var written: Set<Int> = []
         for paragraph in paragraphs {
             let start = builder.rawLength
             if let marker = paragraph.listMarker { builder.append(marker + " ") }
             let isHeading = paragraph.headingLevel != nil
             for segment in paragraph.segments {
                 let run = runs[segment.run]
+                if let reference = run.noteReference {
+                    guard written.insert(reference).inserted, references.indices.contains(reference),
+                          let number = references[reference].number
+                    else { continue }
+                    guard references[reference].writesMark else {
+                        noteReferences.place(number, in: &builder)
+                        continue
+                    }
+                    let range = noteReferences.append(number, to: &builder)
+                    var kinds = inlineKinds(of: run, isHeading: isHeading, allowsSize: false)
+                    if !kinds.contains(.superscript) { kinds.append(.superscript) }
+                    for kind in kinds { merger.mark(kind, range, in: &builder) }
+                    continue
+                }
                 let from = builder.rawLength
                 builder.append(String(decoding: units[segment.range], as: UTF16.self))
                 let range = from..<builder.rawLength
@@ -302,16 +373,47 @@ struct RTFConverter {
             builder.breakParagraph()
         }
         merger.flush(into: &builder)
+        return noteReferences.document(builder.finish(), bodies: notes)
+    }
+
+    /// The body's style found by `converter` (another string's: the document's own, for a note).
+    private mutating func takeBodyStyle(of converter: RTFConverter) {
+        bodySize = converter.bodySize
+        bodyColor = converter.bodyColor
+        bodyIsBold = converter.bodyIsBold
+        bodyIsItalic = converter.bodyIsItalic
+        bodyFirstLineIndent = converter.bodyFirstLineIndent
+        bodyHeadIndent = converter.bodyHeadIndent
+    }
+
+    /// A note's text: its paragraphs (list items with their markers) and what differs from
+    /// the body in their characters.
+    private func buildNote() -> RichDocument {
+        var builder = ChapterTextBuilder()
+        var merger = RunMerger()
+        for paragraph in paragraphs {
+            if let marker = paragraph.listMarker { builder.append(marker + " ") }
+            for segment in paragraph.segments where runs[segment.run].noteReference == nil {
+                let from = builder.rawLength
+                builder.append(String(decoding: units[segment.range], as: UTF16.self))
+                let range = from..<builder.rawLength
+                for kind in inlineKinds(of: runs[segment.run], isHeading: false, allowsSize: false) {
+                    merger.mark(kind, range, in: &builder)
+                }
+            }
+            builder.breakParagraph()
+        }
+        merger.flush(into: &builder)
         return RichDocument(builder.finish())
     }
 
-    private func inlineKinds(of run: Run, isHeading: Bool) -> [ChapterContent.StyleRun.Kind] {
+    private func inlineKinds(of run: Run, isHeading: Bool, allowsSize: Bool = true) -> [ChapterContent.StyleRun.Kind] {
         var kinds: [ChapterContent.StyleRun.Kind] = []
         if run.isBold, !bodyIsBold, !isHeading { kinds.append(.strong) }
         if run.isItalic, !bodyIsItalic { kinds.append(.emphasis) }
         let color = run.color ?? 0
         if color != bodyColor { kinds.append(.color(ReaderColor(hex: color))) }
-        if !isHeading, run.script == 0, let size = run.size, let bodySize, bodySize > 0,
+        if allowsSize, !isHeading, run.script == 0, let size = run.size, let bodySize, bodySize > 0,
            let scale = Self.textScale(size / bodySize) {
             kinds.append(.textScale(scale))
         }

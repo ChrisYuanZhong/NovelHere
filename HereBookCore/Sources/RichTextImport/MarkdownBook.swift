@@ -12,6 +12,11 @@ import TXTImport
 /// author; else the title is the heading that names the book (`ChapterSplitter.Result.title`:
 /// never a chapter's), else the file's name.
 ///
+/// Footnotes in GitHub's form (`[^1]` and `[^1]: …`; `MarkdownFootnotes`) are kept as DOCX
+/// keeps its notes: "[n]", raised, in the text, and the notes after the chapter that first
+/// refers to them. A note is parsed with the file's link reference definitions, as each
+/// piece of the text is.
+///
 /// Only the file is imported: images by relative or remote address are dropped; images in
 /// `data:` URIs become resources ("image-1.png", ...).
 public final class MarkdownBook: BookSource {
@@ -47,11 +52,21 @@ public final class MarkdownBook: BookSource {
     init(url: URL, chapterRules: [ChapterRule], maxRuns: Int) throws {
         let source = try MarkdownSource(SourceFile.read(url, limit: Self.maxFileSize))
         let embedded = EmbeddedResources()
-        var converter = MarkdownConverter(embedded: embedded, maxRuns: maxRuns)
+        var converter = MarkdownConverter(embedded: embedded, maxRuns: maxRuns, noteCount: source.noteCount)
         for input in source.parserInputs() {
             try converter.add(input)
         }
-        let document = converter.finish()
+        var notes: [Int: RichDocument] = [:]
+        var runs = converter.runCount
+        for note in source.noteInputs(numbers: converter.noteNumbers) {
+            // A note is at most `MarkdownFootnotes.maxDefinitionLength`: its runs are counted after it.
+            var noteConverter = MarkdownConverter(embedded: embedded, noteNumbers: converter.noteNumbers)
+            try noteConverter.add(note.markdown)
+            notes[note.number] = noteConverter.finish()
+            runs += noteConverter.runCount
+            guard runs <= maxRuns else { throw BookImportError.malformed("more than \(maxRuns) runs of formatting") }
+        }
+        let document = converter.finish(notes: notes)
         guard !document.text.isEmpty else { throw BookImportError.malformed("no text") }
         let split = ChapterSplitter.split(document, settings: ChapterSplitter.Settings(rules: chapterRules))
         chapters = split.chapters

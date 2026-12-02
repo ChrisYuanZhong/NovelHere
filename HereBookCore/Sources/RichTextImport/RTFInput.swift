@@ -2,8 +2,14 @@ import CoreModel
 import Foundation
 
 /// What the system's RTF reader is given: the file's RTF, from its `{\rtf`, with the closing
-/// braces a cut-off file lacks.
+/// braces a cut-off file lacks and its notes taken out of the text (`RTFNotes`).
 enum RTFInput {
+    /// The RTF for the reader, and the notes taken out of it (in the order of their markers).
+    struct Prepared {
+        var rtf: Data
+        var notes: [RTFNotes.Note]
+    }
+
     private static let signature = Array(#"{\rtf"#.utf8)
 
     /// After an optional UTF-8 byte order mark and ASCII whitespace, the head starts with `{\rtf`.
@@ -36,9 +42,10 @@ enum RTFInput {
     /// copy cut short leaves: the missing braces are added, so the text up to the cut is
     /// kept. Braces are counted as RTF writes them: `\{`, `\}` and `\\` are text, and the
     /// bytes of `\binN` are skipped. Whatever follows the closing brace is left to the
-    /// reader, which ignores it.
+    /// reader, which ignores it. Then the footnotes and endnotes, which the reader would drop,
+    /// are taken out of the text and set at its end, each with a marker (`RTFNotes`).
     /// - Throws: `BookImportError.malformed` when groups nest deeper than `maxDepth`.
-    static func prepared(_ data: Data) throws -> Data? {
+    static func prepared(_ data: Data) throws -> Prepared? {
         guard let start = signatureOffset(in: data) else { return nil }
         var body = RTFFontTable.neutralized(start == 0 ? data : data.subdata(in: data.startIndex + start..<data.endIndex))
         let depth = body.withUnsafeBytes { openGroups(in: $0.bindMemory(to: UInt8.self)) }
@@ -46,7 +53,8 @@ enum RTFInput {
         if depth > 0 {
             body.append(contentsOf: [UInt8](repeating: UInt8(ascii: "}"), count: depth))
         }
-        return body
+        if let extracted = RTFNotes.extract(from: body) { return Prepared(rtf: extracted.rtf, notes: extracted.notes) }
+        return Prepared(rtf: body, notes: [])
     }
 
     /// Groups still open at the end of the bytes; 0 once the outermost group has closed. The
@@ -65,28 +73,7 @@ enum RTFInput {
                 depth -= 1
                 if depth <= 0 { return 0 }
             case UInt8(ascii: "\\"):
-                guard index < bytes.count else { return depth }
-                guard isLetter(bytes[index]) else {
-                    index += 1   // a control symbol: \{ \} \\ \' and the like
-                    continue
-                }
-                var word: [UInt8] = []
-                while index < bytes.count, isLetter(bytes[index]), word.count < 32 {
-                    word.append(bytes[index])
-                    index += 1
-                }
-                var parameter = 0
-                var digits = 0
-                if index < bytes.count, bytes[index] == UInt8(ascii: "-") { index += 1 }
-                while index < bytes.count, (0x30...0x39).contains(bytes[index]), digits < 10 {
-                    parameter = parameter * 10 + Int(bytes[index] - 0x30)
-                    digits += 1
-                    index += 1
-                }
-                if index < bytes.count, bytes[index] == 0x20 { index += 1 }
-                if word == Array("bin".utf8), parameter > 0 {
-                    index += min(parameter, bytes.count - index)
-                }
+                index = control(at: index, in: bytes).end
             default:
                 break
             }
@@ -94,7 +81,61 @@ enum RTFInput {
         return depth
     }
 
-    private static func isLetter(_ byte: UInt8) -> Bool {
+    /// A control word or control symbol, as `control(at:in:)` reads it.
+    struct Control {
+        /// The word's letters; empty for a control symbol (`\{`, `\'`, ...) or a backslash
+        /// at the end of the bytes.
+        var word: Range<Int>
+        /// The symbol's character, for a control symbol.
+        var symbol: UInt8?
+        /// The parameter's digits, without its sign; 0 when it has none.
+        var parameter: Int
+        /// Where what follows starts: after the delimiting space, and after the data of `\binN`.
+        var end: Int
+    }
+
+    /// The control word or symbol whose backslash is just before `start`. A word is at most 32
+    /// letters and its parameter at most 10 digits; `\binN` (N > 0) takes its N bytes of
+    /// data with it. Every reader of the bytes here tokenizes alike, so they agree on where
+    /// groups open and close.
+    static func control(at start: Int, in bytes: UnsafeBufferPointer<UInt8>) -> Control {
+        guard start < bytes.count else { return Control(word: start..<start, symbol: nil, parameter: 0, end: start) }
+        guard isLetter(bytes[start]) else {
+            // A control symbol: \{ \} \\ \' and the like.
+            return Control(word: start..<start, symbol: bytes[start], parameter: 0, end: start + 1)
+        }
+        var index = start
+        while index < bytes.count, isLetter(bytes[index]), index - start < 32 { index += 1 }
+        let word = start..<index
+        var parameter = 0
+        var digits = 0
+        if index < bytes.count, bytes[index] == UInt8(ascii: "-") { index += 1 }
+        while index < bytes.count, (0x30...0x39).contains(bytes[index]), digits < 10 {
+            parameter = parameter * 10 + Int(bytes[index] - 0x30)
+            digits += 1
+            index += 1
+        }
+        if index < bytes.count, bytes[index] == 0x20 { index += 1 }
+        if parameter > 0, isWord(word, "bin", in: bytes) {
+            index += min(parameter, bytes.count - index)
+        }
+        return Control(word: word, symbol: nil, parameter: parameter, end: index)
+    }
+
+    /// The letters at `word` are `name`.
+    static func isWord(_ word: Range<Int>, _ name: StaticString, in bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        guard word.count == name.utf8CodeUnitCount else { return false }
+        return name.withUTF8Buffer { name in
+            var index = 0
+            while index < name.count {
+                if bytes[word.lowerBound + index] != name[index] { return false }
+                index += 1
+            }
+            return true
+        }
+    }
+
+    static func isLetter(_ byte: UInt8) -> Bool {
         (0x41...0x5A).contains(byte) || (0x61...0x7A).contains(byte)
     }
 }

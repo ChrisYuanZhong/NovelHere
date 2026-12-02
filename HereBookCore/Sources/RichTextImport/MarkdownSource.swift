@@ -3,23 +3,48 @@ import Foundation
 import TXTImport
 
 /// A Markdown file's text before it is parsed: decoded, with "\n" line ends, its YAML front
-/// matter taken off, its block quotes nested at most `maxQuoteDepth` deep, and cut into
-/// pieces the parser takes one at a time.
+/// matter taken off, its footnotes taken out (`MarkdownFootnotes`), its block quotes nested
+/// at most `maxQuoteDepth` deep, and cut into pieces the parser takes one at a time.
 struct MarkdownSource {
-    /// The text, without front matter.
+    /// The text, without front matter and footnote definitions, its footnote references as
+    /// `NoteMarker`s carrying their notes' keys.
     var text: String
     /// `title:` and `author:` from the front matter.
     var title: String?
     var author: String?
+    /// The footnotes the text refers to, each parsed on its own (`noteInputs(numbers:)`).
+    private var footnotes = MarkdownFootnotes()
 
+    /// - Parameter maxReferences: `RichDocument.maxReferences`, or another for a test.
     /// - Throws: `BookImportError.encodingUndetermined` when the bytes do not decode to text.
-    init(_ data: Data) throws {
+    init(_ data: Data, maxReferences: Int = RichDocument.maxReferences) throws {
         guard let decoded = Self.decode(data), Self.looksLikeText(decoded) else {
             throw BookImportError.encodingUndetermined
         }
         text = Self.withNewlineLineEnds(decoded)
         takeFrontMatter()
+        footnotes = MarkdownFootnotes(taking: &text, maxReferences: maxReferences)
         text = Self.limitingQuoteDepth(text)
+    }
+
+    /// How many notes the text's markers may name: their keys are 1 through this.
+    var noteCount: Int { footnotes.notes.count }
+
+    /// What the parser is given for each note `numbers` numbers (key -> number: the notes
+    /// the converted text refers to, `MarkdownConverter.noteNumbers`), in the order of the
+    /// numbers: the note's Markdown (`MarkdownFootnotes.notesMarkdown(numbers:)`), its block
+    /// quotes nested at most `maxQuoteDepth` deep, and after it the file's link reference
+    /// definitions its links name, as `parserInputs(length:)` gives each piece of the text.
+    func noteInputs(numbers: [Int: Int]) -> [(number: Int, markdown: String)] {
+        let notes = footnotes.notesMarkdown(numbers: numbers)
+        guard !notes.isEmpty else { return [] }
+        let definitions = linkDefinitions()
+        return notes.map { note in
+            let markdown = Self.limitingQuoteDepth(note.markdown)
+            var blocks = LiteralBlocks()
+            Self.forEachLine(in: markdown) { line, _ in blocks.take(line) }
+            return (note.number, Self.withDefinitions(Substring(markdown), endsInsideLiteral: blocks.isOpen, from: definitions))
+        }
     }
 
     // MARK: Encoding
@@ -253,7 +278,7 @@ struct MarkdownSource {
     /// a place is cut at the next line (outside fenced code and literal HTML blocks), and a
     /// line longer than that on its own after a space in it.
     func pieces(length: Int = MarkdownSource.pieceLength) -> [Substring] {
-        cut(length: length).pieces.map(\.text)
+        cut(length: length).map(\.text)
     }
 
     /// What the parser is given, piece by piece (`pieces(length:)`). Each piece is followed by
@@ -261,27 +286,34 @@ struct MarkdownSource {
     /// file they are, so a link whose definition is in another piece keeps its text rather
     /// than showing as "[text][label]".
     func parserInputs(length: Int = MarkdownSource.pieceLength) -> [String] {
-        let (pieces, definitions) = cut(length: length)
-        return pieces.map { piece in
-            guard !definitions.isEmpty, !piece.endsInsideLiteral else { return String(piece.text) }
-            let used = Self.bracketedLabels(in: piece.text).compactMap { definitions[$0] }.sorted()
-            guard !used.isEmpty else { return String(piece.text) }
-            return String(piece.text) + "\n\n" + used.joined(separator: "\n") + "\n"
-        }
+        let pieces = cut(length: length)
+        guard text.utf8.count > length else { return pieces.map { String($0.text) } }
+        let definitions = linkDefinitions()
+        return pieces.map { Self.withDefinitions($0.text, endsInsideLiteral: $0.endsInsideLiteral, from: definitions) }
     }
 
-    /// The pieces, and the file's link reference definitions by normalized label.
-    private func cut(length: Int) -> (pieces: [Piece], definitions: [String: String]) {
-        guard text.utf8.count > length else { return ([Piece(text: Substring(text), endsInsideLiteral: false)], [:]) }
+    /// `markdown` followed by the link reference definitions of `definitions` that its links
+    /// name; as it is when it ends inside fenced code or a literal HTML block, which would
+    /// take them for its own text.
+    private static func withDefinitions(
+        _ markdown: Substring, endsInsideLiteral: Bool, from definitions: [String: String]
+    ) -> String {
+        guard !definitions.isEmpty, !endsInsideLiteral else { return String(markdown) }
+        let used = bracketedLabels(in: markdown).compactMap { definitions[$0] }.sorted()
+        guard !used.isEmpty else { return String(markdown) }
+        return String(markdown) + "\n\n" + used.joined(separator: "\n") + "\n"
+    }
+
+    /// The pieces of the text.
+    private func cut(length: Int) -> [Piece] {
+        guard text.utf8.count > length else { return [Piece(text: Substring(text), endsInsideLiteral: false)] }
         let utf8 = text.utf8
         let forced = Self.forcedCutFactor * max(length, 4)
         var pieces: [Piece] = []
-        var definitions: [String: String] = [:]
         var blocks = LiteralBlocks()
         var pieceStart = text.startIndex
         var pieceBytes = 0
         var previousBlank = true
-        var previousDefinition = false
         Self.forEachLine(in: text) { line, next in
             let isOpen = blocks.isOpen
             let lineStart = line.startIndex
@@ -307,25 +339,38 @@ struct MarkdownSource {
             } else {
                 pieceBytes += lineBytes
             }
-            let isBlank = line.allSatisfy { $0 == " " || $0 == "\t" }
+            blocks.take(line)
+            previousBlank = line.allSatisfy { $0 == " " || $0 == "\t" }
+        }
+        if pieceStart < text.endIndex {
+            pieces.append(Piece(text: text[pieceStart...], endsInsideLiteral: blocks.isOpen))
+        }
+        return pieces
+    }
+
+    /// The text's link reference definitions by normalized label, the first of each.
+    private func linkDefinitions() -> [String: String] {
+        var definitions: [String: String] = [:]
+        var blocks = LiteralBlocks()
+        var previousBlank = true
+        var previousDefinition = false
+        Self.forEachLine(in: text) { line, _ in
             // A definition cannot interrupt a paragraph: it follows a blank line or another one.
-            if !isOpen, previousBlank || previousDefinition, let label = Self.definitionLabel(line) {
+            if !blocks.isOpen, previousBlank || previousDefinition, let label = Self.definitionLabel(line) {
                 if definitions[label] == nil { definitions[label] = String(line) }
                 previousDefinition = true
             } else {
                 previousDefinition = false
             }
             blocks.take(line)
-            previousBlank = isBlank
+            previousBlank = line.allSatisfy { $0 == " " || $0 == "\t" }
         }
-        if pieceStart < text.endIndex {
-            pieces.append(Piece(text: text[pieceStart...], endsInsideLiteral: blocks.isOpen))
-        }
-        return (pieces, definitions)
+        return definitions
     }
 
     /// Where to cut a line too long for one piece: after the last space in the second half of
-    /// the `bytes` bytes from `start`, else at that many bytes, on a scalar boundary.
+    /// the `bytes` bytes from `start`, else at that many bytes, on a scalar boundary and
+    /// outside a note's marker.
     private func cutPoint(from start: String.Index, bytes: Int, before end: String.Index) -> String.Index {
         let utf8 = text.utf8
         let limit = utf8.index(start, offsetBy: bytes, limitedBy: end) ?? end
@@ -338,7 +383,21 @@ struct MarkdownSource {
         }
         var cut = limit
         while cut > start, String.Index(cut, within: text.unicodeScalars) == nil { cut = utf8.index(before: cut) }
-        return cut > start ? cut : limit
+        guard cut > start else { return limit }
+        // A marker is its first character, at most `NoteMarker.maxDigits` digits and its end.
+        let scalars = text.unicodeScalars
+        var back = cut
+        for _ in 0...NoteMarker.maxDigits {
+            guard back > start else { break }
+            back = scalars.index(before: back)
+            let value = scalars[back].value
+            if value == UInt32(NoteMarker.end) { break }
+            if value == UInt32(NoteMarker.reference) {
+                if back > start { cut = back }
+                break
+            }
+        }
+        return cut
     }
 
     private static func startsBlock(_ line: Substring, afterBlank: Bool) -> Bool {

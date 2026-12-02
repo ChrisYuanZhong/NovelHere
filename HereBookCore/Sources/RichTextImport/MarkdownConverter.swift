@@ -18,18 +18,45 @@ import Foundation
 ///   attachments.
 /// - Inline HTML tags are dropped, but for `<br>`, a line break; an HTML block keeps its text,
 ///   read as HTML reads (`textOfHTML`).
+/// - A footnote reference (a `NoteMarker` carrying its note's key, `MarkdownFootnotes`) is
+///   "[n]", raised, with the kinds of the text around it. The text's notes are numbered in
+///   the order their references are written here, so a reference in text the parser drops
+///   takes no number; a marker that names no note (the file's own characters) is text.
 struct MarkdownConverter {
     private var builder = ChapterTextBuilder()
     private var merger = RunMerger()
     private let embedded: EmbeddedResources
     private let maxRuns: Int
     /// Style runs marked so far.
-    private var runCount = 0
+    private(set) var runCount = 0
+    private var noteReferences: RichDocument.NoteReferences
+    /// Note key -> its number: the notes the text has referred to so far, or a note's own
+    /// text's numbers, given.
+    private(set) var noteNumbers: [Int: Int]
+    /// Keys 1 through this are the text's notes, numbered as they are first referred to; 0
+    /// for a note's own text, whose numbers are given.
+    private let noteCount: Int
 
-    /// - Parameter maxRuns: most style runs the document may have (`MarkdownBook.maxRuns`).
-    init(embedded: EmbeddedResources, maxRuns: Int = .max) {
+    /// The converter of a document's text.
+    /// - Parameters:
+    ///   - maxRuns: most style runs the document may have (`MarkdownBook.maxRuns`).
+    ///   - noteCount: how many notes the text's markers may name (`MarkdownSource.noteCount`).
+    init(embedded: EmbeddedResources, maxRuns: Int = .max, noteCount: Int = 0) {
         self.embedded = embedded
         self.maxRuns = maxRuns
+        noteReferences = RichDocument.NoteReferences()
+        noteNumbers = [:]
+        self.noteCount = noteCount
+    }
+
+    /// The converter of a footnote's text, whose references write their numbers (key ->
+    /// number, the document's `noteNumbers`) and place nothing.
+    init(embedded: EmbeddedResources, noteNumbers: [Int: Int]) {
+        self.embedded = embedded
+        maxRuns = .max
+        noteReferences = RichDocument.NoteReferences(anchored: false)
+        self.noteNumbers = noteNumbers
+        noteCount = 0
     }
 
     /// The paragraph being written and what it belongs to.
@@ -99,11 +126,11 @@ struct MarkdownConverter {
         guard runCount <= maxRuns else { throw BookImportError.malformed("more than \(maxRuns) runs of formatting") }
     }
 
-    /// The document so far.
-    mutating func finish() -> RichDocument {
+    /// The document so far, with the notes of `notes` (number -> text) it refers to.
+    mutating func finish(notes: [Int: RichDocument] = [:]) -> RichDocument {
         endParagraph()
         merger.flush(into: &builder)
-        return RichDocument(builder.finish())
+        return noteReferences.document(builder.finish(), bodies: notes)
     }
 
     private mutating func mark(_ kind: ChapterContent.StyleRun.Kind, _ range: Range<Int>) {
@@ -185,12 +212,13 @@ struct MarkdownConverter {
             return
         }
         if inline.contains(.blockHTML) {
-            builder.append(Self.textOfHTML(text))
+            appendText(Self.textOfHTML(text), kinds: [])
             return
         }
         if let image = run.imageURL {
             if image.scheme?.lowercased() == "data", let name = embedded.register(image.absoluteString) {
-                builder.appendAttachment(resourceName: name, altText: text)
+                let alt = mayHoldReference(text) ? NoteMarker.removingReferences(from: text, where: isNote) : text
+                builder.appendAttachment(resourceName: name, altText: alt)
             }
             return
         }
@@ -198,12 +226,44 @@ struct MarkdownConverter {
             builder.breakParagraph()
             return
         }
-        let start = builder.rawLength
-        builder.append(inline.contains(.softBreak) ? " " : text)
-        let range = start..<builder.rawLength
-        if inline.contains(.emphasized) { mark(.emphasis, range) }
-        if inline.contains(.stronglyEmphasized) { mark(.strong, range) }
-        if inline.contains(.strikethrough) { mark(.strikethrough, range) }
+        var kinds: [ChapterContent.StyleRun.Kind] = []
+        if inline.contains(.emphasized) { kinds.append(.emphasis) }
+        if inline.contains(.stronglyEmphasized) { kinds.append(.strong) }
+        if inline.contains(.strikethrough) { kinds.append(.strikethrough) }
+        appendText(inline.contains(.softBreak) ? " " : text, kinds: kinds)
+    }
+
+    /// The text may hold a reference to one of the notes.
+    private func mayHoldReference(_ text: String) -> Bool {
+        (noteCount > 0 || !noteNumbers.isEmpty) && NoteMarker.mayHoldReference(text)
+    }
+
+    /// A marker's key names one of the notes.
+    private func isNote(_ key: Int) -> Bool {
+        noteNumbers[key] != nil || (key >= 1 && key <= noteCount)
+    }
+
+    /// Text with `kinds` over it; a footnote reference in it as "[n]", raised.
+    private mutating func appendText(_ text: String, kinds: [ChapterContent.StyleRun.Kind]) {
+        guard mayHoldReference(text) else {
+            let start = builder.rawLength
+            builder.append(text)
+            for kind in kinds { mark(kind, start..<builder.rawLength) }
+            return
+        }
+        for piece in NoteMarker.pieces(of: text, where: isNote) {
+            switch piece {
+            case .text(let text):
+                let start = builder.rawLength
+                builder.append(text)
+                for kind in kinds { mark(kind, start..<builder.rawLength) }
+            case .reference(let key):
+                let number = noteNumbers[key] ?? noteNumbers.count + 1
+                noteNumbers[key] = number
+                let range = noteReferences.append(number, to: &builder)
+                for kind in kinds + [.superscript] { mark(kind, range) }
+            }
+        }
     }
 
     /// The text of an HTML block, as a browser shows it: comments, scripts and styles
