@@ -72,3 +72,18 @@ func windows1252(_ text: String) -> [UInt8] {
         return high[scalar.value] ?? UInt8(ascii: "?")
     }
 }
+
+extension ChapterContent {
+    /// The runs of a kind, as the text they cover.
+    func texts(of kind: StyleRun.Kind) -> [String] {
+        styleRuns.filter { $0.kind == kind }.map { text.substring(utf16Range: $0.range).map(String.init) ?? "<bad range>" }
+    }
+
+    /// A run of the book's bold or italic overlaps a heading.
+    var hasBoldOrItalicInAHeading: Bool {
+        let headings = styleRuns.filter { if case .heading = $0.kind { true } else { false } }.map(\.range)
+        return styleRuns.contains { run in
+            (run.kind == .bold || run.kind == .italic) && headings.contains { $0.overlaps(run.range) }
+        }
+    }
+}

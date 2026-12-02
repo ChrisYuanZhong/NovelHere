@@ -276,11 +276,13 @@ enum KF8Fixture {
     }
 
     /// - Parameters:
+    ///   - css: the stylesheet flow every part links.
     ///   - withNCX: false leaves the NCX out (the guide's contents page gives the table of
     ///     contents).
     static func section(
-        parts: [String] = parts, toc: [FixtureTOCEntry] = toc, fragmentSize: Int = 48, withNCX: Bool = true,
-        withGuide: Bool = true, options: TextRecordOptions = TextRecordOptions(), images: [[UInt8]] = MOBI6Fixture.images
+        parts: [String] = parts, css: String = css, toc: [FixtureTOCEntry] = toc, fragmentSize: Int = 48,
+        withNCX: Bool = true, withGuide: Bool = true, options: TextRecordOptions = TextRecordOptions(),
+        images: [[UInt8]] = MOBI6Fixture.images
     ) -> SectionWriter {
         let layout = layout(parts: parts, fragmentSize: fragmentSize)
         var section = SectionWriter()

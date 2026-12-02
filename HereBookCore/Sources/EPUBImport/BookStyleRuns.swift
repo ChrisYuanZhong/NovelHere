@@ -6,7 +6,10 @@ import CoreModel
 /// Only what differs from the document's own body text is kept: the reference color, size,
 /// weight and slant are the ones most of its characters outside headings have (the body's,
 /// in a document with no such text), so a book that sets all its paragraphs in #333 at 1.1em
-/// gets no runs for them, and one whose body is bold or italic gets no bold or italic.
+/// gets no runs for them, and one whose body is bold or italic gets no bold or italic. The
+/// weight leaves out the text of strong elements and the slant that of emphasis elements,
+/// which the reader sets bold or slanted whatever the book's formatting shows: a chapter
+/// that is mostly an `<i>` letter keeps the italic its classes give the rest.
 ///
 /// A run follows the text in order and lasts as long as the text keeps its kind: across the
 /// spaces and paragraph breaks inside a styled element, and not across those outside it, as
@@ -66,15 +69,20 @@ struct BookStyleRuns {
         // The reference: what most of the body text looks like.
         var colors: [UInt32: Int] = [:], sizes: [Double: Int] = [:], insets: [Double: Int] = [:]
         var weights: [Int: Int] = [:]
-        var indented = 0, flush = 0, bodyCharacters = 0, slanted = 0
+        var indented = 0, flush = 0, bodyCharacters = 0, slantJudged = 0, slanted = 0
         for stretch in stretches where stretch.characters > 0 && !stretch.style.inHeading {
             let style = stretch.style, count = stretch.characters
             bodyCharacters += count
             colors[style.color.sortKey, default: 0] += count
             sizes[style.fontSize, default: 0] += count
             insets[style.inset, default: 0] += count
-            weights[style.fontWeight, default: 0] += count
-            if style.italic { slanted += count }
+            // The reader sets strong bold and emphasis slanted whatever the book's formatting
+            // shows, so their text does not say how heavy or slanted the body is.
+            if !style.inStrong { weights[style.fontWeight, default: 0] += count }
+            if !style.inEmphasis {
+                slantJudged += count
+                if style.italic { slanted += count }
+            }
             if Self.trailingOrCentered(style.alignment) == nil {
                 if style.indented { indented += count } else { flush += count }
             }
@@ -90,8 +98,8 @@ struct BookStyleRuns {
         let indentsParagraphs = hasBody ? indented > flush : bodyStyle?.indented ?? false
         let reference = Reference(
             color: referenceColor, size: referenceSize,
-            isBold: ((hasBody ? mostCommon(weights) : nil) ?? bodyStyle?.fontWeight ?? 400) >= Self.boldWeight,
-            isItalic: hasBody ? 2 * slanted > bodyCharacters : bodyStyle?.italic ?? false)
+            isBold: (mostCommon(weights) ?? bodyStyle?.fontWeight ?? 400) >= Self.boldWeight,
+            isItalic: slantJudged > 0 ? 2 * slanted > slantJudged : bodyStyle?.italic ?? false)
 
         // Text kinds, following the stretches.
         var textRuns: [ChapterContent.StyleRun] = []

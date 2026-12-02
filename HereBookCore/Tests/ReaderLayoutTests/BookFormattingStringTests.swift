@@ -113,6 +113,9 @@ import Testing
         chapter.paragraph("And ", marked: "both at once", name: "both", .bold, .italic, after: " for good measure.")
         func name(_ font: CTFont) -> String { CTFontCopyPostScriptName(font) as String }
         func traits(_ font: CTFont) -> CTFontSymbolicTraits { CTFontGetSymbolicTraits(font) }
+        func weight(_ font: CTFont) -> Double {
+            ((CTFontCopyTraits(font) as? [CFString: Any])?[kCTFontWeightTrait] as? NSNumber)?.doubleValue ?? 0
+        }
 
         let on = Fixture.formatted(chapter.content, boldText: boldText)
         let off = Fixture.formatted(chapter.content, shows: false, boldText: boldText)
@@ -127,6 +130,9 @@ import Testing
             #expect(traits(bold).contains(.traitBold) && !traits(body).contains(.traitBold))
             #expect(traits(both).contains(.traitBold) && !traits(italic).contains(.traitBold))
         }
+        // Heavier than the text they are in, Bold Text's heavier body too.
+        #expect(weight(bold) > weight(body), "\(name(bold)) on \(name(body))")
+        #expect(weight(both) > weight(italic), "\(name(both)) on \(name(italic))")
         #expect([bold, italic, both].allSatisfy { CTFontGetSize($0) == CTFontGetSize(body) })
         // The text around them is the body's.
         #expect(name(on.font(at: chapter.range("bold").upperBound)) == name(body))

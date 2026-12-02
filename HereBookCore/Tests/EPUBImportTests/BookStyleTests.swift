@@ -314,6 +314,34 @@ import CoreModel
         }
     }
 
+    /// The reader slants emphasis and sets strong bold whatever the switch says, so their text
+    /// is not what the body's slant and weight are judged by: a chapter that is mostly an
+    /// `<i>` letter or `<b>` notice keeps the italic and bold its classes give the rest.
+    @Test func emphasisAndStrongTextIsNotTheBodysSlantOrWeight() throws {
+        let prose = String(repeating: "A long letter, set apart in its own element as a prologue might be. ", count: 15)
+        let css = ".i { font-style: italic } .b { font-weight: bold }"
+        for element in ["i", "em"] {
+            let document = try styled(css, """
+                <p><\(element)>\(prose)</\(element)></p><p>Then <span class='i'>classy</span> and upright.</p>
+                """)
+            #expect(document.texts(of: .italic) == ["classy"], "\(element)")
+            #expect(document.texts(of: .emphasis).count == 1, "\(element)")
+        }
+        for element in ["b", "strong"] {
+            let document = try styled(css, """
+                <p><\(element)>\(prose)</\(element)></p><p>Then <span class='b'>weighty</span> and plain.</p>
+                """)
+            #expect(document.texts(of: .bold) == ["weighty"], "\(element)")
+            #expect(document.texts(of: .strong).count == 1, "\(element)")
+        }
+        // Text outside them that is mostly slanted or bold still is the body.
+        let slantedBody = try styled(
+            "body { font-style: italic; font-weight: bold } .x { font-style: oblique; font-weight: 900 }", """
+                <p><i>\(prose)</i> <b>\(prose)</b></p><p>Then <span class='x'>marked</span> and the rest.</p>
+                """)
+        #expect(!slantedBody.styleRuns.contains { $0.kind == .bold || $0.kind == .italic })
+    }
+
     /// The golden document's reset sheet (`font: inherit`) undoes a browser's italic `cite`,
     /// `dfn` and `var` and bold `th`; what it leaves and what its classes set are the book's.
     @Test func aResetSheetLeavesTheBooksOwnBoldAndItalic() throws {
