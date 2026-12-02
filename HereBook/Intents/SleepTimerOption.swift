@@ -5,7 +5,7 @@ import ListeningCoordinator
 /// The options of PLAN 8's `SetSleepTimer` shortcut ("Audiobook stop at end of chapter",
 /// "听书本章结束后停止"): the player's minute options, the end of the chapter, or off. Said
 /// with no option ("Audiobook sleep timer"), the length set on Settings → Siri Shortcuts
-/// runs (`SiriSleepTimerLength`). A title is the words said in the phrase, never starting
+/// runs (`SleepTimerLength`). A title is the words said in the phrase, never starting
 /// with the app name: Siri hears titles only, not synonyms (see `NavigateOption`). Off is
 /// "Timer Off" / 取消定时, never 关闭: "听书定时关闭" is the phrase with no option, which
 /// starts the timer.
@@ -34,7 +34,7 @@ enum SleepTimerOption: String, AppEnum {
     }
 
     /// The setting for an option, or for none: the stored Siri length.
-    static func setting(for option: SleepTimerOption?, length: SiriSleepTimerLength) -> SleepTimerSetting? {
+    static func setting(for option: SleepTimerOption?, length: SleepTimerLength) -> SleepTimerSetting? {
         guard let option else { return .minutes(length.minutes) }
         return option.setting
     }

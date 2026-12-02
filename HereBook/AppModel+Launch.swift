@@ -66,6 +66,8 @@ extension AppModel {
             isInBackground = true
             // A theme's in-place edit still waiting for its write (design-2 §4.4).
             themeWrites.flush()
+            // The sleep timer's length may have changed on Settings → Siri Shortcuts.
+            updateHomeScreenMenu()
             send(.enteredBackground)
         case .active where isInBackground:
             isInBackground = false

@@ -136,6 +136,9 @@ final class AppModel {
     /// The book open in the reader, a full-screen cover over everything.
     var reader: ReaderRoute?
     var isFullPlayerPresented = false
+    /// Grows when a Home Screen action asks the reader to show its player (decision 78): the
+    /// root's sheet cannot come up over the reader.
+    var readerPlayerRequest = 0
     /// The first-run or consent screen, presented by the root.
     var onboarding: OnboardingScreen?
     /// Every book import, the library's picker and "Open in" alike; the library shows its
@@ -156,6 +159,12 @@ final class AppModel {
     /// Files handed to the app ("Open in") before the launch finished.
     @ObservationIgnored var pendingImports: [URL] = []
     @ObservationIgnored var onboardingState = OnboardingState()
+    /// The Home Screen menu's inputs and its last value (decision 78, `AppModel+HomeScreen`):
+    /// every book's positions as last received, nil before the first; the books' list came.
+    @ObservationIgnored var storedPositions: [String: BookPositions]?
+    @ObservationIgnored var hasReceivedBooks = false
+    @ObservationIgnored var homeScreenMenu: HomeScreenMenu?
+    @ObservationIgnored var hasSetHomeScreenMenu = false
     /// The launch under way or done (`ready()` waits for it).
     @ObservationIgnored private var launching: Task<Void, Never>?
     /// The appearance's and the user themes' writes in order, and the themes' in-place
@@ -249,6 +258,8 @@ final class AppModel {
                     self?.books = books
                     self?.noteImportDates(of: books)
                     self?.booksChanged()
+                    self?.hasReceivedBooks = true
+                    self?.updateHomeScreenMenu()
                 }
             },
             Task { [weak self] in
@@ -264,7 +275,11 @@ final class AppModel {
                 }
             },
             Task { [weak self] in
-                for await positions in services.positions() { self?.shelf.update(positions) }
+                for await positions in services.positions() {
+                    self?.shelf.update(positions)
+                    self?.storedPositions = positions
+                    self?.updateHomeScreenMenu()
+                }
             },
             Task { [weak self] in
                 for await activity in services.latestActivity() { self?.latestActivity = activity }
@@ -286,6 +301,7 @@ final class AppModel {
                 for await snapshot in services.nowPlaying() {
                     self?.nowPlaying = snapshot
                     self?.playing.update(snapshot)
+                    self?.updateHomeScreenMenu()
                 }
             },
             Task { [weak self] in

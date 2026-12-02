@@ -3,12 +3,12 @@ import ListeningCoordinator
 import Testing
 @testable import HereBook
 
-/// The Siri sleep timer's length (requests-4 decision 23): 5 to 60 minutes in steps of 5,
+/// The app's one sleep timer length (requests-4 decision 23): 5 to 60 minutes in steps of 5,
 /// 15 by default, kept in the app's UserDefaults.
-struct SiriSleepTimerLengthTests {
+struct SleepTimerLengthTests {
     /// A defaults domain of the test's own, removed afterward.
     private func withDefaults(_ body: (UserDefaults) throws -> Void) rethrows {
-        let name = "SiriSleepTimerLengthTests-\(UUID().uuidString)"
+        let name = "SleepTimerLengthTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
         try body(defaults)
@@ -16,7 +16,7 @@ struct SiriSleepTimerLengthTests {
 
     @Test func theDefaultIsFifteenMinutes() {
         withDefaults { defaults in
-            #expect(SiriSleepTimerLength(defaults: defaults).minutes == 15)
+            #expect(SleepTimerLength(defaults: defaults).minutes == 15)
         }
     }
 
@@ -25,24 +25,24 @@ struct SiriSleepTimerLengthTests {
         (61, 60), (500, 60), (1e300, 60),
     ])
     func valuesAreClampedAndRoundedToTheGrid(minutes: Double, expected: Int) {
-        #expect(SiriSleepTimerLength.normalized(minutes) == expected)
+        #expect(SleepTimerLength.normalized(minutes) == expected)
     }
 
     @Test func notANumberIsTheDefault() {
-        #expect(SiriSleepTimerLength.normalized(.nan) == 15)
-        #expect(SiriSleepTimerLength.normalized(.infinity) == 15)
+        #expect(SleepTimerLength.normalized(.nan) == 15)
+        #expect(SleepTimerLength.normalized(.infinity) == 15)
     }
 
     @Test func aLengthIsKeptOnTheGrid() {
         withDefaults { defaults in
-            let length = SiriSleepTimerLength(defaults: defaults)
+            let length = SleepTimerLength(defaults: defaults)
             length.minutes = 25
-            #expect(SiriSleepTimerLength(defaults: defaults).minutes == 25)
-            #expect(defaults.integer(forKey: SiriSleepTimerLength.key) == 25)
+            #expect(SleepTimerLength(defaults: defaults).minutes == 25)
+            #expect(defaults.integer(forKey: SleepTimerLength.key) == 25)
             length.minutes = 27
-            #expect(SiriSleepTimerLength(defaults: defaults).minutes == 25)
+            #expect(SleepTimerLength(defaults: defaults).minutes == 25)
             length.minutes = 90
-            #expect(SiriSleepTimerLength(defaults: defaults).minutes == 60)
+            #expect(SleepTimerLength(defaults: defaults).minutes == 60)
         }
     }
 
@@ -50,19 +50,35 @@ struct SiriSleepTimerLengthTests {
     /// back on the grid.
     @Test func anOffGridStoredValueIsReadOnTheGrid() {
         withDefaults { defaults in
-            defaults.set(33, forKey: SiriSleepTimerLength.key)
-            #expect(SiriSleepTimerLength(defaults: defaults).minutes == 35)
-            defaults.set(2, forKey: SiriSleepTimerLength.key)
-            #expect(SiriSleepTimerLength(defaults: defaults).minutes == 5)
-            defaults.set("not a number", forKey: SiriSleepTimerLength.key)
-            #expect(SiriSleepTimerLength(defaults: defaults).minutes == 15)
+            defaults.set(33, forKey: SleepTimerLength.key)
+            #expect(SleepTimerLength(defaults: defaults).minutes == 35)
+            defaults.set(2, forKey: SleepTimerLength.key)
+            #expect(SleepTimerLength(defaults: defaults).minutes == 5)
+            defaults.set("not a number", forKey: SleepTimerLength.key)
+            #expect(SleepTimerLength(defaults: defaults).minutes == 15)
+        }
+    }
+
+    /// Every minutes timer set (the player, Siri with a length) becomes the one length the
+    /// player and the Siri Shortcuts page show; the chapter settings and Off keep it.
+    @Test func aMinutesTimerBecomesTheLength() {
+        withDefaults { defaults in
+            let length = SleepTimerLength(defaults: defaults)
+            length.adopt(.minutes(30))
+            #expect(SleepTimerLength(defaults: defaults).minutes == 30)
+            length.adopt(.endOfChapter)
+            length.adopt(.chapters(3))
+            length.adopt(nil)
+            #expect(SleepTimerLength(defaults: defaults).minutes == 30)
+            length.adopt(.minutes(7))
+            #expect(SleepTimerLength(defaults: defaults).minutes == 5)
         }
     }
 
     /// "Audiobook sleep timer" with no option runs the stored length; an option wins.
     @Test func noOptionUsesTheStoredLength() {
         withDefaults { defaults in
-            let length = SiriSleepTimerLength(defaults: defaults)
+            let length = SleepTimerLength(defaults: defaults)
             #expect(SleepTimerOption.setting(for: nil, length: length) == .minutes(15))
             length.minutes = 25
             #expect(SleepTimerOption.setting(for: nil, length: length) == .minutes(25))
