@@ -1,6 +1,24 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "AZW3 Book" : {
+      "comment" : "Document type name and imported type description of AZW3 books (CFBundleDocumentTypes and UTImportedTypeDeclarations in Info.plist).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AZW3 Book"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AZW3 图书"
+          }
+        }
+      }
+    },
     "Audiobook" : {
       "comment" : "Spoken app name for Siri, the first INAlternativeAppNames entry in Info.plist; the name is also its key, as SiriKit's \"Specifying Synonyms for Your App Name\" describes. The build's App Shortcut training does not read this translation (measured with Xcode 27.1), so Info.plist lists 听书 as a second name too.",
       "extractionState" : "manual",
@@ -73,6 +91,78 @@
         }
       }
     },
+    "FB2 Book" : {
+      "comment" : "Document type name and imported type description of FB2 (FictionBook) books (CFBundleDocumentTypes and UTImportedTypeDeclarations in Info.plist).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FB2 Book"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FB2 图书"
+          }
+        }
+      }
+    },
+    "MOBI Book" : {
+      "comment" : "Document type name and imported type description of MOBI books (CFBundleDocumentTypes and UTImportedTypeDeclarations in Info.plist).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MOBI Book"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MOBI 图书"
+          }
+        }
+      }
+    },
+    "Markdown Document" : {
+      "comment" : "Document type name of Markdown documents (CFBundleDocumentTypes in Info.plist).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown Document"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown 文档"
+          }
+        }
+      }
+    },
+    "PDF Book" : {
+      "comment" : "Document type name of PDF books (CFBundleDocumentTypes in Info.plist).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF Book"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF 图书"
+          }
+        }
+      }
+    },
     "Plain Text Book" : {
       "comment" : "Document type name of TXT books (CFBundleDocumentTypes in Info.plist).",
       "extractionState" : "manual",
@@ -87,6 +177,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "纯文本图书"
+          }
+        }
+      }
+    },
+    "RTF Document" : {
+      "comment" : "Document type name of RTF documents (CFBundleDocumentTypes in Info.plist).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RTF Document"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RTF 文档"
+          }
+        }
+      }
+    },
+    "Web Page" : {
+      "comment" : "Document type name of single-file HTML pages (CFBundleDocumentTypes in Info.plist).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web Page"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网页"
+          }
+        }
+      }
+    },
+    "Word Document" : {
+      "comment" : "Document type name of Word documents (DOCX) (CFBundleDocumentTypes in Info.plist).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Word Document"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Word 文档"
           }
         }
       }

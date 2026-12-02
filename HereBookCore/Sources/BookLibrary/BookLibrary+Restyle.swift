@@ -250,7 +250,8 @@ extension BookLibrary {
     /// format), EIO when it could not be read, the code itself for a file-system error.
     static func diagnosticCode(for failure: BookImportFailure) -> Int {
         switch failure {
-        case .unsupportedFormat, .drmProtected, .corrupt, .encodingUndetermined, .noText, .tooLarge: Int(EFTYPE)
+        case .unsupportedFormat, .drmProtected, .corrupt, .encodingUndetermined, .noText, .scannedPDF, .tooLarge:
+            Int(EFTYPE)
         case .fileSystem(let code): code
         case .canceled: Int(ECANCELED)
         case .unreadable, .storage, .unknownBook: Int(EIO)

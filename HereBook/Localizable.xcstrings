@@ -4465,18 +4465,18 @@
         }
       }
     },
-    "HereBook can open TXT and EPUB books." : {
+    "HereBook can open TXT, EPUB, MOBI, AZW3, PDF, FB2, DOCX, RTF, HTML and Markdown books." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook can open TXT and EPUB books."
+            "value" : "HereBook can open TXT, EPUB, MOBI, AZW3, PDF, FB2, DOCX, RTF, HTML and Markdown books."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook 可以打开 TXT 和 EPUB 格式的书。"
+            "value" : "HereBook 可以打开 TXT、EPUB、MOBI、AZW3、PDF、FB2、DOCX、RTF、HTML 和 Markdown 格式的书。"
           }
         }
       }
@@ -10130,6 +10130,22 @@
         }
       }
     },
+    "This PDF is pictures of pages, like a scan, with no text to read. HereBook can't recognize text in pictures." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This PDF is pictures of pages, like a scan, with no text to read. HereBook can't recognize text in pictures."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 PDF 由页面图片组成（如扫描件），没有可读的文字。HereBook 无法识别图片中的文字。"
+          }
+        }
+      }
+    },
     "This Voice Was Removed" : {
       "localizations" : {
         "en" : {
@@ -10146,18 +10162,18 @@
         }
       }
     },
-    "This book is protected by DRM and can't be opened." : {
+    "This book is locked with DRM or a password and can't be opened." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This book is protected by DRM and can't be opened."
+            "value" : "This book is locked with DRM or a password and can't be opened."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此书受 DRM 保护，无法打开。"
+            "value" : "此书受 DRM 或密码保护，无法打开。"
           }
         }
       }

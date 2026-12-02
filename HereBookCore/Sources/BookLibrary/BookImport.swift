@@ -1,6 +1,7 @@
 import CoreModel
 import Foundation
 import ListeningContracts
+import RichTextImport
 import TXTImport
 
 /// How to import one file.
@@ -42,9 +43,17 @@ public struct BookImportOptions: Sendable {
         self.maxTXTBytes = maxTXTBytes
     }
 
-    /// The limit for a file of this format.
+    /// The limit for a file of this format: TXT's own, and for RTF, HTML and Markdown the
+    /// most their importers convert (they hold the whole document in memory, several times
+    /// its size), so a larger file is `.tooLarge` rather than refused as broken.
     func maxBytes(for format: BookFormat) -> Int64 {
-        format == .txt ? min(maxSourceBytes, maxTXTBytes) : maxSourceBytes
+        switch format {
+        case .txt: min(maxSourceBytes, maxTXTBytes)
+        case .rtf: min(maxSourceBytes, Int64(RTFBook.maxFileSize))
+        case .html: min(maxSourceBytes, Int64(HTMLBook.maxFileSize))
+        case .markdown: min(maxSourceBytes, Int64(MarkdownBook.maxFileSize))
+        case .epub, .mobi, .azw3, .pdf, .fb2, .docx: maxSourceBytes
+        }
     }
 }
 
@@ -113,13 +122,13 @@ public struct TXTDecoding: Sendable, Equatable {
 public enum BookImportFailure: Error, Equatable, Sendable {
     /// The file could not be read (missing, no permission, I/O error).
     case unreadable
-    /// Not a TXT or an EPUB (MOBI/AZW3 is M7), or a ZIP archive that is no EPUB and is not
-    /// named as one.
+    /// Of no format HereBook reads (decision 72): a ZIP archive that holds no book, an old
+    /// binary Word `.doc`, Topaz, KFX and PalmDOC files.
     case unsupportedFormat
     /// PLAN 4.3: "此书受 DRM 保护，无法打开".
     case drmProtected
-    /// The container was recognized but is broken; also a file named `.epub` whose content
-    /// is no EPUB (not a ZIP archive, or one without an EPUB container).
+    /// The container was recognized but is broken; also a file named as a binary format
+    /// (`.epub`, `.pdf`, `.mobi`, `.docx`, ...) whose content is not of it.
     case corrupt
     /// Larger than the limit for its format (`BookImportOptions.maxSourceBytes`,
     /// `.maxTXTBytes`), which `limitBytes` is.
@@ -128,6 +137,9 @@ public enum BookImportFailure: Error, Equatable, Sendable {
     case encodingUndetermined
     /// The book has no text at all.
     case noText
+    /// A PDF whose pages are pictures (a scan) with no text: HereBook does not recognize
+    /// text in pictures (decision 71).
+    case scannedPDF
     /// The importing task was canceled.
     case canceled
     /// The catalog refused the rows or could not be written.

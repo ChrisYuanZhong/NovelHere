@@ -54,8 +54,8 @@ public actor BookLibrary: BookTextSource {
     public static let defaultCacheBudgetBytes = 32 << 20
     /// Books whose `text.utf8` stays mapped: the one playing, the one read, the next.
     static let mappedBookLimit = 4
-    /// Books whose EPUB stays open for `resource(bookID:named:)`.
-    static let openedEPUBLimit = 2
+    /// Books whose source stays open for `resource(bookID:named:)`.
+    static let openedSourceLimit = 2
     /// Books whose outline is kept.
     static let outlineLimit = 8
 
@@ -71,7 +71,11 @@ public actor BookLibrary: BookTextSource {
 
     var preparedChapters: RecentlyUsed<ChapterKey, PreparedChapter>
     var mappedTexts = RecentlyUsed<String, Data>(budget: BookLibrary.mappedBookLimit)
-    var openedEPUBs = RecentlyUsed<String, EPUBBook>(budget: BookLibrary.openedEPUBLimit)
+    var openedSources = RecentlyUsed<String, any BookSource>(budget: BookLibrary.openedSourceLimit)
+    /// Sources being opened for `resource(bookID:named:)`, by book.
+    var openingSources: [String: Task<(any BookSource)?, Never>] = [:]
+    /// Counts `dropCaches` calls, so that a source opened across one is not kept.
+    var sourceGeneration = 0
     var outlines = RecentlyUsed<String, BookOutline>(budget: BookLibrary.outlineLimit)
     /// Every rule, as `ReplacementRuleSource` last returned them; nil until loaded and after
     /// `rulesChanged`.
@@ -272,14 +276,14 @@ public actor BookLibrary: BookTextSource {
         try storedChapter(bookID: bookID, index: index).content
     }
 
-    /// Bytes of a resource of the book (an EPUB image named by an attachment), read from
-    /// the stored source. A resource the book does not have and a TXT book (which has none)
-    /// are `.resourceNotFound`; a stored source that cannot be opened is `.textUnavailable`.
-    /// Only opening the book runs on the actor: the picture is inflated off it, so that
-    /// playback's chapter requests do not wait for it.
+    /// Bytes of a resource of the book (an image named by an attachment), read from the
+    /// stored source. A resource the book does not have and a book of a format without
+    /// any (TXT, RTF, PDF) are `.resourceNotFound`; a stored source that cannot be opened
+    /// is `.textUnavailable`. Neither opening the book nor reading the picture blocks the
+    /// actor, so that playback's chapter requests do not wait for them.
     @concurrent
     public nonisolated func resource(bookID: String, named name: String) async throws(BookTextError) -> Data {
-        let book = try await openedEPUB(ofBook: bookID)
+        let book = try await openedSource(ofBook: bookID)
         do {
             return try book.resource(named: name)
         } catch {

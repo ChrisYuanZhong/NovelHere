@@ -118,7 +118,7 @@ import Testing
     @Test func aFewEPUBsStayOpen() async throws {
         let fixture = try LibraryFixture()
         var ids: [String] = []
-        for number in 0...BookLibrary.openedEPUBLimit {
+        for number in 0...BookLibrary.openedSourceLimit {
             var builder = SampleEPUB.builder(chapterCount: 1)
             // Different bytes, or the second would be a duplicate.
             builder.add("OEBPS/extra-\(number).txt", "\(number)")
@@ -128,7 +128,7 @@ import Testing
         for id in ids {
             _ = try await fixture.library.resource(bookID: id, named: SampleEPUB.pictureName)
         }
-        let opened = await fixture.library.openedEPUBs
-        #expect(opened.keys == Set(ids.suffix(BookLibrary.openedEPUBLimit)))
+        let opened = await fixture.library.openedSources
+        #expect(opened.keys == Set(ids.suffix(BookLibrary.openedSourceLimit)))
     }
 }
