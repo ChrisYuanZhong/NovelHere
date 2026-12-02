@@ -72,8 +72,9 @@ let logicModules = [
         testExternal: [.product(name: "ZIPFoundation", package: "ZIPFoundation")]
     ),
     // RTF (the system's reader), single HTML files (the EPUB converter) and Markdown
-    // (Foundation's parser) (decision 72).
-    Module(name: "RichTextImport", uses: ["CoreModel", "EPUBImport"]),
+    // (Foundation's parser) (decision 72). TXTImport for its chapter-heading rules, which
+    // find chapters in documents that mark none.
+    Module(name: "RichTextImport", uses: ["CoreModel", "EPUBImport", "TXTImport"]),
     Module(name: "TTSConfig", uses: ["CoreModel"]),
     Module(name: "TTSControl", uses: ["CoreModel"]),
     Module(name: "TTSPlanning", uses: ["CoreModel"]),
