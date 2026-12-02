@@ -25,7 +25,7 @@ enum PlayerDetent: Equatable {
 
 /// How tall the compact detent is: the sheet's top bar (grabber and the header row) plus
 /// the compact column, at most 55% of the screen. The column is measured as laid out, also
-/// while a room a drag left open above it closes after a collapse (decision 71), so the
+/// while a room a drag left open above it closes after a collapse (decision 74), so the
 /// sheet comes down with it; meanwhile the cap is lifted, so the sheet holds the whole column
 /// and the controls never pass its bottom edge. A `.height` detent's sheet floats, drawn
 /// smaller than its layout (0.96 on an iPhone 18 Pro, iOS 27.1), so the column is measured

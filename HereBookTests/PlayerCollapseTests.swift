@@ -3,7 +3,7 @@ import SwiftUI
 import Testing
 @testable import HereBook
 
-/// The full player's collapse is its expand played backwards (requests-11 decision 71): a
+/// The full player's collapse is its expand played backwards (requests-11 decision 74): a
 /// drag down from the large height first fades the cover and title block out with their
 /// room whole, then closes the room at the rate the expand opens it, so the controls rise
 /// toward the top bar while the sheet starts down; a release back at large opens it again;

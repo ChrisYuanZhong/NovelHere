@@ -17,7 +17,7 @@ extension ScrollReaderController: UIScrollViewDelegate {
     }
 
     /// The finger takes the text: the place is live from now on, the menu goes, our own
-    /// animation stops, and read-along detaches until the text rests (decision 70).
+    /// animation stops, and read-along detaches until the text rests (decision 73).
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         keepsAnchor = false
         isAnimatingFollow = false
@@ -76,7 +76,7 @@ extension ScrollReaderController: UIScrollViewDelegate {
     /// explicit reveal's glide) where it is, with no rest reported there: UIKit ends the
     /// animation at once (`scrollViewDidEndScrollingAnimation`), but every caller moves the
     /// text on and reports its own rest. A rest here would decide a user's jump or chapter
-    /// move at the place it left (decision 70), and mark a search hit on the old screen.
+    /// move at the place it left (decision 73), and mark a search hit on the old screen.
     func stopOwnScrollAnimation() {
         endReturnGlide()
         guard isAnimatingFollow || isAnimatingToStart else { return }

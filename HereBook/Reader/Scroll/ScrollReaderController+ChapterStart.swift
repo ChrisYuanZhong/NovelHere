@@ -17,7 +17,7 @@ import UIKit
 // are hidden (the status bar is too, and the system sends no tap then), while a sheet is up,
 // while a finger scrubs, or while a chapter is on its way. It counts as the user's own
 // scroll: read-along detaches until its rest decides (requests-10 decision 64, requests-11
-// decision 70), and 回到朗读位置 appears once the listening sentence leaves the screen
+// decision 73), and 回到朗读位置 appears once the listening sentence leaves the screen
 // (decision 47). No haptic (design.md §4.2).
 extension ScrollReaderController {
     func scrollToChapterStart() {

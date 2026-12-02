@@ -2,7 +2,7 @@ import CoreGraphics
 import Testing
 @testable import HereBook
 
-/// requests-10 decision 64, requests-11 decision 70: read-along. While it follows, every
+/// requests-10 decision 64, requests-11 decision 73: read-along. While it follows, every
 /// change of the listening sentence moves the text unless held; the user's own move detaches
 /// it while it lasts, and the move's rest decides: the sentence on screen follows again, off
 /// screen stays detached. Detached at rest, the voice reaching a sentence that starts on
@@ -281,7 +281,7 @@ struct FollowLineTests {
         #expect(FollowLine.needsMove(top: 500, bottom: 554, in: band, style: .continuous))
     }
 
-    /// A sentence starts on screen (decision 70: the voice reached what is shown) when its
+    /// A sentence starts on screen (decision 73: the voice reached what is shown) when its
     /// first line's top is in the band: not when only its later lines are (the first above
     /// the band's top), nor when it starts at or below the band's bottom.
     @Test func aSentenceStartsInsideTheBandByItsFirstLine() {

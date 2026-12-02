@@ -245,7 +245,7 @@ extension PagedReaderController: UIPageViewControllerDataSource {
 
 extension PagedReaderController: UIPageViewControllerDelegate {
     /// A finger is turning the page: the menu goes, a jump still waiting is dropped, and
-    /// read-along detaches until the turn's rest decides (requests-11 decision 70).
+    /// read-along detaches until the turn's rest decides (requests-11 decision 73).
     func pageViewController(_ pageViewController: UIPageViewController, willTransitionTo pendingViewControllers: [UIViewController]) {
         isUserTurning = true
         waiting = nil

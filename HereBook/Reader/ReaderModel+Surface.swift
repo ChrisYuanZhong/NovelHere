@@ -26,7 +26,7 @@ extension ReaderModel {
 
     /// The user started moving the text (dragging or scrolling it, turning a page by finger,
     /// tap or VoiceOver, VoiceOver's scroll, the status bar's tap): read-along detaches until
-    /// the move's rest decides (decision 70) and waits a second from now.
+    /// the move's rest decides (decision 73) and waits a second from now.
     func surfaceBeganMoving() {
         userMovedText("move")
     }
@@ -57,7 +57,7 @@ extension ReaderModel {
     /// A surface's text came to rest, moved by the user or not: the place is saved,
     /// 回到朗读位置 follows what is on screen, VoiceOver's "Position in Chapter" reads the new
     /// place, and the rest of the user's move decides whether read-along follows again: with
-    /// the listening sentence on screen it does (requests-11 decision 70,
+    /// the listening sentence on screen it does (requests-11 decision 73,
     /// `textRestedAfterMove`).
     func surfaceSettled(at place: TextPosition, title: String, visible: ClosedRange<Int>) {
         settled(at: place, title: title, visible: visible)

@@ -77,7 +77,7 @@ final class ReaderModel {
     @ObservationIgnored var revealNext = false
     /// The user's hands on the reading surface: read-along's holds (requests-6 decision 48).
     @ObservationIgnored var touch = SurfaceTouch()
-    /// Whether the text follows the voice (requests-10 decision 64, requests-11 decision 70;
+    /// Whether the text follows the voice (requests-10 decision 64, requests-11 decision 73;
     /// `ReaderModel+Listening`).
     @ObservationIgnored var readAlong = ReadAlong()
     /// The reader's player sheet's frame on screen, in window points, while it is up
@@ -480,7 +480,7 @@ extension ReaderModel: ReaderNavigating {
     }
 
     /// A jump from the contents, a bookmark or a search hit: the user's own move (read-along
-    /// detaches until its rest decides, decision 70).
+    /// detaches until its rest decides, decision 73).
     func jump(to position: TextPosition, mark: Range<Int>?) {
         userMovedText("jump")
         // The controls go, so the place jumped to (a page's first line, a marked search

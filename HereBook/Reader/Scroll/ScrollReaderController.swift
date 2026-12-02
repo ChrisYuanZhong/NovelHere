@@ -110,7 +110,7 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     /// Our own animated scroll is being stopped where it is (`stopOwnScrollAnimation`): the
     /// end of the animation that UIKit reports at once is not a rest, since the caller moves
     /// the text on (a jump, a chapter, a VoiceOver scroll, a reveal, a scrub) and reports its
-    /// own rest (decision 70: a user's move is decided at its own rest, not where it began).
+    /// own rest (decision 73: a user's move is decided at its own rest, not where it began).
     var isStoppingOwnAnimation = false
     /// An explicit reveal's glide (decisions 58, 69, `+Scrolling`) is under way: changes
     /// above the screen wait for its end, as for following.

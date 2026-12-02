@@ -27,7 +27,7 @@ import SwiftUI
 ///
 /// The reader's headphones open it compact; the mini player and 听书 open it large. A swipe
 /// up expands it, a swipe down goes to compact, then away; the large layout closes as the
-/// sheet is dragged down, the expand played backwards (decision 71, `PlayerCollapse`). In
+/// sheet is dragged down, the expand played backwards (decision 74, `PlayerCollapse`). In
 /// iPhone landscape the system shows the sheet full height, and the large layout shows.
 /// While open, it reports its frame on screen and its height to whoever presented it (the
 /// reader keeps the text it follows above it). Over the reader the compact sheet is nonmodal

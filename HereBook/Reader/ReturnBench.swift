@@ -76,7 +76,7 @@
                 let mark = ListeningMark(chapterIndex: chapter, utf16Range: range, isActive: false)
                 // The user's move first, so the paused sentence moving does not move the text
                 // (read-along follows a paused sentence that moves, decision 64); the jump's
-                // rest leaves it detached, the sentence off screen (decision 70).
+                // rest leaves it detached, the sentence off screen (decision 73).
                 reader.readAlong.userMoved()
                 reader.listeningChanged(to: mark)
                 reader.jump(to: place, mark: nil)

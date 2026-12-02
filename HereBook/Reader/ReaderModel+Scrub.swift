@@ -8,7 +8,7 @@ import QuartzCore
 // only the text: the voice plays on, 回到朗读位置 appears once the listening sentence leaves
 // the screen (requests-6 decision 47), read-along leaves the text alone while it lasts and
 // for a second after (decision 48), and a scrub that moved the text is the user's move:
-// read-along detaches until its rest decides (decisions 64, 70).
+// read-along detaches until its rest decides (decisions 64, 73).
 extension ReaderModel {
     #if DEBUG
     private static let scrubLogger = Logger(subsystem: "com.chriszhong.HereBook", category: "Scrub")

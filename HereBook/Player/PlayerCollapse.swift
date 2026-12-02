@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// How the full player's column goes between its two heights (decision 65's animation,
-/// revised by requests-11 decision 71: the collapse is the expand played backwards).
+/// revised by requests-11 decision 74: the collapse is the expand played backwards).
 ///
 /// Expanding (compact → large, once the swipe up is let go), the cover and title block's
 /// room opens from nothing in `animation`, so progress, the moves and Speed and Sleep Timer

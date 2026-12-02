@@ -53,7 +53,7 @@ enum FollowLine {
         }
     }
 
-    /// A first line whose top is `top` starts inside the band (requests-11 decision 70: the
+    /// A first line whose top is `top` starts inside the band (requests-11 decision 73: the
     /// voice reached what is shown): not above its top, beyond `edgeSlack`, nor at or below
     /// its bottom.
     static func startsInside(top: CGFloat, of band: Range<CGFloat>) -> Bool {
@@ -66,7 +66,7 @@ enum FollowLine {
 }
 
 /// Whether the reader's text follows the voice (requests-10 decision 64, requests-11 decision
-/// 70). While it follows, every change of the listening sentence moves the text as
+/// 73). While it follows, every change of the listening sentence moves the text as
 /// `FollowLine` says, unless held (a finger, the menu, a scrub, the second after a touch: that
 /// change is let go, nothing owed). The user's own move detaches it while the move lasts
 /// (`isUserMoving`: nothing follows mid-drag, mid-fling, mid-turn or while a jump's page is on
