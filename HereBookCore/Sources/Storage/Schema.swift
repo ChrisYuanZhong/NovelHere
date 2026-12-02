@@ -30,8 +30,19 @@ enum Schema {
         migrator.registerMigration("v5") { db in
             try db.execute(sql: v5)
         }
+        migrator.registerMigration("v6") { db in
+            try db.execute(sql: v6)
+        }
         return migrator
     }
+
+    /// The book's own formatting (decision 70): `book.styleVersion`, which importers the
+    /// chapters' style runs come from (`BookRecord.styleVersion`). Every book stored before
+    /// it reads 0, imported before the book's formatting was kept; the library recomputes
+    /// those books' runs from their kept sources at launch, and their text stays.
+    private static let v6 = """
+        ALTER TABLE book ADD COLUMN styleVersion INTEGER NOT NULL DEFAULT 0;
+        """
 
     /// A speed per voice and Play First as an order (requests-6 decisions 49, 51).
     ///

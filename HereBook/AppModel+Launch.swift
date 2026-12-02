@@ -19,8 +19,9 @@ extension AppModel {
         #endif
     }
 
-    /// What follows a successful launch: the scene's state, files handed over meanwhile,
-    /// and in debug builds the automation of the launch arguments.
+    /// What follows a successful launch: the scene's state, the restyle of books imported
+    /// before the book's own formatting was kept, files handed over meanwhile, and in debug
+    /// builds the automation of the launch arguments.
     func launched() async {
         await services.setDownloadWording(AppDownloadWording())
         downloads.start(services)
@@ -37,6 +38,14 @@ extension AppModel {
                 await previous?.value
                 await services.sceneBecameActive()
             }
+        }
+        // Books imported before the book's own formatting was kept get it from their kept
+        // sources, at background priority while the app is in the foreground (decision 70):
+        // asked after the scene's state, so a launch into the background starts nothing.
+        let previous = lastLifecycleEvent
+        lastLifecycleEvent = Task {
+            await previous?.value
+            services.restyleBooksInBackground()
         }
         let waiting = pendingImports
         pendingImports = []

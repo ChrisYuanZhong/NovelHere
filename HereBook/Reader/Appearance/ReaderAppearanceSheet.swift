@@ -3,7 +3,8 @@ import SwiftUI
 
 /// The reader's appearance sheet (PLAN 10 sheets: reader appearance; PLAN 4.5 "Appearance"):
 /// theme, font, text size, line and paragraph spacing, margins, first-line indent,
-/// justification, page turn and keeping the screen on. The page turns are the three paged
+/// justification, the book's own formatting (decision 70: Book Formatting, on unless turned
+/// off), page turn and keeping the screen on. The page turns are the three paged
 /// ones and the two scrolling ones, Scroll (one chapter at a time) and Scroll (Infinite)
 /// (every chapter joined): one picker, no separate switch (the owner's decision of
 /// 2026-11-29).
@@ -67,6 +68,17 @@ struct ReaderAppearanceSheet: View {
                         in: ReaderAppearance.horizontalMarginRange, step: 2, shown: Self.number)
                     Toggle("First-Line Indent", isOn: reader.appearanceSetting(\.indentsFirstLine))
                     Toggle("Justify", isOn: reader.appearanceSetting(\.justifies))
+                }
+                Section {
+                    Toggle(isOn: reader.appearanceSetting(\.showsBookFormatting)) {
+                        Text(
+                            "Book Formatting",
+                            comment: "Appearance sheet: switch that draws the book's own formatting, its colors fitted to the theme, its sizes, alignment and set-off passages (decision 70; 原书样式).")
+                    }
+                } footer: {
+                    Text(
+                        "Colors, sizes and set-off text from the book, fitted to the theme.",
+                        comment: "Appearance sheet: footer under Book Formatting, what the switch draws (decision 70; 使用原书的颜色、字号和版式，并按主题调整，保持清晰易读。).")
                 }
                 Section {
                     Picker("Page Turn", selection: reader.appearanceSetting(\.pageTurn)) {

@@ -57,10 +57,15 @@ public struct BookRecord: Sendable, Equatable, Codable, Identifiable {
     public var toc: [TOCEntry]
     public var chapterCount: Int
     public var importedAt: Date
+    /// Which importers the chapters' style runs come from (`BookLibrary.currentStyleVersion`
+    /// when they were imported or restyled). 0 is a book imported before the book's own
+    /// formatting was kept (decision 70): its runs are recomputed from the kept source
+    /// (`BookCatalog.restyle`), its text never.
+    public var styleVersion: Int
 
     public init(
         id: String, metadata: BookMetadata, format: BookFormat, sourceFileName: String,
-        sourceEncoding: String? = nil, toc: [TOCEntry], chapterCount: Int, importedAt: Date
+        sourceEncoding: String? = nil, toc: [TOCEntry], chapterCount: Int, importedAt: Date, styleVersion: Int = 0
     ) {
         self.id = id
         self.metadata = metadata
@@ -70,6 +75,7 @@ public struct BookRecord: Sendable, Equatable, Codable, Identifiable {
         self.toc = toc
         self.chapterCount = chapterCount
         self.importedAt = importedAt
+        self.styleVersion = styleVersion
     }
 }
 
@@ -132,11 +138,26 @@ public struct ChapterRecord: Sendable, Equatable, Codable {
     }
 }
 
+/// New style runs for one stored chapter (`BookCatalog.restyle`, decision 70).
+public struct ChapterRestyle: Sendable, Equatable {
+    public var index: Int
+    /// The `ChapterRecord.textHash` the runs were made for: a chapter whose hash is another
+    /// keeps its runs, since they would point into text it does not have.
+    public var textHash: String
+    public var styleRuns: [ChapterContent.StyleRun]
+
+    public init(index: Int, textHash: String, styleRuns: [ChapterContent.StyleRun]) {
+        self.index = index
+        self.textHash = textHash
+        self.styleRuns = styleRuns
+    }
+}
+
 /// The library's rows.
 ///
 /// Implemented by `Storage` on SQLite and by in-memory fakes in tests. Called by
-/// `BookLibrary` (import, re-import, delete, serving chapters); the UI observes the list
-/// through `Storage`'s own observation API.
+/// `BookLibrary` (import, re-import, restyle, delete, serving chapters); the UI observes the
+/// list through `Storage`'s own observation API.
 ///
 /// Invariants:
 /// - Every method is one transaction: it happens completely or not at all. When it
@@ -152,6 +173,8 @@ public struct ChapterRecord: Sendable, Equatable, Codable {
 ///   moved (`moves[old] = new`) get the new index in the same transaction; the rows of an
 ///   old chapter with no entry keep their index (their hashes no longer match, retention
 ///   evicts the audio in time).
+/// - `restyle` changes the style runs of chapters and the book's `styleVersion`, nothing
+///   else: not the text, titles, attachments or hashes, and no row of another table.
 /// - `deleteBook` removes the book's rows in every table (chapters, positions, bookmarks,
 ///   the book's own replacement rules, audio pieces, downloads and their voices). Files
 ///   are the caller's business.
@@ -168,6 +191,12 @@ public protocol BookCatalog: Sendable {
     /// the same index on both sides changes nothing); `BookLibrary` works it out from the
     /// chapters' text hashes.
     func replaceContents(of book: BookRecord, chapters: [ChapterRecord], movingChapters moves: [Int: Int]) throws
+    /// Gives a book's chapters new style runs and the book `version`, when its
+    /// `styleVersion` is still `expectedVersion` (no re-import or other restyle came in
+    /// between). Each chapter's runs are replaced only while its text hash is the one given.
+    /// Returns how many chapters took their runs; nil, having changed nothing, when the book
+    /// has no row or another style version.
+    func restyle(bookID: String, from expectedVersion: Int, to version: Int, chapters: [ChapterRestyle]) throws -> Int?
     func book(id: String) throws -> BookRecord?
     /// Every book, most recently imported first.
     func books() throws -> [BookRecord]

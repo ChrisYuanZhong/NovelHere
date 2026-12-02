@@ -19,13 +19,14 @@ public struct BookRepository: BookCatalog {
             try db.execute(
                 sql: """
                     INSERT INTO book (id, title, author, language, identifier, coverResource, format,
-                        sourceFileName, sourceEncoding, toc, chapterCount, importedAt)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        sourceFileName, sourceEncoding, toc, chapterCount, importedAt, styleVersion)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                 arguments: [
                     book.id, book.metadata.title, book.metadata.author, book.metadata.language,
                     book.metadata.identifier, book.metadata.coverResource, book.format.rawValue,
                     book.sourceFileName, book.sourceEncoding, toc, book.chapterCount, book.importedAt.stored,
+                    book.styleVersion,
                 ])
             try Self.insert(chapters, db)
         }
@@ -48,20 +49,52 @@ public struct BookRepository: BookCatalog {
             try db.execute(
                 sql: """
                     UPDATE book SET title = ?, author = ?, language = ?, identifier = ?, coverResource = ?,
-                        format = ?, sourceFileName = ?, sourceEncoding = ?, toc = ?, chapterCount = ?, importedAt = ?
+                        format = ?, sourceFileName = ?, sourceEncoding = ?, toc = ?, chapterCount = ?, importedAt = ?,
+                        styleVersion = ?
                     WHERE id = ?
                     """,
                 arguments: [
                     book.metadata.title, book.metadata.author, book.metadata.language,
                     book.metadata.identifier, book.metadata.coverResource, book.format.rawValue,
                     book.sourceFileName, book.sourceEncoding, toc, book.chapterCount, book.importedAt.stored,
-                    book.id,
+                    book.styleVersion, book.id,
                 ])
             guard db.changesCount == 1 else { throw StorageError.notFound }
             try db.execute(sql: "DELETE FROM chapter WHERE bookID = ?", arguments: [book.id])
             try Self.insert(chapters, db)
             try Self.moveRows(ofBook: book.id, moves, db)
             try Self.restartChangedDownloadStarts(ofBook: book.id, db)
+        }
+    }
+
+    /// The style runs the library recomputed for a book's chapters (decision 70), with the
+    /// book's new `styleVersion`, in one transaction guarded by the old version: a re-import
+    /// or another restyle committed meanwhile wins and nothing is written (nil). A chapter's
+    /// runs are written only while its row holds the text hash they were made for. No other
+    /// column and no other table is touched, so positions, bookmarks, audio and downloads
+    /// stay as they are. Throws `.invalidChapters` when a chapter is named twice.
+    public func restyle(
+        bookID: String, from expectedVersion: Int, to version: Int, chapters: [ChapterRestyle]
+    ) throws(StorageError) -> Int? {
+        guard Set(chapters.map(\.index)).count == chapters.count else { throw .invalidChapters }
+        var rows: [(index: Int, textHash: String, runs: String)] = []
+        rows.reserveCapacity(chapters.count)
+        for chapter in chapters {
+            rows.append((chapter.index, chapter.textHash, try StoredJSON.text(chapter.styleRuns)))
+        }
+        return try core.write { db -> Int? in
+            try db.execute(
+                sql: "UPDATE book SET styleVersion = ? WHERE id = ? AND styleVersion = ?",
+                arguments: [version, bookID, expectedVersion])
+            guard db.changesCount == 1 else { return nil }
+            let statement = try db.makeStatement(
+                sql: "UPDATE chapter SET styleRuns = ? WHERE bookID = ? AND chapterIndex = ? AND textHash = ?")
+            var restyled = 0
+            for row in rows {
+                try statement.execute(arguments: [row.runs, bookID, row.index, row.textHash])
+                restyled += db.changesCount
+            }
+            return restyled
         }
     }
 
@@ -229,7 +262,8 @@ public struct BookRepository: BookCatalog {
                 identifier: row["identifier"], coverResource: row["coverResource"]),
             format: format, sourceFileName: row["sourceFileName"], sourceEncoding: row["sourceEncoding"],
             toc: try StoredJSON.value([TOCEntry].self, from: row["toc"]),
-            chapterCount: row["chapterCount"], importedAt: Date(stored: row["importedAt"]))
+            chapterCount: row["chapterCount"], importedAt: Date(stored: row["importedAt"]),
+            styleVersion: row["styleVersion"])
     }
 
     private static func chapter(_ row: Row) throws -> ChapterRecord {

@@ -90,8 +90,14 @@ extension HereBookServices {
     /// they stand for (foreground, protected data, the first event after a suspension). On
     /// entering the background the diagnostics log is written out, as the process may be
     /// suspended next. Entering the background and the foreground also go to the download
-    /// runner (design-3 §5.1–5.2).
+    /// runner (design-3 §5.1–5.2), and stop or resume the restyle
+    /// (`restyleBooksInBackground`).
     public func handle(_ event: SystemEvent) async {
+        switch event {
+        case .enteredBackground: restyleSceneChanged(isInBackground: true)
+        case .enteredForeground: restyleSceneChanged(isInBackground: false)
+        default: break
+        }
         await coordinator.handle(event)
         switch event {
         case .enteredBackground:

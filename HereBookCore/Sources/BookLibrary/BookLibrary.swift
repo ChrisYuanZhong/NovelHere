@@ -38,7 +38,7 @@ import TXTImport
 ///   (`ChapterRecord.content(inTextFile:)`).
 /// - **Outlines** of the `outlineLimit` most recently asked books are kept: a running
 ///   download asks for them once per stored piece. Book and chapter rows change only here
-///   (import, re-import, delete), and each of those drops the book's.
+///   (import, re-import, restyle, delete), and each of those drops the book's.
 /// - **TTS text** is `PreparedChapter.pipeline(rules:bookID:)` over the user's rules from
 ///   `ReplacementRuleSource` (the frozen built-in rules, then the book's and the global
 ///   rules; "显示 + 朗读" rules apply to TTS text only, the display text being frozen). The

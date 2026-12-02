@@ -2,9 +2,10 @@
 /// per (chapter, font, size, spacing, insets, view size)"): `PageLayoutEngine` for the paged
 /// reader, `ColumnLayoutEngine` for the scrolling page turns. One per reader.
 ///
-/// A layout is kept per chapter text (by hash), layout-relevant appearance, font scale, page
-/// size and insets (`ChapterText.LayoutKey`, `PageSpec`): a change of colors reuses it, and
-/// anything that moves a character is another key, so nothing is ever invalidated by hand.
+/// A layout is kept per chapter text (by hash) and style runs, layout-relevant appearance,
+/// font scale, page size and insets (`ChapterText.LayoutKey`, `PageSpec`): a change of colors
+/// reuses it, and anything that moves a character is another key, a restyled chapter's new
+/// runs included (decision 70), so nothing is ever invalidated by hand.
 /// Only complete layouts are kept, the least recently used dropped beyond `cacheLimit`
 /// (Scroll (Infinite) keeps only the chapters near the reading place, never the whole book).
 /// One whose consumer went away is canceled and forgotten.
