@@ -15,11 +15,15 @@ import Foundation
 /// the images as an EPUB content document is, nesting is cut off where libxml2 stops
 /// anyway, and entities are never expanded (`LXDocument`).
 public final class FB2Book: BookSource {
+    /// The largest FB2 document read: the plain file, or the entry inflated from a ZIP.
+    /// Long novels are a few MB; images in base64 can add tens. The library refuses a larger
+    /// file as too large before it is opened.
+    public static let maxDocumentSize = 128 << 20
+
     /// The caps on what a book may make the importer hold.
     struct Limits: Sendable {
-        /// The largest FB2 document read: the plain file, or the entry inflated from a ZIP.
-        /// Long novels are a few MB; images in base64 can add tens.
-        var maxDocumentBytes = 128 << 20
+        /// `FB2Book.maxDocumentSize`; smaller in tests.
+        var maxDocumentBytes = FB2Book.maxDocumentSize
         /// The largest markup parsed: the document without its binaries. Parsing takes many
         /// times the markup's size in memory, so it gets an EPUB content document's limit.
         var maxMarkupBytes = EPUBArchive.maxDocumentSize

@@ -9749,6 +9749,23 @@
         }
       }
     },
+    "The file is locked with a password and can't be opened." : {
+      "comment" : "An import refused: a PDF or Word document encrypted with a password (PLAN 4.8, 4.9). HereBook does not ask for the password.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file is locked with a password and can't be opened."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件受密码保护，无法打开。"
+          }
+        }
+      }
+    },
     "The first request after you press play is small, so it arrives quickly and playback starts right away." : {
       "comment" : "Advanced: the First Request footer.",
       "localizations" : {
@@ -10194,18 +10211,18 @@
         }
       }
     },
-    "This book is locked with DRM or a password and can't be opened." : {
+    "This book is protected by DRM and can't be opened." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This book is locked with DRM or a password and can't be opened."
+            "value" : "This book is protected by DRM and can't be opened."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此书受 DRM 或密码保护，无法打开。"
+            "value" : "此书受 DRM 保护，无法打开。"
           }
         }
       }

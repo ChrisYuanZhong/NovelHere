@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 enum BookFileTypes {
     static let importable: [UTType] = {
         var types: [UTType] = [.plainText, .epub, .pdf, .rtf, .html]
-        for ext in ["xhtml", "docx", "md", "markdown", "mobi", "azw3", "fb2"] {
+        // Word's macro-enabled documents and its templates are read as DOCX (PLAN 4.9).
+        for ext in ["xhtml", "docx", "docm", "dotx", "dotm", "md", "markdown", "mobi", "azw3", "fb2"] {
             if let type = UTType(filenameExtension: ext, conformingTo: .data), !types.contains(type) {
                 types.append(type)
             }

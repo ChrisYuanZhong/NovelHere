@@ -6,7 +6,8 @@ import ListeningShared
 import TTSPlanning
 import TXTImport
 
-/// The library (PLAN 2, 4.1-4.3, 11): imports TXT and EPUB files into the internal model,
+/// The library (PLAN 2, 4.1-4.4, 4.8, 4.9, 11): imports books of every format it reads (TXT,
+/// EPUB, MOBI/AZW3, PDF, FB2, DOCX, RTF, HTML, Markdown) into the internal model,
 /// serves chapter text one chapter at a time with its sentences and TTS text, and deletes
 /// books in the order the contracts require.
 ///
@@ -72,10 +73,9 @@ public actor BookLibrary: BookTextSource {
     var preparedChapters: RecentlyUsed<ChapterKey, PreparedChapter>
     var mappedTexts = RecentlyUsed<String, Data>(budget: BookLibrary.mappedBookLimit)
     var openedSources = RecentlyUsed<String, any BookSource>(budget: BookLibrary.openedSourceLimit)
-    /// Sources being opened for `resource(bookID:named:)`, by book.
+    /// Sources being opened for `resource(bookID:named:)`, by book; `dropCaches` removes a
+    /// book's, so that a source opened across it is not kept.
     var openingSources: [String: Task<(any BookSource)?, Never>] = [:]
-    /// Counts `dropCaches` calls, so that a source opened across one is not kept.
-    var sourceGeneration = 0
     var outlines = RecentlyUsed<String, BookOutline>(budget: BookLibrary.outlineLimit)
     /// Every rule, as `ReplacementRuleSource` last returned them; nil until loaded and after
     /// `rulesChanged`.
@@ -128,21 +128,24 @@ public actor BookLibrary: BookTextSource {
 
     // MARK: - Import
 
-    /// Imports a TXT or EPUB file (PLAN 4.2, 4.3): copies it into a new book directory,
-    /// converts every chapter (`TXTBook`, `EPUBBook`), writes `text.utf8`, the cover and the
-    /// source hash, then inserts the rows.
+    /// Imports a book file (PLAN 4.1-4.4, 4.8, 4.9): copies it into a new book directory,
+    /// converts every chapter (`OpenedSource`: `TXTBook`, `EPUBBook`, `MOBIBook`, `PDFBook`,
+    /// ...), writes `text.utf8`, the cover and the source hash, then inserts the rows.
     ///
-    /// - The size is checked before the file is read (`.tooLarge`).
-    /// - The format is told by the content (an EPUB is a ZIP with an EPUB container), not
-    ///   by the extension; PDF and MOBI/AZW3 are `.unsupportedFormat`, anything else is
-    ///   read as TXT.
+    /// - The size is checked before the file is read, then against its format's own limit
+    ///   (`.tooLarge`).
+    /// - The format is told by the content (`SourceInspection.format(of:)`), the name only
+    ///   where the content cannot tell (Markdown, HTML fragments); Topaz, KFX, PalmDOC and
+    ///   old Word files are `.unsupportedFormat`, a file named as a binary format that holds
+    ///   none is `.corrupt`, and anything else is read as TXT.
     /// - A file whose SHA-256 equals the source of a book in the library is not imported
     ///   again: `.duplicate(of:)` that book. Checked before converting and again when the
     ///   rows are inserted, so that of two imports of one file running at once (a double
     ///   tap, the same file shared twice) one is `.imported` and the other `.duplicate(of:)`
     ///   it.
-    /// - EPUB: DRM is refused before anything is converted (`EPUBBook` throws
-    ///   `.drmProtected`); the cover named by `BookMetadata.coverResource` is stored as
+    /// - EPUB and MOBI/AZW3: DRM is refused before anything is converted (`.drmProtected`);
+    ///   an encrypted PDF or Word document is `.passwordProtected`, a PDF of scanned pages
+    ///   `.scannedPDF`. The cover named by `BookMetadata.coverResource` is stored as
     ///   `cover.<ext>`; front matter keeps its flag (`ChapterContent.isFrontMatter`).
     /// - TXT: `BookRecord.sourceEncoding` is the IANA name of the encoding used;
     ///   `.imported`'s `TXTDecoding` says whether it was guessed and bytes were replaced.

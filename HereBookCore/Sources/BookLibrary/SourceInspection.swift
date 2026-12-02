@@ -95,12 +95,25 @@ enum SourceInspection {
     }
 
     /// Topaz, KFX and PalmDOC: formats HereBook does not open. The Kindle signatures are
-    /// short ASCII ("TPZ", "CONT"), so they count only in a binary head (a NUL byte among
-    /// the first 16) or in a file named as one: a TXT book may well start with "CONTENTS".
+    /// short ASCII ("TPZ", "CONT"), so they count only in a binary head or in a file named
+    /// as one: a TXT book may well start with "CONTENTS".
     private static func isRefusedPalmOrKindleFile(_ head: Data, named: BookFormat?) -> Bool {
         if head.dropFirst(palmTypeOffset).starts(with: palmDOCMagic) { return true }
         guard MOBIBook.isUnsupportedKindleFormat(head: head) else { return false }
-        return head.prefix(16).contains(0) || named == .azw3 || named == .mobi
+        return hasBinaryBytes(head) || named?.isMOBIFamily == true
+    }
+
+    /// Bytes of the head `hasBinaryBytes` looks at.
+    static let binarySampleLength = 64
+
+    /// The head holds a control character no text has: C0 controls other than tab, line
+    /// feed, vertical tab, form feed and carriage return. The length fields after a
+    /// KFX "CONT" or a Topaz "TPZ" have them (a Topaz head need not have a NUL), and so do
+    /// the Ion bytes after KFX's DRM wrapper; text in UTF-8 or a legacy encoding has none.
+    static func hasBinaryBytes(_ head: Data) -> Bool {
+        head.prefix(binarySampleLength).contains { byte in
+            byte < 0x20 && ![0x09, 0x0A, 0x0B, 0x0C, 0x0D].contains(byte)
+        }
     }
 
     /// The format the file's name says, nil for a name that says none (or `.zip`, unless it
@@ -111,12 +124,15 @@ enum SourceInspection {
         case "epub": .epub
         case "pdf": .pdf
         case "mobi", "prc": .mobi
-        case "azw3", "azw", "kfx": .azw3
+        // Topaz books are named .tpz or .azw1: Kindle formats, refused by their content.
+        case "azw3", "azw", "kfx", "tpz", "azw1": .azw3
         case "fb2": .fb2
         case "zip": url.deletingPathExtension().pathExtension.lowercased() == "fb2" ? .fb2 : nil
         case "docx", "docm", "dotx", "dotm": .docx
         case "rtf": .rtf
-        case "html", "htm", "xhtml": .html
+        // The extensions of the system's HTML and XHTML types (`public.html`, `public.xhtml`),
+        // which the document types and the file picker offer.
+        case "html", "htm", "shtml", "shtm", "xhtml", "xhtm", "xht": .html
         case let ext where MarkdownBook.fileExtensions.contains(ext): .markdown
         default: nil
         }

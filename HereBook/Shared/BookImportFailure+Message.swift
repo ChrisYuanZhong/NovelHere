@@ -13,7 +13,11 @@ extension BookImportFailure {
         case .unsupportedFormat:
             String(localized: "HereBook can open TXT, EPUB, MOBI, AZW3, PDF, FB2, DOCX, RTF, HTML and Markdown books.")
         case .drmProtected:
-            String(localized: "This book is locked with DRM or a password and can't be opened.")
+            String(localized: "This book is protected by DRM and can't be opened.")
+        case .passwordProtected:
+            String(
+                localized: "The file is locked with a password and can't be opened.",
+                comment: "An import refused: a PDF or Word document encrypted with a password (PLAN 4.8, 4.9). HereBook does not ask for the password.")
         case .corrupt:
             String(localized: "The file is damaged.")
         case .tooLarge(let limitBytes):

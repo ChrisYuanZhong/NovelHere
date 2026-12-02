@@ -154,6 +154,9 @@ extension BookLibrary {
             // is cut into the same chapters again.
             source = try OpenedSource.open(
                 url, as: book.format, title: nil, txtEncoding: nil, chapterRules: BookImportOptions().chapterRules)
+        } catch BookImportFailure.canceled {
+            // A PDF's pass over its pages stops when the task is canceled.
+            return .canceled
         } catch {
             return await sourceFailed(book, code: Self.diagnosticCode(for: error))
         }
@@ -175,7 +178,9 @@ extension BookLibrary {
             do {
                 content = try source.book.chapter(at: record.index)
             } catch {
-                let code = Self.diagnosticCode(for: OpenedSource.failure(for: error))
+                let failure = OpenedSource.failure(for: error)
+                guard failure != .canceled else { return .canceled }
+                let code = Self.diagnosticCode(for: failure)
                 // A chapter this build no longer converts keeps its runs, like one whose
                 // text changed; a read that failed now leaves the book for the next launch.
                 guard Self.isLasting(code) else { return .failed(Self.sourceFailure(code: code)) }
@@ -253,7 +258,8 @@ extension BookLibrary {
     /// format), EIO when it could not be read, the code itself for a file-system error.
     static func diagnosticCode(for failure: BookImportFailure) -> Int {
         switch failure {
-        case .unsupportedFormat, .drmProtected, .corrupt, .encodingUndetermined, .noText, .scannedPDF, .tooLarge:
+        case .unsupportedFormat, .drmProtected, .passwordProtected, .corrupt, .encodingUndetermined, .noText, .scannedPDF,
+            .tooLarge:
             Int(EFTYPE)
         case .fileSystem(let code): code
         case .canceled: Int(ECANCELED)

@@ -67,6 +67,11 @@ extension BookLibrary {
     /// book has none). Opening runs off the actor, as some formats convert the whole book
     /// to open it (FB2, DOCX, HTML, Markdown: about a second for a long one), and the
     /// pictures of one chapter, asked for together, wait for one opening.
+    ///
+    /// The opened book is kept only while its opening is still the book's
+    /// (`openingSources`): `dropCaches` for this book (replaced, restyled or deleted
+    /// meanwhile) takes the opening off, so a source opened from the old files is handed to
+    /// the requests that waited for it and not kept. Changes to other books do not matter.
     func openedSource(ofBook bookID: String) async throws(BookTextError) -> any BookSource {
         if let book = openedSources.value(for: bookID) { return book }
         let opening: Task<(any BookSource)?, Never>
@@ -81,12 +86,13 @@ extension BookLibrary {
             }
             openingSources[bookID] = opening
         }
-        let generation = sourceGeneration
         let book = await opening.value
-        if openingSources[bookID] == opening { openingSources[bookID] = nil }
+        // The first request back keeps the book; the others that waited find it kept.
+        if openingSources[bookID] == opening {
+            openingSources[bookID] = nil
+            if let book { openedSources.insert(book, for: bookID, cost: 1) }
+        }
         guard let book else { throw .textUnavailable }
-        // A book replaced or deleted meanwhile (`dropCaches`) is not kept.
-        if generation == sourceGeneration { openedSources.insert(book, for: bookID, cost: 1) }
         return book
     }
 
@@ -111,7 +117,6 @@ extension BookLibrary {
         mappedTexts.removeValue(for: bookID)
         openedSources.removeValue(for: bookID)
         openingSources[bookID] = nil
-        sourceGeneration += 1
         outlines.removeValue(for: bookID)
     }
 }

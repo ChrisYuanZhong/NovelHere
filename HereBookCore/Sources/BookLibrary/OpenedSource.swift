@@ -57,8 +57,11 @@ struct OpenedSource: Sendable {
                 throw refusal(error, of: url, as: .pdf)
             }
             // Decision 71: no text recognition. Reading every page happens here, once; the
-            // book keeps what it found for the chapters.
-            if book.textlessPageRatio >= scannedPDFRatio { throw .scannedPDF }
+            // book keeps what it found for the chapters. A canceled task stops the pass,
+            // which then finds no page without text: canceled, not a PDF of text.
+            let textlessPageRatio = book.textlessPageRatio
+            try BookLibrary.checkCancellation()
+            if textlessPageRatio >= scannedPDFRatio { throw .scannedPDF }
             return OpenedSource(book: book, format: .pdf, title: title)
         case .fb2:
             let book: FB2Book
@@ -121,12 +124,21 @@ struct OpenedSource: Sendable {
     /// The failure an importer's refusal of `url` stands for:
     /// - a document without a line of text (`malformed("no text")`, the importers' one
     ///   malformed file that is not broken) is `.noText`;
+    /// - a PDF or Word document the importer calls protected is encrypted, and needs a
+    ///   password (`.passwordProtected`); DRM is what EPUB and MOBI/AZW3 books have;
     /// - a file of another kind is damaged when its name says it is of this one (a ZIP
     ///   that is no EPUB, named `.epub`), of another kind otherwise.
     static func refusal(_ error: any Error, of url: URL, as format: BookFormat) -> BookImportFailure {
         if case BookImportError.malformed(let reason) = error, reason == "no text" { return .noText }
         let failure = failure(for: error)
-        return failure == .unsupportedFormat && SourceInspection.isNamed(url, as: format) ? .corrupt : failure
+        switch failure {
+        case .drmProtected where format == .pdf || format == .docx:
+            return .passwordProtected
+        case .unsupportedFormat where SourceInspection.isNamed(url, as: format):
+            return .corrupt
+        default:
+            return failure
+        }
     }
 
     /// The failure an importer's error stands for: a `CancellationError` (PDF stops its

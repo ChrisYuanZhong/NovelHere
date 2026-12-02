@@ -1,4 +1,5 @@
 import CoreModel
+import FB2Import
 import Foundation
 import ListeningContracts
 import RichTextImport
@@ -43,16 +44,18 @@ public struct BookImportOptions: Sendable {
         self.maxTXTBytes = maxTXTBytes
     }
 
-    /// The limit for a file of this format: TXT's own, and for RTF, HTML and Markdown the
-    /// most their importers convert (they hold the whole document in memory, several times
-    /// its size), so a larger file is `.tooLarge` rather than refused as broken.
+    /// The limit for a file of this format: TXT's own, and for FB2, RTF, HTML and Markdown
+    /// the most their importers read (they hold the whole document in memory, several times
+    /// its size), so a larger file is `.tooLarge` rather than refused as broken. A zipped
+    /// FB2 book is held to its document's limit too: its book entry is no smaller.
     func maxBytes(for format: BookFormat) -> Int64 {
         switch format {
         case .txt: min(maxSourceBytes, maxTXTBytes)
+        case .fb2: min(maxSourceBytes, Int64(FB2Book.maxDocumentSize))
         case .rtf: min(maxSourceBytes, Int64(RTFBook.maxFileSize))
         case .html: min(maxSourceBytes, Int64(HTMLBook.maxFileSize))
         case .markdown: min(maxSourceBytes, Int64(MarkdownBook.maxFileSize))
-        case .epub, .mobi, .azw3, .pdf, .fb2, .docx: maxSourceBytes
+        case .epub, .mobi, .azw3, .pdf, .docx: maxSourceBytes
         }
     }
 }
@@ -125,8 +128,11 @@ public enum BookImportFailure: Error, Equatable, Sendable {
     /// Of no format HereBook reads (decision 72): a ZIP archive that holds no book, an old
     /// binary Word `.doc`, Topaz, KFX and PalmDOC files.
     case unsupportedFormat
-    /// PLAN 4.3: "此书受 DRM 保护，无法打开".
+    /// PLAN 4.3: "此书受 DRM 保护，无法打开" (EPUB, MOBI/AZW3).
     case drmProtected
+    /// A PDF or Word document that is encrypted: it needs a password to open, which HereBook
+    /// does not ask for (PLAN 4.8, 4.9: refused as locked).
+    case passwordProtected
     /// The container was recognized but is broken; also a file named as a binary format
     /// (`.epub`, `.pdf`, `.mobi`, `.docx`, ...) whose content is not of it.
     case corrupt
