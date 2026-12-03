@@ -83,7 +83,7 @@ import TTSControl
             report: AttemptReport(urlErrorCode: -1005, requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 7_200),
             hints: ServerHints(retryAfter: 30), bodyFraming: .chunked, wasResent: true, reusedConnection: true,
             networkProtocol: .http1, timing: timing)
-        let result = TextResult.dropped(keptCounted: 30, deliveredCharacters: 12)
+        let result = TextResult.dropped(deliveredCharacters: 12)
         #expect(completion.outcome() == result.outcome)
         let settled = fixture.gate.finishText(token, result: result, now: fixture.clock.now())
         let settlement = try #require(settled)
@@ -196,10 +196,10 @@ import TTSControl
         #expect(event.retryAfterSeconds == 30)
         #expect(abs(try #require(event.firstByteSeconds) - 0.25) < 1e-9)
         #expect(abs(event.totalSeconds - 2) < 1e-9)
-        // The three ledger figures of PLAN 6.6.
+        // The three ledger figures of PLAN 6.6: a broken transfer keeps nothing (decision 81).
         #expect(event.reservedCounted == 100)
-        #expect(event.receivedCounted == 30)
-        #expect(event.lostCounted == 70)
+        #expect(event.receivedCounted == 0)
+        #expect(event.lostCounted == 100)
     }
 
     /// The facts that tell a link's failures apart in the log: "-1005 on a reused HTTP/1.1
@@ -509,6 +509,16 @@ import TTSControl
             (.engineReset(lastPosition: nil), .engineReset),
         ]
         for (event, name) in names { #expect(PlaybackDiagnostic.Event(event) == name) }
+    }
+
+    /// Builds up to 14 noted `pieceSalvaged` when they stored the kept part of a response
+    /// they took for cut; nothing writes it since decision 81, and those lines still read.
+    @Test func aStorageLineOfAnEarlierBuildThatSalvagedStillReads() throws {
+        let line = Data(#"{"storage":{"_0":{"event":"pieceSalvaged","count":1,"bytes":26352}}}"#.utf8)
+        let decoded = try JSONDecoder().decode(DiagnosticEvent.self, from: line)
+        #expect(decoded == .storage(StorageDiagnostic(.pieceSalvaged, bytes: 26_352)))
+        let written = DiagnosticEvent.storage(StorageDiagnostic(.pieceSalvaged, bytes: 26_352))
+        #expect(try JSONDecoder().decode(DiagnosticEvent.self, from: JSONEncoder().encode(written)) == written)
     }
 
     @Test func inMemorySinkKeepsEventsInOrder() {

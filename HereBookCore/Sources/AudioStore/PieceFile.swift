@@ -7,23 +7,26 @@ import Synchronization
 /// Made by `AudioStore` for a response that is arriving (`StoreSink` appends to it), for a
 /// leftover and for a stored piece somebody reads. It is the `PieceByteSource` of all three.
 /// Reads and appends run on the caller's thread under a lock and never enter the store's
-/// actor, so playback does not wait behind the store's housekeeping; the store alone seals
-/// for good, cuts, syncs and removes.
+/// actor, so playback does not wait behind the store's housekeeping; the store alone ends,
+/// syncs and removes.
 ///
 /// Invariants:
 /// - The descriptor stays valid across the rename from the partial to the final name, so a
-///   reader never notices a piece being settled.
-/// - `length` only grows while bytes arrive, and only shrinks by a cut after they ended.
-///   A read never returns a byte at or past `length`.
+///   reader never notices a piece being settled, and after the file's name is deleted for
+///   a piece that keeps nothing: its readers read what arrived until they let it go.
+/// - `length` only grows, and only while bytes arrive. A read never returns a byte at or
+///   past `length`.
 /// - After a write failed no further byte is accepted: what follows a gap is not audio.
-///   The file may then hold the part of the chunk that did fit, past `length`. `cut` sets
-///   the file's size every time it is called, so a salvage never settles those bytes.
+///   The file may then hold the part of the chunk that did fit, past `length`; such a
+///   file is never stored (`AudioStore.finish`).
+/// - Bytes end once: sealed (the transfer ended clean: a read at the end returns empty
+///   data) or broken (`breakOff`: a read at the end throws `PieceReadError.broken`).
 /// - Every use of the descriptor except `sync` happens under the lock, so a read cannot
 ///   race the close in `remove`. `sync` and `remove` are both called from the store's
 ///   actor only.
 final class PieceFile: PieceByteSource {
     private enum Phase {
-        case arriving, ended, removed
+        case arriving, ended, broken, removed
     }
 
     private struct State {
@@ -32,8 +35,6 @@ final class PieceFile: PieceByteSource {
         var phase: Phase
         /// `errno` of the write that broke the file.
         var writeFailure: Int32?
-        /// A cut dropped bytes that had been received.
-        var wasCut = false
         /// Counts appends, the end and the removal, so that a reader which found nothing
         /// can tell whether something happened before it started to wait.
         var changes: UInt64 = 0
@@ -44,6 +45,7 @@ final class PieceFile: PieceByteSource {
     private enum Attempt {
         case bytes(Data)
         case removed
+        case broken
         case failed(Int32)
         case nothingYet(changes: UInt64)
     }
@@ -78,9 +80,8 @@ final class PieceFile: PieceByteSource {
 
     var length: Int { state.withLock { $0.length } }
     var writeFailure: Int32? { state.withLock { $0.writeFailure } }
-    /// The file is no longer everything that was received: it cannot be stored as a whole
-    /// response (`AudioStore.finish`).
-    var wasCut: Bool { state.withLock { $0.wasCut } }
+    /// The bytes ended broken (`breakOff`): they are not a whole response.
+    var isBroken: Bool { state.withLock { $0.phase == .broken } }
 
     // MARK: - Reading
 
@@ -92,6 +93,8 @@ final class PieceFile: PieceByteSource {
                 return data
             case .removed:
                 throw PieceReadError.removed
+            case .broken:
+                throw PieceReadError.broken
             case .failed(let code):
                 await onReadFailure(code)
                 throw PieceReadError.io(code: code)
@@ -117,7 +120,11 @@ final class PieceFile: PieceByteSource {
                     return .failed(error.code)
                 }
             }
-            return state.phase == .ended ? .bytes(Data()) : .nothingYet(changes: state.changes)
+            switch state.phase {
+            case .ended: return .bytes(Data())
+            case .broken: return .broken
+            case .arriving, .removed: return .nothingYet(changes: state.changes)
+            }
         }
     }
 
@@ -177,33 +184,27 @@ final class PieceFile: PieceByteSource {
         if let error = outcome.error { throw error }
     }
 
-    /// No more bytes will come. Does nothing when they have ended already.
+    /// The transfer ended clean: no more bytes will come, and a read at the end returns
+    /// empty data. Does nothing when the bytes have ended already.
     func seal() {
+        end(as: .ended)
+    }
+
+    /// The transfer broke, or the store could not follow it (decision 81): no more bytes
+    /// will come, and a read at the end throws `PieceReadError.broken`, so that a reader
+    /// plays every byte that arrived and then learns that they are not a whole response.
+    /// Does nothing when the bytes have ended already.
+    func breakOff() {
+        end(as: .broken)
+    }
+
+    private func end(as phase: Phase) {
         let waiting = state.withLock { state in
             guard state.phase == .arriving else { return [CheckedContinuation<Void, Never>]() }
-            state.phase = .ended
+            state.phase = phase
             return Self.noteChange(&state)
         }
         for waiter in waiting { waiter.resume() }
-    }
-
-    /// Makes the file exactly `byteCount` long. Only for bytes that have ended; the caller
-    /// has checked that the cut is inside them. Also done for a cut at `length` itself:
-    /// the file can be longer than `length` after a write that failed half way, and a file
-    /// that is longer than its row is damage to `AudioStore.reconcile`.
-    func cut(to byteCount: Int) throws(FileFailure) {
-        let failure = state.withLock { state -> FileFailure? in
-            guard state.phase == .ended, byteCount <= state.length else { return nil }
-            do throws(FileFailure) {
-                try files.truncate(state.descriptor, to: byteCount)
-            } catch {
-                return error
-            }
-            if byteCount < state.length { state.wasCut = true }
-            state.length = byteCount
-            return nil
-        }
-        if let failure { throw failure }
     }
 
     /// Flushes the file. Outside the lock, so that readers go on while the disk works.

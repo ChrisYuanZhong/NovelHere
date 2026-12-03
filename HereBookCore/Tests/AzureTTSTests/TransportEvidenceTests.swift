@@ -303,7 +303,7 @@ struct TransportEvidenceTests {
         #expect(!completion.report.canceledByUs)
         #expect(completion.outcome() == .startedThenDropped)
         let cost = AttemptClassifier.cost(of: completion.outcome())
-        #expect(cost.characters == .unreceivedPartLost)
+        #expect(cost.characters == .wholeRequestLost)
         #expect(server.requests.count == 1)
         #expect(completion.bodyFraming == .contentLength)
     }

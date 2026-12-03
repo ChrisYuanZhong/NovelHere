@@ -2,8 +2,14 @@ import Foundation
 import TTSPlanning
 
 public enum PieceReadError: Error, Equatable, Sendable {
-    /// The piece is gone: discarded after a failed response, evicted or deleted.
+    /// The piece is gone: evicted, or its book deleted.
     case removed
+    /// The response's transfer broke, or the store could not follow it (decision 81): every
+    /// byte that arrived was returned, nothing more comes, and nothing of it is kept. Thrown
+    /// at the end of what arrived, never in front of it, so that a reader plays all of it
+    /// and then learns that the response is not whole: never an end that would pass for
+    /// one.
+    case broken
     /// The file could not be read (`errno`).
     case io(code: Int32)
 }
@@ -38,56 +44,33 @@ public struct PieceByteProgress: Sendable, Equatable {
 ///   piece is settled: a reader can reach the end of a response, and the analysis that
 ///   `finish` needs can be made, while the row is still `.partial`.
 ///   The source of a stored piece and of a leftover of a killed process has always ended.
-/// - Bytes that were returned once never change. A piece that is cut for salvage only
-///   loses bytes past the cut; a reader past the cut sees the end.
-/// - It throws `PieceReadError.removed` once the piece is gone, also to readers that were
-///   suspended, and `CancellationError` when the reading task is canceled, also while it
-///   is suspended: a canceled reader returns at once, it does not wait for the next byte.
+/// - A sink ended with nothing kept before it was sealed (`PieceSink.fail`: a broken
+///   transfer, a store that could not follow it) ends its bytes broken: a read at or past
+///   their length throws `PieceReadError.broken`. A reader that has the source keeps
+///   reading every byte that arrived although the piece's row and file name are gone.
+/// - Bytes that were returned once never change.
+/// - It throws `PieceReadError.removed` once the piece is gone (evicted, its book deleted),
+///   also to readers that were suspended, and `CancellationError` when the reading task is
+///   canceled, also while it is suspended: a canceled reader returns at once, it does not
+///   wait for the next byte.
 public protocol PieceByteSource: Sendable {
     func read(at offset: Int, maxLength: Int) async throws -> Data
     func progress() async -> PieceByteProgress
-}
-
-/// The part of a cut response that is kept (PLAN 6.7 rule 5): the sentences up to the last
-/// high-confidence boundary of the received audio, and the audio up to that boundary.
-public struct SalvagedAudio: Sendable, Equatable {
-    /// From the first to the last kept sentence, in the chapter's display text.
-    public var utf16Range: Range<Int>
-    /// The kept spoken sentences, in audio order.
-    public var sentences: [StoredPiece.SentenceEntry]
-    /// The length the file is cut to: a frame boundary found by `AudioCodec`, not larger
-    /// than what was received.
-    public var byteCount: Int
-    /// Timing of the kept audio; `duration` is the time of the cut.
-    public var timing: PieceTiming
-
-    public init(utf16Range: Range<Int>, sentences: [StoredPiece.SentenceEntry], byteCount: Int, timing: PieceTiming) {
-        self.utf16Range = utf16Range
-        self.sentences = sentences
-        self.byteCount = byteCount
-        self.timing = timing
-    }
-
-    /// From `Salvage.kept` of `PiecePlanner.salvage`.
-    public init(kept: PlannedPiece, byteCount: Int, timing: PieceTiming) {
-        self.init(utf16Range: kept.utf16Range, sentences: kept.sentences, byteCount: byteCount, timing: timing)
-    }
 }
 
 public enum PieceWriteError: Error, Equatable, Sendable {
     /// The sink is sealed or ended (`append`), or ended (`finish`, `fail`); also when the
     /// piece's row has vanished from the index (its book was deleted).
     case closed
-    /// A salvage that keeps more bytes than were received, or no sentence. From `finish`:
-    /// the file is not a whole response as far as the sink can tell (no byte arrived, an
-    /// earlier `fail(keeping:)` cut it, or it is a leftover). The sink is still open
-    /// either way.
-    case invalidSalvage
+    /// From `finish`: the file is not a whole response as far as the sink can tell: no
+    /// byte arrived, its bytes ended broken (`fail` came first), or it is a leftover of a
+    /// killed process. The sink is still open; end it with `fail`.
+    case notWhole
     /// The file could not be written, synced or renamed (`errno`). From `finish`, also
-    /// when an earlier `append` failed: the file has a gap, so it can only be cut or
-    /// discarded.
+    /// when an earlier `append` failed: the file has a gap, so it can only be discarded.
     case io(code: Int32)
-    /// The index refused the change. The piece is still partial; the call may be repeated.
+    /// The index refused the change. The piece is still partial and the sink open; the
+    /// call may be repeated.
     case index
 }
 
@@ -114,11 +97,10 @@ public enum PieceWriteError: Error, Equatable, Sendable {
 /// Invariants:
 /// - `append` writes in call order to a partial file next to the final one (never in
 ///   `Caches`, PLAN 11) and wakes readers of `bytes`.
-/// - `seal` says that no more bytes will come (the provider's `finished` event arrived,
-///   whatever it says). `bytes` then has ended, so the analysis can read to the end;
-///   `append` throws `PieceWriteError.closed`. The row stays `.partial`. Sealing twice, or
-///   after the end, does nothing. `finish` and `fail(keeping:)` with a salvage seal first
-///   when nobody did; the ending that keeps nothing does not (below).
+/// - `seal` says that the transfer ended clean (decision 81: the provider's `finished`
+///   event without an error). `bytes` then has ended, so readers and the analysis read to
+///   the end; `append` throws `PieceWriteError.closed`. The row stays `.partial`. Sealing
+///   twice, or after the end, does nothing. `finish` seals first when nobody did.
 /// - Exactly one of `finish` and `fail` ends the sink; `append` and a second end throw
 ///   `PieceWriteError.closed` after that.
 /// - `finish`: sync the file, rename it to its final name, then update the index row to
@@ -126,16 +108,16 @@ public enum PieceWriteError: Error, Equatable, Sendable {
 ///   step throws, the piece is still partial and the call may be repeated; a step that was
 ///   already done (the rename) is skipped. A row that has vanished (the book was deleted)
 ///   is not put back: the file is removed and the call throws `closed`. It refuses a file
-///   that is not a whole response, without ending the sink: `invalidSalvage` when no byte
-///   arrived, when an earlier `fail(keeping:)` cut the file before a later step of it
-///   threw, and for a leftover; `io` when an `append` had failed. The scheduler then ends
-///   the sink with nothing kept (`fail(keeping: nil)`).
-/// - `fail(keeping:)` with a salvage: cut the file to `salvage.byteCount`, then as
-///   `finish`, with the piece shrunk to the kept sentences. With nil: remove the row, then
-///   the file. Not sealed first: readers that are waiting for bytes get
-///   `PieceReadError.removed`, never an end that would pass for a whole response. Since
-///   decision 81 the scheduler always passes nil: where a broken transfer's audio stopped
-///   inside its text is a measurement, and a sentence must never be stored short.
+///   that is not a whole response, without ending the sink: `notWhole` when no byte
+///   arrived, after a `fail` and for a leftover, `io` when an `append` had failed. The
+///   scheduler then ends the sink with nothing kept (`fail`).
+/// - `fail`: nothing is kept (decision 81). Bytes that have not ended end broken first:
+///   readers read every byte that arrived and then get `PieceReadError.broken`, never an
+///   end that would pass for a whole response (a sealed sink's readers keep the end they
+///   have). Then the row goes, then the file's name: a reader that has `bytes` keeps
+///   reading what arrived until it is done, and nobody else finds the piece. When the
+///   index refuses, the call throws `index` with the bytes ended broken and the row still
+///   `.partial`; the call may be repeated.
 /// - A sink that is dropped without an ending (the app was killed) leaves its file and its
 ///   `.partial` row behind. Such a **leftover** is found at the next launch: the file is
 ///   under its partial name or, when the process died between the rename and the index
@@ -157,14 +139,12 @@ public protocol PieceSink: Sendable {
     /// What has been written so far, and what will be.
     var bytes: any PieceByteSource { get }
     func append(_ data: Data) async throws
-    /// No more bytes will come. The piece is not settled by this.
+    /// The transfer ended clean: no more bytes will come. The piece is not settled by this.
     func seal() async
     /// The response's transfer ended clean and its bytes are valid audio (decision 81).
     /// Returns the piece as it is now stored.
     func finish(_ timing: PieceTiming) async throws -> StoredPiece
-    /// The response's transfer ended with an error, the store did not follow it, its body is
-    /// not audio (nothing is kept), or it is a leftover. Returns the stored piece when
-    /// something was kept.
-    @discardableResult
-    func fail(keeping salvage: SalvagedAudio?) async throws -> StoredPiece?
+    /// Nothing is kept: the response's transfer ended with an error, the store did not
+    /// follow it, its body is not audio, or it is a leftover.
+    func fail() async throws
 }

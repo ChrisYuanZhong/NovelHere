@@ -82,13 +82,4 @@ public struct MP3StreamFormat: Sendable, Hashable {
     public func canonicalSampleCount(inBytes byteCount: Int) -> Int {
         frameCount(inBytes: byteCount) * samplesPerFrame * CanonicalAudio.sampleRate / sampleRate
     }
-
-    /// The length in bytes of the longest run of whole frames that ends at or before
-    /// `seconds`: where a stream is cut to keep the audio up to that time.
-    public func byteCount(keepingSeconds seconds: TimeInterval) -> Int {
-        guard seconds.isFinite, seconds > 0 else { return 0 }
-        // In samples, so that a time that is exactly a frame boundary keeps that frame.
-        let samples = Int((seconds * Double(sampleRate)).rounded())
-        return samples / samplesPerFrame * bytesPerFrame
-    }
 }

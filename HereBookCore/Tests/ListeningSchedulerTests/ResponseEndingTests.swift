@@ -3,6 +3,7 @@ import CoreModel
 import Foundation
 import ListeningContracts
 import ListeningShared
+import Synchronization
 import Testing
 import TTSConfig
 import TTSControl
@@ -61,6 +62,72 @@ private func coldStartOnTheFixturesParagraph(_ harness: SchedulerHarness, config
         #expect(harness.requests[1].request.text.count <= 80)
         let check = try #require(harness.checks.last)
         #expect(check.at > harness.requests[0].at && check.at <= harness.requests[1].at)
+    }
+}
+
+@Suite struct WholeResponseSnapshotTests {
+    /// Decision 81: playback takes a piece it plays that a snapshot lists neither as
+    /// arriving nor as stored for one nothing of was kept, and says the sentence it was in
+    /// again. A piece that ends whole is in every snapshot, whenever the snapshot was begun
+    /// and finished: here four tasks ask for one after another while the last bytes and the
+    /// clean end are handled (with the arriving pieces read after the stored ones, one
+    /// snapshot of each task left it out, every run).
+    @Test func aPieceThatEndsWholeIsInEverySnapshot() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await coldStartOnTheFixturesParagraph(harness)
+        let events = Responses.whole(Fixture.audio, chunks: 4)
+        try #require(events.count == 6)
+        await harness.answer(0, with: Array(events.prefix(4)))
+        let scheduler = harness.scheduler
+        let pieceID = try #require(await scheduler.chapterAudio(for: chapterZero)?.arriving.first?.pieceID)
+
+        let handled = HandledFlag()
+        let askers = (0..<4).map { _ in
+            Task { () -> (taken: Int, leftOut: Int) in
+                var taken = 0
+                var leftOut = 0
+                while !handled.isSet {
+                    guard let audio = await scheduler.chapterAudio(for: chapterZero) else { continue }
+                    taken += 1
+                    if !audio.lists(pieceID) { leftOut += 1 }
+                }
+                return (taken, leftOut)
+            }
+        }
+        await harness.answer(0, with: Array(events.suffix(2)))
+        handled.set()
+        var taken = 0
+        var leftOut = 0
+        for asker in askers {
+            let counts = await asker.value
+            taken += counts.taken
+            leftOut += counts.leftOut
+        }
+        #expect(taken > 0)
+        #expect(leftOut == 0)
+        let after = try #require(await scheduler.chapterAudio(for: chapterZero))
+        #expect(after.arriving.isEmpty)
+        #expect(after.voices.contains { $0.coverage.pieces.contains { $0.id == pieceID } })
+    }
+}
+
+/// Set once the end of the response has been handled: the tasks asking for snapshots stop.
+private final class HandledFlag: Sendable {
+    private let value = Atomic(false)
+
+    var isSet: Bool { value.load(ordering: .acquiring) }
+
+    func set() {
+        value.store(true, ordering: .releasing)
+    }
+}
+
+private extension ChapterAudio {
+    /// Whether the piece is listed as arriving or as stored.
+    func lists(_ pieceID: UUID) -> Bool {
+        arriving.contains { $0.pieceID == pieceID }
+            || voices.contains { $0.coverage.pieces.contains { $0.id == pieceID } }
     }
 }
 
@@ -215,59 +282,5 @@ private func coldStartOnTheFixturesParagraph(_ harness: SchedulerHarness, config
         await harness.advance(by: 1)
         #expect(harness.requests.count == 2)
         #expect(await harness.link().configs.first?.state == .healthy)
-    }
-}
-
-/// The local spike audio (`TestFixtures/local/spike-audio`, not in the repository): real
-/// answers of 264 characters of the same story. Tests that need it are skipped without it.
-enum SpikeAudio {
-    static let folder = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("TestFixtures/local/spike-audio")
-    static let audio300 = folder.appendingPathComponent("A_300_run1.mp3")
-    static let text300 = folder.appendingPathComponent("A_300_run1.txt")
-    static var isPresent: Bool {
-        FileManager.default.fileExists(atPath: audio300.path) && FileManager.default.fileExists(atPath: text300.path)
-    }
-}
-
-@Suite struct LongCutResponseTests {
-    /// Rule 5 on a longer real answer: a 264-character piece cut after 30 s of its 54.5 s
-    /// keeps the sentences whose ends the audio confirms, and the request after it starts at
-    /// the first sentence not kept and holds none that was.
-    @Test(.enabled(if: SpikeAudio.isPresent)) func aCutPieceOfManySentencesIsResumedAfterItsLastSureEnd() async throws {
-        let text300 = try String(contentsOf: SpikeAudio.text300, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
-        let audio300 = try Data(contentsOf: SpikeAudio.audio300)
-        // The answer's text ends with the first sentence of the story's fifth paragraph: it
-        // is made a paragraph of its own, so that a full piece of 264 characters ends there.
-        var paragraphs = Fixture.paragraphs
-        let fifth = paragraphs[4]
-        let firstEnd = try #require(fifth.firstIndex(of: "。"))
-        paragraphs.replaceSubrange(4...4, with: [String(fifth[...firstEnd]), String(fifth[fifth.index(after: firstEnd)...])])
-        let chapter = ChapterContent(title: "故乡", text: ([Fixture.audioText] + paragraphs).joined(separator: "\n"))
-        let harness = try SchedulerHarness(chapters: [chapter])
-        defer { harness.removeFiles() }
-        let sized = SchedulerConfig(id: "a", azure: Configs.azureA, tier: .f0, requestSize: 264, keyFingerprint: "fp-a")
-        await coldStartOnTheFixturesParagraph(harness, configs: [sized])
-        await harness.answer(0, with: Responses.whole(Fixture.audio))
-        // Settled playback: the next piece is a full one, from the end of what is stored.
-        await harness.listen(.playing, at: 0, stayed: 100)
-        await harness.advance(by: 4.5)
-        try #require(harness.requests.count == 2)
-        try #require(harness.requests[1].request.text == text300)
-        let sent = try #require(await harness.piece(of: 1))
-
-        await harness.answer(1, with: Responses.cut(audio300.prefix(30 * 6000)))
-        let audio = try #require(await harness.scheduler.chapterAudio(for: chapterZero))
-        let coverage = try #require(audio.voices.first?.coverage)
-        let firstMissing = try #require(sent.range.first { !coverage.isCovered($0) && !audio.sentences[$0].isSkipped })
-        #expect(firstMissing > sent.range.lowerBound + 1)            // several sentences were kept
-        #expect(sent.range[..<firstMissing].allSatisfy { coverage.isCovered($0) || audio.sentences[$0].isSkipped })
-
-        await harness.listen(.playing, at: 1, stayed: 110)
-        await harness.advance(by: 2)
-        let resumed = try #require(await harness.piece(of: 2))
-        #expect(resumed.range.lowerBound == firstMissing)
-        #expect(harness.requests[2].request.text.count <= 80)
     }
 }

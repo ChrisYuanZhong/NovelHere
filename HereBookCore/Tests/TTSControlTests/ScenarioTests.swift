@@ -314,10 +314,10 @@ private struct Simulation {
                 pending.result = .possiblySent()
                 pending.keptCharacters = 0
             case .cut(let after, let delivered):
-                let kept = min(characters, delivered / sentenceCharacters * sentenceCharacters)
+                // A broken transfer keeps nothing (decision 81).
                 pending.finishAt = now + after
-                pending.result = .dropped(keptCounted: 2 * kept, deliveredCharacters: delivered)
-                pending.keptCharacters = kept
+                pending.result = .dropped(deliveredCharacters: delivered)
+                pending.keptCharacters = 0
             case .status(let status, let hints):
                 pending.finishAt = now + statusLatency
                 pending.result = .http(status, hints: hints)
@@ -512,13 +512,13 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
 
 @Suite struct LossyLinkScenarios {
     /// (c) The check passes but every response over ~50 KB is cut, and no sentence fits
-    /// into what arrives: every text request is lost.
+    /// into it: every text request is lost.
     @Test func whenEveryPieceIsLostTheLossesFollowTheGapLadder() {
         var sim = Simulation(buffered: 0)
-        sim.sentenceCharacters = 60          // one sentence is 73 KB: nothing is ever recovered
+        sim.sentenceCharacters = 60          // one sentence is 73 KB: no piece gets through
         sim.text = cutAbove50KB
         sim.run(until: 3 * 3600)
-        sim.report("(c) every response over 50 KB cut, nothing recovered, 3 h")
+        sim.report("(c) every response over 50 KB cut, long sentences, 3 h")
 
         #expect(sim.violations.isEmpty, "\(sim.violations)")
         // Cold start: check, then pieces of one sentence (the cap is 80).
@@ -542,13 +542,13 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
         #expect(sim.checks.count <= sim.mostChecksOnTheSchedule)
     }
 
-    /// (c) with short sentences: the first sentence of each cut response is recovered, and
-    /// a piece no larger than what was delivered gets through.
+    /// (c) with short sentences: nothing of a cut response is kept (decision 81), and the
+    /// piece after it, no larger than what was delivered (rule 3), gets through.
     @Test func whenSmallPiecesGetThroughTheGapLadderStillClimbs() {
         var sim = Simulation(buffered: 0)
         sim.text = cutAbove50KB
         sim.run(until: 3 * 3600)
-        sim.report("(c) every response over 50 KB cut, first sentence recovered, 3 h")
+        sim.report("(c) every response over 50 KB cut, short sentences, 3 h")
 
         #expect(sim.violations.isEmpty, "\(sim.violations)")
         #expect(sim.lost(from: 60, to: 3660) <= 1200)
@@ -648,7 +648,10 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
         }
     }
 
-    /// Weak link: one response in five is cut half way.
+    /// Weak link: one response in five is cut half way. Nothing of a cut response is kept
+    /// (decision 81), so each is lost in full: 4,260 counted characters in 4 losses against
+    /// 35,550 received in the hour (with the kept part of builds up to 14, more than ten
+    /// times as much was received as lost).
     @Test func aWeakLinkWithTwentyPercentLoss() {
         var sim = Simulation()
         var random = SplitMix64(seed: 2026)
@@ -660,7 +663,7 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
         #expect(sim.violations.isEmpty, "\(sim.violations)")
         #expect(sim.localVoiceSeconds == 0)
         #expect(sim.lostCounted <= 6000)
-        #expect(sim.receivedCounted >= 10 * sim.lostCounted)
+        #expect(sim.receivedCounted >= 5 * sim.lostCounted)
     }
 
     /// (i) A buffering job on link (d) with nothing playing.
@@ -918,7 +921,7 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
         let paths: [NetworkPath] = [.wifi, .cellular, .otherWifi, .none, .none, .wifiWithVPN]
         let results: [TextResult] = [
             .complete(), .complete(), .complete(), .complete(fasterThanPlayback: false), .possiblySent(),
-            .dropped(keptCounted: 50, deliveredCharacters: 30), .neverSent(.connection), .neverSent(.noPath), .notFullySent,
+            .dropped(deliveredCharacters: 30), .neverSent(.connection), .neverSent(.noPath), .notFullySent,
             .invalidAudio, .http(429), .http(503), .http(400), .http(401), .http(403, hints: ServerHints(bodyMentionsQuota: true)),
         ]
         let checkResults: [CheckResult] = [

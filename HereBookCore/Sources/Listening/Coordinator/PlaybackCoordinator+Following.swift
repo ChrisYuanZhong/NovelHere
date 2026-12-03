@@ -94,10 +94,11 @@ extension PlaybackCoordinator {
         guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
         record(failed ? .itemFailed : .itemFinished)
         let item = queue[index]
-        if failed {
-            // The source threw (a piece removed, a read that failed): what it delivered was
-            // heard; playback goes on from the sentence it cut off, from what is there now.
-            let resume = item.reached.map { item.sentences[$0] } ?? item.sentences.first ?? item.resumePoint
+        if failed || item.lostItsPiece {
+            // The source threw (a piece removed, a read that failed, a transfer that broke),
+            // or the piece was not kept: what it delivered was heard; playback goes on from
+            // the sentence it was in, from what is there now.
+            let resume = item.failureResumePoint
             await dropQueue()
             resetPlayback(at: resume)
             submitPosition()

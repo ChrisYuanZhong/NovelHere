@@ -118,8 +118,8 @@ import TTSPlanning
                  chapters: [ChapterContent(title: "故乡", text: text + text)])
         let sentences = try await book.chapter(bookID: "b", index: 0).sentences(speakingTitle: true)
         try #require(sentences.count == 4)
-        let analyzed = try await PieceAnalyzer.analyze(
-            bytes: DataBytes(data: mp3), sentences: sentences[0..<2].map { AlignmentSentence(ttsText: $0.ttsText) })
+        let analyzed = try await PieceAnalyzer(
+            bytes: DataBytes(data: mp3), sentences: sentences[0..<2].map { AlignmentSentence(ttsText: $0.ttsText) }).analyze()
         let timing = analyzed.wholeTiming()
         let offsets = try #require(timing.sentenceOffsets)
         let speechStart = try #require(timing.speechStart)

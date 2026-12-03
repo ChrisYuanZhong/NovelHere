@@ -51,7 +51,7 @@ import TTSPlanning
         // One analysis of the answer serves every copy.
         let firstCopy = sentences.indices.filter { sentences[$0].sentence.range.upperBound <= length }
         let alignment = firstCopy.map { AlignmentSentence(ttsText: sentences[$0].ttsText) }
-        let analyzed = try await PieceAnalyzer.analyze(bytes: SeamBytes(data: AzureAudio.mp3), sentences: alignment)
+        let analyzed = try await PieceAnalyzer(bytes: SeamBytes(data: AzureAudio.mp3), sentences: alignment).analyze()
         let timing = analyzed.wholeTiming()
 
         var records: [UUID: PieceRecord] = [:]
@@ -285,8 +285,8 @@ final class SeamPositions: ListeningPositionStore {
         guard let mp3 = try? Data(contentsOf: mp3URL), let text = try? String(contentsOf: textURL, encoding: .utf8) else { return }
         // Sentence-final marks in the text: the voice's long pauses.
         let finals = text.filter { "。！？".contains($0) }.count
-        let analyzed = try await PieceAnalyzer.analyze(
-            bytes: SeamBytes(data: mp3), sentences: [AlignmentSentence(characterCount: text.count)])
+        let analyzed = try await PieceAnalyzer(
+            bytes: SeamBytes(data: mp3), sentences: [AlignmentSentence(characterCount: text.count)]).analyze()
         let inner = analyzed.silences.filter { $0.start > 0.2 && $0.end < analyzed.duration - 0.05 }
             .map(\.duration).sorted(by: >)
         // The longest inner pauses, as many as the text has sentence ends before its last.

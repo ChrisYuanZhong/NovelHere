@@ -55,8 +55,8 @@ private func report(_ name: String, _ figures: @autoclosure () -> String) {
     /// that crosses it (measured: 7,342 counted in 15 losses, the largest a cut 1,000-character
     /// job piece of 1,971; playback alone loses under 3,000). The job's share of the link
     /// costs playback some on-device voice there (measured 848 s in the hour with nothing of
-    /// a cut response kept, decision 81; 326 s with the salvage of builds before it, when
-    /// playback also had 2,659 s of cloud audio instead of 2,120 s).
+    /// a broken transfer kept, decision 81; 326 s in builds before it, which kept a part of
+    /// one, when playback also had 2,659 s of cloud audio instead of 2,120 s).
     @Test func aFlappingLinkDuringAJobKeepsTheLossesInTheFigures() async {
         let warmUp: TimeInterval = 300
         var link = LinkScript()

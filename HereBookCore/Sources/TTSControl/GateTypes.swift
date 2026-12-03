@@ -300,8 +300,8 @@ public enum GateAction<ConfigID: Hashable & Sendable>: Sendable, Equatable {
 public enum PieceFollowUp: Sendable, Equatable {
     /// The audio is stored; nothing to do.
     case stored
-    /// The range (for a dropped response: only the sentences after the kept part) is a hole
-    /// again. It is requested again through the gate, never directly.
+    /// The range is a hole again (a dropped response keeps nothing, decision 81). It is
+    /// requested again through the gate, never directly.
     case requestAgainThroughGate
     /// 400 / 415, an undocumented status, or a 200 whose body is not audio (decision 81):
     /// re-sanitize and retry once, then hand the range to the next config

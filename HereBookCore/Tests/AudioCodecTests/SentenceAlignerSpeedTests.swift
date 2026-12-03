@@ -102,17 +102,6 @@ private struct ScaledSpeech {
         #expect(slow.minimumSureEndWhenNotWhole == SentenceAligner.minimumSureEndSecondsWhenNotWhole)
     }
 
-    /// A sentence end in a 0.1 s silence (a 0.2 s pause said at 2×) may be entered in 2×
-    /// audio, not in 1× audio.
-    @Test func theEntrySilenceAtTwiceTheSpeed() {
-        let silence = SilenceRun(startSample: 24_000, sampleCount: 2_400, depthDBFS: -80)
-        let atTwo = SentenceAlignment.Placement(
-            silence: silence, certainty: 0.9, minimumEntrySilence: SentenceTiming.minimumEntrySilenceSeconds(speed: 2))
-        let atOne = SentenceAlignment.Placement(silence: silence, certainty: 0.9)
-        #expect(atTwo.isConfirmed)
-        #expect(!atOne.isConfirmed)
-    }
-
     /// At 2× (and 0.5×) the aligner finds the same entry points in a whole response as at 1×.
     @Test func aWholeResponseAtOtherSpeedsHasTheSameEntryPoints() {
         let reference = entryPoints(response(scale: 1).analyzed(speed: 1))

@@ -121,27 +121,6 @@ import TTSConfig
         #expect(format.canonicalSampleCount(inBytes: 6_000) == 41 * 576)
     }
 
-    @Test func cutsLandOnFrameBoundariesAtOrBeforeTheTime() {
-        let format = MP3StreamFormat.azureDefault
-        #expect(format.byteCount(keepingSeconds: 0) == 0)
-        #expect(format.byteCount(keepingSeconds: -3) == 0)
-        #expect(format.byteCount(keepingSeconds: .nan) == 0)
-        #expect(format.byteCount(keepingSeconds: 0.023) == 0)
-        #expect(format.byteCount(keepingSeconds: 0.024) == 144)
-        #expect(format.byteCount(keepingSeconds: 1) == 41 * 144)
-        // A time that is exactly a frame boundary keeps the frame that ends there, for
-        // every frame of ten minutes of audio (no drift from binary fractions).
-        for frames in 0...25_000 {
-            let bytes = format.byteCount(keepingSeconds: Double(frames) * format.frameDuration)
-            #expect(bytes == frames * 144)
-            #expect(bytes % format.bytesPerFrame == 0)
-        }
-        // And it is the inverse of `duration(ofBytes:)`.
-        for bytes in stride(from: 0, through: 144 * 5_000, by: 144 * 7) {
-            #expect(format.byteCount(keepingSeconds: format.duration(ofBytes: bytes)) == bytes)
-        }
-    }
-
     @Test func resampledStreamsCountCanonicalSamples() throws {
         let low = try #require(MP3StreamFormat(sampleRate: 16_000, bitRate: 32_000))
         let high = try #require(MP3StreamFormat(sampleRate: 48_000, bitRate: 96_000))

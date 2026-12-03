@@ -62,46 +62,30 @@ extension PlaybackCoordinator {
         await afterFill()
     }
 
-    /// Queued items of a piece follow its newest offsets. A response that ended cut and was
-    /// kept in part (PLAN 6.7 rule 5) ends the item at the cut, and what was queued after it
-    /// is assembled again from the first sentence it lost.
+    /// Queued items of a piece follow its newest offsets. A piece gone from `audio` (nothing
+    /// of it was kept, or its voice is no longer current; a piece being stored is never
+    /// left out, `SynthesisScheduler.chapterAudioSnapshot`): an item of it that has not
+    /// started is assembled again; a stored piece's item that plays fails by itself (its
+    /// bytes are gone). An arriving piece's item that plays (decision 81: a broken transfer,
+    /// a store that did not follow it, a body that is not audio) plays what arrived; nothing
+    /// is queued behind it, and its end, however the renderer reports it, resumes playback
+    /// at the sentence it was in (`QueuedItem.failureResumePoint`). So it does not matter
+    /// whether the renderer or the scheduler reports first, and nothing after the sentence
+    /// the audio ran out in is passed over.
     private func updateQueuedRuns(in audio: ChapterAudio) async {
         for index in queue.indices {
             guard case .cloud(var run) = queue[index].content, run.chapterIndex == audio.chapter.chapterIndex else { continue }
-            let wasArriving = run.layout.isArriving
             guard let layout = PieceLayout(pieceID: run.pieceID, in: audio, asFallback: run.layout.isFallback) else {
-                // Nothing of it was kept, or its voice is no longer current. One that is
-                // playing fails by itself (its bytes are gone); one that has not started is
-                // assembled again.
                 if !queue[index].hasStarted {
                     await truncateTail(from: index, resumingAt: resumeCursor(for: queue[index], at: index))
                     return
                 }
-                continue
-            }
-            let kept = layout.entryCount - run.plan.firstEntry
-            run.layout = layout
-            if wasArriving, !layout.isArriving, kept < run.plan.sentences.count {
-                guard kept > 0 else {
-                    queue[index].content = .cloud(run)
-                    if !queue[index].hasStarted {
-                        await truncateTail(from: index, resumingAt: resumeCursor(for: queue[index], at: index))
-                        return
-                    }
-                    continue
-                }
-                let lost = run.plan.sentences[kept]
-                run.plan.sentences.removeSubrange(kept...)
-                let title = book?.lastTitleSentence(ofChapter: run.chapterIndex, speaksTitles: preferences.speaksChapterTitles)
-                run.plan.endsTitle = run.plan.sentences.last == title
-                queue[index].content = .cloud(run)
-                await truncateTail(
-                    from: index + 1,
-                    resumingAt: AssemblyCursor(
-                        next: SentencePosition(chapterIndex: run.chapterIndex, sentenceIndex: lost),
-                        titlePauseDue: run.plan.endsTitle, previous: .cloud))
+                guard run.layout.isArriving else { continue }
+                queue[index].lostItsPiece = true
+                await truncateTail(from: index + 1, resumingAt: .fresh(at: queue[index].failureResumePoint))
                 return
             }
+            run.layout = layout
             queue[index].content = .cloud(run)
         }
     }

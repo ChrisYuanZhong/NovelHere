@@ -12,14 +12,6 @@ struct SentenceAlignment: Equatable {
         /// also passes the aligner's checks for such audio (a silence no comma makes, a
         /// time that fits the sentences).
         var certainty: Double
-        /// The shortest silence audio of this speed may be entered at
-        /// (`SentenceTiming.minimumEntrySilenceSeconds(speed:)`).
-        var minimumEntrySilence: TimeInterval = SentenceTiming.minimumEntrySilenceSeconds
-
-        /// Audio may be entered here: the next sentence's offset is an entry point.
-        var isConfirmed: Bool {
-            certainty >= SentenceTiming.entryConfidence && silence.duration >= minimumEntrySilence
-        }
 
         /// Where the next sentence is entered: late in the silence, so that the soft
         /// onset of its first sound is kept, but never in its first half.
@@ -42,13 +34,13 @@ struct SentenceAlignment: Equatable {
 /// - **Speaking time.** Between two assigned silences lies the speech of the sentences
 ///   between them, expected to last their character count times the piece's speaking rate
 ///   (the character-proportional prior, applied from one silence to the next so that an
-///   error does not add up over the piece). A whole response gives its rate itself. For a
-///   cut one the rate is taken from its long pauses, which are, in order, the places where
+///   error does not add up over the piece). A whole response gives its rate itself. For
+///   one still arriving the rate is taken from its long pauses, which are, in order, the places where
 ///   the text has sentence-final punctuation; the caller's figure only weighs in.
 /// - **The silence.** A sentence that ends with 。！？ or a paragraph is expected to end in
 ///   a long pause; "long" is measured on the piece (the median of its longest pauses), so
-///   a slower or faster voice needs no other numbers. Of a cut response only silences
-///   longer than the default count, so that a comma's pause never becomes the measure. A
+///   a slower or faster voice needs no other numbers. Of a response still arriving only
+///   silences longer than the default count, so that a comma's pause never becomes the measure. A
 ///   pause that is long enough is worth more than leaving the end unassigned, a short one
 ///   less.
 /// - **What does not fit the text.** A long silence that is left over is most likely a
@@ -541,17 +533,14 @@ private extension SentenceAligner {
                 let pace = spokenBefore.characters > 0 ? spokenBefore.seconds / Double(spokenBefore.characters) : speechRate
                 let canBeSure = isComplete || canEndBeSure(in: silence, after: seconds, sentences: spoken, pace: pace)
                 placements.append(SentenceAlignment.Placement(
-                    silence: silence, certainty: canBeSure ? certainty : min(certainty, SentenceTiming.entryConfidence.nextDown),
-                    minimumEntrySilence: minimumEntrySilence))
+                    silence: silence, certainty: canBeSure ? certainty : min(certainty, SentenceTiming.entryConfidence.nextDown)))
                 // Their time without the long pauses expected inside them (pace 0).
                 spokenBefore.seconds += max(seconds - expectedSeconds(of: spoken, pace: 0), 0)
                 spokenBefore.characters += characters[spoken.upperBound] - characters[spoken.lowerBound]
                 previous = (boundary, silence.end)
             }
             if isComplete, !sentences.isEmpty {
-                placements.append(trailing.map {
-                    SentenceAlignment.Placement(silence: $0, certainty: 1, minimumEntrySilence: minimumEntrySilence)
-                })
+                placements.append(trailing.map { SentenceAlignment.Placement(silence: $0, certainty: 1) })
             }
 
             var offsets: [StoredPiece.SentenceOffset] = []

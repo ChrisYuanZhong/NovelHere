@@ -26,7 +26,7 @@ enum FileStatus: Equatable {
 struct PosixFiles: Sendable {
     /// A step that changes or reads a file, as tests name it.
     enum Step: Sendable, Hashable {
-        case makeDirectory, create, open, write, read, sync, rename, truncate, unlink
+        case makeDirectory, create, open, write, read, sync, rename, unlink
     }
 
     /// Test seam: asked before every step; a returned `errno` makes the step fail with it
@@ -175,11 +175,6 @@ struct PosixFiles: Sendable {
     func sync(_ descriptor: Int32) throws(FileFailure) {
         try check(.sync)
         guard fsync(descriptor) == 0 else { throw Self.lastError() }
-    }
-
-    func truncate(_ descriptor: Int32, to length: Int) throws(FileFailure) {
-        try check(.truncate)
-        guard ftruncate(descriptor, off_t(length)) == 0 else { throw Self.lastError() }
     }
 
     // MARK: - Error codes

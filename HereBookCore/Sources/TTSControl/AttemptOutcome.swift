@@ -46,6 +46,10 @@ public struct AttemptReport: Sendable, Equatable {
         self.canceledByUs = canceledByUs
         self.audioIsInvalid = audioIsInvalid
     }
+
+    /// The transfer ended with an error or our own cancel: whatever arrived is not a whole
+    /// answer (decision 81). One that ended without either ended where the sender ended it.
+    public var transferBroke: Bool { urlErrorCode != nil || canceledByUs }
 }
 
 /// Why a request never left the device.
@@ -79,8 +83,8 @@ public enum AttemptOutcome: Sendable, Equatable {
     /// with no response. Assumed counted in full: a loss of the whole request.
     case possiblySent
     /// 200 received, then the transfer ended with an error (or our own cancel). Assumed
-    /// counted in full: a loss for the sentences that were not recovered (the caller says
-    /// how much was kept).
+    /// counted in full: a loss of the whole request, since nothing of a broken transfer is
+    /// kept (decision 81).
     case startedThenDropped
     /// 200, the transfer ended clean, and its body is not audio of the requested format
     /// (decision 81, `AttemptReport.audioIsInvalid`): the provider's error, handled as an
@@ -99,8 +103,6 @@ public struct AttemptCost: Sendable, Equatable {
         case none
         /// The whole request is counted and lost.
         case wholeRequestLost
-        /// Counted in full; lost for the part whose audio was not kept.
-        case unreceivedPartLost
         /// Counted and used.
         case used
     }
@@ -145,10 +147,9 @@ public enum AttemptClassifier {
     ///    (no path, DNS, connection, TLS, policy): `neverSent`.
     /// 4. Otherwise the request started and the body was cut: `notFullySent`.
     public static func classify(_ report: AttemptReport) -> AttemptOutcome {
-        let failed = report.urlErrorCode != nil || report.canceledByUs
         if let status = report.httpStatus {
             guard (200..<300).contains(status) else { return .httpStatus(status) }
-            if failed { return .startedThenDropped }
+            if report.transferBroke { return .startedThenDropped }
             return report.audioIsInvalid ? .invalidAudio : .complete
         }
         if report.bodyFullySent { return .possiblySent }
@@ -172,7 +173,7 @@ public enum AttemptClassifier {
         case .possiblySent:
             AttemptCost(characters: .wholeRequestLost, refundsLimiterSlot: false, backoff: .loss)
         case .startedThenDropped:
-            AttemptCost(characters: .unreceivedPartLost, refundsLimiterSlot: false, backoff: .loss)
+            AttemptCost(characters: .wholeRequestLost, refundsLimiterSlot: false, backoff: .loss)
         case .invalidAudio:
             AttemptCost(characters: .wholeRequestLost, refundsLimiterSlot: false, backoff: .wasteOnly)
         case .complete:
@@ -203,9 +204,6 @@ public struct ServerHints: Sendable, Equatable {
 public struct TextResult: Sendable, Equatable {
     public var outcome: AttemptOutcome
     public var hints: ServerHints
-    /// `startedThenDropped`: counted characters of the sentences whose audio was kept. The
-    /// scheduler keeps nothing of a broken transfer (decision 81), so it passes 0.
-    public var keptCounted: Int
     /// `startedThenDropped`: characters of text the response delivered before it stopped.
     /// Rule 3: the next piece is no larger than this.
     public var deliveredCharacters: Int
@@ -219,14 +217,12 @@ public struct TextResult: Sendable, Equatable {
     public init(
         outcome: AttemptOutcome,
         hints: ServerHints = .none,
-        keptCounted: Int = 0,
         deliveredCharacters: Int = 0,
         deliveredFasterThanPlayback: Bool = true,
         canceledBecauseNetworkWentAway: Bool = false
     ) {
         self.outcome = outcome
         self.hints = hints
-        self.keptCounted = keptCounted
         self.deliveredCharacters = deliveredCharacters
         self.deliveredFasterThanPlayback = deliveredFasterThanPlayback
         self.canceledBecauseNetworkWentAway = canceledBecauseNetworkWentAway
@@ -247,9 +243,9 @@ public struct TextResult: Sendable, Equatable {
         TextResult(outcome: .possiblySent, canceledBecauseNetworkWentAway: canceledBecauseNetworkWentAway)
     }
 
-    public static func dropped(keptCounted: Int, deliveredCharacters: Int, canceledBecauseNetworkWentAway: Bool = false) -> TextResult {
+    public static func dropped(deliveredCharacters: Int, canceledBecauseNetworkWentAway: Bool = false) -> TextResult {
         TextResult(
-            outcome: .startedThenDropped, keptCounted: keptCounted, deliveredCharacters: deliveredCharacters,
+            outcome: .startedThenDropped, deliveredCharacters: deliveredCharacters,
             canceledBecauseNetworkWentAway: canceledBecauseNetworkWentAway)
     }
 

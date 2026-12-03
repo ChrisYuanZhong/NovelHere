@@ -265,11 +265,11 @@ private func makeLedger(
         let ledger = makeLedger()
         let started = try #require(h.begin())
         let reservation = await ledger.reserve(billable: started.token.counted)
-        let settlement = try #require(h.finish(started.token, .dropped(keptCounted: 200, deliveredCharacters: 80)))
+        let settlement = try #require(h.finish(started.token, .dropped(deliveredCharacters: 80)))
         #expect(await ledger.settle(reservation, received: settlement.usage.received, lost: settlement.usage.lost) == settlement.usage)
-        #expect(await ledger.totals() == UsageTotals(committed: 200, lost: 1240, pending: 0))
+        #expect(await ledger.totals() == UsageTotals(committed: 0, lost: 1440, pending: 0))
         // Rule 6 read the same loss.
-        #expect(h.gate.lostInWindow(now: h.now) == 1240)
+        #expect(h.gate.lostInWindow(now: h.now) == 1440)
     }
 
     /// The loss record that rule 6 reads survives restarts, with wall-clock ages.

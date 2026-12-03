@@ -16,7 +16,7 @@ import TTSPlanning
 private actor GrowingBytes: PieceByteSource {
     private var data = Data()
     private var ended = false
-    private var removed = false
+    private var broken = false
     private var waiters: [UInt64: CheckedContinuation<Void, Never>] = [:]
     private var lastWaiter: UInt64 = 0
 
@@ -28,15 +28,10 @@ private actor GrowingBytes: PieceByteSource {
         wakeAll()
     }
 
-    func end(keeping byteCount: Int? = nil) {
-        if let byteCount { data = data.prefix(byteCount) }
+    func end(broken: Bool = false) {
+        guard !ended else { return }
         ended = true
-        wakeAll()
-    }
-
-    func remove() {
-        removed = true
-        ended = true
+        self.broken = broken
         wakeAll()
     }
 
@@ -67,8 +62,8 @@ private actor GrowingBytes: PieceByteSource {
     func read(at offset: Int, maxLength: Int) async throws -> Data {
         while true {
             try Task.checkCancellation()
-            if removed { throw PieceReadError.removed }
             if offset < data.count { return data.subdata(in: offset..<min(data.count, offset + max(maxLength, 1))) }
+            if broken { throw PieceReadError.broken }
             if ended { return Data() }
             await waitForChange()
         }
@@ -114,19 +109,10 @@ private actor MemorySink: PieceSink {
         return PieceRecord(piece: planned, fileName: "memory", state: .partial).completed(timing: timing, byteCount: size).piece
     }
 
-    func fail(keeping salvage: SalvagedAudio?) async throws -> StoredPiece? {
+    func fail() async throws {
         guard !isClosed else { throw PieceWriteError.closed }
-        guard let salvage else {
-            isClosed = true
-            await storage.remove()
-            return nil
-        }
-        guard salvage.byteCount <= (await storage.progress().availableBytes), !salvage.sentences.isEmpty else {
-            throw PieceWriteError.invalidSalvage
-        }
         isClosed = true
-        await storage.end(keeping: salvage.byteCount)
-        return PieceRecord(piece: planned, fileName: "memory", state: .partial).salvaged(salvage).piece
+        await storage.end(broken: true)
     }
 }
 
@@ -322,53 +308,32 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
         #expect(stored.byteCount == 432)
         #expect(abs(stored.duration - 0.072) < 1e-12)
         await #expect(throws: PieceWriteError.closed) { try await sink.append(frame) }
-        await #expect(throws: PieceWriteError.closed) { try await sink.fail(keeping: nil) }
+        await #expect(throws: PieceWriteError.closed) { try await sink.fail() }
         await sink.seal()
         #expect(await sink.bytes.progress() == PieceByteProgress(availableBytes: 432, hasEnded: true))
     }
 
-    @Test func aCutResponseKeepsItsSalvageAndEndsThere() async throws {
+    /// Decision 81: a broken transfer keeps nothing, and its readers play what arrived. A
+    /// reader waiting where it broke learns it there; one behind it reads on to that point.
+    @Test func aBrokenTransferIsReadToWhereItBrokeAndNoFurther() async throws {
         let sink = MemorySink(planned: Self.planned())
         try await sink.append(Data(repeating: 0x55, count: 1_000))
-        await sink.seal()
-        // The received part can be analyzed: it ends where the response was cut.
-        #expect(try await Self.readToEnd(sink.bytes).count == 1_000)
-        let tooMuch = SalvagedAudio(
-            utf16Range: 0..<10, sentences: Array(Self.planned().sentences.prefix(1)), byteCount: 1_152,
-            timing: PieceTiming(duration: 0.192))
-        await #expect(throws: PieceWriteError.invalidSalvage) { try await sink.fail(keeping: tooMuch) }
-        var salvage = tooMuch
-        salvage.byteCount = 864
-        salvage.timing.duration = 0.144
-        let kept = try #require(try await sink.fail(keeping: salvage))
-        #expect(kept.byteCount == 864)
-        #expect(kept.sentences.count == 1)
-        #expect(kept.utf16Range == 0..<10)
-        // A reader past the cut sees the end of the piece, not an error.
-        #expect(try await sink.bytes.read(at: 1_000, maxLength: 10).isEmpty)
-        #expect(try await sink.bytes.read(at: 0, maxLength: 2_000).count == 864)
-    }
-
-    /// A cut that arrives while nobody sealed the sink still wakes a reader waiting past it.
-    @Test func failingAnUnsealedSinkEndsItsReaders() async throws {
-        let sink = MemorySink(planned: Self.planned())
-        try await sink.append(Data(repeating: 0x55, count: 1_000))
-        let reader = Task { try await sink.bytes.read(at: 1_000, maxLength: 10) }
-        let salvage = SalvagedAudio(
-            utf16Range: 0..<10, sentences: Array(Self.planned().sentences.prefix(1)), byteCount: 864,
-            timing: PieceTiming(duration: 0.144))
+        let waiting = Task { try await sink.bytes.read(at: 1_000, maxLength: 10) }
         let contract: any PieceSink = sink
-        try await contract.fail(keeping: salvage)
-        #expect(try await reader.value.isEmpty)
+        try await contract.fail()
+        await #expect(throws: PieceReadError.broken) { try await waiting.value }
+        #expect(try await sink.bytes.read(at: 0, maxLength: 2_000).count == 1_000)
+        await #expect(throws: PieceReadError.broken) { try await sink.bytes.read(at: 1_000, maxLength: 10) }
+        await #expect(throws: PieceWriteError.closed) { try await sink.append(Data(count: 10)) }
     }
 
-    @Test func aDiscardedPieceIsGoneForItsReaders() async throws {
+    /// A sealed transfer ended clean: failing it later keeps the end its readers have.
+    @Test func aSealedSinkThatFailsKeepsItsEnd() async throws {
         let sink = MemorySink(planned: Self.planned())
         try await sink.append(Data(repeating: 0x55, count: 100))
-        let waiting = Task { try await sink.bytes.read(at: 100, maxLength: 10) }
-        #expect(try await sink.fail(keeping: nil) == nil)
-        await #expect(throws: PieceReadError.removed) { try await waiting.value }
-        await #expect(throws: PieceReadError.removed) { try await sink.bytes.read(at: 0, maxLength: 10) }
+        await sink.seal()
+        try await sink.fail()
+        #expect(try await sink.bytes.read(at: 100, maxLength: 10).isEmpty)
     }
 
     /// A decoder whose task is canceled while it waits for bytes of a stalled response

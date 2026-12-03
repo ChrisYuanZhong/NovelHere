@@ -66,12 +66,13 @@ import TTSPlanning
         try index.markPlayed(ids: [planned.id], at: played)
 
         // The sink completes the record it built before that, and here everything else
-        // changes too: a cut response that kept one sentence, moved for the test's sake.
-        var completed = planned.salvaged(SalvagedAudio(
-            utf16Range: 0..<11, sentences: [planned.piece.sentences[0]], byteCount: 12_960,
-            timing: PieceTiming(
-                duration: 2.16, sentenceOffsets: [StoredPiece.SentenceOffset(time: 0, confidence: 1)],
-                speechStart: 0.14, speechEnd: 1.9, speechLevelDBFS: -20)))
+        // changes too, for the test's sake: one sentence of it, moved elsewhere.
+        var completed = planned.completed(
+            timing: PieceTiming(duration: 2.16, speechStart: 0.14, speechEnd: 1.9, speechLevelDBFS: -20),
+            byteCount: 12_960)
+        completed.piece.utf16Range = 0..<11
+        completed.piece.sentences = [planned.piece.sentences[0]]
+        completed.piece.sentenceOffsets = [StoredPiece.SentenceOffset(time: 0, confidence: 1)]
         completed.piece.bookID = "book-2"
         completed.piece.chapterIndex = 2
         completed.piece.fingerprint = Sample.otherVoice

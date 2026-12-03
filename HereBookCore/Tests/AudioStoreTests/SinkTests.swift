@@ -145,12 +145,12 @@ struct SinkTests {
         _ = try await finished.finish(timing(10, sentences: 3))
         let failed = try await store.openSink(for: plannedPiece(sentences, 3..<6))
         try await failed.append(audio(1_440))
-        try await failed.fail(keeping: nil)
+        try await failed.fail()
 
         for sink in [finished, failed] {
             await #expect(throws: PieceWriteError.closed) { try await sink.append(audio(10)) }
             await #expect(throws: PieceWriteError.closed) { _ = try await sink.finish(timing(10, sentences: 3)) }
-            await #expect(throws: PieceWriteError.closed) { try await sink.fail(keeping: nil) }
+            await #expect(throws: PieceWriteError.closed) { try await sink.fail() }
         }
         #expect(fixture.index.rows.map(\.state) == [.complete])
     }
@@ -160,10 +160,10 @@ struct SinkTests {
         let planned = plannedPiece(sentences, 0..<3)
         let sink = try await store.openSink(for: planned)
 
-        await #expect(throws: PieceWriteError.invalidSalvage) { _ = try await sink.finish(timing(10, sentences: 3)) }
+        await #expect(throws: PieceWriteError.notWhole) { _ = try await sink.finish(timing(10, sentences: 3)) }
 
         #expect(fixture.index.row(planned.id)?.state == .partial)
-        try await sink.fail(keeping: nil)
+        try await sink.fail()
         #expect(fixture.index.rows.isEmpty)
     }
 
@@ -257,73 +257,18 @@ struct SinkTests {
         #expect(fixture.fileNames.isEmpty)
         await #expect(throws: PieceReadError.removed) { _ = try await source.read(at: 0, maxLength: 100) }
         await #expect(throws: PieceWriteError.closed) { _ = try await sink.finish(timing(10, sentences: 3)) }
-        await #expect(throws: PieceWriteError.closed) { try await sink.fail(keeping: nil) }
+        await #expect(throws: PieceWriteError.closed) { try await sink.fail() }
     }
 
     // MARK: - Failing
-
-    @Test func aSalvageCutsTheFileAndShrinksThePiece() async throws {
-        let store = fixture.store()
-        let planned = plannedPiece(sentences, 0..<3)
-        let sink = try await store.openSink(for: planned)
-        try await sink.append(audio(3_000))
-        let source = sink.bytes
-        let early = try await source.read(at: 0, maxLength: 700)
-
-        let kept = try #require(try await sink.fail(keeping: salvage(planned, keeping: 2, byteCount: 1_440, seconds: 6)))
-
-        let row = try #require(fixture.index.row(planned.id))
-        #expect(row.state == .complete)
-        #expect(row.piece == kept)
-        #expect(kept.sentences == Array(planned.sentences.prefix(2)))
-        #expect(kept.utf16Range == 0..<20)
-        #expect(kept.byteCount == 1_440)
-        #expect(kept.duration == 6)
-        #expect(kept.sentenceOffsets?.count == 2)
-        #expect(fixture.fileNames == [row.fileName])
-        #expect(fixture.contents(row.fileName) == audio(3_000).prefix(1_440))
-        // Bytes that were returned never change; a reader past the cut sees the end.
-        #expect(try await source.read(at: 0, maxLength: 700) == early)
-        #expect(try await source.read(at: 1_440, maxLength: 100).isEmpty)
-        #expect(try await source.read(at: 2_000, maxLength: 100).isEmpty)
-        #expect(await source.progress() == PieceByteProgress(availableBytes: 1_440, hasEnded: true))
-        #expect(fixture.journal.only("file.truncate", "file.sync", "file.rename", "index.update")
-            == ["file.truncate", "file.sync", "file.rename", "index.update"])
-        #expect(fixture.events(.pieceSalvaged) == [StorageDiagnostic(.pieceSalvaged, bytes: 1_440)])
-    }
-
-    @Test func aSalvageThatKeepsTooMuchOrNothingIsRefused() async throws {
-        let store = fixture.store()
-        let planned = plannedPiece(sentences, 0..<3)
-        let sink = try await store.openSink(for: planned)
-        try await sink.append(audio(3_000))
-
-        await #expect(throws: PieceWriteError.invalidSalvage) {
-            try await sink.fail(keeping: salvage(planned, keeping: 2, byteCount: 3_001, seconds: 6))
-        }
-        await #expect(throws: PieceWriteError.invalidSalvage) {
-            try await sink.fail(keeping: salvage(planned, keeping: 0, byteCount: 1_440, seconds: 6))
-        }
-        await #expect(throws: PieceWriteError.invalidSalvage) {
-            try await sink.fail(keeping: salvage(planned, keeping: 2, byteCount: 0, seconds: 0))
-        }
-
-        let row = try #require(fixture.index.row(planned.id))
-        #expect(row.state == .partial)
-        #expect(fixture.contents(row.fileName + ".partial") == audio(3_000))
-
-        let kept = try await sink.fail(keeping: salvage(planned, keeping: 3, byteCount: 3_000, seconds: 12))
-        #expect(kept?.byteCount == 3_000)
-    }
 
     @Test func failingWithNothingKeptRemovesTheRowAndThenTheFile() async throws {
         let store = fixture.store()
         let sink = try await store.openSink(for: plannedPiece(sentences, 0..<3))
         try await sink.append(audio(1_440))
 
-        let kept = try await sink.fail(keeping: nil)
+        try await sink.fail()
 
-        #expect(kept == nil)
         #expect(fixture.index.rows.isEmpty)
         #expect(fixture.fileNames.isEmpty)
         #expect(fixture.journal.only("index.remove", "file.unlink") == ["index.remove", "file.unlink"])
@@ -337,15 +282,16 @@ struct SinkTests {
         try await sink.append(audio(1_440))
 
         fixture.index.fail(.remove)
-        await #expect(throws: PieceWriteError.index) { try await sink.fail(keeping: nil) }
+        await #expect(throws: PieceWriteError.index) { try await sink.fail() }
         #expect(fixture.index.row(planned.id)?.state == .partial)
         #expect(fixture.fileNames.count == 1)
-        // The attempt sealed the sink, as every ending does.
+        // The attempt ended the bytes broken: a reader at the end learns it there.
         #expect(await sink.bytes.progress() == PieceByteProgress(availableBytes: 1_440, hasEnded: true))
+        await #expect(throws: PieceReadError.broken) { _ = try await sink.bytes.read(at: 1_440, maxLength: 10) }
         await #expect(throws: PieceWriteError.closed) { try await sink.append(audio(10)) }
 
         fixture.index.heal()
-        try await sink.fail(keeping: nil)
+        try await sink.fail()
         #expect(fixture.index.rows.isEmpty)
         #expect(fixture.fileNames.isEmpty)
     }
@@ -369,24 +315,9 @@ struct SinkTests {
         #expect(fixture.events(.writeFailed) == [StorageDiagnostic(.writeFailed, code: Int(ENOSPC))])
         #expect(try await sink.bytes.read(at: 0, maxLength: 4_000) == audio(720))
 
-        try await sink.fail(keeping: nil)
+        try await sink.fail()
         #expect(fixture.index.rows.isEmpty)
         #expect(fixture.fileNames.isEmpty)
-    }
-
-    @Test func whatArrivedBeforeAWriteFailedCanStillBeSalvaged() async throws {
-        let store = fixture.store()
-        let planned = plannedPiece(sentences, 0..<3)
-        let sink = try await store.openSink(for: planned)
-        try await sink.append(audio(2_000))
-        fixture.faults.fail(.write, code: EIO)
-        await #expect(throws: PieceWriteError.io(code: EIO)) { try await sink.append(audio(720)) }
-        fixture.faults.clear()
-
-        let kept = try await sink.fail(keeping: salvage(planned, keeping: 1, byteCount: 1_440, seconds: 4))
-
-        #expect(kept?.byteCount == 1_440)
-        #expect(fixture.contents(fixture.fileName(of: planned.id)) == audio(2_000).prefix(1_440))
     }
 
     @Test func aFileThatCannotBeSyncedIsNotIndexedAsAudio() async throws {

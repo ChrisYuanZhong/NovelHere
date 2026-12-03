@@ -11,7 +11,7 @@ import Testing
     static let sentences = alignmentSentences(for: Fixture.text)
 
     private func analyze(_ mp3: Data) async throws -> AnalyzedAudio {
-        try await PieceAnalyzer.analyze(bytes: GrowingBytes(mp3, ended: true), sentences: Self.sentences)
+        try await PieceAnalyzer(bytes: GrowingBytes(mp3, ended: true), sentences: Self.sentences).analyze()
     }
 
     /// Whole frames are valid audio wherever the body ends, in speech, in a pause or in
@@ -59,7 +59,7 @@ import Testing
     /// the answer to "……！？" (0.456 s, nothing above -50 dBFS) included.
     @Test(.enabled(if: SpikeAudio.isAvailable, "the spike audio is not on this machine"), arguments: SpikeAudio.names)
     func everySpikeAnswerIsValidAudio(name: String) async throws {
-        let audio = try await PieceAnalyzer.analyze(bytes: GrowingBytes(try SpikeAudio.mp3(name), ended: true), sentences: [])
+        let audio = try await PieceAnalyzer(bytes: GrowingBytes(try SpikeAudio.mp3(name), ended: true), sentences: []).analyze()
         #expect(audio.check == .valid)
     }
 }
@@ -119,7 +119,7 @@ import Testing
             #expect(decoded.stray == 0, "blocks of \(blockSize)", sourceLocation: sourceLocation)
             #expect(decoded.samples == frames * Fixture.samplesPerFrame, "blocks of \(blockSize)", sourceLocation: sourceLocation)
         }
-        let analysis = try await PieceAnalyzer.analyze(bytes: GrowingBytes(bytes, ended: true), sentences: [])
+        let analysis = try await PieceAnalyzer(bytes: GrowingBytes(bytes, ended: true), sentences: []).analyze()
         #expect(analysis.check == .valid, sourceLocation: sourceLocation)
     }
 
@@ -127,7 +127,7 @@ import Testing
         for blockSize in [5, 1_000, 100_000] {
             #expect(try decode(bytes, blockSize: blockSize).stray == count, "blocks of \(blockSize)", sourceLocation: sourceLocation)
         }
-        let analysis = try await PieceAnalyzer.analyze(bytes: GrowingBytes(bytes, ended: true), sentences: [])
+        let analysis = try await PieceAnalyzer(bytes: GrowingBytes(bytes, ended: true), sentences: []).analyze()
         #expect(analysis.check == .strayBytes, sourceLocation: sourceLocation)
     }
 
@@ -136,7 +136,7 @@ import Testing
         for blockSize in [5, 1_000, 100_000] {
             #expect(try decode(bytes, blockSize: blockSize).stray > 0, "blocks of \(blockSize)", sourceLocation: sourceLocation)
         }
-        let analysis = try await PieceAnalyzer.analyze(bytes: GrowingBytes(bytes, ended: true), sentences: [])
+        let analysis = try await PieceAnalyzer(bytes: GrowingBytes(bytes, ended: true), sentences: []).analyze()
         #expect(analysis.check == .strayBytes, sourceLocation: sourceLocation)
     }
 

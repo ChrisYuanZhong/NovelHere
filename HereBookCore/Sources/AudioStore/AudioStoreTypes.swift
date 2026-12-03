@@ -64,7 +64,7 @@ public struct StoredChapter: Sendable, Hashable {
 public struct Leftover: Sendable {
     /// The row as it was planned.
     public let record: PieceRecord
-    /// Sealed: `bytes` has ended. End it with `fail(keeping:)`, see `PieceSink`.
+    /// Sealed: `bytes` has ended. End it with `fail`, see `PieceSink`.
     public let sink: any PieceSink
 
     public init(record: PieceRecord, sink: any PieceSink) {

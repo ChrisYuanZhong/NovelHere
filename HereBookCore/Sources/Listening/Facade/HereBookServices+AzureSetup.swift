@@ -227,15 +227,14 @@ extension HereBookServices {
 
     /// Settles a reservation as a text request's is (PLAN 6.6): nothing is counted when
     /// nothing was sent or an error status answered; counted and used when the audio was
-    /// kept; counted and lost otherwise (a sample that is not audible is a loss, as a
-    /// silent piece is).
+    /// kept; counted and lost otherwise.
     nonisolated static func settleUsage(
         _ reservation: ReservationID, on ledger: UsageLedger, outcome: AttemptOutcome, kept: Bool
     ) async {
         switch AttemptClassifier.cost(of: outcome).characters {
         case .none: await ledger.release(reservation)
         case .used where kept: await ledger.commit(reservation)
-        case .used, .wholeRequestLost, .unreceivedPartLost: await ledger.markLost(reservation)
+        case .used, .wholeRequestLost: await ledger.markLost(reservation)
         }
     }
 }

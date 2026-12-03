@@ -12,8 +12,9 @@ import TTSPlanning
 ///   silent it is; anything else is the provider's error and nothing is kept;
 /// - the transfer ended with an error (or our cancel), the store did not follow it, and a
 ///   leftover of a killed process: a broken transfer. Nothing of it is kept
-///   (`fail(keeping: nil)`) and the piece is asked for again: where the audio stopped
-///   inside its text is a measurement, and a sentence must never be stored short.
+///   (`PieceSink.fail`) and the piece is asked for again: where the audio stopped inside
+///   its text is a measurement, and a sentence must never be stored short. What is
+///   described here then is what arrived: it sizes the next piece and goes in the log.
 ///
 /// The silences and the sentence aligner only place the sentences inside the audio
 /// (highlight, skips, joins). Nothing they find can make audio be kept, thrown away or
@@ -108,7 +109,8 @@ public struct AnalyzedAudio: Sendable {
     /// silence there is no `speechEnd`). The offsets place the highlight and the skips; a
     /// sentence the aligner cannot place gets an estimate with confidence 0, which merges
     /// it with its neighbor into one skip unit. Nothing here keeps or drops audio. (After a
-    /// `decodeError` the audio is aligned as a cut one; such bytes are never stored whole.)
+    /// `decodeError` the audio is aligned as audio that is not whole; such bytes are never
+    /// stored.)
     public func wholeTiming() -> PieceTiming {
         let alignment = alignment(isComplete: decodeError == nil)
         return PieceTiming(

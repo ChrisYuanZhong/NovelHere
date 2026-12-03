@@ -7,47 +7,40 @@ extension AudioStore {
     /// The response ended whole: sync, rename, row to `.complete`.
     ///
     /// Beyond the errors `PieceSink` names: `.io` when an append had failed (the file has
-    /// a gap, so it can only be cut or discarded), and `.invalidSalvage` when the file is
-    /// not a whole response as far as the store can tell: not one byte arrived, an earlier
-    /// `fail(keeping:)` cut it before a later step threw, or it is a leftover (`PieceSink`:
-    /// never completed from its row). The row would otherwise claim every planned sentence
-    /// for audio that ends before the last. The piece stays partial in all of these cases;
-    /// end it with `fail`.
+    /// a gap, so it can only be discarded), and `.notWhole` when the file is not a whole
+    /// response as far as the store can tell: not one byte arrived, its bytes ended broken
+    /// (a `fail` the index refused came first), or it is a leftover (`PieceSink`: never
+    /// completed from its row). The row would otherwise claim every
+    /// planned sentence for audio that does not hold them. The piece stays partial in all
+    /// of these cases; end it with `fail`.
     func finish(_ pieceID: UUID, file: PieceFile, timing: PieceTiming) throws(PieceWriteError) -> StoredPiece {
         let piece = try openPiece(pieceID, file: file)
         file.seal()
         if let code = file.writeFailure { throw .io(code: code) }
         let byteCount = file.length
-        guard byteCount > 0, !file.wasCut, !piece.isLeftover else { throw .invalidSalvage }
-        return try settle(piece, as: piece.record.completed(timing: timing, byteCount: byteCount), event: .pieceStored)
+        guard byteCount > 0, !file.isBroken, !piece.isLeftover else { throw .notWhole }
+        return try settle(piece, as: piece.record.completed(timing: timing, byteCount: byteCount))
     }
 
-    /// The response did not end whole: keep the part named by `salvage` as a complete,
-    /// smaller piece, or nothing.
-    func fail(_ pieceID: UUID, file: PieceFile, keeping salvage: SalvagedAudio?) throws(PieceWriteError) -> StoredPiece? {
+    /// Nothing is kept (decision 81). Bytes still arriving end broken first, so that a
+    /// reader waiting for more learns that the response is not whole after it has read
+    /// every byte that arrived, never from an end that would pass for a whole response.
+    /// Then the row goes and the file's name: readers that have the file read on until they
+    /// let it go, and nobody else finds the piece. When the index refuses, the bytes stay
+    /// ended broken and the piece partial; the call may be repeated.
+    func fail(_ pieceID: UUID, file: PieceFile) throws(PieceWriteError) {
         let piece = try openPiece(pieceID, file: file)
-        guard let salvage else {
-            // Not sealed first: a reader waiting for bytes must learn that the piece is
-            // gone, not take the seal for the end of a response.
-            do throws(PieceWriteError) {
-                try discard(piece)
-            } catch {
-                file.seal()
-                throw error
-            }
-            return nil
-        }
-        file.seal()
-        guard salvage.byteCount > 0, salvage.byteCount <= file.length, !salvage.sentences.isEmpty else {
-            throw .invalidSalvage
-        }
+        file.breakOff()
         do {
-            try file.cut(to: salvage.byteCount)
+            try index.remove(ids: [pieceID])
         } catch {
-            note(.writeFailed, code: error.code)
-            throw .io(code: error.code)
+            note(.writeFailed)
+            throw .index
         }
-        return try settle(piece, as: piece.record.salvaged(salvage), event: .pieceSalvaged)
+        open[pieceID] = nil
+        // A file that cannot be deleted now has no row that keeps it: `reconcile` deletes it.
+        try? files.unlink(path(piece.currentName))
+        note(.pieceDiscarded, bytes: Int64(file.length))
     }
 
     /// The sink's piece, if the sink has not ended. `file` tells this sink from another
@@ -59,9 +52,7 @@ extension AudioStore {
 
     /// Sync, rename, index. Each step that throws leaves the piece partial and the sink
     /// open, so the call can be repeated; the rename is done once.
-    private func settle(
-        _ piece: OpenPiece, as record: PieceRecord, event: StorageDiagnostic.Event
-    ) throws(PieceWriteError) -> StoredPiece {
+    private func settle(_ piece: OpenPiece, as record: PieceRecord) throws(PieceWriteError) -> StoredPiece {
         let id = record.id
         do {
             try piece.file.sync()
@@ -90,7 +81,7 @@ extension AudioStore {
         }
         open[id] = nil
         keepForReaders(piece.file, of: id)
-        note(event, bytes: Int64(record.piece.byteCount))
+        note(.pieceStored, bytes: Int64(record.piece.byteCount))
         // The row keeps its own `isPinned`, `lastPlayed`, book and chapter (`update`): read
         // them back, without the sentences the record already has.
         var stored = record.piece
@@ -101,28 +92,5 @@ extension AudioStore {
             stored.lastPlayed = row.lastPlayed
         }
         return stored
-    }
-
-    /// Nothing is kept: the row goes, then the file, and readers learn that it is gone.
-    private func discard(_ piece: OpenPiece) throws(PieceWriteError) {
-        let id = piece.record.id
-        do {
-            try index.remove(ids: [id])
-        } catch {
-            note(.writeFailed)
-            throw .index
-        }
-        note(.pieceDiscarded, bytes: removeFile(of: piece))
-    }
-
-    /// The sink has ended with no audio kept and its row is settled: readers learn that
-    /// the piece is gone, then the file is deleted. Returns the file's size. A file that
-    /// cannot be deleted now has no row that keeps it, so `reconcile` deletes it.
-    private func removeFile(of piece: OpenPiece) -> Int64 {
-        open[piece.record.id] = nil
-        let byteCount = piece.file.length
-        piece.file.remove()
-        try? files.unlink(path(piece.currentName))
-        return Int64(byteCount)
     }
 }

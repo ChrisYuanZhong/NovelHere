@@ -58,8 +58,8 @@ import TTSPlanning
 
     /// Killed with the whole answer received but before the stream ended (the last bytes
     /// arrived, `.finished` did not). Its end was never seen, so it is a broken transfer
-    /// (decision 81): the relaunch keeps nothing of it, and PLAN 6.6 counts "the sentences
-    /// not recovered", all of them, as lost.
+    /// (decision 81): the relaunch keeps nothing of it, and PLAN 6.6 counts received as
+    /// "sentences whose audio was kept", so the whole request is lost.
     @Test func aKillAfterTheLastByteKeepsNothingAndCountsTheRequestLost() async throws {
         let rig = ServicesRig()
         try await rig.launch()

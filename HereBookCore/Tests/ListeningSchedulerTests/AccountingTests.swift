@@ -2,6 +2,7 @@ import CoreModel
 import Foundation
 import ListeningContracts
 import ListeningShared
+import Synchronization
 import Testing
 import TTSConfig
 import TTSControl
@@ -111,7 +112,10 @@ import TTSPlanning
     ///
     /// - Parameter reserved: counted characters the killed process had reserved for the
     ///   request with key "fp-a"'s ledger (pending when it died); nothing when nil.
-    private func leftover(bytes: Data, reserved: Int? = nil) async throws -> (SchedulerHarness, SchedulerHarness) {
+    /// - Parameter index: the relaunched store's index, made from the database's.
+    private func leftover(
+        bytes: Data, reserved: Int? = nil, index: (any AudioPieceIndex) -> any AudioPieceIndex = { $0 }
+    ) async throws -> (SchedulerHarness, SchedulerHarness) {
         let first = try SchedulerHarness()
         if let reserved {
             let ledger = UsageLedger(
@@ -126,7 +130,7 @@ import TTSPlanning
         let sink = try await first.store.openSink(for: planned)
         try await sink.append(bytes)
         // The process dies here: the sink is never ended.
-        let second = try SchedulerHarness(sharing: first)
+        let second = try SchedulerHarness(sharing: first, index: index)
         await second.start()
         return (first, second)
     }
@@ -144,6 +148,38 @@ import TTSPlanning
         let audio = try #require(await second.scheduler.chapterAudio(for: ChapterKey(bookID: TestBook.id, chapterIndex: 0)))
         #expect(audio.voices.first?.coverage.isCovered(0) != true)
         #expect(try await second.store.reconcile().leftovers.isEmpty)
+    }
+
+    /// A leftover the index refuses to end is held as any sink the store refused to end
+    /// (`endSink`, one call, no retry of its own): unsettled, the store held, and ended by
+    /// the store check once the index takes changes again, before new text is bought.
+    @Test func aLeftoverTheIndexWillNotEndIsEndedByTheStoreCheck() async throws {
+        let instrumented = Mutex<InstrumentedIndex?>(nil)
+        let (first, second) = try await leftover(bytes: Fixture.audio) { base in
+            let index = InstrumentedIndex(base)
+            instrumented.withLock { $0 = index }
+            return index
+        }
+        defer { first.removeFiles() }
+        let index = try #require(instrumented.withLock { $0 })
+        let leftovers = try await second.store.reconcile().leftovers
+        let pieceID = try #require(leftovers.first?.sink.pieceID)
+
+        index.refusesChanges = true
+        let report = await second.scheduler.discardLeftovers(leftovers)
+        #expect(report == LeftoverReport(unsettled: 1))
+        #expect(await second.scheduler.storeBlockedUntil != nil)
+        #expect(await second.scheduler.unendedSinks.map(\.sink.pieceID) == [pieceID])
+
+        index.refusesChanges = false
+        await second.listen(.waitingForNetwork(since: second.clock.now()), at: 0)
+        await second.advance(by: SchedulerTuning.storeRetrySeconds + 1)
+        #expect(await second.scheduler.storeBlockedUntil == nil)
+        #expect(await second.scheduler.unendedSinks.isEmpty)
+        #expect(try await second.store.reconcile().leftovers.isEmpty)
+        // Nothing of it was kept: its first sentence is bought again.
+        let sentences = try await second.sentences()
+        #expect(second.requests.first?.request.text.hasPrefix(sentences[0].ttsText) == true)
     }
 
     /// The counted characters of the piece the leftover was planned as, from `count` of its

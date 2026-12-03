@@ -107,7 +107,10 @@ struct ReaderTests {
         await #expect(throws: CancellationError.self) { _ = try await alreadyCanceled.value }
     }
 
-    @Test func readersLearnThatThePieceIsGone() async throws {
+    /// Decision 81: a broken transfer keeps nothing, and its readers play what arrived. A
+    /// reader waiting at the end of the bytes learns that they are not whole there, never
+    /// in front of a byte that arrived, and never from an end a whole response would have.
+    @Test func aReaderAtTheEndOfABrokenTransferLearnsItThere() async throws {
         let store = fixture.store()
         let sink = try await store.openSink(for: plannedPiece(sentences, 0..<3))
         try await sink.append(audio(100))
@@ -115,11 +118,50 @@ struct ReaderTests {
         let suspended = Task { try await source.read(at: 100, maxLength: 50) }
         await settle()
 
-        try await sink.fail(keeping: nil)
+        try await sink.fail()
 
-        await #expect(throws: PieceReadError.removed) { _ = try await suspended.value }
-        await #expect(throws: PieceReadError.removed) { _ = try await source.read(at: 0, maxLength: 50) }
-        #expect(await source.progress() == PieceByteProgress(availableBytes: 0, hasEnded: true))
+        await #expect(throws: PieceReadError.broken) { _ = try await suspended.value }
+        #expect(try await source.read(at: 0, maxLength: 500) == audio(100))
+        await #expect(throws: PieceReadError.broken) { _ = try await source.read(at: 100, maxLength: 50) }
+        #expect(await source.progress() == PieceByteProgress(availableBytes: 100, hasEnded: true))
+        // Nobody else finds the piece.
+        #expect(fixture.index.rows.isEmpty)
+        #expect(fixture.fileNames.isEmpty)
+    }
+
+    /// A reader that is behind (the renderer, a minute of audio after the arrival edge)
+    /// still has every byte that arrived after the row and the file's name are gone.
+    @Test func aReaderBehindABrokenTransferReadsEveryByteThatArrived() async throws {
+        let store = fixture.store()
+        let sink = try await store.openSink(for: plannedPiece(sentences, 0..<3))
+        let arrived = audio(3_000, seed: 2)
+        try await sink.append(arrived)
+        let source = sink.bytes
+        #expect(try await source.read(at: 0, maxLength: 200) == arrived.prefix(200))
+
+        try await sink.fail()
+
+        var read = arrived.prefix(200)
+        while read.count < arrived.count {
+            read += try await source.read(at: read.count, maxLength: 700)
+        }
+        #expect(read == arrived)
+        await #expect(throws: PieceReadError.broken) { _ = try await source.read(at: read.count, maxLength: 1) }
+    }
+
+    /// A transfer that ended clean and was then failed (a silent answer, a store failure
+    /// after the end) keeps the end its readers have: it is not broken.
+    @Test func aSealedSinkThatFailsKeepsItsEnd() async throws {
+        let store = fixture.store()
+        let sink = try await store.openSink(for: plannedPiece(sentences, 0..<3))
+        try await sink.append(audio(100))
+        await sink.seal()
+        let source = sink.bytes
+
+        try await sink.fail()
+
+        #expect(try await source.read(at: 0, maxLength: 500) == audio(100))
+        #expect(try await source.read(at: 100, maxLength: 50).isEmpty)
     }
 
     // MARK: - By id

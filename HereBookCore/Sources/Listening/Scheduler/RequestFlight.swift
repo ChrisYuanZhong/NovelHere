@@ -43,6 +43,10 @@ struct RequestFlight: Sendable {
     /// Why the store did not take the whole response; nil while it does. The response is
     /// still received to its end.
     var storeLoss: StoreLoss?
+    /// Its transfer broke (decision 81): nothing of it is kept, and from the moment the
+    /// scheduler hears of it playback no longer finds it arriving, so that an item whose
+    /// audio ran out is never assembled again from the same bytes.
+    var transferBroke = false
     var bytesReceived = 0
     var bytesSinceOffsets = 0
     var provisionalOffsets: [StoredPiece.SentenceOffset]?
@@ -67,7 +71,7 @@ struct RequestFlight: Sendable {
     var bytesPerSecond: Int { SchedulerTuning.bytesPerSecond(of: config.azure) }
 
     /// Whether the response has started to arrive as audio that playback may read.
-    var isArriving: Bool { sink != nil && storeLoss == nil }
+    var isArriving: Bool { sink != nil && storeLoss == nil && !transferBroke }
 
     /// The piece as planned, for `AudioStore.openSink` and `recordUnusable`, which stamp
     /// its `createdAt` with the store's clock.

@@ -15,7 +15,7 @@ import TTSPlanning
         func append(_ data: Data) async throws {}
         func seal() async {}
         func finish(_ timing: PieceTiming) async throws -> StoredPiece { throw PieceWriteError.closed }
-        func fail(keeping salvage: SalvagedAudio?) async throws -> StoredPiece? { nil }
+        func fail() async throws {}
     }
 
     private struct NoBytes: PieceByteSource {

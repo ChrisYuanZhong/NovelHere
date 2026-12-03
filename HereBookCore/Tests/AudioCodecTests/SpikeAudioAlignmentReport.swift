@@ -14,7 +14,7 @@ struct SpikeAudioAlignmentReport {
     @Test(arguments: spoken)
     func wholeResponse(name: String) async throws {
         let sentences = alignmentSentences(for: try SpikeAudio.text(name))
-        let audio = try await PieceAnalyzer.analyze(bytes: GrowingBytes(try SpikeAudio.mp3(name), ended: true), sentences: sentences)
+        let audio = try await PieceAnalyzer(bytes: GrowingBytes(try SpikeAudio.mp3(name), ended: true), sentences: sentences).analyze()
         let timing = audio.wholeTiming()
         let offsets = try #require(timing.sentenceOffsets)
         #expect(offsets.count == sentences.count)
@@ -77,16 +77,16 @@ struct SpikeAudioAlignmentReport {
     func cutResponse(name: String, secondsPerCharacter: Double) async throws {
         let sentences = alignmentSentences(for: try SpikeAudio.text(name))
         let mp3 = try SpikeAudio.mp3(name)
-        let whole = try await PieceAnalyzer.analyze(bytes: GrowingBytes(mp3, ended: true), sentences: sentences)
+        let whole = try await PieceAnalyzer(bytes: GrowingBytes(mp3, ended: true), sentences: sentences).analyze()
         let placements = whole.alignment(isComplete: true).placements.map { $0! }
 
         var cuts = 0, confirmedSentences = 0, receivedSentences = 0, lateCuts = 0
         // A dozen cuts per response; HB_ALIGN_DENSE=1 cuts every 2,003 bytes (a third of a second).
         let isDense = ProcessInfo.processInfo.environment["HB_ALIGN_DENSE"] != nil
         for received in stride(from: 5_000, to: mp3.count, by: isDense ? 2_003 : mp3.count / 12 + 37) {
-            let audio = try await PieceAnalyzer.analyze(
+            let audio = try await PieceAnalyzer(
                 bytes: GrowingBytes(mp3.prefix(received), ended: true), sentences: sentences,
-                secondsPerCharacter: secondsPerCharacter)
+                secondsPerCharacter: secondsPerCharacter).analyze()
             // Sentences whose closing silence had fully arrived.
             let arrived = placements.dropLast().prefix { $0.silence.end <= audio.duration }.count
             cuts += 1

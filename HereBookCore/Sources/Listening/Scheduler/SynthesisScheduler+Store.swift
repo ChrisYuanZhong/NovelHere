@@ -54,10 +54,10 @@ extension SynthesisScheduler {
             do {
                 try await sink.append(Data(count: storeProbeBytes(for: config)))
             } catch {
-                _ = try? await sink.fail(keeping: nil)
+                try? await sink.fail()
                 throw error
             }
-            try await sink.fail(keeping: nil)
+            try await sink.fail()
         } catch {
             storeBlockedUntil = now + SchedulerTuning.storeRetrySeconds
             return
@@ -77,7 +77,7 @@ extension SynthesisScheduler {
         var left: [UnendedSink] = []
         for unended in pending {
             do {
-                _ = try await unended.sink.fail(keeping: nil)
+                try await unended.sink.fail()
             } catch PieceWriteError.index {
                 left.append(unended)
                 continue

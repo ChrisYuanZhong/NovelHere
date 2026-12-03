@@ -347,14 +347,6 @@ func timing(_ seconds: TimeInterval, sentences count: Int) -> PieceTiming {
         speechStart: 0.13, speechEnd: seconds - 0.5, speechLevelDBFS: -21)
 }
 
-/// The salvage that keeps the first `kept` sentences of a planned piece.
-func salvage(_ planned: StoredPiece, keeping kept: Int, byteCount: Int, seconds: TimeInterval) -> SalvagedAudio {
-    let sentences = Array(planned.sentences.prefix(kept))
-    let range = planned.utf16Range.lowerBound..<(sentences.last?.utf16Range.upperBound ?? planned.utf16Range.lowerBound)
-    return SalvagedAudio(
-        utf16Range: range, sentences: sentences, byteCount: byteCount, timing: timing(seconds, sentences: kept))
-}
-
 /// Writes a whole response and finishes it.
 @discardableResult
 func storeComplete(

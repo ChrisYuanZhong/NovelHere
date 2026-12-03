@@ -198,30 +198,6 @@ public struct PiecePlanner: Sendable {
         return makePiece(hole.lowerBound..<end, sizeLimit: limit)
     }
 
-    /// The first text request after trouble (PLAN 6.7 rule 3): one piece of at most
-    /// `maxCharacters` (80), made of whole sentences, starting at the first spoken sentence of
-    /// `hole`. The caller passes the hole that begins at the sentence playback needs next: the
-    /// buffer frontier, or the hand-off target ahead of the on-device voice. It is audio that
-    /// gets played, not a test, so no sentence is passed over.
-    ///
-    /// - `lastDeliveredCharacters`: what the last response actually delivered, when known. The
-    ///   piece is no larger than that; 0 (nothing arrived) leaves one sentence.
-    /// - **A single sentence longer than the cap is still sent whole.** Sentences are never
-    ///   cut and the splitter allows them up to 150 UTF-16 units, so the piece can exceed
-    ///   `maxCharacters` when the sentence playback needs next is that long. The cap is a
-    ///   planning cap; counting must use the piece's real size.
-    ///
-    /// Nil when the hole has no spoken sentence.
-    public func firstPieceAfterTrouble(
-        in hole: Range<Int>,
-        maxCharacters: Int = PiecePlanner.smallPieceCharacters,
-        lastDeliveredCharacters: Int? = nil
-    ) -> PlannedPiece? {
-        var limit = min(maxCharacters, Self.smallPieceCharacters)
-        if let delivered = lastDeliveredCharacters { limit = min(limit, delivered) }
-        return firstPiece(in: hole, maxCharacters: limit)
-    }
-
     // MARK: - Building pieces
 
     /// End (exclusive sentence index) of the piece starting at `start`, or nil if no spoken

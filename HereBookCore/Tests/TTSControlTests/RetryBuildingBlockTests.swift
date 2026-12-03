@@ -80,7 +80,7 @@ import Testing
         #expect(AttemptClassifier.cost(of: .notFullySent) == Cost(characters: .none, refundsLimiterSlot: false, backoff: .none))
         #expect(AttemptClassifier.cost(of: .httpStatus(429)) == Cost(characters: .none, refundsLimiterSlot: false, backoff: .byStatus))
         #expect(AttemptClassifier.cost(of: .possiblySent) == Cost(characters: .wholeRequestLost, refundsLimiterSlot: false, backoff: .loss))
-        #expect(AttemptClassifier.cost(of: .startedThenDropped) == Cost(characters: .unreceivedPartLost, refundsLimiterSlot: false, backoff: .loss))
+        #expect(AttemptClassifier.cost(of: .startedThenDropped) == Cost(characters: .wholeRequestLost, refundsLimiterSlot: false, backoff: .loss))
         #expect(AttemptClassifier.cost(of: .invalidAudio) == Cost(characters: .wholeRequestLost, refundsLimiterSlot: false, backoff: .wasteOnly))
         #expect(AttemptClassifier.cost(of: .complete) == Cost(characters: .used, refundsLimiterSlot: false, backoff: .none))
         // The slot is refunded only when the request was never sent.

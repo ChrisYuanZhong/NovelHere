@@ -31,6 +31,12 @@ extension PlaybackCoordinator {
             fillOutcome = .notPlaying
             return
         }
+        // Behind an item whose piece was not kept nothing is queued: where playback goes on
+        // is known when it ends (`itemEnded`).
+        guard !queue.contains(where: \.lostItsPiece) else {
+            fillOutcome = .queueFull
+            return
+        }
         while true {
             guard queue.lazy.filter({ !$0.hasStarted }).count < JoinPolicy.itemsQueuedAhead else {
                 fillOutcome = .queueFull

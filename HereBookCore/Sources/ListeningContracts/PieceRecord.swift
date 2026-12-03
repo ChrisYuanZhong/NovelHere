@@ -9,8 +9,10 @@ public enum PieceState: String, Sendable, Hashable, Codable, CaseIterable {
     /// between rename and index update, already under the final name. Not part of any
     /// `CoverageMap`.
     case partial
-    /// The response ended and the file is final: a whole response, or the kept part of one
-    /// that was cut (PLAN 6.7 rule 5), which is a shorter piece and nothing less.
+    /// The response ended and the file is final: a whole response (decision 81: its
+    /// transfer ended clean). Builds up to 14 also stored the kept part of a response they
+    /// took for cut as such a row, with the piece shrunk to the kept sentences; nothing in
+    /// the row tells it from a whole one (PLAN 11, schema v7).
     case complete
     /// This voice gave no usable audio for these sentences: a piece the service rejected
     /// twice with a 400 or 415, a verdict about its text (PLAN 6.7 "marked for the next
@@ -145,15 +147,6 @@ public struct PieceRecord: Sendable, Hashable, Identifiable {
         copy.speechEnd = timing.speechEnd
         copy.speechLevelDBFS = timing.speechLevelDBFS
         return copy
-    }
-
-    /// The record of a response that was cut and kept in part: the piece shrinks to the
-    /// kept sentences.
-    public func salvaged(_ salvage: SalvagedAudio) -> PieceRecord {
-        var copy = self
-        copy.piece.utf16Range = salvage.utf16Range
-        copy.piece.sentences = salvage.sentences
-        return copy.completed(timing: salvage.timing, byteCount: salvage.byteCount)
     }
 
     /// The record that remembers "this voice gave nothing usable for these sentences": the

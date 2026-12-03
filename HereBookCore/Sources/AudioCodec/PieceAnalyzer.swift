@@ -10,7 +10,7 @@ import TTSPlanning
 /// `analyze()` in a task of its own. The analysis follows the response as it arrives and
 /// returns once the bytes have ended, which is when the sink is sealed: before the piece
 /// is settled, and with nothing but the byte source to tell it where the end is. Bytes
-/// that have ended already are analyzed the same way (`analyze(bytes:sentences:)`).
+/// that have ended already are analyzed the same way.
 ///
 /// It is a second decoder next to the one that plays the response (`MP3PCMSource`): that
 /// one starts where the listener is, this one must hear every sample. A 1,000-character
@@ -50,9 +50,11 @@ public actor PieceAnalyzer {
     ///
     /// Bytes that cannot be decoded do not throw: the result describes the audio in front
     /// of them and names the error. It is returned once the bytes have ended all the same,
-    /// so that its return always means the sink is sealed; what follows the error is read
-    /// and passed over. It throws what the byte source throws (`PieceReadError`) and
-    /// `CancellationError`.
+    /// so that its return always means the sink is sealed or ended broken; what follows the
+    /// error is read and passed over. Bytes that end broken (`PieceReadError.broken`, a
+    /// transfer that broke) end what it describes: what arrived, for the log line and the
+    /// size of the next piece; nothing of them is kept. It throws what else the byte source
+    /// throws (`PieceReadError`) and `CancellationError`.
     public func analyze() async throws -> AnalyzedAudio {
         do {
             while let data = try await nextBytes() {
@@ -66,10 +68,15 @@ public actor PieceAnalyzer {
         }
     }
 
-    /// The next bytes of the response; nil once they have ended.
+    /// The next bytes of the response; nil once they have ended, sealed or broken.
     private func nextBytes() async throws -> Data? {
         try Task.checkCancellation()
-        let data = try await bytes.read(at: readOffset, maxLength: Self.readLength)
+        let data: Data
+        do {
+            data = try await bytes.read(at: readOffset, maxLength: Self.readLength)
+        } catch PieceReadError.broken {
+            return nil
+        }
         readOffset += data.count
         return data.isEmpty ? nil : data
     }
@@ -80,16 +87,6 @@ public actor PieceAnalyzer {
     /// arrived, not for every frame drawn.
     public func provisionalOffsets() -> [StoredPiece.SentenceOffset] {
         result().provisionalOffsets()
-    }
-
-    /// One call for bytes that have ended or will: `analyze()` on a new analyzer.
-    public static func analyze(
-        bytes: any PieceByteSource, sentences: [AlignmentSentence],
-        secondsPerCharacter: Double = AudioLengthModel.seed.perCharacter, speed: Double = 1
-    ) async throws -> AnalyzedAudio {
-        try await PieceAnalyzer(
-            bytes: bytes, sentences: sentences, secondsPerCharacter: secondsPerCharacter, speed: speed
-        ).analyze()
     }
 
     private func result(decodeError: MP3DecodeError? = nil) -> AnalyzedAudio {

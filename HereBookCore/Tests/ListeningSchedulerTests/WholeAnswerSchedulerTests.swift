@@ -96,9 +96,9 @@ private func expectPlayedInTheCloudVoice(
     /// The breath fixture is what the drives' answers were: valid audio whose closing
     /// silence is under what decision 80 asked for at 1.25x.
     @Test func theBreathAnswerIsValidAudioThatDecision80TookForCut() async throws {
-        let analysis = try await PieceAnalyzer.analyze(
+        let analysis = try await PieceAnalyzer(
             bytes: EndedBytes(Fixture.breathAnswer), sentences: [AlignmentSentence(ttsText: DriveText.line47)],
-            speed: 1.25)
+            speed: 1.25).analyze()
         #expect(analysis.check == .valid)
         #expect(analysis.frames.frameCount == 368)
         #expect(abs(analysis.duration - 8.832) < 1e-9)

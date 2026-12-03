@@ -93,7 +93,7 @@ import Testing
                 let flight = flights.remove(at: Int(rng.next() % UInt64(flights.count)))
                 let results: [TextResult] = [
                     .complete(), .complete(), .complete(), .complete(fasterThanPlayback: false),
-                    .possiblySent(), .possiblySent(), .dropped(keptCounted: 50, deliveredCharacters: 30),
+                    .possiblySent(), .possiblySent(), .dropped(deliveredCharacters: 30),
                     .possiblySent(canceledBecauseNetworkWentAway: true),
                     .http(503), .http(400), .neverSent(.connection), .notFullySent, .invalidAudio,
                 ]

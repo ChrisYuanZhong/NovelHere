@@ -83,9 +83,13 @@ struct SyntheticSpeech {
 }
 
 extension AnalyzedAudio {
-    /// The last sentence whose end the alignment of a cut response confirms: while a
-    /// response arrives, audio is entered at the ends up to it.
+    /// The last sentence whose end the alignment of audio that is not whole confirms:
+    /// while a response arrives, audio is entered at the ends up to it.
     var lastConfirmedSentence: Int? {
-        alignment(isComplete: false).placements.lastIndex { $0?.isConfirmed == true }
+        let minimumSilence = SentenceTiming.minimumEntrySilenceSeconds(speed: speed)
+        return alignment(isComplete: false).placements.lastIndex {
+            guard let placement = $0 else { return false }
+            return placement.certainty >= SentenceTiming.entryConfidence && placement.silence.duration >= minimumSilence
+        }
     }
 }

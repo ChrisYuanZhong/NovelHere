@@ -95,7 +95,7 @@ struct CommaPauseInARealCutTests {
     static func piece(from first: Int) async throws -> (bytes: Data, sentences: [AlignmentSentence], ends: [TimeInterval]) {
         let sentences = alignmentSentences(for: try SpikeAudio.text(name))
         let mp3 = try SpikeAudio.mp3(name)
-        let whole = try await PieceAnalyzer.analyze(bytes: GrowingBytes(mp3, ended: true), sentences: sentences)
+        let whole = try await PieceAnalyzer(bytes: GrowingBytes(mp3, ended: true), sentences: sentences).analyze()
         let placements = whole.alignment(isComplete: true).placements.map { $0! }
         let comma = try #require(whole.silences.first { abs($0.start - 115.96) < 0.006 && abs($0.duration - 0.30) < 0.006 })
         let startFrame = (placements[first - 1].silence.endSample - 3_120) / 576
@@ -107,7 +107,7 @@ struct CommaPauseInARealCutTests {
 
     @Test func aPieceCutInItsFirstSentenceAfterACommaConfirmsNoEnd() async throws {
         let piece = try await Self.piece(from: 18)
-        let audio = try await PieceAnalyzer.analyze(bytes: GrowingBytes(piece.bytes, ended: true), sentences: piece.sentences)
+        let audio = try await PieceAnalyzer(bytes: GrowingBytes(piece.bytes, ended: true), sentences: piece.sentences).analyze()
         #expect(piece.ends[0] > audio.duration + 1.5)
         // Sentence 18 had not ended: its comma is no entry point.
         #expect(audio.lastConfirmedSentence == nil)
@@ -115,7 +115,7 @@ struct CommaPauseInARealCutTests {
 
     @Test func aPieceCutInItsSecondSentenceAfterACommaConfirmsTheFirstEnd() async throws {
         let piece = try await Self.piece(from: 17)
-        let audio = try await PieceAnalyzer.analyze(bytes: GrowingBytes(piece.bytes, ended: true), sentences: piece.sentences)
+        let audio = try await PieceAnalyzer(bytes: GrowingBytes(piece.bytes, ended: true), sentences: piece.sentences).analyze()
         // Sentence 17 ended with its 0.69 s pause; sentence 18 had not ended.
         #expect(audio.lastConfirmedSentence == 0)
         // At its real end, not at a comma inside it.
@@ -143,11 +143,11 @@ struct CommaPauseInARealCutTests {
     }
 
     @Test func noConfidentOffsetIsGivenForAudioThatWasNotDecoded() async throws {
-        let truth = try await PieceAnalyzer.analyze(bytes: GrowingBytes(Self.triple, ended: true), sentences: Self.sentences)
+        let truth = try await PieceAnalyzer(bytes: GrowingBytes(Self.triple, ended: true), sentences: Self.sentences).analyze()
             .wholeTiming().sentenceOffsets!
         // Damage 24 s in, inside the third sentence.
-        let audio = try await PieceAnalyzer.analyze(
-            bytes: GrowingBytes(Self.damaged(Self.triple, frames: 1_000..<1_004), ended: true), sentences: Self.sentences)
+        let audio = try await PieceAnalyzer(
+            bytes: GrowingBytes(Self.damaged(Self.triple, frames: 1_000..<1_004), ended: true), sentences: Self.sentences).analyze()
         #expect(audio.decodeError != nil)
         #expect(audio.check == .undecodable)
         let offsets = try #require(audio.wholeTiming().sentenceOffsets)
@@ -160,7 +160,7 @@ struct CommaPauseInARealCutTests {
     @Test func theAnalysisReturnsOnlyOnceTheBytesHaveEnded() async throws {
         // PieceAnalyzer's documentation: "returns once the bytes have ended".
         let bytes = GrowingBytes(Self.damaged(Fixture.mp3, frames: 100..<104))
-        let analysis = Task { try await PieceAnalyzer.analyze(bytes: bytes, sentences: alignmentSentences(for: Fixture.text)) }
+        let analysis = Task { try await PieceAnalyzer(bytes: bytes, sentences: alignmentSentences(for: Fixture.text)).analyze() }
         #expect(await eventually { await bytes.waitingReaders == 1 }, "the analysis returned while the response was still arriving")
         await bytes.end()
         let audio = try await analysis.value

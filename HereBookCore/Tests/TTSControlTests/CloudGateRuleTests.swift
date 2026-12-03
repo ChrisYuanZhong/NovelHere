@@ -215,7 +215,7 @@ private let needy: [(AudioDemand, TextPurpose)] = [
 
 @Suite struct Rule2CheckBeforeText {
     static let transportFailures: [TextResult] = [
-        .possiblySent(), .dropped(keptCounted: 100, deliveredCharacters: 60),
+        .possiblySent(), .dropped(deliveredCharacters: 60),
         .neverSent(.noPath), .neverSent(.dns), .neverSent(.connection), .neverSent(.tls), .notFullySent,
     ]
 
@@ -584,9 +584,9 @@ private let needy: [(AudioDemand, TextPurpose)] = [
         let h = GateHarness()
         h.warmUp()
         let started = try #require(h.begin())
-        let settlement = try #require(h.finish(started.token, .dropped(keptCounted: 90, deliveredCharacters: 38)))
-        // Counted in full; lost for the sentences that were not recovered.
-        #expect(settlement.usage == RequestUsage(reserved: 1440, received: 90, lost: 1350))
+        let settlement = try #require(h.finish(started.token, .dropped(deliveredCharacters: 38)))
+        // Counted in full and lost in full: nothing of a broken transfer is kept (decision 81).
+        #expect(settlement.usage == RequestUsage(reserved: 1440, received: 0, lost: 1440))
         #expect(settlement.followUp == .requestAgainThroughGate)
         h.check()
         #expect(try #require(h.action().textPermit).maxCharacters == 38)
@@ -686,7 +686,7 @@ private let needy: [(AudioDemand, TextPurpose)] = [
         #expect(h.send() == 1)
         #expect(h.send() == 80)
         // A response that was cut after 80 characters or more leaves the 80 at once.
-        #expect(h.send("a", .dropped(keptCounted: 0, deliveredCharacters: 120)) == 150)
+        #expect(h.send("a", .dropped(deliveredCharacters: 120)) == 150)
         #expect(h.state() == .degraded)
         #expect(h.send() == 80)
     }

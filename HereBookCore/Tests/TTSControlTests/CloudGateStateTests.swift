@@ -563,7 +563,7 @@ import Testing
         let h = GateHarness()
         h.warmUp()
         h.advance(2)
-        #expect(h.send("a", .dropped(keptCounted: 100, deliveredCharacters: 40)) == 700)
+        #expect(h.send("a", .dropped(deliveredCharacters: 40)) == 700)
         #expect(h.state() == .degraded)
         h.check()
         let first = try #require(h.action().textPermit)

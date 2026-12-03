@@ -33,7 +33,7 @@ struct RemovalTests {
         // The sink has ended as if failed with nothing kept.
         await #expect(throws: PieceWriteError.closed) { try await arriving.append(audio(10)) }
         await #expect(throws: PieceWriteError.closed) { _ = try await arriving.finish(timing(5, sentences: 2)) }
-        await #expect(throws: PieceWriteError.closed) { try await arriving.fail(keeping: nil) }
+        await #expect(throws: PieceWriteError.closed) { try await arriving.fail() }
         // All three kinds of row are gone, and the directory with them.
         #expect(fixture.index.rows.map(\.id) == [other.id])
         #expect(!fixture.exists(bookA))

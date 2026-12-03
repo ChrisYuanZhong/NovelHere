@@ -18,7 +18,7 @@ import TTSPlanning
     static let fixtureSeconds = 16.176
 
     private func analyze(_ mp3: Data, sentences: [AlignmentSentence] = sentences) async throws -> AnalyzedAudio {
-        try await PieceAnalyzer.analyze(bytes: GrowingBytes(mp3, ended: true), sentences: sentences)
+        try await PieceAnalyzer(bytes: GrowingBytes(mp3, ended: true), sentences: sentences).analyze()
     }
 
     // MARK: - A whole response
@@ -70,8 +70,8 @@ import TTSPlanning
         let entries = { (audio: AnalyzedAudio) in (audio.wholeTiming().sentenceOffsets ?? []).filter(\.isEntryPoint).count }
         #expect(entries(fast) >= entries(normal))
         // A speed that is not a speed counts as 1.
-        let odd = try await PieceAnalyzer.analyze(
-            bytes: GrowingBytes(Fixture.mp3, ended: true), sentences: Self.sentences, speed: .nan)
+        let odd = try await PieceAnalyzer(
+            bytes: GrowingBytes(Fixture.mp3, ended: true), sentences: Self.sentences, speed: .nan).analyze()
         #expect(odd.speed == 1)
     }
 
@@ -209,7 +209,9 @@ import TTSPlanning
         let whole = try await analyze(Fixture.mp3)
         let pause = try #require(whole.silences.dropFirst().dropLast().max { $0.duration < $1.duration })
         func received(secondsIntoPause: Double) -> Data {
-            Data(Fixture.mp3.prefix(MP3StreamFormat.azureDefault.byteCount(keepingSeconds: pause.start + secondsIntoPause)))
+            let format = MP3StreamFormat.azureDefault
+            let frames = Int((pause.start + secondsIntoPause) / format.frameDuration)
+            return Data(Fixture.mp3.prefix(frames * format.bytesPerFrame))
         }
         // In its first sentence, no end has arrived.
         #expect(try await analyze(Data(Fixture.mp3.prefix(40_000))).lastConfirmedSentence == nil)
@@ -223,15 +225,30 @@ import TTSPlanning
 
     @Test func aRemovedPieceFailsTheAnalysis() async throws {
         let bytes = GrowingBytes(Fixture.mp3.prefix(10_000))
-        let analysis = Task { try await PieceAnalyzer.analyze(bytes: bytes, sentences: Self.sentences) }
+        let analysis = Task { try await PieceAnalyzer(bytes: bytes, sentences: Self.sentences).analyze() }
         #expect(await eventually { await bytes.waitingReaders == 1 })
         await bytes.remove()
         await #expect(throws: PieceReadError.removed) { try await analysis.value }
     }
 
+    /// Decision 81: bytes that end broken end the analysis where they broke, as the
+    /// description of what arrived; the renderer that reads the same bytes plays them all.
+    @Test func bytesThatEndBrokenAreDescribedUpToWhereTheyBroke() async throws {
+        let bytes = GrowingBytes(Fixture.mp3.prefix(10_000))
+        let analysis = Task { try await PieceAnalyzer(bytes: bytes, sentences: Self.sentences).analyze() }
+        #expect(await eventually { await bytes.waitingReaders == 1 })
+        await bytes.breakOff()
+        let audio = try await analysis.value
+        #expect(audio.frames.byteCount == 10_000 / 144 * 144)
+        #expect(audio.frames.frameCount == 10_000 / 144)
+        let ended = try await analyze(Data(Fixture.mp3.prefix(10_000)))
+        #expect(audio.duration == ended.duration)
+        #expect(audio.frames == ended.frames)
+    }
+
     @Test func cancelingTheAnalysisEndsItsWaitForBytes() async throws {
         let bytes = GrowingBytes(Fixture.mp3.prefix(10_000))
-        let analysis = Task { try await PieceAnalyzer.analyze(bytes: bytes, sentences: Self.sentences) }
+        let analysis = Task { try await PieceAnalyzer(bytes: bytes, sentences: Self.sentences).analyze() }
         #expect(await eventually { await bytes.waitingReaders == 1 })
         analysis.cancel()
         await #expect(throws: CancellationError.self) { try await analysis.value }
@@ -242,9 +259,9 @@ import TTSPlanning
 @Suite(.enabled(if: SpikeAudio.isAvailable, "the spike audio is not on this machine"))
 struct SpikeAudioVerdicts {
     @Test func theSilentAnswerToPunctuationIsValidAudio() async throws {
-        let audio = try await PieceAnalyzer.analyze(
+        let audio = try await PieceAnalyzer(
             bytes: GrowingBytes(try SpikeAudio.mp3("B_punctuation_run1"), ended: true),
-            sentences: [AlignmentSentence(characterCount: 4)])
+            sentences: [AlignmentSentence(characterCount: 4)]).analyze()
         // 0.456 s, peak -61.7 dBFS (docs/spikes/azure-measurements.md).
         #expect(abs(audio.duration - 0.456) < 1e-9)
         #expect(audio.peak < 0.001)
@@ -252,9 +269,9 @@ struct SpikeAudioVerdicts {
     }
 
     @Test func oneSpokenCharacterIsValidAudio() async throws {
-        let audio = try await PieceAnalyzer.analyze(
+        let audio = try await PieceAnalyzer(
             bytes: GrowingBytes(try SpikeAudio.mp3("B_single_run1"), ended: true),
-            sentences: [AlignmentSentence(ttsText: "好")])
+            sentences: [AlignmentSentence(ttsText: "好")]).analyze()
         #expect(abs(audio.duration - 1.872) < 1e-9)
         #expect(audio.check == .valid)
         let timing = audio.wholeTiming()

@@ -347,7 +347,7 @@ extension GateHarness {
         _ = h.send("a", .possiblySent())
         for step in 0..<5 {
             if let end = h.lossGapEnd(), end > h.now { h.advance(to: end) }
-            _ = h.send("a", step == 4 ? .dropped(keptCounted: 0, deliveredCharacters: 40) : .possiblySent())
+            _ = h.send("a", step == 4 ? .dropped(deliveredCharacters: 40) : .possiblySent())
         }
         let lossAt = h.now
         #expect(h.lossGapEnd() == lossAt + 1800)
@@ -381,7 +381,7 @@ extension GateHarness {
         #expect(first.planningCaps.lastDeliveredCharacters == 0)
         #expect(first.planningCaps.pieceLimit(700) == 1)   // one sentence
         let started = try #require(h.begin())
-        h.finish(started.token, .dropped(keptCounted: 0, deliveredCharacters: 0))
+        h.finish(started.token, .dropped(deliveredCharacters: 0))
         if let wake = h.action().wakeAt { h.advance(to: wake) }
         h.check()
         let second = try #require(h.action().textPermit)

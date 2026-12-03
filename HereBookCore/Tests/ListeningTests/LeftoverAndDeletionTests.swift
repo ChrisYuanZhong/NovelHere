@@ -11,7 +11,7 @@ import ListeningScheduler
 
 /// What a killed process leaves (PLAN 6.7 rule 5, 11: the leftover is ended with nothing
 /// kept at the next launch) and deleting a book in the order `BookCatalog` requires.
-@MainActor @Suite(.serialized) struct SalvageAndDeletionTests {
+@MainActor @Suite(.serialized) struct LeftoverAndDeletionTests {
     /// The process dies with a response arriving. The next launch hands the partial piece
     /// to the scheduler, which ends it with nothing kept (decision 81: its transfer was never
     /// seen to end), and the piece is asked for again from its first sentence.

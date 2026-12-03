@@ -21,6 +21,8 @@ final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
         /// Counted characters (`BillableCounter`), as the ledger reserves them.
         let counted: Int
         var answered = false
+        /// Bytes `deliverPart` delivered.
+        var delivered = 0
     }
 
     struct Check: Sendable {
@@ -102,16 +104,43 @@ final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
         return !due.isEmpty
     }
 
-    /// Delivers the first `share` of request `index`'s answer and then nothing: the process
-    /// is killed with the response arriving.
-    func deliverPart(of index: Int, share: Double) {
+    /// Delivers request `index`'s whole answer now, held or not.
+    func deliverWhole(of index: Int) {
         let sent = state.withLock { state -> Sent in
             state.sent[index].answered = true
             return state.sent[index]
         }
-        let audio = AzureAudio.answer(forCharacters: sent.request.text.count)
-        sent.receiver.receive(.responseStarted(ResponseHead(status: 200, contentType: "audio/mpeg")))
-        sent.receiver.receive(.bytes(audio.prefix(Int(Double(audio.count) * share))))
+        for event in Self.wholeAnswer(to: sent) { sent.receiver.receive(event) }
+    }
+
+    /// Delivers request `index`'s answer up to `share` of it and then nothing: the process
+    /// is killed with the response arriving, more arrives (a later call with a larger
+    /// share), or the transfer breaks (`breakTransfer`).
+    func deliverPart(of index: Int, share: Double) {
+        let audio = AzureAudio.answer(forCharacters: requests[index].request.text.count)
+        let end = Int(Double(audio.count) * share)
+        let (sent, start) = state.withLock { state -> (Sent, Int?) in
+            let wasAnswered = state.sent[index].answered
+            let start = state.sent[index].delivered
+            state.sent[index].answered = true
+            state.sent[index].delivered = max(start, end)
+            return (state.sent[index], wasAnswered ? start : nil)
+        }
+        if start == nil { sent.receiver.receive(.responseStarted(ResponseHead(status: 200, contentType: "audio/mpeg"))) }
+        let from = start ?? 0
+        if end > from { sent.receiver.receive(.bytes(audio.subdata(in: from..<end))) }
+    }
+
+    /// Request `index`'s connection is lost after what `deliverPart` delivered (-1005 after
+    /// a 200): a broken transfer (decision 81).
+    func breakTransfer(of index: Int) {
+        let sent = requests[index]
+        let now = clock.now()
+        sent.receiver.receive(.finished(SynthesisCompletion(
+            report: AttemptReport(
+                urlErrorCode: -1005, requestStarted: true, bodyFullySent: true, httpStatus: 200,
+                bytesReceived: sent.delivered),
+            timing: SynthesisTiming(startedAt: sent.at, responseStartedAt: sent.at, firstByteAt: sent.at, finishedAt: now))))
     }
 
     static func latency(characters: Int) -> TimeInterval {

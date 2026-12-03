@@ -529,7 +529,11 @@ public struct StorageDiagnostic: Sendable, Equatable, Codable {
         case reconciled
         /// Retention removed `count` pieces.
         case evicted
-        case pieceStored, pieceSalvaged, pieceDiscarded
+        case pieceStored, pieceDiscarded
+        /// Never written since a broken transfer keeps nothing (decision 81); it stays so
+        /// that the lines of builds up to 14, which stored the kept part of a response they
+        /// took for cut, still read.
+        case pieceSalvaged
         /// A range was recorded as unusable for a voice (`PieceState.unusable`).
         case pieceUnusable
         /// Launch reconciliation found `count` leftovers of a killed process (ended with

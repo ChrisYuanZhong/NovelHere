@@ -669,7 +669,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// | 5xx | none | kept | `serverTrouble` |
     /// | 400 / 415 | none | kept | piece error |
     /// | possibly sent | all lost | kept | loss: rules 4 and 6, `degraded` |
-    /// | started then dropped | lost beyond the kept part | kept | loss: rules 4 and 6, `degraded` |
+    /// | started then dropped | all lost (nothing of it is kept, decision 81) | kept | loss: rules 4 and 6, `degraded` |
     /// | 200, clean end, body not audio (decision 81) | all lost | kept | rule 6 only; as an undocumented status: piece error, or `configError` on a config that never succeeded |
     /// | complete | used | kept | success; "clean" if faster than playback |
     ///
@@ -840,9 +840,8 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             link.countUnsentText(now: now)
 
         case .possiblySent, .startedThenDropped:
-            let kept = result.outcome == .startedThenDropped ? min(max(0, result.keptCounted), reserved) : 0
-            let lost = reserved - kept
-            settlement.usage.received = kept
+            let lost = reserved
+            settlement.usage.received = 0
             settlement.usage.lost = lost
             if result.outcome == .startedThenDropped { link.noteByte(now: now, session: token.session) }
             // Rule 3: the next piece is no larger than what this response delivered. One

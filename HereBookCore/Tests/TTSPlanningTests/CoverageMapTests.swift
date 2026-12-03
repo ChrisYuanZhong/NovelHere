@@ -211,7 +211,7 @@ import Testing
                 pieces.append(stored(second))
             }
             let troubleHole = map(sentences, pieces).holes(in: 0..<sentences.count)[0]
-            pieces += [planner.firstPieceAfterTrouble(in: troubleHole)].compactMap { $0 }.map { stored($0) }
+            pieces += [planner.firstPiece(in: troubleHole, maxCharacters: 80)].compactMap { $0 }.map { stored($0) }
 
             let bulk = map(sentences, pieces).holes(in: 0..<sentences.count)
                 .flatMap { planner.plan(hole: $0) }

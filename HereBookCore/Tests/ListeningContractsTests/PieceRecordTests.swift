@@ -57,24 +57,6 @@ import TTSPlanning
         #expect(abs(done.piece.duration(ofEntry: 1) - 2.28) < 1e-9)
     }
 
-    @Test func salvageShrinksThePieceToWhatWasKept() {
-        let record = Self.planned()
-        let salvage = SalvagedAudio(
-            utf16Range: 0..<20, sentences: Array(record.piece.sentences.prefix(2)), byteCount: 26_352,
-            timing: PieceTiming(duration: 4.392, sentenceOffsets: Self.offsets([0.13, 2.2]), speechStart: 0.13))
-        let kept = record.salvaged(salvage)
-        #expect(kept.speechStart == 0.13)
-        #expect(kept.state == .complete)
-        #expect(kept.id == record.id)
-        #expect(kept.piece.utf16Range == 0..<20)
-        #expect(kept.piece.sentences.count == 2)
-        #expect(kept.piece.sentenceOffsets?.count == 2)
-        #expect(kept.piece.duration == 4.392)
-        #expect(kept.piece.byteCount == 26_352)
-        // The cut is on a frame boundary of the default stream.
-        #expect(MP3StreamFormat.azureDefault.byteCount(keepingSeconds: 4.392) == 26_352)
-    }
-
     /// A silent 200, or a piece rejected twice: the row stays so that the same voice is not
     /// asked (and billed) for it again after a restart, and it has no audio.
     @Test func anUnusablePieceIsARowWithoutAudio() {
@@ -132,24 +114,6 @@ import TTSPlanning
         let light = policy.evictionPlan(pieces: [unpinned.summary.retentionPiece], resumePositions: [:])
         #expect(full == light)
         #expect(light.all == [record.id])
-    }
-
-    /// The salvage of the planner goes into the store unchanged.
-    @Test func salvageIsBuiltFromThePlannersKeptPiece() throws {
-        let texts = ["第一句话在这里。", "第二句话也在这里。", "第三句话没有收到。"]
-        var offset = 0
-        let sentences = texts.map { text -> TTSSentence in
-            defer { offset += text.utf16.count }
-            return TTSSentence(sentence: Sentence(range: offset..<offset + text.utf16.count, paragraphIndex: 0), ttsText: text)
-        }
-        let planner = PiecePlanner(sentences: sentences, requestSize: 300)
-        let piece = try #require(planner.plan(hole: 0..<3).first)
-        #expect(piece.sentences.count == 3)
-        let kept = try #require(planner.salvage(piece, lastConfirmedEntry: 1).kept)
-        let salvage = SalvagedAudio(kept: kept, byteCount: 14_400, timing: PieceTiming(duration: 2.4))
-        #expect(salvage.utf16Range == kept.utf16Range)
-        #expect(salvage.sentences == Array(piece.sentences.prefix(2)))
-        #expect(salvage.utf16Range.upperBound == sentences[1].sentence.range.upperBound)
     }
 
     @Test func audioIsEnteredOnlyAtConfidentOffsets() {

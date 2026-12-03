@@ -37,8 +37,9 @@ import TTSPlanning
 ///                                                          `synthesize`)
 ///     receiver events: responseStarted (2xx audio) -> audioStore.openSink + PieceAnalyzer
 ///                      bytes -> sink.append, gate.noteBytesReceived (also on responseStarted)
-///                      finished -> sink.seal -> analysis -> completion.outcome(audio: check)
-///                      -> end the sink (finish / fail(keeping:))
+///                      finished -> sink.seal (a clean end) or sink.fail (a broken one)
+///                      -> analysis -> completion.outcome(audio: check)
+///                      -> end the sink (finish / fail)
 ///                      -> gate.finishText -> limiter.settle, noteRateLimited
 ///                      -> ledger.settle -> followUp (exclusions, re-sanitize once)
 ///                      -> link memory, first success, diagnostics .request, .audio event
@@ -332,19 +333,21 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// Ends what a killed process left (`AudioStore.reconcile().leftovers`) with nothing
     /// kept (decision 81): a leftover's transfer was never seen to end, so it is a broken
     /// transfer, and its sentences are a hole again, bought again when they are needed. The
-    /// ledger booked its request as lost when this launch found it pending. Called once at
-    /// launch, off the launch path, after `setConfigs` and `start`.
+    /// ledger booked its request as lost when this launch found it pending. A leftover the
+    /// store refuses to end is held as any sink is (`endSink`): the store check ends it
+    /// before new text is bought. Called once at launch, off the launch path, after
+    /// `setConfigs` and `start`.
     public func discardLeftovers(_ leftovers: [Leftover]) async -> LeftoverReport {
         var report = LeftoverReport()
         for leftover in leftovers {
-            do {
-                try await leftover.sink.fail(keeping: nil)
+            let piece = leftover.record.piece
+            let chapter = ChapterKey(bookID: piece.bookID, chapterIndex: piece.chapterIndex)
+            if await endSink(leftover.sink, in: chapter) {
                 report.discarded += 1
-            } catch {
+            } else {
                 report.unsettled += 1
             }
-            let piece = leftover.record.piece
-            audioChanged(in: ChapterKey(bookID: piece.bookID, chapterIndex: piece.chapterIndex))
+            audioChanged(in: chapter)
         }
         await runPass()
         return report
@@ -498,9 +501,11 @@ struct FallbackKey: Hashable, Sendable {
     let current: VoiceFingerprint?
 }
 
-/// A sink the store refused to end (`PieceWriteError.index`) after the response settled:
-/// its piece is still open in the store, so its range counts as on its way for planning
-/// (`AudioStore.unsettledSentenceRanges`) until it is ended with nothing kept.
+/// A sink the store refused to end (`PieceWriteError.index`, `SynthesisScheduler.endSink`):
+/// a settled response's, one ended on a store failure while its response arrived, or a
+/// leftover of a killed process. Its piece is still open in the store, so its range counts
+/// as on its way for planning (`AudioStore.unsettledSentenceRanges`) until it is ended
+/// with nothing kept.
 struct UnendedSink: Sendable {
     let sink: any PieceSink
     let chapter: ChapterKey

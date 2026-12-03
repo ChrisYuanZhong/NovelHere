@@ -93,27 +93,7 @@ import Testing
         #expect(map.sampleRate == 24_000 && map.samplesPerFrame == 576)
         #expect(map.frameCount == format.frameCount(inBytes: Fixture.mp3.count))
         #expect(abs(map.duration - format.duration(ofBytes: Fixture.mp3.count)) < 1e-9)
-        for seconds in [-1, 0, 0.01, 0.024, 0.0241, 0.047, 0.048, 1, 7.777, 16.175, 16.176, 100, .infinity, .nan] {
-            #expect(map.byteCount(keepingSeconds: seconds) == min(format.byteCount(keepingSeconds: seconds), Fixture.mp3.count), "\(seconds)")
-        }
-    }
-
-    @Test func theFileCanBeCutAtTheFrameBoundaryBeforeOrAfterATime() throws {
-        let decoder = MP3StreamDecoder()
-        _ = try decoder.decode(Fixture.mp3)
-        let map = decoder.frames
-        // 1.000 s is 41.67 frames.
-        #expect(map.frameCount(keepingSeconds: 1) == 41)
-        #expect(map.byteCount(keepingSeconds: 1) == 41 * 144)
-        #expect(map.frameCount(coveringSeconds: 1) == 42)
-        #expect(map.byteCount(coveringSeconds: 1) == 42 * 144)
-        #expect(map.seconds(ofFrames: 42) == 1.008)
-        // A time on a boundary is that boundary either way.
-        #expect(map.byteCount(keepingSeconds: 0.48) == 20 * 144)
-        #expect(map.byteCount(coveringSeconds: 0.48) == 20 * 144)
-        // Nothing before the start, nothing past what is there.
-        #expect(map.byteCount(coveringSeconds: 0) == 0)
-        #expect(map.byteCount(coveringSeconds: 1_000) == map.byteCount)
+        #expect(map.byteCount == Fixture.mp3.count)
     }
 
     @Test func theFrameMapCountsWhatLiesInFrontOfTheFrames() throws {
@@ -122,9 +102,8 @@ import Testing
         _ = try decoder.decode(tag + Fixture.mp3.prefix(1_440))
         _ = try decoder.finish()
         #expect(decoder.frames.frameCount == 10)
-        #expect(decoder.frames.byteCount(ofFrames: 1) == 30 + 144)
-        #expect(decoder.frames.byteCount(keepingSeconds: 0.05) == 30 + 2 * 144)
         #expect(decoder.frames.byteCount == 30 + 1_440)
+        #expect(abs(decoder.frames.duration - 0.24) < 1e-9)
     }
 
     @Test func aStartInTheMiddleBeginsTenFramesEarly() throws {

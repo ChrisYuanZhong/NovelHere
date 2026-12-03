@@ -116,9 +116,9 @@ private extension GateAction {
     ///
     /// The set figures per hour (first hour, later hours), measured with nothing of a cut
     /// response kept (decision 81): 3,465 / 1,938 / 2,331 / 2,636 at 110 KB, 4,838 / 3,038 /
-    /// 3,255 / 3,061 at 200 KB and 6,518 / 4,694 / 4,619 / 5,763 at 400 KB. The salvage of
-    /// builds before it kept the received part up to its last sure sentence end and lost
-    /// about half as much (1,892 / 1,565 / 533 / 508, 2,636 / 1,146 / 1,321 / 1,300 and
+    /// 3,255 / 3,061 at 200 KB and 6,518 / 4,694 / 4,619 / 5,763 at 400 KB. Builds before
+    /// it kept the received part up to its last sure sentence end and lost about half as
+    /// much (1,892 / 1,565 / 533 / 508, 2,636 / 1,146 / 1,321 / 1,300 and
     /// 3,236 / 2,133 / 2,330 / 2,898): what the rule costs is money, with no on-device voice.
     @Test(arguments: [(110_000, 4_000, 3_000), (200_000, 5_600, 3_800), (400_000, 7_500, 6_600)])
     func aLinkThatCarriesSmallPiecesAndCutsLargerOnes(bytes: Int, firstHour: Int, laterHours: Int) async {

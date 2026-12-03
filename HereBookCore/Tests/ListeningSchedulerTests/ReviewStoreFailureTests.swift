@@ -67,6 +67,48 @@ import TTSControl
         try await Self.expectLocalLoss(harness)
     }
 
+    /// Decision 81 with a store that stops following the response while it arrives: a
+    /// reader (the renderer) has every byte that reached the file and learns at once, where
+    /// they end, that no more will come, while the network goes on delivering the answer.
+    /// Nothing of it is kept; the network's part was done.
+    @Test func aReaderHasWhatReachedTheFileAndLearnsThereThatNoMoreWillCome() async throws {
+        let writes = Mutex(0)
+        var files = PosixFiles()
+        files.fault = { step in
+            guard step == .write else { return nil }
+            return writes.withLock { count in
+                count += 1
+                return count >= 2 ? ENOSPC : nil
+            }
+        }
+        let harness = try SchedulerHarness(files: files)
+        defer { harness.removeFiles() }
+        await harness.start()
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0, rate: 1.5)
+        await harness.advance(by: 0.6)
+        try #require(harness.requests.count == 1)
+        let events = Responses.whole(Fixture.audio, chunks: 4)
+        guard case .bytes(let first) = events[1] else { Issue.record("no bytes"); return }
+
+        // The answer starts and its first chunk reaches the file; a reader waits after it.
+        await harness.answer(0, with: Array(events.prefix(2)))
+        let chapter = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
+        let reader = try #require(await harness.scheduler.chapterAudio(for: chapter)?.arriving.first?.bytes)
+        let waiting = Task { try await reader.read(at: first.count, maxLength: 1_000) }
+        // The second chunk does not reach it: the disk is full.
+        await harness.answer(0, with: [events[2]])
+        await #expect(throws: PieceReadError.broken) { try await waiting.value }
+        #expect(try await reader.read(at: 0, maxLength: 1 << 20) == first)
+        #expect(await harness.scheduler.chapterAudio(for: chapter)?.arriving.isEmpty == true)
+        let left = FileManager.default.enumerator(atPath: harness.root.path)?.allObjects as? [String] ?? []
+        #expect(!left.contains { $0.hasSuffix(".mp3") || $0.hasSuffix(".partial") }, "\(left)")
+
+        // The network delivers the rest of the answer.
+        await harness.answer(0, with: Array(events.dropFirst(3)))
+        try await Self.expectLocalLoss(harness)
+        #expect(try harness.database.audioPieces.summaries(bookID: TestBook.id).isEmpty)
+    }
+
     /// An index that refuses to end a sink (`PieceWriteError.index`, twice in a row): the
     /// store is held and the ledger books nothing as received. Once the index takes changes
     /// again, the store check ends the sink with nothing kept, lifts the hold, and the text

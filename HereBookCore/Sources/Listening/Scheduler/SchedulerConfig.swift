@@ -161,8 +161,10 @@ public protocol ConfigSuccessRecording: Sendable {
 public struct LeftoverReport: Sendable, Equatable {
     /// Ended with nothing kept.
     public var discarded: Int
-    /// Could not be ended now (the store refused); handed back again by the next
-    /// reconciliation.
+    /// Could not be ended now (the store refused): held as any sink the store refused
+    /// to end, its range on its way for the planners and the store held, until the store
+    /// check ends it (`SynthesisScheduler.checkHeldStore`); the next reconciliation also
+    /// hands it back.
     public var unsettled: Int
 
     public init(discarded: Int = 0, unsettled: Int = 0) {

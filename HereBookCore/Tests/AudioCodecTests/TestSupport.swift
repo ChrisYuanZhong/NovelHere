@@ -145,6 +145,7 @@ func noise(count: Int, seed: UInt64 = 0x9E37_79B9_7F4A_7C15) -> Data {
 actor GrowingBytes: PieceByteSource {
     private var data = Data()
     private var ended = false
+    private var broken = false
     private var removed = false
     private var waiters: [UInt64: CheckedContinuation<Void, Never>] = [:]
     private var lastWaiter: UInt64 = 0
@@ -166,6 +167,13 @@ actor GrowingBytes: PieceByteSource {
 
     func end() {
         ended = true
+        wakeAll()
+    }
+
+    /// The transfer broke: a read at the end throws `PieceReadError.broken`.
+    func breakOff() {
+        ended = true
+        broken = true
         wakeAll()
     }
 
@@ -208,6 +216,7 @@ actor GrowingBytes: PieceByteSource {
                 bytesRead += part.count
                 return part
             }
+            if broken { throw PieceReadError.broken }
             if ended { return Data() }
             await waitForChange()
         }

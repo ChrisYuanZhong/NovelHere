@@ -170,10 +170,10 @@ struct ReconciliationTests {
         #expect(fixture.fileNames.count == 1)
 
         // Both objects are the one sink: ending either ends it.
-        _ = try await second.leftovers[0].sink.fail(keeping: salvage(planned, keeping: 3, byteCount: 1_440, seconds: 10))
-        await #expect(throws: PieceWriteError.closed) { try await first.leftovers[0].sink.fail(keeping: nil) }
+        try await second.leftovers[0].sink.fail()
+        await #expect(throws: PieceWriteError.closed) { try await first.leftovers[0].sink.fail() }
         #expect(try await relaunched.reconcile().leftovers.isEmpty)
-        #expect(fixture.index.row(planned.id)?.state == .complete)
+        #expect(fixture.index.row(planned.id) == nil)
     }
 
     @Test func leftoversComeBackInIndexOrderWithTheirRecords() async throws {
@@ -206,10 +206,11 @@ struct ReconciliationTests {
         let leftover = try #require(try await fixture.store().reconcile().leftovers.first)
         let source = leftover.sink.bytes
 
-        try await leftover.sink.fail(keeping: nil)
+        try await leftover.sink.fail()
 
         #expect(fixture.index.rows.isEmpty)
         #expect(fixture.fileNames.isEmpty)
-        await #expect(throws: PieceReadError.removed) { _ = try await source.read(at: 0, maxLength: 10) }
+        // A reader that has the file reads on to the end the leftover had.
+        #expect(try await readAll(source) == audio(1_440))
     }
 }

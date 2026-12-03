@@ -79,7 +79,11 @@ extension SynthesisScheduler {
         do {
             try await sink.append(data)
         } catch {
-            storeLost(storeLoss(after: error, in: flight.chapter), flight: id)
+            let loss = storeLoss(after: error, in: flight.chapter)
+            storeLost(loss, flight: id)
+            // A reader can only have what reached the file: it learns at once that the
+            // response will not be whole, while the network may still be delivering it.
+            if loss == .storeFailed { await endSink(sink, in: flight.chapter) }
             if publishesAudio(of: flight) { await publishAudio(flight.chapter) }
             return
         }
@@ -148,14 +152,25 @@ extension SynthesisScheduler {
     // MARK: - Settling
 
     private func finished(_ completion: SynthesisCompletion, flight id: UInt64) async {
-        guard let sealing = flights[id] else { return }
-        if let sink = sealing.sink { await sink.seal() }
+        guard let settling = flights[id] else { return }
+        // Decision 81: a transfer that ended clean ended where the sender ended it, so its
+        // bytes have ended. One that broke keeps nothing: its readers read every byte that
+        // arrived and then learn that it broke (`PieceSink.fail`), never an end that would
+        // pass for a whole answer. A sink of a store loss has ended already.
+        if let sink = settling.sink, settling.storeLoss == nil {
+            if completion.report.transferBroke {
+                flights[id]?.transferBroke = true
+                await endSink(sink, in: settling.chapter)
+            } else {
+                await sink.seal()
+            }
+        }
         var analysis: AnalyzedAudio?
         do {
-            analysis = try await sealing.analysis?.value
+            analysis = try await settling.analysis?.value
         } catch let error as PieceReadError {
             // The bytes went away under the analysis: the store's doing, not the network's.
-            storeLost(storeLoss(after: error, in: sealing.chapter), flight: id)
+            storeLost(storeLoss(after: error, in: settling.chapter), flight: id)
         } catch {
             // Only a cancel of the analysis comes here (undecodable bytes are part of its
             // result): `end` keeps nothing of a piece it cannot time.
@@ -232,8 +247,7 @@ extension SynthesisScheduler {
         // when the store followed its bytes to their end: what the store did not take says
         // nothing about the provider. Without an analysis (a cancel of it) there is nothing
         // that could be stored: it is ended locally, keeping nothing.
-        let endedClean = flight.sink != nil && (200..<300).contains(status)
-            && completion.report.urlErrorCode == nil && !completion.report.canceledByUs
+        let endedClean = flight.sink != nil && (200..<300).contains(status) && !completion.report.transferBroke
         let check: ReceivedAudioCheck = endedClean && flight.storeLoss == nil ? analysis?.check ?? .valid : .valid
         let outcome = completion.outcome(audio: check)
         switch outcome {
@@ -252,15 +266,14 @@ extension SynthesisScheduler {
                 // The book is gone: the store has removed everything already.
                 return Ending(result: result, wholeAudio: analysis)
             } catch {
-                // `invalidSalvage` (the file is not whole), `io`, or an index that refused
-                // twice: the store failed.
+                // `notWhole`, `io`, or an index that refused twice: the store failed.
                 holdStore()
                 var failed = flight
                 failed.storeLoss = .storeFailed
                 return await endLocally(failed, completion: completion)
             }
         case .startedThenDropped:
-            return await dropped(flight, analysis: analysis)
+            return dropped(flight, analysis: analysis)
         case .invalidAudio, .neverSent, .notFullySent, .httpStatus, .possiblySent:
             if let sink = flight.sink { await endSink(sink, in: flight.chapter) }
             return Ending(result: TextResult(
@@ -275,9 +288,8 @@ extension SynthesisScheduler {
         _ flight: RequestFlight, completion: SynthesisCompletion, analysis: AnalyzedAudio?
     ) -> ReceivedAudioDiagnostic? {
         guard flight.sink != nil, let analysis else { return nil }
-        let clean = completion.report.urlErrorCode == nil && !completion.report.canceledByUs
         return ReceivedAudioDiagnostic(
-            transferEnd: clean ? .clean : .broken, check: analysis.check, frames: analysis.frames.frameCount,
+            transferEnd: completion.report.transferBroke ? .broken : .clean, check: analysis.check, frames: analysis.frames.frameCount,
             audioSeconds: analysis.duration, strayBytes: analysis.strayByteCount)
     }
 
@@ -304,40 +316,40 @@ extension SynthesisScheduler {
         }
     }
 
-    /// Ends a sink with nothing kept (`fail(keeping: nil)`), repeated once when the index
-    /// refused (the call may be repeated). True when it ended so. A sink the store still
-    /// refuses to end stays open in the store, its range on its way for every planner: it is
-    /// ended with nothing kept before a store check may end the hold (`checkHeldStore`), and
-    /// the store is held until then.
+    /// Ends a sink with nothing kept (`PieceSink.fail`): its readers read every byte that
+    /// arrived and then learn that it is not a whole response. A sink the store refuses to
+    /// end (the index refused) stays open in the store, its range on its way for every
+    /// planner: it is ended before a store check may end the hold (`checkHeldStore`), and
+    /// the store is held until then. True when it ended so. Ending a sink that has ended
+    /// does nothing (a store failure ends it while the response arrives, and `endLocally`
+    /// asks again).
     @discardableResult
     func endSink(_ sink: any PieceSink, in chapter: ChapterKey) async -> Bool {
-        for attempt in 1...2 {
-            do {
-                _ = try await sink.fail(keeping: nil)
-                return true
-            } catch PieceWriteError.index {
-                guard attempt == 2 else { continue }
+        do {
+            try await sink.fail()
+            return true
+        } catch PieceWriteError.index {
+            if !unendedSinks.contains(where: { $0.sink.pieceID == sink.pieceID }) {
                 unendedSinks.append(UnendedSink(sink: sink, chapter: chapter))
-                holdStore()
-            } catch {
-                // `closed`: the sink has ended, or its book is gone.
-                return false
             }
+            holdStore()
+        } catch {
+            // `closed`: the sink has ended, or its book is gone.
         }
         return false
     }
 
-    /// Rule 5 after a broken transfer (decision 81: the transfer ended with an error): nothing
-    /// of it is kept and the whole piece is a hole again. Where the received audio stopped
-    /// inside its text is a measurement of the sound, and a sentence kept by a wrong one
-    /// would be stored short for good; buying the received part again costs only money.
-    /// The seconds that arrived size the next piece (rule 3).
-    private func dropped(_ flight: RequestFlight, analysis: AnalyzedAudio?) async -> Ending {
-        if let sink = flight.sink { await endSink(sink, in: flight.chapter) }
+    /// Rule 5 after a broken transfer (decision 81: the transfer ended with an error):
+    /// nothing of it is kept (`finished` ended its sink) and the whole piece is a hole
+    /// again. Where the received audio stopped inside its text is a measurement of the
+    /// sound, and a sentence kept by a wrong one would be stored short for good; buying the
+    /// received part again costs only money. Playback has heard what arrived, and goes on
+    /// from the sentence it was in when that ran out. The seconds that arrived size the
+    /// next piece (rule 3).
+    private func dropped(_ flight: RequestFlight, analysis: AnalyzedAudio?) -> Ending {
         let estimate = analysis.map { min(Int($0.duration / flight.secondsPerCharacter), flight.piece.characterCount) } ?? 0
         return Ending(result: .dropped(
-            keptCounted: 0, deliveredCharacters: estimate,
-            canceledBecauseNetworkWentAway: flight.canceledBecauseNetworkWentAway))
+            deliveredCharacters: estimate, canceledBecauseNetworkWentAway: flight.canceledBecauseNetworkWentAway))
     }
 
     /// A piece error (`PieceErrorPolicy`: a 400 / 415, an undocumented status, or a 200

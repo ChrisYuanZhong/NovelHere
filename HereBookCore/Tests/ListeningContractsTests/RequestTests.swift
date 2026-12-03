@@ -202,23 +202,23 @@ import TTSControl
     }
 
     /// A 200 whose transfer ended with an error: the gate and the ledger see a drop, and
-    /// only the part the salvage kept is booked as received. The same answer ended clean is
-    /// a clean success, whatever its audio sounds like.
+    /// nothing of it is booked as received, since nothing of it is kept (decision 81). The
+    /// same answer ended clean is a clean success, whatever its audio sounds like.
     @Test func aBrokenTransferReachesTheGateAndTheLedgerAsADrop() throws {
         let report = AttemptReport(
             urlErrorCode: -1005, requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 50_400)
         let completion = SynthesisCompletion(report: report, bodyFraming: .chunked, networkProtocol: .http1, timing: Self.timing)
         let outcome = completion.outcome()
         #expect(outcome == .startedThenDropped)
-        #expect(AttemptClassifier.cost(of: outcome).characters == .unreceivedPartLost)
+        #expect(AttemptClassifier.cost(of: outcome).characters == .wholeRequestLost)
 
         let fixture = GateFixture(hasSucceededBefore: true)
         let token = try #require(fixture.textToken(characters: 40, counted: 100))
         let settled = fixture.gate.finishText(
-            token, result: .dropped(keptCounted: 60, deliveredCharacters: 24), now: fixture.clock.now())
+            token, result: .dropped(deliveredCharacters: 24), now: fixture.clock.now())
         let settlement = try #require(settled)
         #expect(settlement.outcome == .startedThenDropped)
-        #expect(settlement.usage == RequestUsage(reserved: 100, received: 60, lost: 40))
+        #expect(settlement.usage == RequestUsage(reserved: 100, received: 0, lost: 100))
         #expect(fixture.gate.state(for: GateFixture.configID, now: fixture.clock.now()) == .degraded)
 
         var ended = completion

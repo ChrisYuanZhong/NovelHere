@@ -88,8 +88,6 @@ import Testing
         #expect(samples.count == Fixture.frameCount * Fixture.samplesPerFrame)
         #expect(decoder.frames.frameCount == Fixture.frameCount)
         #expect(decoder.frames.byteCount == broken.count)
-        #expect(decoder.frames.byteCount(ofFrames: 300) == cut)
-        #expect(decoder.frames.byteCount(ofFrames: 301) == cut + 100 + Fixture.frameLength)
     }
 
     @Test func aFrameThatCannotBeDecodedBecomesSilenceOfItsLength() throws {
@@ -158,7 +156,7 @@ import Testing
             return
         }
         // The analysis names the error and describes the audio in front of the damage.
-        let audio = try await PieceAnalyzer.analyze(bytes: GrowingBytes(broken, ended: true), sentences: [])
+        let audio = try await PieceAnalyzer(bytes: GrowingBytes(broken, ended: true), sentences: []).analyze()
         #expect(audio.decodeError == failure)
         #expect(audio.sampleCount == 0)
         // A source fails its pull.

@@ -58,7 +58,7 @@ struct CrashPointTests {
         }
 
         let relaunched = fixture.store()
-        // Until it is salvaged the leftover is not audio.
+        // A leftover is not audio.
         #expect(try await coveredSentences(relaunched) == [])
         let result = try await relaunched.reconcile()
 
@@ -76,14 +76,13 @@ struct CrashPointTests {
         #expect(await relaunched.unsettledSentenceRanges(bookID: bookA, chapterIndex: 0, fingerprint: voice, sentences: sentences) == [0..<3])
         #expect(fixture.events(.leftoversFound) == [StorageDiagnostic(.leftoversFound, count: 1)])
 
-        let kept = try await leftover.sink.fail(keeping: salvage(planned, keeping: 2, byteCount: 1_440, seconds: 6))
+        // Its transfer's end was never seen: a broken transfer, of which nothing is kept.
+        try await leftover.sink.fail()
 
-        #expect(kept?.sentences.count == 2)
-        let row = try #require(fixture.index.row(planned.id))
-        #expect(row.state == .complete)
-        #expect(fixture.fileNames == [row.fileName])
-        #expect(fixture.contents(row.fileName) == audio(2_880).prefix(1_440))
-        #expect(try await coveredSentences(relaunched) == [0, 1])
+        #expect(fixture.index.rows.isEmpty)
+        #expect(fixture.fileNames.isEmpty)
+        #expect(try await coveredSentences(relaunched) == [])
+        #expect(await relaunched.unsettledSentenceRanges(bookID: bookA, chapterIndex: 0, fingerprint: voice, sentences: sentences) == [])
     }
 
     @Test func killedBetweenSyncAndRename() async throws {
@@ -99,11 +98,10 @@ struct CrashPointTests {
         let relaunched = fixture.store()
         let leftover = try #require(try await relaunched.reconcile().leftovers.first)
         #expect(try await coveredSentences(relaunched) == [])
-        _ = try await leftover.sink.fail(keeping: salvage(planned, keeping: 3, byteCount: 1_440, seconds: 10))
+        try await leftover.sink.fail()
 
-        #expect(fixture.index.row(planned.id)?.state == .complete)
-        #expect(fixture.fileNames == [name])
-        #expect(try await coveredSentences(relaunched) == [0, 1, 2])
+        #expect(fixture.index.rows.isEmpty)
+        #expect(fixture.fileNames.isEmpty)
     }
 
     @Test func killedBetweenRenameAndIndexUpdateWhileFinishing() async throws {
@@ -127,79 +125,43 @@ struct CrashPointTests {
         #expect(await leftover.sink.bytes.progress() == PieceByteProgress(availableBytes: 1_440, hasEnded: true))
         #expect(try await readAll(leftover.sink.bytes) == audio(1_440))
 
-        // Also a leftover that is in fact whole is ended as a cut response (`PieceSink`).
-        await #expect(throws: PieceWriteError.invalidSalvage) {
+        // Also a leftover that is in fact whole is a broken transfer (`PieceSink`).
+        await #expect(throws: PieceWriteError.notWhole) {
             _ = try await leftover.sink.finish(timing(10, sentences: 3))
         }
-        let stored = try await leftover.sink.fail(keeping: salvage(planned, keeping: 3, byteCount: 1_440, seconds: 10))
+        try await leftover.sink.fail()
 
-        #expect(stored?.byteCount == 1_440)
-        #expect(stored?.sentences.count == 3)
-        #expect(fixture.index.row(planned.id)?.state == .complete)
-        #expect(fixture.fileNames == [name])
-        // The rename happened before the kill and is skipped now.
+        #expect(fixture.index.rows.isEmpty)
+        #expect(fixture.fileNames.isEmpty)
         #expect(fixture.journal.count("file.rename") == 1)
     }
 
-    @Test func killedBetweenRenameAndIndexUpdateWhileSalvaging() async throws {
+    @Test func killedAfterTheIndexRefusedAFail() async throws {
         let planned = plannedPiece(sentences, 0..<3)
         let sink = try await fixture.store().openSink(for: planned)
         try await sink.append(audio(3_000))
-        fixture.index.fail(.update)
-        await #expect(throws: PieceWriteError.index) {
-            try await sink.fail(keeping: salvage(planned, keeping: 2, byteCount: 1_440, seconds: 6))
-        }
+        fixture.index.fail(.remove)
+        await #expect(throws: PieceWriteError.index) { try await sink.fail() }
         fixture.index.heal()
         let name = try #require(fixture.index.row(planned.id)).fileName
-        #expect(fixture.contents(name)?.count == 1_440)
-        #expect(fixture.index.row(planned.id)?.piece.sentences.count == 3)
+        #expect(fixture.contents(name + ".partial")?.count == 3_000)
 
         let relaunched = fixture.store()
         let leftover = try #require(try await relaunched.reconcile().leftovers.first)
-        #expect(await leftover.sink.bytes.progress() == PieceByteProgress(availableBytes: 1_440, hasEnded: true))
+        #expect(await leftover.sink.bytes.progress() == PieceByteProgress(availableBytes: 3_000, hasEnded: true))
         #expect(try await coveredSentences(relaunched) == [])
-        // The row still names three sentences: completing it from the row would be wrong.
-        #expect(leftover.record.piece.sentences.count == 3)
+        try await leftover.sink.fail()
 
-        let kept = try await leftover.sink.fail(keeping: salvage(planned, keeping: 2, byteCount: 1_440, seconds: 6))
-
-        #expect(kept?.sentences.count == 2)
-        #expect(fixture.index.row(planned.id)?.state == .complete)
-        #expect(fixture.fileNames == [name])
-        #expect(fixture.journal.count("file.rename") == 1)
-        #expect(try await coveredSentences(relaunched) == [0, 1])
-    }
-
-    @Test func killedBetweenTheCutAndTheRename() async throws {
-        let planned = plannedPiece(sentences, 0..<3)
-        let sink = try await fixture.store().openSink(for: planned)
-        try await sink.append(audio(3_000))
-        fixture.faults.fail(.rename, code: EIO)
-        await #expect(throws: PieceWriteError.io(code: EIO)) {
-            try await sink.fail(keeping: salvage(planned, keeping: 2, byteCount: 1_440, seconds: 6))
-        }
-        fixture.faults.clear()
-        let name = try #require(fixture.index.row(planned.id)).fileName
-        #expect(fixture.contents(name + ".partial")?.count == 1_440)
-
-        let leftover = try #require(try await fixture.store().reconcile().leftovers.first)
-        #expect(await leftover.sink.bytes.progress().availableBytes == 1_440)
-        // A cut that asks for more than is left is refused; one inside it is taken.
-        await #expect(throws: PieceWriteError.invalidSalvage) {
-            try await leftover.sink.fail(keeping: salvage(planned, keeping: 3, byteCount: 3_000, seconds: 12))
-        }
-        let kept = try await leftover.sink.fail(keeping: salvage(planned, keeping: 1, byteCount: 720, seconds: 3))
-
-        #expect(kept?.byteCount == 720)
-        #expect(fixture.contents(name) == audio(3_000).prefix(720))
-        #expect(fixture.fileNames == [name])
+        #expect(fixture.index.rows.isEmpty)
+        #expect(fixture.fileNames.isEmpty)
+        #expect(fixture.journal.count("file.rename") == 0)
     }
 
     @Test func killedBetweenRemovingTheRowAndTheFile() async throws {
         let sink = try await fixture.store().openSink(for: plannedPiece(sentences, 0..<3))
         try await sink.append(audio(1_440))
         fixture.faults.fail(.unlink, code: EIO)
-        try await sink.fail(keeping: nil)
+        try await sink.fail()
         fixture.faults.clear()
         #expect(fixture.index.rows.isEmpty)
         #expect(fixture.fileNames.count == 1)
