@@ -326,12 +326,14 @@ extension GateHarness {
         h.gate.playbackCommand(now: h.now)
         #expect(h.send("a", .possiblySent()) != nil)       // the early attempt is lost
         // Still level 4: 900 s from this loss, not 1,800, and never sooner than before.
-        #expect(h.action() == .sendNothing(.lossBackoff, wakeAt: h.now + 900))
+        // (With the on-device voice standing in the gate asks for free checks inside the
+        // gap, decision 80, so the gap is read from the link's memory.)
+        #expect(h.lossGapEnd() == h.now + 900)
         #expect(h.now + 900 >= fourthLoss + 900)
         // The next loss at the gate is the fifth of the ladder.
         h.advance(900)
         #expect(h.send("a", .possiblySent()) != nil)
-        #expect(h.action() == .sendNothing(.lossBackoff, wakeAt: h.now + 1800))
+        #expect(h.lossGapEnd() == h.now + 1800)
     }
 
     /// Rule 4: "It steps back one level per clean success"; rule 6: "a link that has become
@@ -344,11 +346,11 @@ extension GateHarness {
         h.advance(60)
         _ = h.send("a", .possiblySent())
         for step in 0..<5 {
-            if let wake = h.action().wakeAt, wake > h.now { h.advance(to: wake) }
+            if let end = h.lossGapEnd(), end > h.now { h.advance(to: end) }
             _ = h.send("a", step == 4 ? .dropped(keptCounted: 0, deliveredCharacters: 40) : .possiblySent())
         }
         let lossAt = h.now
-        #expect(h.action() == .sendNothing(.lossBackoff, wakeAt: lossAt + 1800))
+        #expect(h.lossGapEnd() == lossAt + 1800)
         h.advance(100)
         h.gate.userRetry(now: h.now)
         #expect(h.check())
@@ -363,7 +365,7 @@ extension GateHarness {
         let next = try #require(h.begin())
         #expect(next.permit.maxCharacters == 80)
         h.finish(next.token, .possiblySent())
-        #expect(h.action() == .sendNothing(.lossBackoff, wakeAt: h.now + 1800))
+        #expect(h.lossGapEnd() == h.now + 1800)
     }
 }
 

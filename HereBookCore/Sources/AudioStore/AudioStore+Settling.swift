@@ -2,8 +2,7 @@ import Foundation
 import ListeningContracts
 import TTSPlanning
 
-/// The endings of a sink: `PieceSink.finish`, `fail` and `failAsUnusable`, called by
-/// `StoreSink`.
+/// The endings of a sink: `PieceSink.finish` and `fail`, called by `StoreSink`.
 extension AudioStore {
     /// The response ended whole: sync, rename, row to `.complete`.
     ///
@@ -49,38 +48,6 @@ extension AudioStore {
             throw .io(code: error.code)
         }
         return try settle(piece, as: piece.record.salvaged(salvage), event: .pieceSalvaged)
-    }
-
-    /// `PieceSink.failAsUnusable`: the response under this sink gave no usable audio,
-    /// silent or far too short, and its sentences are not sent to this voice again (PLAN
-    /// 6.7). The piece's own row becomes `.unusable` in one transaction, then the file goes
-    /// and readers get `PieceReadError.removed`.
-    ///
-    /// One transaction, because the verdict must not be lost: discarding the response and
-    /// then recording the verdict would leave the range an ordinary hole if the process
-    /// ended, or the index refused, between the two, and the same counted characters would
-    /// be sent to the same voice again. A kill after the transaction leaves a file under
-    /// an `.unusable` row, which `reconcile` deletes.
-    ///
-    /// Works for a leftover as well. Throws `.closed` when the sink has ended or its row
-    /// has vanished (the file is removed), and `.index` when the index refused: the sink
-    /// is then sealed and still open, and the call may be repeated.
-    func endAsUnusable(_ pieceID: UUID, file: PieceFile) throws(PieceWriteError) {
-        let piece = try openPiece(pieceID, file: file)
-        do {
-            try index.update(piece.record.markedUnusable())
-        } catch {
-            guard rowExists(pieceID) == false else {
-                piece.file.seal()
-                note(.writeFailed)
-                throw .index
-            }
-            note(.pieceDiscarded, bytes: removeFile(of: piece))
-            throw .closed
-        }
-        // Not sealed first, as in `fail(keeping: nil)`: a waiting reader learns that the
-        // piece is gone.
-        note(.pieceUnusable, bytes: removeFile(of: piece))
     }
 
     /// The sink's piece, if the sink has not ended. `file` tells this sink from another

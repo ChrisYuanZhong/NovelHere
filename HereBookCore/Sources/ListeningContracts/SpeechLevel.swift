@@ -4,8 +4,8 @@ import Foundation
 /// gain-matched to the cloud voice at a hand-off (PLAN 6.7).
 ///
 /// The level is the RMS, in dBFS (0 dBFS is an RMS of 1.0), over the 20 ms windows whose
-/// own RMS is above -50 dBFS, the threshold of the "silent audio" verdict. Pauses and the
-/// padding Azure appends therefore do not pull the figure down.
+/// own RMS is above -50 dBFS, the threshold of the silence detector (`SilenceDetector`).
+/// Pauses and the padding Azure appends therefore do not pull the figure down.
 ///
 /// Fed by `AudioCodec`'s analysis pass with every sample of a cloud piece (the result is
 /// stored as `PieceTiming.speechLevelDBFS`) and by `Listening`'s coordinator with a

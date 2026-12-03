@@ -135,7 +135,8 @@ enum DebugLaunch {
 
 extension AppModel {
     func runDebugLaunch(_ services: HereBookServices) async {
-        await DebugFonts.reportIfAsked(defaults)
+        await DebugFonts.reportIfAsked(
+            defaults, remembered: fontDownloads.remembered, readerFamily: fontDownloads.readerFamily)
         DebugFonts.downloadIfAsked(defaults, model: self)
         installDebugVoiceStub(services)
         if defaults.bool(forKey: "HBGrantConsent") {

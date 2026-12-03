@@ -30,7 +30,6 @@ import TTSPlanning
         #expect(abs(timing.speechEnd! - audio.pauses.last!.start) < 1e-9)
         #expect(abs(analyzed.leadSilence - 0.13) < 1e-9)
         #expect(abs(analyzed.trailingSilence - SyntheticSpeech.longPause) < 1e-9)
-        #expect(!analyzed.isSilentOrTooShort)
     }
 
     @Test(arguments: [1, 479, 480, 4_801, 1_000_000])
@@ -205,7 +204,7 @@ import TTSPlanning
     // MARK: - Audio that is not whole
 
     @Test(arguments: [0.2, 0.12, 0.32])
-    func aCutResponseIsKeptUpToTheLastPauseThatArrived(secondsPerCharacter: Double) {
+    func aCutResponseIsConfirmedUpToTheLastPauseThatArrived(secondsPerCharacter: Double) {
         let audio = SyntheticSpeech.response(Self.characters)
         // One second into sentence 4.
         let analyzed = audio.analyzed(upTo: audio.pauses[3].end + 1.0, secondsPerCharacter: secondsPerCharacter)
@@ -230,15 +229,14 @@ import TTSPlanning
         #expect(audio.analyzed(upTo: audio.pauses[2].start + 0.50).lastConfirmedSentence == 2)
     }
 
-    @Test func aCutInsideTheFirstSentenceKeepsNothing() {
+    @Test func aCutInsideTheFirstSentenceConfirmsNothing() {
         let audio = SyntheticSpeech.response(Self.characters)
         let analyzed = audio.analyzed(upTo: 2.0)
         #expect(analyzed.lastConfirmedSentence == nil)
-        #expect(analyzed.salvage() == nil)
         #expect(analyzed.provisionalOffsets().dropFirst().allSatisfy { $0.confidence == 0 })
     }
 
-    @Test func aLeftoverThatIsInFactWholeConfirmsItsLastSentence() {
+    @Test func audioThatIsInFactWholeConfirmsItsLastSentence() {
         let audio = SyntheticSpeech.response(Self.characters)
         #expect(audio.analyzed().lastConfirmedSentence == Self.characters.count - 1)
         // Without the trailing silence the last sentence may have been cut.
@@ -269,7 +267,7 @@ import TTSPlanning
         let analyzed = audio.analyzed(upTo: audio.pauses[1].start + 0.03)
         #expect(analyzed.lastConfirmedSentence == 0)
         #expect(analyzed.provisionalOffsets()[2].isEntryPoint == false)
-        // Once the closing pause has arrived the sentence is kept.
+        // Once the closing pause has arrived the sentence's end is confirmed.
         #expect(audio.analyzed(upTo: audio.pauses[1].end + 0.5).lastConfirmedSentence == 1)
     }
 

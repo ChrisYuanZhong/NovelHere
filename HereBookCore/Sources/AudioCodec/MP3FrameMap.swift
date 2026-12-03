@@ -4,9 +4,9 @@ import ListeningContracts
 /// Where the frames of one MP3 stream end, as read from their headers while decoding.
 ///
 /// Built by `MP3StreamDecoder`; `PieceAnalysis` hands it on in `AnalyzedAudio`, where it
-/// turns the time a cut response is kept up to into the byte count the file is cut to
-/// (PLAN 6.7 rule 5). `MP3StreamFormat` gives the same figures by arithmetic for the
-/// streams Azure sends; this is what is really in the bytes, tag and stray bytes included.
+/// counts the frames of the format check and the length of the audio. `MP3StreamFormat`
+/// gives the same figures by arithmetic for the streams Azure sends; this is what is
+/// really in the bytes, tag and stray bytes included.
 public struct MP3FrameMap: Sendable, Equatable {
     /// Samples per second of the encoded audio; 0 until the first frame was seen.
     public private(set) var sampleRate = 0

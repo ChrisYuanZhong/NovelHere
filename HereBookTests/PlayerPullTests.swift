@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import HereBook
 
-/// The reader bar's swipe up (decision 79): the sheet's height under the finger, the
+/// The reader bar's swipe up (decision 82): the sheet's height under the finger, the
 /// finger's speed at the lift, and where a let-go pull settles.
 struct PlayerPullTests {
     @Test func theHeightPutsTheTopUnderTheFinger() {

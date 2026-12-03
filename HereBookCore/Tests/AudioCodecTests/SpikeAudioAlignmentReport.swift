@@ -18,7 +18,7 @@ struct SpikeAudioAlignmentReport {
         let timing = audio.wholeTiming()
         let offsets = try #require(timing.sentenceOffsets)
         #expect(offsets.count == sentences.count)
-        #expect(!audio.isSilentOrTooShort)
+        #expect(audio.check == .valid)
         #expect(zip(offsets, offsets.dropFirst()).allSatisfy { $0.time <= $1.time })
 
         // Against the character-proportional prior: where each sentence would start if
@@ -70,9 +70,9 @@ struct SpikeAudioAlignmentReport {
         }
     }
 
-    /// Every response cut at many places: what is kept must be a sentence end of the
-    /// whole response's alignment, cut inside that end's silence, and never more than
-    /// what had arrived.
+    /// Every response cut at many places, as it is while it arrives: the last end the
+    /// alignment confirms (where its audio is entered) must be a sentence end of the whole
+    /// response's alignment, in that end's silence.
     @Test(arguments: spoken, [0.2, 0.14, 0.28])
     func cutResponse(name: String, secondsPerCharacter: Double) async throws {
         let sentences = alignmentSentences(for: try SpikeAudio.text(name))
@@ -80,7 +80,7 @@ struct SpikeAudioAlignmentReport {
         let whole = try await PieceAnalyzer.analyze(bytes: GrowingBytes(mp3, ended: true), sentences: sentences)
         let placements = whole.alignment(isComplete: true).placements.map { $0! }
 
-        var cuts = 0, keptSentences = 0, receivedSentences = 0, lateCuts = 0
+        var cuts = 0, confirmedSentences = 0, receivedSentences = 0, lateCuts = 0
         // A dozen cuts per response; HB_ALIGN_DENSE=1 cuts every 2,003 bytes (a third of a second).
         let isDense = ProcessInfo.processInfo.environment["HB_ALIGN_DENSE"] != nil
         for received in stride(from: 5_000, to: mp3.count, by: isDense ? 2_003 : mp3.count / 12 + 37) {
@@ -91,36 +91,27 @@ struct SpikeAudioAlignmentReport {
             let arrived = placements.dropLast().prefix { $0.silence.end <= audio.duration }.count
             cuts += 1
             receivedSentences += arrived
-            let salvaged = audio.salvage()
-            if ProcessInfo.processInfo.environment["HB_ALIGN_DETAIL"] != nil, (salvaged?.lastConfirmedEntry ?? -1) + 1 < arrived {
-                let partial = audio.alignment(isComplete: false).placements
+            let partial = audio.alignment(isComplete: false).placements
+            let confirmed = audio.lastConfirmedSentence
+            if ProcessInfo.processInfo.environment["HB_ALIGN_DETAIL"] != nil, (confirmed ?? -1) + 1 < arrived {
                 let line = partial.prefix(arrived + 1).map { $0.map { String(format: "%.1f(%.2f)", $0.silence.start, $0.certainty) } ?? "-" }
                 print(String(format: "   LOW %@ hint %.2f received %.2f s arrived %d: ", name, secondsPerCharacter, audio.duration, arrived)
                       + line.joined(separator: " "))
             }
-            guard let cut = salvaged else { continue }
-            let kept = cut.lastConfirmedEntry + 1
-            keptSentences += kept
-            if kept > arrived { lateCuts += 1 }
-            let silence = placements[cut.lastConfirmedEntry].silence
-            if ProcessInfo.processInfo.environment["HB_ALIGN_DETAIL"] != nil,
-               !(cut.timing.duration > silence.start && cut.timing.duration <= silence.end + 0.03) {
-                let used = audio.alignment(isComplete: false).placements[cut.lastConfirmedEntry]!
-                print(String(format: "   BAD %@ hint %.2f received %.2f s: kept %d, used silence %.2f+%.2f (%.2f), true %.2f+%.2f; arrived %d",
-                             name, secondsPerCharacter, audio.duration, kept, used.silence.start, used.silence.duration,
+            guard let confirmed, let used = partial[confirmed] else { continue }
+            confirmedSentences += confirmed + 1
+            if confirmed + 1 > arrived { lateCuts += 1 }
+            let silence = placements[confirmed].silence
+            #expect(used.silence.start == silence.start, "\(name) cut at \(received)")
+            if ProcessInfo.processInfo.environment["HB_ALIGN_DETAIL"] != nil, used.silence.start != silence.start {
+                print(String(format: "   BAD %@ hint %.2f received %.2f s: confirmed %d, used silence %.2f+%.2f (%.2f), true %.2f+%.2f; arrived %d",
+                             name, secondsPerCharacter, audio.duration, confirmed + 1, used.silence.start, used.silence.duration,
                              used.certainty, silence.start, silence.duration, arrived))
             }
-            #expect(cut.byteCount <= received && cut.byteCount % 144 == 0)
-            // Inside that silence; when the audio ends in it, everything is kept, which
-            // may be a few samples more than the whole response's silence.
-            #expect(cut.timing.duration > silence.start && cut.timing.duration <= silence.end + 0.03, "\(name) cut at \(received)")
-            #expect(cut.timing.speechEnd == silence.start)
-            #expect(cut.timing.sentenceOffsets?.count == kept)
-            #expect(cut.byteCount == MP3StreamFormat.azureDefault.byteCount(keepingSeconds: cut.timing.duration))
         }
         print("""
-            salvage \(name) at \(secondsPerCharacter) s/char: \(cuts) cuts, kept \(keptSentences) of the \
-            \(receivedSentences) sentences whose closing silence had arrived, \(lateCuts) cuts inside a closing silence
+            arriving \(name) at \(secondsPerCharacter) s/char: \(cuts) cuts, \(confirmedSentences) of the \
+            \(receivedSentences) sentences whose closing silence had arrived confirmed, \(lateCuts) cuts inside a closing silence
             """)
     }
 }

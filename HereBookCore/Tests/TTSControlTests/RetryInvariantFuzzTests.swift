@@ -95,13 +95,13 @@ import Testing
                     .complete(), .complete(), .complete(), .complete(fasterThanPlayback: false),
                     .possiblySent(), .possiblySent(), .dropped(keptCounted: 50, deliveredCharacters: 30),
                     .possiblySent(canceledBecauseNetworkWentAway: true),
-                    .http(503), .http(400), .neverSent(.connection), .notFullySent, .silentAudio,
+                    .http(503), .http(400), .neverSent(.connection), .notFullySent, .invalidAudio,
                 ]
                 let result = results[Int(rng.next() % UInt64(results.count))]
                 let before = h.gate.isOffline
                 h.finish(flight.token, result)
                 switch result.outcome {
-                case .complete, .httpStatus, .startedThenDropped, .silentAudio: lastByte = (h.now, flight.token.session)
+                case .complete, .httpStatus, .startedThenDropped, .invalidAudio: lastByte = (h.now, flight.token.session)
                 default: break
                 }
                 if case .possiblySent = result.outcome { knownGapUntil = nil }

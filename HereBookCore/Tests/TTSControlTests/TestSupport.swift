@@ -252,11 +252,22 @@ final class GateHarness {
     func loseSmallPieces(_ count: Int, _ config: String = "a") -> [TimeInterval] {
         var gaps: [TimeInterval] = []
         for _ in 0..<count {
-            if let wake = action(config).wakeAt, wake > now { advance(to: wake) }
+            if let end = lossGapEnd(), end > now {
+                advance(to: end)
+            } else if let wake = action(config).wakeAt, wake > now {
+                advance(to: wake)
+            }
             guard send(config, .possiblySent()) != nil else { break }
-            if case .sendNothing(.lossBackoff, let wake?) = action(config) { gaps.append(wake - now) }
+            if let end = lossGapEnd() { gaps.append(end - now) }
         }
         return gaps
+    }
+
+    /// When rule 4's gap lets the next text request go (what `linkMemory` keeps of it); nil
+    /// while no gap is open. Read so, because inside the gap the gate may ask for checks
+    /// (decision 80) and its wake time is then the next check's.
+    func lossGapEnd() -> TimeInterval? {
+        gate.linkMemory(now: now).first { $0.host == Self.host.host }?.gateOpensInSeconds.map { now + $0 }
     }
 }
 

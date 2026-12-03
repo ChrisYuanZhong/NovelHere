@@ -24,9 +24,10 @@ private func coldStartOnTheFixturesParagraph(_ harness: SchedulerHarness, config
 }
 
 @Suite struct CutResponseTests {
-    /// Rule 5 after a mid-transfer drop: the received part is kept up to its last sure
-    /// sentence end, and only the sentence after it is asked for again, under rule 3.
-    @Test func aCutResponseKeepsItsFirstSentenceAndOnlyTheRestIsRequestedAgain() async throws {
+    /// Rule 5 after a mid-transfer drop (decision 81): nothing of the received part is kept,
+    /// though 14 s of the answer arrived with the pause after its first sentence, and the
+    /// piece is asked for again from its first sentence, under rule 3.
+    @Test func aCutResponseKeepsNothingAndIsRequestedAgainFromItsFirstSentence() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
         await coldStartOnTheFixturesParagraph(harness)
@@ -36,81 +37,80 @@ private func coldStartOnTheFixturesParagraph(_ harness: SchedulerHarness, config
         await harness.answer(0, with: Responses.cut(Fixture.audio.prefix(14 * 6000)))
 
         let audio = await harness.scheduler.chapterAudio(for: chapterZero)
-        guard case .stored(_, let location) = audio?.source(forSentence: 0) else {
-            Issue.record("the first sentence was not kept")
-            return
+        for sentence in 0..<2 {
+            #expect(audio.map { if case .missing = $0.source(forSentence: sentence) { true } else { false } } == true)
         }
-        #expect(location.runLength == 1)
-        #expect(audio.map { if case .missing = $0.source(forSentence: 1) { true } else { false } } == true)
         let settled = try #require(harness.requestDiagnostics().first)
         #expect(settled.outcome == .startedThenDropped)
-        let sentences = try await harness.sentences()
-        let kept = BillableCounter.count(text: sentences[0].ttsText, config: Configs.azureA)
         #expect(settled.reservedCounted == BillableCounter.count(text: reserved, config: Configs.azureA))
-        #expect(settled.receivedCounted == kept)
-        #expect(settled.lostCounted == settled.reservedCounted - kept)
+        #expect(settled.receivedCounted == 0)
+        #expect(settled.lostCounted == settled.reservedCounted)
 
-        // Rule 4: a loss at the smallest size opens a 15 s gap; then a check and the rest,
-        // once playback wants it.
-        await harness.listen(.playing, at: 0, stayed: 1)
-        await harness.advance(by: 16)
+        // Rule 4: a loss at the smallest size opens a 15 s gap; then a check and the piece
+        // again.
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
+        await harness.advance(by: 14)
         #expect(harness.requests.count == 1)
-        await harness.listen(.playing, at: 0, stayed: 5, played: 7)
+        await harness.advance(by: 6)
         try #require(harness.requests.count == 2)
-        // Rule 3: at most 80 characters and no more than the cut response delivered (the
-        // 68 characters kept), starting at the first sentence that was not kept.
+        // Rule 3: at most 80 characters, starting at the first sentence of the cut piece.
+        let sentences = try await harness.sentences()
         let retry = try #require(await harness.piece(of: 1))
-        #expect(retry.range.lowerBound == 1)
-        #expect(harness.requests[1].request.text.hasPrefix(sentences[1].ttsText))
-        #expect(harness.requests[1].request.text.count <= sentences[0].characterCount)
+        #expect(retry.range.lowerBound == 0)
+        #expect(harness.requests[1].request.text.hasPrefix(sentences[0].ttsText))
+        #expect(harness.requests[1].request.text.count <= 80)
         let check = try #require(harness.checks.last)
         #expect(check.at > harness.requests[0].at && check.at <= harness.requests[1].at)
     }
 }
 
 @Suite struct SilentResponseTests {
-    /// PLAN 6.7: a silent 200 is counted in full, recorded as unusable for the voice, never
-    /// sent to it again, and with no other voice the on-device voice reads it at once.
-    @Test func aSilentAnswerIsNeverSentToThatVoiceAgain() async throws {
+    /// Decision 81: an answer whose transfer ended clean is played whatever it sounds like.
+    /// Five frames of silence (0.12 s), which builds before it booked as a loss and gave to
+    /// the on-device voice for good, are stored and played in the cloud voice, and their
+    /// text is not bought again.
+    @Test func aSilentShortAnswerIsStoredAndPlayed() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
         await coldStartOnTheFixturesParagraph(harness)
         await harness.answer(0, with: Responses.whole(Fixture.silence, chunks: 1))
 
         let settled = try #require(harness.requestDiagnostics().first)
-        #expect(settled.outcome == .silentAudio)
-        #expect(settled.lostCounted == settled.reservedCounted)
-        let sentences = try await harness.sentences()
-        let stored = try await harness.store.storedAudio(
-            bookID: TestBook.id, chapterIndex: 0, fingerprints: [Configs.azureA.fingerprint], sentences: sentences)
-        #expect(stored[Configs.azureA.fingerprint]?.excluded == [0..<2])
+        #expect(settled.outcome == .complete)
+        #expect(settled.lostCounted == 0)
+        #expect(settled.audio?.check == .valid)
         let audio = try #require(await harness.scheduler.chapterAudio(for: chapterZero))
-        #expect(audio.localOnly == [0..<2])
-        guard case .localOnly = audio.source(forSentence: 1) else {
-            Issue.record("the silent range is not for the on-device voice")
+        #expect(audio.localOnly == [])
+        guard case .stored = audio.source(forSentence: 1) else {
+            Issue.record("the silent answer was not stored")
             return
         }
 
-        // The listener goes on; nothing of the silent range is asked for again.
         let sim = ListeningSimulation(harness: harness)
         await sim.run(for: 60)
         #expect(sim.sent.count > 1)
         #expect(sim.sent.allSatisfy { ($0.range?.lowerBound ?? 0) >= 2 })
     }
 
-    /// The silent range goes to the next config ("the range goes to the next config or the
-    /// on-device voice").
-    @Test func aSilentRangeIsHandedToTheNextConfig() async throws {
+    /// An answer that is not audio twice: the range goes to the next config ("the range
+    /// goes to the next config or the on-device voice").
+    @Test func aRangeAnsweredTwiceWithNoAudioIsHandedToTheNextConfig() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
-        await coldStartOnTheFixturesParagraph(harness, configs: [Configs.a, Configs.b])
-        await harness.answer(0, with: Responses.whole(Fixture.silence, chunks: 1))
-        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
-        // A piece after the seek's first one: the debouncer paces it (~4.3 s).
+        var a = Configs.a
+        a.hasSucceededBefore = true
+        await coldStartOnTheFixturesParagraph(harness, configs: [a, Configs.b])
+        await harness.answer(0, with: Responses.whole(Data(), chunks: 1))
         await harness.advance(by: 4)
-        let handedOn = harness.requests.dropFirst().first { harness.configID(forHost: $0.request.session.host) == "b" }
+        try #require(harness.requests.count == 2)
+        #expect(harness.configID(forHost: harness.requests[1].request.session.host) == "a")
+        await harness.answer(1, with: Responses.whole(Data(), chunks: 1))
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
+        await harness.advance(by: 4)
+        let handedOn = harness.requests.dropFirst(2).first { harness.configID(forHost: $0.request.session.host) == "b" }
         #expect(handedOn?.request.text == harness.requests[0].request.text)
         #expect(await harness.scheduler.chapterAudio(for: chapterZero)?.localOnly == [])
+        #expect(harness.requestDiagnostics().prefix(2).map(\.outcome) == [.invalidAudio, .invalidAudio])
     }
 }
 
@@ -132,6 +132,32 @@ private func coldStartOnTheFixturesParagraph(_ harness: SchedulerHarness, config
         let stored = try await harness.store.storedAudio(
             bookID: TestBook.id, chapterIndex: 0, fingerprints: [Configs.azureA.fingerprint], sentences: sentences)
         #expect(stored[Configs.azureA.fingerprint]?.excluded == [0..<2])
+        #expect(harness.requests.dropFirst(2).allSatisfy { $0.request.text != harness.requests[0].request.text })
+    }
+
+    /// Only a 400 or 415 is about the text. An undocumented status (a 404, or a redirect
+    /// from a front door during an incident) is the provider's trouble, which may pass:
+    /// after the second the range is handed on for this process only, and nothing is
+    /// written to the store, so a later launch asks the voice again.
+    @Test func anUndocumentedStatusTwiceIsNotWrittenToTheStore() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        // A config that has worked: an undocumented status is a piece error there.
+        var config = Configs.a
+        config.hasSucceededBefore = true
+        await coldStartOnTheFixturesParagraph(harness, configs: [config])
+        await harness.answer(0, with: Responses.status(404))
+        await harness.advance(by: 4)
+        try #require(harness.requests.count == 2)
+        #expect(harness.requests[1].request.text == harness.requests[0].request.text)
+        await harness.answer(1, with: Responses.status(404))
+        await harness.advance(by: 4)
+        #expect(try harness.database.audioPieces.summaries(bookID: TestBook.id).allSatisfy { $0.state != .unusable })
+        let sentences = try await harness.sentences()
+        let stored = try await harness.store.storedAudio(
+            bookID: TestBook.id, chapterIndex: 0, fingerprints: [Configs.azureA.fingerprint], sentences: sentences)
+        #expect(stored[Configs.azureA.fingerprint]?.excluded.isEmpty != false)
+        #expect(await harness.scheduler.chapterAudio(for: chapterZero)?.localOnly == [0..<2])
         #expect(harness.requests.dropFirst(2).allSatisfy { $0.request.text != harness.requests[0].request.text })
     }
 

@@ -72,6 +72,13 @@ public enum RetryDefaults {
     public static let earlyAttemptSpacingSeconds: TimeInterval = 60
     /// Consecutive fast checks that grant an early attempt. [U]
     public static let fastChecksForEarlyAttempt = 3
+    /// Decision 78: inside the loss gap, while the on-device voice stands in, the free check
+    /// runs once a minute (during a long outage, once a minute, not the 5 s fast start; a
+    /// trigger still checks at once) ...
+    public static let gapCheckIntervalSeconds: TimeInterval = 60
+    /// ... and once a check passes after a failed one, the checks that confirm the link
+    /// came back follow this far apart, so the early attempt comes about 10 s after it.
+    public static let gapRecoveryCheckIntervalSeconds: TimeInterval = 5
     /// "Fast" = under this many times the healthy median round trip.
     public static let fastCheckMedianFactor = 2.0
 

@@ -9,13 +9,13 @@ import TTSPlanning
 import ListeningScheduler
 @testable import Listening
 
-/// What a killed process leaves (PLAN 6.7 rule 5, 11: the leftover is salvaged at the next
-/// launch) and deleting a book in the order `BookCatalog` requires.
+/// What a killed process leaves (PLAN 6.7 rule 5, 11: the leftover is ended with nothing
+/// kept at the next launch) and deleting a book in the order `BookCatalog` requires.
 @MainActor @Suite(.serialized) struct SalvageAndDeletionTests {
     /// The process dies with a response arriving. The next launch hands the partial piece
-    /// to the scheduler, which keeps what was received up to a confirmed sentence end; that
-    /// is played from storage, and only what was lost is asked for again.
-    @Test func aRelaunchSalvagesTheResponseThatWasArriving() async throws {
+    /// to the scheduler, which ends it with nothing kept (decision 81: its transfer was never
+    /// seen to end), and the piece is asked for again from its first sentence.
+    @Test func aRelaunchDiscardsTheResponseThatWasArriving() async throws {
         let rig = ServicesRig()
         try await rig.launch()
         let configs = try await rig.importConfig()
@@ -38,20 +38,16 @@ import ListeningScheduler
         let next = rig.relaunched()
         defer { next.removeFiles() }
         try await next.launch()
-        let report = await next.services.salvage.value
-        #expect(report == LeftoverSalvageReport(kept: 1))
-        let rows = try next.pieceRows(bookID: book.id)
-        #expect(rows.count == 1)
-        let row = try #require(rows.first)
-        #expect(row.state == .complete)
-        let kept = try #require(try next.database.audioPieces.record(id: row.id))
-        #expect(kept.piece.sentences.map(\.utf16Range) == [chapter.sentences[1].sentence.range])
+        let report = await next.services.leftoverEnding.value
+        #expect(report == LeftoverReport(discarded: 1))
+        #expect(try next.pieceRows(bookID: book.id).isEmpty)
+        #expect(next.audioFiles().partial.isEmpty)
         #expect(try next.storeProblems() == [])
 
         try await next.services.coordinator.open(bookID: book.id, at: .bookStart)
-        #expect(try await next.services.coordinator.play() == .cloudAudio)
+        _ = try await next.services.coordinator.play()
         await next.run(until: { !next.cloud.requests.isEmpty }, limit: 5)
-        #expect(next.cloud.requests.first?.request.text.hasPrefix(chapter.sentences[2].ttsText) == true)
+        #expect(next.cloud.requests.first?.request.text.hasPrefix(chapter.sentences[1].ttsText) == true)
     }
 
     /// Deleting the book that plays: closed in the coordinator, forgotten by the scheduler,

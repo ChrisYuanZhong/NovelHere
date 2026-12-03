@@ -229,8 +229,13 @@ private let warmUp: TimeInterval = 300
         #expect(rig.lost(from: warmUp, to: warmUp + 3600) - firstLoss <= 1200)
         #expect(rig.lost(from: warmUp + 3600, to: warmUp + 7200) <= 450)
         #expect(rig.lost(from: warmUp + 7200, to: warmUp + 10800) <= 450)
-        // Every text request had a passed check just before it.
-        #expect(rig.checks(from: warmUp, to: .infinity) <= rig.texts(from: warmUp, to: .infinity).count + 2)
+        // Every text request had a passed check just before it. While the on-device voice
+        // stands in, the free check also runs inside the gaps, once a minute (decision 80);
+        // on this link it always passes, so it grants no early attempt and the gaps above are
+        // the ladder's.
+        let sent = rig.texts(from: warmUp, to: .infinity)
+        #expect(sent.allSatisfy { text in rig.checks.contains { $0.passed && $0.time <= text.time && $0.time >= text.time - 5 } })
+        #expect(rig.checks.filter { $0.time >= warmUp }.allSatisfy { $0.passed })
         await rig.expectInvariants()
         report("check passes, no audio arrives, 3 h", "hour 1: \(rig.summary(from: warmUp, to: warmUp + 3600)) "
             + "(first loss \(firstLoss)); hour 2: \(rig.summary(from: warmUp + 3600, to: warmUp + 7200)); "
@@ -239,8 +244,8 @@ private let warmUp: TimeInterval = 300
     }
 
     /// The same kind of link met on a cold start, with responses cut after 50 KB (about 8 s
-    /// of audio): the staged buying of PLAN 6.2 keeps the first loss small, and a first
-    /// sentence that fits is kept (rule 5) and not bought again.
+    /// of audio): the staged buying of PLAN 6.2 keeps the first loss small. Nothing of a cut
+    /// response is kept (decision 81), so the first loss is the whole first piece.
     @Test func responsesCutAfterFiftyKilobytesFromAColdStart() async {
         var link = LinkScript()
         link.stallAfterBytes = { _ in 50_000 }
@@ -251,11 +256,11 @@ private let warmUp: TimeInterval = 300
         // A first piece: the first request size (design-2 §2.1; build 1's 12 s piece was
         // about 60), with at most one long sentence taken along by the minimum share.
         #expect((rig.texts.first?.characters ?? .max) <= FirstRequestSize.defaultCharacters + RequestSize.longestSentenceCharacters)
-        #expect(firstLoss <= 220)
+        #expect(firstLoss > 0 && firstLoss <= (rig.texts.first?.counted ?? 0))
         // At most 80 while the link is unproven; a clean success lets the ladder try 150.
         #expect(rig.texts.allSatisfy { $0.characters <= ($0.state == .degraded ? 80 : 150) })
         #expect(rig.lostCounted <= 2000)
-        // What did arrive was kept and counted as received, not lost.
+        // Pieces small enough to arrive whole are kept and counted as received.
         #expect(rig.receivedCounted > 0)
         #expect(rig.cloudAudioSeconds > 0)
         await rig.expectInvariants()

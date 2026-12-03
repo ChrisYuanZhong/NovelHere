@@ -15,6 +15,16 @@ public final class MP3StreamDecoder {
     /// that started at the first byte.
     public private(set) var frames = MP3FrameMap()
 
+    /// Bytes fed that are not part of any frame (decision 81's format check): data before
+    /// the first frame, data between frames (a tag there included), a frame behind a
+    /// trailing tag, and, once `finish` has been called, a frame or a tag cut off at the
+    /// end. The tags where encoders write them (`MP3Metadata`: an ID3v2 tag in front of the
+    /// first audio frame, APE and ID3v1 tags behind the last) and an information frame
+    /// (Xing, Info, VBRI) are part of the format and not counted.
+    public var strayByteCount: Int {
+        framer.skippedByteCount + (isFinished ? framer.heldByteCount : 0)
+    }
+
     private var framer: MP3Framer
     private let firstDecodedFrame: Int
     /// The bytes fed are the stream from its first byte: bytes without a frame are then

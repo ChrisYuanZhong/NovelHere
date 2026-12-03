@@ -30,7 +30,7 @@ import SwiftUI
 ///
 /// The reader's headphones open it compact; the mini player and 听书 open it large; a swipe
 /// up on the reader's bar presents it under the finger, its top following the finger until
-/// the lift settles it (decision 79, `PlayerPull`). A swipe
+/// the lift settles it (decision 82, `PlayerPull`). A swipe
 /// up expands it, a swipe down goes to compact, then away; between the two heights the
 /// layout follows the sheet's height under the finger, both ways, and the sheet's settle
 /// once let go (decision 76, `PlayerCollapse`). In iPhone landscape the system shows the
@@ -84,7 +84,7 @@ struct FullPlayerView: View {
     @State private var lastColumnSize: CGSize?
     /// The sheet's height as drawn while the system settles it (`PlayerSheetMotion`).
     @State private var motion = PlayerSheetMotion()
-    /// The reader bar's swipe up, whose finger the sheet's top follows (decision 79).
+    /// The reader bar's swipe up, whose finger the sheet's top follows (decision 82).
     private let pull: PlayerPull?
     /// The layout height the pull asks for while its finger is on the bar (`PlayerPullDetent`,
     /// selected then); nil otherwise. Once let go, the pull's detent stays offered, not
@@ -250,7 +250,7 @@ struct FullPlayerView: View {
             set: { detent = PlayerDetent($0) })
     }
 
-    // MARK: - The reader bar's pull (decision 79)
+    // MARK: - The reader bar's pull (decision 82)
 
     /// The pull's height before the sheet has reported one: the floating sheet as measured on
     /// the iPhone 18 Pro simulator (iOS 27.2), drawn at 0.96 of its layout height, its bottom

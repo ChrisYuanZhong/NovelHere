@@ -96,7 +96,9 @@ Release build (`swift test -c release -Xswiftc -enable-testing`), on the Mac, on
 - The same run while the simulator tests were building took about twice as long for every figure.
 - In the simulator (debug build, tests running in parallel) `A_1000_run1` took 96 ms whole-file and 119–154 ms streamed in the first run, 175–196 ms streamed in the second. No release-build figure was taken there.
 
-## Is the response whole? (trailing silence)
+## Is the response whole? (trailing silence) — superseded by decision 81
+
+**Decision 81 (2026-12-02) removed this test.** Whether an answer arrived whole is now the connection's fact (a transfer that ended without an error is whole, whatever its audio sounds like), and its bytes are checked as a fact of their format (whole, contiguous frames, `AnalyzedAudio.check`; the format's own tags where encoders write them are part of it, `MP3Metadata`: an ID3v2 tag in front of the first audio frame, APE and ID3v1 tags behind the last; a tag between frames is stray bytes): `docs/cloud-audio-checks.md`. The closing silence decides nothing any more. Two drives showed why: Azure's voice breathed after the last syllable of a long quoted line, the −50 dBFS detector counted the breath as sound, and the 0.27–0.28 s of zeros after it were under the 0.32 s needed at 1.25x, so complete answers were judged cut, bought again and handed to the on-device voice. URLSession was re-measured for every way a body can end early (`docs/cloud-audio-checks.md`, "What the connection reports"): a chunked HTTP/1.1 answer that loses its last chunk to a close is still reported as a success, but only a sender closes so; the network's failures are errors. What follows is kept as the record of what the threshold was and why.
 
 Measured 2026-11-29 for `AnalyzedAudio.verdict` (PLAN 6.7 "200 received, stream ends early"): on HTTP/1.1 URLSession reports a chunked answer that lost its last chunk as a success, so the audio has to say whether it ended. Same machine; release build; test `CompletenessMeasurement` in `HereBookCore/Tests/AudioCodecTests` (`HB_COMPLETENESS_REPORT=1`), through `PieceAnalyzer` as the app runs it. Silence is `SilenceDetector`'s: 10 ms windows at or below −50 dBFS, at least 60 ms.
 
@@ -131,12 +133,29 @@ Shortest trailing silence of an audible whole response: **0.616 s**.
 - Trailing silence of the cuts (all six files), by tenth of a second: under 0.1 s: 5,002; 0.1–0.2: 206; 0.2–0.3: 110; 0.3–0.4: 100; 0.4–0.5: 96; 0.5–0.6: 98; 0.6–0.7: 94; 0.7–0.8: 24; 0.8 or more: 0.
 - The cuts that end in a long silence are those inside a pause after a sentence (0.58–0.85 s in these files, `SpikeAudioAlignmentReport`) or inside the final padding, late enough. A cut late in a sentence pause loses the sentences after it and cannot be told from a whole response by its trailing silence.
 
-**Threshold chosen: 0.5 s** (`AnalyzedAudio.minimumTrailingSilenceSeconds`): 0.116 s below the shortest whole response; 3.8% of these cuts end in at least that much silence and are judged whole.
+**Threshold chosen: 0.5 s** (`AnalyzedAudio.minimumTrailingSilenceSeconds`, since removed): 0.116 s below the shortest whole response; 3.8% of these cuts end in at least that much silence and are judged whole.
+
+### Re-measured at 96 kbit/s and the listening speeds (decision 80, 2026-12-02)
+
+The owner's drive: one whole HTTP/2 answer (80,928 bytes, 47 characters, 1.25x) was judged cut five times with 0.5 s ÷ 1.25 = 0.40 s needed. Re-measured at the owner's settings: zh-CN-XiaoxiaoMultilingualNeural, `audio-24khz-96kbitrate-mono-mp3`, 12 synthetic one-sentence texts of 42–47 characters (periods, questions, exclamations, ellipses, quotes, a tone particle, laughter, no punctuation, a dash, and the chapter-end shape of the drive's sentence), at each of 1x (no prosody), 1.25x, 1.5x and 2x. Each request went through the app's own `AzureSpeechClient` (`RequestFactory`, `SynthesisTransfer`, `TransportEvidence`) with a `CloudGate` permit, and a `PieceAnalyzer` read the bytes while they arrived, as `SynthesisScheduler+Flights` does with the store's sink. 48 requests, 2,156 text characters (about 5,400 counted). Every answer was HTTP/2, `endOfBodyUnverified` false, decodable to its end. The streamed analysis gave the same silences as the analysis of the whole file for all 48.
+
+| Speed | Whole answers: closing silence (s) | × speed (s) | Old need 0.5 ÷ speed (s) | New need 0.4 ÷ speed (s) | Cuts inside speech: longest closing silence (s) |
+|---|---|---|---|---|---|
+| 1x | 0.584–0.796 | 0.584–0.796 | 0.500 | 0.400 | 0.270 (7,828 cuts) |
+| 1.25x | 0.470–0.630 | 0.587–0.787 | 0.400 | 0.320 | 0.228 (6,246 cuts) |
+| 1.5x | 0.404–0.548 | 0.606–0.822 | 0.333 | 0.267 | 0.206 (5,190 cuts) |
+| 2x | 0.300–0.424 | 0.600–0.848 | 0.250 | 0.200 | 0.144 (3,864 cuts) |
+
+- The closing silence shrinks with the speed in proportion: × speed it is 0.58–0.85 s at every speed, so a threshold divided by the speed keeps its share. Below 1x it is longer (0.914–1.292 s at 0.6x, 48 kbit/s), and the 1x figure stands.
+- The cuts: every answer cut after every frame from frame 5 to where its closing silence begins, at the frame boundary and 144 bytes into the next frame, analyzed whole. These one-sentence answers have comma pauses but no sentence pause; cuts inside speech or a comma pause ended in at most 0.31 s ÷ the speed. (A cut inside a pause between sentences is not told from a whole answer by any threshold below the pause, as above.)
+- **Threshold chosen: 0.4 s at 1x, divided by speeds above 1x** (`AnalyzedAudio.minimumTrailingSilenceSeconds`, `minimumTrailingSilence(speed:)`; removed by decision 81, which no longer measures the closing silence): at most 0.68 of the shortest whole answer's silence at every speed, above every cut inside speech. With it, 5.4% of spike a's 5,730 cuts at 1x end in at least the threshold and are judged whole (3.8% at 0.5 s): cuts late in a sentence pause or in the final padding, which matter only where the transport cannot see a cut (HTTP/1.x without a length).
+- Whether the drive's own sentence ends in a short silence or an end that does not decode was not known then: its text was not sent. Sent once for build 15's investigation, it decoded to its end and ended in a breath and 0.284 s of zeros (decision 81).
+- Azure gave the same audio for the same text: the 12 answers at 1.25x had the r13 answers' lengths and silences to the frame.
 
 ## Not measured
 
 - A device (the decoder is a system component and may differ there). The simulator runs the Mac's decoder.
 - Stereo streams, MPEG-1 streams (32 kHz and above), streams with padding frames, VBR streams, and real responses at 16 or 48 kHz: no such audio was at hand.
 - Memory use.
-- The trailing silence of other voices, languages, speaking styles, `prosody` rates and output formats: every figure above is one zh-CN voice at the default rate.
-- What a response cut on HTTP/2 or by a proxy looks like in its audio: the cuts above are made by truncating the files.
+- The trailing silence of other voices, languages, speaking styles and output formats: every figure above is one zh-CN voice (at the default rate at 48 kbit/s, and at 1x to 2x at 96 kbit/s). Since decision 81 nothing depends on it.
+- What a response cut on HTTP/2 or by a proxy looks like in its audio: the cuts above are made by truncating the files. Since decision 81 a cut is the transfer's error, not its audio's (measured on loopback for HTTP/1.1 and HTTP/2, `docs/cloud-audio-checks.md`).

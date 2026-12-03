@@ -34,7 +34,7 @@ import TTSPlanning
 /// 4. The provider and probe (`AzureSpeechClient(secrets:clock:)` unless the environment
 ///    brings one), the scheduler with the configs (none without the cloud consent),
 ///    settings and resume positions,
-///    `start()`. The reconciliation's leftovers go to `SynthesisScheduler.salvageLeftovers`
+///    `start()`. The reconciliation's leftovers go to `SynthesisScheduler.discardLeftovers`
 ///    in a task of their own (cold start does not wait for it, PLAN 8).
 /// 5. The coordinator with the preferences from the database, `start()` (which builds the
 ///    renderer's graph in the background: play builds it if it is not ready, so neither the
@@ -157,8 +157,8 @@ public final class HereBookServices {
     let database: StorageDatabase
     let audioStore: AudioStore
     let environment: Environment
-    /// The salvage of what a killed process left (launch step 4); tests wait for it.
-    let salvage: Task<LeftoverSalvageReport, Never>
+    /// The ending of what a killed process left (launch step 4); tests wait for it.
+    let leftoverEnding: Task<LeftoverReport, Never>
     /// The fonts the user imported (PLAN 4.5), registered for the process after launch
     /// (`fontRegistration`).
     let fonts: FontLibrary
@@ -235,7 +235,7 @@ public final class HereBookServices {
 
     init(
         environment: Environment, database: StorageDatabase, audioStore: AudioStore, library: BookLibrary,
-        scheduler: SynthesisScheduler, coordinator: PlaybackCoordinator, salvage: Task<LeftoverSalvageReport, Never>,
+        scheduler: SynthesisScheduler, coordinator: PlaybackCoordinator, leftoverEnding: Task<LeftoverReport, Never>,
         fonts: FontLibrary, fontRegistration: Task<Void, Never>, themeImages: ThemeImageStore,
         storedConfigs: [StoredCloudConfig], settings: ListeningSettingsValues, rules: [ReplacementRule],
         hasCloudConsent: Bool, downloads: [StoredDownload]?
@@ -259,7 +259,7 @@ public final class HereBookServices {
         self.library = library
         self.scheduler = scheduler
         self.coordinator = coordinator
-        self.salvage = salvage
+        self.leftoverEnding = leftoverEnding
         self.storedConfigs = storedConfigs
         self.hasCloudConsent = hasCloudConsent
         let transientSecrets = TransientSecretStore(over: environment.secrets)

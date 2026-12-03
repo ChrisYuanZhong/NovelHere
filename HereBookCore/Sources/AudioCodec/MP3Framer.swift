@@ -2,10 +2,14 @@ import Foundation
 
 /// Cuts MP3 bytes that arrive in blocks of any size into whole frames.
 ///
-/// Fed by `MP3StreamDecoder`. It finds the first frame (skipping an ID3v2 tag and a
-/// Xing/Info/VBRI information frame), then follows the frame lengths in the headers; after
-/// bytes that are not a frame it looks for the next pair of consecutive headers. It holds
-/// only the bytes that are not yet a whole frame.
+/// Fed by `MP3StreamDecoder`. It finds the first frame (skipping a Xing/Info/VBRI
+/// information frame), then follows the frame lengths in the headers; after bytes that are
+/// not a frame it looks for the next pair of consecutive headers. The format's tags
+/// (`MP3Metadata`) are passed over by their declared length where encoders write them: an
+/// ID3v2 tag in front of the first audio frame, APE and ID3v1 tags behind the last one.
+/// Behind a trailing tag nothing but such tags may follow: a frame there is stray bytes,
+/// as is anything else between frames, so the frames of valid audio are contiguous. It
+/// holds only the bytes that are not yet a whole frame.
 struct MP3Framer {
     struct Frame {
         /// Counted from the first audio frame of the stream (or from the index the framer
@@ -27,6 +31,10 @@ struct MP3Framer {
     private(set) var streamHeader: MP3FrameHeader?
     /// The stream starts with a Xing or VBRI frame: its frames differ in length.
     private(set) var hasVariableBitRateTag = false
+    /// Bytes passed over because they are not part of a frame or a tag: before the first
+    /// frame, between frames, and a frame cut off at the end. Bytes still held
+    /// (`heldByteCount`) are not counted yet.
+    private(set) var skippedByteCount = 0
 
     private var buffer: [UInt8] = []
     /// Index into `buffer` of the first byte not yet given out or skipped.
@@ -36,9 +44,20 @@ struct MP3Framer {
     private var nextIndex: Int
     /// The previous frame ended exactly at `cursor`.
     private var isInSync = false
+    /// A frame header is expected at `cursor`: the start, or right behind a frame or a
+    /// tag. Only there is a tag looked for.
+    private var isAtBoundary = true
+    /// A trailing tag was passed over: no audio frame may follow.
+    private var isInTrailer = false
+    /// Bytes skipped since the last boundary: the items of an APE tag without a header,
+    /// once its footer shows them for what they are.
+    private var skippedSinceBoundary = 0
     private var leadingJunk = 0
+    /// Bytes of a tag that have not arrived yet: dropped as they come.
     private var tagBytesToSkip = 0
-    private var hasLookedForTag: Bool
+    /// Bytes of that tag passed over so far: stray after all if the stream ends before
+    /// the tag does.
+    private var unfinishedTagBytes = 0
     private var hasLookedForInformationFrame: Bool
 
     /// `byteOffset` is where the bytes that will be appended start in the stream and
@@ -48,7 +67,6 @@ struct MP3Framer {
         bufferOffset = byteOffset
         nextIndex = frameIndex
         self.streamHeader = streamHeader
-        hasLookedForTag = byteOffset != 0
         hasLookedForInformationFrame = byteOffset != 0 || frameIndex != 0
     }
 
@@ -56,6 +74,7 @@ struct MP3Framer {
         if tagBytesToSkip > 0 {
             let skipped = min(tagBytesToSkip, data.count)
             tagBytesToSkip -= skipped
+            unfinishedTagBytes = tagBytesToSkip > 0 ? unfinishedTagBytes + skipped : 0
             bufferOffset += skipped
             buffer.append(contentsOf: data.dropFirst(skipped))
         } else {
@@ -66,9 +85,40 @@ struct MP3Framer {
     /// The next whole frame, or nil when more bytes are needed. With `atEnd` (no more
     /// bytes will come) a frame that is cut off is dropped and nil means the stream is over.
     mutating func next(atEnd: Bool) throws(MP3DecodeError) -> Frame? {
-        guard skipTag(atEnd: atEnd) else { return nil }
         while true {
             compact()
+            guard tagBytesToSkip == 0 else { return nil }
+            // Before the first audio frame a leading tag, behind one a trailing tag.
+            let place: MP3Metadata.Place = streamHeader == nil ? .leading : .trailing
+            if isAtBoundary {
+                switch MP3Metadata.scan(buffer, at: cursor, atEnd: atEnd, place: place) {
+                case .tag(let byteCount):
+                    passOver(tag: byteCount, place: place)
+                    continue
+                case .needsMoreBytes:
+                    return nil
+                case .none:
+                    break
+                }
+            } else if place == .trailing {
+                switch MP3Metadata.apeFooter(buffer, at: cursor, precedingBytes: skippedSinceBoundary, atEnd: atEnd) {
+                case .tag(let byteCount):
+                    // The bytes skipped since the boundary were the tag's items.
+                    skippedByteCount -= skippedSinceBoundary
+                    passOver(tag: byteCount, place: place)
+                    continue
+                case .needsMoreBytes:
+                    return nil
+                case .none:
+                    break
+                }
+            }
+            if isInTrailer {
+                // Behind a trailing tag only tags: a frame here is not audio of the stream.
+                guard cursor < buffer.count else { return nil }
+                try skipByte()
+                continue
+            }
             guard cursor + MP3FrameHeader.byteCount <= buffer.count else { return nil }
             guard let header = MP3FrameHeader(buffer, at: cursor),
                   streamHeader.map(header.isSameStream(as:)) ?? true else {
@@ -83,18 +133,30 @@ struct MP3Framer {
                 continue
             }
             if !isInSync {
-                // A header alone is too easy to find in other bytes: the next frame must
-                // start right behind this one.
-                if end + MP3FrameHeader.byteCount > buffer.count, !atEnd { return nil }
-                guard let following = MP3FrameHeader(buffer, at: end), following.isSameStream(as: header) else {
-                    try skipByte()
-                    continue
+                // A header alone is too easy to find in other bytes: the next frame, or a
+                // trailing tag, must start right behind this one. At the end of the stream
+                // there may be no room for either: a last frame (a stream of one frame,
+                // decision 81's shortest answer) stands on its own.
+                if end + MP3FrameHeader.byteCount > buffer.count {
+                    guard atEnd else { return nil }
+                } else if MP3FrameHeader(buffer, at: end).map({ $0.isSameStream(as: header) }) != true {
+                    switch MP3Metadata.scan(buffer, at: end, atEnd: atEnd, place: .trailing) {
+                    case .tag:
+                        break
+                    case .needsMoreBytes:
+                        return nil
+                    case .none:
+                        try skipByte()
+                        continue
+                    }
                 }
             }
             let frame = Frame(
                 index: nextIndex, byteOffset: bufferOffset + cursor, header: header, bytes: Data(buffer[cursor..<end]))
             cursor = end
             isInSync = true
+            isAtBoundary = true
+            skippedSinceBoundary = 0
             streamHeader = streamHeader ?? header
             if !hasLookedForInformationFrame {
                 hasLookedForInformationFrame = true
@@ -107,29 +169,22 @@ struct MP3Framer {
 
     // MARK: - Bytes that are not audio
 
-    /// False while it is not yet known whether the stream starts with an ID3v2 tag.
-    private mutating func skipTag(atEnd: Bool) -> Bool {
-        guard !hasLookedForTag else { return true }
-        let marker: [UInt8] = [0x49, 0x44, 0x33] // "ID3"
-        let tagHeaderLength = 10
-        guard buffer.starts(with: marker.prefix(buffer.count)) else {
-            hasLookedForTag = true
-            return true
+    /// Passes over a tag of `byteCount` bytes at the cursor, those that have not arrived
+    /// yet included. Behind a leading tag a frame header is expected (the first frame may
+    /// be an information frame); behind a trailing tag only another trailing tag.
+    private mutating func passOver(tag byteCount: Int, place: MP3Metadata.Place) {
+        let present = min(byteCount, buffer.count - cursor)
+        cursor += present
+        if byteCount > present {
+            bufferOffset += cursor
+            buffer.removeAll(keepingCapacity: true)
+            cursor = 0
+            tagBytesToSkip = byteCount - present
+            unfinishedTagBytes = present
         }
-        guard buffer.count >= tagHeaderLength else {
-            hasLookedForTag = atEnd
-            return atEnd
-        }
-        hasLookedForTag = true
-        // Four 7-bit digits; a footer repeats the ten header bytes.
-        let size = buffer[6...9].reduce(0) { $0 << 7 | Int($1 & 0x7F) }
-        let hasFooter = buffer[5] & 0x10 != 0
-        let total = tagHeaderLength + size + (hasFooter ? tagHeaderLength : 0)
-        let present = min(total, buffer.count)
-        buffer.removeFirst(present)
-        bufferOffset += present
-        tagBytesToSkip = total - present
-        return true
+        isAtBoundary = true
+        skippedSinceBoundary = 0
+        if place == .trailing { isInTrailer = true }
     }
 
     /// The first frame of some files carries a seek table instead of audio.
@@ -154,11 +209,19 @@ struct MP3Framer {
 
     private mutating func skipByte() throws(MP3DecodeError) {
         cursor += 1
+        skippedByteCount += 1
+        skippedSinceBoundary += 1
         isInSync = false
+        isAtBoundary = false
         guard streamHeader == nil else { return }
         leadingJunk += 1
         if leadingJunk > Self.maximumLeadingJunk { throw .notMP3 }
     }
+
+    /// Bytes appended that are neither given out in a frame nor passed over: after the last
+    /// `next(atEnd: true)`, the end of the stream that is too short to hold a frame header,
+    /// or a tag that the stream ends inside of.
+    var heldByteCount: Int { buffer.count - cursor + (tagBytesToSkip > 0 ? unfinishedTagBytes : 0) }
 
     /// Lets go of the bytes in front of the cursor once they are worth a move.
     private mutating func compact() {

@@ -20,7 +20,10 @@ public struct StoredPiece: Codable, Sendable, Hashable, Identifiable {
     public struct SentenceOffset: Codable, Sendable, Hashable {
         /// Seconds from the start of the piece, at 1x.
         public var time: TimeInterval
-        /// 0...1; audio is only entered at high-confidence offsets.
+        /// 0...1; a high-confidence offset (`SentenceTiming.entryConfidence`) lies in a
+        /// detected silence. Audio is entered there, and in a stored piece also at a
+        /// low-confidence estimate where no unit would otherwise last more than two
+        /// sentences (PLAN 6.4 rule 3, decision 81).
         public var confidence: Double
 
         public init(time: TimeInterval, confidence: Double) {
@@ -123,8 +126,10 @@ extension StoredPiece {
     /// Works on stretches where old and new boundaries start and end at the same offsets and
     /// the TTS text is provably the same: the old hashes are found again in the new sentences'
     /// joined text. Everything else is left as it was. A new boundary that has no stored
-    /// audio offset gets an interpolated one with confidence 0, so audio is never entered
-    /// there (PLAN 6.4). Nil when there is nothing to re-describe.
+    /// audio offset gets an interpolated one with confidence 0: no detected silence, so it
+    /// merges with its neighbor into one skip unit, and is entered only where that unit
+    /// would otherwise last more than two sentences (PLAN 6.4 rule 3). Nil when there is
+    /// nothing to re-describe.
     public func resplit(onto sentences: [TTSSentence]) -> StoredPiece? {
         let sentenceAtOffset = Dictionary(
             sentences.enumerated().map { ($1.sentence.range.lowerBound, $0) }, uniquingKeysWith: { first, _ in first })

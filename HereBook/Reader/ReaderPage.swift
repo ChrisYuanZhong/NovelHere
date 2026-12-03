@@ -63,7 +63,7 @@ struct ReaderPage: View {
     @State private var isShowingAppearance = false
     /// The full player, presented here: the root's sheet cannot come up over this cover.
     @State private var isShowingPlayer = false
-    /// The bottom bar's swipe up, which the player's top follows (decision 79).
+    /// The bottom bar's swipe up, which the player's top follows (decision 82).
     @State private var pull = PlayerPull()
     /// The height the full player opens at: compact over the text (requests-10 decision 65).
     @State private var playerOpening = PlayerDetent.compact
@@ -480,7 +480,7 @@ struct ReaderPage: View {
     /// the sheet settles when the reader wants that (`playerWillOpen`). On an iPad at full
     /// width the sheet is a form sheet, which has no heights: it opens large, as before.
     ///
-    /// The bar's swipe up (decision 79) presents it with no animation of its own: its top
+    /// The bar's swipe up (decision 82) presents it with no animation of its own: its top
     /// follows the finger from the bar's top edge (`PlayerPull`).
     private func openPlayer(_ opening: PlayerDetent? = nil, animated: Bool = true) {
         Task {
@@ -518,7 +518,7 @@ struct ReaderPage: View {
         withTransaction(transaction) { isShowingPlayer = true }
     }
 
-    /// Whether the bar's swipe up pulls the player with the finger (decision 79): where the
+    /// Whether the bar's swipe up pulls the player with the finger (decision 82): where the
     /// sheet has its compact height (not iPhone landscape, not a form sheet at regular width).
     private var canPullPlayer: Bool {
         horizontalSizeClass != .regular && verticalSizeClass != .compact

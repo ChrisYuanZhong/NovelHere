@@ -168,33 +168,47 @@ import TTSControl
         }
     }
 
-    @Test func theAudioVerdictIsTheCallers() {
+    /// Decision 81: whether an answer is whole is the transfer's end. The caller's format
+    /// check counts only for a 2xx that ended clean: valid audio is `complete` (however it
+    /// sounds), anything else the provider's `invalidAudio`. A transfer that ended with an
+    /// error is a drop whatever its bytes are, and a rejected request stays rejected.
+    @Test func theFormatCheckIsTheCallersAndTheTransferDecidesWholeness() {
         let complete = AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 2_736)
         let completion = Self.completion(complete)
         #expect(completion.outcome() == .complete)
-        #expect(completion.outcome(audio: .whole) == .complete)
-        #expect(completion.outcome(audio: .silentOrTooShort) == .silentAudio)
-        #expect(completion.outcome(audio: .cut) == .startedThenDropped)
-        // The verdict does not turn a rejected request into a silent or a cut one.
-        let rejected = Self.completion(AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 400))
-        for verdict in ReceivedAudioVerdict.allCases {
-            #expect(rejected.outcome(audio: verdict) == .httpStatus(400))
+        #expect(completion.outcome(audio: .valid) == .complete)
+        for check in ReceivedAudioCheck.allCases where check != .valid {
+            #expect(completion.outcome(audio: check) == .invalidAudio)
         }
-        // A response the transport saw cut stays cut whatever its audio says.
+        // Every framing alike: the end of the body is the transfer's, on HTTP/1.1 too.
+        for framing in BodyFraming.allCases {
+            var framed = completion
+            framed.bodyFraming = framing
+            #expect(framed.outcome(audio: .valid) == .complete)
+        }
+        let rejected = Self.completion(AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 400))
+        for check in ReceivedAudioCheck.allCases {
+            #expect(rejected.outcome(audio: check) == .httpStatus(400))
+        }
         let dropped = Self.completion(AttemptReport(
             urlErrorCode: -1005, requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 7_200))
-        for verdict in ReceivedAudioVerdict.allCases {
-            #expect(dropped.outcome(audio: verdict) == .startedThenDropped)
+        for check in ReceivedAudioCheck.allCases {
+            #expect(dropped.outcome(audio: check) == .startedThenDropped)
         }
+        let canceled = Self.completion(AttemptReport(
+            urlErrorCode: -999, requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 7_200,
+            canceledByUs: true))
+        #expect(canceled.outcome(audio: .valid) == .startedThenDropped)
     }
 
-    /// A 200 that ended without an error, whose audio was cut (no trailing silence): the
-    /// gate and the ledger see a drop, and only the part the salvage kept is booked as
-    /// received. Without the verdict the same answer would be a clean success.
-    @Test func aCutVerdictReachesTheGateAndTheLedgerAsADrop() throws {
-        let report = AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 50_400)
-        let completion = SynthesisCompletion(report: report, endOfBodyUnverified: true, networkProtocol: .http1, timing: Self.timing)
-        let outcome = completion.outcome(audio: .cut)
+    /// A 200 whose transfer ended with an error: the gate and the ledger see a drop, and
+    /// only the part the salvage kept is booked as received. The same answer ended clean is
+    /// a clean success, whatever its audio sounds like.
+    @Test func aBrokenTransferReachesTheGateAndTheLedgerAsADrop() throws {
+        let report = AttemptReport(
+            urlErrorCode: -1005, requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 50_400)
+        let completion = SynthesisCompletion(report: report, bodyFraming: .chunked, networkProtocol: .http1, timing: Self.timing)
+        let outcome = completion.outcome()
         #expect(outcome == .startedThenDropped)
         #expect(AttemptClassifier.cost(of: outcome).characters == .unreceivedPartLost)
 
@@ -207,10 +221,12 @@ import TTSControl
         #expect(settlement.usage == RequestUsage(reserved: 100, received: 60, lost: 40))
         #expect(fixture.gate.state(for: GateFixture.configID, now: fixture.clock.now()) == .degraded)
 
+        var ended = completion
+        ended.report.urlErrorCode = nil
         let whole = GateFixture(hasSucceededBefore: true)
         let wholeToken = try #require(whole.textToken(characters: 40, counted: 100))
         let clean = whole.gate.finishText(
-            wholeToken, result: TextResult(outcome: completion.outcome(audio: .whole)), now: whole.clock.now())
+            wholeToken, result: TextResult(outcome: ended.outcome(audio: .valid)), now: whole.clock.now())
         #expect(try #require(clean).usage == RequestUsage(reserved: 100, received: 100, lost: 0))
         #expect(whole.gate.state(for: GateFixture.configID, now: whole.clock.now()) == .healthy)
     }
@@ -223,7 +239,7 @@ import TTSControl
         #expect(Self.completion(nothingStarted, localFailure: .sessionRetired).outcome() == .neverSent(.canceled))
         #expect(Self.completion(nothingStarted, localFailure: .spendGuard).outcome() == .neverSent(.policy))
         for failure in LocalRequestFailure.allCases {
-            let outcome = Self.completion(nothingStarted, localFailure: failure).outcome(audio: .silentOrTooShort)
+            let outcome = Self.completion(nothingStarted, localFailure: failure).outcome(audio: .noFrames)
             // Never sent: free, and the limiter slot comes back.
             let cost = AttemptClassifier.cost(of: outcome)
             #expect(cost.characters == .none)
@@ -294,9 +310,9 @@ import TTSControl
         let report = AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 0)
         let page = SynthesisCompletion(report: report, responseIsNotAudio: true, timing: Self.timing)
         #expect(page.outcome() == .neverSent(.tls))
-        // The decoder's verdict on bytes that were never forwarded does not matter.
-        for verdict in ReceivedAudioVerdict.allCases {
-            #expect(page.outcome(audio: verdict) == .neverSent(.tls))
+        // The decoder's check of bytes that were never forwarded does not matter.
+        for check in ReceivedAudioCheck.allCases {
+            #expect(page.outcome(audio: check) == .neverSent(.tls))
         }
         let cost = AttemptClassifier.cost(of: page.outcome())
         #expect(cost.characters == .none)
@@ -423,16 +439,16 @@ import TTSControl
         #expect(NetworkProtocol(protocolName: nil) == nil)
     }
 
-    /// HTTP/1.x ends a body without a length by closing or by a last chunk that URLSession
-    /// does not report missing; h2 and h3 end every stream in their framing.
-    @Test func onlyAFramedProtocolOrALengthProvesTheEndOfABody() {
-        #expect(TransportEvidence.endOfBodyUnverified(protocol: .http1, hasContentLength: false))
-        #expect(!TransportEvidence.endOfBodyUnverified(protocol: .http1, hasContentLength: true))
-        #expect(!TransportEvidence.endOfBodyUnverified(protocol: .h2, hasContentLength: false))
-        #expect(!TransportEvidence.endOfBodyUnverified(protocol: .h3, hasContentLength: false))
-        #expect(TransportEvidence.endOfBodyUnverified(protocol: .other, hasContentLength: false))
-        #expect(TransportEvidence.endOfBodyUnverified(protocol: nil, hasContentLength: false))
-        #expect(!TransportEvidence.endOfBodyUnverified(protocol: nil, hasContentLength: true))
+    /// How the end of a body was marked, for the log: h2 and h3 by their frames; HTTP/1.x
+    /// (or an unnamed protocol) by a length, by chunks, or by the close of the connection.
+    @Test func theBodyFramingFollowsTheProtocolAndTheHeaders() {
+        #expect(TransportEvidence.bodyFraming(protocol: .h2, hasContentLength: false, isChunked: false) == .streamFrames)
+        #expect(TransportEvidence.bodyFraming(protocol: .h3, hasContentLength: true, isChunked: false) == .streamFrames)
+        #expect(TransportEvidence.bodyFraming(protocol: .http1, hasContentLength: true, isChunked: false) == .contentLength)
+        #expect(TransportEvidence.bodyFraming(protocol: .http1, hasContentLength: false, isChunked: true) == .chunked)
+        #expect(TransportEvidence.bodyFraming(protocol: .http1, hasContentLength: false, isChunked: false) == .connectionClose)
+        #expect(TransportEvidence.bodyFraming(protocol: .other, hasContentLength: false, isChunked: true) == .chunked)
+        #expect(TransportEvidence.bodyFraming(protocol: nil, hasContentLength: false, isChunked: false) == .connectionClose)
     }
 
     @Test func reportCarriesStatusBytesAndCancel() {
@@ -442,8 +458,7 @@ import TTSControl
         #expect(report == AttemptReport(
             urlErrorCode: -999, requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 7_200,
             canceledByUs: true))
-        #expect(!report.audioIsSilentOrTooShort)
-        #expect(!report.audioIsCut)
+        #expect(!report.audioIsInvalid)
     }
 }
 

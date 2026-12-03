@@ -14,16 +14,16 @@ extension SynthesisScheduler {
     /// How a response ended for the store and for the gate.
     private struct Ending {
         var result: TextResult
-        /// The piece as stored, whole or salvaged.
+        /// The piece as stored: only ever whole.
         var stored: StoredPiece?
-        /// Counted characters of the sentences kept when the store failed
-        /// (`StoreLoss.storeFailed`): the ledger books the request by them, not by the
-        /// gate's settlement of a response the network delivered.
-        var keptCounted: Int?
+        /// The store failed (`StoreLoss.storeFailed`) and kept nothing of a response the
+        /// network delivered: the ledger books the request as lost, not by the gate's
+        /// settlement, and not as the link's loss.
+        var storeFailed = false
         /// The analysis of the response as stored whole: the voice's pace is measured on it.
         var wholeAudio: AnalyzedAudio?
-        /// TTS characters of what was stored (`stored`): the whole piece, or the salvaged
-        /// sentences. A download's progress counts them (`DownloadEvent.stored`).
+        /// TTS characters of what was stored (`stored`): the whole piece. A download's
+        /// progress counts them (`DownloadEvent.stored`).
         var storedCharacters = 0
     }
 
@@ -157,7 +157,8 @@ extension SynthesisScheduler {
             // The bytes went away under the analysis: the store's doing, not the network's.
             storeLost(storeLoss(after: error, in: sealing.chapter), flight: id)
         } catch {
-            // Not decodable to its end: judged as audio that was cut (`end`).
+            // Only a cancel of the analysis comes here (undecodable bytes are part of its
+            // result): `end` keeps nothing of a piece it cannot time.
         }
         guard let flight = flights[id] else { return }
         let ending = await end(flight, completion: completion, analysis: analysis)
@@ -175,9 +176,9 @@ extension SynthesisScheduler {
         let healthBefore = gate.health(for: flight.config.id)?.state
         var settlement = gate.finishText(
             flight.token, result: ending.result, limiterUsage: flight.keys.limiter.usage(), now: settledAt)
-        if let kept = ending.keptCounted, let reserved = settlement?.usage.reserved {
-            settlement?.usage.received = min(kept, reserved)
-            settlement?.usage.lost = reserved - min(kept, reserved)
+        if ending.storeFailed, let reserved = settlement?.usage.reserved {
+            settlement?.usage.received = 0
+            settlement?.usage.lost = reserved
         }
         flight.slot.settle(refund: settlement?.refundLimiterSlot ?? false)
         if settlement?.wasRateLimited == true {
@@ -185,7 +186,7 @@ extension SynthesisScheduler {
             // The 429 evidence survives a relaunch (design-3 §6.4).
             saveLinkMemory()
         }
-        if settlement?.followUp == .resanitizeThenHandOn { await noteRejection(flight) }
+        if settlement?.followUp == .resanitizeThenHandOn { await noteRejection(flight, outcome: ending.result.outcome) }
         if gate.health(for: flight.config.id)?.state != healthBefore, sentWithOldCredentials(flight) {
             restartAfterEdit(flight.config.id)
         }
@@ -194,21 +195,23 @@ extension SynthesisScheduler {
         audioChanged(in: flight.chapter)
 
         if let reservation = flight.reservation {
-            // What a failed store did not keep is not the link's loss (`keptCounted` is set
-            // exactly then): it stays out of the record rule 6 reads after a restart.
+            // What a failed store did not keep is not the link's loss: it stays out of the
+            // record rule 6 reads after a restart.
             _ = await flight.keys.ledger.settle(
                 reservation, received: settlement?.usage.received ?? 0, lost: settlement?.usage.lost ?? 0,
-                recordsLoss: ending.keptCounted == nil)
+                recordsLoss: !ending.storeFailed)
         }
         if let settlement {
             dependencies.diagnostics.record(.request(RequestDiagnostic(
                 configID: flight.config.id, session: SessionKey(host: flight.token.host, session: flight.token.session),
                 purpose: flight.purpose, characters: flight.piece.characterCount, completion: completion,
-                settlement: settlement)))
+                settlement: settlement, audio: Self.audioDiagnostic(flight, completion: completion, analysis: analysis))))
             let cleanSuccess = settlement.outcome == .complete && ending.result.deliveredFasterThanPlayback
             if settlement.usage.lost > 0 || cleanSuccess { saveLinkMemory() }
         }
         if ending.result.outcome == .complete {
+            // An answer the store did not take whole has no whole audio to measure the pace
+            // on (`wholeAudio` is nil), but it says the config works.
             await noteSuccess(flight, analysis: ending.wholeAudio)
         }
         if ending.stored != nil { await applyRetentionIfDue() }
@@ -217,23 +220,26 @@ extension SynthesisScheduler {
         await runPass()
     }
 
-    /// Ends the sink the way the audio and the transport say (PLAN 6.7 "What an attempt
-    /// costs") and makes the result for the gate.
+    /// Decision 81: whether the answer is whole is the transfer's end, never a measurement
+    /// of its sound. A 2xx audio answer whose transfer ended without an error is whole: its
+    /// bytes are stored and played in full when they are valid audio (`AnalyzedAudio.check`,
+    /// a fact of their format), whatever they sound like; when they are not, it is the
+    /// provider's error and nothing is kept. One that ended with an error keeps nothing and
+    /// is asked for again (`dropped`). The sentence aligner only times the sentences.
     private func end(_ flight: RequestFlight, completion: SynthesisCompletion, analysis: AnalyzedAudio?) async -> Ending {
         let status = completion.report.httpStatus ?? 0
-        // The audio's verdict counts for a 2xx audio answer the transport saw complete, and
-        // only when the store followed it to its end: what the store did not take says
-        // nothing about the network.
-        let transportComplete = flight.sink != nil && (200..<300).contains(status)
+        // The format check counts for a 2xx audio answer whose transfer ended clean, and only
+        // when the store followed its bytes to their end: what the store did not take says
+        // nothing about the provider. Without an analysis (a cancel of it) there is nothing
+        // that could be stored: it is ended locally, keeping nothing.
+        let endedClean = flight.sink != nil && (200..<300).contains(status)
             && completion.report.urlErrorCode == nil && !completion.report.canceledByUs
-        let judgesAudio = transportComplete && flight.storeLoss == nil
-        // Audio at a server rate above 1x ends in a shorter silence (`verdict(speed:)`).
-        let verdict: ReceivedAudioVerdict = judgesAudio ? (analysis?.verdict(speed: flight.speed) ?? .cut) : .whole
-        let outcome = completion.outcome(audio: verdict)
+        let check: ReceivedAudioCheck = endedClean && flight.storeLoss == nil ? analysis?.check ?? .valid : .valid
+        let outcome = completion.outcome(audio: check)
         switch outcome {
         case .complete:
             guard flight.storeLoss == nil, let sink = flight.sink, let analysis else {
-                return await endLocally(flight, completion: completion, analysis: analysis)
+                return await endLocally(flight, completion: completion)
             }
             // The audio is made at the listening speed: its seconds are listening seconds.
             let result = TextResult.complete(fasterThanPlayback: completion.timing.deliveredFasterThanPlayback(
@@ -246,39 +252,47 @@ extension SynthesisScheduler {
                 // The book is gone: the store has removed everything already.
                 return Ending(result: result, wholeAudio: analysis)
             } catch {
-                // `invalidSalvage`, `io`, or an index that refused twice: the store failed.
+                // `invalidSalvage` (the file is not whole), `io`, or an index that refused
+                // twice: the store failed.
                 holdStore()
                 var failed = flight
                 failed.storeLoss = .storeFailed
-                return await endLocally(failed, completion: completion, analysis: analysis)
+                return await endLocally(failed, completion: completion)
             }
         case .startedThenDropped:
-            return await salvage(flight, analysis: analysis)
-        case .silentAudio:
-            if let sink = flight.sink, await !endSink(sink, .unusable, in: flight.chapter) {
-                plans.addUnrecordedExclusion(flight.piece.sentenceRange, in: flight.chapter, fingerprint: flight.config.fingerprint)
-            }
-            return Ending(result: .silentAudio)
-        case .neverSent, .notFullySent, .httpStatus, .possiblySent:
-            if let sink = flight.sink { await endSink(sink, .discarded, in: flight.chapter) }
+            return await dropped(flight, analysis: analysis)
+        case .invalidAudio, .neverSent, .notFullySent, .httpStatus, .possiblySent:
+            if let sink = flight.sink { await endSink(sink, in: flight.chapter) }
             return Ending(result: TextResult(
                 outcome: outcome, hints: completion.hints,
                 canceledBecauseNetworkWentAway: flight.canceledBecauseNetworkWentAway))
         }
     }
 
+    /// What arrived of a 2xx audio answer that the store followed, for the request's log
+    /// line: how its transfer ended, its frames, their length, the format check.
+    private static func audioDiagnostic(
+        _ flight: RequestFlight, completion: SynthesisCompletion, analysis: AnalyzedAudio?
+    ) -> ReceivedAudioDiagnostic? {
+        guard flight.sink != nil, let analysis else { return nil }
+        let clean = completion.report.urlErrorCode == nil && !completion.report.canceledByUs
+        return ReceivedAudioDiagnostic(
+            transferEnd: clean ? .clean : .broken, check: analysis.check, frames: analysis.frames.frameCount,
+            audioSeconds: analysis.duration, strayBytes: analysis.strayByteCount)
+    }
+
     /// A response the network delivered whole that the store did not take whole
     /// (`StoreLoss`): the gate is told it completed, at the pace its length predicts. A
-    /// failed store keeps what reached it up to the last sure sentence end, and the
-    /// ledger books those sentences as received and the rest as lost; for a deleted book
-    /// the store has removed everything already.
-    private func endLocally(_ flight: RequestFlight, completion: SynthesisCompletion, analysis: AnalyzedAudio?) async -> Ending {
+    /// failed store keeps nothing of it (what reached it may stop inside a sentence), and
+    /// the ledger books the request as lost; for a deleted book the store has removed
+    /// everything already. Without either (the analysis was canceled) the sink is ended
+    /// with nothing kept.
+    private func endLocally(_ flight: RequestFlight, completion: SynthesisCompletion) async -> Ending {
         let audioSeconds = Double(flight.piece.characterCount) * flight.secondsPerCharacter
         let result = TextResult.complete(fasterThanPlayback: completion.timing.deliveredFasterThanPlayback(
             audioSeconds: audioSeconds, rate: PlaybackRate.normal))
-        guard flight.storeLoss == .storeFailed else { return Ending(result: result) }
-        let kept = await keepConfirmedPart(of: flight, analysis: analysis)
-        return Ending(result: result, stored: kept.stored, keptCounted: kept.counted, storedCharacters: kept.characters)
+        if flight.storeLoss != .bookRemoved, let sink = flight.sink { await endSink(sink, in: flight.chapter) }
+        return Ending(result: result, storeFailed: flight.storeLoss == .storeFailed)
     }
 
     /// `finish`, repeated once when the index refused (the call may be repeated).
@@ -290,27 +304,16 @@ extension SynthesisScheduler {
         }
     }
 
-    /// How `endSink` ends a sink.
-    enum SinkEnding {
-        /// `fail(keeping: nil)`: nothing is kept.
-        case discarded
-        /// `failAsUnusable`: nothing is kept, and the voice is not asked for the range again.
-        case unusable
-    }
-
-    /// Ends a sink with nothing kept, repeated once when the index refused (the call may be
-    /// repeated). True when it ended so. A sink the store still refuses to end stays open in
-    /// the store, its range on its way for every planner: it is ended with nothing kept
-    /// before a store check may end the hold (`checkHeldStore`), and the store is held
-    /// until then.
+    /// Ends a sink with nothing kept (`fail(keeping: nil)`), repeated once when the index
+    /// refused (the call may be repeated). True when it ended so. A sink the store still
+    /// refuses to end stays open in the store, its range on its way for every planner: it is
+    /// ended with nothing kept before a store check may end the hold (`checkHeldStore`), and
+    /// the store is held until then.
     @discardableResult
-    func endSink(_ sink: any PieceSink, _ ending: SinkEnding, in chapter: ChapterKey) async -> Bool {
+    func endSink(_ sink: any PieceSink, in chapter: ChapterKey) async -> Bool {
         for attempt in 1...2 {
             do {
-                switch ending {
-                case .discarded: _ = try await sink.fail(keeping: nil)
-                case .unusable: try await sink.failAsUnusable()
-                }
+                _ = try await sink.fail(keeping: nil)
                 return true
             } catch PieceWriteError.index {
                 guard attempt == 2 else { continue }
@@ -324,62 +327,44 @@ extension SynthesisScheduler {
         return false
     }
 
-    /// Rule 5 after a cut: the received part is kept up to its last sure sentence end, and
-    /// only the sentences after it become a hole again.
-    private func salvage(_ flight: RequestFlight, analysis: AnalyzedAudio?) async -> Ending {
-        let kept = await keepConfirmedPart(of: flight, analysis: analysis)
+    /// Rule 5 after a broken transfer (decision 81: the transfer ended with an error): nothing
+    /// of it is kept and the whole piece is a hole again. Where the received audio stopped
+    /// inside its text is a measurement of the sound, and a sentence kept by a wrong one
+    /// would be stored short for good; buying the received part again costs only money.
+    /// The seconds that arrived size the next piece (rule 3).
+    private func dropped(_ flight: RequestFlight, analysis: AnalyzedAudio?) async -> Ending {
+        if let sink = flight.sink { await endSink(sink, in: flight.chapter) }
         let estimate = analysis.map { min(Int($0.duration / flight.secondsPerCharacter), flight.piece.characterCount) } ?? 0
-        return Ending(
-            result: .dropped(
-                keptCounted: kept.counted, deliveredCharacters: kept.stored == nil ? estimate : kept.characters,
-                canceledBecauseNetworkWentAway: flight.canceledBecauseNetworkWentAway),
-            stored: kept.stored, storedCharacters: kept.characters)
+        return Ending(result: .dropped(
+            keptCounted: 0, deliveredCharacters: estimate,
+            canceledBecauseNetworkWentAway: flight.canceledBecauseNetworkWentAway))
     }
 
-    /// Ends the sink with the sentences up to the last sure sentence end of the bytes that
-    /// reached it (`fail(keeping:)`), or with nothing. Counted and display characters of
-    /// what was stored.
-    private func keepConfirmedPart(
-        of flight: RequestFlight, analysis: AnalyzedAudio?
-    ) async -> (stored: StoredPiece?, counted: Int, characters: Int) {
-        guard let sink = flight.sink else { return (nil, 0, 0) }
-        let cut = analysis?.salvage()
-        let planner = PiecePlanner(
-            sentences: flight.sentences, requestSize: flight.config.config.requestSize,
-            secondsPerCharacter: flight.secondsPerCharacter)
-        let salvage = planner.salvage(flight.piece, lastConfirmedEntry: cut?.lastConfirmedEntry)
-        let kept = salvage.kept.flatMap { kept in
-            cut.map { SalvagedAudio(kept: kept, byteCount: $0.byteCount, timing: $0.timing) }
-        }
-        let stored: StoredPiece?
-        do {
-            stored = try await sink.fail(keeping: kept)
-        } catch {
-            await endSink(sink, .discarded, in: flight.chapter)
-            stored = nil
-        }
-        guard stored != nil else { return (nil, 0, 0) }
-        return (
-            stored, salvage.keptBillable { BillableCounter.count(text: $0, config: flight.config.azure) },
-            salvage.kept?.characterCount ?? 0)
-    }
-
-    /// A 400 / 415: re-sanitized and retried once (the range is a hole again), then handed
-    /// on to the next config for good (`PieceErrorPolicy`).
-    private func noteRejection(_ flight: RequestFlight) async {
+    /// A piece error (`PieceErrorPolicy`: a 400 / 415, an undocumented status, or a 200
+    /// whose body is not audio, decision 81): re-sanitized and retried once (the range is a
+    /// hole again), then handed on to the next config. Only a 400 or 415 is about the text:
+    /// it is recorded in the store (`recordUnusable`: until the text, the voice or the book
+    /// changes). Anything else (a 404, a redirect from a front door during an incident, a
+    /// body that is not audio) is the provider's trouble, which may pass: the range is
+    /// handed on for this process only, and a later launch asks the voice again.
+    private func noteRejection(_ flight: RequestFlight, outcome: AttemptOutcome) async {
         let key = RejectionKey(
             chapter: flight.chapter, fingerprint: flight.config.fingerprint, sentenceRange: flight.piece.sentenceRange)
         rejections[key, default: 0] += 1
         guard PieceErrorPolicy.decision(rejections: rejections[key] ?? 1) == .handToNextConfig else { return }
-        do {
-            try await dependencies.audioStore.recordUnusable(flight.plannedPiece)
-        } catch {
-            plans.addUnrecordedExclusion(flight.piece.sentenceRange, in: flight.chapter, fingerprint: flight.config.fingerprint)
+        if outcome == .httpStatus(400) || outcome == .httpStatus(415) {
+            do {
+                try await dependencies.audioStore.recordUnusable(flight.plannedPiece)
+                return
+            } catch {
+                // The index refused: handed on for the process all the same.
+            }
         }
+        plans.addUnrecordedExclusion(flight.piece.sentenceRange, in: flight.chapter, fingerprint: flight.config.fingerprint)
     }
 
-    /// A complete audible response: the config's first success is recorded, and the
-    /// voice's pace measured.
+    /// A whole response: the config's first success is recorded, and the voice's pace
+    /// measured.
     private func noteSuccess(_ flight: RequestFlight, analysis: AnalyzedAudio?) async {
         if let analysis {
             var measured = measuredAudio[flight.config.fingerprint] ?? MeasuredAudio()

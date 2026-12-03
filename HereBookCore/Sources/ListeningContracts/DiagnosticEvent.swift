@@ -15,7 +15,7 @@ import TTSControl
 public enum DiagnosticEvent: Sendable, Equatable, Codable {
     /// The cases without their payloads: the column a log is filtered by.
     public enum Kind: String, Sendable, Hashable, Codable, CaseIterable {
-        case request, check, cloudState, networkPath, lifecycle, playback, storage, startup, intent
+        case request, check, cloudState, networkPath, lifecycle, playback, storage, startup, intent, font
     }
 
     /// A text request ended.
@@ -38,6 +38,8 @@ public enum DiagnosticEvent: Sendable, Equatable, Codable {
     /// An App Intent ran: from Siri, the Shortcuts app, Spotlight or the Action button
     /// (requests-9).
     case intent(IntentDiagnostic)
+    /// One of Apple's downloadable fonts was matched (decision 79).
+    case font(FontDiagnostic)
 
     public var kind: Kind {
         switch self {
@@ -50,6 +52,7 @@ public enum DiagnosticEvent: Sendable, Equatable, Codable {
         case .storage: .storage
         case .startup: .startup
         case .intent: .intent
+        case .font: .font
         }
     }
 }
@@ -59,7 +62,8 @@ public enum DiagnosticEvent: Sendable, Equatable, Codable {
 /// Implemented by `Storage` (the `diagnostic` table, stamped with the wall-clock time of
 /// the call, pruned to a bounded size) and by `InMemoryDiagnostics` in tests. Called by
 /// `Listening` (requests, checks, states, paths, lifecycle, playback), `AudioStore`
-/// (storage) and the app's App Intents through the facade (intents).
+/// (storage), and the app through the facade: its App Intents (intents) and its matches of
+/// Apple's fonts (fonts).
 ///
 /// Invariants: `record` returns at once, never throws and never blocks on the database; a
 /// failure to write a diagnostic is dropped silently. Events are kept in call order.
@@ -85,9 +89,15 @@ public final class InMemoryDiagnostics: DiagnosticsSink {
 
 public struct RequestDiagnostic: Sendable, Equatable, Codable {
     /// `AttemptOutcome`, flattened.
+    ///
+    /// `cutAudio` and `silentAudio` are never written since decision 81; they stay so that
+    /// the lines of earlier builds still read: a 2xx whose transfer ended clean but whose
+    /// audio a closing-silence threshold took for cut (decision 80), and one judged silent
+    /// or under half a second.
     public enum Outcome: String, Sendable, Hashable, Codable, CaseIterable {
         case neverSentNoPath, neverSentDNS, neverSentConnection, neverSentTLS, neverSentPolicy, neverSentCanceled
-        case notFullySent, httpStatus, possiblySent, startedThenDropped, silentAudio, complete
+        case notFullySent, httpStatus, possiblySent, startedThenDropped, invalidAudio, complete
+        case cutAudio, silentAudio
 
         public init(_ outcome: AttemptOutcome) {
             self = switch outcome {
@@ -101,7 +111,7 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
             case .httpStatus: .httpStatus
             case .possiblySent: .possiblySent
             case .startedThenDropped: .startedThenDropped
-            case .silentAudio: .silentAudio
+            case .invalidAudio: .invalidAudio
             case .complete: .complete
             }
         }
@@ -142,9 +152,9 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
     public var unavailableReason: NetworkUnavailableReason?
     /// A 2xx answer that was not audio (a portal or a proxy answered).
     public var responseIsNotAudio: Bool
-    /// `SynthesisCompletion.endOfBodyUnverified`: HTTP/1.x audio without a length, whose
-    /// end only the audio could confirm.
-    public var endOfBodyUnverified: Bool
+    /// `SynthesisCompletion.bodyFraming`: how the end of the answer's body was marked; nil
+    /// when no answer arrived, and in entries written before decision 81.
+    public var bodyFraming: BodyFraming?
     /// `SynthesisCompletion.wasResent`: CFNetwork sent the request twice.
     public var wasResent: Bool
     /// `SynthesisCompletion.reusedConnection`.
@@ -156,16 +166,22 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
     /// Latency: from sending to the first audio byte, and to the end.
     public var firstByteSeconds: Double?
     public var totalSeconds: Double
+    /// What arrived of a 2xx audio answer, and the fact that decided its fate (decision 81):
+    /// how its transfer ended, its frames and their length, the format check. Nil for every
+    /// other answer, when the store did not follow the bytes, and in entries written before
+    /// decision 81.
+    public var audio: ReceivedAudioDiagnostic?
 
     /// From what the scheduler holds when a request is settled.
     ///
     /// - Parameters:
     ///   - configID: hashed here; the id itself is not stored.
-    ///   - settlement: of `CloudGate.finishText`; its outcome includes the decoder's
-    ///     verdict on the audio (silent, cut), which `completion` cannot know.
+    ///   - settlement: of `CloudGate.finishText`; its outcome includes the decoder's format
+    ///     check (`invalidAudio`), which `completion` cannot know.
+    ///   - audio: what the decoder found in a 2xx audio answer.
     public init(
         configID: String, session: SessionKey, purpose: TextPurpose, characters: Int,
-        completion: SynthesisCompletion, settlement: TextSettlement
+        completion: SynthesisCompletion, settlement: TextSettlement, audio: ReceivedAudioDiagnostic? = nil
     ) {
         config = .hashed(configID)
         host = DiagnosticLabel(orHashOf: session.host.host)
@@ -182,7 +198,7 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
         localFailure = completion.localFailure
         unavailableReason = completion.unavailableReason
         responseIsNotAudio = completion.responseIsNotAudio
-        endOfBodyUnverified = completion.endOfBodyUnverified
+        bodyFraming = completion.bodyFraming
         wasResent = completion.wasResent
         reusedConnection = completion.reusedConnection
         networkProtocol = completion.networkProtocol
@@ -190,6 +206,37 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
         retryAfterSeconds = completion.hints.retryAfter
         firstByteSeconds = completion.timing.firstByteSeconds
         totalSeconds = completion.timing.totalSeconds
+        self.audio = audio
+    }
+}
+
+/// What arrived of a 2xx audio answer (decision 81): numbers, a flag and closed enums.
+public struct ReceivedAudioDiagnostic: Sendable, Equatable, Codable {
+    /// How the transfer ended: the fact that says whether the answer is whole.
+    public enum TransferEnd: String, Sendable, Hashable, Codable, CaseIterable {
+        /// Without an error: whole, whatever the audio sounds like.
+        case clean
+        /// With an error, or canceled by us: nothing of it is kept; it is asked for again.
+        case broken
+    }
+
+    public var transferEnd: TransferEnd
+    /// The format check of the bytes (`AnalyzedAudio.check`). After a broken transfer a
+    /// frame cut off at the end is expected and decides nothing.
+    public var check: ReceivedAudioCheck
+    /// Whole frames decoded.
+    public var frames: Int
+    /// Milliseconds of audio in them, at 1x.
+    public var audioMilliseconds: Int
+    /// Bytes outside the frames (a frame cut off at the end included).
+    public var strayBytes: Int
+
+    public init(transferEnd: TransferEnd, check: ReceivedAudioCheck, frames: Int, audioSeconds: Double, strayBytes: Int) {
+        self.transferEnd = transferEnd
+        self.check = check
+        self.frames = frames
+        audioMilliseconds = audioSeconds.isFinite ? Int((max(0, audioSeconds) * 1000).rounded()) : 0
+        self.strayBytes = strayBytes
     }
 }
 
@@ -485,7 +532,8 @@ public struct StorageDiagnostic: Sendable, Equatable, Codable {
         case pieceStored, pieceSalvaged, pieceDiscarded
         /// A range was recorded as unusable for a voice (`PieceState.unusable`).
         case pieceUnusable
-        /// Launch reconciliation found `count` leftovers of a killed process to salvage.
+        /// Launch reconciliation found `count` leftovers of a killed process (ended with
+        /// nothing kept).
         case leftoversFound
         case writeFailed, readFailed
         case migrated

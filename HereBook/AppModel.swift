@@ -188,7 +188,7 @@ final class AppModel {
             selectedTab = DebugLaunch.initialTab(defaults) ?? .library
             fontDownloads = DebugFonts.downloader(defaults)
         #else
-            fontDownloads = FontDownloader()
+            fontDownloads = FontDownloader(memory: .defaults(defaults))
         #endif
     }
 
@@ -237,6 +237,7 @@ final class AppModel {
             let milliseconds = (clock.now - started) / .milliseconds(1)
             Self.logger.info("HereBookServices.launch: \(milliseconds, format: .fixed(precision: 1)) ms")
             launchedServices = services
+            activateRememberedFonts(services)
             follow(services)
             phase = .ready
             // Not awaited: an intent waiting in `ready()` goes on now, not after an import
@@ -375,7 +376,7 @@ extension AppModel {
     /// saves made in one go (a draft saved, then the theme tapped selected) are stored in
     /// the order they were made, not in the order their tasks happen to run (seen).
     func setReaderAppearance(_ appearance: ReaderAppearance) {
-        readerAppearance = appearance
+        setShownAppearance(appearance)
         appearanceChanges += 1
         unechoedAppearances.append(appearance)
         let change = appearanceChanges
@@ -385,14 +386,22 @@ extension AppModel {
                   let stored = await services.currentReaderAppearance(), change == appearanceChanges else { return }
             // The save failed: what is stored is shown, and no echo of the saves is coming.
             unechoedAppearances = []
-            readerAppearance = stored
+            setShownAppearance(stored)
         }
     }
 
     /// Shows an appearance without saving it: a user theme's in-place edit before its
     /// coalesced write, or a change the facade stores by itself (`AppModel+Themes`).
     func showReaderAppearance(_ appearance: ReaderAppearance) {
+        setShownAppearance(appearance)
+    }
+
+    /// The reader shows `appearance`; its font's family is kept for the next launch, which
+    /// makes it usable first (decision 79).
+    private func setShownAppearance(_ appearance: ReaderAppearance) {
         readerAppearance = appearance
+        let family: String? = if case .family(let family) = appearance.font { family } else { nil }
+        fontDownloads.noteReaderFamily(family)
     }
 
     /// An appearance this model wrote by another way than `setReaderAppearance` (a user
@@ -411,7 +420,7 @@ extension AppModel {
             unechoedAppearances.removeFirst(index + 1)
             return
         }
-        readerAppearance = appearance
+        setShownAppearance(appearance)
     }
 
     /// The imported fonts changed (an import or a removal): read the list again, and set the

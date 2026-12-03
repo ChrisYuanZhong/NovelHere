@@ -27,8 +27,8 @@ enum Fixture {
     /// Seconds of `audio` (674 frames of 24 ms).
     static let audioSeconds = 16.176
     /// The first five frames of `audio`: 0.12 s of the silence Azure puts in front of every
-    /// answer (the file has no tag; every frame is 144 bytes). A whole answer that is
-    /// silent and far too short.
+    /// answer (the file has no tag; every frame is 144 bytes). A whole answer, silent and
+    /// short, which decision 81 plays like any other.
     static let silence = audio.prefix(5 * 144)
 
     /// The audio repeated `copies` times: a longer response that still ends the way a

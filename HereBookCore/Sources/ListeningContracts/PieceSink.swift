@@ -36,7 +36,7 @@ public struct PieceByteProgress: Sendable, Equatable {
 ///   at or past their length returns empty data: that is the end of the piece.
 /// - The bytes end when the sink is sealed (`PieceSink.seal`), which happens before the
 ///   piece is settled: a reader can reach the end of a response, and the analysis that
-///   `finish` and `fail(keeping:)` need can be made, while the row is still `.partial`.
+///   `finish` needs can be made, while the row is still `.partial`.
 ///   The source of a stored piece and of a leftover of a killed process has always ended.
 /// - Bytes that were returned once never change. A piece that is cut for salvage only
 ///   loses bytes past the cut; a reader past the cut sees the end.
@@ -75,9 +75,8 @@ public struct SalvagedAudio: Sendable, Equatable {
 }
 
 public enum PieceWriteError: Error, Equatable, Sendable {
-    /// The sink is sealed or ended (`append`), or ended (`finish`, `fail`,
-    /// `failAsUnusable`); also when the piece's row has vanished from the index (its book
-    /// was deleted).
+    /// The sink is sealed or ended (`append`), or ended (`finish`, `fail`); also when the
+    /// piece's row has vanished from the index (its book was deleted).
     case closed
     /// A salvage that keeps more bytes than were received, or no sentence. From `finish`:
     /// the file is not a whole response as far as the sink can tell (no byte arrived, an
@@ -119,9 +118,9 @@ public enum PieceWriteError: Error, Equatable, Sendable {
 ///   whatever it says). `bytes` then has ended, so the analysis can read to the end;
 ///   `append` throws `PieceWriteError.closed`. The row stays `.partial`. Sealing twice, or
 ///   after the end, does nothing. `finish` and `fail(keeping:)` with a salvage seal first
-///   when nobody did; the two endings that keep nothing do not (below).
-/// - Exactly one of `finish`, `fail` and `failAsUnusable` ends the sink; `append` and a
-///   second end throw `PieceWriteError.closed` after that.
+///   when nobody did; the ending that keeps nothing does not (below).
+/// - Exactly one of `finish` and `fail` ends the sink; `append` and a second end throw
+///   `PieceWriteError.closed` after that.
 /// - `finish`: sync the file, rename it to its final name, then update the index row to
 ///   `.complete` with the timing and the byte count, in one transaction (PLAN 11). If a
 ///   step throws, the piece is still partial and the call may be repeated; a step that was
@@ -130,32 +129,28 @@ public enum PieceWriteError: Error, Equatable, Sendable {
 ///   that is not a whole response, without ending the sink: `invalidSalvage` when no byte
 ///   arrived, when an earlier `fail(keeping:)` cut the file before a later step of it
 ///   threw, and for a leftover; `io` when an `append` had failed. The scheduler then ends
-///   the sink with `fail(keeping:)`, from an analysis of the bytes as a cut response.
+///   the sink with nothing kept (`fail(keeping: nil)`).
 /// - `fail(keeping:)` with a salvage: cut the file to `salvage.byteCount`, then as
 ///   `finish`, with the piece shrunk to the kept sentences. With nil: remove the row, then
 ///   the file. Not sealed first: readers that are waiting for bytes get
-///   `PieceReadError.removed`, never an end that would pass for a whole response.
-/// - `failAsUnusable`: the whole response arrived and is unusable for this voice
-///   (`ReceivedAudioVerdict.silentOrTooShort`: PLAN 6.7 "never re-sent to the same
-///   voice"). The piece's row becomes `.unusable` in one transaction, so that the verdict
-///   is never lost between discarding the audio and remembering it, then the file goes;
-///   as with `fail(keeping: nil)`, readers get `PieceReadError.removed`. When the index
-///   refuses, the sink is sealed, still open, and the call may be repeated. Works for a
-///   leftover as well.
+///   `PieceReadError.removed`, never an end that would pass for a whole response. Since
+///   decision 81 the scheduler always passes nil: where a broken transfer's audio stopped
+///   inside its text is a measurement, and a sentence must never be stored short.
 /// - A sink that is dropped without an ending (the app was killed) leaves its file and its
 ///   `.partial` row behind. Such a **leftover** is found at the next launch: the file is
 ///   under its partial name or, when the process died between the rename and the index
 ///   update, under its final name. Either way `AudioStore` hands it back as a sealed sink,
-///   together with its row as planned (`AudioStore`'s `Leftover { record, sink }`): the
-///   planned sentences are what its bytes are analyzed against. A leftover is never taken
-///   for a whole response and never completed from its row: the caller analyzes its bytes
-///   as a cut response and ends it with `fail(keeping:)` (a file that is in fact whole
-///   keeps every sentence, because its last sentence ends in the trailing silence).
+///   together with its row as planned (`AudioStore`'s `Leftover { record, sink }`). A
+///   leftover is never taken for a whole response and never completed from its row: its
+///   transfer's end was never seen, so it is a broken transfer (decision 81), and the
+///   caller ends it with nothing kept (`SynthesisScheduler.discardLeftovers`); its
+///   sentences, a file that was in fact whole included, are bought again when needed.
+///   A voice's verdict on a range ("never re-sent to the same voice", PLAN 6.7) is not an
+///   ending of a sink: `AudioStore.recordUnusable` writes it for a range whose sink has
+///   ended or that never had one.
 /// - The usage ledger books the request of a leftover as lost in full at that launch
-///   (`UsageLedger` cannot tell which request a file belonged to). What is salvaged from a
-///   leftover is kept and played, and its sentences are credited back to the ledgers of
-///   the configs with the piece's voice (`SynthesisScheduler.salvageLeftovers`,
-///   `UsageLedger.creditSalvagedOrphans`): PLAN 6.6 counts kept sentences as received.
+///   (`UsageLedger` cannot tell which request a file belonged to): nothing of it is kept,
+///   and PLAN 6.6 counts only kept sentences as received.
 public protocol PieceSink: Sendable {
     /// `StoredPiece.id` of the piece being written.
     var pieceID: UUID { get }
@@ -164,14 +159,12 @@ public protocol PieceSink: Sendable {
     func append(_ data: Data) async throws
     /// No more bytes will come. The piece is not settled by this.
     func seal() async
-    /// The response ended complete and audible. Returns the piece as it is now stored.
+    /// The response's transfer ended clean and its bytes are valid audio (decision 81).
+    /// Returns the piece as it is now stored.
     func finish(_ timing: PieceTiming) async throws -> StoredPiece
-    /// The response did not arrive whole (the transport said so, or the audio did:
-    /// `ReceivedAudioVerdict.cut`), or is a leftover. Returns the stored piece when
+    /// The response's transfer ended with an error, the store did not follow it, its body is
+    /// not audio (nothing is kept), or it is a leftover. Returns the stored piece when
     /// something was kept.
     @discardableResult
     func fail(keeping salvage: SalvagedAudio?) async throws -> StoredPiece?
-    /// The response ended whole and gave nothing usable for this voice: its sentences are
-    /// recorded as unusable for it, and nothing is kept.
-    func failAsUnusable() async throws
 }

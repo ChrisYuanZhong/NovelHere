@@ -24,12 +24,10 @@ public struct AttemptReport: Sendable, Equatable {
     public var bytesReceived: Int
     /// HereBook canceled the task (a path change under rule 5, or a superseded request).
     public var canceledByUs: Bool
-    /// A complete 200 whose audio is under ~0.5 s or has no sample above -50 dBFS.
-    public var audioIsSilentOrTooShort: Bool
-    /// A 200 that ended without an error, whose audio does not end the way a whole answer
-    /// does (the decoder's verdict): the body was cut where the transport could not see
-    /// it. Read as `startedThenDropped`; it wins over `audioIsSilentOrTooShort`.
-    public var audioIsCut: Bool
+    /// A 2xx whose transfer ended clean and whose body is not audio of the requested format
+    /// (decision 81: the decoder's format check, a fact, never a measurement of the sound):
+    /// no frame, frames the decoder refused, or bytes outside the frames.
+    public var audioIsInvalid: Bool
 
     public init(
         urlErrorCode: Int? = nil,
@@ -38,8 +36,7 @@ public struct AttemptReport: Sendable, Equatable {
         httpStatus: Int? = nil,
         bytesReceived: Int = 0,
         canceledByUs: Bool = false,
-        audioIsSilentOrTooShort: Bool = false,
-        audioIsCut: Bool = false
+        audioIsInvalid: Bool = false
     ) {
         self.urlErrorCode = urlErrorCode
         self.requestStarted = requestStarted
@@ -47,8 +44,7 @@ public struct AttemptReport: Sendable, Equatable {
         self.httpStatus = httpStatus
         self.bytesReceived = bytesReceived
         self.canceledByUs = canceledByUs
-        self.audioIsSilentOrTooShort = audioIsSilentOrTooShort
-        self.audioIsCut = audioIsCut
+        self.audioIsInvalid = audioIsInvalid
     }
 }
 
@@ -82,13 +78,17 @@ public enum AttemptOutcome: Sendable, Equatable {
     /// The body was fully written, then a timeout, a lost connection or our own cancel,
     /// with no response. Assumed counted in full: a loss of the whole request.
     case possiblySent
-    /// 200 received, then the stream ended early. Assumed counted in full: a loss for the
-    /// sentences that were not recovered (the caller says how much was kept).
+    /// 200 received, then the transfer ended with an error (or our own cancel). Assumed
+    /// counted in full: a loss for the sentences that were not recovered (the caller says
+    /// how much was kept).
     case startedThenDropped
-    /// 200 and complete, but silent or far too short. Counted in full (documented): a
-    /// loss, and the text is never re-sent to the same voice.
-    case silentAudio
-    /// 200, complete, audible.
+    /// 200, the transfer ended clean, and its body is not audio of the requested format
+    /// (decision 81, `AttemptReport.audioIsInvalid`): the provider's error, handled as an
+    /// answer the service does not document. Not a link loss. Assumed counted in full and
+    /// lost (the service answered 200).
+    case invalidAudio
+    /// 200, and the transfer ended clean with valid audio: whole, however it sounds
+    /// (decision 81).
     case complete
 }
 
@@ -136,9 +136,9 @@ public enum AttemptClassifier {
     ]
 
     /// The metrics decide first, the code second:
-    /// 1. A status arrived: a non-2xx status is `httpStatus`; a 2xx that then failed, or
-    ///    whose audio was cut (`audioIsCut`), is `startedThenDropped`; a complete 2xx is
-    ///    `silentAudio` or `complete`.
+    /// 1. A status arrived: a non-2xx status is `httpStatus`; a 2xx whose transfer then
+    ///    failed (an error, or our cancel) is `startedThenDropped`; a 2xx that ended clean is
+    ///    `complete`, or `invalidAudio` when its body is not audio (decision 81).
     /// 2. No status, body fully written: `possiblySent`, whatever the code says (the client
     ///    cannot tell whether the server received it).
     /// 3. No status, the request never started or the code is one that precedes sending
@@ -148,8 +148,8 @@ public enum AttemptClassifier {
         let failed = report.urlErrorCode != nil || report.canceledByUs
         if let status = report.httpStatus {
             guard (200..<300).contains(status) else { return .httpStatus(status) }
-            if failed || report.audioIsCut { return .startedThenDropped }
-            return report.audioIsSilentOrTooShort ? .silentAudio : .complete
+            if failed { return .startedThenDropped }
+            return report.audioIsInvalid ? .invalidAudio : .complete
         }
         if report.bodyFullySent { return .possiblySent }
         if let code = report.urlErrorCode, let cause = neverSentCauses[code] {
@@ -173,7 +173,7 @@ public enum AttemptClassifier {
             AttemptCost(characters: .wholeRequestLost, refundsLimiterSlot: false, backoff: .loss)
         case .startedThenDropped:
             AttemptCost(characters: .unreceivedPartLost, refundsLimiterSlot: false, backoff: .loss)
-        case .silentAudio:
+        case .invalidAudio:
             AttemptCost(characters: .wholeRequestLost, refundsLimiterSlot: false, backoff: .wasteOnly)
         case .complete:
             AttemptCost(characters: .used, refundsLimiterSlot: false, backoff: .none)
@@ -203,8 +203,8 @@ public struct ServerHints: Sendable, Equatable {
 public struct TextResult: Sendable, Equatable {
     public var outcome: AttemptOutcome
     public var hints: ServerHints
-    /// `startedThenDropped`: counted characters of the sentences whose audio was kept
-    /// (the received part, aligned up to its last high-confidence sentence boundary).
+    /// `startedThenDropped`: counted characters of the sentences whose audio was kept. The
+    /// scheduler keeps nothing of a broken transfer (decision 81), so it passes 0.
     public var keptCounted: Int
     /// `startedThenDropped`: characters of text the response delivered before it stopped.
     /// Rule 3: the next piece is no larger than this.
@@ -232,7 +232,7 @@ public struct TextResult: Sendable, Equatable {
         self.canceledBecauseNetworkWentAway = canceledBecauseNetworkWentAway
     }
 
-    /// 200, complete, audible.
+    /// 200, whole (the transfer ended clean), valid audio.
     public static func complete(fasterThanPlayback: Bool = true) -> TextResult {
         TextResult(outcome: .complete, deliveredFasterThanPlayback: fasterThanPlayback)
     }
@@ -253,15 +253,16 @@ public struct TextResult: Sendable, Equatable {
             canceledBecauseNetworkWentAway: canceledBecauseNetworkWentAway)
     }
 
-    public static let silentAudio = TextResult(outcome: .silentAudio)
+    public static let invalidAudio = TextResult(outcome: .invalidAudio)
 
     public static func http(_ status: Int, hints: ServerHints = .none) -> TextResult {
         TextResult(outcome: .httpStatus(status), hints: hints)
     }
 }
 
-/// PLAN 6.7 "piece error": a 400 or 415 for one piece is re-sanitized and retried once,
-/// then the range goes to the next config so the queue is never blocked.
+/// PLAN 6.7 "piece error": a 400 or 415 for one piece, an answer the service does not
+/// document, or a 200 whose body is not audio (decision 81), is re-sanitized and retried
+/// once, then the range goes to the next config so the queue is never blocked.
 public enum PieceErrorPolicy {
     public static let resanitizedRetries = 1
 
@@ -271,8 +272,9 @@ public enum PieceErrorPolicy {
         case handToNextConfig
     }
 
-    /// - Parameter rejections: how often this piece was answered with 400 or 415 so far,
-    ///   counting the latest answer.
+    /// - Parameter rejections: how often this piece got a piece error so far (a 400 or
+    ///   415, an undocumented status, or a 200 whose body is not audio), counting the
+    ///   latest answer.
     public static func decision(rejections: Int) -> Decision {
         rejections <= resanitizedRetries ? .resanitizeAndRetry : .handToNextConfig
     }

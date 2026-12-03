@@ -85,7 +85,7 @@ struct ScrubGestureTests {
         #expect(gesture.ended() == [.end])
     }
 
-    /// A drag mainly up pulls the full player (decision 79): never a scrub, whatever comes
+    /// A drag mainly up pulls the full player (decision 82): never a scrub, whatever comes
     /// after; the lift lets it go, a cancellation too.
     @Test func anUpDragPullsThePlayer() {
         var (gesture, touch) = Self.touchedDown()

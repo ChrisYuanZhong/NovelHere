@@ -363,22 +363,37 @@ import Testing
         #expect(h.action().textPermit?.maxCharacters == 700)
     }
 
-    /// A silent 200 is counted in full: a loss for rule 6, never re-sent to the same voice,
-    /// and no reason to doubt the link or the key.
-    @Test func aSilent200IsALossThatIsNeverResent() throws {
+    /// Decision 81: a 200 whose transfer ended clean and whose body is not audio is the
+    /// provider's error, handled as an answer the service does not document: a piece error
+    /// (asked once more, then handed on) on a config that has worked. Its characters count
+    /// and bought nothing (rule 6), but the link delivered: no loss for rule 4, no gap, no
+    /// ceiling, no check.
+    @Test func a200ThatIsNotAudioIsAPieceErrorAndNoLinkLoss() throws {
         let h = GateHarness()
         h.warmUp()
         let started = try #require(h.begin())
-        let settlement = try #require(h.finish(started.token, .silentAudio))
+        let settlement = try #require(h.finish(started.token, .invalidAudio))
         #expect(settlement.usage == RequestUsage(reserved: 1440, received: 0, lost: 1440))
-        #expect(settlement.followUp == .neverResendToThisVoice)
+        #expect(settlement.followUp == .resanitizeThenHandOn)
         #expect(!settlement.refundLimiterSlot)
         #expect(h.gate.lostInWindow(now: h.now) == 1440)
         #expect(h.state() == .healthy)
         #expect(h.action().textPermit?.maxCharacters == 700)   // no gap, no ceiling, no check
-        // Three of them reach careful mode like any other loss.
-        for _ in 0..<2 { h.send("a", .silentAudio) }
+        // Three of them reach careful mode like any other waste (rule 6).
+        for _ in 0..<2 { h.send("a", .invalidAudio) }
         #expect(h.gate.governor.mode(now: h.now) == .careful)
+    }
+
+    /// On a config that has never worked, as an undocumented status: `configError`, shown
+    /// on the config and tried again after an edit or a retry tap (a format HereBook cannot
+    /// play is a setting to fix, not a piece to hand on).
+    @Test func a200ThatIsNotAudioOnAConfigThatNeverWorkedIsAConfigError() throws {
+        let h = GateHarness()
+        h.check()
+        let started = try #require(h.begin())
+        let settlement = try #require(h.finish(started.token, .invalidAudio))
+        #expect(settlement.followUp == .requestAgainThroughGate)
+        #expect(h.state() == .configError)
     }
 
     /// While a lower config plays because a higher one is only rate-limited, it buys at

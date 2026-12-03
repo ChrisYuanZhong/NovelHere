@@ -114,10 +114,13 @@ private extension GateAction {
     /// 6,027 / 5,993 / 6,058 in hours 1 to 4), because the size that had just failed was
     /// tried again after every three clean pieces.
     ///
-    /// The set figures per hour (first hour, later hours), measured 1,892 / 1,565 / 533 / 508
-    /// at 110 KB, 2,636 / 1,146 / 1,321 / 1,300 at 200 KB and 3,236 / 2,133 / 2,330 / 2,898
-    /// at 400 KB.
-    @Test(arguments: [(110_000, 2_400, 1_900), (200_000, 3_100, 1_600), (400_000, 3_700, 3_200)])
+    /// The set figures per hour (first hour, later hours), measured with nothing of a cut
+    /// response kept (decision 81): 3,465 / 1,938 / 2,331 / 2,636 at 110 KB, 4,838 / 3,038 /
+    /// 3,255 / 3,061 at 200 KB and 6,518 / 4,694 / 4,619 / 5,763 at 400 KB. The salvage of
+    /// builds before it kept the received part up to its last sure sentence end and lost
+    /// about half as much (1,892 / 1,565 / 533 / 508, 2,636 / 1,146 / 1,321 / 1,300 and
+    /// 3,236 / 2,133 / 2,330 / 2,898): what the rule costs is money, with no on-device voice.
+    @Test(arguments: [(110_000, 4_000, 3_000), (200_000, 5_600, 3_800), (400_000, 7_500, 6_600)])
     func aLinkThatCarriesSmallPiecesAndCutsLargerOnes(bytes: Int, firstHour: Int, laterHours: Int) async {
         let start: TimeInterval = 120
         var link = LinkScript()
@@ -138,8 +141,9 @@ private extension GateAction {
             // About one loss per ten minutes, the life of a held ceiling (it was 48 to 62
             // an hour at 110 KB).
             #expect(rig.lossCount(from: from, to: from + 3600) <= 10)
-            // The link does carry audio, and the listener gets it from the cloud.
-            #expect(rig.cloudAudio(from: from, to: from + 3600) >= 0.9 * 3600)
+            // The link does carry audio, and the listener gets it from the cloud (measured
+            // 3,205 s in the first hour at 110 KB, 3,411 s and more otherwise).
+            #expect(rig.cloudAudio(from: from, to: from + 3600) >= 0.85 * 3600)
         }
         #expect(rig.localVoiceSeconds <= 120)
         await rig.expectInvariants()
@@ -258,18 +262,20 @@ private extension GateAction {
 }
 
 @Suite struct HandedOnRangeScenarios {
-    /// PLAN 6.7 cost table: "200, but silent or far too short: loss; never re-sent to the
-    /// same voice; the range goes to the next config or the on-device voice". One sentence
-    /// of the book always comes back silent. The text is sent to this voice once.
-    @Test func aPieceThatComesBackSilentIsBoughtOnce() async {
+    /// Decision 81: a 200 whose transfer ended clean and whose body is not audio is the
+    /// provider's error, handled as a piece error: asked once more, then the range goes to
+    /// the next config or the on-device voice. One sentence of the book always comes back
+    /// so. Each answer is billed and bought nothing; the link is never in doubt.
+    @Test func aPieceThatComesBackAsNoAudioIsRetriedOnceAndThenHandedOn() async {
         var link = LinkScript()
-        link.silentSentences = [300]
+        link.invalidSentences = [300]
         let rig = ListeningRig(link: link)
         await rig.run(until: 2 * 3600)
 
         let lost = rig.losses
-        #expect(lost.count == 1)
-        #expect((lost.first?.counted ?? .max) <= 1_500)     // one piece, billed in full
+        #expect(lost.count == 2)
+        #expect(lost.allSatisfy { $0.counted <= 1_500 })     // one piece each, billed in full
+        #expect(rig.rejectedRequests == 2)
         #expect(rig.excluded.count == 1)
         #expect(rig.excluded.first?.contains(300) == true)
         // Playback went on: the on-device voice spoke the excluded range and nothing else,
@@ -280,10 +286,10 @@ private extension GateAction {
         #expect(rig.mode == .cloud)
         #expect(rig.playhead > 1000)
         #expect(rig.underruns.isEmpty)
-        // The link was never in doubt: a silent 200 is an answer.
+        // The link was never in doubt: the transfer ended clean.
         #expect(rig.state == .healthy)
         await rig.expectInvariants()
-        report("one sentence always silent, 2 h", "\(rig.summary); excluded \(rig.excluded)")
+        report("one sentence always answered with no audio, 2 h", "\(rig.summary); excluded \(rig.excluded)")
     }
 
     /// PLAN 6.7 "piece error: 400 / 415 for one piece. Re-sanitize and retry once; then mark

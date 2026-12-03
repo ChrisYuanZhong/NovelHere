@@ -19,7 +19,8 @@ extension PlaybackCoordinator {
     /// `playedSecondsInSentence` as last read. Nil when there is no text.
     func lyricLine() -> LyricLine? {
         guard let text = NowPlayingLine.make(playheadText()) else { return nil }
-        let lines = LyricLines.split(text)
+        let width = min(max(preferences.lyricLineWidth, LyricLines.widths.lowerBound), LyricLines.widths.upperBound)
+        let lines = LyricLines.split(text, width: width)
         let unit = playheadUnitSeconds()
         guard lines.count > 1, unit > 0 else { return LyricLine(text: lines.first ?? text, nextLineStart: nil) }
         let total = Double(lines.reduce(0) { $0 + $1.count })

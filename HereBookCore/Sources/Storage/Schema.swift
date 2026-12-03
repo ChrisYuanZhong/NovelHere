@@ -33,8 +33,20 @@ enum Schema {
         migrator.registerMigration("v6") { db in
             try db.execute(sql: v6)
         }
+        migrator.registerMigration("v7") { db in
+            try db.execute(sql: v7)
+        }
         return migrator
     }
+
+    /// Decision 81: only a 400 or 415 for the same piece twice (about its text) writes an
+    /// `.unusable` row now. Earlier builds also wrote one for an answer judged silent or far
+    /// too short (a verdict decision 81 removed) and for other answers handed on; those
+    /// rows cannot be told from a 400 or 415, so every one goes, once. A real 400 or 415 is
+    /// learned again after two requests the service does not bill. The schema is unchanged.
+    private static let v7 = """
+        DELETE FROM audioPiece WHERE state = 'unusable';
+        """
 
     /// The book's own formatting (decision 70): `book.styleVersion`, which importers the
     /// chapters' style runs come from (`BookRecord.styleVersion`). Every book stored before

@@ -3,15 +3,14 @@ import ListeningContracts
 import TTSPlanning
 
 /// Decodes the bytes of one response from their start and analyzes the audio as it comes:
-/// silences, speech level, sentence timing, the usable/unusable verdict, and what to keep
-/// if the response is cut (PLAN 6.4, 6.7 rule 5).
+/// silences, speech level, sentence timing and the format check of the bytes (PLAN 6.4,
+/// decision 81).
 ///
 /// `Listening` creates one per response when its `PieceSink` is opened and starts
 /// `analyze()` in a task of its own. The analysis follows the response as it arrives and
 /// returns once the bytes have ended, which is when the sink is sealed: before the piece
-/// is settled, and with nothing but the byte source to tell it where the end is. A
-/// leftover of a killed process and a stored piece are analyzed the same way; their bytes
-/// have always ended.
+/// is settled, and with nothing but the byte source to tell it where the end is. Bytes
+/// that have ended already are analyzed the same way (`analyze(bytes:sentences:)`).
 ///
 /// It is a second decoder next to the one that plays the response (`MP3PCMSource`): that
 /// one starts where the listener is, this one must hear every sample. A 1,000-character
@@ -33,8 +32,8 @@ public actor PieceAnalyzer {
     ///     `PlannedPiece.sentences` (`AlignmentSentence.spoken(in:of:)`).
     ///   - secondsPerCharacter: audio seconds per character of this voice at the speed the
     ///     audio is made at, pauses included, as measured on its earlier pieces. It places
-    ///     the sentences of a response that has not ended or was cut; a whole response is
-    ///     measured by itself.
+    ///     the sentences of a response that has not ended; a whole response is measured by
+    ///     itself.
     ///   - speed: the speed the audio is made at (the SSML prosody rate); the pause
     ///     thresholds tuned on 1× audio are divided by it above 1× (design-2 §1.7).
     public init(
@@ -95,7 +94,7 @@ public actor PieceAnalyzer {
 
     private func result(decodeError: MP3DecodeError? = nil) -> AnalyzedAudio {
         AnalyzedAudio(
-            pass: pass, sentences: sentences, frames: decoder.frames,
+            pass: pass, sentences: sentences, frames: decoder.frames, strayByteCount: decoder.strayByteCount,
             secondsPerCharacter: secondsPerCharacter, decodeError: decodeError, speed: speed)
     }
 }

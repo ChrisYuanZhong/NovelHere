@@ -62,7 +62,7 @@ final class PlayerSheetMotion {
     }
 
     /// Has the system ask the sheet's custom detents for their heights again, at once (not
-    /// inside an animation of the sheet): the reader bar's pull (decision 79) moves its
+    /// inside an animation of the sheet): the reader bar's pull (decision 82) moves its
     /// detent's height with the finger (`PlayerPullDetent`).
     func invalidateDetents() {
         var responder: UIResponder? = marker

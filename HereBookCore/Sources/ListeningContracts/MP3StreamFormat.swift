@@ -7,8 +7,8 @@ import Foundation
 /// Who uses it: `Listening`, to turn the bytes of a response that is still arriving into
 /// seconds of audio (buffer level, "delivered faster than playback"); `AudioCodec`, as the
 /// expectation it checks real frame headers against. It is an estimate until a decoder has
-/// seen the headers: where a cut must be frame-accurate (salvage), `AudioCodec` finds the
-/// frame boundary in the bytes themselves.
+/// seen the headers: where a count must be frame-accurate, `AudioCodec` reads the frames
+/// in the bytes themselves (`MP3FrameMap`).
 ///
 /// Invariant: every frame has the same whole number of bytes (the initializers refuse
 /// combinations that would need padding frames), and the stream starts with a frame at

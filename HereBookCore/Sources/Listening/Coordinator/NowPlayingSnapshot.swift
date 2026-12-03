@@ -95,25 +95,33 @@ public enum NowPlayingLine {
 
 /// A long `NowPlayingLine` cut into lines shown one after another as the voice reads on
 /// (decision 75), each about what one line of the lock screen, a car's display or the
-/// compact player's header shows: 20 Chinese characters, or the 44 Latin characters as
-/// wide (the system font's average over English prose). Each line is filled: it ends after
+/// compact player's header shows: by default 18 Chinese characters, or the 40 Latin
+/// characters as wide (a Chinese character is 2.2 Latin ones wide, the system font's
+/// average over English prose), set in Settings → Reading Aloud. Each line is filled: it ends after
 /// the word that crosses the width, kept whole even when its end will not show (owner:
 /// "it is ok for it to be a bit longer"), or (CJK) at the width, with punctuation and
 /// closing quotes kept on the line they follow; at an earlier clause's end only when that
 /// leaves the line nearly full.
 public enum LyricLines {
-    /// A line's width: 44 Latin characters of 5, or 20 CJK characters of 11 (a CJK
-    /// character is 2.2 Latin ones wide).
-    public static let maxWidth = 220
+    /// A Latin character's width, the unit of a line's width.
+    public static let latinWidth = 5
+    /// A CJK or fullwidth character's width: 2.2 Latin ones.
+    public static let wideWidth = 11
+    /// The line width Settings starts with: 18 Chinese characters (owner, measured on
+    /// their phone), 40 Latin ones.
+    public static let defaultWidth = 18 * wideWidth
+    /// The widths Settings offers: 10 to 30 Chinese characters.
+    public static let widths = (10 * wideWidth)...(30 * wideWidth)
 
-    public static func split(_ line: String) -> [String] {
+    /// `line` as lines `width` wide (in `latinWidth` units).
+    public static func split(_ line: String, width: Int = defaultWidth) -> [String] {
         let characters = Array(line)
         var lines: [String] = []
         var start = 0
         while start < characters.count {
             while start < characters.count, characters[start] == " " { start += 1 }
             guard start < characters.count else { break }
-            let end = lineEnd(from: start, in: characters)
+            let end = lineEnd(from: start, width: width, in: characters)
             lines.append(String(characters[start..<end]).trimmingCharacters(in: .whitespaces))
             start = end
         }
@@ -121,7 +129,7 @@ public enum LyricLines {
     }
 
     /// Where the line that starts at `start` ends.
-    private static func lineEnd(from start: Int, in characters: [Character]) -> Int {
+    private static func lineEnd(from start: Int, width maxWidth: Int, in characters: [Character]) -> Int {
         // The first character past the width, and the last clause end before it.
         var filled = 0
         var index = start
@@ -160,7 +168,7 @@ public enum LyricLines {
     }
 
     private static func width(of character: Character) -> Int {
-        isWide(character) ? 11 : 5
+        isWide(character) ? wideWidth : latinWidth
     }
 
     static func isWide(_ character: Character) -> Bool {

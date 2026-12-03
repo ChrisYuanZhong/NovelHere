@@ -383,18 +383,47 @@ import TTSPlanning
         let harness = try await Self.runOut(preferences: ListeningPreferences(localVoiceGrace: .immediately))
         let chapter = await harness.chapter(0)
         await harness.play(item: 0)
-        // The cloud piece's boundaries before sentences 3 and 4 are estimates; sentence 5's
-        // is a detected silence.
-        let piece = Fixture.piece(chapter, sentences: 2..<6, confidences: [1, 0.1, 0.1, 1])
+        // The cloud piece's boundary before sentence 3 is an estimate; sentence 4's is a
+        // detected silence: sentences 2 and 3 are one unit.
+        let piece = Fixture.piece(chapter, sentences: 2..<6, confidences: [1, 0.1, 1, 1])
         harness.pieces.add(piece)
         await harness.publish(Fixture.audio(chapter, stored: [Fixture.piece(chapter, sentences: 0..<2), piece], revision: 2))
         // Sentence 3 is queued on the device; the cloud voice may not start early, at the
-        // piece's start, to reach sentence 4: sentences 2 and 3 would be said twice.
+        // piece's start, to reach it: sentence 2 would be said twice.
         #expect(!harness.queue.contains { $0.cloudRun?.plan.sentences.contains(3) == true })
         await harness.finishAndStartNext()
-        #expect(harness.queue.map(\.isLocal) == [true, true, false])
-        #expect(harness.queue[1].sentences == [harness.sentence(0, 4)])
-        #expect(harness.queue[2].cloudRun?.plan.sentences == [5])
+        #expect(harness.queue.map(\.isLocal) == [true, false])
+        #expect(harness.queue[0].sentences == [harness.sentence(0, 3)])
+        #expect(harness.queue[1].cloudRun?.plan.sentences == [4, 5])
+    }
+
+    /// Decision 81: a voice whose pauses the aligner does not detect (a piece with no entry
+    /// point but its start) no longer leaves the on-device voice reading to the end of the
+    /// piece over stored cloud audio. No unit of a stored piece lasts more than two
+    /// sentences, so the cloud voice takes over at most one sentence later, entered at the
+    /// aligner's estimate with the entry fade-in.
+    @Test func withoutADetectedPauseTheCloudVoiceTakesOverWithinASentence() async throws {
+        let harness = Harness(
+            chapters: [Fixture.chapter(0, paragraphs: [4, 4])], preferences: ListeningPreferences(localVoiceGrace: .immediately))
+        await harness.store(chapter: 0, [0..<2])
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        await harness.deliver(.finished(harness.queue[0].id))
+        let chapter = await harness.chapter(0)
+        await harness.play(item: 0)
+        #expect(harness.queue.first?.isLocal == true)
+        let piece = Fixture.piece(chapter, sentences: 2..<8, confidences: [1, 0, 0, 0, 0, 0])
+        harness.pieces.add(piece)
+        await harness.publish(Fixture.audio(chapter, stored: [Fixture.piece(chapter, sentences: 0..<2), piece], revision: 2))
+        await harness.finishAndStartNext()
+        #expect(harness.queue.map(\.isLocal) == [true, false])
+        #expect(harness.queue[0].sentences == [harness.sentence(0, 3)])
+        let plan = try #require(harness.queue[1].cloudRun?.plan)
+        #expect(plan.sentences == [4, 5, 6, 7])
+        #expect(plan.firstEntry == 2)
+        #expect(plan.startSample == CanonicalAudio.sampleCount(forSeconds: 0.13 + 2 * 2))
+        #expect(plan.fadeInSamples == CanonicalAudio.sampleCount(forSeconds: JoinPolicy.entryFadeInSeconds))
     }
 
     @Test func aRenderForAQueueThatWasThrownAwayIsDropped() async throws {

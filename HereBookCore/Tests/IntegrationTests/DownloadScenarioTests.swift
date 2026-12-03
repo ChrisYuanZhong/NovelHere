@@ -52,10 +52,11 @@ private func report(_ name: String, _ figures: @autoclosure () -> String) {
 
     /// PLAN 12's "20 s up / 40 s down" during a job, listener and job together: rule 6's
     /// governor keeps the losses of the hour within its strict threshold plus the one piece
-    /// that crosses it (measured: 6,496 counted in 17 losses, the largest a cut 1,000-character
-    /// job piece of 1,801; playback alone loses under 3,000). The job's share of the link
-    /// costs playback some on-device voice there (measured 326 s in the hour); the figures
-    /// are in docs-s3-scheduler.md.
+    /// that crosses it (measured: 7,342 counted in 15 losses, the largest a cut 1,000-character
+    /// job piece of 1,971; playback alone loses under 3,000). The job's share of the link
+    /// costs playback some on-device voice there (measured 848 s in the hour with nothing of
+    /// a cut response kept, decision 81; 326 s with the salvage of builds before it, when
+    /// playback also had 2,659 s of cloud audio instead of 2,120 s).
     @Test func aFlappingLinkDuringAJobKeepsTheLossesInTheFigures() async {
         let warmUp: TimeInterval = 300
         var link = LinkScript()
@@ -71,7 +72,7 @@ private func report(_ name: String, _ figures: @autoclosure () -> String) {
         #expect(lost <= RetryDefaults.strictAboveLostCounted + largest)
         #expect(largest <= 2 * (1000 + RequestSize.longestSentenceCharacters))
         // The job never takes playback's place: playback gets most of its hour from the cloud.
-        #expect(rig.cloudAudio(from: warmUp, to: warmUp + 3600) >= 0.6 * 3600)
+        #expect(rig.cloudAudio(from: warmUp, to: warmUp + 3600) >= 0.55 * 3600)
         #expect(rig.jobDeliveries.reduce(0) { $0 + $1.audioSeconds } > 0)
         await rig.expectInvariants()
     }

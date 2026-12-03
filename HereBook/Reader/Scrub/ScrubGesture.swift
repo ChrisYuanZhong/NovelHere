@@ -12,7 +12,7 @@ import Foundation
 ///   goes on scrubbing: the scrubber starts at the touch-down x and moves to where the
 ///   finger is, so the travel since the touch went down counts.
 /// - A drag that passes the slop first, mainly up, pulls the full player up from the bar
-///   (decision 79): the bar presents it and its top follows the finger (`pullBegin`,
+///   (decision 82): the bar presents it and its top follows the finger (`pullBegin`,
 ///   `pullMove`) until the lift lets it go (`pullEnd`). It never scrubs. A slow start the
 ///   hold opened the scrubber for, the finger not yet past the slop, still pulls when it
 ///   leaves mainly up: the scrubber closes where it opened (`end`) and the pull begins.

@@ -150,7 +150,7 @@ private func burst(_ count: Int, _ requestClass: RequestClass, on limiter: Slidi
     @Test func theSlotIsRefundedOnlyForARequestThatWasNeverSent() {
         let outcomes: [AttemptOutcome] = [
             .neverSent(.noPath), .neverSent(.dns), .neverSent(.connection), .neverSent(.tls), .neverSent(.policy),
-            .notFullySent, .possiblySent, .startedThenDropped, .silentAudio, .complete,
+            .notFullySent, .possiblySent, .startedThenDropped, .invalidAudio, .complete,
             .httpStatus(400), .httpStatus(401), .httpStatus(429), .httpStatus(503),
         ]
         for outcome in outcomes {

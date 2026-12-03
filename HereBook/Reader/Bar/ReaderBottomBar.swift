@@ -12,7 +12,7 @@ import SwiftUI
 /// 100 ms, or dragging sideways on it straight away, stretches its glass into a full-width
 /// track and pushes the chapter buttons off the screen (the owner's push, not a fade), and
 /// the finger slides on without lifting (requests-4 decision 28, `ScrubGesture`). Swiping
-/// up on the capsule pulls the full player up under the finger instead (decision 79,
+/// up on the capsule pulls the full player up under the finger instead (decision 82,
 /// `PlayerPull`).
 /// This is the one exception to PLAN §10's "glass comes only from standard components"; it
 /// uses `Glass.regular` only. Its metrics match the system bar it replaced (measured on the
@@ -25,7 +25,7 @@ import SwiftUI
 /// adjustable "Position in Chapter" item instead. It owns the scrubber's three haptics.
 struct ReaderBottomBar: View {
     let reader: ReaderModel
-    /// The swipe up's finger, which the full player's top follows (decision 79).
+    /// The swipe up's finger, which the full player's top follows (decision 82).
     let pull: PlayerPull
     /// Whether a swipe up pulls the player with the finger: not where the sheet shows full
     /// height (iPhone landscape) or as a form sheet (regular width), where it opens the
@@ -35,7 +35,7 @@ struct ReaderBottomBar: View {
     /// decision 65).
     let showsPlayer: () -> Void
     /// A swipe up began: the reader presents the full player at once, with no animation, its
-    /// top where `pull` says (decision 79).
+    /// top where `pull` says (decision 82).
     let pullsPlayer: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -54,7 +54,7 @@ struct ReaderBottomBar: View {
     @State private var holdRelease: Task<Void, Never>?
     /// The full-width bar on screen.
     @State private var barFrame = CGRect.zero
-    /// A swipe up pulls the player (decision 79): the bar's top when it began, where the
+    /// A swipe up pulls the player (decision 82): the bar's top when it began, where the
     /// player's top starts, and the speed of the lift.
     @State private var isPulling = false
     @State private var pullOrigin: CGFloat = 0
@@ -369,7 +369,7 @@ struct ReaderBottomBar: View {
         perform(press.ended(at: time))
     }
 
-    // MARK: - The swipe up (decision 79)
+    // MARK: - The swipe up (decision 82)
 
     /// A swipe up began `dy` points from the touch-down: the player comes up from the bar's
     /// top edge, following the finger. Not while the book isn't open for reading (Now

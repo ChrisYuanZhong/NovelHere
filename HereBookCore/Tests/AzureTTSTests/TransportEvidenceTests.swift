@@ -220,11 +220,10 @@ struct TransportEvidenceTests {
         #expect(completion.localFailure == nil)
         #expect(!completion.responseIsNotAudio)
         #expect(completion.outcome() == .complete)
-        #expect(completion.outcome(audio: .silentOrTooShort) == .silentAudio)
+        #expect(completion.outcome(audio: .noFrames) == .invalidAudio)
         #expect(AttemptClassifier.cost(of: completion.outcome()).characters == .used)
-        // Chunked on HTTP/1.1, the way the service sends its audio: the transport cannot
-        // prove the end, also when the last chunk came. The audio judges it.
-        #expect(completion.endOfBodyUnverified)
+        // Chunked on HTTP/1.1, the way the service sends its audio on HTTP/1.1.
+        #expect(completion.bodyFraming == .chunked)
         #expect(completion.networkProtocol == .http1)
         #expect(!completion.reusedConnection)
         #expect(!completion.wasResent)
@@ -266,7 +265,7 @@ struct TransportEvidenceTests {
         #expect(transcript.bytes == audio)
         #expect(completion.report.urlErrorCode == nil)
         #expect(completion.networkProtocol == .http1)
-        #expect(!completion.endOfBodyUnverified)
+        #expect(completion.bodyFraming == .contentLength)
         #expect(completion.outcome() == .complete)
     }
 
@@ -306,8 +305,7 @@ struct TransportEvidenceTests {
         let cost = AttemptClassifier.cost(of: completion.outcome())
         #expect(cost.characters == .unreceivedPartLost)
         #expect(server.requests.count == 1)
-        // The transport saw the drop: there is nothing unverified about it.
-        #expect(!completion.endOfBodyUnverified)
+        #expect(completion.bodyFraming == .contentLength)
     }
 
     /// The idle second runs from the last bytes, which the server sends half a second in.
@@ -360,24 +358,26 @@ struct TransportEvidenceTests {
         #expect(completion.timing.totalSeconds >= 1.8)
     }
 
-    /// PLAN 6.7 "Response started, then dropped: 200 received, stream ends early". The
-    /// service sends its audio without a length (measured), which on HTTP/1.1 is a chunked
-    /// body. A server or a proxy that gives up between two chunks closes the connection
-    /// without the last chunk, and URLSession reports a task that ended without an error:
-    /// status 200, every byte delivered, nothing that tells it from a whole answer.
-    ///
-    /// This module cannot tell the two apart and says so (`endOfBodyUnverified`); the
-    /// caller judges the piece by its audio (`ReceivedAudioVerdict`, AudioCodec's
-    /// `AnalyzedAudio.verdict(speed:)`), which for such bytes is `.cut`, and that makes it a
-    /// drop.
-    @Test func aChunkedAnswerThatEndsWithoutItsLastChunkIsJudgedByItsAudio() async throws {
-        let audio = Fake.audio(2_880)
+    /// Decision 81: whether an answer is whole is the transfer's end. What URLSession reports
+    /// when an HTTP/1.1 answer ends early, each way (docs/cloud-audio-checks.md, "What the
+    /// connection reports"; HTTP/2 was measured with a TLS server outside the repository):
+    /// every failure of the connection is an error, a reset included, and so is a close in
+    /// the middle of a chunk or before the length. Two endings are reported clean: a close
+    /// between two chunks, which only the sender makes, and anything that ends a body framed
+    /// by the close of the connection, a reset included. A reset is made here by closing
+    /// with the request's body unread.
+    @Test(arguments: EarlyEnd.allCases)
+    func whatTheTransportReportsWhenAnAnswerEndsEarly(_ ending: EarlyEnd) async throws {
+        let audio = Fake.audio(8_000)
         let delivered = Signal()
         let server = try await LoopbackServer.start { connection, _ in
-            _ = await connection.readRequest()
-            await connection.send(responseHead(200, ["Content-Type: audio/mpeg", "Transfer-Encoding: chunked"]))
-            await connection.sendChunk(audio)
-            // Closed after the first chunk was handed on, and without `sendLastChunk`.
+            if ending.resets {
+                guard await connection.readHead() != nil else { return }
+            } else {
+                _ = await connection.readRequest()
+            }
+            await connection.send(responseHead(200, ["Content-Type: audio/mpeg"] + ending.framingHeaders(total: 20_000)))
+            await connection.send(ending.framed(audio))
             await delivered.hold()
             connection.close()
         }
@@ -391,23 +391,17 @@ struct TransportEvidenceTests {
             case .responseStarted: break
             case .bytes(let data):
                 received += data.count
-                if received == audio.count { delivered.open() }
+                if received >= ending.deliveredBytes(of: audio) { delivered.open() }
             case .finished(let completion): terminal = completion
             }
         }
         let completion = try #require(terminal)
 
         #expect(completion.report.httpStatus == 200)
-        #expect(completion.report.bytesReceived == audio.count)
-        #expect(harness.metrics.values.last?.transactionMetrics.last?.networkProtocolName == "http/1.1")
-        // The transport alone takes it for a whole answer, and says it cannot know.
-        #expect(completion.report.urlErrorCode == nil)
-        #expect(completion.endOfBodyUnverified)
         #expect(completion.networkProtocol == .http1)
-        #expect(completion.outcome() == .complete)
-        // With the decoder's verdict it is the drop it was.
-        #expect(completion.outcome(audio: .cut) == .startedThenDropped)
-        #expect(AttemptClassifier.cost(of: completion.outcome(audio: .cut)).characters == .unreceivedPartLost)
+        #expect(completion.bodyFraming == ending.bodyFraming)
+        #expect(completion.report.urlErrorCode == ending.expectedError)
+        #expect(completion.outcome() == (ending.expectedError == nil ? .complete : .startedThenDropped))
     }
 
     @Test func cancelingAnArrivingAnswerIsStartedThenDroppedAndCanceledByUs() async throws {
@@ -441,13 +435,12 @@ struct TransportEvidenceTests {
     }
 
     /// A portal or a proxy answering in the service's place: nothing is forwarded, nothing
-    /// is counted, and it is not "silent audio".
+    /// is counted, and it is not `invalidAudio` (the format check does not count for it).
     @Test func aSuccessThatIsNotAudioIsForwardedToNobody() async throws {
         let page = "<html><body>Please sign in to the network.</body></html>"
         let server = try await LoopbackServer.start { connection, _ in
             _ = await connection.readRequest()
-            // Without a length, as the service's own answers: what makes an audio answer's
-            // end doubtful does not make this one so.
+            // Without a length, as the service's own answers.
             await connection.send(responseHead(200, ["Content-Type: text/html; charset=utf-8", "Transfer-Encoding: chunked"]))
             await connection.sendChunk(Data(page.utf8))
             await connection.sendLastChunk()
@@ -464,9 +457,8 @@ struct TransportEvidenceTests {
         #expect(completion.report.urlErrorCode == nil)
         #expect(completion.report.bytesReceived == page.utf8.count)
         #expect(completion.outcome() == .neverSent(.tls))
-        #expect(completion.outcome(audio: .silentOrTooShort) == .neverSent(.tls))
-        // Only an audio answer has an end to doubt.
-        #expect(!completion.endOfBodyUnverified)
+        #expect(completion.outcome(audio: .noFrames) == .neverSent(.tls))
+        #expect(completion.bodyFraming == .chunked)
     }
 
     @Test func aRedirectIsNotFollowed() async throws {
@@ -486,4 +478,78 @@ struct TransportEvidenceTests {
         #expect(server.requests.count == 1)
         #expect(elsewhere.connectionCount == 0)
     }
+}
+
+/// One way an HTTP/1.1 answer of 20,000 bytes ends after 8,000 of them, and what URLSession
+/// reports for it (measured on loopback; decision 81).
+enum EarlyEnd: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// Two whole chunks, then the connection is closed: no last chunk. Only a sender (the
+    /// server or a proxy that gave up) ends a body so. Reported clean.
+    case closeBetweenChunks
+    /// The second chunk is cut in its middle, then closed.
+    case closeInsideAChunk
+    /// A chunk's size line is cut, then closed: the framing cannot be read.
+    case closeInsideASizeLine
+    /// Two whole chunks, then the connection is reset.
+    case resetBetweenChunks
+    /// 8,000 of a `Content-Length` of 20,000, then closed.
+    case closeBeforeTheLength
+    /// 8,000 of a `Content-Length` of 20,000, then reset.
+    case resetBeforeTheLength
+    /// No length, not chunked: the close is the end. Reported clean.
+    case closeWithoutFraming
+    /// No length, not chunked, and the connection is reset: reported clean all the same.
+    case resetWithoutFraming
+
+    var testDescription: String { rawValue }
+
+    var resets: Bool { [.resetBetweenChunks, .resetBeforeTheLength, .resetWithoutFraming].contains(self) }
+
+    var bodyFraming: BodyFraming {
+        switch self {
+        case .closeBetweenChunks, .closeInsideAChunk, .closeInsideASizeLine, .resetBetweenChunks: .chunked
+        case .closeBeforeTheLength, .resetBeforeTheLength: .contentLength
+        case .closeWithoutFraming, .resetWithoutFraming: .connectionClose
+        }
+    }
+
+    /// `URLError.Code` raw value; nil: the task ends without an error.
+    var expectedError: Int? {
+        switch self {
+        case .closeBetweenChunks, .closeWithoutFraming, .resetWithoutFraming: nil
+        case .closeInsideASizeLine: URLError.Code.cannotParseResponse.rawValue
+        case .closeInsideAChunk, .resetBetweenChunks, .closeBeforeTheLength, .resetBeforeTheLength:
+            URLError.Code.networkConnectionLost.rawValue
+        }
+    }
+
+    func framingHeaders(total: Int) -> [String] {
+        switch bodyFraming {
+        case .chunked: ["Transfer-Encoding: chunked"]
+        case .contentLength: ["Content-Length: \(total)"]
+        case .connectionClose, .streamFrames: ["Connection: close"]
+        }
+    }
+
+    /// The bytes on the wire for `audio` (8,000 bytes).
+    func framed(_ audio: Data) -> Data {
+        func chunk(_ data: Data, declared: Int? = nil) -> Data {
+            Data("\(String(declared ?? data.count, radix: 16))\r\n".utf8) + data + Data("\r\n".utf8)
+        }
+        let first = audio.prefix(4_000), second = audio.suffix(4_000)
+        switch self {
+        case .closeBetweenChunks, .resetBetweenChunks:
+            return chunk(first) + chunk(second)
+        case .closeInsideAChunk:
+            // The second chunk says 8,000 and brings 4,000.
+            return chunk(first) + Data("\(String(8_000, radix: 16))\r\n".utf8) + second
+        case .closeInsideASizeLine:
+            return chunk(first) + chunk(second) + Data("fa".utf8)
+        case .closeBeforeTheLength, .resetBeforeTheLength, .closeWithoutFraming, .resetWithoutFraming:
+            return audio
+        }
+    }
+
+    /// Body bytes the client has before the connection ends.
+    func deliveredBytes(of audio: Data) -> Int { audio.count }
 }

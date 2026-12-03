@@ -16,7 +16,7 @@ struct SentenceAlignment: Equatable {
         /// (`SentenceTiming.minimumEntrySilenceSeconds(speed:)`).
         var minimumEntrySilence: TimeInterval = SentenceTiming.minimumEntrySilenceSeconds
 
-        /// Audio may be entered here, and a cut response may be cut here.
+        /// Audio may be entered here: the next sentence's offset is an entry point.
         var isConfirmed: Bool {
             certainty >= SentenceTiming.entryConfidence && silence.duration >= minimumEntrySilence
         }
@@ -58,10 +58,15 @@ struct SentenceAlignment: Equatable {
 ///   has probably not ended yet.
 ///
 /// A sentence end may stay unassigned (the voice made no pause there); its time is then
-/// shared out by character count between its neighbors and nobody enters the audio there.
+/// shared out by character count between its neighbors: an estimate, whose error grows
+/// with the distance to the nearest assigned silence and can be seconds. It is no entry
+/// point; in a stored piece the coordinator enters one only where a unit would otherwise
+/// last more than two sentences (`PieceLayout.boundedUnits`, decision 81).
 /// The certainty of an assignment is how much more the best alignment without it costs. In
-/// a cut response, where what is sure is kept for good (PLAN 6.7 rule 5), an end must also
-/// lie in a silence no comma makes and take a time that fits its text (`canEndBeSure`).
+/// audio that is not whole (a response still arriving), an end must also lie in a silence
+/// no comma makes and take a time that fits its text (`canEndBeSure`) before the audio is
+/// entered there. Where that misses, a highlight or an entry is off; nothing else follows
+/// from it: nothing of a response that is not whole is kept (decision 81).
 ///
 /// The weights were set on the six spoken responses of M0 spike a and on built audio.
 /// There is no ground truth for real speech yet (spike b).

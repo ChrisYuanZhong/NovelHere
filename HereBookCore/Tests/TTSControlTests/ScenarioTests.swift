@@ -107,6 +107,14 @@ private struct Simulation {
     func checks(from start: TimeInterval, to end: TimeInterval) -> [TimeInterval] { checks.filter { $0.time >= start && $0.time < end }.map(\.time) }
     var isOnLocalVoice: Bool { localVoice }
 
+    /// The most checks the gate may ask for (decision 80): one before each text request, and
+    /// inside each gap after a loss, while the on-device voice stands in, one at the loss and
+    /// then one a minute until the next text request.
+    var mostChecksOnTheSchedule: Int {
+        let gaps = losses.map { loss in (texts.first { $0.time > loss.time }?.time ?? now) - loss.time }
+        return texts.count + gaps.map { Int(($0 / RetryDefaults.gapCheckIntervalSeconds).rounded(.up)) }.reduce(0, +)
+    }
+
     private var pendingAudio: TimeInterval {
         pendingTexts.reduce(0) { $0 + ($1.purpose == .buffering ? 0 : TimeInterval($1.characters) * Self.secondsPerCharacter) }
     }
@@ -525,8 +533,13 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
         #expect(sim.lost(from: 3600, to: 7200) <= 400)
         #expect(sim.lost(from: 7200, to: 10_800) <= 400)
         #expect(sim.texts(from: 3600, to: 10_800).count <= 4)
-        // Every check that mattered passed: one per text request, none in between.
-        #expect(sim.checks.count == sim.texts.count)
+        // Every check passed, one before each text request. With the on-device voice
+        // standing in, the free check also runs inside the gaps, once a minute (decision
+        // 80). Passes with no failure before them grant no early attempt, so the waits above
+        // are those of the gap ladder.
+        #expect(sim.checks.allSatisfy { $0.passed })
+        #expect(sim.checks.count > sim.texts.count)
+        #expect(sim.checks.count <= sim.mostChecksOnTheSchedule)
     }
 
     /// (c) with short sentences: the first sentence of each cut response is recovered, and
@@ -556,7 +569,10 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
         #expect(sim.localVoiceSeconds > 3500)
         #expect(sim.texts.count <= 6)
         #expect(sim.lostCounted <= 1200)
-        #expect(sim.checks.count <= 6)
+        // The free check runs inside the gaps while the on-device voice stands in (decision
+        // 80), once a minute; on this link it always passes and grants nothing.
+        #expect(sim.checks.allSatisfy { $0.passed })
+        #expect(sim.checks.count <= sim.mostChecksOnTheSchedule)
     }
 
     /// (d) 20 s good / 40 s dead for an hour, the path "satisfied" throughout.
@@ -903,7 +919,7 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
         let results: [TextResult] = [
             .complete(), .complete(), .complete(), .complete(fasterThanPlayback: false), .possiblySent(),
             .dropped(keptCounted: 50, deliveredCharacters: 30), .neverSent(.connection), .neverSent(.noPath), .notFullySent,
-            .silentAudio, .http(429), .http(503), .http(400), .http(401), .http(403, hints: ServerHints(bodyMentionsQuota: true)),
+            .invalidAudio, .http(429), .http(503), .http(400), .http(401), .http(403, hints: ServerHints(bodyMentionsQuota: true)),
         ]
         let checkResults: [CheckResult] = [
             .ok, .ok, .ok, .noAnswer, .noPath, .answered(status: 503, roundTripSeconds: 0.1),

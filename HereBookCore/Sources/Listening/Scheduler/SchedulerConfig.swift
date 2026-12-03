@@ -157,18 +157,15 @@ public protocol ConfigSuccessRecording: Sendable {
     func markSucceeded(configID: String) async
 }
 
-/// What `SynthesisScheduler.salvageLeftovers` did with the leftovers of a killed process.
-public struct LeftoverSalvageReport: Sendable, Equatable {
-    /// Ended with `fail(keeping:)` and something kept.
-    public var kept: Int
-    /// Ended with nothing kept (no confirmed sentence end, or the chapter text changed).
+/// What `SynthesisScheduler.discardLeftovers` did with the leftovers of a killed process.
+public struct LeftoverReport: Sendable, Equatable {
+    /// Ended with nothing kept.
     public var discarded: Int
     /// Could not be ended now (the store refused); handed back again by the next
     /// reconciliation.
     public var unsettled: Int
 
-    public init(kept: Int = 0, discarded: Int = 0, unsettled: Int = 0) {
-        self.kept = kept
+    public init(discarded: Int = 0, unsettled: Int = 0) {
         self.discarded = discarded
         self.unsettled = unsettled
     }

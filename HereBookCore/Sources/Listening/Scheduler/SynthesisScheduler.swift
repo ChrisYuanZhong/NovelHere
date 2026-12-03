@@ -37,8 +37,8 @@ import TTSPlanning
 ///                                                          `synthesize`)
 ///     receiver events: responseStarted (2xx audio) -> audioStore.openSink + PieceAnalyzer
 ///                      bytes -> sink.append, gate.noteBytesReceived (also on responseStarted)
-///                      finished -> sink.seal -> analysis -> completion.outcome(audio: verdict)
-///                      -> end the sink (finish / fail(keeping:) / failAsUnusable)
+///                      finished -> sink.seal -> analysis -> completion.outcome(audio: check)
+///                      -> end the sink (finish / fail(keeping:))
 ///                      -> gate.finishText -> limiter.settle, noteRateLimited
 ///                      -> ledger.settle -> followUp (exclusions, re-sanitize once)
 ///                      -> link memory, first success, diagnostics .request, .audio event
@@ -143,8 +143,9 @@ public actor SynthesisScheduler: SynthesisScheduling {
     var heldNextConfigID: String?
     /// Configs whose secrets could not be read (`LocalRequestFailure.secretStoreUnavailable`).
     var heldForSecrets: Set<String> = []
-    /// 400 / 415 answers per piece and voice (`PieceErrorPolicy`), until the book's text
-    /// changes or the book is forgotten.
+    /// Piece errors per piece and voice (`PieceErrorPolicy`: a 400 / 415, an undocumented
+    /// status, a 200 whose body is not audio), until the book's text changes or the book is
+    /// forgotten.
     var rejections: [RejectionKey: Int] = [:]
     var succeededConfigs: Set<String> = []
     /// Audio of complete pieces per voice: seconds, characters and pieces.
@@ -328,67 +329,25 @@ public actor SynthesisScheduler: SynthesisScheduling {
         resumePositions = positions
     }
 
-    /// Settles what a killed process left (`AudioStore.reconcile().leftovers`): each
-    /// leftover's bytes are analyzed against its planned sentences (TTS text found by hash
-    /// in today's chapter) as a cut response, and the sink ended with `fail(keeping:)` —
-    /// with `PiecePlanner`-style salvage when a sentence end is confirmed, nil otherwise or
-    /// when the chapter text no longer holds the sentences. What was kept is credited to
-    /// the ledger that booked its request lost (`creditSalvage`). Called once at launch, off
-    /// the launch path, after `setConfigs` and `start`.
-    public func salvageLeftovers(_ leftovers: [Leftover]) async -> LeftoverSalvageReport {
-        var report = LeftoverSalvageReport()
+    /// Ends what a killed process left (`AudioStore.reconcile().leftovers`) with nothing
+    /// kept (decision 81): a leftover's transfer was never seen to end, so it is a broken
+    /// transfer, and its sentences are a hole again, bought again when they are needed. The
+    /// ledger booked its request as lost when this launch found it pending. Called once at
+    /// launch, off the launch path, after `setConfigs` and `start`.
+    public func discardLeftovers(_ leftovers: [Leftover]) async -> LeftoverReport {
+        var report = LeftoverReport()
         for leftover in leftovers {
-            let piece = leftover.record.piece
-            let outcome = await LeftoverSalvager.salvage(
-                leftover, bookText: dependencies.bookText,
-                secondsPerCharacter: secondsPerCharacter(for: piece.fingerprint))
-            let chapter = ChapterKey(bookID: piece.bookID, chapterIndex: piece.chapterIndex)
-            audioChanged(in: chapter)
-            switch outcome {
-            case .kept(let ttsText):
-                report.kept += 1
-                await creditSalvage(ttsText: ttsText, voice: piece.fingerprint)
-                await publishAudio(chapter)
-            case .discarded: report.discarded += 1
-            case .unsettled: report.unsettled += 1
+            do {
+                try await leftover.sink.fail(keeping: nil)
+                report.discarded += 1
+            } catch {
+                report.unsettled += 1
             }
+            let piece = leftover.record.piece
+            audioChanged(in: ChapterKey(bookID: piece.bookID, chapterIndex: piece.chapterIndex))
         }
         await runPass()
         return report
-    }
-
-    /// PLAN 6.6: received is "sentences whose audio was kept". The killed process's request
-    /// was booked lost when this launch found it pending; the kept sentences are counted
-    /// (`BillableCounter`, as when the request was sent) under a config with the piece's
-    /// voice and credited back. A piece names its voice, not its key: the keys of the
-    /// configs with that voice are credited in the user's order, each up to what it booked
-    /// lost so.
-    private func creditSalvage(ttsText: String, voice: VoiceFingerprint) async {
-        // The piece was made at the speed it names, which need not be today's.
-        var configs = roster.all.compactMap { config -> (azure: AzureVoiceConfig, key: String)? in
-            guard let pushed = config.azure, let key = config.keyFingerprint else { return nil }
-            let rate = voice.serverRate.flatMap(Double.init) ?? PlaybackRate.normal
-            let azure = ConfigRoster.voice(pushed, at: rate)
-            guard azure.fingerprint == voice else { return nil }
-            return (azure, key)
-        }
-        // A download's piece was made with its frozen voice, which the config may no longer
-        // have (design-3 §6.1).
-        for downloadVoice in downloadSources.flatMap(\.voices) + (download.map { [$0.voice] } ?? [])
-        where downloadVoice.fingerprint == voice {
-            guard let live = roster.usable(downloadVoice.configID), let settings = frozenSettings(of: downloadVoice) else {
-                continue
-            }
-            let frozen = live.withFrozenVoice(settings)
-            configs.append((frozen.azure, frozen.keyFingerprint))
-        }
-        guard let first = configs.first else { return }
-        var left = BillableCounter.count(text: ttsText, config: first.azure)
-        var credited: Set<String> = []
-        for config in configs where left > 0 && credited.insert(config.key).inserted {
-            guard let ledger = keys[config.key]?.ledger else { continue }
-            left -= await ledger.creditSalvagedOrphans(left)
-        }
     }
 
     /// Does what is due at `clock.now()`: gate actions, timers that have expired, planning.

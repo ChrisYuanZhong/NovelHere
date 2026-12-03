@@ -9,7 +9,7 @@ import os
 ///
 /// | Argument | Effect |
 /// |---|---|
-/// | `-HBFontReport 1` | Right after the launch: logs what the process can see (every `UIFont.familyNames` family with its Chinese language tags, PingFang SC / TC, the PostScript names the system font relies on, and each catalog family's state) and writes it to Library/Caches/font-report.txt. |
+/// | `-HBFontReport 1` | Right after the launch: logs what the process can see (every `UIFont.familyNames` family with its Chinese language tags, PingFang SC / TC, the PostScript names the system font relies on, and each catalog family's state, then the families remembered for the launch's matches and the reader's family they start with, decision 79) and writes it to Library/Caches/font-report.txt. The launch's catalog probe may still be under way. |
 /// | `-HBFontReport probe` | The same, then matches each catalog family not on the device and cancels at `willBeginDownloading`: "downloadable", "on the device" (matched without a download) or "unknown". Only Apple's font catalog is contacted; nothing is downloaded. |
 /// | `-HBFontDownloadFail 1` | Before the launch: every font match shows about 4 s of progress, then fails as a connection failure (Cancel Download, and the download's failure alert); nothing is contacted. |
 /// | `-HBFontDownloadFail stall` | Before the launch: every font match begins a 12.5 MB download, then sends only `stalled` every 0.5 s and never ends, as CoreText does while iOS holds a download (with `-HBFontNetwork`: the row's waiting line); nothing is contacted. |
@@ -42,7 +42,8 @@ enum DebugFonts {
             network: {
                 let network = fake ?? FontPathMonitor.shared.network
                 return allowsCellular && network == .cellularOnly ? .other : network
-            })
+            },
+            memory: .defaults(defaults))
     }
 
     private static func coreTextMatcher(_ defaults: UserDefaults) -> CoreTextFontMatcher {
@@ -66,9 +67,11 @@ enum DebugFonts {
     }
 
     /// `-HBFontReport 1|probe`.
-    static func reportIfAsked(_ defaults: UserDefaults) async {
+    static func reportIfAsked(_ defaults: UserDefaults, remembered: Set<String>, readerFamily: String?) async {
         guard let mode = defaults.string(forKey: "HBFontReport"), mode == "1" || mode == "probe" else { return }
         var lines = await report()
+        lines.append("Remembered (decision 79): \(remembered.isEmpty ? "none" : remembered.sorted().joined(separator: ", "))")
+        lines.append("Reader's family kept for the launch (decision 79): \(readerFamily ?? "none")")
         if mode == "probe" { lines += await probe() }
         for line in lines { logger.info("\(line, privacy: .public)") }
         if let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
@@ -148,7 +151,8 @@ enum DebugFonts {
 
 /// A scripted match with no network (`-HBFontDownloadFail 1|stall`): about 4 s of progress
 /// and then a connection failure; or the start of a 12.5 MB download and then only `stalled`
-/// every 0.5 s with no end, as CoreText does while iOS holds a download.
+/// every 0.5 s with no end, as CoreText does while iOS holds a download. A match that refuses
+/// the download ends before it, as if the font were not on the device.
 private nonisolated struct ScriptedFailureFontMatcher: FontMatching {
     let stalls: Bool
 
@@ -158,6 +162,13 @@ private nonisolated struct ScriptedFailureFontMatcher: FontMatching {
         let task = Task {
             let total: Int64 = 12_500_000
             continuation.yield(.querying)
+            // A match that refuses the download (the launch's of a remembered family) ends
+            // here, as CoreText's does.
+            guard allowsDownload() else {
+                continuation.yield(.canceled)
+                continuation.finish()
+                return
+            }
             continuation.yield(.willBeginDownloading)
             continuation.yield(.downloading(FontDownloadProgress(downloadedBytes: 0, totalBytes: total)))
             if stalls {

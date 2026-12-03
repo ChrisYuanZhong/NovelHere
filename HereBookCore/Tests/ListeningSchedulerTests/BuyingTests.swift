@@ -178,6 +178,40 @@ private func disjoint(_ sent: [ListeningSimulation.SentRecord]) -> Bool {
         let piece = await harness.piece(of: 1)
         #expect(piece?.range.upperBound == target)
     }
+
+    /// Decision 78 (the 22:56:52Z switch of 2026-12-01): "上一句" moves the playhead to the
+    /// sentence before; when that sentence has no audio, it is what the listener waits for,
+    /// so it is bought first, and the back-fill before it after it. Bought the other way
+    /// round, the playhead's piece came behind the seek pacing (about 4.3 s) and the 4 s
+    /// grace gave the sentence to the on-device voice although the network worked.
+    @Test func previousSentenceIntoAHoleBuysThatSentenceFirst() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.start()
+        let target = 30
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: target)
+        await harness.advance(by: 0.6)
+        try #require(harness.requests.count == 1)
+        #expect(await harness.piece(of: 0)?.range.lowerBound == target)
+        await harness.answer(0, with: Responses.whole(Fixture.audio))
+        await harness.listen(.playing, at: target, stayed: 1)
+        await harness.advance(by: 1)
+
+        // "上一句": the playhead goes to the sentence before, which has no audio.
+        await harness.listen(
+            .waitingForNetwork(since: harness.clock.now()), at: target - 1, generation: 2, previousSentence: true)
+        await harness.advance(by: 0.7)
+        try #require(harness.requests.count == 2)
+        let first = try #require(await harness.piece(of: 1))
+        #expect(first.range.contains(target - 1))
+        // The back-fill before it follows.
+        await harness.answer(1, with: Responses.whole(Fixture.audio))
+        await harness.listen(.playing, at: target - 1, generation: 2, stayed: 1, previousSentence: true)
+        await harness.advance(by: 5)
+        try #require(harness.requests.count >= 3)
+        let backfill = try #require(await harness.piece(of: 2))
+        #expect(backfill.range.upperBound <= first.range.lowerBound)
+    }
 }
 
 @Suite struct NeverBuyTwiceTests {

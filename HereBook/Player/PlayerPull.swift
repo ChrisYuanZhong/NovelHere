@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// The reader bar's swipe up (decision 79): a drag that leaves the bar's capsule mainly up
+/// The reader bar's swipe up (decision 82): a drag that leaves the bar's capsule mainly up
 /// presents the full player at once, with no animation of its own, and its top follows the
 /// finger: it starts at the bar's top edge, so the bar turns into the player, and moves as
 /// far as the finger does, from the bar's top to the large height (the compact column's
@@ -112,7 +112,7 @@ struct PullVelocity: Equatable {
     }
 }
 
-/// The sheet's height while the reader bar's pull holds it (decision 79): one detent whose
+/// The sheet's height while the reader bar's pull holds it (decision 82): one detent whose
 /// height moves with the finger, so the sheet keeps the same selected detent all the way and
 /// only its height is resolved again (`PlayerSheetMotion.invalidateDetents`); a new
 /// `.height` detent at each move made the system put the sheet back at another of its heights

@@ -34,7 +34,8 @@ nonisolated struct AppleChineseFont: Sendable, Hashable, Identifiable {
 /// that lists the catalog. Legacy duplicates (STSong, STKaiti, STHeiti, SimSong, Hei, Kai,
 /// Apple LiGothic / LiSung) are left out, and so are BiauKai and Hiragino Sans CNS, which
 /// the iOS 27 catalog does not know (`-HBFontReport probe`: the match ends without a
-/// download offered). The probe checks each entry against the device's catalog.
+/// download offered). The probe checks each entry against the device's catalog. STKaiti and
+/// STSong come with the Kaiti and Songti downloads (`companions`, `downloads`).
 nonisolated enum AppleChineseFonts {
     static let all: [AppleChineseFont] = simplified + traditional
 
@@ -77,10 +78,77 @@ nonisolated enum AppleChineseFonts {
         AppleChineseFont(family: "Yuppy TC", script: .traditional, catalogName: LocalizedStringResource("Yuppy TC", comment: "Font list: Apple's downloadable Chinese font family, shown until it is on the device (雅痞-繁).")),
     ]
 
+    /// Families Apple's downloads bring besides the catalog's (decision 79): legacy
+    /// duplicates the list offers no download row for, listed like any installed family once
+    /// on the device (decision 36's "Huawen Kaiti", 华文楷体), and named here for when the
+    /// reader's font is one of them and not on the device.
+    static let companions: [AppleChineseFont] = [
+        AppleChineseFont(family: "STKaiti", script: .simplified, catalogName: LocalizedStringResource("STKaiti", comment: "The reader's font when it is Apple's STKaiti (华文楷体), which comes with the Kaiti download, and is not on the device: its name beside \"Not Downloaded\" (decision 79).")),
+        AppleChineseFont(family: "STSong", script: .simplified, catalogName: LocalizedStringResource("STSong", comment: "The reader's font when it is Apple's STSong (华文宋体), which comes with the Songti download, and is not on the device: its name beside \"Not Downloaded\" (decision 79).")),
+    ]
+
+    /// The families each of Apple's downloads brings, the catalog's first: a match of any one
+    /// of them makes all of them usable in the process (decision 79; the iOS 27.2 font
+    /// catalog, `com_apple_MobileAsset_Font8`). A family not here comes alone.
+    static let downloads: [[String]] = [
+        ["PingFang SC", "PingFang TC", "PingFang HK", "PingFang MO"],
+        ["Songti SC", "Songti TC", "STSong"],
+        ["Kaiti SC", "Kaiti TC", "STKaiti"],
+        ["Yuanti SC", "Yuanti TC"],
+        ["Heiti SC", "Heiti TC"],
+        ["Lantinghei SC", "Lantinghei TC"],
+        ["Libian SC", "Libian TC"],
+        ["Xingkai SC", "Xingkai TC"],
+        ["Hannotate SC", "Hannotate TC"],
+        ["HanziPen SC", "HanziPen TC"],
+        ["Baoli SC", "Baoli TC"],
+    ]
+
+    /// The families in the order of their codes in the diagnostics log (decision 79). Frozen:
+    /// a family is added at the end, none moved or removed, so every build's log reads the
+    /// same.
+    static let diagnosticOrder: [String] = [
+        "PingFang SC", "Songti SC", "Kaiti SC", "STFangsong", "Yuanti SC", "Heiti SC", "Lantinghei SC",
+        "Hiragino Sans GB", "Libian SC", "Weibei SC", "Xingkai SC", "Hannotate SC", "HanziPen SC", "Wawati SC",
+        "Baoli SC", "Yuppy SC", "PingFang TC", "PingFang HK", "Songti TC", "Kaiti TC", "Yuanti TC", "Heiti TC",
+        "Lantinghei TC", "LiSong Pro", "LiHei Pro", "Libian TC", "Weibei TC", "Xingkai TC", "Hannotate TC",
+        "HanziPen TC", "Wawati TC", "Baoli TC", "Yuppy TC", "STKaiti", "STSong", "PingFang MO",
+    ]
+
     /// The catalog's entry for a family, if it is one of Apple's downloadable Chinese ones.
     static func font(family: String) -> AppleChineseFont? {
         byFamily[family]
     }
 
+    /// The entry for any of Apple's downloadable families the reader can name: the
+    /// catalog's, or a companion.
+    static func appleFont(family: String) -> AppleChineseFont? {
+        byFamily[family] ?? companionsByFamily[family]
+    }
+
+    /// The families the download of `family` brings, the catalog's first; `[family]` for a
+    /// family that comes alone or that no download brings.
+    static func download(of family: String) -> [String] {
+        downloadsByFamily[family] ?? [family]
+    }
+
+    /// The catalog family whose download brings `family`: itself for a catalog family, Kaiti
+    /// SC for STKaiti, Songti SC for STSong; nil for a family no download of Apple's brings.
+    static func catalogFamily(for family: String) -> String? {
+        if byFamily[family] != nil { return family }
+        return downloadsByFamily[family]?.first { byFamily[$0] != nil }
+    }
+
+    /// The family's code in the diagnostics log, which names no family: its place in
+    /// `diagnosticOrder` from 1; 0 for any other family.
+    static func diagnosticCode(of family: String) -> Int {
+        diagnosticCodes[family] ?? 0
+    }
+
     private static let byFamily = Dictionary(uniqueKeysWithValues: all.map { ($0.family, $0) })
+    private static let companionsByFamily = Dictionary(uniqueKeysWithValues: companions.map { ($0.family, $0) })
+    private static let downloadsByFamily = Dictionary(
+        uniqueKeysWithValues: downloads.flatMap { download in download.map { ($0, download) } })
+    private static let diagnosticCodes = Dictionary(
+        uniqueKeysWithValues: diagnosticOrder.enumerated().map { ($0.element, $0.offset + 1) })
 }

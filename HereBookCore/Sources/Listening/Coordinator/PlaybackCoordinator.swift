@@ -22,8 +22,10 @@ import TTSPlanning
 /// - stored or arriving cloud audio: one `RenderItem` per run of sentences one piece
 ///   serves (`CoverageMap.Location.runLength`), its source an `MP3PCMSource` over
 ///   `PieceAudioSource.bytes(for:)` (arriving: `ArrivingPiece.bytes`) started at the entry
-///   sentence's offset. Audio is entered only at a detected silence
-///   (`StoredPiece.SentenceOffset.isEntryPoint`, the piece start always qualifies), with
+///   sentence's offset. Audio is entered at a detected silence
+///   (`StoredPiece.SentenceOffset.isEntryPoint`, the piece start always qualifies) and, in a
+///   stored piece, at the aligner's estimate where no unit would otherwise last more than
+///   two sentences (`PieceLayout.boundedUnits`, decision 81), with
 ///   `JoinPolicy.entryFadeInSeconds` of fade-in. At a join of two pieces inside a paragraph
 ///   the lead of the later one, and after a sentence without sentence-final punctuation
 ///   the trailing padding of the earlier one, are trimmed to `JoinPolicy`'s figures

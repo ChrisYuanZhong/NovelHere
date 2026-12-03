@@ -99,7 +99,7 @@ import TTSControl
     }
 
     /// Every byte was written, and the file cannot be renamed to its final name (`finish`
-    /// throws `io`, and so does a salvage).
+    /// throws `io`).
     @Test func aWholeResponseTheStoreCannotEndIsNoNetworkLoss() async throws {
         let harness = try await Self.wholeResponse { $0 == .rename ? EIO : nil }
         defer { harness.removeFiles() }

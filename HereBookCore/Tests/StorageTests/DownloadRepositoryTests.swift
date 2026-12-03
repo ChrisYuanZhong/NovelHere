@@ -68,7 +68,7 @@ import TTSPlanning
         let tables = try database.strings(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('offlineJob', 'download', 'downloadVoice', 'configHealth') ORDER BY name")
         #expect(tables == ["configHealth", "download", "downloadVoice"])
-        #expect(try database.strings("SELECT identifier FROM grdb_migrations") == ["v1", "v2", "v3", "v4", "v5", "v6"])
+        #expect(try database.strings("SELECT identifier FROM grdb_migrations") == ["v1", "v2", "v3", "v4", "v5", "v6", "v7"])
         #expect(try database.strings("SELECT requestSize || '/' || IFNULL(firstRequestSize, 'NULL') FROM ttsConfig") == ["700/NULL"])
         #expect(try database.rowCount("book") == 1)
     }

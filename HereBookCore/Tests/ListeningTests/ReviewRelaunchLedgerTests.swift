@@ -11,11 +11,11 @@ import TTSPlanning
 @testable import ListeningScheduler
 
 /// Review probe: the ledger after a killed process (PLAN 6.6: each request ends with
-/// reserved, received - "sentences whose audio was kept" - and lost). The relaunch salvages
-/// the first sentence of the cut response and keeps it; the ledger must count that sentence
-/// as received, as the same cut settled in one process would (`TextResult.dropped(keptCounted:)`).
+/// reserved, received - "sentences whose audio was kept" - and lost). The relaunch keeps
+/// nothing of the cut response (decision 81), so its whole request stays lost, as the same
+/// cut settled in one process would be.
 @MainActor @Suite(.serialized) struct ReviewRelaunchLedgerTests {
-    @Test func whatTheSalvageKeptIsReceivedNotLost() async throws {
+    @Test func aLeftoverKeepsNothingAndItsRequestStaysLost() async throws {
         let rig = ServicesRig()
         try await rig.launch()
         try await rig.importConfig()
@@ -35,15 +35,11 @@ import TTSPlanning
         let next = rig.relaunched()
         defer { next.removeFiles() }
         try await next.launch()
-        #expect(await next.services.salvage.value == LeftoverSalvageReport(kept: 1))
-        let chapter = try await next.chapter(0, of: book.id)
-        let config = sent.request.config
-        let keptCounted = BillableCounter.count(text: chapter.sentences[1].ttsText, config: config)
+        #expect(await next.services.leftoverEnding.value == LeftoverReport(discarded: 1))
 
         let fingerprint = try #require(next.secrets.secrets(for: SecretReference(configID: TestContent.configID))?.keyFingerprint)
         let ledger = try #require(await next.services.scheduler.ledger(forKey: fingerprint))
         let totals = await ledger.totals()
-        #expect(totals.committed + totals.lost + totals.pending == sent.counted, "ledger \(totals), reserved \(sent.counted)")
-        #expect(totals.committed >= keptCounted, "ledger \(totals); the kept sentence counts \(keptCounted)")
+        #expect(totals == UsageTotals(committed: 0, lost: sent.counted, pending: 0), "ledger \(totals), reserved \(sent.counted)")
     }
 }

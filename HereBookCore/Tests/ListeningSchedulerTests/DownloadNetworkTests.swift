@@ -98,9 +98,9 @@ import TTSPlanning
         #expect(foreground.dropFirst().allSatisfy { $0 >= 30 }, "\(foreground)")
     }
 
-    /// design-3 §6.3: a cut response is salvaged to its last sure sentence; what was kept is
-    /// never bought again.
-    @Test func aCutResponseIsSalvagedAndOnlyTheRestIsBoughtAgain() async throws {
+    /// design-3 §6.3 with decision 81: nothing of a cut response is kept, and the download
+    /// buys its sentences again and still stores everything it was asked for.
+    @Test func aCutResponseIsBoughtAgain() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
         await harness.start()
@@ -118,11 +118,10 @@ import TTSPlanning
         let coverage = try #require(try await harness.store.storedAudio(
             bookID: TestBook.id, chapterIndex: 0, fingerprints: [demand.voice.fingerprint], sentences: sentences
         )[demand.voice.fingerprint]?.coverage)
-        let kept = Set(sentences.indices.filter { coverage.isCovered($0) })
+        let cutPiece = try #require(harness.piecesByRequest[0]?.range)
+        #expect(!cutPiece.contains { coverage.isCovered($0) })
         var first = sent
         await harness.answerDownloads(from: &first, until: harness.clock.now() + 900)
-        let later = harness.piecesByRequest.filter { $0.key >= sent }.flatMap { Array($0.value.range) }
-        #expect(kept.isDisjoint(with: later))
         #expect(try await DownloadSchedulingTests.stored(harness, through: 40, fingerprint: demand.voice.fingerprint))
     }
 

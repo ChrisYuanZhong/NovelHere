@@ -3,7 +3,9 @@ import ListeningShared
 
 // Skip units (PLAN 6.4 rule 3): sentences of a stored piece with no detected silence between
 // them are one unit, and audio is entered only where a unit begins. Seeks and taps land on
-// a unit's start, so that what plays from there is what the highlight shows.
+// a unit's start, so that what plays from there is what the highlight shows. No unit of a
+// stored piece lasts more than two sentences (`PieceLayout.boundedUnits`, decision 81), so
+// a landing moves at most one sentence from its target.
 extension PlaybackCoordinator {
     /// Where a seek to `target` lands: `target` itself where audio can be entered (or where
     /// there is no cloud audio to enter: the on-device voice or the wait starts there);

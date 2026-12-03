@@ -25,9 +25,11 @@ extension AppModel {
     func launched() async {
         await services.setDownloadWording(AppDownloadWording())
         downloads.start(services)
-        // The reader's Apple font, made usable in this process without delaying the rest.
+        // The reader's font, made usable in this process without delaying the rest (the Apple
+        // fonts downloaded before are being matched already, `activateRememberedFonts`), then
+        // the rest of Apple's catalog probed.
         let services = services
-        Task { await activateChosenFont(services) }
+        Task { await activateReaderFont(services) }
         if isInBackground {
             send(.enteredBackground)
         } else {
