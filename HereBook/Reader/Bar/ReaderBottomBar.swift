@@ -11,7 +11,9 @@ import SwiftUI
 /// toolbar, because its center turns into the chapter scrubber: holding the capsule for
 /// 100 ms, or dragging sideways on it straight away, stretches its glass into a full-width
 /// track and pushes the chapter buttons off the screen (the owner's push, not a fade), and
-/// the finger slides on without lifting (requests-4 decision 28, `ScrubGesture`).
+/// the finger slides on without lifting (requests-4 decision 28, `ScrubGesture`). Swiping
+/// up on the capsule pulls the full player up under the finger instead (decision 79,
+/// `PlayerPull`).
 /// This is the one exception to PLAN §10's "glass comes only from standard components"; it
 /// uses `Glass.regular` only. Its metrics match the system bar it replaced (measured on the
 /// iPhone 18 Pro simulator: 48-point circles 28 points from the sides, a 106 × 48 capsule).
@@ -23,9 +25,18 @@ import SwiftUI
 /// adjustable "Position in Chapter" item instead. It owns the scrubber's three haptics.
 struct ReaderBottomBar: View {
     let reader: ReaderModel
+    /// The swipe up's finger, which the full player's top follows (decision 79).
+    let pull: PlayerPull
+    /// Whether a swipe up pulls the player with the finger: not where the sheet shows full
+    /// height (iPhone landscape) or as a form sheet (regular width), where it opens the
+    /// player as Now Playing does.
+    let canPullPlayer: Bool
     /// Opens the full player, compact over the text (the reader presents it, requests-10
     /// decision 65).
     let showsPlayer: () -> Void
+    /// A swipe up began: the reader presents the full player at once, with no animation, its
+    /// top where `pull` says (decision 79).
+    let pullsPlayer: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
@@ -43,6 +54,12 @@ struct ReaderBottomBar: View {
     @State private var holdRelease: Task<Void, Never>?
     /// The full-width bar on screen.
     @State private var barFrame = CGRect.zero
+    /// A swipe up pulls the player (decision 79): the bar's top when it began, where the
+    /// player's top starts, and the speed of the lift.
+    @State private var isPulling = false
+    @State private var pullOrigin: CGFloat = 0
+    @State private var releaseVelocity: CGFloat = 0
+    @State private var pullVelocity = PullVelocity()
     /// VoiceOver's focus goes to Play after a Stop.
     @AccessibilityFocusState private var isPlayFocused: Bool
 
@@ -268,9 +285,14 @@ struct ReaderBottomBar: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .updating($isTouching) { _, touching, _ in touching = true }
             .onChanged { value in
+                if press.phase == .idle { pullVelocity = PullVelocity() }
+                pullVelocity.add(y: value.location.y, at: value.time.timeIntervalSinceReferenceDate)
                 perform(press.changed(to: value.location, from: value.startLocation, at: value.time.timeIntervalSinceReferenceDate))
             }
-            .onEnded { value in touchEnded(at: value.time.timeIntervalSinceReferenceDate) }
+            .onEnded { value in
+                let time = value.time.timeIntervalSinceReferenceDate
+                touchEnded(at: time, velocity: pullVelocity.velocity(liftedAt: value.location.y, time: time))
+            }
     }
 
     private func perform(_ actions: [ScrubGesture.Action]) {
@@ -291,6 +313,13 @@ struct ReaderBottomBar: View {
                 scrubEnded()
             case .tap(let x):
                 tapped(atX: x)
+            case .pullBegin(let dy):
+                pullBegan(dy: dy)
+            case .pullMove(let dy):
+                guard isPulling else { break }
+                pull.state = .dragging(top: pullOrigin + dy)
+            case .pullEnd(let lifted):
+                pullEnded(lifted: lifted)
             }
         }
     }
@@ -330,16 +359,55 @@ struct ReaderBottomBar: View {
         _ = reader.beginScrub(atX: x, bar: bar)
     }
 
-    /// The finger lifted at `time` (`onEnded`), or the system canceled the touch (SwiftUI
-    /// calls no `onEnded` then; the gesture state resets either way). Idempotent.
-    private func touchEnded(at time: TimeInterval? = nil) {
+    /// The finger lifted at `time` (`onEnded`), moving `velocity` points a second down, or
+    /// the system canceled the touch (SwiftUI calls no `onEnded` then; the gesture state
+    /// resets either way). Idempotent.
+    private func touchEnded(at time: TimeInterval? = nil, velocity: CGFloat = 0) {
         holdTimer?.cancel()
         holdTimer = nil
+        releaseVelocity = velocity
         perform(press.ended(at: time))
+    }
+
+    // MARK: - The swipe up (decision 79)
+
+    /// A swipe up began `dy` points from the touch-down: the player comes up from the bar's
+    /// top edge, following the finger. Not while the book isn't open for reading (Now
+    /// Playing is off then). The buttons' taps are off until after the lift.
+    private func pullBegan(dy: CGFloat) {
+        guard isReading else { return }
+        didHold = true
+        holdRelease?.cancel()
+        guard canPullPlayer else {
+            showsPlayer()
+            return
+        }
+        pullOrigin = barFrame.minY
+        isPulling = true
+        pull.letGo = nil
+        pull.state = .dragging(top: pullOrigin + dy)
+        pullsPlayer()
+    }
+
+    /// The finger lifted (or the touch was canceled): the player settles or goes.
+    private func pullEnded(lifted: Bool) {
+        guard isPulling else {
+            releaseTaps()
+            return
+        }
+        isPulling = false
+        let top = pull.state?.top ?? pullOrigin
+        pull.state = .released(top: top, velocity: lifted ? releaseVelocity : 0)
+        releaseTaps()
     }
 
     private func scrubEnded() {
         reader.endScrub()
+        releaseTaps()
+    }
+
+    /// The buttons' taps come back 300 ms after a hold's, a drag's or a pull's lift.
+    private func releaseTaps() {
         holdRelease?.cancel()
         holdRelease = Task {
             try? await Task.sleep(for: .milliseconds(300))

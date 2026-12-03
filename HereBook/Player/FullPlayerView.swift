@@ -28,7 +28,9 @@ import SwiftUI
 /// It shows any open book, one with no listening position too (Play, no Stop; decision 68):
 /// after a Stop it stays up with Play, which starts at the reading progress.
 ///
-/// The reader's headphones open it compact; the mini player and 听书 open it large. A swipe
+/// The reader's headphones open it compact; the mini player and 听书 open it large; a swipe
+/// up on the reader's bar presents it under the finger, its top following the finger until
+/// the lift settles it (decision 79, `PlayerPull`). A swipe
 /// up expands it, a swipe down goes to compact, then away; between the two heights the
 /// layout follows the sheet's height under the finger, both ways, and the sheet's settle
 /// once let go (decision 76, `PlayerCollapse`). In iPhone landscape the system shows the
@@ -82,6 +84,16 @@ struct FullPlayerView: View {
     @State private var lastColumnSize: CGSize?
     /// The sheet's height as drawn while the system settles it (`PlayerSheetMotion`).
     @State private var motion = PlayerSheetMotion()
+    /// The reader bar's swipe up, whose finger the sheet's top follows (decision 79).
+    private let pull: PlayerPull?
+    /// The layout height the pull asks for while its finger is on the bar (`PlayerPullDetent`,
+    /// selected then); nil otherwise. Once let go, the pull's detent stays offered, not
+    /// selected, until the next update (`isPullDetentOffered`).
+    @State private var pullHeight: CGFloat?
+    @State private var isPullDetentOffered = false
+    /// The sheet's layout height and its drawn frame, as last reported (for the pull).
+    @State private var layoutHeight: CGFloat?
+    @State private var drawnFrame: CGRect?
 
     private var travel: CGFloat { follow.travel }
 
@@ -97,8 +109,16 @@ struct FullPlayerView: View {
 
     init(
         opening: PlayerDetent = .large, screenHeight: CGFloat = 0, isNonmodalAtCompact: Bool = false,
+        pull: PlayerPull? = nil,
         onSheetFrame: ((CGRect?) -> Void)? = nil, onDetentChange: ((PlayerDetent) -> Void)? = nil
     ) {
+        self.pull = pull
+        // The pull's detent starts at the height the reader set as it presented the sheet
+        // (`PlayerPullDetent.height`); not written here, where every redraw of the reader
+        // comes through.
+        if pull?.isDragging == true {
+            _pullHeight = State(initialValue: PlayerPullDetent.height)
+        }
         _detent = State(initialValue: opening)
         _follow = State(initialValue: PlayerSheetFollow(travel: opening == .compact ? 0 : 1))
         _largeHeight = State(initialValue: PlayerSheetHeight.rememberedLarge[screenHeight])
@@ -137,22 +157,20 @@ struct FullPlayerView: View {
             PlayerSheetMarker(motion: motion)
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
-            if let onSheetFrame {
-                Color.clear
-                    .ignoresSafeArea()
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                        #if DEBUG
-                        Self.logger.debug(
-                            "Sheet frame: \(frame.minX, format: .fixed(precision: 1)), \(frame.minY, format: .fixed(precision: 1)), \(frame.width, format: .fixed(precision: 1)) × \(frame.height, format: .fixed(precision: 1))")
-                        #endif
-                        onSheetFrame(frame)
-                    }
-            }
+            Color.clear
+                .ignoresSafeArea()
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                    #if DEBUG
+                    Self.logger.debug(
+                        "Sheet frame: \(frame.minX, format: .fixed(precision: 1)), \(frame.minY, format: .fixed(precision: 1)), \(frame.width, format: .fixed(precision: 1)) × \(frame.height, format: .fixed(precision: 1)) (layout \(layoutHeight ?? -1, format: .fixed(precision: 1)))")
+                    #endif
+                    drawnFrame = frame
+                    onSheetFrame?(frame)
+                }
         }
         // The selection is derived from `detent`, so a new compact height keeps compact
         // selected and the sheet moves to it.
-        .presentationDetents(
-            pages.isEmpty ? [.height(compactHeight), .large] : [.large], selection: selection)
+        .presentationDetents(detents, selection: selection)
         // A swipe up anywhere on the compact sheet expands it before anything scrolls.
         .presentationContentInteraction(.resizes)
         .presentationDragIndicator(.visible)
@@ -171,6 +189,9 @@ struct FullPlayerView: View {
         .task(id: model.playing.book?.bookID) {
             guard let bookID = model.playing.book?.bookID else { return }
             await model.prepareToPlay(bookID: bookID, from: "Full player")
+        }
+        .onChange(of: pull?.state, initial: true) { _, state in
+            pullChanged(state)
         }
         .onChange(of: showsCompactLayout, initial: true) { _, compact in
             followSheet()
@@ -215,10 +236,96 @@ struct FullPlayerView: View {
             bar: PlayerSheetHeight.bar, screenHeight: screenHeight)
     }
 
+    /// The two heights; while the reader bar's pull holds the sheet, its height too, selected.
+    private var detents: Set<PresentationDetent> {
+        guard pages.isEmpty else { return [.large] }
+        var detents: Set<PresentationDetent> = [.height(compactHeight), .large]
+        if pullHeight != nil || isPullDetentOffered { detents.insert(.custom(PlayerPullDetent.self)) }
+        return detents
+    }
+
     private var selection: Binding<PresentationDetent> {
         Binding(
-            get: { detent.presentationDetent(compactHeight: compactHeight) },
+            get: { pullHeight != nil ? .custom(PlayerPullDetent.self) : detent.presentationDetent(compactHeight: compactHeight) },
             set: { detent = PlayerDetent($0) })
+    }
+
+    // MARK: - The reader bar's pull (decision 79)
+
+    /// The pull's height before the sheet has reported one: the floating sheet as measured on
+    /// the iPhone 18 Pro simulator (iOS 27.2), drawn at 0.96 of its layout height, its bottom
+    /// 41 points above the screen's.
+    static func estimatedPullHeight(top: CGFloat, screenHeight: CGFloat) -> CGFloat {
+        PlayerPull.height(
+            forTop: top, reportedHeight: 100, reportedTop: screenHeight - 41 - 96,
+            minimum: PlayerPull.minimumHeight, maximum: max(screenHeight - PlayerSheetTravel.estimatedLargeInset, 0))
+    }
+
+    /// The finger moved (the sheet's top goes under it) or lifted (the sheet settles where
+    /// the pull points, or goes).
+    private func pullChanged(_ state: PlayerPull.State?) {
+        guard let state else { return }
+        let height = pullHeight(forTop: state.top)
+        switch state {
+        case .dragging:
+            #if DEBUG
+            Self.logger.debug(
+                "Pull: top \(state.top, format: .fixed(precision: 1)) → height \(height, format: .fixed(precision: 1)) (reported \(layoutHeight ?? -1, format: .fixed(precision: 1)) at \(drawnFrame.map { Double($0.minY) } ?? -1, format: .fixed(precision: 1)))")
+            #endif
+            PlayerPullDetent.height = height
+            if pullHeight == nil {
+                withoutAnimation { pullHeight = height }
+            } else {
+                pullHeight = height
+                motion.invalidateDetents()
+            }
+        case .released(_, let velocity):
+            pull?.state = nil
+            let scale = drawnScale
+            let large = PlayerSheetTravel.largeHeight(measured: largeHeight, screenHeight: screenHeight)
+            let target = PlayerPull.target(height: height, velocity: velocity / scale, compact: compactHeight, large: large)
+            pull?.letGo = target
+            #if DEBUG
+            Self.logger.info(
+                "Pull: let go at height \(height, format: .fixed(precision: 1)), velocity \(velocity, format: .fixed(precision: 0)) → \(String(describing: target), privacy: .public)")
+            #endif
+            switch target {
+            case .dismiss:
+                dismiss()
+            case .compact, .large:
+                // The pull's detent stays offered while the selection moves off it, and goes
+                // in a later update: taken away in the same one, the system first put the
+                // sheet at another height for a frame.
+                isPullDetentOffered = true
+                withAnimation {
+                    pullHeight = nil
+                    detent = target == .large ? .large : .compact
+                }
+                Task {
+                    isPullDetentOffered = false
+                    // Let go at or under compact the layout never left it, so no settle
+                    // measures the column (`sheetDrawn`): measured here, as laid out.
+                    if let lastColumnSize { columnLaidOut(lastColumnSize) }
+                }
+            }
+        }
+    }
+
+    /// The layout height that puts the sheet's top at `top`, from its last report.
+    private func pullHeight(forTop top: CGFloat) -> CGFloat {
+        let maximum = PlayerSheetTravel.largeHeight(measured: largeHeight, screenHeight: screenHeight) ?? .infinity
+        guard let layoutHeight, let drawnFrame, layoutHeight > 0 else {
+            return min(Self.estimatedPullHeight(top: top, screenHeight: screenHeight), maximum)
+        }
+        return PlayerPull.height(
+            forTop: top, reportedHeight: layoutHeight, reportedTop: drawnFrame.minY,
+            minimum: PlayerPull.minimumHeight, maximum: maximum)
+    }
+
+    /// The sheet's drawn height over its layout height (0.96 floating, 1 at large).
+    private var drawnScale: CGFloat {
+        guard let layoutHeight, let drawnFrame, layoutHeight > 0, drawnFrame.height > 0 else { return 0.96 }
+        return drawnFrame.height / layoutHeight
     }
 
     /// The compact column laid out in the scroll view (`size` is `.zero` for the sheet's
@@ -227,7 +334,8 @@ struct FullPlayerView: View {
     /// for the next open at this text size, unless the notice or an error grows it now.
     private func columnLaidOut(_ size: CGSize) {
         lastColumnSize = size
-        guard showsCompactLayout, travel == 0, !follow.isSettling, PlayerSheetHeight.accepts(width: size.width) else {
+        guard showsCompactLayout, travel == 0, !follow.isSettling, pullHeight == nil,
+              PlayerSheetHeight.accepts(width: size.width) else {
             return
         }
         columnHeight = size.height
@@ -252,6 +360,7 @@ struct FullPlayerView: View {
     private func sheetHeightChanged(_ height: CGFloat) {
         // The first report is the sheet opening: its layout is set, not animated.
         defer { hasHeight = true }
+        layoutHeight = height
         guard followsDrag else {
             sheetHeight = nil
             followSheet()

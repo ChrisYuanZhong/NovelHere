@@ -11,8 +11,13 @@ import Foundation
 /// - A drag that passes the slop first, mainly sideways, opens it at once, and the same drag
 ///   goes on scrubbing: the scrubber starts at the touch-down x and moves to where the
 ///   finger is, so the travel since the touch went down counts.
-/// - A drag that passes the slop first, mainly up or down, gives the touch up: it never
-///   scrubs, and the buttons treat it as they always did.
+/// - A drag that passes the slop first, mainly up, pulls the full player up from the bar
+///   (decision 79): the bar presents it and its top follows the finger (`pullBegin`,
+///   `pullMove`) until the lift lets it go (`pullEnd`). It never scrubs. A slow start the
+///   hold opened the scrubber for, the finger not yet past the slop, still pulls when it
+///   leaves mainly up: the scrubber closes where it opened (`end`) and the pull begins.
+/// - A drag that passes the slop first, mainly down, gives the touch up: it never scrubs,
+///   and the buttons treat it as they always did.
 /// - A firm tap is still a tap: a lift within `tapGrace` (250 ms) of the touch-down, the
 ///   finger never past the slop, after the hold opened the scrubber, closes it and taps the
 ///   button where the touch went down (`tap`), which the track took the press from.
@@ -28,7 +33,9 @@ struct ScrubGesture: Equatable {
         case pressing
         /// The scrubber was asked to open; the finger drives it until the lift.
         case scrubbing
-        /// The finger left mainly up or down first: the touch is the buttons' alone.
+        /// The finger left mainly up first: it pulls the full player up until the lift.
+        case pulling
+        /// The finger left mainly down first: the touch is the buttons' alone.
         case declined
     }
 
@@ -43,6 +50,14 @@ struct ScrubGesture: Equatable {
         case end
         /// After `end`: the touch was a tap on the button under `x`, where it went down.
         case tap(atX: CGFloat)
+        /// Present the full player, its top following the finger `dy` points below where the
+        /// touch went down (negative: above it).
+        case pullBegin(dy: CGFloat)
+        /// The finger is `dy` points below where the touch went down while pulling.
+        case pullMove(dy: CGFloat)
+        /// The finger lifted while pulling (`lifted`), or the system canceled the touch: the
+        /// player settles at a height or goes.
+        case pullEnd(lifted: Bool)
     }
 
     /// How long a still press takes to open the scrubber (the owner's 100 ms, which was
@@ -88,8 +103,18 @@ struct ScrubGesture: Equatable {
         case .scrubbing:
             guard location != self.location else { return [] }
             self.location = location
+            if openedByHold, !hasTraveled, distance(from: start, to: location) >= Self.slop,
+               location.y - start.y < 0, abs(location.y - start.y) > abs(location.x - start.x) {
+                phase = .pulling
+                hasTraveled = true
+                return [.end, .pullBegin(dy: location.y - start.y)]
+            }
             if distance(from: self.start, to: location) >= Self.slop { hasTraveled = true }
             return [.move(toX: location.x)]
+        case .pulling:
+            guard location != self.location else { return [] }
+            self.location = location
+            return [.pullMove(dy: location.y - start.y)]
         case .declined:
             return []
         }
@@ -107,9 +132,10 @@ struct ScrubGesture: Equatable {
     /// The finger lifted at `time` seconds, or the touch was canceled (`time` nil: never a
     /// tap). Idempotent.
     mutating func ended(at time: TimeInterval? = nil) -> [Action] {
-        let wasScrubbing = phase == .scrubbing
+        let ending = phase
         phase = .idle
-        guard wasScrubbing else { return [] }
+        if ending == .pulling { return [.pullEnd(lifted: time != nil)] }
+        guard ending == .scrubbing else { return [] }
         if openedByHold, !hasTraveled, let time, time - downTime <= Self.tapGrace {
             return [.end, .tap(atX: start.x)]
         }
@@ -117,15 +143,20 @@ struct ScrubGesture: Equatable {
     }
 
     /// Past the slop, mainly sideways: the scrubber opens at the touch-down x and moves to
-    /// the finger at once. Past it mainly up or down: declined. Within it: nothing yet.
+    /// the finger at once. Past it mainly up: the player's pull begins where the finger is.
+    /// Mainly down: declined. Within it: nothing yet.
     private mutating func classify() -> [Action] {
         let dx = location.x - start.x
         let dy = location.y - start.y
         guard distance(from: start, to: location) >= Self.slop else { return [] }
         hasTraveled = true
         guard abs(dx) > abs(dy) else {
-            phase = .declined
-            return []
+            guard dy < 0 else {
+                phase = .declined
+                return []
+            }
+            phase = .pulling
+            return [.pullBegin(dy: dy)]
         }
         phase = .scrubbing
         return [.begin(atX: start.x), .move(toX: location.x)]

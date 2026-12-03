@@ -73,22 +73,67 @@ struct ScrubGestureTests {
     @Test func aDragAfterTheHoldScrubs() {
         var (gesture, touch) = Self.touchedDown()
         #expect(gesture.holdElapsed(touch: touch) == [.begin(atX: Self.down.x)])
-        // Every move now drives the scrubber, whatever its direction or size.
+        // Every move now drives the scrubber, whatever its size, and once it has traveled
+        // whatever its direction (a first move mainly up pulls the player instead,
+        // `aSlowUpDragAfterTheHoldStillPulls`).
         #expect(gesture.changed(to: Self.at(2), from: Self.down) == [.move(toX: Self.down.x + 2)])
-        #expect(gesture.changed(to: Self.at(2, -40), from: Self.down) == [.move(toX: Self.down.x + 2)])
+        #expect(gesture.changed(to: Self.at(12, 2), from: Self.down) == [.move(toX: Self.down.x + 12)])
+        #expect(gesture.changed(to: Self.at(12, -40), from: Self.down) == [.move(toX: Self.down.x + 12)])
         #expect(gesture.changed(to: Self.at(-80, -40), from: Self.down) == [.move(toX: Self.down.x - 80)])
         // An event that did not move adds nothing.
         #expect(gesture.changed(to: Self.at(-80, -40), from: Self.down) == [])
         #expect(gesture.ended() == [.end])
     }
 
-    @Test func anUpOrDownDragNeverScrubs() {
+    /// A drag mainly up pulls the full player (decision 79): never a scrub, whatever comes
+    /// after; the lift lets it go, a cancellation too.
+    @Test func anUpDragPullsThePlayer() {
         var (gesture, touch) = Self.touchedDown()
-        #expect(gesture.changed(to: Self.at(4, -11), from: Self.down) == [])
+        #expect(gesture.changed(to: Self.at(4, -11), from: Self.down) == [.pullBegin(dy: -11)])
+        #expect(gesture.phase == .pulling)
+        // Neither the clock nor a later sideways move makes it a scrub.
+        #expect(gesture.holdElapsed(touch: touch) == [])
+        #expect(gesture.changed(to: Self.at(80, -40), from: Self.down) == [.pullMove(dy: -40)])
+        // Back down past the touch-down: still the pull's.
+        #expect(gesture.changed(to: Self.at(80, 20), from: Self.down) == [.pullMove(dy: 20)])
+        // An event that did not move adds nothing.
+        #expect(gesture.changed(to: Self.at(80, 20), from: Self.down) == [])
+        #expect(gesture.ended(at: 1) == [.pullEnd(lifted: true)])
+        #expect(gesture.phase == .idle)
+        #expect(gesture.ended() == [])
+
+        (gesture, _) = Self.touchedDown()
+        _ = gesture.changed(to: Self.at(0, -30), from: Self.down)
+        #expect(gesture.ended() == [.pullEnd(lifted: false)])
+    }
+
+    /// A slow start the hold opened the scrubber for still pulls once it leaves mainly up,
+    /// before any travel; after travel, or sideways, it stays a scrub.
+    @Test func aSlowUpDragAfterTheHoldStillPulls() {
+        var (gesture, touch) = Self.touchedDown()
+        #expect(gesture.changed(to: Self.at(1, -4), from: Self.down) == [])
+        #expect(gesture.holdElapsed(touch: touch) == [.begin(atX: Self.down.x + 1)])
+        #expect(gesture.changed(to: Self.at(2, -8), from: Self.down) == [.move(toX: Self.down.x + 2)])
+        #expect(gesture.changed(to: Self.at(3, -12), from: Self.down) == [.end, .pullBegin(dy: -12)])
+        #expect(gesture.phase == .pulling)
+        #expect(gesture.changed(to: Self.at(3, -60), from: Self.down) == [.pullMove(dy: -60)])
+        #expect(gesture.ended(at: 1) == [.pullEnd(lifted: true)])
+
+        (gesture, touch) = Self.touchedDown()
+        _ = gesture.holdElapsed(touch: touch)
+        #expect(gesture.changed(to: Self.at(30, -2), from: Self.down) == [.move(toX: Self.down.x + 30)])
+        // Traveled sideways first: an up move now only scrubs.
+        #expect(gesture.changed(to: Self.at(30, -60), from: Self.down) == [.move(toX: Self.down.x + 30)])
+        #expect(gesture.phase == .scrubbing)
+    }
+
+    @Test func aDownDragNeverScrubs() {
+        var (gesture, touch) = Self.touchedDown()
+        #expect(gesture.changed(to: Self.at(4, 11), from: Self.down) == [])
         #expect(gesture.phase == .declined)
         // Neither the clock nor a later sideways move takes the touch back.
         #expect(gesture.holdElapsed(touch: touch) == [])
-        #expect(gesture.changed(to: Self.at(80, -11), from: Self.down) == [])
+        #expect(gesture.changed(to: Self.at(80, 11), from: Self.down) == [])
         #expect(gesture.ended() == [])
         #expect(gesture.phase == .idle)
     }

@@ -46,6 +46,7 @@ struct ReaderPage: View {
     @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var longerSide: CGFloat = 0
     /// The screen's height and the bottom of its safe area (the home indicator's band),
     /// where the bottom bar and 回到朗读位置 go.
@@ -62,6 +63,8 @@ struct ReaderPage: View {
     @State private var isShowingAppearance = false
     /// The full player, presented here: the root's sheet cannot come up over this cover.
     @State private var isShowingPlayer = false
+    /// The bottom bar's swipe up, which the player's top follows (decision 79).
+    @State private var pull = PlayerPull()
     /// The height the full player opens at: compact over the text (requests-10 decision 65).
     @State private var playerOpening = PlayerDetent.compact
     /// The player's height while it is up, from its opening until its dismissal has
@@ -191,6 +194,9 @@ struct ReaderPage: View {
         .onChange(of: reader.app.listeningStop) { _, stop in
             if stop?.bookID == reader.bookID { reader.listeningStopped() }
         }
+        .onChange(of: pull.letGo) { _, target in
+            if let target, target != .dismiss { pullLetGo() }
+        }
         // Sleep Timer on the Home Screen icon's menu (decision 78): the player, where the
         // timer counts down, unless another sheet is up (one sheet at a time).
         .onChange(of: reader.app.readerPlayerRequest) {
@@ -230,7 +236,7 @@ struct ReaderPage: View {
         // and its height: at compact it is nonmodal and the reader stays usable (addendum A5).
         .sheet(isPresented: $isShowingPlayer, onDismiss: playerDismissed) {
             FullPlayerView(
-                opening: playerOpening, screenHeight: screenHeight, isNonmodalAtCompact: true,
+                opening: playerOpening, screenHeight: screenHeight, isNonmodalAtCompact: true, pull: pull,
                 onSheetFrame: { frame in
                     // A report after the dismissal finished (the sheet's own size at the
                     // origin, once it left the window) is not a sheet over the text.
@@ -300,11 +306,16 @@ struct ReaderPage: View {
         ZStack(alignment: .bottom) {
             if hasShownControls {
                 let showsBar = showsControls && !isUsableUnderPlayer
-                ReaderBottomBar(reader: reader) { openPlayer() }
+                ReaderBottomBar(reader: reader, pull: pull, canPullPlayer: canPullPlayer) {
+                    openPlayer()
+                } pullsPlayer: {
+                    openPlayer(animated: false)
+                }
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bottomBarTop = $0 }
                     .padding(.bottom, barBottomPadding)
                     .opacity(showsBar ? 1 : 0)
-                    .allowsHitTesting(showsBar)
+                    // A swipe up keeps its touch while the player it pulls covers the bar.
+                    .allowsHitTesting(showsBar || pull.isDragging)
                     .accessibilityHidden(!showsBar)
                     .animation(.easeInOut(duration: 0.2), value: isUsableUnderPlayer)
             }
@@ -468,20 +479,56 @@ struct ReaderPage: View {
     /// full player, compact over the text, and the listening sentence brought above it once
     /// the sheet settles when the reader wants that (`playerWillOpen`). On an iPad at full
     /// width the sheet is a form sheet, which has no heights: it opens large, as before.
-    private func openPlayer(_ opening: PlayerDetent? = nil) {
+    ///
+    /// The bar's swipe up (decision 79) presents it with no animation of its own: its top
+    /// follows the finger from the bar's top edge (`PlayerPull`).
+    private func openPlayer(_ opening: PlayerDetent? = nil, animated: Bool = true) {
         Task {
             await reader.app.openForReader(bookID: reader.bookID)
-            presentPlayer(opening)
+            // A pull let go before the book was open for listening: nothing followed the
+            // finger, so the player comes as Now Playing opens it, unless the finger was
+            // going back down.
+            if !animated, case .released(_, let velocity) = pull.state {
+                pull.state = nil
+                if velocity <= 0 { presentPlayer(opening) }
+                return
+            }
+            presentPlayer(opening, animated: animated)
         }
     }
 
-    private func presentPlayer(_ opening: PlayerDetent?) {
+    private func presentPlayer(_ opening: PlayerDetent?, animated: Bool = true) {
         guard !isShowingPlayer else { return }
         let opening = opening ?? (horizontalSizeClass == .regular ? .large : .compact)
         playerOpening = opening
         playerDetent = opening
+        // A pull's state is the swipe up's alone: none left over for a player opened otherwise
+        // (one opened while a finger pulls is the pull's).
+        if animated, !pull.isDragging {
+            pull.state = nil
+            reader.playerWillOpen()
+        }
+        if let top = pull.state?.top, !animated {
+            PlayerPullDetent.height = FullPlayerView.estimatedPullHeight(top: top, screenHeight: screenHeight)
+        }
+        // Under a pull the sentence comes above the sheet once the player has taken the
+        // finger's release and stays (`pullLetGo`), not while the finger still holds it.
+        var transaction = Transaction()
+        transaction.disablesAnimations = !animated
+        withTransaction(transaction) { isShowingPlayer = true }
+    }
+
+    /// Whether the bar's swipe up pulls the player with the finger (decision 79): where the
+    /// sheet has its compact height (not iPhone landscape, not a form sheet at regular width).
+    private var canPullPlayer: Bool {
+        horizontalSizeClass != .regular && verticalSizeClass != .compact
+    }
+
+    /// The swipe up let the player go and it stays: the listening sentence comes above it
+    /// once it settles, as when the headphones open it.
+    private func pullLetGo() {
+        guard playerDetent != nil, isShowingPlayer else { return }
         reader.playerWillOpen()
-        isShowingPlayer = true
     }
 
     /// The player's dismissal has finished: the text has its whole band again, and what a
