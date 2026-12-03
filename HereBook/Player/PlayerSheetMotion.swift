@@ -186,9 +186,11 @@ private final class DisplayLinkTarget: NSObject {
 /// VoiceOver.
 struct PlayerSheetMarker: UIViewRepresentable {
     let motion: PlayerSheetMotion
+    var reveal: PlayerSheetReveal?
 
     func makeUIView(context: Context) -> UIView {
-        let view = UIView()
+        let view = PlayerSheetMarkerView()
+        view.reveal = reveal
         view.isUserInteractionEnabled = false
         view.isAccessibilityElement = false
         view.accessibilityElementsHidden = true
@@ -198,5 +200,62 @@ struct PlayerSheetMarker: UIViewRepresentable {
 
     func updateUIView(_ uiView: UIView, context: Context) {
         motion.marker = uiView
+        (uiView as? PlayerSheetMarkerView)?.reveal = reveal
+    }
+}
+
+/// The marker hands the sheet's controller to `reveal` as the sheet is added to the window.
+private final class PlayerSheetMarkerView: UIView {
+    weak var reveal: PlayerSheetReveal?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil, let reveal else { return }
+        var responder = next
+        while let current = responder, !(current is UIViewController) { responder = current.next }
+        guard let controller = responder as? UIViewController else { return }
+        reveal.sheetAdded(controller)
+    }
+}
+
+/// The player sheet a pull presents, unseen until the pull's panel under it goes (decision
+/// 82). At compact the sheet's glass is see-through: a frame drawing it over the panel, the
+/// panel's glass and player blurred in its own, flashed lighter (measured, iOS 27.2: 81
+/// levels of 255 for a frame, where the panel and the sheet each show 57); a frame drawing
+/// neither shows the bare reader. Hidden as it is added, the sheet is shown in the update
+/// that removes the panel. It is the presentation's container that is hidden: the system
+/// sets the sheet's own view back to opaque as a presentation with no animation ends.
+///
+/// The dimming goes with it. Over the tab view the system dims the presenter from a view of
+/// its own beside it, over everything the presenter draws, the panel included: shown with the
+/// sheet, it dimmed the panel's last frame (measured, iOS 27.2: the screen at about half its
+/// levels for a frame). It is hidden with the sheet and shown with it.
+@MainActor
+final class PlayerSheetReveal {
+    /// Set as a pull presents the sheet: the sheet comes hidden.
+    var isPending = false
+    private var hidden: [(view: UIView, opacity: Float)] = []
+
+    fileprivate func sheetAdded(_ controller: UIViewController) {
+        guard isPending, let container = controller.presentationController?.containerView else { return }
+        isPending = false
+        var views = [container]
+        if let presenter = controller.presentingViewController?.view, let parent = presenter.superview {
+            views += parent.subviews.filter {
+                $0 !== presenter && String(describing: type(of: $0)).contains("Dimming")
+            }
+        }
+        hidden = views.map { ($0, $0.layer.opacity) }
+        for view in views { view.layer.opacity = 0 }
+    }
+
+    /// Shows the sheet and its dimming, if they are hidden.
+    func show() {
+        guard !hidden.isEmpty else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (view, opacity) in hidden { view.layer.opacity = opacity }
+        CATransaction.commit()
+        hidden = []
     }
 }

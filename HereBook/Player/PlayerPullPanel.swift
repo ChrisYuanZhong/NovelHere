@@ -10,9 +10,14 @@ import SwiftUI
 /// Kept in the reader, outside its navigation stack (the player has a stack of its own),
 /// while the bars have shown: hidden, and laid out at the compact height, while no pull
 /// shows.
-struct PlayerPullPanel: View {
+struct PlayerPullPanel<CapsuleContent: View>: View {
     let pull: PlayerPull
     let screen: CGSize
+    /// The sheet a pull presented, hidden until the panel goes.
+    var reveal: PlayerSheetReveal?
+    /// What the capsule showed, drawn where it stood and fading out with its icons (the
+    /// capsule's own is hidden while the panel shows).
+    @ViewBuilder var capsule: CapsuleContent
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
@@ -20,8 +25,8 @@ struct PlayerPullPanel: View {
     var body: some View {
         // One tree whether a pull shows or not, so the player in it is the one laid out
         // ahead of time.
-        PullFrame(top: pull.top ?? 0, fullness: pull.fullness) { top, fullness in
-            layers(pull.top == nil ? nil : pull.geometry, top: top, fullness: fullness)
+        PullFrame(top: pull.top ?? 0) { top in
+            layers(pull.top == nil ? nil : pull.geometry, top: top)
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
         // Nothing drawn takes a touch (the preview's controls are a picture).
@@ -33,6 +38,13 @@ struct PlayerPullPanel: View {
             Color.clear
                 .contentShape(Rectangle())
                 .allowsHitTesting(pull.settling != nil)
+        }
+        // The sheet shows in the update that takes the panel away, so one frame draws the
+        // panel and the next the sheet (`PlayerSheetReveal`).
+        .background {
+            if let reveal {
+                SheetCue(isPanelShown: pull.top != nil, reveal: reveal)
+            }
         }
         .accessibilityHidden(true)
         .ignoresSafeArea()
@@ -49,42 +61,49 @@ struct PlayerPullPanel: View {
 
     /// The dimming, the panel's glass, the player in it and the capsule's icons; with no
     /// pull (`geometry` nil), only the player, hidden, at the compact height.
-    private func layers(_ geometry: PlayerPullGeometry?, top: CGFloat, fullness: CGFloat) -> some View {
-        let rect = geometry?.panel(top: top, fullness: fullness) ?? CGRect(origin: .zero, size: screen)
-        let radius = geometry?.cornerRadius(top: top, fullness: fullness) ?? 0
-        let bottomRadius = geometry?.bottomCornerRadius(top: top, fullness: fullness) ?? 0
+    private func layers(_ geometry: PlayerPullGeometry?, top: CGFloat) -> some View {
+        let rect = geometry?.panel(top: top) ?? CGRect(origin: .zero, size: screen)
+        let radius = geometry?.cornerRadius(top: top) ?? 0
+        let bottomRadius = geometry?.bottomCornerRadius(top: top) ?? 0
         let shape = UnevenRoundedRectangle(
             topLeadingRadius: radius, bottomLeadingRadius: bottomRadius, bottomTrailingRadius: bottomRadius,
             topTrailingRadius: radius, style: .circular)
-        let scale = geometry?.contentScale(fullness: fullness) ?? 1
-        let previewTop = geometry?.previewTop(top: top, fullness: fullness, pixel: 1 / displayScale) ?? 0
+        let scale = geometry?.contentScale(top: top) ?? 1
+        let previewTop = geometry?.previewTop(top: top, pixel: 1 / displayScale) ?? 0
+        let travel = geometry?.travel(top: top) ?? 0
         return ZStack(alignment: .topLeading) {
             if let geometry {
                 Color.black.opacity(geometry.dim(top: top))
                 shape.fill(.clear)
                     .glassEffect(.regular, in: shape)
                     .overlay(shape.fill(.white.opacity(sheetWash * geometry.widening(top: top))))
-                    // The large sheet is opaque: its background comes in as the panel takes its
-                    // shape.
-                    .overlay(shape.fill(Self.largeBackground.opacity(fullness)))
+                    // The player's own background, as the real sheet paints it, coming in as the
+                    // layout goes large (`PlayerSheetBackground`).
+                    .overlay(shape.fill(PlayerSheetBackground.color.opacity(travel)))
                     .frame(width: rect.width, height: rect.height)
                     .offset(x: rect.minX, y: rect.minY)
             }
             // The player, its top at the panel's, centered, cut by the panel's shape.
             ZStack(alignment: .topLeading) {
-                preview(width: screen.width, travel: geometry?.travel(top: top, fullness: fullness) ?? 0)
+                preview(width: screen.width, travel: travel)
                     .scaleEffect(scale, anchor: .top)
                     .offset(y: previewTop)
                 grabber
-                    .offset(x: (screen.width - Self.grabberSize.width) / 2, y: rect.minY + Self.grabberTop)
+                    .scaleEffect(scale, anchor: .top)
+                    .offset(x: (screen.width - PlayerPullLook.grabberSize.width) / 2, y: rect.minY + PlayerPullLook.grabberTop * scale)
             }
             .opacity(Double(geometry?.contentOpacity(top: top) ?? 0))
             .mask(alignment: .topLeading) {
                 shape.frame(width: rect.width, height: rect.height).offset(x: rect.minX, y: rect.minY)
             }
             if let geometry {
-                icons(geometry)
-                    .opacity(geometry.iconOpacity(top: top))
+                ZStack(alignment: .topLeading) {
+                    icons(geometry)
+                    capsule
+                        .frame(width: geometry.capsule.width, height: geometry.capsule.height)
+                        .offset(x: geometry.capsule.minX, y: geometry.capsule.minY)
+                }
+                .opacity(geometry.iconOpacity(top: top))
             }
         }
     }
@@ -99,37 +118,19 @@ struct PlayerPullPanel: View {
             .environment(\.backgroundMaterial, .regular)
             .frame(width: width, height: previewHeight, alignment: .top)
             // The sheet's content is drawn this far below its top.
-            .offset(y: Self.contentTop)
+            .offset(y: PlayerPullLook.contentTop)
             .ignoresSafeArea()
     }
 
-    /// The panel's way to where a released pull settles: an ease out with no overshoot, like
-    /// the sheet's spring, that ends at its duration, so the sheet that takes the panel's
-    /// place there finds it at rest (a spring's logical end leaves it 1.4% short).
-    static let settle = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.4)
-
-    /// The sheet's glass is a little lighter than the capsule's in the dark (6 levels of 255 over
-    /// the reader's dark page, measured, iOS 27.2): the panel's glass lightens to it as it
-    /// widens.
-    private var sheetWash: Double { colorScheme == .dark ? 0.035 : 0 }
-
-    /// The large sheet's background: the system background raised, as under a sheet.
-    private static let largeBackground = Color(uiColor: UIColor { traits in
-        UIColor.systemBackground.resolvedColor(with: traits.modifyingTraits { $0.userInterfaceLevel = .elevated })
-    })
-
-    /// How far below the sheet's top its content is drawn, in layout points: 17 pixels lower
-    /// than the preview's at 3x and 0.96 (measured, iPhone 18 Pro, iOS 27.2).
-    static let contentTop: CGFloat = 5.9
-
-    /// The sheet's grabber as drawn on the compact sheet (measured, iOS 27.2).
-    static let grabberSize = CGSize(width: 36, height: 5)
-    static let grabberTop: CGFloat = 5
+    /// The sheet's glass is a little lighter than the capsule's in the dark (over the reader's
+    /// dark page, measured, iOS 27.2: with this wash the panel at compact is within a level
+    /// or two of 255 of the sheet): the panel's glass lightens to it as it widens.
+    private var sheetWash: Double { colorScheme == .dark ? 0.02 : 0 }
 
     private var grabber: some View {
         Capsule()
-            .fill(.secondary)
-            .frame(width: Self.grabberSize.width, height: Self.grabberSize.height)
+            .fill(PlayerPullLook.grabberColor)
+            .frame(width: PlayerPullLook.grabberSize.width, height: PlayerPullLook.grabberSize.height)
     }
 
     /// The capsule's icons where they stood, fading out over the panel's glass.
@@ -146,22 +147,75 @@ struct PlayerPullPanel: View {
     }
 }
 
+extension PlayerPullPanel where CapsuleContent == EmptyView {
+    /// A panel out of a capsule of symbols (the geometry's), the reader bar's.
+    init(pull: PlayerPull, screen: CGSize, reveal: PlayerSheetReveal? = nil) {
+        self.init(pull: pull, screen: screen, reveal: reveal) { EmptyView() }
+    }
+}
+
+/// Shows the hidden sheet from inside the panel's update once the panel is gone: the
+/// panel's last frame and the sheet's first are the same frame.
+private struct SheetCue: UIViewRepresentable {
+    let isPanelShown: Bool
+    let reveal: PlayerSheetReveal
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = false
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        if !isPanelShown { reveal.show() }
+    }
+}
+
 /// Lays the panel out again at every frame while its top animates (a release settling), so
 /// every part of it follows the one top all the way.
 private struct PullFrame<Content: View>: View, Animatable {
     var top: CGFloat
-    var fullness: CGFloat
-    let content: (CGFloat, CGFloat) -> Content
+    let content: (CGFloat) -> Content
 
-    nonisolated var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(top, fullness) }
-        set {
-            top = newValue.first
-            fullness = newValue.second
-        }
+    nonisolated var animatableData: CGFloat {
+        get { top }
+        set { top = newValue }
     }
 
     var body: some View {
-        content(top, fullness)
+        content(top)
     }
+}
+
+/// The panel's measures and motion, the real sheet's as drawn (`PlayerPullPanel`).
+enum PlayerPullLook {
+    /// The panel's way to where a released pull settles: an ease out with no overshoot, like
+    /// the sheet's spring, that ends at its duration, so the sheet that takes the panel's
+    /// place there finds it at rest (a spring's logical end leaves it 1.4% short).
+    static let settle = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.4)
+
+    /// A tap's way out of the capsule (the headphones, the mini player): it starts at rest, so
+    /// it eases in as well as out; the release's curve, made to carry a finger's speed, put
+    /// the panel a fifth of the way up in its first frame (seen, iOS 27.2). It too ends at
+    /// its duration.
+    static let expand = Animation.timingCurve(0.3, 0, 0.1, 1, duration: 0.5)
+
+    /// How far below the sheet's top its content is drawn, in layout points: 17 pixels lower
+    /// than the preview's at 3x and 0.96 (measured, iPhone 18 Pro, iOS 27.2).
+    static let contentTop: CGFloat = 5.9
+
+    /// The sheet's grabber as drawn at the large height, its top below the sheet's; the
+    /// floating sheet draws it at its scale (measured, iPhone 18 Pro, iOS 27.2: 60 by 4
+    /// points at large, 57.6 by 3.8 at compact).
+    static let grabberSize = CGSize(width: 60, height: 4)
+    static let grabberTop: CGFloat = 6
+
+    /// The sheet's grabber is a vibrant fill that keeps about the same contrast over its glass
+    /// and over the large background (peaks of 153 levels of 255 over the compact glass's 84
+    /// and 118 over the large background's 37 in the dark, measured, iOS 27.2): a white
+    /// at this opacity.
+    static let grabberColor = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.38) : UIColor(white: 0, alpha: 0.2)
+    })
 }

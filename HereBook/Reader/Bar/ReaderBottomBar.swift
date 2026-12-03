@@ -34,11 +34,12 @@ struct ReaderBottomBar: View {
     /// player as Now Playing does.
     let canPullPlayer: Bool
     /// Opens the full player, compact over the text (the reader presents it, requests-10
-    /// decision 65).
-    let showsPlayer: () -> Void
-    /// A swipe up began: the reader begins the pull from the capsule (on screen), its symbols
-    /// and each one's width, the panel's top at `top` (decision 82).
-    let pullsPlayer: (_ capsule: CGRect, _ symbols: [String], _ itemWidth: CGFloat, _ top: CGFloat) -> Void
+    /// decision 65), out of the capsule as it stands (`PlayerPullSource`; nil where the
+    /// capsule holds more than its symbols, with VoiceOver).
+    let showsPlayer: (PlayerPullSource?) -> Void
+    /// A swipe up began: the reader begins the pull from the capsule as it stands, the
+    /// panel's top at `top` (decision 82).
+    let pullsPlayer: (_ source: PlayerPullSource, _ top: CGFloat) -> Void
     /// The swipe up's finger lifted moving this many points a second (positive down), or the
     /// touch was canceled (0): the reader settles the pull.
     let letsPullGo: (CGFloat) -> Void
@@ -206,7 +207,7 @@ struct ReaderBottomBar: View {
             if isVoiceOverOn { positionInChapter }
             Button("Now Playing", systemImage: "headphones") {
                 guard !didHold else { return }
-                showsPlayer()
+                showsPlayer(isVoiceOverOn ? nil : capsuleSource)
             }
             .disabled(!isReading)
             .modifier(CapsuleItem(width: width))
@@ -359,7 +360,7 @@ struct ReaderBottomBar: View {
             }
         case .nowPlaying:
             guard isReading else { return }
-            showsPlayer()
+            showsPlayer(capsuleSource)
         }
     }
 
@@ -397,18 +398,24 @@ struct ReaderBottomBar: View {
         didHold = true
         holdRelease?.cancel()
         guard canPullPlayer else {
-            showsPlayer()
+            showsPlayer(nil)
             return
         }
         pullOrigin = barFrame.minY
         isPulling = true
+        pullsPlayer(capsuleSource, pullOrigin + dy)
+    }
+
+    /// The capsule as it stands on screen, its symbols and each one's width (the panel draws
+    /// them over its glass as they fade out; leading to trailing, the panel's row follows the
+    /// layout direction, as the capsule's).
+    private var capsuleSource: PlayerPullSource {
         let width = itemWidth
         let symbols = [reader.isPlayingHere ? "pause.fill" : "play.fill"] + (showsStop ? ["stop.fill"] : []) + ["headphones"]
         let capsuleWidth = width * CGFloat(symbols.count)
         let capsule = CGRect(
             x: barFrame.midX - capsuleWidth / 2, y: barFrame.minY, width: capsuleWidth, height: Self.capsuleItem.height)
-        // Leading to trailing: the panel's row follows the layout direction, as the capsule's.
-        pullsPlayer(capsule, symbols, width, pullOrigin + dy)
+        return PlayerPullSource(frame: capsule, symbols: symbols, itemWidth: width)
     }
 
     /// The finger lifted (or the touch was canceled): the panel settles.

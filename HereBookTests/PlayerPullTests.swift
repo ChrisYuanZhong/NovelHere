@@ -18,7 +18,8 @@ struct PlayerPullTests {
 
     @Test func thePanelGrowsFromTheCapsuleToTheFloatingSheet() {
         #expect(near(geometry.compactTop, 618.36))
-        #expect(near(geometry.largeTop, 86.52))
+        // The large sheet's real top: its content full height above the bottom safe area.
+        #expect(near(geometry.largeTop, 62))
         // At the capsule's top, the panel is the capsule.
         #expect(geometry.panel(top: 800) == geometry.capsule)
         #expect(near(geometry.cornerRadius(top: 800), 24))
@@ -27,34 +28,46 @@ struct PlayerPullTests {
         #expect(near(compact.minX, 8.04) && near(compact.width, 385.92) && near(compact.maxY, 866.7))
         #expect(near(geometry.cornerRadius(top: geometry.compactTop), 36.7))
         #expect(near(geometry.bottomCornerRadius(top: geometry.compactTop), 55))
-        // The finger stops it at the capsule below and at large above.
+        // The finger stops it at the capsule below and at the large sheet's top above, so a
+        // release there moves nothing.
         #expect(geometry.clampedTop(900) == 800)
-        #expect(near(geometry.clampedTop(0), 86.52))
+        #expect(near(geometry.clampedTop(0), 62))
     }
 
-    @Test func aReleaseToLargeEndsInTheLargeSheetsShape() {
+    @Test func thePanelIsTheLargeSheetAtItsTop() {
         // The large sheet as drawn: full width from 62 down, square at the bottom, unscaled.
-        let full = geometry.panel(top: geometry.largeTop, fullness: 1)
+        let full = geometry.panel(top: geometry.largeTop)
         #expect(near(full.minX, 0) && near(full.minY, 62) && near(full.width, 402) && near(full.maxY, 874))
-        #expect(near(geometry.cornerRadius(top: geometry.largeTop, fullness: 1), PlayerPullGeometry.largeCornerRadius))
-        #expect(geometry.bottomCornerRadius(top: geometry.largeTop, fullness: 1) == 0)
-        #expect(geometry.contentScale(fullness: 1) == 1)
-        // Without it, the floating sheet at the large height.
-        let floating = geometry.panel(top: geometry.largeTop)
-        #expect(near(floating.minY, 86.52) && near(floating.maxY, 866.7))
-        #expect(geometry.contentScale() == 0.96)
-        // On the way, the player is laid out for the panel's blended height: large at both ends.
-        #expect(near(geometry.layoutHeight(top: geometry.largeTop, fullness: 0), 778))
-        #expect(near(geometry.layoutHeight(top: geometry.largeTop, fullness: 1), 778))
-        // From compact toward large, halfway in both: the content spans the blended panel.
-        let half = geometry.layoutHeight(top: (geometry.compactTop + geometry.largeTop) / 2, fullness: 0.5)
+        #expect(near(geometry.cornerRadius(top: geometry.largeTop), PlayerPullGeometry.largeCornerRadius))
+        #expect(geometry.bottomCornerRadius(top: geometry.largeTop) == 0)
+        #expect(geometry.contentScale(top: geometry.largeTop) == 1)
+        #expect(near(geometry.travel(top: geometry.largeTop), 1))
+        // At compact and below: the floating sheet's scale, no fullness, no travel.
+        #expect(geometry.fullness(top: geometry.compactTop) == 0)
+        #expect(near(geometry.contentScale(top: geometry.compactTop), 0.96))
+        #expect(geometry.travel(top: geometry.compactTop) == 0)
+        // Halfway between, halfway full, and laid out between the heights.
+        let middle = (geometry.compactTop + geometry.largeTop) / 2
+        #expect(near(geometry.fullness(top: middle), 0.5))
+        let half = geometry.layoutHeight(top: middle)
         #expect(half > 224 && half < 778)
         // The player is drawn at the panel's top, but a pixel short of the status bar's edge.
         let pixel: CGFloat = 1 / 3
-        #expect(near(geometry.previewTop(top: geometry.largeTop, fullness: 1, pixel: pixel), 62 + pixel))
-        #expect(near(geometry.previewTop(top: geometry.largeTop, fullness: 0.5, pixel: pixel),
-                     geometry.panel(top: geometry.largeTop, fullness: 0.5).minY))
+        #expect(near(geometry.previewTop(top: geometry.largeTop, pixel: pixel), 62 + pixel))
+        #expect(geometry.previewTop(top: middle, pixel: pixel) == geometry.panel(top: middle).minY)
         #expect(geometry.previewTop(top: geometry.compactTop, pixel: pixel) == geometry.panel(top: geometry.compactTop).minY)
+    }
+
+    @Test func theDimmingUnderThePanelIsTheSheetsThere() {
+        #expect(near(geometry.dim(top: geometry.largeTop), PlayerPullGeometry.largeDim))
+        var overTabs = geometry
+        overTabs.dimAtLarge = PlayerPullGeometry.systemLargeDim
+        #expect(near(overTabs.dim(top: geometry.largeTop), 0.48))
+        // The reader's share for the real sheet at a top is the panel's fullness there.
+        let top: CGFloat = 300
+        #expect(near(
+            PlayerPullGeometry.sheetShare(top: top, compactTop: geometry.compactTop, largeTop: geometry.largeTop),
+            geometry.fullness(top: top)))
     }
 
     @MainActor
@@ -91,7 +104,9 @@ struct PlayerPullTests {
     @Test func thePlayersLayoutIsCompactUntilTheFingerPassesIt() {
         #expect(geometry.layoutHeight(top: 800) == 224)
         #expect(near(geometry.layoutHeight(top: geometry.compactTop), 224))
-        #expect(near(geometry.layoutHeight(top: geometry.compactTop - 96), 324))
+        // 96 points up, 17% of the way to large: the content's bottom and scale have gone that
+        // share toward the large sheet's (840, 1), so the drawn 312.18 points are 322.87 laid out.
+        #expect(abs(geometry.layoutHeight(top: geometry.compactTop - 96) - 322.87) < 0.05)
         #expect(near(geometry.layoutHeight(top: geometry.largeTop), 778))
     }
 
@@ -123,6 +138,19 @@ struct PlayerPullTests {
         #expect(pull.top == 800)
         pull.end()
         #expect(!pull.isActive && pull.top == nil)
+    }
+
+    @MainActor
+    @Test func aTapGrowsThePanelOutOfTheCapsule() {
+        let pull = PlayerPull()
+        pull.expand(geometry, to: .large)
+        #expect(pull.isActive && !pull.isDragging)
+        #expect(pull.top == geometry.capsule.minY && pull.settling == .large)
+        // No finger: a move does nothing.
+        pull.move(to: 500)
+        #expect(pull.top == geometry.capsule.minY)
+        pull.end()
+        #expect(!pull.isActive)
     }
 
     @Test func aLetGoSettlesWhereTheTravelAndSpeedPoint() {

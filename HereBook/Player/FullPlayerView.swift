@@ -39,7 +39,9 @@ import SwiftUI
 /// While open, it reports its frame on screen and its height to whoever presented it (the
 /// reader keeps the text it follows above it). Over the reader the compact sheet is nonmodal
 /// (addendum A5, `PlayerOverReader`): the reader stays usable under it; elsewhere, and at
-/// the large height, it is modal.
+/// the large height, it is modal. It paints its own background at its large layout's share
+/// (`PlayerSheetBackground`: the system's turns green over the reader's cover), and over the
+/// reader the reader draws the dimming (`drawsOwnDimming`).
 struct FullPlayerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -58,6 +60,14 @@ struct FullPlayerView: View {
     /// The height whose layout shows, now and as it changes (compact only while the compact
     /// layout shows: not in iPhone landscape).
     private let onDetentChange: ((PlayerDetent) -> Void)?
+    /// The view under the sheet draws the dimming itself (the reader's `playerDim`), where
+    /// the sheet has both heights (portrait, compact width): the system dims it at no height
+    /// then.
+    private let drawsOwnDimming: Bool
+    /// The layout's share of the large height (`travel`) as it changes, for the dimming.
+    private let onTravelChange: ((CGFloat) -> Void)?
+    /// Keeps the sheet unseen as it comes, when a pull's panel is under it (decision 82).
+    private let reveal: PlayerSheetReveal?
 
     @State private var detent: PlayerDetent
     /// The compact column's height as last laid out while it showed: the sheet follows it
@@ -111,9 +121,13 @@ struct FullPlayerView: View {
 
     init(
         opening: PlayerDetent = .large, screenHeight: CGFloat = 0, isNonmodalAtCompact: Bool = false,
-        isPreview: Bool = false, previewTravel: CGFloat? = nil,
-        onSheetFrame: ((CGRect?) -> Void)? = nil, onDetentChange: ((PlayerDetent) -> Void)? = nil
+        isPreview: Bool = false, previewTravel: CGFloat? = nil, drawsOwnDimming: Bool = false,
+        onSheetFrame: ((CGRect?) -> Void)? = nil, onDetentChange: ((PlayerDetent) -> Void)? = nil,
+        onTravelChange: ((CGFloat) -> Void)? = nil, reveal: PlayerSheetReveal? = nil
     ) {
+        self.reveal = isPreview ? nil : reveal
+        self.drawsOwnDimming = drawsOwnDimming
+        self.onTravelChange = onTravelChange
         self.isPreview = isPreview
         self.previewTravel = isPreview ? previewTravel : nil
         _detent = State(initialValue: opening)
@@ -144,6 +158,13 @@ struct FullPlayerView: View {
         // The visible sheet above its home indicator band, in window points (probed on iOS
         // 27.1: the floating compact sheet reads 0.96 of its layout, as drawn).
         .background {
+            // Opaque as the layout goes large, over the system's glass (`PlayerSheetBackground`);
+            // the pull's panel paints the preview's.
+            if !isPreview {
+                PlayerSheetBackground.color
+                    .opacity(travel)
+                    .ignoresSafeArea()
+            }
             // The sheet's layout height, which a drag between the heights changes as it
             // goes: the layout follows it (`PlayerCollapse`).
             Color.clear
@@ -152,7 +173,7 @@ struct FullPlayerView: View {
                     sheetHeightChanged(height)
                 }
             // Where the system's spring of the sheet's height is read once it is let go.
-            PlayerSheetMarker(motion: motion)
+            PlayerSheetMarker(motion: motion, reveal: reveal)
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
             Color.clear
@@ -173,12 +194,7 @@ struct FullPlayerView: View {
         // A swipe up anywhere on the compact sheet expands it before anything scrolls.
         .presentationContentInteraction(.resizes)
         .presentationDragIndicator(.visible)
-        // Over the reader: no dimming and the reader's touches at the compact height (the
-        // same detent value the detents use, so it follows the height); modal when large,
-        // and in iPhone landscape, where the system shows the sheet full height.
-        .presentationBackgroundInteraction(
-            isNonmodalAtCompact && pages.isEmpty && verticalSizeClass != .compact
-                ? .enabled(upThrough: .height(compactHeight)) : .automatic)
+        .presentationBackgroundInteraction(backgroundInteraction)
         .playbackNoticeUpdates()
         .sheet(isPresented: $showsPlayFirst) {
             PlayFirstSheet()
@@ -192,6 +208,9 @@ struct FullPlayerView: View {
         .onChange(of: showsCompactLayout, initial: true) { _, compact in
             followSheet()
             onDetentChange?(compact ? .compact : .large)
+        }
+        .onChange(of: travel, initial: true) { _, travel in
+            if !isPreview { onTravelChange?(travel) }
         }
         .onChange(of: followsDrag) {
             // A height reported while the layout did not follow (iPhone landscape) is not one
@@ -231,6 +250,21 @@ struct FullPlayerView: View {
         PlayerSheetHeight.compact(
             column: columnHeight ?? PlayerSheetHeight.remembered[dynamicTypeSize] ?? PlayerSheetHeight.estimatedColumn,
             bar: PlayerSheetHeight.bar, screenHeight: screenHeight)
+    }
+
+    /// Over the reader: no dimming and the reader's touches at the compact height (the same
+    /// detent value the detents use, so it follows the height); modal when large, and in
+    /// iPhone landscape, where the system shows the sheet full height. Where the reader dims
+    /// itself (`drawsOwnDimming`), the system dims at no height and the reader's dimming
+    /// takes its touches above compact.
+    private var backgroundInteraction: PresentationBackgroundInteraction {
+        if ownsDimming { return .enabled(upThrough: .large) }
+        return isNonmodalAtCompact && pages.isEmpty && verticalSizeClass != .compact
+            ? .enabled(upThrough: .height(compactHeight)) : .automatic
+    }
+
+    private var ownsDimming: Bool {
+        drawsOwnDimming && verticalSizeClass != .compact && horizontalSizeClass == .compact
     }
 
     /// The two heights.
