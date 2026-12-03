@@ -190,7 +190,8 @@ extension SynthesisScheduler {
         // superseded speed or voice settings holds no share of the healthy cap.
         let own = flights.values.filter { $0.config.id == config.id && $0.config.fingerprint == config.fingerprint }
         return PlanningPass(
-            config: config, planner: planner(for: config), handoff: HandoffPlanner(requestSize: requestSize(of: config)),
+            config: config, planner: planner(for: config),
+            handoff: HandoffPlanner(requestSize: requestSize(of: config), latency: latency(of: config.id)),
             listener: listener(), chapters: chapters,
             playbackRequestsInFlight: own.count { $0.priority != .download },
             downloadRequestsInFlight: own.count { $0.priority == .download },
@@ -349,28 +350,29 @@ extension SynthesisScheduler {
         let later = requestSize(of: config)
         return AheadPlanner(
             policy: policy(for: config.fingerprint, firstRequestSize: min(config.config.firstRequestSize, later)),
-            requestSize: later, audio: AudioLengthModel(perCharacter: secondsPerCharacter(for: config.fingerprint)),
-            firstByteSeconds: firstByteEstimate(of: config.id))
+            requestSize: later, latency: latency(of: config.id),
+            audio: AudioLengthModel(perCharacter: secondsPerCharacter(for: config.fingerprint)))
     }
 
-    /// The p90 of the config's recent first bytes (design-2 §2.3), the seed until it has
-    /// a few.
-    func firstByteEstimate(of configID: String) -> TimeInterval {
-        guard let samples = firstBytes[configID], samples.count >= SchedulerTuning.firstByteSamplesBeforeUse else {
-            return SynthesisSeeds.firstByteSeconds
-        }
-        let sorted = samples.sorted()
-        let index = min(sorted.count - 1, Int((Double(sorted.count) * 0.9).rounded(.up)) - 1)
-        return sorted[max(index, 0)]
+    /// How long a piece of the config takes until it is whole (`LatencyModel`; decision 83:
+    /// a piece plays only once it is whole). The planning figure (`LatencyModel.seed`, 0.5 s
+    /// + 10 ms per character), unless the config's latest whole answer was delivered more
+    /// slowly per character from its first byte to its last: then that pace, so that on a
+    /// link that delivers near playback speed every piece is sized to be whole in time. A
+    /// faster link keeps the seed, which covers every observation of a good one.
+    func latency(of configID: String) -> LatencyModel {
+        let seed = LatencyModel.seed
+        guard let pace = deliveryPace[configID], pace > seed.perCharacter else { return seed }
+        return LatencyModel(fixed: seed.fixed, perCharacter: pace)
     }
 
-    /// A 2xx answer's first byte, for `firstByteEstimate`.
-    func noteFirstByte(_ seconds: TimeInterval, configID: String) {
-        guard seconds.isFinite, seconds >= 0 else { return }
-        var samples = firstBytes[configID] ?? []
-        samples.append(seconds)
-        if samples.count > SchedulerTuning.firstByteSamples { samples.removeFirst(samples.count - SchedulerTuning.firstByteSamples) }
-        firstBytes[configID] = samples
+    /// A whole answer of the config (stored: its transfer ended clean): its delivery pace
+    /// for `latency(of:)`. Failed requests are not measured (PLAN 6.7 hand-off step 1).
+    func noteDelivery(_ timing: SynthesisTiming, characters: Int, configID: String) {
+        guard characters > 0, let firstByte = timing.firstByteAt else { return }
+        let pace = max(timing.finishedAt - firstByte, 0) / Double(characters)
+        guard pace.isFinite else { return }
+        deliveryPace[configID] = pace
     }
 
     // MARK: - Loading

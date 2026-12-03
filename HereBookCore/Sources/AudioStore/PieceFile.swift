@@ -4,16 +4,17 @@ import Synchronization
 
 /// The bytes of one piece on disk: the one object its writer and all of its readers share.
 ///
-/// Made by `AudioStore` for a response that is arriving (`StoreSink` appends to it), for a
-/// leftover and for a stored piece somebody reads. It is the `PieceByteSource` of all three.
-/// Reads and appends run on the caller's thread under a lock and never enter the store's
-/// actor, so playback does not wait behind the store's housekeeping; the store alone ends,
-/// syncs and removes.
+/// Made by `AudioStore` for a response that is arriving (`StoreSink` appends to it, and the
+/// scheduler's analysis reads it), for a leftover and for a stored piece playback reads. It
+/// is the `PieceByteSource` of all three; playback only ever gets the file of a stored
+/// piece (decision 83). Reads and appends run on the caller's thread under a lock and never
+/// enter the store's actor, so playback does not wait behind the store's housekeeping; the
+/// store alone ends, syncs and removes.
 ///
 /// Invariants:
-/// - The descriptor stays valid across the rename from the partial to the final name, so a
-///   reader never notices a piece being settled, and after the file's name is deleted for
-///   a piece that keeps nothing: its readers read what arrived until they let it go.
+/// - The descriptor stays valid across the rename from the partial to the final name, so
+///   the analysis never notices a piece being settled, and after the file's name is deleted
+///   for a piece that keeps nothing: its readers read what arrived until they let it go.
 /// - `length` only grows, and only while bytes arrive. A read never returns a byte at or
 ///   past `length`.
 /// - After a write failed no further byte is accepted: what follows a gap is not audio.
@@ -104,10 +105,6 @@ final class PieceFile: PieceByteSource {
         }
     }
 
-    func progress() async -> PieceByteProgress {
-        state.withLock { PieceByteProgress(availableBytes: $0.length, hasEnded: $0.phase != .arriving) }
-    }
-
     private func attempt(at offset: Int, maxLength: Int) -> Attempt {
         state.withLock { state in
             if state.phase == .removed { return .removed }
@@ -191,9 +188,9 @@ final class PieceFile: PieceByteSource {
     }
 
     /// The transfer broke, or the store could not follow it (decision 81): no more bytes
-    /// will come, and a read at the end throws `PieceReadError.broken`, so that a reader
-    /// plays every byte that arrived and then learns that they are not a whole response.
-    /// Does nothing when the bytes have ended already.
+    /// will come, and a read at the end throws `PieceReadError.broken`, so that the analysis
+    /// describes every byte that arrived and then learns that they are not a whole
+    /// response. Does nothing when the bytes have ended already.
     func breakOff() {
         end(as: .broken)
     }

@@ -20,7 +20,6 @@ import TTSPlanning
 
     private struct NoBytes: PieceByteSource {
         func read(at offset: Int, maxLength: Int) async throws -> Data { Data() }
-        func progress() async -> PieceByteProgress { PieceByteProgress(availableBytes: 0, hasEnded: true) }
     }
 
     @Test func resultTypesCanBeBuiltByAFake() {

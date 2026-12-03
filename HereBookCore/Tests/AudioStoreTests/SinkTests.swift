@@ -29,7 +29,6 @@ struct SinkTests {
         #expect(row.piece.createdAt == fixture.dates.now())
         #expect(row.fileName == "\(bookA)/0/\(planned.id.uuidString.lowercased()).mp3")
         #expect(fixture.fileNames == [row.fileName + ".partial"])
-        #expect(await sink.bytes.progress() == PieceByteProgress(availableBytes: 0, hasEnded: false))
         // Row first: an id the index already has must not reach the file of its piece.
         #expect(fixture.journal.only("index.insert", "file.create") == ["index.insert", "file.create"])
     }
@@ -110,7 +109,6 @@ struct SinkTests {
         await sink.seal()
         await sink.seal()
 
-        #expect(await sink.bytes.progress() == PieceByteProgress(availableBytes: 1_440, hasEnded: true))
         // A reader reaches the end after the seal and before the piece is settled.
         #expect(try await readAll(sink.bytes) == audio(1_440))
         #expect(try await sink.bytes.read(at: 1_440, maxLength: 100).isEmpty)
@@ -167,7 +165,9 @@ struct SinkTests {
         #expect(fixture.index.rows.isEmpty)
     }
 
-    @Test func pinningAndPlayingWhileTheResponseArrivesSurviveFinish() async throws {
+    /// Nothing of a response still arriving is played (decision 83), so only a pin can
+    /// reach it before it is stored.
+    @Test func pinningWhileTheResponseArrivesSurvivesFinish() async throws {
         let store = fixture.store()
         let planned = plannedPiece(sentences, 0..<3)
         let sink = try await store.openSink(for: planned)
@@ -175,16 +175,11 @@ struct SinkTests {
 
         try await store.setPinned(true, ids: [planned.id])
         fixture.dates.advance(by: 30)
-        let played = fixture.dates.now()
-        try await store.markPlayed([planned.id], behind: .audioMinutes(15))
-        fixture.dates.advance(by: 30)
 
         let stored = try await sink.finish(timing(10, sentences: 3))
 
         #expect(stored.isPinned)
-        #expect(stored.lastPlayed == played)
         #expect(fixture.index.row(planned.id)?.piece.isPinned == true)
-        #expect(fixture.index.row(planned.id)?.piece.lastPlayed == played)
     }
 
     @Test func theSinkIgnoresTheCancellationOfItsCaller() async throws {
@@ -286,7 +281,7 @@ struct SinkTests {
         #expect(fixture.index.row(planned.id)?.state == .partial)
         #expect(fixture.fileNames.count == 1)
         // The attempt ended the bytes broken: a reader at the end learns it there.
-        #expect(await sink.bytes.progress() == PieceByteProgress(availableBytes: 1_440, hasEnded: true))
+        #expect(try await sink.bytes.read(at: 0, maxLength: 10_000).count == 1_440)
         await #expect(throws: PieceReadError.broken) { _ = try await sink.bytes.read(at: 1_440, maxLength: 10) }
         await #expect(throws: PieceWriteError.closed) { try await sink.append(audio(10)) }
 

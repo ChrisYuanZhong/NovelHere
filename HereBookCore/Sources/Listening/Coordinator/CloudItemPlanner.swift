@@ -5,10 +5,9 @@ import ListeningContracts
 import ListeningShared
 import TTSPlanning
 
-/// One piece of cloud audio as the coordinator builds items from it: where each of its
-/// entries starts and whether audio may be entered there. Made from a stored piece (its
-/// aligned offsets) or from a response still arriving (its provisional offsets), so the
-/// planner and the position follower read both the same way.
+/// One stored piece of cloud audio as the coordinator builds items from it: where each of
+/// its entries starts and whether audio may be entered there, from its aligned offsets.
+/// Only stored pieces play (decision 83).
 struct PieceLayout: Sendable, Equatable {
     let pieceID: UUID
     let configID: String
@@ -17,18 +16,21 @@ struct PieceLayout: Sendable, Equatable {
     /// The piece's voice settings, speed included; nil only in tests that build a layout by
     /// hand.
     let fingerprint: VoiceFingerprint?
-    let isArriving: Bool
     /// Start of each entry on the piece's timeline, seconds at 1x.
     let entryStarts: [TimeInterval]
     /// Audio may be entered at the entry (PLAN 6.4 rule 3: the piece start always, other
     /// entries at a detected silence; in a stored piece also where no unit would otherwise
     /// last more than two sentences, at the aligner's estimate: `boundedUnits`). For
-    /// entering audio only: a seek, a tap, a step, a hand-off.
+    /// entering audio at the listener's command (a seek, a tap, a step, a resume) and for a
+    /// join of two sources with no hand-off in between (`CloudItemPlanner.Entry.entryPoint`);
+    /// never after a hand-off or the on-device voice (`detectedEntryPoints`).
     let entryPoints: [Bool]
     /// The piece start and the entries at a silence the aligner detected
     /// (`StoredPiece.SentenceOffset.isEntryPoint`): `entryPoints` before `boundedUnits`.
     /// Where a pause can be put in during continuous listening (the title pause), since
-    /// only there does the audio pause by itself.
+    /// only there does the audio pause by itself, and the only entries at which audio comes
+    /// back after the on-device voice or a hand-off (`CloudItemPlanner.Entry.detectedPause`:
+    /// the hand-back rule, decision 83).
     let detectedEntryPoints: [Bool]
     /// The piece is a fallback's audio (a download or the Short-term Buffer), played by
     /// Play First (requests-6 decision 51), not audio of a current voice: what the status
@@ -41,24 +43,21 @@ struct PieceLayout: Sendable, Equatable {
     var isFallback: Bool { fallback != nil }
 
     /// A highlight and skip unit begins at the entry (PLAN 6.4 rule 3: sentences separated
-    /// by a boundary audio may not be entered at are one unit). While the response arrives
-    /// every entry begins one: highlight inside an unfinished response follows the
-    /// estimates (PLAN 6.7 rule 5).
+    /// by a boundary audio may not be entered at are one unit).
     func beginsUnit(at entry: Int) -> Bool {
-        isArriving || entryPoints[entry]
+        entryPoints[entry]
     }
 
     /// `detectedEntryPoints` nil: the same as `entryPoints` (a layout made by hand, or one
     /// whose entry points are all detected).
     init(
-        pieceID: UUID, configID: String, voiceName: String, fingerprint: VoiceFingerprint? = nil, isArriving: Bool,
+        pieceID: UUID, configID: String, voiceName: String, fingerprint: VoiceFingerprint? = nil,
         entryStarts: [TimeInterval], entryPoints: [Bool], detectedEntryPoints: [Bool]? = nil
     ) {
         self.pieceID = pieceID
         self.configID = configID
         self.voiceName = voiceName
         self.fingerprint = fingerprint
-        self.isArriving = isArriving
         self.entryStarts = entryStarts
         self.entryPoints = entryPoints
         self.detectedEntryPoints = detectedEntryPoints ?? entryPoints
@@ -78,7 +77,7 @@ struct PieceLayout: Sendable, Equatable {
             let detected = Self.points(offsets)
             self.init(
                 pieceID: piece.id, configID: configID, voiceName: piece.fingerprint.voice, fingerprint: piece.fingerprint,
-                isArriving: false, entryStarts: offsets.map(\.time), entryPoints: Self.boundedUnits(detected),
+                entryStarts: offsets.map(\.time), entryPoints: Self.boundedUnits(detected),
                 detectedEntryPoints: detected)
         } else {
             var start: TimeInterval = 0
@@ -89,7 +88,7 @@ struct PieceLayout: Sendable, Equatable {
             let detected = starts.indices.map { $0 == 0 }
             self.init(
                 pieceID: piece.id, configID: configID, voiceName: piece.fingerprint.voice, fingerprint: piece.fingerprint,
-                isArriving: false, entryStarts: starts, entryPoints: Self.boundedUnits(detected),
+                entryStarts: starts, entryPoints: Self.boundedUnits(detected),
                 detectedEntryPoints: detected)
         }
     }
@@ -98,23 +97,24 @@ struct PieceLayout: Sendable, Equatable {
     /// tuned to one voice. The aligner's entry points (a silence of at least 0.12 s ÷ the
     /// speed at -50 dBFS, placed with confidence) are where a sentence can be entered
     /// cleanly; a voice whose pauses miss that test, or a noise floor above it, would leave
-    /// a whole stored piece one unit, and then the on-device voice would read to its end
-    /// over stored cloud audio after a hand-off, and a step forward would skip the rest of
-    /// it. So in a stored piece no unit lasts more than two sentences: walking back from
-    /// the piece's end (where the next piece starts, always an entry point), an entry two
-    /// or more entries before the next entry point becomes one, entered at the aligner's
-    /// estimate of its start with `JoinPolicy`'s fade-in.
+    /// a whole stored piece one unit, and a step forward would skip the rest of it, a tap
+    /// would start far from its sentence. So in a stored piece no unit lasts more than two
+    /// sentences: walking back from the piece's end (where the next piece starts, always an
+    /// entry point), an entry two or more entries before the next entry point becomes one,
+    /// entered at the aligner's estimate of its start with `JoinPolicy`'s fade-in.
     ///
     /// An estimate is not a pause. Where no silence was found it shares out the time
     /// between the nearest assigned silences (or the piece's ends) by character count, so
     /// its error grows with the distance to them and can be seconds: an entry there may
     /// start inside a word, say part of a short sentence again, or pass over part of one,
     /// and the highlight is off by as much. That is still far better than a unit lasting
-    /// the whole piece; the worst a unit of two does is one more sentence in the on-device
-    /// voice, or one sentence a step passes over. Promoted entries are for entering audio
-    /// only (a seek, a tap, a step, a hand-off); a pause is put in only at a detected one
-    /// (`detectedEntryPoints`). Arriving audio keeps its confirmed entry points: its
-    /// estimates of sentences that have not arrived would be entered in audio not there.
+    /// the whole piece for a step or a tap: the worst a unit of two does is one sentence a
+    /// step passes over. Promoted entries are for entering audio at the listener's own
+    /// command (a seek, a tap, a step, a resume) and for a join of two sources with no
+    /// hand-off between them: a pause is put in only at a detected one, and after the
+    /// on-device voice or a hand-off audio comes back only there too
+    /// (`detectedEntryPoints`, the hand-back rule, decision 83), so the on-device voice
+    /// then reads on to the next piece start or detected pause.
     static func boundedUnits(_ points: [Bool]) -> [Bool] {
         var bounded = points
         var nextEntryPoint = points.count
@@ -123,32 +123,6 @@ struct PieceLayout: Sendable, Equatable {
             if bounded[entry] { nextEntryPoint = entry }
         }
         return bounded
-    }
-
-    /// A response still arriving: its provisional offsets, or before the first estimate the
-    /// sentences' characters at the default pace at the piece's speed (design-2 §1.7: the
-    /// audio is made at the speed), where only the piece start may be entered.
-    init(arriving piece: ArrivingPiece, sentences: [TTSSentence]) {
-        if let offsets = piece.provisionalOffsets, offsets.count == piece.spokenSentences.count, !offsets.isEmpty {
-            self.init(
-                pieceID: piece.pieceID, configID: piece.configID, voiceName: piece.fingerprint.voice,
-                fingerprint: piece.fingerprint, isArriving: true, entryStarts: offsets.map(\.time),
-                entryPoints: Self.points(offsets))
-        } else {
-            let pace = BufferPolicy.defaultSecondsPerCharacter / Self.speed(of: piece.fingerprint)
-            var start: TimeInterval = 0
-            let starts = piece.spokenSentences.map { index -> TimeInterval in
-                defer {
-                    let characters = sentences.indices.contains(index) ? sentences[index].characterCount : 0
-                    start += Double(characters) * pace
-                }
-                return start
-            }
-            self.init(
-                pieceID: piece.pieceID, configID: piece.configID, voiceName: piece.fingerprint.voice,
-                fingerprint: piece.fingerprint, isArriving: true, entryStarts: starts,
-                entryPoints: starts.indices.map { $0 == 0 })
-        }
     }
 
     /// The speed a fingerprint's audio is made at (see `speed`).
@@ -166,27 +140,9 @@ struct PieceLayout: Sendable, Equatable {
         self.fallback = FallbackAudioLabel(origin: fallback.origin, voiceName: fallback.voiceName, speed: fallback.speed)
     }
 
-    /// The layout of `pieceID` in `audio`, stored or arriving; nil when the chapter has no
-    /// such piece any more. With `asFallback` (a fallback's item) the fallbacks are looked
-    /// in first, so the item stays one while its fallback lists the piece; current audio is
-    /// never relabeled a fallback.
-    init?(pieceID: UUID, in audio: ChapterAudio, asFallback: Bool = false) {
-        if asFallback, let found = Self.fallbackPiece(pieceID, in: audio) {
-            self.init(stored: found.piece, fallback: found.fallback)
-            return
-        }
-        for voice in audio.voices {
-            if let piece = voice.coverage.pieces.first(where: { $0.id == pieceID }) {
-                self.init(stored: piece, configID: voice.configID)
-                return
-            }
-        }
-        guard let piece = audio.arriving.first(where: { $0.pieceID == pieceID }) else { return nil }
-        self.init(arriving: piece, sentences: audio.sentences)
-    }
-
-    /// The stored piece `pieceID` of a fallback listed in `audio`, with its fallback.
-    private static func fallbackPiece(_ pieceID: UUID, in audio: ChapterAudio) -> (piece: StoredPiece, fallback: SourcedCoverage)? {
+    /// The stored piece `pieceID` of a fallback listed in `audio`, with its fallback; nil
+    /// when no fallback lists it any more.
+    static func fallbackPiece(_ pieceID: UUID, in audio: ChapterAudio) -> (piece: StoredPiece, fallback: SourcedCoverage)? {
         for fallback in audio.fallbacks {
             if let piece = fallback.coverage.pieces.first(where: { $0.id == pieceID }) { return (piece, fallback) }
         }
@@ -216,6 +172,26 @@ struct CloudItemPlan: Sendable, Equatable {
 /// `JoinPolicy`). Pure; the coordinator calls it for every cloud item it queues and to ask
 /// whether a sentence can be switched to while the on-device voice speaks.
 enum CloudItemPlanner {
+    /// Where an item may begin on its piece (PLAN 6.4 rule 3, 6.7 hand-off steps 3 and 4).
+    enum Entry: Sendable, Equatable {
+        /// A fresh start (an open, a seek, a tap, a step, a resume that says the interrupted
+        /// sentence again), or current audio following current audio: at the entry point the
+        /// skip unit of the sentence asked for begins with, backing up to it.
+        case unitStart
+        /// Taking over from another source in continuous listening (current audio after a
+        /// fallback's, a fallback's after anything): exactly at the sentence asked for, at an
+        /// entry point (`PieceLayout.entryPoints`, an estimate `boundedUnits` promoted
+        /// included), never backing up into what was heard.
+        case entryPoint
+        /// The hand-back rule (decision 83): after the on-device voice, or after the wait of
+        /// a hand-off the network caused, exactly at the sentence asked for and only where it
+        /// is the piece's first sentence or a pause the aligner detected
+        /// (`PieceLayout.detectedEntryPoints`). An estimate can start inside a word, or say
+        /// again part of a sentence that was just heard, so it is never where cloud audio
+        /// comes back after the network made the player hand off.
+        case detectedPause
+    }
+
     struct Input {
         /// The chapter's sentences as `ChapterAudio` has them.
         var sentences: [TTSSentence]
@@ -228,10 +204,8 @@ enum CloudItemPlanner {
         /// `PieceRecord.speechStart`, `.speechEnd`.
         var speechStart: TimeInterval?
         var speechEnd: TimeInterval?
-        /// The item may start before the sentence asked for, at the entry point its skip unit
-        /// begins with. False while the on-device voice speaks: the cloud voice takes over
-        /// only at an entry point (PLAN 6.7 hand-off steps 3 and 4).
-        var mayBackUp: Bool
+        /// Where the item may begin (`Entry`).
+        var entry: Entry
         /// The item follows a cloud item without a seek or a title pause in between: a join
         /// of two pieces, whose padding `JoinPolicy` trims inside a paragraph. Not after an
         /// on-device sentence, which has no padding to make up for.
@@ -246,8 +220,12 @@ enum CloudItemPlanner {
               input.entryIndex + input.runSentences.count <= layout.entryCount else { return nil }
         var first = input.entryIndex
         var sentences = input.runSentences
-        if !layout.entryPoints[first] {
-            guard input.mayBackUp else { return nil }
+        switch input.entry {
+        case .detectedPause:
+            guard layout.detectedEntryPoints[first] else { return nil }
+        case .entryPoint:
+            guard layout.entryPoints[first] else { return nil }
+        case .unitStart:
             var probe = sentences[0] - 1
             while first > 0, !layout.entryPoints[first] {
                 guard let previous = spoken(before: probe, in: input.sentences) else { break }

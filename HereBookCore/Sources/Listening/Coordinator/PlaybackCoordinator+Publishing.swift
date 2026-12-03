@@ -22,7 +22,9 @@ extension PlaybackCoordinator {
         guard book != nil else { return .idle }
         if hasEnded { return .ended }
         guard lifecycle.phase == .playing else { return .paused }
-        if stallSince != nil { return .waitingForNetwork }
+        // A stalled item waits for a stored read or a decode (decision 83: only stored pieces
+        // play), never for the network: its audio is loading.
+        if stallSince != nil { return .loading }
         if let item = playingItem {
             switch item.content {
             case .local: return .onDeviceVoice
@@ -47,7 +49,7 @@ extension PlaybackCoordinator {
             return .paused
         case .playing:
             if let local = localPlayhead { return .localVoice(local) }
-            if let since = waitingSince ?? stallSince { return .waitingForNetwork(since: since) }
+            if let since = waitingSince { return .waitingForNetwork(since: since) }
             return .playing
         }
     }

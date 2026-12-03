@@ -209,9 +209,9 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// The facade's revision of the configs last pushed (design-2 §8.3). No new text is
     /// planned while it differs from `demand.configRevision`.
     var configsRevision: UInt64 = 0
-    /// Seconds to the first audio byte of each config's recent 2xx answers, newest last
-    /// (the first-byte fit, design-2 §2.3).
-    var firstBytes: [String: [TimeInterval]] = [:]
+    /// Seconds per character from the first audio byte to the last of each config's latest
+    /// whole answer: how fast its link delivers now (`latency(of:)`).
+    var deliveryPace: [String: TimeInterval] = [:]
     /// The scheduler's stages of the startup trace the demand carries (design-2 §2.4).
     var trace = StartupTraceRecorder()
 
@@ -358,7 +358,6 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// `ManualListeningClock`.
     public func runDueWork() async {
         recheckCancellations()
-        await refreshDueArrivals()
         await noteUsagePeriods()
         await runPass()
     }

@@ -69,7 +69,6 @@ struct CrashPointTests {
         #expect(leftover.record.state == .partial)
         #expect(leftover.record.piece.sentences == planned.sentences)
         // Sealed: the analysis reads to the end and stops.
-        #expect(await leftover.sink.bytes.progress() == PieceByteProgress(availableBytes: 2_880, hasEnded: true))
         #expect(try await readAll(leftover.sink.bytes) == audio(2_880))
         await #expect(throws: PieceWriteError.closed) { try await leftover.sink.append(audio(10)) }
         #expect(try await coveredSentences(relaunched) == [])
@@ -122,7 +121,6 @@ struct CrashPointTests {
         #expect(fixture.index.row(planned.id)?.state == .partial)
         #expect(try await coveredSentences(relaunched) == [])
         let leftover = try #require(result.leftovers.first)
-        #expect(await leftover.sink.bytes.progress() == PieceByteProgress(availableBytes: 1_440, hasEnded: true))
         #expect(try await readAll(leftover.sink.bytes) == audio(1_440))
 
         // Also a leftover that is in fact whole is a broken transfer (`PieceSink`).
@@ -148,7 +146,7 @@ struct CrashPointTests {
 
         let relaunched = fixture.store()
         let leftover = try #require(try await relaunched.reconcile().leftovers.first)
-        #expect(await leftover.sink.bytes.progress() == PieceByteProgress(availableBytes: 3_000, hasEnded: true))
+        #expect(try await readAll(leftover.sink.bytes).count == 3_000)
         #expect(try await coveredSentences(relaunched) == [])
         try await leftover.sink.fail()
 

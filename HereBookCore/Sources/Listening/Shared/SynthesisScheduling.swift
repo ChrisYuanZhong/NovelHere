@@ -8,7 +8,8 @@ public struct BufferLevel: Sendable, Equatable {
     /// Contiguous stored audio from the playhead on, ranges handed to the on-device voice
     /// counted with their estimated length (`AheadPlanner.Levels.storedAheadSeconds`).
     public var storedAheadSeconds: TimeInterval
-    /// Stored plus requested and still arriving (`plannedAheadSeconds`).
+    /// Stored plus requested and still arriving (`plannedAheadSeconds`). Audio still arriving
+    /// is not playable until its whole answer is stored (decision 83).
     public var plannedAheadSeconds: TimeInterval
     /// What the scheduler fills to now: grows with the time stayed after a seek, up to the
     /// setting (`BufferPolicy.wantedAheadSeconds`).
@@ -78,8 +79,9 @@ public enum SchedulerTrigger: Sendable, Hashable {
 /// - `events()` returns a new stream on every call. The stream first gets the latest
 ///   `.link` and `.buffer` values, then every event after the call returned, none
 ///   dropped (unbounded buffering). It ends only when its reader stops.
-/// - `chapterAudio(for:)` answers from what is stored and arriving at the moment of the
-///   call (it may read `AudioStore`); nil when the book or chapter is unknown. A chapter
+/// - `chapterAudio(for:)` answers from what is stored at the moment of the call (it may
+///   read `AudioStore`; decision 83: a response still arriving is not in it); nil when the
+///   book or chapter is unknown. A chapter
 ///   the scheduler is not planning in still gets an answer.
 /// - `forgetBook` is called before a book's audio and rows are deleted: no new request is
 ///   planned for it; responses still arriving for it are received to their end and settle

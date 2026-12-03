@@ -278,43 +278,6 @@ import TTSPlanning
         #expect(harness.coordinator.fade == nil)
     }
 
-    // MARK: - Highlight against piece timing (PLAN 6.4, 6.7 rule 5)
-
-    /// "Highlight and skip inside an unfinished response use estimates and are finalized by
-    /// §6.4 when it ends": once the response ends, the highlight follows the final offsets,
-    /// also after the stay ramp (when no 1 s refresh reads the position).
-    @Test func theHighlightFollowsTheFinalOffsetsOnceTheResponseEnds() async throws {
-        let harness = Harness()
-        let chapter = await harness.chapter(0)
-        let id = UUID()
-        let estimates = [0.13, 4.13, 8.13, 12.13, 16.13, 20.13].enumerated().map {
-            StoredPiece.SentenceOffset(time: $0.element, confidence: $0.offset == 0 ? 1 : 0)
-        }
-        harness.setAudio(Fixture.audio(chapter, arriving: [Fixture.arriving(chapter, sentences: 0..<6, offsets: estimates, id: id)]))
-        await harness.start()
-        _ = try await harness.openAndPlay(at: .chapter(0))
-        await harness.play(item: 0, atSeconds: 0.5)
-        // Past the stay ramp (75 s): the demand is no longer refreshed every second.
-        for _ in 0..<80 { await harness.advance(by: 1) }
-        #expect(harness.coordinator.stayRefreshDeadline == nil)
-        // The response underruns at 1 s and its audio comes back (the position is read then).
-        harness.renderer.setPosition(RenderPosition(item: harness.queue[0].id, sample: CanonicalAudio.sampleCount(forSeconds: 1)))
-        await harness.deliver(.stalled(harness.queue[0].id))
-        await harness.deliver(.recovered(harness.queue[0].id))
-
-        // The response ends: its sentences are 2 s each, not the 4 s estimated.
-        var record = Fixture.piece(chapter, sentences: 0..<6, seconds: 2)
-        record.piece.id = id
-        harness.pieces.add(record)
-        await harness.publish(Fixture.audio(chapter, stored: [record], revision: 2))
-        #expect(harness.queue.first?.cloudRun?.layout.isArriving == false)
-
-        // 0.6 s into sentence 1 by the final offsets (it starts at 2.13 s).
-        harness.renderer.setPosition(RenderPosition(item: harness.queue[0].id, sample: CanonicalAudio.sampleCount(forSeconds: 2.73)))
-        await harness.advance(by: 1.73)
-        #expect(harness.highlighted == harness.sentence(0, 1), "highlight still on \(String(describing: harness.highlighted))")
-    }
-
     // MARK: - Hand-off lead (PLAN 6.7 hand-off step 1)
 
     /// The scheduler aims the hand-off piece at "the first sentence that begins at least

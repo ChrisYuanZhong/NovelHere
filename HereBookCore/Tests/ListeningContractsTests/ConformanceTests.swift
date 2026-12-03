@@ -69,9 +69,8 @@ private actor GrowingBytes: PieceByteSource {
         }
     }
 
-    func progress() -> PieceByteProgress {
-        PieceByteProgress(availableBytes: data.count, hasEnded: ended)
-    }
+    var count: Int { data.count }
+    var isEnded: Bool { ended }
 }
 
 private actor MemorySink: PieceSink {
@@ -105,7 +104,7 @@ private actor MemorySink: PieceSink {
         guard !isClosed else { throw PieceWriteError.closed }
         isClosed = true
         await storage.end()
-        let size = await storage.progress().availableBytes
+        let size = await storage.count
         return PieceRecord(piece: planned, fileName: "memory", state: .partial).completed(timing: timing, byteCount: size).piece
     }
 
@@ -279,8 +278,8 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
                 #expect(head.isAudio)
                 let sink = MemorySink(planned: Self.planned())
                 opened = sink
-                // A listener that gives up after the first frame, and one that plays the
-                // whole piece from its start while it arrives.
+                // A reader that gives up after the first frame, and one that reads the whole
+                // piece from its start while it arrives (as the scheduler's analysis does).
                 impatient = Task { try await sink.bytes.read(at: 0, maxLength: 144) }
                 patient = Task { try await Self.readToEnd(sink.bytes) }
             case .bytes(let data):
@@ -292,11 +291,14 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
         let sink: any PieceSink = try #require(opened)
         #expect(try await #require(impatient).value.count == 144)
         #expect(try #require(terminal).outcome() == .complete)
-        #expect(await sink.bytes.progress() == PieceByteProgress(availableBytes: 432, hasEnded: false))
+        let storage = try #require(opened).storage
+        #expect(await storage.count == 432)
+        #expect(await !storage.isEnded)
 
         await sink.seal()
         await sink.seal()
-        #expect(await sink.bytes.progress() == PieceByteProgress(availableBytes: 432, hasEnded: true))
+        #expect(await storage.count == 432)
+        #expect(await storage.isEnded)
         await #expect(throws: PieceWriteError.closed) { try await sink.append(frame) }
         // The piece is not settled, and the bytes can be read to their end all the same:
         // this is what gives `finish` its timing.
@@ -310,11 +312,13 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
         await #expect(throws: PieceWriteError.closed) { try await sink.append(frame) }
         await #expect(throws: PieceWriteError.closed) { try await sink.fail() }
         await sink.seal()
-        #expect(await sink.bytes.progress() == PieceByteProgress(availableBytes: 432, hasEnded: true))
+        #expect(await storage.count == 432)
+        #expect(await storage.isEnded)
     }
 
-    /// Decision 81: a broken transfer keeps nothing, and its readers play what arrived. A
-    /// reader waiting where it broke learns it there; one behind it reads on to that point.
+    /// Decision 81: a broken transfer keeps nothing, and its reader (the analysis) reads what
+    /// arrived; nothing of it is played (decision 83). A reader waiting where it broke learns
+    /// it there; one behind it reads on to that point.
     @Test func aBrokenTransferIsReadToWhereItBrokeAndNoFurther() async throws {
         let sink = MemorySink(planned: Self.planned())
         try await sink.append(Data(repeating: 0x55, count: 1_000))

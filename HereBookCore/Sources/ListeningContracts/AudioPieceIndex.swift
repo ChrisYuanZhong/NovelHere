@@ -21,9 +21,9 @@ import Foundation
 /// - The index never touches a file. `AudioStore` keeps the two in step: a file is renamed
 ///   into place before its row says `.complete`, and a row is removed before its file is.
 /// - `isPinned` and `lastPlayed` have one writer each, `setPinned` and `markPlayed`.
-///   `update` leaves both as they are in the row, whatever the record passed in says: a
-///   piece is played and can be pinned while its response is still arriving, and the
-///   record a sink completes was built before that.
+///   `update` leaves both as they are in the row, whatever the record passed in says: the
+///   record a sink completes was built when its response started, before any change of
+///   them.
 /// - Records and summaries come back ordered by book, then chapter, then the start of
 ///   `utf16Range`, then `createdAt`.
 public protocol AudioPieceIndex: Sendable {

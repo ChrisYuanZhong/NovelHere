@@ -347,17 +347,20 @@ import TTSPlanning
         #expect(harness.voices.listings == listings + 1)
     }
 
-    @Test func aStallIsWaitingForTheNetworkUntilTheAudioComesBack() async throws {
+    /// Decision 83: only stored audio plays, so a stall is a stored read or a decode that
+    /// fell behind, never the network: the player says "Loading", the highlight holds, and
+    /// the scheduler is not told that playback waits for the network.
+    @Test func aStallIsLoadingAndHoldsTheHighlightUntilTheAudioComesBack() async throws {
         let harness = Harness()
-        let chapter = await harness.chapter(0)
-        harness.setAudio(Fixture.audio(chapter, arriving: [Fixture.arriving(chapter, sentences: 0..<6)]))
+        await harness.store(chapter: 0, [0..<6])
         await harness.start()
         _ = try await harness.openAndPlay()
         await harness.play(item: 0)
+        #expect(harness.coordinator.boundaryDeadline != nil)
         await harness.advance(to: 101)
         await harness.deliver(.stalled(harness.queue[0].id))
-        #expect(harness.coordinator.snapshot.state == .waitingForNetwork)
-        #expect(harness.scheduler.lastDemand?.activity == .waitingForNetwork(since: 101))
+        #expect(harness.coordinator.snapshot.state == .loading)
+        #expect(harness.scheduler.lastDemand?.activity == .playing)
         #expect(harness.nowPlaying.infos.last?.state == .buffering)
         #expect(harness.coordinator.boundaryDeadline == nil)
         await harness.deliver(.recovered(harness.queue[0].id))
@@ -397,12 +400,12 @@ import TTSPlanning
         #expect(harness.queue[1].cloudRun?.plan.sentences == [4, 5])
     }
 
-    /// Decision 81: a voice whose pauses the aligner does not detect (a piece with no entry
-    /// point but its start) no longer leaves the on-device voice reading to the end of the
-    /// piece over stored cloud audio. No unit of a stored piece lasts more than two
-    /// sentences, so the cloud voice takes over at most one sentence later, entered at the
-    /// aligner's estimate with the entry fade-in.
-    @Test func withoutADetectedPauseTheCloudVoiceTakesOverWithinASentence() async throws {
+    /// Decision 83, the hand-back rule: after a hand-off the cloud voice takes over again
+    /// only at a piece's first sentence or at a pause the aligner detected, never at an
+    /// estimate `boundedUnits` promoted (decision 81), where the cut could fall inside a
+    /// word. A voice whose pauses go undetected leaves the on-device voice reading to the
+    /// end of the piece; the next piece is taken at its start.
+    @Test func theCloudVoiceDoesNotTakeOverAtAPromotedEstimate() async throws {
         let harness = Harness(
             chapters: [Fixture.chapter(0, paragraphs: [4, 4])], preferences: ListeningPreferences(localVoiceGrace: .immediately))
         await harness.store(chapter: 0, [0..<2])
@@ -413,17 +416,24 @@ import TTSPlanning
         let chapter = await harness.chapter(0)
         await harness.play(item: 0)
         #expect(harness.queue.first?.isLocal == true)
-        let piece = Fixture.piece(chapter, sentences: 2..<8, confidences: [1, 0, 0, 0, 0, 0])
+        // Sentences 2-5 in one piece whose only detected pause is its start: `boundedUnits`
+        // makes sentence 4 an entry point at an estimate. Sentences 6-7 follow in another.
+        let piece = Fixture.piece(chapter, sentences: 2..<6, confidences: [1, 0, 0, 0])
+        let next = Fixture.piece(chapter, sentences: 6..<8)
         harness.pieces.add(piece)
-        await harness.publish(Fixture.audio(chapter, stored: [Fixture.piece(chapter, sentences: 0..<2), piece], revision: 2))
-        await harness.finishAndStartNext()
-        #expect(harness.queue.map(\.isLocal) == [true, false])
-        #expect(harness.queue[0].sentences == [harness.sentence(0, 3)])
-        let plan = try #require(harness.queue[1].cloudRun?.plan)
-        #expect(plan.sentences == [4, 5, 6, 7])
-        #expect(plan.firstEntry == 2)
-        #expect(plan.startSample == CanonicalAudio.sampleCount(forSeconds: 0.13 + 2 * 2))
-        #expect(plan.fadeInSamples == CanonicalAudio.sampleCount(forSeconds: JoinPolicy.entryFadeInSeconds))
+        harness.pieces.add(next)
+        #expect(PieceLayout(stored: piece.piece, configID: Fixture.configID).entryPoints == [true, false, true, false])
+        await harness.publish(Fixture.audio(chapter, stored: [Fixture.piece(chapter, sentences: 0..<2), piece, next], revision: 2))
+        var spokenOnDevice: [Int] = []
+        while let first = harness.queue.first, first.isLocal, spokenOnDevice.count < 8 {
+            spokenOnDevice += first.sentences.map(\.sentenceIndex)
+            await harness.finishAndStartNext()
+        }
+        #expect(spokenOnDevice == [2, 3, 4, 5])
+        let plan = try #require(harness.queue.first?.cloudRun?.plan)
+        #expect(plan.sentences == [6, 7])
+        #expect(plan.startSample == 0)
+        #expect(plan.fadeInSamples == 0)
     }
 
     @Test func aRenderForAQueueThatWasThrownAwayIsDropped() async throws {
@@ -461,17 +471,16 @@ import TTSPlanning
         #expect(harness.queue.first?.isLocal == true)
     }
 
-    @Test func aStallThatEndsTheResponseCountsTheWaitFromTheStall() async throws {
+    /// The grace runs from the stall when the stalled item ends with nothing stored after it.
+    @Test func aStallThatEndsTheItemCountsTheWaitFromTheStall() async throws {
         let harness = Harness()
-        let chapter = await harness.chapter(0)
-        harness.setAudio(Fixture.audio(chapter, arriving: [Fixture.arriving(chapter, sentences: 0..<3)]))
+        await harness.store(chapter: 0, [0..<3])
         await harness.start()
         _ = try await harness.openAndPlay()
         await harness.play(item: 0)
         await harness.advance(to: 101)
         await harness.deliver(.stalled(harness.queue[0].id))
         await harness.advance(to: 103)
-        // The response never delivered more; the item ends while stalled.
         await harness.deliver(.finished(harness.queue[0].id))
         #expect(harness.scheduler.lastDemand?.activity == .waitingForNetwork(since: 101))
         #expect(harness.coordinator.graceDeadline == 105)

@@ -47,9 +47,10 @@ extension SynthesisScheduler {
 
     // MARK: - Arriving
 
-    /// A 2xx audio answer gets its sink and its analyzer now; playback may read it while
-    /// it arrives (rule 5). A sink that cannot be opened is a `StoreLoss`, not the end of
-    /// this request.
+    /// A 2xx audio answer gets its sink and its analysis now. Nothing of it plays while it
+    /// arrives (decision 83): playback hears of the piece once it is stored whole
+    /// (`finished`). A sink that cannot be opened is a `StoreLoss`, not the end of this
+    /// request.
     private func responseStarted(_ head: ResponseHead, flight id: UInt64) async {
         guard let flight = flights[id] else { return }
         gate.noteBytesReceived(flight.token, now: now)
@@ -60,11 +61,9 @@ extension SynthesisScheduler {
             let sink = try await dependencies.audioStore.openSink(for: flight.plannedPiece)
             let analyzer = PieceAnalyzer(
                 bytes: sink.bytes, sentences: AlignmentSentence.spoken(in: flight.piece, of: flight.sentences),
-                secondsPerCharacter: flight.secondsPerCharacter, speed: flight.speed)
+                speed: flight.speed)
             flights[id]?.sink = sink
-            flights[id]?.analyzer = analyzer
             flights[id]?.analysis = Task { try await analyzer.analyze() }
-            if publishesAudio(of: flight) { await publishAudio(flight.chapter) }
         } catch {
             storeLost(storeLoss(after: error, in: flight.chapter), flight: id)
         }
@@ -74,56 +73,21 @@ extension SynthesisScheduler {
         guard let flight = flights[id] else { return }
         gate.noteBytesReceived(flight.token, now: now)
         flights[id]?.bytesReceived += data.count
-        if !data.isEmpty, flight.isArriving { recordTrace(.firstAudioByte, flight: id) }
+        if !data.isEmpty, flight.sink != nil { recordTrace(.firstAudioByte, flight: id) }
         guard let sink = flight.sink, flight.storeLoss == nil else { return }
         do {
             try await sink.append(data)
         } catch {
             let loss = storeLoss(after: error, in: flight.chapter)
             storeLost(loss, flight: id)
-            // A reader can only have what reached the file: it learns at once that the
+            // The analysis can only have what reached the file: it learns at once that the
             // response will not be whole, while the network may still be delivering it.
             if loss == .storeFailed { await endSink(sink, in: flight.chapter) }
-            if publishesAudio(of: flight) { await publishAudio(flight.chapter) }
-            return
-        }
-        flights[id]?.bytesSinceOffsets += data.count
-        await refreshArriving(id)
-    }
-
-    /// Refreshes an arriving response's provisional offsets and tells playback, once a
-    /// second of its audio has arrived since the last refresh, and at most every
-    /// `SchedulerTuning.arrivingRefreshSeconds`: a refresh held back by that is due then
-    /// (`refreshDueArrivals`). Nothing for a response playback does not hear of.
-    private func refreshArriving(_ id: UInt64) async {
-        guard let flight = flights[id], flight.isArriving, let analyzer = flight.analyzer, publishesAudio(of: flight),
-              flight.bytesSinceOffsets >= flight.bytesPerSecond else { return }
-        let now = self.now
-        if let last = flight.offsetsRefreshedAt, now - last < SchedulerTuning.arrivingRefreshSeconds {
-            guard flight.offsetsDueAt == nil else { return }
-            flights[id]?.offsetsDueAt = last + SchedulerTuning.arrivingRefreshSeconds
-            armTimer()
-            return
-        }
-        flights[id]?.bytesSinceOffsets = 0
-        flights[id]?.offsetsRefreshedAt = now
-        let offsets = await analyzer.provisionalOffsets()
-        flights[id]?.provisionalOffsets = offsets
-        await publishAudio(flight.chapter)
-    }
-
-    /// The refreshes of arriving responses that `refreshArriving` held back and that are
-    /// due now.
-    func refreshDueArrivals() async {
-        let now = self.now
-        for id in flights.keys.sorted() where (flights[id]?.offsetsDueAt ?? .infinity) <= now {
-            flights[id]?.offsetsDueAt = nil
-            await refreshArriving(id)
         }
     }
 
-    /// Playback hears of a request's audio while it arrives and when it settles, unless it
-    /// is a download's in a book playback is not in.
+    /// Playback hears of a request's audio when it settles, unless it is a download's in a
+    /// book playback is not in.
     private func publishesAudio(of flight: RequestFlight) -> Bool {
         flight.downloadID == nil || flight.chapter.bookID == demand.bookID
     }
@@ -154,12 +118,13 @@ extension SynthesisScheduler {
     private func finished(_ completion: SynthesisCompletion, flight id: UInt64) async {
         guard let settling = flights[id] else { return }
         // Decision 81: a transfer that ended clean ended where the sender ended it, so its
-        // bytes have ended. One that broke keeps nothing: its readers read every byte that
-        // arrived and then learn that it broke (`PieceSink.fail`), never an end that would
-        // pass for a whole answer. A sink of a store loss has ended already.
+        // bytes have ended. One that broke keeps nothing: the analysis reads every byte that
+        // arrived and then learns that it broke (`PieceSink.fail`), never an end that would
+        // pass for a whole answer. Nothing of it was heard (decision 83). The sink is ended
+        // before the analysis is awaited: once ended its file is the analysis's to finish,
+        // and a sink of a store loss has ended already.
         if let sink = settling.sink, settling.storeLoss == nil {
             if completion.report.transferBroke {
-                flights[id]?.transferBroke = true
                 await endSink(sink, in: settling.chapter)
             } else {
                 await sink.seal()
@@ -177,8 +142,8 @@ extension SynthesisScheduler {
         }
         guard let flight = flights[id] else { return }
         let ending = await end(flight, completion: completion, analysis: analysis)
-        if let firstByte = completion.timing.firstByteSeconds, flight.sink != nil {
-            noteFirstByte(firstByte, configID: flight.config.id)
+        if ending.stored != nil {
+            noteDelivery(completion.timing, characters: flight.piece.characterCount, configID: flight.config.id)
         }
 
         switch completion.localFailure {
@@ -208,6 +173,13 @@ extension SynthesisScheduler {
 
         flights[id] = nil
         audioChanged(in: flight.chapter)
+        // Decision 83: a piece plays once it is stored whole, so playback hears of it now,
+        // before the bookkeeping below (the ledger, the link memory, retention, which can
+        // scan the library).
+        if publishesAudio(of: flight) {
+            await publishAudio(flight.chapter)
+            if ending.stored != nil { recordTrace(.storedAnnounced, flight: id) }
+        }
 
         if let reservation = flight.reservation {
             // What a failed store did not keep is not the link's loss: it stays out of the
@@ -230,7 +202,6 @@ extension SynthesisScheduler {
             await noteSuccess(flight, analysis: ending.wholeAudio)
         }
         if ending.stored != nil { await applyRetentionIfDue() }
-        if publishesAudio(of: flight) { await publishAudio(flight.chapter) }
         await downloadFlightSettled(flight, stored: ending.stored, storedCharacters: ending.storedCharacters)
         await runPass()
     }
@@ -343,9 +314,9 @@ extension SynthesisScheduler {
     /// nothing of it is kept (`finished` ended its sink) and the whole piece is a hole
     /// again. Where the received audio stopped inside its text is a measurement of the
     /// sound, and a sentence kept by a wrong one would be stored short for good; buying the
-    /// received part again costs only money. Playback has heard what arrived, and goes on
-    /// from the sentence it was in when that ran out. The seconds that arrived size the
-    /// next piece (rule 3).
+    /// received part again costs only money. Nothing of it was heard (decision 83):
+    /// playback waits at the first sentence not stored, and its text is asked for again.
+    /// The seconds that arrived size the next piece (rule 3).
     private func dropped(_ flight: RequestFlight, analysis: AnalyzedAudio?) -> Ending {
         let estimate = analysis.map { min(Int($0.duration / flight.secondsPerCharacter), flight.piece.characterCount) } ?? 0
         return Ending(result: .dropped(

@@ -29,7 +29,7 @@ struct ShortWriteTests {
         fixture.faults.fail(.write, code: ENOSPC)
         await #expect(throws: PieceWriteError.io(code: ENOSPC)) { try await sink.append(audio(720, seed: 9)) }
         fixture.faults.clear()
-        #expect(await sink.bytes.progress().availableBytes == 1_440)
+        #expect(try await sink.bytes.read(at: 0, maxLength: 10_000).count == 1_440)
         return sink
     }
 

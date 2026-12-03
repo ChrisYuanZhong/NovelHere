@@ -46,6 +46,11 @@ final class ServicesRig {
     let stopFlag = DownloadStopFlag()
     private(set) var services: HereBookServices!
 
+    /// Hears what the renderer plays: called after every 50 ms of rendered output with the
+    /// samples and the renderer's position at their end. Without one, `step` renders its
+    /// audio in one go.
+    var listener: (@MainActor (_ rendered: [Float], _ position: RenderPosition?) async -> Void)?
+
     /// The playhead and the play state after each step.
     private(set) var highlights: [SentencePosition] = []
     private(set) var states: [PlayState] = []
@@ -185,7 +190,16 @@ final class ServicesRig {
 
     func step(_ seconds: TimeInterval) async {
         await waitForPulls()
-        _ = await renderer.renderOffline(frameCount: CanonicalAudio.sampleCount(forSeconds: seconds))
+        let frames = CanonicalAudio.sampleCount(forSeconds: seconds)
+        if let listener {
+            let part = CanonicalAudio.sampleCount(forSeconds: 0.05)
+            for start in stride(from: 0, to: frames, by: part) {
+                let rendered = await renderer.renderOffline(frameCount: min(part, frames - start))
+                await listener(rendered, await renderer.position())
+            }
+        } else {
+            _ = await renderer.renderOffline(frameCount: frames)
+        }
         clock.advance(by: seconds)
         dates.advance(by: seconds)
         await answerDue()

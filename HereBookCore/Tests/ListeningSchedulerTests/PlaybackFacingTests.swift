@@ -8,13 +8,15 @@ import TTSControl
 import TTSPlanning
 @testable import ListeningScheduler
 
-// What the coordinator reads: events, `ChapterAudio` while a response arrives, the hand-off
+// What the coordinator reads: events, `ChapterAudio` (stored pieces only), the hand-off
 // from the on-device voice, and what retention leaves.
 
 private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
 
 @Suite struct EventTests {
-    /// `events()`: the latest `.link` and `.buffer` first, then everything after.
+    /// `events()`: the latest `.link` and `.buffer` first, then everything after. The first
+    /// `.audio` after a response began already has its piece stored (decision 83: nothing
+    /// is announced while the response arrives).
     @Test func aNewReaderGetsTheLatestLinkAndBufferFirst() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
@@ -29,79 +31,75 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         }
         #expect(link.activeConfigID == "a")
 
-        await harness.answer(0, with: [.responseStarted(ResponseHead(status: 200, contentType: "audio/mpeg"))])
-        guard case .audio(let audio) = await iterator.next() else {
-            Issue.record("no audio event for the arriving response")
+        await harness.answer(0, with: Responses.whole(Fixture.audio, chunks: 4))
+        while let event = await iterator.next() {
+            guard case .audio(let audio) = event else { continue }
+            #expect(audio.voices.first?.coverage.isCovered(0) == true)
             return
         }
-        #expect(audio.arriving.count == 1)
+        Issue.record("no audio event for the stored piece")
     }
 
-    /// Rule 5: a response is played from its start while it arrives; when it ends the piece
-    /// is in its voice's coverage under the same id.
-    @Test func anArrivingResponseIsPlayableAndThenStored() async throws {
+    /// Decision 83: a response is playable only once its whole answer is stored. While it
+    /// arrives its sentences are missing from the chapter's audio; when it ends the piece
+    /// is in its voice's coverage under the sink's id.
+    @Test func aResponseIsPlayableOnlyOnceItIsStored() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
         await harness.start()
         await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0, rate: 1.5)
         await harness.advance(by: 0.6)
         let events = Responses.whole(Fixture.audio, chunks: 4)
-        await harness.answer(0, with: Array(events.prefix(3)))
+        await harness.answer(0, with: Array(events.prefix(4)))
         let arriving = try #require(await harness.scheduler.chapterAudio(for: chapterZero))
-        guard case .arriving(let index, let entry) = arriving.source(forSentence: 1) else {
-            Issue.record("the arriving response is not playable")
+        guard case .missing = arriving.source(forSentence: 0), case .missing = arriving.source(forSentence: 1) else {
+            Issue.record("a response still arriving is playable")
             return
         }
-        #expect(entry == 1)
-        let piece = arriving.arriving[index]
-        #expect(piece.spokenSentences == [0, 1])
-        #expect(piece.provisionalOffsets?.count == 2)          // refreshed as audio arrived
-        #expect((try await piece.bytes.read(at: 0, maxLength: 10)).count == 10)
+        let pieceID = try #require(await harness.scheduler.flights.values.first?.sink?.pieceID)
 
-        await harness.answer(0, with: Array(events.dropFirst(3)))
+        await harness.answer(0, with: Array(events.dropFirst(4)))
         let stored = try #require(await harness.scheduler.chapterAudio(for: chapterZero))
-        #expect(stored.arriving.isEmpty)
-        #expect(stored.voices.first?.coverage.location(covering: 0)?.pieceID == piece.pieceID)
+        #expect(stored.voices.first?.coverage.location(covering: 0)?.pieceID == pieceID)
+        guard case .stored = stored.source(forSentence: 1) else {
+            Issue.record("the stored piece is not playable")
+            return
+        }
         #expect(stored.revision > arriving.revision)
     }
 
-    /// An arriving response tells playback of its audio at most every
-    /// `SchedulerTuning.arrivingRefreshSeconds`, however fast its bytes come (responses
-    /// arrive many times faster than they play); a refresh held back has a timer and goes
-    /// out when it is due (audit scheduler-11).
-    @Test func anArrivingResponseIsAnnouncedAtMostTwiceASecond() async throws {
+    /// However many bytes come, nothing is announced while the response arrives; the piece
+    /// is announced once, as soon as it is stored, before anything else of the request's
+    /// end (no timer, no refresh).
+    @Test func aResponseIsAnnouncedOnceWhenItIsStored() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
         await harness.start()
         await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
         await harness.advance(by: 0.6)
         try #require(harness.requests.count == 1)
-        let announced = Mutex(0)
+        let announced = Mutex<[ChapterAudio]>([])
         let stream = await harness.scheduler.events()
         let reader = Task {
             for await event in stream {
-                if case .audio = event { announced.withLock { $0 += 1 } }
+                if case .audio(let audio) = event { announced.withLock { $0.append(audio) } }
             }
         }
         defer { reader.cancel() }
-        func count() async -> Int {
+        func seen() async -> [ChapterAudio] {
             for _ in 0..<100 { await Task.yield() }
             return announced.withLock { $0 }
         }
-        let before = await count()
+        let before = await seen().count
         // About 97 s of audio in 60 chunks of more than a second each, all at one moment.
         let events = Responses.whole(Fixture.audio(copies: 6), chunks: 60)
         await harness.answer(0, with: Array(events.dropLast()))
-        let arriving = await count() - before
-        #expect(arriving == 2, "\(arriving)")          // the head, then the first second
-        let flight = try #require(await harness.scheduler.flights.values.first)
-        let due = try #require(flight.offsetsDueAt)
-        #expect(try #require(await harness.scheduler.timerDeadline) <= due)
-
-        await harness.advance(to: due)
-        #expect(await count() - before >= arriving + 1)
-        #expect(await harness.scheduler.flights.values.first?.offsetsDueAt == nil)
+        await harness.advance(by: 5)
+        #expect(await seen().count == before)
         await harness.answer(0, with: Array(events.suffix(1)))
+        let after = await seen()
+        #expect(after.count >= before + 1)
+        #expect(after.dropFirst(before).first?.voices.first?.coverage.isCovered(0) == true)
         #expect(await harness.scheduler.flights.isEmpty)
     }
 }
@@ -196,7 +194,7 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
             activity: .waitingForNetwork(since: harness.clock.now()), seekGeneration: generation, ramp: ramp, trace: trace)
     }
 
-    @Test func aPlayRecordsEveryStageFromTheDemandToTheArrivingPiece() async throws {
+    @Test func aPlayRecordsEveryStageFromTheDemandToTheStoredPiece() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
         await harness.start()
@@ -211,10 +209,10 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         await harness.answer(0, with: [.responseStarted(ResponseHead(status: 200, contentType: "audio/mpeg")),
                                        .bytes(Fixture.audio.prefix(7_000))])
         let recorded = stages(harness)
-        // The arriving piece is announced with its response head, before its first byte.
+        // Nothing is announced while the response arrives (decision 83).
         #expect(recorded.map(\.stage) == [
             .demandReceived, .debounceSkipped, .checkStarted, .checkFinished, .permitGranted, .requestSent,
-            .responseStarted, .arrivingAnnounced, .firstAudioByte,
+            .responseStarted, .firstAudioByte,
         ])
         #expect(recorded.allSatisfy { $0.trace == 7 && $0.kind == .start })
         #expect(recorded.allSatisfy { $0.milliseconds == 50 })        // the manual clock did not move
@@ -226,6 +224,14 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         await harness.scheduler.update(demand(harness, ramp: .start(anchor: start), trace: trace))
         await harness.settle()
         #expect(stages(harness).count == recorded.count)
+        // The whole answer is stored and announced: the last stage.
+        await harness.answer(0, with: [
+            .bytes(Fixture.audio.dropFirst(14_000)),
+            .finished(SynthesisCompletion(
+                report: AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: Fixture.audio.count),
+                timing: Responses.timing(0, 0.5))),
+        ])
+        #expect(stages(harness).map(\.stage) == recorded.map(\.stage) + [.storedAnnounced])
     }
 
     /// A seek while listening is debounced: `debounceEnded` after the 0.6 s.

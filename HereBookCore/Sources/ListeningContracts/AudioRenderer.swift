@@ -97,8 +97,8 @@ public enum RendererEvent: Sendable, Equatable {
     case started(RenderItemID)
     /// Playing, the item is the one to be rendered next, and the output has had nothing to
     /// render for `RendererLimits.stallGraceSeconds` because the item's source has not
-    /// delivered (an underrun: the response arrives more slowly than it plays, or has not
-    /// brought its first audio yet). May be the first event of an item.
+    /// delivered (an underrun: a stored read or a decode slower than playback; never the
+    /// network, decision 83). May be the first event of an item.
     case stalled(RenderItemID)
     /// Audio of an item that stalled after it had started is rendered again. An item that
     /// stalled before its first sample gets `started` instead.

@@ -3,7 +3,6 @@ import CoreModel
 import Foundation
 import ListeningContracts
 import ListeningShared
-import Synchronization
 import Testing
 import TTSConfig
 import TTSControl
@@ -62,72 +61,6 @@ private func coldStartOnTheFixturesParagraph(_ harness: SchedulerHarness, config
         #expect(harness.requests[1].request.text.count <= 80)
         let check = try #require(harness.checks.last)
         #expect(check.at > harness.requests[0].at && check.at <= harness.requests[1].at)
-    }
-}
-
-@Suite struct WholeResponseSnapshotTests {
-    /// Decision 81: playback takes a piece it plays that a snapshot lists neither as
-    /// arriving nor as stored for one nothing of was kept, and says the sentence it was in
-    /// again. A piece that ends whole is in every snapshot, whenever the snapshot was begun
-    /// and finished: here four tasks ask for one after another while the last bytes and the
-    /// clean end are handled (with the arriving pieces read after the stored ones, one
-    /// snapshot of each task left it out, every run).
-    @Test func aPieceThatEndsWholeIsInEverySnapshot() async throws {
-        let harness = try SchedulerHarness()
-        defer { harness.removeFiles() }
-        await coldStartOnTheFixturesParagraph(harness)
-        let events = Responses.whole(Fixture.audio, chunks: 4)
-        try #require(events.count == 6)
-        await harness.answer(0, with: Array(events.prefix(4)))
-        let scheduler = harness.scheduler
-        let pieceID = try #require(await scheduler.chapterAudio(for: chapterZero)?.arriving.first?.pieceID)
-
-        let handled = HandledFlag()
-        let askers = (0..<4).map { _ in
-            Task { () -> (taken: Int, leftOut: Int) in
-                var taken = 0
-                var leftOut = 0
-                while !handled.isSet {
-                    guard let audio = await scheduler.chapterAudio(for: chapterZero) else { continue }
-                    taken += 1
-                    if !audio.lists(pieceID) { leftOut += 1 }
-                }
-                return (taken, leftOut)
-            }
-        }
-        await harness.answer(0, with: Array(events.suffix(2)))
-        handled.set()
-        var taken = 0
-        var leftOut = 0
-        for asker in askers {
-            let counts = await asker.value
-            taken += counts.taken
-            leftOut += counts.leftOut
-        }
-        #expect(taken > 0)
-        #expect(leftOut == 0)
-        let after = try #require(await scheduler.chapterAudio(for: chapterZero))
-        #expect(after.arriving.isEmpty)
-        #expect(after.voices.contains { $0.coverage.pieces.contains { $0.id == pieceID } })
-    }
-}
-
-/// Set once the end of the response has been handled: the tasks asking for snapshots stop.
-private final class HandledFlag: Sendable {
-    private let value = Atomic(false)
-
-    var isSet: Bool { value.load(ordering: .acquiring) }
-
-    func set() {
-        value.store(true, ordering: .releasing)
-    }
-}
-
-private extension ChapterAudio {
-    /// Whether the piece is listed as arriving or as stored.
-    func lists(_ pieceID: UUID) -> Bool {
-        arriving.contains { $0.pieceID == pieceID }
-            || voices.contains { $0.coverage.pieces.contains { $0.id == pieceID } }
     }
 }
 

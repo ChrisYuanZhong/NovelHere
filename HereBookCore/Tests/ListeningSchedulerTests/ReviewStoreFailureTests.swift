@@ -68,9 +68,9 @@ import TTSControl
     }
 
     /// Decision 81 with a store that stops following the response while it arrives: a
-    /// reader (the renderer) has every byte that reached the file and learns at once, where
-    /// they end, that no more will come, while the network goes on delivering the answer.
-    /// Nothing of it is kept; the network's part was done.
+    /// reader of the sink (as the analysis is) has every byte that reached the file and
+    /// learns at once, where they end, that no more will come, while the network goes on
+    /// delivering the answer. Nothing of it is kept or played; the network's part was done.
     @Test func aReaderHasWhatReachedTheFileAndLearnsThereThatNoMoreWillCome() async throws {
         let writes = Mutex(0)
         var files = PosixFiles()
@@ -93,13 +93,16 @@ import TTSControl
         // The answer starts and its first chunk reaches the file; a reader waits after it.
         await harness.answer(0, with: Array(events.prefix(2)))
         let chapter = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
-        let reader = try #require(await harness.scheduler.chapterAudio(for: chapter)?.arriving.first?.bytes)
+        let reader = try #require(await harness.scheduler.flights.values.first?.sink?.bytes)
         let waiting = Task { try await reader.read(at: first.count, maxLength: 1_000) }
         // The second chunk does not reach it: the disk is full.
         await harness.answer(0, with: [events[2]])
         await #expect(throws: PieceReadError.broken) { try await waiting.value }
         #expect(try await reader.read(at: 0, maxLength: 1 << 20) == first)
-        #expect(await harness.scheduler.chapterAudio(for: chapter)?.arriving.isEmpty == true)
+        guard case .missing = await harness.scheduler.chapterAudio(for: chapter)?.source(forSentence: 0) else {
+            Issue.record("audio of a response the store could not follow is playable")
+            return
+        }
         let left = FileManager.default.enumerator(atPath: harness.root.path)?.allObjects as? [String] ?? []
         #expect(!left.contains { $0.hasSuffix(".mp3") || $0.hasSuffix(".partial") }, "\(left)")
 

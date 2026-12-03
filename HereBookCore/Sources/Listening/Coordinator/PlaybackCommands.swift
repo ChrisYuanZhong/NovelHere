@@ -31,7 +31,7 @@ public enum OpenPosition: Sendable, Equatable {
 /// is stored cloud audio, then a cloud request under the grace setting, then the on-device
 /// voice.
 public enum PlayStart: Sendable, Equatable {
-    /// Stored (or arriving) cloud audio is queued at the playhead.
+    /// Stored cloud audio is queued at the playhead.
     case cloudAudio
     /// Nothing is stored at the playhead; cloud audio is being asked for and playback
     /// waits for it (`PlayState.waitingForNetwork`), with the grace before the on-device

@@ -20,7 +20,7 @@ extension PlaybackCoordinator {
     private func unitStart(of target: SentencePosition) async -> SentencePosition {
         guard let audio = await audio(ofChapter: target.chapterIndex),
               let candidate = cloudCandidate(for: target.sentenceIndex, in: audio),
-              let plan = CloudItemPlanner.plan(planInput(for: candidate, in: audio, record: nil, mayBackUp: true)),
+              let plan = CloudItemPlanner.plan(planInput(for: candidate, in: audio, record: nil, entry: .unitStart)),
               let first = plan.sentences.first else { return target }
         return SentencePosition(chapterIndex: target.chapterIndex, sentenceIndex: first)
     }
@@ -34,7 +34,7 @@ extension PlaybackCoordinator {
             switch audio.source(forSentence: index) {
             case .skipped:
                 index += 1
-            case .stored, .arriving:
+            case .stored:
                 guard let candidate = cloudCandidate(for: index, in: audio),
                       !candidate.layout.entryPoints[candidate.entryIndex] else {
                     return SentencePosition(chapterIndex: target.chapterIndex, sentenceIndex: index)

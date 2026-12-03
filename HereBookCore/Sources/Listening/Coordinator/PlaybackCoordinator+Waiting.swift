@@ -46,56 +46,25 @@ extension PlaybackCoordinator {
         }
     }
 
+    /// New stored audio of a chapter (decision 83: only stored pieces are in it, and a
+    /// stored piece's offsets never change). A piece gone from `audio` (evicted, its voice
+    /// no longer current): an item of it that has not started is assembled again
+    /// (`revalidateQueue`); one that plays fails by itself, its bytes being gone.
     private func receive(_ audio: ChapterAudio) async {
         guard book?.accept(audio) == true else { return }
-        let playing = playingItem?.cloudRun
-        await updateQueuedRuns(in: audio)
-        // The item playing has new offsets (the response ended, or its estimates moved):
-        // the highlight and the boundary timer follow them now, not at the boundary the old
-        // ones put next.
-        if let playing, let now = playingItem?.cloudRun, now.pieceID == playing.pieceID,
-           now.layout != playing.layout || now.plan != playing.plan, lifecycle.phase == .playing {
-            await follow()
-        }
         await revalidateQueue(in: audio)
         await fillQueue()
         await afterFill()
     }
 
-    /// Queued items of a piece follow its newest offsets. A piece gone from `audio` (nothing
-    /// of it was kept, or its voice is no longer current; a piece being stored is never
-    /// left out, `SynthesisScheduler.chapterAudioSnapshot`): an item of it that has not
-    /// started is assembled again; a stored piece's item that plays fails by itself (its
-    /// bytes are gone). An arriving piece's item that plays (decision 81: a broken transfer,
-    /// a store that did not follow it, a body that is not audio) plays what arrived; nothing
-    /// is queued behind it, and its end, however the renderer reports it, resumes playback
-    /// at the sentence it was in (`QueuedItem.failureResumePoint`). So it does not matter
-    /// whether the renderer or the scheduler reports first, and nothing after the sentence
-    /// the audio ran out in is passed over.
-    private func updateQueuedRuns(in audio: ChapterAudio) async {
-        for index in queue.indices {
-            guard case .cloud(var run) = queue[index].content, run.chapterIndex == audio.chapter.chapterIndex else { continue }
-            guard let layout = PieceLayout(pieceID: run.pieceID, in: audio, asFallback: run.layout.isFallback) else {
-                if !queue[index].hasStarted {
-                    await truncateTail(from: index, resumingAt: resumeCursor(for: queue[index], at: index))
-                    return
-                }
-                guard run.layout.isArriving else { continue }
-                queue[index].lostItsPiece = true
-                await truncateTail(from: index + 1, resumingAt: .fresh(at: queue[index].failureResumePoint))
-                return
-            }
-            run.layout = layout
-            queue[index].content = .cloud(run)
-        }
-    }
-
     /// Items that have not started and are no longer what assembly would queue now are
     /// dropped with everything after them and assembled again (by Play First, requests-6
-    /// decision 51):
-    /// - an on-device sentence the cloud voice, or a fallback, now covers at an entry point
-    ///   (hand-off step 4, generalized to "a fallback plays");
-    /// - a fallback's item current audio now takes over at an entry point (the return at a
+    /// decision 51), each judged as what an item made in its place would follow
+    /// (`resumeCursor`, `entry(for:after:)`):
+    /// - an on-device sentence the cloud voice, or a fallback, now covers where it may begin
+    ///   (hand-off step 4, generalized to "a fallback plays": after the on-device voice or a
+    ///   hand-off only at the piece's start or a detected pause, the hand-back rule);
+    /// - a fallback's item current audio now takes over where it may begin (the return at a
     ///   covered boundary), a fallback's item Play First now ranks another fallback above,
     ///   or one whose piece is gone;
     /// - a cloud item whose piece no longer serves the sentence it was made for (a voice
@@ -104,30 +73,29 @@ extension PlaybackCoordinator {
     func revalidateQueue(in audio: ChapterAudio) async {
         let chapter = audio.chapter.chapterIndex
         for index in queue.indices where !queue[index].hasStarted && queue[index].chapterIndex == chapter {
-            let previous = predecessor(ofItemAt: index)
+            let cursor = resumeCursor(for: queue[index], at: index)
             let stale: Bool
             switch queue[index].content {
             case .local(let item):
                 let sentence = item.position.sentenceIndex
-                if cloudCanTakeOver(at: sentence, in: audio) {
+                if cloudCanTakeOver(at: sentence, in: audio, after: cursor) {
                     stale = true
                 } else if case .fallback(let placement) = playFirstSource(
                     forSentence: sentence, in: audio, previous: .some(.onDevice)) {
-                    stale = fallbackCanTakeOver(placement, at: sentence, in: audio)
+                    stale = fallbackCanTakeOver(placement, at: sentence, in: audio, after: cursor)
                 } else {
                     stale = false
                 }
             case .cloud(let run) where run.layout.isFallback:
-                stale = isStale(fallbackRun: run, in: audio, after: previous)
+                stale = isStale(fallbackRun: run, in: audio, after: cursor)
             case .cloud(let run):
                 if cloudCandidate(for: run.requestedSentence, in: audio)?.layout.pieceID != run.pieceID {
                     stale = true
                 } else if !preferences.playFirstOrder.above(.current).isEmpty,
                           case .fallback(let placement) = playFirstSource(
-                              forSentence: run.requestedSentence, in: audio,
-                              previous: .some(AssemblyCursor.playedSource(after: previous))) {
+                              forSentence: run.requestedSentence, in: audio, previous: .some(cursor.playedSource)) {
                     // A fallback ranked above Current covers it.
-                    stale = fallbackCanTakeOver(placement, at: run.requestedSentence, in: audio)
+                    stale = fallbackCanTakeOver(placement, at: run.requestedSentence, in: audio, after: cursor)
                 } else {
                     stale = false
                 }
@@ -135,7 +103,7 @@ extension PlaybackCoordinator {
                 stale = false
             }
             if stale {
-                await truncateTail(from: index, resumingAt: resumeCursor(for: queue[index], at: index))
+                await truncateTail(from: index, resumingAt: cursor)
                 return
             }
         }
@@ -144,41 +112,44 @@ extension PlaybackCoordinator {
     /// A fallback's item that has not started is no longer what Play First would queue:
     /// its piece is gone, current audio takes over at its sentence, or Play First now names
     /// another fallback's piece that can be entered there.
-    private func isStale(fallbackRun run: CloudRun, in audio: ChapterAudio, after previous: AssemblyCursor.Previous) -> Bool {
+    private func isStale(fallbackRun run: CloudRun, in audio: ChapterAudio, after cursor: AssemblyCursor) -> Bool {
         let sentence = run.requestedSentence
-        guard PieceLayout(pieceID: run.pieceID, in: audio, asFallback: true)?.isFallback == true else { return true }
-        switch playFirstSource(forSentence: sentence, in: audio, previous: .some(AssemblyCursor.playedSource(after: previous))) {
+        guard PieceLayout.fallbackPiece(run.pieceID, in: audio) != nil else { return true }
+        switch playFirstSource(forSentence: sentence, in: audio, previous: .some(cursor.playedSource)) {
         case .current:
-            return cloudCanTakeOver(at: sentence, in: audio)
+            return cloudCanTakeOver(at: sentence, in: audio, after: cursor)
         case .fallback(let placement):
             guard placement.location.pieceID != run.pieceID else { return false }
-            return fallbackCanTakeOver(placement, at: sentence, in: audio)
+            return fallbackCanTakeOver(placement, at: sentence, in: audio, after: cursor)
         case .missing(let afterGrace?) where afterGrace.location.pieceID != run.pieceID:
-            return fallbackCanTakeOver(afterGrace, at: sentence, in: audio)
+            return fallbackCanTakeOver(afterGrace, at: sentence, in: audio, after: cursor)
         case .missing, .localOnly, .skipped:
             return false
         }
     }
 
     /// Where assembly goes on when `item`, at `index` in the queue, and what follows it are
-    /// dropped before they start.
+    /// dropped before they start: what an item made in its place follows.
     func resumeCursor(for item: QueuedItem, at index: Int) -> AssemblyCursor {
         if case .titlePause(let pause) = item.content {
-            return AssemblyCursor(next: pause.next, titlePauseDue: true)
+            return AssemblyCursor(next: pause.next, titlePauseDue: true, lastSource: item.lastSourceBefore)
         }
-        return AssemblyCursor(next: item.resumePoint, previous: predecessor(ofItemAt: index))
+        return AssemblyCursor(
+            next: item.resumePoint, previous: predecessor(ofItemAt: index), lastSource: item.lastSourceBefore)
     }
 
-    /// What the queued item at `index` follows: the item before it (none for the first).
+    /// What the queued item at `index` is queued right behind: the item before it (none
+    /// for the first).
     private func predecessor(ofItemAt index: Int) -> AssemblyCursor.Previous {
         AssemblyCursor.previous(queue.indices.contains(index - 1) ? queue[index - 1] : nil)
     }
 
     // MARK: - Waiting
 
-    /// Nothing is queued and the next sentence has no audio: waiting for the network, which
-    /// is not a pause (checks keep running, playback resumes by itself on the first audio).
-    /// The wait runs from the stall, or from the seek, that left nothing to play.
+    /// Nothing is queued and the next sentence has no stored audio (decision 83: a piece in
+    /// flight for it is missing until it is stored whole): waiting for the network, which is
+    /// not a pause (checks keep running, playback resumes by itself on the first stored
+    /// audio). The wait runs from the stall, or from the seek, that left nothing to play.
     func beginWaiting() async {
         guard lifecycle.phase == .playing else { return }
         if waitingSince == nil {
@@ -223,11 +194,13 @@ extension PlaybackCoordinator {
     }
 
     /// Hand-off step 2 on: the on-device voice speaks from the playhead until cloud audio
-    /// can be entered.
+    /// can be entered (the hand-back rule: only at a piece's start or a detected pause,
+    /// `entry(for:after:)`). After the wait nothing is joined, but what was heard before it
+    /// is still what the next item follows (`AssemblyCursor.lastSource`).
     private func handOff() async {
         isHandedOff = true
         graceDeadline = nil
-        assembly = AssemblyCursor(next: assembly.next, titlePauseDue: assembly.titlePauseDue)
+        assembly.previous = .none
         // The way back to the cloud voice (design-2 §2.2): a first-size piece, then the
         // grow-with-time ramp, from the scheduler's hand-back target on.
         ramp = .seek(anchor: assembly.next)

@@ -312,8 +312,7 @@ extension SynthesisScheduler {
     private func downloadPlanner(for config: ConfigRoster.Usable) -> AheadPlanner {
         AheadPlanner(
             policy: policy(for: config.fingerprint), requestSize: requestSize(of: config),
-            audio: AudioLengthModel(perCharacter: secondsPerCharacter(for: config.fingerprint)),
-            firstByteSeconds: firstByteEstimate(of: config.id))
+            latency: latency(of: config.id), audio: AudioLengthModel(perCharacter: secondsPerCharacter(for: config.fingerprint)))
     }
 
     /// Starts the piece on the download's frozen voice, with the download's own network

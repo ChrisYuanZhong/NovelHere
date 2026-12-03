@@ -5,7 +5,7 @@ import Foundation
 /// second in 144-byte frames of 24 ms at the default format).
 ///
 /// Who uses it: `Listening`, to turn the bytes of a response that is still arriving into
-/// seconds of audio (buffer level, "delivered faster than playback"); `AudioCodec`, as the
+/// seconds of audio (a download's progress, the store's check); `AudioCodec`, as the
 /// expectation it checks real frame headers against. It is an estimate until a decoder has
 /// seen the headers: where a count must be frame-accurate, `AudioCodec` reads the frames
 /// in the bytes themselves (`MP3FrameMap`).
@@ -35,8 +35,8 @@ public struct MP3StreamFormat: Sendable, Hashable {
     }
 
     /// From an Azure output format name such as `audio-24khz-48kbitrate-mono-mp3`. Nil for
-    /// every name that is not a mono MP3 format: those cannot be played while they arrive
-    /// (PLAN 5.3: "Streaming playback supports MP3 output formats only in v1").
+    /// every name that is not a mono MP3 format (PLAN 5.3: "Playback supports MP3 output
+    /// formats only in v1").
     public init?(azureOutputFormat name: String) {
         let parts = name.lowercased().split(separator: "-")
         guard parts.count == 5, parts[0] == "audio", parts[3] == "mono", parts[4] == "mp3",

@@ -11,10 +11,6 @@ import TTSPlanning
     /// The fixture's two sentences: 68 and 12 characters.
     static let sentences = alignmentSentences(for: Fixture.text)
 
-    /// Three responses in a row are one valid stream of six sentences: every copy starts
-    /// with a frame that leans on nothing before it.
-    static let tripleMP3 = Fixture.mp3 + Fixture.mp3 + Fixture.mp3
-    static let tripleText = [Fixture.text, Fixture.text, Fixture.text].joined(separator: "\n")
     static let fixtureSeconds = 16.176
 
     private func analyze(_ mp3: Data, sentences: [AlignmentSentence] = sentences) async throws -> AnalyzedAudio {
@@ -80,21 +76,14 @@ import TTSPlanning
         let analyzer = PieceAnalyzer(bytes: bytes, sentences: Self.sentences)
         let analysis = Task { try await analyzer.analyze() }
 
-        // Nothing has arrived: every start is an estimate.
-        #expect(await analyzer.provisionalOffsets().map(\.isEntryPoint) == [true, false])
-
-        // Fourteen seconds have: the pause after the first sentence is in them.
         await bytes.append(Fixture.mp3.prefix(84_000))
-        #expect(await eventually { await analyzer.provisionalOffsets()[1].isEntryPoint })
-        let provisional = await analyzer.provisionalOffsets()
-
+        #expect(await eventually { await bytes.waitingReaders == 1 })
         await bytes.append(Fixture.mp3.suffix(from: 84_000))
         #expect(await eventually { await bytes.waitingReaders == 1 })
         // The sink is sealed: the bytes end, the row is still partial, the analysis returns.
         await bytes.end()
         let timing = try await analysis.value.wholeTiming()
         #expect(timing == (try await analyze(Fixture.mp3)).wholeTiming())
-        #expect(timing.sentenceOffsets?[1].time == provisional[1].time)
     }
 
     // MARK: - The format check (decision 81)
@@ -183,42 +172,6 @@ import TTSPlanning
         #expect(passed.decodeError == nil)
         #expect(passed.sampleCount == Fixture.reference.count)
         #expect(passed.check == .valid)
-    }
-
-    // MARK: - A response still arriving
-
-    /// While a response arrives its audio is entered only at the ends the alignment
-    /// confirms (PLAN 6.4 rule 3); nothing of it is kept if its transfer breaks.
-    @Test func whileAResponseArrivesItsConfirmedEndsAreThoseOfTheWholeAlignment() async throws {
-        let sentences = alignmentSentences(for: Self.tripleText)
-        #expect(sentences.count == 6)
-        // Nine seconds into the second copy, in the middle of a frame.
-        let audio = try await analyze(Data(Self.tripleMP3.prefix(151_000)), sentences: sentences)
-
-        // The first copy's two sentences ended; the third sentence had not.
-        #expect(audio.lastConfirmedSentence == 1)
-        // The same places as in the alignment of the whole stream.
-        let provisional = audio.provisionalOffsets()
-        let whole = try await analyze(Self.tripleMP3, sentences: sentences).wholeTiming()
-        #expect(provisional.prefix(2).map(\.time) == whole.sentenceOffsets?.prefix(2).map(\.time))
-        #expect(provisional.prefix(2).allSatisfy { $0.isEntryPoint })
-        #expect(whole.speechStart.map { abs($0 - 0.13) < 0.011 } == true)
-    }
-
-    @Test func whileAResponseArrivesAPauseIsAnEndOnlyOnceItIsClear() async throws {
-        let whole = try await analyze(Fixture.mp3)
-        let pause = try #require(whole.silences.dropFirst().dropLast().max { $0.duration < $1.duration })
-        func received(secondsIntoPause: Double) -> Data {
-            let format = MP3StreamFormat.azureDefault
-            let frames = Int((pause.start + secondsIntoPause) / format.frameDuration)
-            return Data(Fixture.mp3.prefix(frames * format.bytesPerFrame))
-        }
-        // In its first sentence, no end has arrived.
-        #expect(try await analyze(Data(Fixture.mp3.prefix(40_000))).lastConfirmedSentence == nil)
-        // 100 ms of silence may be a comma.
-        #expect(try await analyze(received(secondsIntoPause: 0.10)).lastConfirmedSentence == nil)
-        // Half a second is the end of a sentence.
-        #expect(try await analyze(received(secondsIntoPause: 0.50)).lastConfirmedSentence == 0)
     }
 
     // MARK: - The byte source

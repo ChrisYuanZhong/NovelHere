@@ -133,7 +133,7 @@ func novelSentences(count: Int, seed: UInt64, lengths range: ClosedRange<Int> = 
 ///
 /// - A request of n characters is complete `latency.expectedFinish(n)` after it was sent and
 ///   returns `audio.expectedDuration(n)` seconds of audio. Audio is playable only once the
-///   whole response is there (worse than the app, which plays a response while it arrives).
+///   whole response is there, as in the app (decision 83).
 /// - Request starts are at least `minimumSpacing` apart (PLAN 6.5).
 /// - Playback starts as soon as the target sentence is stored and stops when stored audio
 ///   runs out (an underrun).

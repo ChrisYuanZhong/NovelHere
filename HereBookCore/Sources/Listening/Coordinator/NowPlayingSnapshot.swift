@@ -8,7 +8,8 @@ import TTSPlanning
 public enum PlayState: Sendable, Equatable {
     /// No book is open.
     case idle
-    /// A book is open and audio is being prepared after a command.
+    /// A book is open and audio is being prepared after a command, or a playing item waits
+    /// for its stored audio to be read or decoded (a stall).
     case loading
     case paused
     /// Cloud audio is playing.

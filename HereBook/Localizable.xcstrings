@@ -5588,7 +5588,7 @@
       }
     },
     "Loading" : {
-      "comment" : "Play state: audio is being prepared after Play.",
+      "comment" : "Play state: audio is being prepared (after Play, or stored audio read or decoded more slowly than it plays).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -9890,13 +9890,13 @@
         }
       }
     },
-    "The first request after you press play is small, so it arrives quickly and playback starts right away." : {
+    "The first request after you press play is small, so it arrives quickly. Playback starts as soon as it has arrived whole." : {
       "comment" : "Advanced: the First Request footer.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按下播放后的首次请求较小，能很快返回，让朗读立即开始。"
+            "value" : "按下播放后的首次请求较小，能很快返回；完整收到后即开始朗读。"
           }
         }
       }

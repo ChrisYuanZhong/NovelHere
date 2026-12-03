@@ -27,7 +27,8 @@ struct FinishRefusalTests {
         fixture.index.fail(.remove)
         await #expect(throws: PieceWriteError.index) { try await sink.fail() }
         fixture.index.heal()
-        #expect(await sink.bytes.progress() == PieceByteProgress(availableBytes: 3_000, hasEnded: true))
+        #expect(try await sink.bytes.read(at: 0, maxLength: 10_000).count == 3_000)
+        await #expect(throws: PieceReadError.broken) { _ = try await sink.bytes.read(at: 3_000, maxLength: 10) }
 
         // "The call may be repeated" is about the same call. A `finish` now has a broken
         // transfer under it.

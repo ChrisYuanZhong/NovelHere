@@ -96,6 +96,41 @@ private func disjoint(_ sent: [ListeningSimulation.SentRecord]) -> Bool {
         #expect(sim.violations.isEmpty, "\(sim.violations)")
     }
 
+    /// Decision 83: a piece plays once it is whole, so the ladder's later step is sized to be
+    /// whole before the first piece has played (the finish fit). At 2× and 3× the first piece
+    /// is 8 s and 5.3 s of audio; the later step, sent 3 s into it, is cut to what arrives in
+    /// time (no less than a first piece), and the listener never waits after the first
+    /// sound. Answers last as long as their text.
+    @Test(arguments: [2.0, 3.0])
+    func atTwoAndThreeTimesTheLaterStepArrivesBeforeTheFirstPieceRunsOut(rate: Double) async throws {
+        let harness = try SchedulerHarness(chapters: TestBook.chapters(count: 2, repeats: 4))
+        defer { harness.removeFiles() }
+        await harness.start([Self.large])
+        let sim = ListeningSimulation(harness: harness, rate: rate)
+        sim.answersOfExactLength = true
+        let start = sim.now
+        await sim.press(ramp: true)
+        await harness.settle()
+        await sim.run(until: start + 60)
+        try #require(sim.sent.count >= 2)
+        let first = sim.sent[0], second = sim.sent[1]
+        let firstAudio = Double(first.characters) * SynthesisSeeds.audioSecondsPerCharacter / rate
+        let firstSound = first.time + sim.latency(first.characters)
+        let secondWhole = second.time + sim.latency(second.characters)
+        if ProcessInfo.processInfo.environment["HB_SIM_REPORT"] != nil {
+            print(String(format: "ladder at %.0fx: first %d characters (%.1f s of audio, heard from %.1f s), later step %d characters sent at %.1f s, whole at %.1f s (%.1f s before the first piece ends); %d underruns in 60 s, %d requests",
+                         rate, first.characters, firstAudio, firstSound - start, second.characters, second.time - start,
+                         secondWhole - start, firstSound + firstAudio - secondWhole, sim.underruns.count, sim.sent.count))
+        }
+        #expect(first.characters <= 100 + 45)
+        #expect(second.characters < 1000)
+        // Whole before the first piece has played: the listener never waits at the step.
+        #expect(secondWhole <= firstSound + firstAudio)
+        #expect(sim.underruns.isEmpty, "\(sim.underruns.map { $0 - start })")
+        #expect(sim.localVoiceSeconds == 0)
+        #expect(sim.violations.isEmpty, "\(sim.violations)")
+    }
+
     @Test func aSeekWhileListeningKeepsTheDebounceAndTheStayRamp() async throws {
         let harness = try SchedulerHarness(chapters: TestBook.chapters(count: 2, repeats: 4))
         defer { harness.removeFiles() }

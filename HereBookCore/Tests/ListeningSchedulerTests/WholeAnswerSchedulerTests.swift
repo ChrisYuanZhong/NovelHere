@@ -55,10 +55,6 @@ private struct EndedBytes: PieceByteSource {
         guard offset < data.count else { return Data() }
         return data.subdata(in: offset..<min(offset + maxLength, data.count))
     }
-
-    func progress() async -> PieceByteProgress {
-        PieceByteProgress(availableBytes: data.count, hasEnded: true)
-    }
 }
 
 /// A 200 whose transfer ended without an error, over HTTP/2: the owner's answers were such.

@@ -46,13 +46,19 @@ public enum PlanningPriority: Sendable, Hashable, CaseIterable {
 /// after the anchor and follow on from it without a gap (`ladderProgress`). The ladder is
 /// over when k reaches its length or when the stored and in-flight text from the anchor is
 /// longer than the ladder's own text. While it runs:
-/// - its steps skip the start threshold, and a step is never made smaller to fit the
-///   finish latency: it plays from its first byte (PLAN 6.7 rule 5). A step is `.playback`
-///   class when the audio queued ahead of it lasts at least the first byte plus 1 s, and
-///   `.interactive` when less is queued, since audio must then start;
-/// - the steps before the later size are `.interactive`, the later-size step `.playback`;
+/// - a piece plays only once it is whole (decision 83), so every step is sized as the ramp
+///   sizes its pieces: to be whole before the audio planned ahead of it has played (the
+///   finish fit, `latency` with `PiecePlanner.arrivalMargin`), and never below a first
+///   piece, which goes at its size when not even that fits (audio must start). In effect
+///   only the later step is ever made smaller: the 20 and the first size are at most a
+///   first piece;
+/// - the steps before the later size are `.interactive`; the later-size step is
+///   `.playback` when it fits, `.interactive` when it does not;
 /// - the later step of `.start` and `.retune` waits for 3 s heard since the start or the
-///   restart of the sentence (decision 50); every other step is eligible at once;
+///   restart of the sentence (decision 50), unless less audio is planned ahead than a
+///   first piece takes to be whole plus the margin (a first step that came out short, the
+///   re-request of a broken first piece): then it goes at once, sized as a first piece,
+///   since audio must start; every other step is eligible at once;
 /// - a sentence longer than a step is sent whole, and the minimum share of a first piece
 ///   does not apply to the 20-character step.
 /// After the ladder, `.start` and `.retune` buy the later size under today's finish-latency
@@ -69,22 +75,17 @@ public struct AheadPlanner: Sendable, Hashable {
     public var latency: LatencyModel
     /// Estimates the audio of requests in flight.
     public var audio: AudioLengthModel
-    /// Seconds from sending a request to its first audio byte: the config's running p90,
-    /// seeded at `SynthesisSeeds.firstByteSeconds` (design-2 §2.3, the first-byte fit).
-    public var firstByteSeconds: TimeInterval
 
     public init(
         policy: BufferPolicy = BufferPolicy(),
         requestSize: Int = PiecePlanner.defaultRequestSize,
         latency: LatencyModel = .seed,
-        audio: AudioLengthModel? = nil,
-        firstByteSeconds: TimeInterval = SynthesisSeeds.firstByteSeconds
+        audio: AudioLengthModel? = nil
     ) {
         self.policy = policy
         self.requestSize = RequestSize.clamped(requestSize)
         self.latency = latency
         self.audio = audio ?? AudioLengthModel(perCharacter: policy.secondsPerCharacter, perRequest: 0)
-        self.firstByteSeconds = firstByteSeconds.isFinite ? max(firstByteSeconds, 0) : SynthesisSeeds.firstByteSeconds
     }
 
     /// A request ladder in force in this chapter (design-2 §2.2, §2.3): the pure form of
@@ -302,7 +303,7 @@ public struct AheadPlanner: Sendable, Hashable {
         }
         let run = max(demand.stayedSeconds ?? .infinity, 0)
         let planned = levels.plannedAheadSeconds
-        switch ladderState(coverage: coverage, demand: demand, levels: levels, run: run) {
+        switch ladderState(coverage: coverage, demand: demand, levels: levels, frontier: frontier, run: run, caps: caps) {
         case .none: break
         case .waiting: return .wait(.enoughAhead)
         case .step(let step):
@@ -380,7 +381,7 @@ public struct AheadPlanner: Sendable, Hashable {
         let levels = levels(coverage: coverage, demand: demand)
         guard let frontier = levels.frontier else { return nil }
         let run = max(demand.stayedSeconds ?? .infinity, 0)
-        switch ladderState(coverage: coverage, demand: demand, levels: levels, run: run) {
+        switch ladderState(coverage: coverage, demand: demand, levels: levels, frontier: frontier, run: run, caps: caps) {
         case .none: break
         case .waiting: return nil
         case .step(let step): return step.priority
@@ -447,31 +448,47 @@ public struct AheadPlanner: Sendable, Hashable {
     }
 
     /// The ladder's next step in this chapter.
-    private func ladderState(coverage: CoverageMap, demand: Demand, levels: Levels, run: TimeInterval) -> LadderState {
+    ///
+    /// The later step of `.start` and `.retune` waits for 3 s heard only while the audio
+    /// planned ahead could still cover a first piece's way to whole (the start threshold of
+    /// `stage`). A first step that came out short (the re-request of a broken first piece,
+    /// rule 3: no larger than what arrived, perhaps only a chapter title) can play out
+    /// before 3 s are heard, and nothing would then ever be bought (decision 83: nothing of
+    /// a broken answer is heard): audio must start, so the later step goes at once, sized
+    /// as a first piece.
+    private func ladderState(
+        coverage: CoverageMap, demand: Demand, levels: Levels, frontier: Int, run: TimeInterval, caps: PlanningCaps
+    ) -> LadderState {
         guard let ladder = demand.ladder,
               let progress = ladderProgress(coverage: coverage, demand: demand),
               let index = progress.nextStep else { return .none }
-        let steps = ladder.steps(first: firstPieceLimit(.none, rapid: ladder.isSeek && demand.seeksKeepComing), later: requestSize)
+        let rapid = ladder.isSeek && demand.seeksKeepComing
+        let first = firstPieceLimit(.none, rapid: rapid)
+        let steps = ladder.steps(first: first, later: requestSize)
+        let waitsForTheStay = run < SeekBuyingDefaults.secondPieceAfterSeconds
+            && levels.plannedAheadSeconds >= startThreshold(frontier: frontier, coverage: coverage, caps: caps, rapid: rapid)
         let isLaterStep: Bool
         let isRetuneFirstStep: Bool
         switch ladder.kind {
         case .start:
             isLaterStep = index == 1
             isRetuneFirstStep = false
-            if isLaterStep, run < SeekBuyingDefaults.secondPieceAfterSeconds { return .waiting }
+            if isLaterStep, waitsForTheStay { return .waiting }
         case .seek:
             isLaterStep = false
             isRetuneFirstStep = false
         case .retune:
             isLaterStep = index == 2
             isRetuneFirstStep = index == 0
-            if isLaterStep, run < SeekBuyingDefaults.secondPieceAfterSeconds { return .waiting }
+            if isLaterStep, waitsForTheStay { return .waiting }
         }
-        // The first-byte fit: a step plays from its first byte, so its size is never cut to
-        // the finish latency; only its class says whether audio must start now.
-        let fits = levels.plannedAheadSeconds >= firstByteSeconds + SynthesisSeeds.firstByteMarginSeconds
+        // Decision 83: a step plays once it is whole. The ramp's finish fit: whole before the
+        // audio planned ahead of it has played, never below a first piece (the start
+        // threshold: when not even that fits, a first piece goes, since audio must start).
+        let fit = latency.maxCharacters(within: levels.plannedAheadSeconds - PiecePlanner.arrivalMargin)
+        let size = min(steps[index], max(fit, first))
         return .step(LadderStep(
-            size: steps[index], priority: isLaterStep && fits ? .playback : .interactive,
+            size: size, priority: isLaterStep && fit >= size ? .playback : .interactive,
             takesMinimumShare: index == 0 && !isRetuneFirstStep))
     }
 
@@ -508,18 +525,32 @@ public struct AheadPlanner: Sendable, Hashable {
     }
 
     /// Which stage of PLAN 6.2 / 6.3 the next request belongs to; nil = nothing is wanted now.
+    ///
+    /// It is judged on the planned audio, in flight included, although only stored audio
+    /// plays (decision 83): the next piece starts at the frontier and plays after every
+    /// piece ahead of it, each sized to be whole before the audio ahead of that one has
+    /// played, so the audio ahead of the next piece is its deadline. Judged on stored audio
+    /// alone, a first piece still in flight would call for another first piece behind it at
+    /// once, which cannot fill the wait in front of it. Whether audio can play now is judged
+    /// on stored audio by the gate (`AudioDemand.bufferedSeconds`) and by the in-flight
+    /// allowance (`BufferPolicy.maxPlaybackRequestsInFlight`).
     private func stage(
         levels: Levels, frontier: Int, coverage: CoverageMap, run: TimeInterval, caps: PlanningCaps, rapid: Bool
     ) -> PlanningPriority? {
         let planned = levels.plannedAheadSeconds
         let wanted = policy.wantedAheadSeconds(playbackRunSeconds: run, maxAheadSeconds: caps.maxAheadSeconds)
-        // A first piece is at least the sentence at the frontier, however long that is.
-        let startCharacters = max(firstPieceLimit(caps, rapid: rapid), coverage.sentences[frontier].characterCount)
-        let startThreshold = PiecePlanner.arrivalMargin + latency.expectedFinish(characters: startCharacters)
-        if planned < startThreshold { return .interactive }
+        if planned < startThreshold(frontier: frontier, coverage: coverage, caps: caps, rapid: rapid) { return .interactive }
         if run < SeekBuyingDefaults.secondPieceAfterSeconds { return nil }
         if planned < min(wanted, policy.nearTargetSeconds) { return .playback }
         return planned < wanted ? .download : nil
+    }
+
+    /// Audio planned ahead under which audio must start: a first piece takes longer to be
+    /// whole, with `PiecePlanner.arrivalMargin`, than that audio lasts. A first piece is at
+    /// least the sentence at the frontier, however long that is.
+    private func startThreshold(frontier: Int, coverage: CoverageMap, caps: PlanningCaps, rapid: Bool) -> TimeInterval {
+        let startCharacters = max(firstPieceLimit(caps, rapid: rapid), coverage.sentences[frontier].characterCount)
+        return PiecePlanner.arrivalMargin + latency.expectedFinish(characters: startCharacters)
     }
 
     /// Size limit of a first piece: the first request size, under the request size and the

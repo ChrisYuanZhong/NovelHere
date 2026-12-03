@@ -6,12 +6,11 @@ import TTSPlanning
 
 // Assembling render items from the playhead on (PLAN 6.4, 6.7 hand-off, 6.9, 6.11).
 extension PlaybackCoordinator {
-    /// A stored or arriving piece that serves a sentence, as `ChapterAudio.source` names it.
+    /// A stored piece that serves a sentence, as `ChapterAudio.source` names it.
     struct CloudCandidate {
         var layout: PieceLayout
         var entryIndex: Int
         var runSentences: [Int]
-        var arriving: ArrivingPiece?
     }
 
     enum LocalStep {
@@ -29,12 +28,6 @@ extension PlaybackCoordinator {
         guard let outline = book?.outline, !hasEnded,
               lifecycle.phase == .playing || lifecycle.phase.isPausedReady else {
             fillOutcome = .notPlaying
-            return
-        }
-        // Behind an item whose piece was not kept nothing is queued: where playback goes on
-        // is known when it ends (`itemEnded`).
-        guard !queue.contains(where: \.lostItsPiece) else {
-            fillOutcome = .queueFull
             return
         }
         while true {
@@ -77,19 +70,27 @@ extension PlaybackCoordinator {
                 assembly.next.sentenceIndex += 1
                 continue
             case .current:
-                if let audio, await queueCloud(at: position, in: audio) { continue }
+                var entered = CloudQueueing.gone
+                if let audio { entered = await queueCloud(at: position, in: audio) }
+                if entered == .queued { continue }
                 // Current audio that can't be entered here behind a lower source: a fallback
                 // ranked below Current covering the sentence goes on (no wait), else the
-                // on-device voice.
+                // on-device voice, at once: the audio is stored, so nothing more comes from
+                // the cloud for the sentence and a wait for it would never end.
                 if let audio, assembly.followsLowerSource, let lower = lowerPlacement(position.sentenceIndex, in: audio),
-                   await queueCloud(at: position, in: audio, fallback: lower) { continue }
-                guard isHandedOff else {
+                   await queueCloud(at: position, in: audio, fallback: lower) == .queued { continue }
+                guard isHandedOff || entered == .notEnterableHere else {
                     fillOutcome = .missing
                     return
                 }
             case .fallback(let placement):
-                if let audio, await queueCloud(at: position, in: audio, fallback: placement) { continue }
-                guard isHandedOff else {
+                var entered = CloudQueueing.gone
+                if let audio { entered = await queueCloud(at: position, in: audio, fallback: placement) }
+                if entered == .queued { continue }
+                // A fallback's audio that can't be entered here: the on-device voice says the
+                // sentence at once. Nothing is bought from the cloud for what a fallback Play
+                // First plays covers, so a wait for it would never end.
+                guard isHandedOff || entered == .notEnterableHere else {
                     fillOutcome = .missing
                     return
                 }
@@ -100,7 +101,8 @@ extension PlaybackCoordinator {
                 if case .unavailable = link.outlook { isHandedOff = true }
                 // After the grace a fallback ranked below Current covering the sentence
                 // plays before the on-device voice (C6).
-                if isHandedOff, let afterGrace, let audio, await queueCloud(at: position, in: audio, fallback: afterGrace) {
+                if isHandedOff, let afterGrace, let audio,
+                   await queueCloud(at: position, in: audio, fallback: afterGrace) == .queued {
                     continue
                 }
                 guard isHandedOff else {
@@ -202,8 +204,7 @@ extension PlaybackCoordinator {
         guard let piece = fallback.coverage.pieces.first(where: { $0.id == placement.location.pieceID }) else { return nil }
         return CloudCandidate(
             layout: PieceLayout(stored: piece, fallback: fallback), entryIndex: placement.location.entryIndex,
-            runSentences: CloudItemPlanner.spokenRun(from: sentence, count: placement.location.runLength, in: audio.sentences),
-            arriving: nil)
+            runSentences: CloudItemPlanner.spokenRun(from: sentence, count: placement.location.runLength, in: audio.sentences))
     }
 
     /// The piece `ChapterAudio.source` names for `sentence`, as a layout and a run; nil when
@@ -217,75 +218,90 @@ extension PlaybackCoordinator {
             return CloudCandidate(
                 layout: PieceLayout(stored: piece, configID: audio.voices[voiceIndex].configID),
                 entryIndex: location.entryIndex,
-                runSentences: CloudItemPlanner.spokenRun(from: sentence, count: location.runLength, in: audio.sentences),
-                arriving: nil)
-        case .arriving(let arrivingIndex, let entryIndex):
-            guard audio.arriving.indices.contains(arrivingIndex) else { return nil }
-            let piece = audio.arriving[arrivingIndex]
-            return CloudCandidate(
-                layout: PieceLayout(arriving: piece, sentences: audio.sentences), entryIndex: entryIndex,
-                runSentences: Array(piece.spokenSentences[entryIndex...]), arriving: piece)
+                runSentences: CloudItemPlanner.spokenRun(from: sentence, count: location.runLength, in: audio.sentences))
         case .skipped, .localOnly, .missing:
             return nil
         }
     }
 
     func planInput(
-        for candidate: CloudCandidate, in audio: ChapterAudio, record: PieceRecord?, mayBackUp: Bool,
+        for candidate: CloudCandidate, in audio: ChapterAudio, record: PieceRecord?, entry: CloudItemPlanner.Entry,
         followsCloudPiece: Bool = false
     ) -> CloudItemPlanner.Input {
         CloudItemPlanner.Input(
             sentences: audio.sentences, layout: candidate.layout, entryIndex: candidate.entryIndex,
             runSentences: candidate.runSentences, speechStart: record?.speechStart, speechEnd: record?.speechEnd,
-            mayBackUp: mayBackUp, followsCloudPiece: followsCloudPiece,
+            entry: entry, followsCloudPiece: followsCloudPiece,
             lastTitleSentence: book?.lastTitleSentence(
                 ofChapter: audio.chapter.chapterIndex, speaksTitles: preferences.speaksChapterTitles))
     }
 
-    /// Whether the cloud voice can take over at `sentence` from a lower source (the
-    /// on-device voice or a fallback): cloud audio there, at an entry point (PLAN 6.7
-    /// hand-off steps 3 and 4).
-    func cloudCanTakeOver(at sentence: Int, in audio: ChapterAudio) -> Bool {
+    /// Where an item of `candidate` may begin behind what `cursor` follows
+    /// (`CloudItemPlanner.Entry`):
+    /// - at a fresh start, at the start of its sentence's unit;
+    /// - after the on-device voice, or after the wait of a hand-off (`isHandedOff`, the
+    ///   first item after it included), only at its piece's start or a detected pause: the
+    ///   hand-back rule (decision 83, PLAN 6.7 hand-off steps 3 and 4);
+    /// - taking over from another source (current audio after a fallback's, a fallback's
+    ///   after anything), at an entry point, never backing up into what was heard;
+    /// - current audio after current audio, at the start of its unit.
+    /// A title pause in between changes none of this (`AssemblyCursor.lastSource`).
+    func entry(for candidate: CloudCandidate, after cursor: AssemblyCursor) -> CloudItemPlanner.Entry {
+        if cursor.isFreshStart { return .unitStart }
+        if isHandedOff || cursor.lastSource == .local { return .detectedPause }
+        if cursor.followsLowerSource || candidate.layout.isFallback { return .entryPoint }
+        return .unitStart
+    }
+
+    /// Whether the cloud voice can take over at `sentence` from what `cursor` follows (the
+    /// on-device voice, a fallback): stored cloud audio there that `entry(for:after:)`
+    /// lets it begin at.
+    func cloudCanTakeOver(at sentence: Int, in audio: ChapterAudio, after cursor: AssemblyCursor) -> Bool {
         guard let candidate = cloudCandidate(for: sentence, in: audio) else { return false }
-        return CloudItemPlanner.plan(planInput(for: candidate, in: audio, record: nil, mayBackUp: false)) != nil
+        return CloudItemPlanner.plan(
+            planInput(for: candidate, in: audio, record: nil, entry: entry(for: candidate, after: cursor))) != nil
     }
 
-    /// Whether `placement`'s fallback can take over at `sentence` from what plays before it:
-    /// its audio there, at an entry point.
-    func fallbackCanTakeOver(_ placement: FallbackPlacement, at sentence: Int, in audio: ChapterAudio) -> Bool {
+    /// Whether `placement`'s fallback can take over at `sentence` from what `cursor`
+    /// follows: its audio there, where `entry(for:after:)` lets it begin.
+    func fallbackCanTakeOver(
+        _ placement: FallbackPlacement, at sentence: Int, in audio: ChapterAudio, after cursor: AssemblyCursor
+    ) -> Bool {
         guard let candidate = fallbackCandidate(placement, for: sentence, in: audio) else { return false }
-        return CloudItemPlanner.plan(planInput(for: candidate, in: audio, record: nil, mayBackUp: false)) != nil
+        return CloudItemPlanner.plan(
+            planInput(for: candidate, in: audio, record: nil, entry: entry(for: candidate, after: cursor))) != nil
     }
 
-    /// Queues the cloud item for `position`, from current audio or from `fallback`; false
-    /// when its audio cannot be entered there or its piece is gone.
+    /// What `queueCloud` did.
+    enum CloudQueueing: Equatable {
+        case queued
+        /// The audio is there, but may not begin at the sentence behind what assembly
+        /// follows (`entry(for:after:)`): another source says the sentence.
+        case notEnterableHere
+        /// No stored piece serves the sentence any more (gone since the scheduler said so).
+        case gone
+    }
+
+    /// Queues the cloud item for `position`, from current audio or from `fallback`.
     func queueCloud(
         at position: SentencePosition, in audio: ChapterAudio, fallback: FallbackPlacement? = nil
-    ) async -> Bool {
+    ) async -> CloudQueueing {
         let found = fallback.map { fallbackCandidate($0, for: position.sentenceIndex, in: audio) }
             ?? cloudCandidate(for: position.sentenceIndex, in: audio)
-        guard let candidate = found else { return false }
+        guard let candidate = found else { return .gone }
         let record = await dependencies.pieces.record(of: candidate.layout.pieceID)
-        // Behind a lower source (the on-device voice, a fallback) audio is entered at an
-        // entry point only; a fresh start may begin at the entry point of the sentence's
-        // unit.
-        let behindLowerSource = isHandedOff || assembly.followsLowerSource || candidate.layout.isFallback
         let input = planInput(
-            for: candidate, in: audio, record: record, mayBackUp: !(behindLowerSource && assembly.joinsPrevious),
+            for: candidate, in: audio, record: record, entry: entry(for: candidate, after: assembly),
             followsCloudPiece: assembly.followsCloudPiece)
-        guard let plan = CloudItemPlanner.plan(input), let last = plan.sentences.last else { return false }
+        guard let plan = CloudItemPlanner.plan(input), let last = plan.sentences.last else { return .notEnterableHere }
         let bytes: any PieceByteSource
-        if let arriving = candidate.arriving {
-            bytes = arriving.bytes
-        } else {
-            do throws(PieceReadError) {
-                bytes = try await dependencies.pieces.bytes(for: candidate.layout.pieceID)
-            } catch {
-                // Evicted or removed since the scheduler said so: ask what is there now; the
-                // next fill uses it.
-                await refreshAudio(chapter: position.chapterIndex)
-                return false
-            }
+        do throws(PieceReadError) {
+            bytes = try await dependencies.pieces.bytes(for: candidate.layout.pieceID)
+        } catch {
+            // Evicted or removed since the scheduler said so: ask what is there now; the
+            // next fill uses it.
+            await refreshAudio(chapter: position.chapterIndex)
+            return .gone
         }
         let id = RenderItemID()
         await dependencies.renderer.enqueue(RenderItem(
@@ -294,13 +310,13 @@ extension PlaybackCoordinator {
         let run = CloudRun(
             chapterIndex: position.chapterIndex, requestedSentence: position.sentenceIndex, layout: candidate.layout,
             plan: plan, speechLevelDBFS: record?.speechLevelDBFS)
-        queue.append(QueuedItem(id: id, content: .cloud(run)))
+        queue.append(QueuedItem(id: id, content: .cloud(run), lastSourceBefore: assembly.lastSource))
         traceStage(.itemQueued)
         assembly = AssemblyCursor(
             next: SentencePosition(chapterIndex: position.chapterIndex, sentenceIndex: last + 1),
             titlePauseDue: plan.endsTitle, previous: AssemblyCursor.previous(fallback: candidate.layout.fallback))
         isHandedOff = false
-        return true
+        return .queued
     }
 
     // MARK: - The title pause
@@ -309,8 +325,10 @@ extension PlaybackCoordinator {
         let id = RenderItemID()
         let silence = [Float](repeating: 0, count: CanonicalAudio.sampleCount(forSeconds: JoinPolicy.titlePauseSeconds))
         await dependencies.renderer.enqueue(RenderItem(id: id, source: InMemoryPCMSource(PCMChunk(samples: silence))))
-        queue.append(QueuedItem(id: id, content: .titlePause(TitlePause(next: assembly.next))))
+        queue.append(QueuedItem(
+            id: id, content: .titlePause(TitlePause(next: assembly.next)), lastSourceBefore: assembly.lastSource))
         assembly.titlePauseDue = false
+        // Nothing is joined across the pause; what spoke before it stays `lastSource`.
         assembly.previous = .none
     }
 
@@ -340,7 +358,8 @@ extension PlaybackCoordinator {
         queue.append(QueuedItem(
             id: id,
             content: .local(LocalItem(
-                position: position, voice: rendered.voice, duration: rendered.chunk.duration, rate: rendered.rate))))
+                position: position, voice: rendered.voice, duration: rendered.chunk.duration, rate: rendered.rate)),
+            lastSourceBefore: assembly.lastSource))
         traceStage(.itemQueued)
         assembly = AssemblyCursor(
             next: SentencePosition(chapterIndex: position.chapterIndex, sentenceIndex: position.sentenceIndex + 1),
@@ -350,25 +369,19 @@ extension PlaybackCoordinator {
     }
 
     /// The level the on-device voice is matched to (PLAN 6.7 hand-off step 5): the last
-    /// cloud piece heard, which a piece still arriving then has once it is stored. Before
-    /// any was heard in this process (a cold start into a hole, no network), the cloud
-    /// voice's stored piece nearest to `position` in its chapter, which is what plays when
-    /// the cloud voice takes over; it then stands for the cloud level until one is heard.
+    /// cloud piece heard. Before any was heard in this process (a cold start into a hole,
+    /// no network), the cloud voice's stored piece nearest to `position` in its chapter,
+    /// which is what plays when the cloud voice takes over; it then stands for the cloud
+    /// level until one is heard.
     private func cloudLevelDBFS(near position: SentencePosition) async -> Double? {
-        if let last = lastCloudLevel {
-            if let level = last.levelDBFS { return level }
-            if let level = await dependencies.pieces.record(of: last.pieceID)?.speechLevelDBFS {
-                lastCloudLevel?.levelDBFS = level
-                return level
-            }
-        }
+        if let level = lastCloudLevelDBFS { return level }
         guard let audio = book?.audio[position.chapterIndex], let voice = audio.voices.first,
               audio.sentences.indices.contains(position.sentenceIndex) else { return nil }
         let range = audio.sentences[position.sentenceIndex].sentence.range
         let nearest = voice.coverage.pieces.sorted { Self.distance(of: $0, to: range) < Self.distance(of: $1, to: range) }
         for piece in nearest.prefix(Self.storedLevelCandidates) {
             if let level = await dependencies.pieces.record(of: piece.id)?.speechLevelDBFS {
-                lastCloudLevel = CloudLevel(pieceID: piece.id, levelDBFS: level)
+                lastCloudLevelDBFS = level
                 return level
             }
         }

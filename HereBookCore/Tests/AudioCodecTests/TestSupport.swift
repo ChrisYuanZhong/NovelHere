@@ -221,10 +221,6 @@ actor GrowingBytes: PieceByteSource {
             await waitForChange()
         }
     }
-
-    func progress() async -> PieceByteProgress {
-        PieceByteProgress(availableBytes: data.count, hasEnded: ended)
-    }
 }
 
 /// Polls until `condition` holds; false after about two seconds.

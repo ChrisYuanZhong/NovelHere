@@ -45,7 +45,7 @@ import Testing
         sentences.append(AlignmentSentence(characterCount: 47, endsWithSentenceFinalPunctuation: true))
         var pass = PCMAnalysisPass()
         pass.add(audio.samples)
-        let analyzed = AnalyzedAudio(pass: pass, sentences: sentences, secondsPerCharacter: 0.18, speed: 1.25)
+        let analyzed = AnalyzedAudio(pass: pass, sentences: sentences, speed: 1.25)
 
         #expect(abs(analyzed.trailingSilence - 0.272) < 0.011)
         #expect(analyzed.trailingSilence < 0.4 / 1.25)

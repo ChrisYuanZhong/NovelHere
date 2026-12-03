@@ -20,8 +20,9 @@ public struct LatencyModel: Sendable, Codable, Hashable {
         self.perCharacter = max(perCharacter, 0)
     }
 
-    /// The planning figure. A seed: the app replaces it with a running estimate per config,
-    /// ignoring failed requests.
+    /// The planning figure. A seed: the scheduler raises its per-character figure to the
+    /// delivery pace of a config's latest whole answer when that is slower (a slow link),
+    /// failed requests ignored (`SynthesisScheduler.latency(of:)`).
     public static let seed = LatencyModel()
 
     /// Seconds from sending a request of `characters` characters to having all its audio.

@@ -72,7 +72,7 @@ extension PlaybackCoordinator {
         case .cloud(let run):
             if lastAudibleWasLocal { record(.cloudVoiceResumed) }
             lastAudibleWasLocal = false
-            lastCloudLevel = CloudLevel(pieceID: run.pieceID, levelDBFS: run.speechLevelDBFS)
+            lastCloudLevelDBFS = run.speechLevelDBFS
             await dependencies.pieces.markPlayed([run.pieceID], behind: preferences.behind)
         case .local(let item):
             if !lastAudibleWasLocal { record(.localVoiceStarted) }
@@ -94,10 +94,10 @@ extension PlaybackCoordinator {
         guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
         record(failed ? .itemFailed : .itemFinished)
         let item = queue[index]
-        if failed || item.lostItsPiece {
-            // The source threw (a piece removed, a read that failed, a transfer that broke),
-            // or the piece was not kept: what it delivered was heard; playback goes on from
-            // the sentence it was in, from what is there now.
+        if failed {
+            // The source threw (a stored piece removed, a read or a decode that failed; never
+            // the network, decision 83): playback goes on from the start of the sentence it
+            // was in, from what is there now.
             let resume = item.failureResumePoint
             await dropQueue()
             resetPlayback(at: resume)
@@ -140,9 +140,8 @@ extension PlaybackCoordinator {
 
     // MARK: - Position
 
-    /// Turns a renderer position into a unit of the book with the item's offsets (stored,
-    /// or provisional while the response arrives); nil for an item that is not queued or a
-    /// title pause. Never goes back within an item.
+    /// Turns a renderer position into a unit of the book with the item's stored offsets;
+    /// nil for an item that is not queued or a title pause. Never goes back within an item.
     func reading(at position: RenderPosition) -> Reading? {
         guard let index = queue.firstIndex(where: { $0.id == position.item }) else { return nil }
         let item = queue[index]
@@ -233,8 +232,19 @@ extension PlaybackCoordinator {
     // MARK: - The queue
 
     /// Throws away everything queued (`AudioRenderer.stop`); what was rendered ahead for it
-    /// goes too.
+    /// goes too. Assembly goes on where the audio thrown away would have: an item that
+    /// played is cut off, so its sentence is said again from the start of its unit (the
+    /// playhead), a fresh start; else the first item, which had not started. With nothing
+    /// queued (a wait: the last item played to its end) it goes on where it was, at the
+    /// sentence after the one heard whole, not that one again.
     func dropQueue() async {
+        if let first = queue.first {
+            if first.hasStarted, !first.isTitlePause {
+                assembly = .fresh(at: playhead)
+            } else {
+                assembly = resumeCursor(for: first, at: 0)
+            }
+        }
         await dependencies.renderer.stop()
         queue = []
         speech.discardAhead()

@@ -154,7 +154,9 @@ extension PlaybackCoordinator {
     }
 
     /// After the renderer started (play, an interruption's end): what was queued before the
-    /// pause plays on; with nothing queued, assembly starts at the playhead. The caller has
+    /// pause plays on; with nothing queued, assembly goes on where it stands: the playhead
+    /// after a fresh start or an item cut off (`dropQueue`, `resetPlayback`), the sentence
+    /// after the last one heard whole after a wait, which is not said again. The caller has
     /// dropped what was queued with settings changed since (`dropQueueIfStale`). A book with
     /// no listening position gets one here, the playhead (decision 68): a play makes it once
     /// audio starts, never one that fails; Now Playing shows from here too.
@@ -165,7 +167,6 @@ extension PlaybackCoordinator {
             await publishNowPlaying(force: true)
         }
         if queue.isEmpty, speech.pending == nil {
-            assembly = .fresh(at: playhead)
             await fillQueue()
         } else if playingItem != nil {
             stayed.setAudible(true, now: now)

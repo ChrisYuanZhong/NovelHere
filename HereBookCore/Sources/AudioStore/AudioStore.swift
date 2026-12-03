@@ -8,7 +8,8 @@ import TTSPlanning
 /// One per process, made by the app with `Application Support/Audio` as its root (never a
 /// directory the system may purge: everything here was counted against the user's quota).
 /// Called by `Listening`: the scheduler opens a sink per response and settles it, the
-/// coordinator asks for coverage and bytes, and the app runs `reconcile` at launch.
+/// coordinator asks for coverage and the bytes of stored pieces, and the app runs
+/// `reconcile` at launch.
 ///
 /// How the two stores stay in step:
 /// - A response is written to `<piece>.mp3.partial` under a `.partial` row. Ending it is:
@@ -119,15 +120,16 @@ public actor AudioStore {
 
     // MARK: - Reading
 
-    /// The bytes of a piece: the growing file of one that is arriving, the file of a stored
-    /// one. Every caller for the same piece reads the same file.
+    /// The bytes of a stored piece (decision 83: only a `.complete` row is audio that
+    /// plays; nothing of a response still arriving, or of a sink that has not ended, is
+    /// ever handed out here). Every caller for the same piece reads the same file.
     ///
-    /// Throws `PieceReadError.removed` when no audio is stored under the id, and `.io` when
-    /// the file cannot be opened although its row says it is there. In the second case the
-    /// index is reconciled with the files before the call returns (PLAN 11), which removes
-    /// the row if the file is in fact gone; the call then reports `removed`.
+    /// Throws `PieceReadError.removed` when no audio is stored under the id (also for a
+    /// piece whose sink is open), and `.io` when the file cannot be opened although its row
+    /// says it is there. In the second case the index is reconciled with the files before
+    /// the call returns (PLAN 11), which removes the row if the file is in fact gone; the
+    /// call then reports `removed`.
     public func bytes(for pieceID: UUID) throws(PieceReadError) -> any PieceByteSource {
-        if let piece = open[pieceID] { return piece.file }
         if let file = readers[pieceID]?.file { return file }
         readers = readers.filter { $0.value.file != nil }
 

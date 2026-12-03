@@ -188,7 +188,7 @@ struct AzureAdvancedOptionsView: View {
                 in: FirstRequestSize.range.lowerBound...max(firstTop, FirstRequestSize.range.lowerBound),
                 step: FirstRequestSize.step, shown: Self.characters(first))
         } footer: {
-            Text("The first request after you press play is small, so it arrives quickly and playback starts right away.")
+            Text("The first request after you press play is small, so it arrives quickly. Playback starts as soon as it has arrived whole.")
         }
         Section {
             StepperRow(

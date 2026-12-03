@@ -5,9 +5,9 @@ import Testing
 
 // design-2 §1.7: the aligner's pause thresholds were tuned on 1× audio. Azure's prosody rate
 // shortens pauses too (about 0.43 s of closing silence at 1.5×), so until run B measures it
-// every absolute threshold is divided by the speed above 1×: the default long pause, the
-// shortest sure end of audio that is not whole, and the shortest silence audio may be entered
-// at. Below 1× the 1× values stay: slower speech has longer pauses, which they still find.
+// every absolute threshold is divided by the speed above 1×: the default long pause and the
+// shortest silence audio may be entered at. Below 1× the 1× values stay: slower speech has
+// longer pauses, which they still find.
 //
 // The fixtures are the synthetic speech of `SyntheticSpeech` with every length (speech and
 // silence) scaled as a voice at that speed would say it.
@@ -58,9 +58,9 @@ private struct ScaledSpeech {
         return audio
     }
 
-    /// The analysis of the first `fraction` of the audio, as audio made at `speed`.
-    func analyzed(speed: Double, upTo fraction: Double = 1) -> AnalyzedAudio {
-        let count = Int(Double(samples.count) * fraction)
+    /// The analysis of the audio, as audio made at `speed`.
+    func analyzed(speed: Double) -> AnalyzedAudio {
+        let count = samples.count
         var pass = PCMAnalysisPass()
         var index = 0
         while index < count {
@@ -68,8 +68,7 @@ private struct ScaledSpeech {
             pass.add(Array(samples[index..<end]))
             index = end
         }
-        return AnalyzedAudio(
-            pass: pass, sentences: sentences, secondsPerCharacter: SyntheticSpeech.secondsPerCharacter * scale, speed: speed)
+        return AnalyzedAudio(pass: pass, sentences: sentences, speed: speed)
     }
 }
 
@@ -93,13 +92,11 @@ private struct ScaledSpeech {
         #expect(SentenceTiming.pauseDivisor(speed: .nan) == 1)
         #expect(abs(SentenceTiming.minimumEntrySilenceSeconds(speed: 2) - 0.06) < 1e-12)
         #expect(SentenceTiming.minimumEntrySilenceSeconds(speed: 0.5) == SentenceTiming.minimumEntrySilenceSeconds)
-        let fast = SentenceAligner(sentences: [], silences: [], sampleCount: 0, isComplete: true, secondsPerCharacter: 0.1, speed: 2)
+        let fast = SentenceAligner(sentences: [], silences: [], sampleCount: 0, speed: 2)
         #expect(fast.defaultPause == 0.3)
-        #expect(fast.minimumSureEndWhenNotWhole == 0.225)
         #expect(abs(fast.minimumEntrySilence - 0.06) < 1e-12)
-        let slow = SentenceAligner(sentences: [], silences: [], sampleCount: 0, isComplete: true, secondsPerCharacter: 0.4, speed: 0.5)
+        let slow = SentenceAligner(sentences: [], silences: [], sampleCount: 0, speed: 0.5)
         #expect(slow.defaultPause == SentenceAligner.defaultPauseSeconds)
-        #expect(slow.minimumSureEndWhenNotWhole == SentenceAligner.minimumSureEndSecondsWhenNotWhole)
     }
 
     /// At 2× (and 0.5×) the aligner finds the same entry points in a whole response as at 1×.
@@ -108,18 +105,5 @@ private struct ScaledSpeech {
         #expect(reference == Array(repeating: true, count: Self.characters.count))
         #expect(entryPoints(response(scale: 0.5).analyzed(speed: 2)) == reference)
         #expect(entryPoints(response(scale: 2).analyzed(speed: 0.5)) == reference)
-    }
-
-    /// A response cut in its fifth sentence: at 2× the sure ends of audio that is not whole
-    /// are found again with the divided thresholds (0.325 s pauses against 0.225 s). With the
-    /// 1× thresholds none is (they need 0.45 s), so audio arriving at 2× would be entered
-    /// nowhere: the reason for the division. At 0.5× the 1× thresholds find them.
-    @Test func aCutResponseFindsItsSureEndsAtEverySpeed() {
-        let cut = 0.8
-        let reference = response(scale: 1).analyzed(speed: 1, upTo: cut).lastConfirmedSentence
-        #expect(reference != nil)
-        #expect(response(scale: 0.5).analyzed(speed: 2, upTo: cut).lastConfirmedSentence == reference)
-        #expect(response(scale: 0.5).analyzed(speed: 1, upTo: cut).lastConfirmedSentence == nil)
-        #expect(response(scale: 2).analyzed(speed: 0.5, upTo: cut).lastConfirmedSentence == reference)
     }
 }

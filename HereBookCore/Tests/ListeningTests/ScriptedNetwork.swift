@@ -23,6 +23,8 @@ final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
         var answered = false
         /// Bytes `deliverPart` delivered.
         var delivered = 0
+        /// When `deliverPart` delivered the first of them.
+        var firstPartAt: TimeInterval?
     }
 
     struct Check: Sendable {
@@ -36,6 +38,7 @@ final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
         var canceled: [SynthesisRequestID] = []
         var checksPass = true
         var holdsAnswers = false
+        var answersAsLongAsTheirText = false
     }
 
     private let clock: any TimeSource
@@ -83,6 +86,16 @@ final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
         state.withLock { $0.holdsAnswers = holds }
     }
 
+    /// Answers as long as their text takes (`AzureAudio.answer(forCharacters:exact:)`), not
+    /// whole copies of the 16 s fixture: a short piece (a chapter title) is a short answer.
+    func answerAsLongAsTheText(_ exact: Bool) {
+        state.withLock { $0.answersAsLongAsTheirText = exact }
+    }
+
+    private func audio(for sent: Sent) -> Data {
+        AzureAudio.answer(forCharacters: sent.request.text.count, exact: state.withLock { $0.answersAsLongAsTheirText })
+    }
+
     /// Answers every request whose latency has passed on the clock. True when it answered any.
     @discardableResult
     func deliverDue() -> Bool {
@@ -99,7 +112,7 @@ final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
             return due
         }
         for sent in due {
-            for event in Self.wholeAnswer(to: sent) { sent.receiver.receive(event) }
+            for event in Self.wholeAnswer(to: sent, audio: audio(for: sent)) { sent.receiver.receive(event) }
         }
         return !due.isEmpty
     }
@@ -110,20 +123,22 @@ final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
             state.sent[index].answered = true
             return state.sent[index]
         }
-        for event in Self.wholeAnswer(to: sent) { sent.receiver.receive(event) }
+        for event in Self.wholeAnswer(to: sent, audio: audio(for: sent)) { sent.receiver.receive(event) }
     }
 
     /// Delivers request `index`'s answer up to `share` of it and then nothing: the process
     /// is killed with the response arriving, more arrives (a later call with a larger
     /// share), or the transfer breaks (`breakTransfer`).
     func deliverPart(of index: Int, share: Double) {
-        let audio = AzureAudio.answer(forCharacters: requests[index].request.text.count)
+        let audio = audio(for: requests[index])
         let end = Int(Double(audio.count) * share)
+        let now = clock.now()
         let (sent, start) = state.withLock { state -> (Sent, Int?) in
             let wasAnswered = state.sent[index].answered
             let start = state.sent[index].delivered
             state.sent[index].answered = true
             state.sent[index].delivered = max(start, end)
+            if state.sent[index].firstPartAt == nil { state.sent[index].firstPartAt = now }
             return (state.sent[index], wasAnswered ? start : nil)
         }
         if start == nil { sent.receiver.receive(.responseStarted(ResponseHead(status: 200, contentType: "audio/mpeg"))) }
@@ -136,19 +151,43 @@ final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
     func breakTransfer(of index: Int) {
         let sent = requests[index]
         let now = clock.now()
+        let first = sent.firstPartAt ?? sent.at
         sent.receiver.receive(.finished(SynthesisCompletion(
             report: AttemptReport(
                 urlErrorCode: -1005, requestStarted: true, bodyFullySent: true, httpStatus: 200,
                 bytesReceived: sent.delivered),
-            timing: SynthesisTiming(startedAt: sent.at, responseStartedAt: sent.at, firstByteAt: sent.at, finishedAt: now))))
+            timing: SynthesisTiming(startedAt: sent.at, responseStartedAt: first, firstByteAt: first, finishedAt: now))))
+    }
+
+    /// Request `index`'s transfer ends without an error after what `deliverPart` delivered:
+    /// a whole answer once that was all of it (decision 81).
+    func endTransfer(of index: Int) {
+        let sent = requests[index]
+        let now = clock.now()
+        let first = sent.firstPartAt ?? sent.at
+        sent.receiver.receive(.finished(SynthesisCompletion(
+            report: AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: sent.delivered),
+            timing: SynthesisTiming(startedAt: sent.at, responseStartedAt: first, firstByteAt: first, finishedAt: now))))
+    }
+
+    /// Request `index` is refused: a status other than 2xx, with no audio.
+    func refuse(_ index: Int, status: Int) {
+        let now = clock.now()
+        let sent = state.withLock { state -> Sent in
+            state.sent[index].answered = true
+            return state.sent[index]
+        }
+        sent.receiver.receive(.responseStarted(ResponseHead(status: status)))
+        sent.receiver.receive(.finished(SynthesisCompletion(
+            report: AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: status),
+            timing: SynthesisTiming(startedAt: sent.at, responseStartedAt: now, finishedAt: now))))
     }
 
     static func latency(characters: Int) -> TimeInterval {
         0.5 + 0.01 * Double(characters)
     }
 
-    private static func wholeAnswer(to sent: Sent) -> [SynthesisEvent] {
-        let audio = AzureAudio.answer(forCharacters: sent.request.text.count)
+    private static func wholeAnswer(to sent: Sent, audio: Data) -> [SynthesisEvent] {
         let end = sent.at + latency(characters: sent.request.text.count)
         let size = max(1, audio.count / 3)
         let chunks = stride(from: 0, to: audio.count, by: size).map {
@@ -175,12 +214,15 @@ enum AzureAudio {
 
     /// The answer repeated to about the length `characters` take at 0.2 s each. Every copy
     /// ends in Azure's trailing silence, so the result decodes and is judged as one whole
-    /// longer answer.
-    static func answer(forCharacters characters: Int) -> Data {
-        let copies = max(1, Int((Double(characters) * 0.2 / seconds).rounded()))
+    /// longer answer. Whole copies, at least one (16 s); with `exact`, cut at a 24 ms frame
+    /// of 144 bytes to the length itself (as `ListeningSimulation.answersOfExactLength`).
+    static func answer(forCharacters characters: Int, exact: Bool = false) -> Data {
+        let length = Double(characters) * 0.2
+        let copies = max(1, Int((length / seconds).rounded(exact ? .up : .toNearestOrAwayFromZero)))
         var data = Data()
         for _ in 0..<copies { data.append(mp3) }
-        return data
+        guard exact else { return data }
+        return data.prefix(max(1, Int((length / 0.024).rounded())) * 144)
     }
 }
 

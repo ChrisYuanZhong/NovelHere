@@ -263,9 +263,9 @@ extension SynthesisScheduler {
     // MARK: - The timer
 
     /// Arms one wake-up for the earliest pending time: the gate's wake time, the end of the
-    /// seek debounce, a limiter retry, a rule-5 re-check, the next check of a held store, an
-    /// arriving response's held-back refresh. None for the gate, the debounce or the store
-    /// while the gate is offline (rule 1: no timers).
+    /// seek debounce, a limiter retry, a rule-5 re-check, the next check of a held store.
+    /// None for the gate, the debounce or the store while the gate is offline (rule 1: no
+    /// timers).
     func armTimer() {
         let now = self.now
         var deadlines: [TimeInterval] = []
@@ -284,7 +284,7 @@ extension SynthesisScheduler {
             if let wake = downloadWakeAt { deadlines.append(wake) }
             if let end = usagePeriodsEndAt { deadlines.append(end) }
         }
-        deadlines += flights.values.compactMap(\.recheckAt) + flights.values.compactMap(\.offsetsDueAt)
+        deadlines += flights.values.compactMap(\.recheckAt)
         let next = deadlines.filter { $0 > now }.min()
         guard next != timerDeadline else { return }
         timerTask?.cancel()

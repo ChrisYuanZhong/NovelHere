@@ -304,8 +304,8 @@ enum SpeedModel {
         print("long sentences at \(speed)x: minimum buffer \(String(format: "%.2f", lowest)) s; short-then-long openings: minimum buffer \(String(format: "%.2f", lowestOpening)) s, smallest first piece \(smallestFirstPiece) characters")
         #expect(lowest > 1)
         // At 2x a first piece of half the first request size is only 5 s of listening, and
-        // this simulation plays a response only once all of it is there (the app plays it
-        // while it arrives): the margin is thinner, and still never an underrun.
+        // a response plays only once all of it is there (decision 83): the margin is
+        // thinner, and still never an underrun.
         #expect(lowestOpening > (speed >= 2 ? 0.5 : 1))
     }
 }

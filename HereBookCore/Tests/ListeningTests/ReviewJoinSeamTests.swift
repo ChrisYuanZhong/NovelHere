@@ -78,7 +78,7 @@ import TTSPlanning
             voices: [VoiceCoverage(
                 configID: "c", fingerprint: voice,
                 coverage: CoverageMap(chapterIndex: 0, fingerprint: voice, sentences: sentences, pieces: pieces))],
-            arriving: [], localOnly: [], revision: 1))
+            localOnly: [], revision: 1))
 
         let clock = ManualListeningClock(start: 0)
         let renderer = EngineAudioRenderer(offlineMaximumFrameCount: 512)
@@ -244,7 +244,6 @@ struct SeamBytes: PieceByteSource {
         return data.subdata(in: offset..<min(data.count, offset + maxLength))
     }
 
-    func progress() async -> PieceByteProgress { PieceByteProgress(availableBytes: data.count, hasEnded: true) }
 }
 
 final class SeamPieces: PieceAudioSource {

@@ -71,14 +71,6 @@ public enum SynthesisSeeds {
     /// Audio of a piece of n characters: n × `audioSecondsPerCharacter` + `audioSecondsPerRequest`.
     public static let audioSecondsPerCharacter: TimeInterval = 0.200
     public static let audioSecondsPerRequest: TimeInterval = 0.84
-    /// Seconds from sending a request to its first audio byte, before a config has measured
-    /// its own (design-2 §2.3: the seed of the running p90). Azure's first byte barely
-    /// depends on the length (the spike: 134-516 ms from 80 to 1,014 characters); this
-    /// covers a check-less request on a warm connection with room to spare.
-    public static let firstByteSeconds: TimeInterval = 0.9
-    /// A ladder step plays from its first byte (PLAN 6.7 rule 5): it fits when the audio
-    /// queued ahead of it lasts at least the first byte plus this margin.
-    public static let firstByteMarginSeconds: TimeInterval = 1
 }
 
 /// The hand-off from the on-device voice back to the cloud voice (PLAN 6.7).
