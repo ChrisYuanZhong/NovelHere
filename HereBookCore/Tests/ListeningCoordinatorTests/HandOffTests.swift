@@ -458,16 +458,25 @@ import TTSPlanning
         #expect(!harness.queue.contains { $0.sentences == [harness.sentence(0, 0)] })
     }
 
-    @Test func theWaitRunsFromTheFirstSeekThatLeftNothingToPlay() async throws {
-        // PLAN 6.2: after a run of seeks into holes the on-device voice may speak at once.
+    /// A seek is the listener's command (decision 84): a wait it lands in runs from the
+    /// seek, for When You Play or Jump's 10 s, also when it comes during a wait (before
+    /// decision 84 the wait ran from the stall, so after a run of seeks into holes the
+    /// on-device voice could speak at once).
+    @Test func theWaitRunsFromTheLastSeekThatLeftNothingToPlay() async throws {
         let harness = try await Self.runOut()
         #expect(harness.coordinator.graceDeadline == 104)
         await harness.advance(to: 102)
         try await harness.coordinator.seek(SeekRequest(amount: 2, unit: .sentence, direction: .forward))
         await harness.settle()
         #expect(harness.coordinator.snapshot.state == .waitingForNetwork)
-        #expect(harness.coordinator.graceDeadline == 104)
-        await harness.advance(to: 104)
+        #expect(harness.coordinator.graceDeadline == 112)
+        await harness.advance(to: 103)
+        try await harness.coordinator.seek(SeekRequest(amount: 1, unit: .sentence, direction: .forward))
+        await harness.settle()
+        #expect(harness.coordinator.graceDeadline == 113)
+        await harness.advance(to: 112.9)
+        #expect(harness.voices.renders.isEmpty)
+        await harness.advance(to: 113)
         #expect(harness.queue.first?.isLocal == true)
     }
 

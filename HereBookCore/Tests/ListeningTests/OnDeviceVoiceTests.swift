@@ -33,12 +33,12 @@ import TTSPlanning
         #expect(rig.nowPlaying.infos.last?.isOnDeviceVoice == true)
     }
 
-    /// Offline from the start: waiting for the network (no text; only the one check the
-    /// Play forces even when the report says no path, PLAN 6.7 rule 1, which iOS refuses
-    /// with truly no path), the on-device voice after the grace, and the cloud voice again
-    /// once the path returns: a check, one small piece ahead of the on-device voice, the
-    /// switch at its first sentence.
-    @Test func offlineThenTheGraceThenBackToTheCloud() async throws {
+    /// Offline from the start: the cloud can't be reached, so the on-device voice reads at
+    /// once, with no wait (decision 84; no text, only the one check the Play forces even
+    /// when the report says no path, PLAN 6.7 rule 1, which iOS refuses with truly no
+    /// path), and the cloud voice again once the path returns: a check, one small piece
+    /// ahead of the on-device voice, the switch at its first sentence.
+    @Test func offlineThenTheOnDeviceVoiceAtOnceThenBackToTheCloud() async throws {
         let rig = ServicesRig(path: .noPath)
         defer { rig.removeFiles() }
         try await rig.launch()
@@ -47,14 +47,14 @@ import TTSPlanning
         // With truly no path iOS refuses the check a Play forces before a packet leaves.
         rig.cloud.setChecksPass(false)
         try await rig.services.coordinator.open(bookID: book.id, at: .bookStart)
-        #expect(try await rig.services.coordinator.play() == .waitingForCloud)
-        await rig.run(for: 3)
-        #expect(rig.snapshot.state == .waitingForNetwork)
+        #expect(try await rig.services.coordinator.play() == .onDeviceVoice)
+        #expect(rig.snapshot.state == .onDeviceVoice)
         #expect(rig.snapshot.link.state == .offline)
-        #expect(rig.voices.renders.isEmpty)
-        #expect(await rig.run(until: { rig.snapshot.state == .onDeviceVoice }, limit: 2))
-        #expect(rig.clock.now() - 1_000 >= LocalVoiceGrace.default.seconds! - 0.25)
-        await rig.run(for: 6)
+        #expect(rig.clock.now() == 1_000)
+        await rig.run(for: 1)
+        #expect(!rig.voices.renders.isEmpty)
+        #expect(!rig.states.contains(.waitingForNetwork))
+        await rig.run(for: 8)
         #expect(rig.cloud.requests.isEmpty)
         // A Play is not debounced (design-2 §2.6 F1): its forced check goes out at once.
         #expect(rig.cloud.checks.count <= 1)
@@ -73,5 +73,43 @@ import TTSPlanning
         #expect(rig.sentWithoutPath.filter { $0.hasPrefix("request") } == [])
         #expect(rig.sentWithoutPath.count <= 1)
         #expect(rig.nowPlaying.infos.last?.isOnDeviceVoice == false)
+    }
+
+    /// A check that failed before a Play (here the reader's warm-up check) does not send the
+    /// Play to the on-device voice: the Play has the link checked again (decision 84), and
+    /// with the link back the cloud voice reads first. The on-device voice reads as soon as
+    /// a Play's own check fails; a later Play, after a pause long enough to let go of what
+    /// was queued, waits for the cloud voice again.
+    @Test func aCheckThatFailedBeforeAPlayLeavesThePlayToItsOwnCheck() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        try await rig.importConfig()
+        let book = try await rig.importBook()
+        rig.cloud.setChecksPass(false)
+        try await rig.services.coordinator.open(bookID: book.id, at: .bookStart)
+        await rig.services.prepareToPlay(bookID: book.id)
+        await rig.settle()
+        #expect(rig.cloud.checks.count == 1)
+        #expect(!rig.snapshot.link.cloudCanPlay())
+
+        // A Play while the link is still dead: the on-device voice as soon as its check fails.
+        #expect(try await rig.services.coordinator.play() != .cloudAudio)
+        await rig.run(for: 1)
+        #expect(rig.cloud.checks.count >= 2)
+        #expect(rig.snapshot.state == .onDeviceVoice)
+        // Paused inside the chapter, long enough for what was queued to be let go.
+        await rig.run(for: 5)
+        #expect(rig.snapshot.state == .onDeviceVoice)
+        await rig.services.coordinator.pause()
+        await rig.run(for: 30)
+
+        // The link is back: the next Play waits for the cloud voice, which reads first.
+        rig.cloud.setChecksPass(true)
+        let renders = rig.voices.renders.count
+        #expect(try await rig.services.coordinator.play() == .waitingForCloud)
+        #expect(await rig.run(until: { rig.snapshot.state == .playing }, limit: 5))
+        #expect(rig.voices.renders.count == renders)
+        #expect(!rig.states.suffix(20).contains(.onDeviceVoice))
     }
 }

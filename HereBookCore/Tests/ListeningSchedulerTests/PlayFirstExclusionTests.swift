@@ -245,4 +245,44 @@ import TTSPlanning
         #expect(link.path == .offline)
         #expect(!link.cloudCanPlay())
     }
+
+    /// A Play re-creates the path monitor, after which every host owes a check: a check that
+    /// failed before the Play no longer says the cloud can't play; the Play's own check
+    /// decides (decision 84: a Play with the link back is not sent to the on-device voice
+    /// by a check from before it).
+    @Test func aPlayForgetsACheckThatFailedBeforeIt() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.start()
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
+        harness.probe.answer { _ in .timedOut }
+        await harness.trigger(.retryTap)
+        await harness.advance(by: 1)
+        try #require(await harness.link().failedCheckInDegraded)
+        await harness.listen(.paused, at: 0)
+        await harness.advance(by: 30)
+        try #require(await harness.link().failedCheckInDegraded)
+
+        // At the Play, before its own check has run.
+        let atPlay = await harness.scheduler.linkApplying(.playbackCommand(startsPlayback: true))
+        #expect(atPlay.state == .degraded)
+        #expect(!atPlay.failedCheckInDegraded)
+        #expect(atPlay.cloudCanPlay())
+
+        // Its own check fails too: the cloud can't play again.
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
+        await harness.advance(by: 1)
+        let checked = await harness.link()
+        #expect(checked.failedCheckInDegraded)
+        #expect(!checked.cloudCanPlay())
+    }
+}
+
+extension SynthesisScheduler {
+    /// `trigger` without the pass after it: the link status right after the trigger is
+    /// applied, before any check it starts can finish.
+    fileprivate func linkApplying(_ trigger: SchedulerTrigger) -> LinkStatus {
+        apply(trigger)
+        return linkStatus()
+    }
 }

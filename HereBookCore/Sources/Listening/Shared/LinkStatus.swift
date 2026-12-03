@@ -78,7 +78,9 @@ public enum CloudUnavailableReason: String, Sendable, Hashable, Codable, CaseIte
 public enum CloudOutlook: Sendable, Hashable {
     /// Cloud audio is being asked for, or will be as soon as the link or a config's wait
     /// allows: an empty buffer is "waiting for network", the grace setting applies (PLAN
-    /// 6.7 "缓冲用尽时").
+    /// 6.7 "缓冲用尽时"; a command's or the buffer's, decision 84) while the cloud can play
+    /// (`cloudCanPlay()`); while it can't, the on-device voice reads at once unless the
+    /// setting is "never".
     case expected
     /// Nothing will come for playback: the on-device voice speaks at once, without the grace.
     case unavailable(CloudUnavailableReason)

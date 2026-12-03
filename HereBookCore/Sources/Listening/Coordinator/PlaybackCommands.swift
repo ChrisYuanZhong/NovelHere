@@ -115,8 +115,15 @@ public enum SleepTimerSetting: Sendable, Equatable {
 /// The settings that steer playback. The facade reads them from `Storage.ListeningSettings`
 /// and hands them over at launch and after every change (`PlaybackCoordinator.apply`).
 public struct ListeningPreferences: Sendable, Equatable {
-    /// "等待云端，多久后改用本地语音" (PLAN 6.7).
+    /// "等待云端，多久后改用本地语音" (PLAN 6.7) when the buffer runs out (缓冲用尽时): a wait
+    /// while playing on (the buffer running out while listening, the next chapter, a resume
+    /// at an interruption's end), not one after a command of the listener.
     public var localVoiceGrace: LocalVoiceGrace
+    /// The same after a command of the listener (播放或跳转时, When You Play or Jump,
+    /// decision 84): a Play, a move of the playhead (a seek, Play from Here, a step, a
+    /// chapter jump, Previous / Next) or a change of speed or voice, with nothing stored
+    /// where it starts, until the command's first audio is heard.
+    public var playStartGrace: LocalVoiceGrace
     /// Every voice's own speed (requests-6 decision 49), each `PlaybackRate.range` on its
     /// 0.05 grid (`PlaybackRate.normalized`).
     public var speeds: VoiceSpeeds
@@ -146,13 +153,15 @@ public struct ListeningPreferences: Sendable, Equatable {
     public var lyricLineWidth: Int
 
     public init(
-        localVoiceGrace: LocalVoiceGrace = .default, speeds: VoiceSpeeds = VoiceSpeeds(), localVoiceID: String? = nil,
+        localVoiceGrace: LocalVoiceGrace = .default, playStartGrace: LocalVoiceGrace = .playStartDefault,
+        speeds: VoiceSpeeds = VoiceSpeeds(), localVoiceID: String? = nil,
         speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true, steps: StepSettings = StepSettings(),
         behind: BufferSettings.Behind = .audioMinutes(15), keepReadySeconds: TimeInterval = 20,
         playFirstOrder: PlayFirstOrder = .default, resumesAfterBriefInterruptions: Bool = false,
         showsSentenceLyrics: Bool = true, lyricLineWidth: Int = LyricLines.defaultWidth
     ) {
         self.localVoiceGrace = localVoiceGrace
+        self.playStartGrace = playStartGrace
         self.speeds = speeds
         self.localVoiceID = localVoiceID
         self.speaksChapterTitles = speaksChapterTitles

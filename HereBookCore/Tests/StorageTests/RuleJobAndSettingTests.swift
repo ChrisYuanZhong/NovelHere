@@ -134,6 +134,7 @@ import TTSPlanning
         let (database, _) = try makeDatabase()
         #expect(try await database.settings.value(for: ListeningSettings.buffer) == BufferSettings())
         #expect(try await database.settings.value(for: ListeningSettings.localVoiceGrace) == .seconds4)
+        #expect(try await database.settings.value(for: ListeningSettings.playStartGrace) == .seconds10)
         #expect(try await database.settings.value(for: ListeningSettings.playbackRate) == PlaybackRate.normal)
         #expect(try await database.settings.value(for: ListeningSettings.localVoiceID) == nil)
         #expect(try await database.settings.value(for: ListeningSettings.downloadsOnWiFiOnly) == false)
@@ -252,6 +253,14 @@ import TTSPlanning
         // The row holds the choice's raw value.
         try await database.settings.set(.minutes3, for: ListeningSettings.localVoiceGrace)
         #expect(try database.strings("SELECT value FROM settings WHERE key = 'listening.localVoiceGrace'") == [#""minutes3""#])
+        // When You Play or Jump (decision 84) is a row of its own: setting it leaves the buffer's alone.
+        for grace in LocalVoiceGrace.allCases {
+            try await database.settings.set(grace, for: ListeningSettings.playStartGrace)
+            #expect(try await database.settings.value(for: ListeningSettings.playStartGrace) == grace)
+        }
+        try await database.settings.set(.seconds30, for: ListeningSettings.playStartGrace)
+        #expect(try database.strings("SELECT value FROM settings WHERE key = 'listening.playStartGrace'") == [#""seconds30""#])
+        #expect(try await database.settings.value(for: ListeningSettings.localVoiceGrace) == .minutes3)
 
         try await database.settings.set(false, for: ListeningSettings.skipsFrontMatter)
         try await database.settings.set(80, for: ListeningSettings.usageReminderPercent)

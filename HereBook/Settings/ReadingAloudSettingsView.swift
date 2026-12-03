@@ -5,7 +5,8 @@ import SwiftUI
 import TTSControl
 
 /// 朗读: chapter titles and front matter (PLAN 6.11), how long to wait for the cloud voice
-/// before the on-device voice reads ("缓冲用尽时", PLAN 6.7), Resume After Short
+/// before the on-device voice reads, after the listener's command and when the buffer runs
+/// out ("播放或跳转时", "缓冲用尽时", PLAN 6.7, decision 84), Resume After Short
 /// Interruptions (requests-8 decision 60), Show Sentence as Lyrics and its Line Length
 /// (decision 75), and the way to 跳转步长 (PLAN 8). PLAN 6.6's usage reminder has no setting here until something
 /// shows the reminder.
@@ -26,18 +27,12 @@ struct ReadingAloudSettingsView: View {
                 Text("Front matter, such as the cover and the copyright page, is skipped when you listen from the start of a book.")
             }
             Section {
-                Picker(
-                    "Wait for Cloud Voice",
-                    selection: pending.setting(ListeningSettings.localVoiceGrace, in: model) { $0.localVoiceGrace }
-                ) {
-                    ForEach(LocalVoiceGrace.allCases, id: \.self) { grace in
-                        Text(grace.text).tag(grace)
-                    }
-                }
+                gracePicker("When You Play or Jump", ListeningSettings.playStartGrace) { $0.playStartGrace }
+                gracePicker("When the Buffer Runs Out", ListeningSettings.localVoiceGrace) { $0.localVoiceGrace }
             } header: {
-                Text("When the Buffer Runs Out")
+                Text("Wait for Cloud Voice")
             } footer: {
-                Text("How long HereBook waits for cloud audio before an on-device voice reads on. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play.")
+                Text("How long HereBook waits for the cloud voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice’s server can’t be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play.")
             }
             Section {
                 Toggle(
@@ -65,6 +60,20 @@ struct ReadingAloudSettingsView: View {
         }
         .navigationTitle("Reading Aloud")
         .saveFailureAlert($pending.failure)
+    }
+
+    /// One of the two waits for the cloud voice (decision 84): after a command of the
+    /// listener (a Play, a move of the playhead, a change of speed or voice), and when the
+    /// buffer runs out while playing on.
+    private func gracePicker(
+        _ title: LocalizedStringKey, _ key: SettingKey<LocalVoiceGrace>,
+        _ value: @escaping (ListeningSettingsValues) -> LocalVoiceGrace
+    ) -> some View {
+        Picker(title, selection: pending.setting(key, in: model, value)) {
+            ForEach(LocalVoiceGrace.allCases, id: \.self) { grace in
+                Text(grace.text).tag(grace)
+            }
+        }
     }
 
     /// Line Length (decision 75), counted in the app language's characters: Chinese ones

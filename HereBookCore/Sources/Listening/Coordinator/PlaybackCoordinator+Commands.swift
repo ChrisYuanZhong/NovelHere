@@ -105,6 +105,13 @@ extension PlaybackCoordinator {
         // first, later (§1.6). The planner skips a ladder whose anchor is stored.
         let retunes = await dropQueueIfStale()
         ramp = retunes ? .retune(anchor: playhead) : .start(anchor: playhead)
+        // A Play has the link checked again: the scheduler re-creates its path monitor, every
+        // host owes a check, and a check that failed before is forgotten
+        // (`SynthesisScheduler.recreatePathMonitor`). Its status saying so arrives only after
+        // this command, so the coordinator forgets it too: the Play's own check decides
+        // whether the cloud can be reached (decision 84).
+        link.failedCheckInDegraded = false
+        lastCloudCanPlay = cloudCanPlay
         // F3 (design-2 §2.6): when the playhead needs cloud audio, the scheduler hears of the
         // play before the session and the engine start, so the request goes out while they
         // do. A play that then fails sends the paused demand after it.
@@ -128,7 +135,7 @@ extension PlaybackCoordinator {
             guard retryingRefusal, await beginActivationRetry(.play, for: request, after: error) else { throw error }
             return playStart
         }
-        await resumeAudio()
+        await resumeAudio(isPlay: true)
         await sendDemand(force: true)
         if !asksEarly { await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: true)) }
         return playStart
@@ -160,13 +167,24 @@ extension PlaybackCoordinator {
     /// dropped what was queued with settings changed since (`dropQueueIfStale`). A book with
     /// no listening position gets one here, the playhead (decision 68): a play makes it once
     /// audio starts, never one that fails; Now Playing shows from here too.
-    func resumeAudio() async {
+    ///
+    /// - Parameter isPlay: a play command starts (a play, or one the system refused first
+    ///   that starts now): until its first audio is heard a wait is the command's
+    ///   (`commandAwaitsFirstAudio`, decision 84), and with nothing to resume the cloud
+    ///   voice gets that wait even after the on-device voice had taken over. False for a
+    ///   resume at an interruption's end, which is not the listener's command: it leaves
+    ///   the wait of a command not heard yet (one given during the interruption, or a Play
+    ///   it cut short) as it is.
+    func resumeAudio(isPlay: Bool) async {
+        // An item cut off by the pause plays on: its audio is heard at once.
+        if isPlay { commandAwaitsFirstAudio = !(playingItem.map { !$0.isTitlePause } ?? false) }
         if book?.hasListeningPosition == false {
             submitPosition()
             showsNowPlaying = true
             await publishNowPlaying(force: true)
         }
         if queue.isEmpty, speech.pending == nil {
+            if isPlay { isHandedOff = false }
             await fillQueue()
         } else if playingItem != nil {
             stayed.setAudible(true, now: now)
@@ -178,9 +196,13 @@ extension PlaybackCoordinator {
     /// After the renderer started at an interruption's end (or a retry of it): what was
     /// queued with settings changed during the interruption (design-2 §1.6, by fingerprint)
     /// is dropped, so the sentence starts again, and the rest plays on.
-    func resumeAfterInterruption() async {
+    ///
+    /// - Parameter forPlay: a play the system refused before (or during) the interruption
+    ///   starts with it (`interruptedPlay`, a play that took over a resume's retries): its
+    ///   wait is a command's, as `resumeAudio(isPlay:)` says.
+    func resumeAfterInterruption(forPlay: Bool) async {
         if await dropQueueIfStale(), ramp?.isRetune != true { ramp = .retune(anchor: playhead) }
-        await resumeAudio()
+        await resumeAudio(isPlay: forPlay)
     }
 
     /// What `play` committed to: the first item queued, a render under way, or the wait.

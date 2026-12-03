@@ -67,7 +67,8 @@ extension PlaybackCoordinator {
         if old.playFirstOrder != newPreferences.playFirstOrder {
             await playFirstChanged()
         }
-        if old.localVoiceGrace != newPreferences.localVoiceGrace, waitingSince != nil {
+        if old.localVoiceGrace != newPreferences.localVoiceGrace || old.playStartGrace != newPreferences.playStartGrace,
+           waitingSince != nil {
             await evaluateWaiting()
         }
         if old.speaksChapterTitles != newPreferences.speaksChapterTitles

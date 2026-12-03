@@ -68,6 +68,9 @@ extension PlaybackCoordinator {
         if traceKind == .retune, queue[0].cloudRun != nil || queue[0].isLocal { traceStage(.retuneCut) }
         traceAudioStarted(isLocal: queue[0].isLocal)
         clearNoticeIfNewSettingsHeard(queue[0])
+        // The command's first audio is heard (a title pause is not audio): from now on a
+        // wait is the buffer's (decision 84).
+        if !queue[0].isTitlePause { commandAwaitsFirstAudio = false }
         switch queue[0].content {
         case .cloud(let run):
             if lastAudibleWasLocal { record(.cloudVoiceResumed) }

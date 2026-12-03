@@ -320,7 +320,8 @@ import TTSPlanning
         await harness.store(chapter: 0, [3..<6], level: -8)
         await harness.start()
         _ = try await harness.openAndPlay(at: .chapter(0))
-        await harness.advance(by: 4)
+        // The play's wait (decision 84), then the on-device voice.
+        await harness.advance(by: try #require(ListeningPreferences().playStartGrace.seconds))
         let local = try #require(harness.queue.first { $0.isLocal })
         let gain = try #require(harness.renderer.item(local.id)?.gain)
         #expect(abs(gain - Float(pow(10, 12.0 / 20))) < 0.05, "on-device gain \(gain) before the cloud voice at -8 dBFS")

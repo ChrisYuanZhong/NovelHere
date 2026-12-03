@@ -153,7 +153,9 @@ public actor SynthesisScheduler: SynthesisScheduling {
     var measuredAudio: [VoiceFingerprint: MeasuredAudio] = [:]
     var lastCheckRoundTrip: TimeInterval = 0
     /// Hosts whose latest reachability check failed (`LinkStatus.failedCheckInDegraded`,
-    /// design-3 §7.3): cleared when a check passes or meets server trouble.
+    /// design-3 §7.3): cleared when a check passes or meets server trouble, and when the
+    /// path monitor is re-created (a Play, the foreground, a resume from suspension), after
+    /// which every host owes a check.
     var failedCheckHosts: Set<HostKey> = []
     /// The latest hand-off piece sent while the on-device voice played.
     var handoffTarget: (chapter: ChapterKey, target: HandoffPlanner.Target)?

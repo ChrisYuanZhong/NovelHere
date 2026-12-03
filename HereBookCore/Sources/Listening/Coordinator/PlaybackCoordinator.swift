@@ -35,11 +35,12 @@ import TTSPlanning
 ///   are trimmed to `JoinPolicy`'s figures (`PieceRecord.speechStart`, `.speechEnd`);
 /// - the chapter title (`PreparedChapter.titleSentences`, when spoken) is followed by
 ///   `JoinPolicy.titlePauseSeconds` of silence, an item of its own;
-/// - `localOnly`, and `missing` once the grace has run out: the on-device voice, one
-///   sentence per item, rendered ahead in memory but at most one queued in the renderer
-///   (PLAN 6.7 hand-off step 2), gain-matched to the last cloud piece played, or before
-///   any, to the cloud voice's stored piece nearest to it (`SpeechLevelMeter.gain(from:to:)`
-///   with `PieceRecord.speechLevelDBFS`), and ending in the voice's sentence pause
+/// - `localOnly`, and `missing` once the grace has run out (or at once while the cloud
+///   can't play, decision 84): the on-device voice, one sentence per item, rendered ahead
+///   in memory but at most one queued in the renderer (PLAN 6.7 hand-off step 2),
+///   gain-matched to the last cloud piece played, or before any, to the cloud voice's
+///   stored piece nearest to it (`SpeechLevelMeter.gain(from:to:)` with
+///   `PieceRecord.speechLevelDBFS`), and ending in the voice's sentence pause
 ///   (`JoinPolicy.localSentencePauseSeconds`);
 /// - `skipped`: nothing.
 /// At most `JoinPolicy.itemsQueuedAhead` items are queued beyond the one playing.
@@ -59,10 +60,11 @@ import TTSPlanning
 /// **Waiting and the on-device voice** (PLAN 6.7 "When the buffer does run out"). The next
 /// sentence `missing` with nothing queued (a piece in flight for it is missing until it is
 /// stored whole): `PlayState.waitingForNetwork`, the demand says
-/// `.waitingForNetwork(since:)`, and `LocalFallbackPolicy.decision` with the grace setting
-/// decides when the on-device voice speaks (at once for `localOnly` and for
-/// `CloudOutlook.unavailable`) and when the pause path runs (60 s of silence with "never" or
-/// a grace of a minute or more). While the on-device voice speaks the demand carries its
+/// `.waitingForNetwork(since:)`, and `LocalFallbackPolicy.decision` with the wait that
+/// applies (a command's until its first audio, else the buffer's: decision 84) decides when
+/// the on-device voice speaks (at once for `localOnly`, for `CloudOutlook.unavailable`, and
+/// while the cloud can't play, unless the wait is "never") and when the pause path runs
+/// (60 s of silence with "never" or a wait of a minute or more). While the on-device voice speaks the demand carries its
 /// `LocalVoicePlayhead`, sent again every second so its time left stays current; playback
 /// switches back at the first sentence boundary whose sentence is stored cloud audio at the
 /// piece's start or a detected silence (hand-off steps 3 and 4, the hand-back rule).
@@ -156,10 +158,22 @@ public final class PlaybackCoordinator {
     var fillOutcome = FillOutcome.notPlaying
     var speech = LocalSpeechState()
     /// The on-device voice speaks what the cloud has not delivered, until the first sentence
-    /// cloud audio can be entered at (PLAN 6.7 hand-off).
+    /// cloud audio can be entered at (PLAN 6.7 hand-off). A command of the listener with
+    /// nothing to resume (a Play after the queue was let go, any move) ends it: the cloud
+    /// voice gets the command's wait again (decision 84).
     var isHandedOff = false
-    /// The buffer ran out: since when (listening clock).
+    /// The buffer ran out, or a command left nothing to play: since when (listening clock).
     var waitingSince: TimeInterval?
+    /// A command of the listener moved or restarted playback and none of its audio has been
+    /// heard yet (cloud or on-device; a title pause is not audio): a wait now is the
+    /// command's (`ListeningPreferences.playStartGrace`, When You Play or Jump), any other
+    /// the buffer's (`localVoiceGrace`), decision 84. Set by a Play (`resumeAudio(isPlay:)`,
+    /// false when it resumes an item cut off by the pause: heard at once), by every move of
+    /// the playhead (`move`: a seek, Play from Here, a step, a chapter jump, Previous / Next)
+    /// and by a change of speed or voice (`restartAtCurrentSentence`); cleared only by the
+    /// first audio heard (`itemStarted`). Playing on (the next chapter, a stall, a resume at
+    /// an interruption's end) never sets it.
+    var commandAwaitsFirstAudio = false
     /// An item stalled for want of samples (a stored read or a decode slower than playback;
     /// never the network, decision 83): since when. The highlight holds while it lasts.
     var stallSince: TimeInterval?

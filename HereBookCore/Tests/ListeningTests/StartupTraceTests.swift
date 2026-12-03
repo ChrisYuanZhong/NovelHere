@@ -103,7 +103,8 @@ import Testing
         defer { rig.removeFiles() }
         try await rig.launch()
         try await rig.importConfig()
-        try await rig.services.update(ListeningSettings.localVoiceGrace, to: .never)
+        // A Play's wait (decision 84) is the one that applies.
+        try await rig.services.update(ListeningSettings.playStartGrace, to: .never)
         let book = try await rig.importBook()
         rig.cloud.holdAnswers(true)
         try await rig.services.coordinator.open(bookID: book.id, at: .bookStart)

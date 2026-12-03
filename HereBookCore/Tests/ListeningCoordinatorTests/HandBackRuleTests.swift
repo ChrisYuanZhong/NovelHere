@@ -41,9 +41,10 @@ import TTSPlanning
     /// an estimate: the on-device voice reads on to the first detected pause.
     @Test(arguments: [[1, 0, 0, 1, 0], [1, 0, 1, 1, 0]] as [[Double]])
     func afterAnOnDeviceTitleAndItsPauseTheCloudVoiceComesBackOnlyAtADetectedPause(confidences: [Double]) async throws {
+        // The on-device voice at once from the play on (decision 84: the play's own wait).
         let harness = Harness(
             chapters: [Fixture.chapter(0, title: true, paragraphs: [3, 3])],
-            preferences: ListeningPreferences(localVoiceGrace: .immediately))
+            preferences: ListeningPreferences(localVoiceGrace: .immediately, playStartGrace: .immediately))
         harness.voices.hold(true)
         await harness.start()
         try await harness.coordinator.open(bookID: Fixture.bookID)

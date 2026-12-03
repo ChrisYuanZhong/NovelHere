@@ -4721,18 +4721,19 @@
         }
       }
     },
-    "How long HereBook waits for cloud audio before an on-device voice reads on. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play." : {
+    "How long HereBook waits for the cloud voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice’s server can’t be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play." : {
+      "comment" : "Reading Aloud: footer under the two waits for the cloud voice, When You Play or Jump and When the Buffer Runs Out (decision 84).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How long HereBook waits for cloud audio before an on-device voice reads on. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play."
+            "value" : "How long HereBook waits for the cloud voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice’s server can’t be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "缓冲用尽后，HereBook 等待云端音频多久再改用本地语音继续朗读。选择“永不使用本地语音”或等待一分钟及以上时，后台播放在静音一分钟后会暂停，直到你再次按下播放。"
+            "value" : "HereBook 等待云端语音多久后改用本地语音朗读。“播放或跳转时”也包括更改语速或声音。HereBook 发现无法连接网络或该声音的服务器时，本地语音会立即朗读。选择“永不使用本地语音”或等待一分钟及以上时，后台播放在静音一分钟后会暂停，直到你再次按下播放。"
           }
         }
       }
@@ -11199,7 +11200,7 @@
       }
     },
     "Wait for Cloud Voice" : {
-      "comment" : "Picker under 缓冲用尽时: how long to wait for cloud audio before the on-device voice reads (等待云端，多久后改用本地语音).",
+      "comment" : "Reading Aloud: section header over the two waits for the cloud voice before the on-device voice reads, When You Play or Jump and When the Buffer Runs Out (等待云端，多久后改用本地语音; decision 84).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -11485,6 +11486,23 @@
         }
       }
     },
+    "When You Play or Jump" : {
+      "comment" : "Reading Aloud, under Wait for Cloud Voice: how long the wait for the cloud voice is, before the on-device voice reads, after a command of the listener with nothing loaded: Play (the app, the lock screen, Siri, CarPlay, headphones), a move of the playhead (a seek, Play from Here, a step, a chapter jump, Previous / Next) or a change of speed or voice (播放或跳转时, decision 84).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When You Play or Jump"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放或跳转时"
+          }
+        }
+      }
+    },
     "When listening stops for just a moment, such as when you open the car door, HereBook plays on even if iOS suggests staying paused. It never resumes from the iPhone speaker." : {
       "localizations" : {
         "en" : {
@@ -11513,6 +11531,7 @@
       }
     },
     "When the Buffer Runs Out" : {
+      "comment" : "Reading Aloud, under Wait for Cloud Voice: how long to wait for the cloud voice before the on-device voice reads when the audio ahead runs out while playing on (the next chapter, a stall, a resume at an interruption's end), not after a command of the listener (缓冲用尽时).",
       "localizations" : {
         "en" : {
           "stringUnit" : {

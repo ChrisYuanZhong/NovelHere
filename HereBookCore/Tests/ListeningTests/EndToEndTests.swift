@@ -107,18 +107,18 @@ import TTSPlanning
         let sentBeforeCut = next.cloud.requests.count
         let checksBeforeCut = next.cloud.checks.count
         await next.report(.noPath)
+        let statesBeforeCut = next.states.count
         await next.run(until: { next.snapshot.state != .playing }, limit: 150)
         #expect(next.cloud.requests.count - sentBeforeCut <= 1)
         #expect(next.cloud.checks.count == checksBeforeCut)
         #expect(next.sentWithoutPath == [])
         #expect(Self.isInOrder(next.highlights))
 
-        // The buffer runs out: waiting for the network, then the on-device voice after the
-        // grace (4 s), still sending nothing.
-        #expect(next.snapshot.state == .waitingForNetwork)
-        let waitingAt = next.clock.now()
-        #expect(await next.run(until: { next.snapshot.state == .onDeviceVoice }, limit: 6))
-        #expect(next.clock.now() - waitingAt >= LocalVoiceGrace.default.seconds! - 0.25)
+        // The buffer runs out with no path: the cloud can't be reached, so the on-device
+        // voice reads at once, with no wait for the network (decision 84), still sending
+        // nothing.
+        #expect(next.snapshot.state == .onDeviceVoice)
+        #expect(!next.states[statesBeforeCut...].contains(.waitingForNetwork))
         await next.run(for: 3)
         #expect(!next.voices.renders.isEmpty)
         #expect(next.sentWithoutPath == [])

@@ -106,6 +106,9 @@ extension PlaybackCoordinator {
         await dropQueue()
         resetPlayback(at: playhead)
         clearWaiting()
+        // The listener's change (a speed, a voice, an edit of it): a wait for the new audio
+        // is the command's (decision 84). A hand-off goes on, as said above.
+        commandAwaitsFirstAudio = true
         hasEnded = false
         if case .cloud = speedVoice { ramp = .retune(anchor: playhead) }
         lastRestart = mark

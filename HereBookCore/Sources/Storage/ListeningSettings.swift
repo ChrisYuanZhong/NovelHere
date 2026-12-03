@@ -20,8 +20,18 @@ public enum ListeningSettings {
 
     /// "缓冲用尽时" (PLAN 6.7): how long to wait for the cloud voice before the on-device
     /// voice speaks, `never` for "never use the on-device voice". Stored as the choice's
-    /// raw value, so a choice is never confused with a number of seconds.
+    /// raw value, so a choice is never confused with a number of seconds. Since decision 84
+    /// a wait while playing on (the buffer running out while listening, the next chapter, a
+    /// resume at an interruption's end); one after a command of the listener is
+    /// `playStartGrace`.
     public static let localVoiceGrace = SettingKey("listening.localVoiceGrace", default: LocalVoiceGrace.default)
+
+    /// "播放或跳转时" (When You Play or Jump, decision 84): how long a command of the listener
+    /// (a Play, a move of the playhead, a change of speed or voice) with nothing stored
+    /// where it starts waits for the cloud voice before the on-device voice speaks, until
+    /// the command's first audio is heard; `never` as for `localVoiceGrace`. Stored as
+    /// `localVoiceGrace` is. A new key: installs from before it read the default, 10 s.
+    public static let playStartGrace = SettingKey("listening.playStartGrace", default: LocalVoiceGrace.playStartDefault)
 
     /// The one playback speed of builds before requests-6 (PLAN 6.9). Legacy: read only by
     /// the schema step v5, which gave every config and the on-device voice this speed;

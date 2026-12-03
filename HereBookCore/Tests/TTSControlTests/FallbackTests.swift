@@ -163,10 +163,38 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
     }
 
     private func decide(
-        _ grace: LocalVoiceGrace, stalledFor stalled: TimeInterval, inBackground: Bool = false, buffered: TimeInterval = 0
+        _ grace: LocalVoiceGrace, stalledFor stalled: TimeInterval, inBackground: Bool = false, buffered: TimeInterval = 0,
+        cloudCanPlay: Bool = true
     ) -> LocalFallbackPolicy.Decision {
         LocalFallbackPolicy.decision(
-            bufferedSeconds: buffered, stalledFor: stalled, graceSetting: grace, isInBackground: inBackground)
+            bufferedSeconds: buffered, stalledFor: stalled, graceSetting: grace, cloudCanPlay: cloudCanPlay,
+            isInBackground: inBackground)
+    }
+
+    /// Decision 84: when the cloud can't play, nothing is waited for: the on-device voice at
+    /// once, whatever the wait, in the foreground and the background; with audio buffered it
+    /// plays first.
+    @Test(arguments: LocalVoiceGrace.allCases.filter { $0 != .never })
+    func whenTheCloudCannotPlayTheOnDeviceVoiceReadsAtOnce(grace: LocalVoiceGrace) {
+        for background in [false, true] {
+            #expect(decide(grace, stalledFor: 0, inBackground: background, cloudCanPlay: false) == .useLocalVoice)
+            #expect(decide(grace, stalledFor: 0, inBackground: background, buffered: 0.5, cloudCanPlay: false)
+                == .playBuffered)
+        }
+    }
+
+    /// "Never Use On-Device Voice" stays never when the cloud can't play: the wait of
+    /// "never", the background's pause path after a minute included.
+    @Test func neverWaitsEvenWhenTheCloudCannotPlay() {
+        #expect(decide(.never, stalledFor: 0, cloudCanPlay: false) == .wait(remaining: nil))
+        #expect(decide(.never, stalledFor: 1_000, cloudCanPlay: false) == .wait(remaining: nil))
+        #expect(decide(.never, stalledFor: 10, inBackground: true, cloudCanPlay: false) == .wait(remaining: 50))
+        #expect(decide(.never, stalledFor: 60, inBackground: true, cloudCanPlay: false) == .runPausePath)
+    }
+
+    @Test func thePlaysWaitDefaultsToTenSeconds() {
+        #expect(LocalVoiceGrace.playStartDefault == .seconds10)
+        #expect(LocalVoiceGrace.playStartDefault.seconds == 10)
     }
 
     @Test func noLocalVoiceWhileCloudAudioIsBuffered() {

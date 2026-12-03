@@ -281,8 +281,8 @@ extension PlaybackCoordinator {
         await endActivationRetryTask()
         lastError = nil
         switch retry.purpose {
-        case .resume: await resumeAfterInterruption()
-        case .play: await resumeAudio()
+        case .resume: await resumeAfterInterruption(forPlay: retry.play != nil)
+        case .play: await resumeAudio(isPlay: true)
         }
         if retry.play != nil { await carryOutRefusedPlay() }
         retry.play?.outcome.finish(.success(playStart))

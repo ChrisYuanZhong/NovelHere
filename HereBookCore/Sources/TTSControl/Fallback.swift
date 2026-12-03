@@ -88,7 +88,9 @@ public struct LowerConfigBuyCap: Sendable, Equatable {
     public init() {}
 }
 
-/// The "wait before local voice" setting (§6.7 "缓冲用尽时").
+/// How long to wait for the cloud voice before the on-device voice reads (§6.7 "When the
+/// buffer does run out"): the type of both waits, "When You Play or Jump" (播放或跳转时,
+/// `playStartDefault`) and "When the Buffer Runs Out" (缓冲用尽时, `default`), decision 84.
 ///
 /// Stored as its raw value. The raw values are written out, not taken from the case names,
 /// so that renaming a case cannot change what a stored setting means; a new choice is a
@@ -103,7 +105,12 @@ public enum LocalVoiceGrace: String, Sendable, Hashable, CaseIterable, Codable {
     case minutes5 = "minutes5"
     case never = "never"
 
+    /// The wait when the buffer runs out while playing on (缓冲用尽时).
     public static let `default` = LocalVoiceGrace.seconds4
+    /// The wait after a command of the listener (a Play, a move of the playhead, a change of
+    /// speed or voice) with nothing stored where it starts (播放或跳转时, decision 84): long
+    /// enough for the whole 100-character First Request on a link down to about 110 kbps.
+    public static let playStartDefault = LocalVoiceGrace.seconds10
 
     /// Nil for `never`.
     public var seconds: TimeInterval? {
@@ -121,7 +128,7 @@ public enum LocalVoiceGrace: String, Sendable, Hashable, CaseIterable, Codable {
 }
 
 /// What to do when the cloud buffer is empty. Separate from the online list: it does not
-/// care why cloud audio is missing, only for how long.
+/// care why cloud audio is missing, only for how long, and whether the cloud can play at all.
 public enum LocalFallbackPolicy {
     /// In the background, after this long with no audio at all, the normal pause path runs
     /// so the app stays resumable: iOS keeps it running there only while it plays (PLAN 6.7).
@@ -141,13 +148,19 @@ public enum LocalFallbackPolicy {
     /// - Parameters:
     ///   - bufferedSeconds: cloud audio ahead of the playhead.
     ///   - stalledFor: seconds since the last audio was played with the buffer empty.
+    ///   - graceSetting: the wait that applies (a command's or the buffer's, decision 84).
+    ///   - cloudCanPlay: whether cloud audio can come now (`CloudPlayability.cloudCanPlay`:
+    ///     false with no path, a failed check, the voice's server in trouble...). When it
+    ///     can't, nothing is waited for: the on-device voice reads at once, unless the
+    ///     setting is `never` (decision 84).
     ///   - isInBackground: the app is in the background. There, with `never` or a wait of a
     ///     minute or more, the pause path runs after `pauseAfterSilenceSeconds` of silence
     ///     (a one-minute wait included). In the foreground the wait is not a pause: it lasts
     ///     the whole grace, and with `never` until cloud audio comes (PLAN 6.7 "When the
     ///     buffer does run out").
     public static func decision(
-        bufferedSeconds: TimeInterval, stalledFor: TimeInterval, graceSetting: LocalVoiceGrace, isInBackground: Bool
+        bufferedSeconds: TimeInterval, stalledFor: TimeInterval, graceSetting: LocalVoiceGrace, cloudCanPlay: Bool,
+        isInBackground: Bool
     ) -> Decision {
         guard bufferedSeconds <= 0 else { return .playBuffered }
         let stalled = max(0, stalledFor)
@@ -155,7 +168,7 @@ public enum LocalFallbackPolicy {
         let pausesInBackground = isInBackground && (grace ?? .infinity) >= pauseAfterSilenceSeconds
         let pauseAt = pausesInBackground ? pauseAfterSilenceSeconds : nil
         if let pauseAt, stalled >= pauseAt { return .runPausePath }
-        if let grace, stalled >= grace { return .useLocalVoice }
+        if let grace, stalled >= grace || !cloudCanPlay { return .useLocalVoice }
         return .wait(remaining: [grace, pauseAt].compactMap { $0 }.min().map { $0 - stalled })
     }
 }

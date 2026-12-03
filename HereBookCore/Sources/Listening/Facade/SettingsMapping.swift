@@ -43,6 +43,7 @@ extension ListeningSettingsValues {
     static let fields: [Field] = [
         Field(ListeningSettings.buffer, \.buffer),
         Field(ListeningSettings.localVoiceGrace, \.localVoiceGrace),
+        Field(ListeningSettings.playStartGrace, \.playStartGrace),
         Field(ListeningSettings.onDeviceSpeed, \.onDeviceSpeed),
         Field(ListeningSettings.localVoiceID, \.localVoiceID),
         Field(ListeningSettings.downloadsOnWiFiOnly, \.downloadsOnWiFiOnly),
@@ -85,7 +86,8 @@ extension ListeningSettingsValues {
     /// yet (PLAN 7): its default.
     func preferences(configs: [StoredCloudConfig]) -> ListeningPreferences {
         ListeningPreferences(
-            localVoiceGrace: localVoiceGrace, speeds: VoiceSpeeds.of(configs, onDevice: onDeviceSpeed),
+            localVoiceGrace: localVoiceGrace, playStartGrace: playStartGrace,
+            speeds: VoiceSpeeds.of(configs, onDevice: onDeviceSpeed),
             localVoiceID: localVoiceID, speaksChapterTitles: speaksChapterTitles, skipsFrontMatter: skipsFrontMatter,
             steps: steps, behind: buffer.behind, playFirstOrder: playFirstOrder,
             resumesAfterBriefInterruptions: resumesAfterBriefInterruptions, showsSentenceLyrics: showsSentenceLyrics,

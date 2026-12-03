@@ -14,6 +14,7 @@ import ListeningShared
     @Test func theDefaultsAreThePlans() {
         let preferences = ListeningPreferences()
         #expect(preferences.localVoiceGrace == .seconds4)
+        #expect(preferences.playStartGrace == .seconds10)
         #expect(preferences.steps.skip == SkipStep(amount: 30, unit: .second))
         #expect(preferences.steps.bigSkip == SkipStep(amount: 5, unit: .minute, kind: .bigSkip))
         #expect(preferences.steps.siriSkip == SkipStep(amount: 30, unit: .second))

@@ -128,7 +128,10 @@ import TTSPlanning
     }
 
     @Test func degradedWithAFailedCheckCountsAsUnableToPlay() async throws {
-        let (failed, download) = try await Self.playing(link: Self.link(.degraded, failedCheck: true))
+        // The check fails while playing (a Play has the link checked again, so one that
+        // failed before it does not count: decision 84).
+        let (failed, download) = try await Self.playing()
+        await failed.setLink(Self.link(.degraded, failedCheck: true))
         await failed.deliver(.finished(failed.queue[0].id))
         #expect(failed.queue.first?.cloudRun?.pieceID == download[0].id)
         #expect(failed.coordinator.graceDeadline == nil)

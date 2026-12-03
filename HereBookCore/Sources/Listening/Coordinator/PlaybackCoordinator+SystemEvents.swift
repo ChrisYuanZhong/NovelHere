@@ -42,7 +42,7 @@ extension PlaybackCoordinator {
             do throws(PlaybackError) {
                 try await perform(.system(.interruptionEnded(shouldResume: shouldResume)))
                 if resumes {
-                    await resumeAfterInterruption()
+                    await resumeAfterInterruption(forPlay: play != nil)
                     if play != nil { await carryOutRefusedPlay() }
                 } else if let play {
                     // The play the system refused before the interruption does not start.

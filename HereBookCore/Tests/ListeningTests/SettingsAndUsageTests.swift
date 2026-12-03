@@ -30,12 +30,19 @@ import TTSPlanning
         let preferences = rig.services.coordinator.preferences
         #expect(preferences.speeds.onDevice == 1.5)
         #expect(preferences.localVoiceGrace == .never)
+        // When You Play or Jump (decision 84) is its own setting: 10 s until it is set.
+        #expect(preferences.playStartGrace == .seconds10)
         #expect(preferences.behind == .keepAll)
         // Each setting is observed on its own: they arrive in any order.
         let seen = await ConfigImportTests.next(of: &values) {
             $0.onDeviceSpeed == 1.5 && $0.localVoiceGrace == .never && $0.buffer == buffer && !$0.downloadsOnWiFiOnly
+                && $0.playStartGrace == .seconds10
         }
         #expect(seen != nil)
+        try await rig.services.update(ListeningSettings.playStartGrace, to: .seconds30)
+        #expect(rig.services.coordinator.preferences.playStartGrace == .seconds30)
+        #expect(rig.services.coordinator.preferences.localVoiceGrace == .never)
+        #expect(await ConfigImportTests.next(of: &values) { $0.playStartGrace == .seconds30 && $0.localVoiceGrace == .never } != nil)
 
         // A write made elsewhere reaches them through the observation.
         try await rig.database.settings.set(false, for: ListeningSettings.speaksChapterTitles)
@@ -48,6 +55,8 @@ import TTSPlanning
         let next = rig.relaunched()
         try await next.launch()
         #expect(next.services.coordinator.preferences.speeds.onDevice == 1.5)
+        #expect(next.services.coordinator.preferences.playStartGrace == .seconds30)
+        #expect(next.services.coordinator.preferences.localVoiceGrace == .never)
         #expect(await next.services.scheduler.settings.buffer == buffer)
     }
 

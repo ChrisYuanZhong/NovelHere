@@ -228,7 +228,11 @@ public struct UsageMeter: Sendable, Equatable, Identifiable {
 /// (PLAN 6.6).
 public struct ListeningSettingsValues: Sendable, Equatable {
     public var buffer: BufferSettings
+    /// When the Buffer Runs Out / 缓冲用尽时: a wait for the cloud voice while playing on.
     public var localVoiceGrace: LocalVoiceGrace
+    /// When You Play or Jump / 播放或跳转时 (decision 84): the wait after a command of the
+    /// listener (a Play, a move of the playhead, a change of speed or voice).
+    public var playStartGrace: LocalVoiceGrace
     /// The on-device voice's own speed (requests-6 decision 49). Each cloud voice's speed is
     /// in its config (`ConfigSummary.speed`).
     public var onDeviceSpeed: Double
@@ -258,6 +262,7 @@ public struct ListeningSettingsValues: Sendable, Equatable {
     public init(
         buffer: BufferSettings = ListeningSettings.buffer.defaultValue,
         localVoiceGrace: LocalVoiceGrace = ListeningSettings.localVoiceGrace.defaultValue,
+        playStartGrace: LocalVoiceGrace = ListeningSettings.playStartGrace.defaultValue,
         onDeviceSpeed: Double = ListeningSettings.onDeviceSpeed.defaultValue,
         localVoiceID: String? = ListeningSettings.localVoiceID.defaultValue,
         downloadsOnWiFiOnly: Bool = ListeningSettings.downloadsOnWiFiOnly.defaultValue,
@@ -273,6 +278,7 @@ public struct ListeningSettingsValues: Sendable, Equatable {
     ) {
         self.buffer = buffer
         self.localVoiceGrace = localVoiceGrace
+        self.playStartGrace = playStartGrace
         self.onDeviceSpeed = onDeviceSpeed
         self.localVoiceID = localVoiceID
         self.downloadsOnWiFiOnly = downloadsOnWiFiOnly

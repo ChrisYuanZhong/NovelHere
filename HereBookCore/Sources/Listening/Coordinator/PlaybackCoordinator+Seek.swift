@@ -157,12 +157,17 @@ extension PlaybackCoordinator {
     /// starts there; it plays on if it was playing. A move is a deliberate move of the
     /// listening position (decision 39): it is written (`submits`), so a book with none has
     /// one from here (decision 68), except for a play's move to the reader's place, which
-    /// writes it once audio starts.
+    /// writes it once audio starts. Every move is the listener's command (decision 84): a
+    /// wait it lands in is the command's (`commandAwaitsFirstAudio`) and starts at the move,
+    /// a wait under way ends, and so does a hand-off: the cloud voice gets the command's
+    /// wait at the new place.
     func move(to target: SentencePosition, forward: Bool, submits: Bool = true) async {
         await cancelFade()
         await dropQueue()
         hasEnded = false
-        stallSince = nil
+        clearWaiting()
+        isHandedOff = false
+        commandAwaitsFirstAudio = true
         await refreshAudio(chapter: target.chapterIndex)
         let landing = await landing(for: target, forward: forward)
         if landing.chapterIndex != target.chapterIndex {

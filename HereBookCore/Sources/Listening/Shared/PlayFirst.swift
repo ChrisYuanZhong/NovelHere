@@ -12,9 +12,10 @@ import TTSPlanning
 // - Current: the current voice at its speed, from stored audio of any origin (a download
 //   made with them, failover parts while their voice is listed at this speed) or live from
 //   the cloud. While the cloud can play and nothing lower has taken over, the coordinator
-//   waits for it up to the "wait before local voice" grace; after the grace, or at once
-//   when the cloud can't play, the sources below Current play (within one: same voice
-//   first, then same speed, then newest); then the on-device voice.
+//   waits for it up to the "wait before local voice" grace (a command's or the buffer's,
+//   decision 84); after the grace, or at once when the cloud can't play, the sources below
+//   Current play (within one: same voice first, then same speed, then newest); then the
+//   on-device voice (at once too when the cloud can't play, unless the wait is "never").
 // - A source ranked above Current plays first wherever it covers, online too.
 // - Once a lower source has taken over (one ranked below Current, or the on-device voice
 //   played the sentence before), Current gets the place back only when its audio covers
@@ -80,9 +81,10 @@ public enum PlayFirstSource: Sendable {
     /// on-device voice was chosen.
     case localOnly
     /// Nothing plays it yet; current audio may still come. The coordinator waits as for
-    /// `SentenceAudioSource.missing` (the grace while the outlook is expected, the on-device
-    /// voice at once while it is unavailable, or the on-device voice going on during a
-    /// hand-off). `afterGrace`: a fallback ranked below Current that plays instead of the
+    /// `SentenceAudioSource.missing` (the grace while the outlook is expected and the cloud
+    /// can play, the on-device voice at once while it is unavailable or the cloud can't
+    /// play unless the grace is "never", decision 84, or the on-device voice going on during
+    /// a hand-off). `afterGrace`: a fallback ranked below Current that plays instead of the
     /// on-device voice when the grace ends (asking again then gives the same, unless
     /// current audio came).
     case missing(afterGrace: FallbackPlacement?)

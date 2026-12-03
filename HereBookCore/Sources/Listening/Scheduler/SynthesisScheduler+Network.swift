@@ -25,8 +25,13 @@ extension SynthesisScheduler {
     }
 
     /// Rule 1's guard against a stale report: the gate is told the path is unknown, then a
-    /// new monitor reports.
+    /// new monitor reports. Every host then owes a check (rule 2c), so what an earlier check
+    /// found no longer holds: a failed one no longer says the cloud can't play
+    /// (`LinkStatus.failedCheckInDegraded`) until a check after it fails too. A Play with
+    /// the link back is not sent to the on-device voice by a check from before it
+    /// (decision 84).
     func recreatePathMonitor() {
+        failedCheckHosts = []
         latestReport = NetworkPathReport(path: .unknown)
         adviseCancellation(gate.pathChanged(to: .unknown, now: now))
         startPathMonitor()

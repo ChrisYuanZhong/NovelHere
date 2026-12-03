@@ -245,8 +245,9 @@ struct SeededGenerator: RandomNumberGenerator {
 
     /// The start waits for the whole first piece: with the 100-character First Request and
     /// the planning figure (0.5 s + 10 ms per character) its audio is stored about 1.5 s
-    /// after the request, inside the default 4 s grace: the on-device voice never speaks.
-    /// With the measured figure (0.2 s + 8.5 ms per character) about 1.05 s.
+    /// after the request, inside the default 10 s wait of a Play or a move (decision 84),
+    /// and inside the buffer's 4 s too: the on-device voice never speaks. With the
+    /// measured figure (0.2 s + 8.5 ms per character) about 1.05 s.
     @Test(arguments: [false, true])
     func aStartPlaysItsWholeFirstPieceWithinTheGrace(measuredLink: Bool) async throws {
         let (rig, _, ear) = try await Self.rig()
@@ -264,6 +265,7 @@ struct SeededGenerator: RandomNumberGenerator {
                      sound, measuredLink ? "measured" : "planned", first.request.text.count, wanted))
         #expect(sound >= wanted)
         #expect(sound < wanted + 0.2)
+        #expect(sound < ListeningPreferences().playStartGrace.seconds ?? .infinity)
         #expect(sound < ListeningPreferences().localVoiceGrace.seconds ?? .infinity)
         await link.run(for: 10)
         #expect(rig.voices.renders.isEmpty)
@@ -278,6 +280,8 @@ struct SeededGenerator: RandomNumberGenerator {
     @Test func aFirstPieceThatBreaksIsNeverHeardAndIsAskedForAgainFromItsSentence() async throws {
         let (rig, book, ear) = try await Self.rig()
         defer { rig.removeFiles() }
+        // The Play waits 4 s, as before decision 84: the re-request must be whole inside it.
+        try await rig.services.update(ListeningSettings.playStartGrace, to: .seconds4)
         let link = ScriptedLink(rig) { index, text in index == 0 ? .broken(share: 0.7, seconds: 1.2) : .normal(text) }
         _ = try await rig.services.coordinator.play()
         await link.run(until: { (rig.cloud.requests.first?.delivered ?? 0) > 0 }, limit: 2, step: 0.05)
@@ -324,6 +328,7 @@ struct SeededGenerator: RandomNumberGenerator {
         let (rig, book, ear) = try await Self.rig()
         defer { rig.removeFiles() }
         try await rig.services.update(ListeningSettings.localVoiceGrace, to: .never)
+        try await rig.services.update(ListeningSettings.playStartGrace, to: .never)
         rig.cloud.answerAsLongAsTheText(true)
         let link = ScriptedLink(rig) { index, text in
             index == 0 ? .broken(share: share, seconds: ScriptedCloud.latency(characters: text.count)) : .normal(text)
