@@ -32,10 +32,10 @@ import TTSPlanning
     }
 
     /// PLAN 6.9 / SeekUnits: a forward skip lands after the current sentence. In a piece
-    /// that could not be aligned only the piece start is an entry point, so the piece is one
-    /// unit (PLAN 6.4 rule 3), highlighted whole; a skip forward inside it goes on to the next
-    /// piece, never back to the piece's start. (The probe had a single piece and expected the
-    /// highlight to move through it by estimates.)
+    /// that could not be aligned only the piece start is a detected entry point; no unit
+    /// lasts more than two sentences all the same (decision 81, `PieceLayout.boundedUnits`),
+    /// so the piece's units are {0, 1}, {2, 3}, {4, 5}, each highlighted whole; a skip
+    /// forward inside the last one goes on to the next piece, never back to its start.
     @Test func aForwardSkipNeverLandsBehindTheSentencePlaying() async throws {
         let harness = Harness(chapters: [Fixture.chapter(0, paragraphs: [4, 4])])
         let chapter = await harness.chapter(0)
@@ -51,9 +51,9 @@ import TTSPlanning
         harness.renderer.setPosition(RenderPosition(item: harness.queue[0].id, sample: CanonicalAudio.sampleCount(forSeconds: 9)))
         await harness.advance(by: 1)
         let before = try #require(harness.highlighted)
-        #expect(before == harness.sentence(0, 0))
+        #expect(before == harness.sentence(0, 4))
         let range = try #require(harness.coordinator.snapshot.sentence?.utf16Range)
-        #expect(range == chapter.sentences[0].sentence.range.lowerBound..<chapter.sentences[5].sentence.range.upperBound)
+        #expect(range == chapter.sentences[4].sentence.range.lowerBound..<chapter.sentences[5].sentence.range.upperBound)
 
         try await harness.coordinator.seek(SeekRequest(amount: 2, unit: .second, direction: .forward))
         await harness.settle()

@@ -38,7 +38,7 @@ struct SessionTests {
         #expect(completion.networkProtocol == .http1)
         #expect(!completion.wasResent)
         // HTTP/1.1 with a length: URLSession holds the body to it.
-        #expect(!completion.endOfBodyUnverified)
+        #expect(completion.bodyFraming == .contentLength)
         let post = try #require(server.requests.last)
         #expect(post.path == "/cognitiveservices/v1")
         #expect(post.headers["ocp-apim-subscription-key"] == Fake.key)
@@ -87,7 +87,8 @@ struct SessionTests {
         #expect(completion.reusedConnection)
         #expect(completion.networkProtocol == .http1)
         #expect(!completion.wasResent)
-        #expect(!completion.endOfBodyUnverified)
+        // No answer arrived: there is no body to have a framing.
+        #expect(completion.bodyFraming == nil)
     }
 
     @Test func aNewGenerationRetiresTheOldSessionWithoutCuttingItsResponse() async throws {

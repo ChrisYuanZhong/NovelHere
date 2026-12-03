@@ -123,21 +123,14 @@ private struct ScaledSpeech {
 
     /// A response cut in its fifth sentence: at 2× the sure ends of audio that is not whole
     /// are found again with the divided thresholds (0.325 s pauses against 0.225 s). With the
-    /// 1× thresholds none is (they need 0.45 s), so a salvage would keep nothing: the reason
-    /// for the division. At 0.5× the 1× thresholds find them.
-    @Test func aCutResponseKeepsItsSureEndsAtEverySpeed() {
+    /// 1× thresholds none is (they need 0.45 s), so audio arriving at 2× would be entered
+    /// nowhere: the reason for the division. At 0.5× the 1× thresholds find them.
+    @Test func aCutResponseFindsItsSureEndsAtEverySpeed() {
         let cut = 0.8
         let reference = response(scale: 1).analyzed(speed: 1, upTo: cut).lastConfirmedSentence
         #expect(reference != nil)
         #expect(response(scale: 0.5).analyzed(speed: 2, upTo: cut).lastConfirmedSentence == reference)
         #expect(response(scale: 0.5).analyzed(speed: 1, upTo: cut).lastConfirmedSentence == nil)
         #expect(response(scale: 2).analyzed(speed: 0.5, upTo: cut).lastConfirmedSentence == reference)
-    }
-
-    /// The closing silence of a whole answer follows the same rule (`verdict(speed:)`).
-    @Test func theVerdictOfAWholeAnswerAtTwiceTheSpeed() {
-        let fast = response(scale: 0.5)
-        #expect(fast.analyzed(speed: 2).verdict(speed: 2) == .whole)
-        #expect(fast.analyzed(speed: 2).verdict(speed: 1) == .cut)
     }
 }

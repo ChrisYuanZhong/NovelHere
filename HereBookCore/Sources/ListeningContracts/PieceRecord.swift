@@ -12,10 +12,10 @@ public enum PieceState: String, Sendable, Hashable, Codable, CaseIterable {
     /// The response ended and the file is final: a whole response, or the kept part of one
     /// that was cut (PLAN 6.7 rule 5), which is a shorter piece and nothing less.
     case complete
-    /// This voice gave no usable audio for these sentences: a complete 200 that was silent
-    /// or far too short, or a piece the service rejected twice (PLAN 6.7 "never re-sent to
-    /// the same voice", "marked for the next config"). A row **without a file**, kept so
-    /// that the verdict survives a restart. Never audio in a `CoverageMap`; `AudioStore`
+    /// This voice gave no usable audio for these sentences: a piece the service rejected
+    /// twice with a 400 or 415, a verdict about its text (PLAN 6.7 "marked for the next
+    /// config"; other answers handed on are kept for the process only, decision 81). A row
+    /// **without a file**, kept so that the verdict survives a restart. Never audio in a `CoverageMap`; `AudioStore`
     /// reports its sentences as excluded for its fingerprint while their TTS-text hashes
     /// still match. Not counted by retention; removed with its book.
     case unusable
@@ -54,8 +54,9 @@ public struct PieceTiming: Sendable, Equatable, Codable {
 }
 
 /// The meaning of `StoredPiece.SentenceOffset.confidence`, shared by the aligner that
-/// writes it and the coordinator that reads it (PLAN 6.4 rule 3: audio is only ever
-/// entered at a detected silence, never at a bare estimate).
+/// writes it and the coordinator that reads it (PLAN 6.4 rule 3: an entry point lies in a
+/// detected silence; in a stored piece the coordinator also enters an estimate where no
+/// unit would otherwise last more than two sentences, `PieceLayout.boundedUnits`).
 public enum SentenceTiming {
     /// The shortest silence audio may be entered at (tuned on 1× audio).
     public static let minimumEntrySilenceSeconds: TimeInterval = 0.120
@@ -63,9 +64,9 @@ public enum SentenceTiming {
     /// What a pause threshold tuned on 1× audio is divided by for audio made at `speed`
     /// (the SSML prosody rate, design-2 §1.7): the speed above 1×, else 1. Faster speech
     /// has shorter pauses; slower speech has longer ones, which the 1× thresholds still
-    /// find. Until run B measures Azure's pauses at other speeds, this is the rule
-    /// `AnalyzedAudio.verdict(speed:)` already uses for the closing silence. A speed that
-    /// is not finite counts as 1.
+    /// find. Azure's closing silence was measured to shrink with the speed in proportion
+    /// (decision 80, docs/spikes/streaming-decode.md), and its pauses are taken to do the
+    /// same. A speed that is not finite counts as 1.
     public static func pauseDivisor(speed: Double) -> Double {
         speed.isFinite ? max(speed, 1) : 1
     }
@@ -83,8 +84,9 @@ public enum SentenceTiming {
 }
 
 extension StoredPiece.SentenceOffset {
-    /// Audio may be entered here. Sentences separated by a boundary where this is false
-    /// form one skip and highlight unit.
+    /// The offset lies in a detected silence: audio may be entered here cleanly. Sentences
+    /// separated by a boundary where this is false form one skip and highlight unit; in a
+    /// stored piece one of at most two sentences (`PieceLayout.boundedUnits`).
     public var isEntryPoint: Bool { confidence >= SentenceTiming.entryConfidence }
 }
 

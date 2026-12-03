@@ -21,8 +21,15 @@ struct PieceLayout: Sendable, Equatable {
     /// Start of each entry on the piece's timeline, seconds at 1x.
     let entryStarts: [TimeInterval]
     /// Audio may be entered at the entry (PLAN 6.4 rule 3: the piece start always, other
-    /// entries only at a detected silence).
+    /// entries at a detected silence; in a stored piece also where no unit would otherwise
+    /// last more than two sentences, at the aligner's estimate: `boundedUnits`). For
+    /// entering audio only: a seek, a tap, a step, a hand-off.
     let entryPoints: [Bool]
+    /// The piece start and the entries at a silence the aligner detected
+    /// (`StoredPiece.SentenceOffset.isEntryPoint`): `entryPoints` before `boundedUnits`.
+    /// Where a pause can be put in during continuous listening (the title pause), since
+    /// only there does the audio pause by itself.
+    let detectedEntryPoints: [Bool]
     /// The piece is a fallback's audio (a download or the Short-term Buffer), played by
     /// Play First (requests-6 decision 51), not audio of a current voice: what the status
     /// line names. Nil for current audio.
@@ -41,9 +48,11 @@ struct PieceLayout: Sendable, Equatable {
         isArriving || entryPoints[entry]
     }
 
+    /// `detectedEntryPoints` nil: the same as `entryPoints` (a layout made by hand, or one
+    /// whose entry points are all detected).
     init(
         pieceID: UUID, configID: String, voiceName: String, fingerprint: VoiceFingerprint? = nil, isArriving: Bool,
-        entryStarts: [TimeInterval], entryPoints: [Bool]
+        entryStarts: [TimeInterval], entryPoints: [Bool], detectedEntryPoints: [Bool]? = nil
     ) {
         self.pieceID = pieceID
         self.configID = configID
@@ -52,6 +61,7 @@ struct PieceLayout: Sendable, Equatable {
         self.isArriving = isArriving
         self.entryStarts = entryStarts
         self.entryPoints = entryPoints
+        self.detectedEntryPoints = detectedEntryPoints ?? entryPoints
     }
 
     /// The speed the audio was made at: its fingerprint's server rate (`PlaybackRate.ssmlRate`
@@ -61,22 +71,58 @@ struct PieceLayout: Sendable, Equatable {
     }
 
     /// A stored piece: its aligned offsets, or for a piece that could not be aligned the
-    /// duration shared out by sentence length, where only the piece start may be entered.
+    /// duration shared out by sentence length; its units at most two sentences long
+    /// (`boundedUnits`).
     init(stored piece: StoredPiece, configID: String) {
         if let offsets = piece.sentenceOffsets, offsets.count == piece.sentences.count, !offsets.isEmpty {
+            let detected = Self.points(offsets)
             self.init(
                 pieceID: piece.id, configID: configID, voiceName: piece.fingerprint.voice, fingerprint: piece.fingerprint,
-                isArriving: false, entryStarts: offsets.map(\.time), entryPoints: Self.points(offsets))
+                isArriving: false, entryStarts: offsets.map(\.time), entryPoints: Self.boundedUnits(detected),
+                detectedEntryPoints: detected)
         } else {
             var start: TimeInterval = 0
             let starts = piece.sentences.indices.map { index -> TimeInterval in
                 defer { start += piece.duration(ofEntry: index) }
                 return start
             }
+            let detected = starts.indices.map { $0 == 0 }
             self.init(
                 pieceID: piece.id, configID: configID, voiceName: piece.fingerprint.voice, fingerprint: piece.fingerprint,
-                isArriving: false, entryStarts: starts, entryPoints: starts.indices.map { $0 == 0 })
+                isArriving: false, entryStarts: starts, entryPoints: Self.boundedUnits(detected),
+                detectedEntryPoints: detected)
         }
+    }
+
+    /// Decision 81: where the audio may be entered must not hang on a pause measurement
+    /// tuned to one voice. The aligner's entry points (a silence of at least 0.12 s ÷ the
+    /// speed at -50 dBFS, placed with confidence) are where a sentence can be entered
+    /// cleanly; a voice whose pauses miss that test, or a noise floor above it, would leave
+    /// a whole stored piece one unit, and then the on-device voice would read to its end
+    /// over stored cloud audio after a hand-off, and a step forward would skip the rest of
+    /// it. So in a stored piece no unit lasts more than two sentences: walking back from
+    /// the piece's end (where the next piece starts, always an entry point), an entry two
+    /// or more entries before the next entry point becomes one, entered at the aligner's
+    /// estimate of its start with `JoinPolicy`'s fade-in.
+    ///
+    /// An estimate is not a pause. Where no silence was found it shares out the time
+    /// between the nearest assigned silences (or the piece's ends) by character count, so
+    /// its error grows with the distance to them and can be seconds: an entry there may
+    /// start inside a word, say part of a short sentence again, or pass over part of one,
+    /// and the highlight is off by as much. That is still far better than a unit lasting
+    /// the whole piece; the worst a unit of two does is one more sentence in the on-device
+    /// voice, or one sentence a step passes over. Promoted entries are for entering audio
+    /// only (a seek, a tap, a step, a hand-off); a pause is put in only at a detected one
+    /// (`detectedEntryPoints`). Arriving audio keeps its confirmed entry points: its
+    /// estimates of sentences that have not arrived would be entered in audio not there.
+    static func boundedUnits(_ points: [Bool]) -> [Bool] {
+        var bounded = points
+        var nextEntryPoint = points.count
+        for entry in points.indices.reversed() {
+            if !bounded[entry], nextEntryPoint - entry >= 2 { bounded[entry] = true }
+            if bounded[entry] { nextEntryPoint = entry }
+        }
+        return bounded
     }
 
     /// A response still arriving: its provisional offsets, or before the first estimate the
@@ -213,13 +259,14 @@ enum CloudItemPlanner {
         }
 
         // A spoken title is followed by a pause of its own: the item ends with the title
-        // when the body that follows can be entered at its own entry point.
+        // when the body that follows starts at a pause the aligner detected. Not at an
+        // estimate (`boundedUnits`): there the title pause could fall inside a word.
         var endsTitle = false
         var cut: Int?
         if let title = input.lastTitleSentence, let position = sentences.firstIndex(of: title) {
             if position == sentences.count - 1 {
                 endsTitle = true
-            } else if layout.entryPoints[first + position + 1] {
+            } else if layout.detectedEntryPoints[first + position + 1] {
                 sentences.removeSubrange((position + 1)...)
                 endsTitle = true
                 cut = first + position + 1

@@ -303,12 +303,10 @@ public enum PieceFollowUp: Sendable, Equatable {
     /// The range (for a dropped response: only the sentences after the kept part) is a hole
     /// again. It is requested again through the gate, never directly.
     case requestAgainThroughGate
-    /// 400 / 415: re-sanitize and retry once, then hand the range to the next config
+    /// 400 / 415, an undocumented status, or a 200 whose body is not audio (decision 81):
+    /// re-sanitize and retry once, then hand the range to the next config
     /// (`PieceErrorPolicy`).
     case resanitizeThenHandOn
-    /// Silent 200: never re-sent to the same voice. The range goes to the next config or
-    /// the on-device voice.
-    case neverResendToThisVoice
 }
 
 /// The result of `CloudGate.finishText`: what the request cost and what happens next.

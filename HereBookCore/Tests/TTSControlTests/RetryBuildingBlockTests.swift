@@ -6,11 +6,11 @@ import Testing
 /// PLAN 6.7 "What an attempt costs": one test per row of the table.
 @Suite struct AttemptClassification {
     private func outcome(
-        _ code: Int?, started: Bool, bodySent: Bool, status: Int? = nil, bytes: Int = 0, canceled: Bool = false, silent: Bool = false
+        _ code: Int?, started: Bool, bodySent: Bool, status: Int? = nil, bytes: Int = 0, canceled: Bool = false, invalid: Bool = false
     ) -> AttemptOutcome {
         AttemptClassifier.classify(AttemptReport(
             urlErrorCode: code, requestStarted: started, bodyFullySent: bodySent, httpStatus: status,
-            bytesReceived: bytes, canceledByUs: canceled, audioIsSilentOrTooShort: silent))
+            bytesReceived: bytes, canceledByUs: canceled, audioIsInvalid: invalid))
     }
 
     @Test func neverSentByErrorCode() {
@@ -64,9 +64,14 @@ import Testing
         #expect(outcome(-999, started: true, bodySent: true, status: 200, bytes: 9_000, canceled: true) == .startedThenDropped)
     }
 
-    @Test func aComplete200IsSilentOrComplete() {
-        #expect(outcome(nil, started: true, bodySent: true, status: 200, bytes: 2_736, silent: true) == .silentAudio)
+    /// Decision 81: a 200 whose transfer ended clean is whole: `complete`, however short its
+    /// audio, or `invalidAudio` when its bytes are not audio. A transfer that ended with an
+    /// error is dropped whatever its bytes are.
+    @Test func a200ThatEndedCleanIsCompleteOrInvalid() {
+        #expect(outcome(nil, started: true, bodySent: true, status: 200, bytes: 288) == .complete)
         #expect(outcome(nil, started: true, bodySent: true, status: 200, bytes: 97_056) == .complete)
+        #expect(outcome(nil, started: true, bodySent: true, status: 200, bytes: 0, invalid: true) == .invalidAudio)
+        #expect(outcome(-1005, started: true, bodySent: true, status: 200, bytes: 9_000, invalid: true) == .startedThenDropped)
     }
 
     @Test func whatEachOutcomeCosts() {
@@ -76,7 +81,7 @@ import Testing
         #expect(AttemptClassifier.cost(of: .httpStatus(429)) == Cost(characters: .none, refundsLimiterSlot: false, backoff: .byStatus))
         #expect(AttemptClassifier.cost(of: .possiblySent) == Cost(characters: .wholeRequestLost, refundsLimiterSlot: false, backoff: .loss))
         #expect(AttemptClassifier.cost(of: .startedThenDropped) == Cost(characters: .unreceivedPartLost, refundsLimiterSlot: false, backoff: .loss))
-        #expect(AttemptClassifier.cost(of: .silentAudio) == Cost(characters: .wholeRequestLost, refundsLimiterSlot: false, backoff: .wasteOnly))
+        #expect(AttemptClassifier.cost(of: .invalidAudio) == Cost(characters: .wholeRequestLost, refundsLimiterSlot: false, backoff: .wasteOnly))
         #expect(AttemptClassifier.cost(of: .complete) == Cost(characters: .used, refundsLimiterSlot: false, backoff: .none))
         // The slot is refunded only when the request was never sent.
         for cause in NeverSentCause.allCases {

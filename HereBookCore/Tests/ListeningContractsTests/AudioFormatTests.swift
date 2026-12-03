@@ -175,7 +175,7 @@ import TTSConfig
         let alone = try #require(SpeechLevelMeter.level(of: speech))
         #expect(abs(try #require(SpeechLevelMeter.level(of: pause + speech + hiss + speech + pause)) - alone) < 1e-9)
         #expect(SpeechLevelMeter.level(of: pause) == nil)
-        // -60 dBFS is under the threshold of the "silent audio" verdict.
+        // -60 dBFS is under the silence detector's -50 dBFS threshold.
         #expect(SpeechLevelMeter.level(of: hiss) == nil)
         #expect(SpeechLevelMeter.level(of: []) == nil)
         // Less than one 20 ms window measures nothing.

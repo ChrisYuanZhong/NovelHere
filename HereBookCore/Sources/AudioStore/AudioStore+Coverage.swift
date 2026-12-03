@@ -27,7 +27,7 @@ extension AudioStore {
         return result
     }
 
-    /// Sentence ranges whose audio is on its way or waiting to be salvaged: every piece
+    /// Sentence ranges whose audio is on its way or waiting to be ended: every piece
     /// whose sink has not ended. They count as covered for every planner (PLAN 6.7 rule 5),
     /// so pass them as `inFlight` to `CoverageMap.holes`, next to the requests that have
     /// been sent and not answered yet, which only the scheduler knows.

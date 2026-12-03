@@ -24,8 +24,8 @@ public struct SilenceRun: Sendable, Hashable {
 /// Finds the silences of a piece in one pass over its samples, holding none of them
 /// (PLAN 6.4 step 1).
 ///
-/// A silence is a run of 10 ms windows whose RMS is at or below -50 dBFS, the level of the
-/// "silent audio" verdict, lasting at least 60 ms. Measured on Azure's zh-CN voice: the
+/// A silence is a run of 10 ms windows whose RMS is at or below -50 dBFS (the level
+/// `SpeechLevelMeter` leaves out), lasting at least 60 ms. Measured on Azure's zh-CN voice: the
 /// pause after a sentence is 0.58-0.72 s at about -90 dBFS, a comma 0.06-0.2 s at about
 /// -60 dBFS. Windows are counted from the first sample, so the runs do not depend on how
 /// the samples were cut into chunks.
@@ -37,7 +37,6 @@ public struct SilenceDetector: Sendable {
     public static let thresholdDBFS = SpeechLevelMeter.silenceThresholdDBFS
     /// Shorter dips are not reported: they are the closures of consonants.
     public static let minimumRunSeconds: TimeInterval = 0.060
-    static let windowSeconds = CanonicalAudio.seconds(forSamples: windowSamples)
 
     private static let thresholdMeanSquare = pow(10, thresholdDBFS / 10)
     private static let minimumRunSamples = CanonicalAudio.sampleCount(forSeconds: minimumRunSeconds)
@@ -81,12 +80,6 @@ public struct SilenceDetector: Sendable {
         return tailIsQuiet
             ? run(endingAt: sampleCount, squares: quietSquares + windowSquares, startIfNone: sampleCount - windowFill)
             : run(endingAt: sampleCount - windowFill, squares: quietSquares)
-    }
-
-    /// Where the quiet windows at the end of the audio so far began and how many samples
-    /// they are, however short.
-    var quietTail: (start: Int, count: Int)? {
-        quietStart.map { ($0, sampleCount - windowFill - $0) }
     }
 
     private func run(endingAt end: Int, squares: Double, startIfNone: Int? = nil) -> SilenceRun? {

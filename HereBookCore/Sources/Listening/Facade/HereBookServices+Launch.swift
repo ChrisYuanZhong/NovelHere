@@ -86,7 +86,7 @@ extension HereBookServices {
         await scheduler.setResumePositions(resumePositions)
         await scheduler.start()
         let leftovers = reconciliation.leftovers
-        let salvage = Task.detached { await scheduler.salvageLeftovers(leftovers) }
+        let leftoverEnding = Task.detached { await scheduler.discardLeftovers(leftovers) }
 
         let coordinator = PlaybackCoordinator(
             PlaybackCoordinator.Dependencies(
@@ -110,7 +110,7 @@ extension HereBookServices {
 
         let services = HereBookServices(
             environment: environment, database: database, audioStore: audioStore, library: library,
-            scheduler: scheduler, coordinator: coordinator, salvage: salvage, fonts: fonts,
+            scheduler: scheduler, coordinator: coordinator, leftoverEnding: leftoverEnding, fonts: fonts,
             fontRegistration: fontRegistration, themeImages: ThemeImageStore(root: layout.themes), storedConfigs: configs,
             settings: settings, rules: rules, hasCloudConsent: consent != nil, downloads: downloads)
         services.observeStores()

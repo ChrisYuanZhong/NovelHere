@@ -244,8 +244,8 @@ private let warmUp: TimeInterval = 300
     }
 
     /// The same kind of link met on a cold start, with responses cut after 50 KB (about 8 s
-    /// of audio): the staged buying of PLAN 6.2 keeps the first loss small, and a first
-    /// sentence that fits is kept (rule 5) and not bought again.
+    /// of audio): the staged buying of PLAN 6.2 keeps the first loss small. Nothing of a cut
+    /// response is kept (decision 81), so the first loss is the whole first piece.
     @Test func responsesCutAfterFiftyKilobytesFromAColdStart() async {
         var link = LinkScript()
         link.stallAfterBytes = { _ in 50_000 }
@@ -256,11 +256,11 @@ private let warmUp: TimeInterval = 300
         // A first piece: the first request size (design-2 §2.1; build 1's 12 s piece was
         // about 60), with at most one long sentence taken along by the minimum share.
         #expect((rig.texts.first?.characters ?? .max) <= FirstRequestSize.defaultCharacters + RequestSize.longestSentenceCharacters)
-        #expect(firstLoss <= 220)
+        #expect(firstLoss > 0 && firstLoss <= (rig.texts.first?.counted ?? 0))
         // At most 80 while the link is unproven; a clean success lets the ladder try 150.
         #expect(rig.texts.allSatisfy { $0.characters <= ($0.state == .degraded ? 80 : 150) })
         #expect(rig.lostCounted <= 2000)
-        // What did arrive was kept and counted as received, not lost.
+        // Pieces small enough to arrive whole are kept and counted as received.
         #expect(rig.receivedCounted > 0)
         #expect(rig.cloudAudioSeconds > 0)
         await rig.expectInvariants()

@@ -10,8 +10,8 @@ import Foundation
 /// - Actual total: what they stored since they joined plus their holes now (a response in
 ///   flight is still a hole).
 /// - Reported completed = max(last reported, actual completed). Reported total = reported
-///   completed + (actual total − actual completed). So when a response is cut and only part
-///   of it is salvaged, the ring holds still and the total grows by the lost share.
+///   completed + (actual total − actual completed). So when a response is cut (nothing of
+///   it is kept), the ring holds still and the total grows by the share it had counted.
 public struct DownloadProgress: Sendable, Hashable {
     /// A response's share counts toward completed at most this much until it is stored.
     public static let inFlightShareCap = 0.9

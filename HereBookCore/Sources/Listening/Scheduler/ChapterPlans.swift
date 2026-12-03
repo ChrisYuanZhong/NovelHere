@@ -7,7 +7,7 @@ import TTSPlanning
 /// stale: outlines and prepared sentences (`BookTextSource`), and per chapter and voice the
 /// stored coverage and the ranges the voice gave nothing usable for (`AudioStore`). Only
 /// the scheduler writes audio for the chapters it plans in, so it drops what its own
-/// settlements, retention and salvage change, and everything of a book a
+/// settlements and retention change, and everything of a book a
 /// `BookTextChange` names. `SynthesisScheduler` keeps one.
 ///
 /// Sentences and coverage are kept for the `capacity` chapters used last (a pass uses the
@@ -40,10 +40,11 @@ struct ChapterPlans: Sendable {
     /// Ranges the provider refused as having nothing to say (`LocalRequestFailure.nothingToSay`),
     /// per chapter; kept for the process, for every voice.
     private(set) var nothingToSay: [ChapterKey: RangeSet<Int>] = [:]
-    /// Ranges a voice gave nothing usable for that are not in the store: those whose
-    /// `.unusable` row the store refused to write, and the sentences whose audio it gave
-    /// back cut twice in whole answers (`CutSentences`, decision 80: for this process only).
-    /// Kept for the process so they are not sent to that voice again meanwhile.
+    /// Ranges handed on from a voice for this process only, not in the store: a piece
+    /// rejected twice by an answer that is not about its text (an undocumented status, a
+    /// 200 whose body is not audio: the provider's trouble, which may pass, decision 81),
+    /// and a 400 / 415 whose `.unusable` row the store refused to write. Not sent to that
+    /// voice again until the app is launched again.
     private var unrecorded: [AudioKeyOfAnyTitle: RangeSet<Int>] = [:]
 
     /// The chapters whose sentences or coverage were used last: every entry of `sentences`
@@ -104,7 +105,7 @@ struct ChapterPlans: Sendable {
         unrecorded[AudioKeyOfAnyTitle(chapter: chapter, fingerprint: fingerprint)] ?? RangeSet()
     }
 
-    /// Stored audio of a chapter changed (a piece settled, was evicted or salvaged).
+    /// Stored audio of a chapter changed (a piece settled or was evicted).
     mutating func forgetAudio(of chapter: ChapterKey) {
         audio = audio.filter { $0.key.text.chapter != chapter }
     }

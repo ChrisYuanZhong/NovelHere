@@ -227,12 +227,8 @@ public actor UsageLedger {
     private var reservations: [ReservationID: (period: UsagePeriod, billable: Int)] = [:]
     private var nextReservation: UInt64 = 0
     /// Losses of the last 24 hours, oldest first: monotonic time for the arithmetic, the
-    /// wall-clock date for the store. `orphaned` marks those booked for an earlier
-    /// process's pending requests at this launch (`creditSalvagedOrphans`).
-    private var lossLog: [(time: TimeInterval, date: Date, billable: Int, orphaned: Bool)] = []
-    /// Per period, what this launch booked lost of an earlier process's pending requests
-    /// and has not credited back (`creditSalvagedOrphans`).
-    private var orphanedLosses: [UsagePeriod: Int] = [:]
+    /// wall-clock date for the store.
+    private var lossLog: [(time: TimeInterval, date: Date, billable: Int)] = []
     /// False until the persisted loss record has been read. Nothing is written over it
     /// before that, so a failed read cannot wipe it; the read is tried again on every use.
     private var lossRecordLoaded = false
@@ -310,43 +306,6 @@ public actor UsageLedger {
     public func markLost(_ id: ReservationID) -> Bool {
         guard let billable = reservations[id]?.billable else { return false }
         return settle(id, received: 0, lost: billable) != nil
-    }
-
-    /// Audio of requests an earlier process left in flight was kept after all: the next
-    /// launch salvaged the leftovers of its responses (`SynthesisScheduler.salvageLeftovers`).
-    /// Those requests were booked lost when this launch found them pending; up to `counted`
-    /// characters of that move to committed (PLAN 6.6: received is "sentences whose audio
-    /// was kept") and leave the persisted loss record, newest first. Returns what moved: 0
-    /// when nothing of the kind is booked.
-    ///
-    /// The waste governor seeded from the record at this launch is left as it is
-    /// (`CloudGate.restoreLosses` ran before the salvage): the next relaunch reads the
-    /// credited record.
-    @discardableResult
-    public func creditSalvagedOrphans(_ counted: Int) -> Int {
-        var left = max(0, counted)
-        var credited = 0
-        for period in orphanedLosses.keys.sorted(by: >) where left > 0 {
-            let amount = min(left, orphanedLosses[period] ?? 0)
-            guard amount > 0 else { continue }
-            orphanedLosses[period] = (orphanedLosses[period] ?? 0) - amount
-            update(period) { totals in
-                totals.lost = max(0, totals.lost - amount)
-                totals.committed += amount
-            }
-            left -= amount
-            credited += amount
-        }
-        guard credited > 0 else { return 0 }
-        var unrecorded = credited
-        for index in lossLog.indices.reversed() where unrecorded > 0 && lossLog[index].orphaned {
-            let amount = min(unrecorded, lossLog[index].billable)
-            lossLog[index].billable -= amount
-            unrecorded -= amount
-        }
-        lossLog.removeAll { $0.billable == 0 }
-        saveLossRecord()
-        return credited
     }
 
     // MARK: - Reporting
@@ -433,9 +392,9 @@ public actor UsageLedger {
         _ = loaded(UsagePeriod.containing(current.start.addingTimeInterval(-1), resetDay: resetDay))
     }
 
-    private func appendLoss(_ billable: Int, orphaned: Bool = false) {
+    private func appendLoss(_ billable: Int) {
         loadLossRecordIfNeeded()
-        lossLog.append((clock.now(), currentDate(), billable, orphaned))
+        lossLog.append((clock.now(), currentDate(), billable))
         saveLossRecord()
     }
 
@@ -454,10 +413,7 @@ public actor UsageLedger {
         let now = clock.now()
         let today = currentDate()
         let restored = stored.map { loss in
-            (
-                time: now - max(0, today.timeIntervalSince(loss.date)), date: loss.date, billable: max(0, loss.counted),
-                orphaned: false
-            )
+            (time: now - max(0, today.timeIntervalSince(loss.date)), date: loss.date, billable: max(0, loss.counted))
         }
         lossLog = (restored + lossLog).sorted { $0.time < $1.time }
         lossRecordLoaded = true
@@ -505,8 +461,7 @@ public actor UsageLedger {
                 cache[period] = totals
                 save(period)
             }
-            orphanedLosses[period, default: 0] += orphaned
-            appendLoss(orphaned, orphaned: true)
+            appendLoss(orphaned)
         }
         if let committedWasSet = unread.removeValue(forKey: period), let changes = cache[period] {
             totals.committed = committedWasSet ? changes.committed : totals.committed + changes.committed

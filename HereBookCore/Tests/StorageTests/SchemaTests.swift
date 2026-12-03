@@ -23,7 +23,7 @@ import Testing
             WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'grdb_migrations' ORDER BY name
             """)
         #expect(tables == Self.tables)
-        #expect(try raw.strings("SELECT identifier FROM grdb_migrations") == ["v1", "v2", "v3", "v4", "v5", "v6"])
+        #expect(try raw.strings("SELECT identifier FROM grdb_migrations") == ["v1", "v2", "v3", "v4", "v5", "v6", "v7"])
         #expect(try raw.strings("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'audioPiece_place'").count == 1)
     }
 
@@ -56,7 +56,7 @@ import Testing
     /// will not run it again. The schema each step leaves behind is compared with the text
     /// it had when it was written (Fixtures/schema-<step>.sql). A change to the schema is a
     /// new step, with a fixture of its own.
-    @Test(arguments: ["v1", "v2", "v3", "v4", "v5", "v6"])
+    @Test(arguments: ["v1", "v2", "v3", "v4", "v5", "v6", "v7"])
     func everySchemaStepIsFrozen(step: String) throws {
         let queue = try DatabaseQueue()
         try Schema.migrator.migrate(queue, upTo: step)
@@ -152,6 +152,48 @@ import Testing
         #expect(try await one.cloudConfigs.config(id: "b")?.speed == 1)
     }
 
+    /// Step v7 (decision 81): every `.unusable` row an earlier build wrote goes, once (a
+    /// verdict of the removed silent-or-too-short check cannot be told from a 400 or 415);
+    /// the other rows stay, and a verdict written after the step stays too.
+    @Test func stepV7DeletesEveryUnusableRowOnce() throws {
+        let directory = try TemporaryDirectory()
+        let complete = Sample.piece(start: 0, state: .complete)
+        let partial = Sample.piece(start: 30, state: .partial)
+        let unusable = Sample.piece(start: 60, state: .unusable)
+        do {
+            try FileManager.default.createDirectory(
+                at: directory.databaseURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            // A file as a v6 build left it.
+            let queue = try DatabaseQueue(path: directory.databaseURL.path)
+            try Schema.migrator.migrate(queue, upTo: "v6")
+            try queue.write { db in
+                try db.execute(
+                    sql: """
+                        INSERT INTO book (id, title, format, sourceFileName, toc, chapterCount, importedAt)
+                        VALUES (?, 'T', 'txt', 'a.txt', '[]', 1, 0)
+                        """,
+                    arguments: [complete.piece.bookID])
+                for record in [complete, partial, unusable] {
+                    try db.execute(
+                        sql: """
+                            INSERT INTO audioPiece (\(PieceColumns.replacedList), isPinned, lastPlayed, id)
+                            VALUES (\(PieceColumns.replacedPlaceholders), 0, NULL, ?)
+                            """,
+                        arguments: StatementArguments(try PieceColumns(record).replaced + [record.id.uuidString]))
+                }
+            }
+        }
+        let later = Sample.piece(start: 90, state: .unusable)
+        do {
+            let database = try directory.open()
+            #expect(try database.audioPieces.summaries(bookID: nil).map(\.id) == [complete.id, partial.id])
+            try database.audioPieces.insert(later)
+            database.diagnostics.flush()
+        }
+        let reopened = try directory.open()
+        #expect(try reopened.audioPieces.summaries(bookID: nil).map(\.id) == [complete.id, partial.id, later.id])
+    }
+
     /// A database migrated up to v4 with two configs and `settings`, then opened.
     static func v4Database(settings: [(String, String)]) throws -> (StorageDatabase, TemporaryDirectory) {
         let directory = try TemporaryDirectory()
@@ -190,7 +232,7 @@ import Testing
         #expect(try database.books.chapters(bookID: sample.book.id) == sample.chapters)
         // The first opening ran every step and said so; the second ran none.
         let migrations = try await database.diagnostics.page(limit: 10, kind: .storage)
-        #expect(migrations.map(\.event) == [.storage(StorageDiagnostic(.migrated, count: 6))])
+        #expect(migrations.map(\.event) == [.storage(StorageDiagnostic(.migrated, count: 7))])
     }
 
     @Test func aFileWithStepsOfALaterVersionIsNotOpened() throws {

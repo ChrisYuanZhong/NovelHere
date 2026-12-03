@@ -22,10 +22,10 @@ import TTSPlanning
         // 1,000 to buy, 900 of the response's share received.
         #expect(progress.update(storedCharacters: 0, holeCharacters: 1_000, inFlight: [flight(1_000, received: 950, expected: 1_000)])
             == (900, 1_000))
-        // Cut: 400 salvaged, 600 to buy again. The ring holds still; the total grows.
-        let cut = progress.update(storedCharacters: 400, holeCharacters: 600)
+        // Cut: nothing kept, all 1,000 to buy again. The ring holds still; the total grows.
+        let cut = progress.update(storedCharacters: 0, holeCharacters: 1_000)
         #expect(cut.completed == 900)
-        #expect(cut.total == 1_500)
+        #expect(cut.total == 1_900)
         // Bought again: it moves on and reaches the total exactly.
         #expect(progress.update(storedCharacters: 700, holeCharacters: 300).completed == 900)
         let done = progress.update(storedCharacters: 1_000, holeCharacters: 0)

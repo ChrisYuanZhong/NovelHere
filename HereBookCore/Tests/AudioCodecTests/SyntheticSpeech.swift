@@ -83,8 +83,8 @@ struct SyntheticSpeech {
 }
 
 extension AnalyzedAudio {
-    /// The last sentence whose end the alignment of a cut response confirms; what
-    /// `salvage()` keeps when the bytes have a frame boundary there.
+    /// The last sentence whose end the alignment of a cut response confirms: while a
+    /// response arrives, audio is entered at the ends up to it.
     var lastConfirmedSentence: Int? {
         alignment(isComplete: false).placements.lastIndex { $0?.isConfirmed == true }
     }

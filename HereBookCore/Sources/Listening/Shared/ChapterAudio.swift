@@ -180,7 +180,7 @@ public struct ChapterAudio: Sendable {
     /// Responses still arriving, in sentence order.
     public let arriving: [ArrivingPiece]
     /// Sentence ranges no cloud voice will be asked for: excluded for every usable config
-    /// (a silent 200, a piece rejected twice, nothing to say: PLAN 6.7), every sentence while
+    /// (a piece rejected twice, nothing to say: PLAN 6.7), every sentence while
     /// no config is usable or the on-device voice was chosen.
     public let localOnly: [Range<Int>]
     /// Raised by the scheduler at every change of this chapter's audio. A reader that has

@@ -57,10 +57,10 @@ import TTSPlanning
     }
 
     /// Killed with the whole answer received but before the stream ended (the last bytes
-    /// arrived, `.finished` did not). The relaunch salvages the piece; PLAN 6.6 counts as
-    /// lost only "the sentences not recovered", and the loss record is what the gate's
-    /// back-off reads at the next start.
-    @Test func aKillAfterTheLastByteSalvagesAndCountsNothingRecoveredAsLost() async throws {
+    /// arrived, `.finished` did not). Its end was never seen, so it is a broken transfer
+    /// (decision 81): the relaunch keeps nothing of it, and PLAN 6.6 counts "the sentences
+    /// not recovered", all of them, as lost.
+    @Test func aKillAfterTheLastByteKeepsNothingAndCountsTheRequestLost() async throws {
         let rig = ServicesRig()
         try await rig.launch()
         let configs = try await rig.importConfig()
@@ -82,18 +82,14 @@ import TTSPlanning
         let next = rig.relaunched()
         defer { next.removeFiles() }
         try await next.launch()
-        let report = await next.services.salvage.value
-        #expect(report == LeftoverSalvageReport(kept: 1))
-        let row = try #require(try next.pieceRows(bookID: book.id).first)
-        let kept = try #require(try next.database.audioPieces.record(id: row.id))
-        let chapter = try await next.chapter(0, of: book.id)
-        print("review-robust: salvaged sentences \(kept.piece.sentences.map(\.utf16Range)) of \(chapter.sentences.prefix(3).map(\.sentence.range))")
+        let report = await next.services.leftoverEnding.value
+        #expect(report == LeftoverReport(discarded: 1))
+        #expect(try next.pieceRows(bookID: book.id).isEmpty)
         let secrets = next.secrets.secrets(for: SecretReference(configID: TestContent.configID))
         let fingerprint = try #require(secrets?.keyFingerprint)
         let ledger = try #require(await next.services.scheduler.ledger(forKey: fingerprint))
         let totals = await ledger.totals()
-        print("review-robust: ledger after the salvage \(totals), counted \(sent.counted)")
-        #expect(totals.lost < sent.counted, "the whole request is counted lost although its audio was kept")
+        #expect(totals.lost == sent.counted, "ledger \(totals), counted \(sent.counted)")
     }
 
     /// PLAN 2: "re-import of an updated file keeps position and audio". The updated file

@@ -22,8 +22,8 @@ import TTSPlanning
 //   limiter.tryAcquire -> gate.beginText -> ledger.reserve -> debouncer.start
 //   ... the request ...
 //   AttemptClassifier.classify -> gate.finishText -> limiter.settle, ledger.settle
-//   settlement.followUp     -> a silent 200, or a piece rejected twice, is excluded for
-//                              this voice (`AheadPlanner.Demand.excluded`) and spoken by
+//   settlement.followUp     -> a piece rejected twice (400, or a 200 that is not audio) is
+//                              excluded for this voice (`AheadPlanner.Demand.excluded`) and spoken by
 //                              the next config or the on-device voice
 //
 // Nothing between the permit and the planner is derived by the caller.
@@ -98,9 +98,9 @@ struct LinkScript {
     /// A link on which the check passes but audio does not arrive: a response stalls for
     /// good once this many body bytes were received (0: no response at all).
     var stallAfterBytes: (TimeInterval) -> Int? = { _ in nil }
-    /// A piece that holds one of these sentences comes back as a complete 200 with silent
-    /// audio: billed in full, never to be sent to this voice again.
-    var silentSentences: Set<Int> = []
+    /// A piece that holds one of these sentences comes back as a 200 whose transfer ends
+    /// clean and whose body is not audio (decision 81): billed in full, a piece error.
+    var invalidSentences: Set<Int> = []
     /// A piece that holds one of these sentences is answered 400, re-sanitized or not.
     var rejectedSentences: Set<Int> = []
 }
@@ -134,7 +134,6 @@ final class ListeningRig {
         let range: Range<Int>
         let userSize: Int
         let planner: AheadPlanner
-        let piecePlanner: PiecePlanner
         var pieces: [StoredPiece] = []
         var coverage: CoverageMap
         var excluded: [Range<Int>] = []
@@ -191,7 +190,6 @@ final class ListeningRig {
     let options: Options
     let sentences: [TTSSentence]
     let planner: AheadPlanner
-    let piecePlanner: PiecePlanner
     let handoff: HandoffPlanner
     /// Speed is a synthesis setting (design-2 §1.7): the voice makes its audio at the speed
     /// (the seed's figures ÷ the speed) and it plays at 1x.
@@ -217,8 +215,8 @@ final class ListeningRig {
     private(set) var coverage: CoverageMap
     private var flights: [Flight] = []
     private var pendingCheck: PendingCheck?
-    /// Sentence ranges that are not requested from this voice again: a silent 200, or a
-    /// piece rejected again after it was re-sanitized once (`TextSettlement.followUp`).
+    /// Sentence ranges that are not requested from this voice again: a piece rejected again
+    /// after it was re-sanitized once (`TextSettlement.followUp`).
     private(set) var excluded: [Range<Int>] = []
     /// Rejections (400 / 415) per first sentence of the rejected piece.
     private var rejections: [Int: Int] = [:]
@@ -284,8 +282,6 @@ final class ListeningRig {
             settings: BufferSettings(aheadMinutes: options.aheadMinutes), synthesisSpeed: options.speed,
             secondsPerCharacter: audio.perCharacter)
         planner = AheadPlanner(policy: policy, requestSize: options.userSize, audio: audio)
-        piecePlanner = PiecePlanner(
-            sentences: sentences, requestSize: options.userSize, secondsPerCharacter: policy.secondsPerCharacter)
         handoff = HandoffPlanner(requestSize: options.userSize)
         limiter = SlidingWindowRateLimiter(clock: clock)
         let start = Date(timeIntervalSince1970: 1_800_000_000)
@@ -336,7 +332,6 @@ final class ListeningRig {
         job = Job(
             sentences: all, range: 0..<count, userSize: userSize,
             planner: AheadPlanner(policy: policy, requestSize: userSize, audio: audio),
-            piecePlanner: PiecePlanner(sentences: all, requestSize: userSize, secondsPerCharacter: policy.secondsPerCharacter),
             coverage: CoverageMap(chapterIndex: 0, fingerprint: SimulatedBook.voice, sentences: all, pieces: []),
             startedAt: now)
     }
@@ -506,7 +501,7 @@ final class ListeningRig {
                 if flight.progress >= total - 1e-9, !flight.stalledForGood {
                     finished.append((flight, AttemptReport(
                         requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: allBytes(flight),
-                        audioIsSilentOrTooShort: flight.piece.sentenceRange.contains(where: link.silentSentences.contains)), false))
+                        audioIsInvalid: flight.piece.sentenceRange.contains(where: link.invalidSentences.contains)), false))
                     flights[index] = flight
                     continue
                 }
@@ -553,7 +548,6 @@ final class ListeningRig {
 
     private func settle(_ flight: Flight, report: AttemptReport, networkWentAway: Bool) async {
         let sentences = flight.isJob ? (job?.sentences ?? self.sentences) : self.sentences
-        let piecePlanner = flight.isJob ? (job?.piecePlanner ?? self.piecePlanner) : self.piecePlanner
         let outcome = AttemptClassifier.classify(report)
         var result = TextResult(outcome: outcome, canceledBecauseNetworkWentAway: networkWentAway)
         var stored: StoredPiece?
@@ -567,25 +561,10 @@ final class ListeningRig {
                 fingerprint: SimulatedBook.voice, duration: duration, byteCount: report.bytesReceived,
                 createdAt: Date(timeIntervalSince1970: 1_800_000_000))
         case .startedThenDropped:
-            // Rule 5: keep the received part up to its last sentence boundary that is
-            // surely inside it (the pause after the sentence was received too).
+            // Rule 5 (decision 81): nothing of a broken transfer is kept; what arrived sizes
+            // the next piece.
             let receivedAudio = Double(report.bytesReceived) / Self.bytesPerAudioSecond
-            var end: TimeInterval = 0
-            var kept = 0
-            for index in flight.piece.sentenceRange where !sentences[index].isSkipped {
-                end += Double(sentences[index].characterCount) * audio.perCharacter
-                guard end + 0.3 <= receivedAudio else { break }
-                kept += 1
-            }
-            let salvage = piecePlanner.salvage(flight.piece, lastConfirmedEntry: kept > 0 ? kept - 1 : nil)
-            result.keptCounted = salvage.keptBillable(SimulatedBook.counted)
             result.deliveredCharacters = min(Int(receivedAudio / audio.perCharacter), flight.piece.characterCount)
-            if let keptPiece = salvage.kept {
-                stored = salvage.storedPiece(
-                    bookID: "book", chapterIndex: 0, fingerprint: SimulatedBook.voice,
-                    duration: Double(keptPiece.characterCount) * audio.perCharacter,
-                    byteCount: report.bytesReceived, createdAt: Date(timeIntervalSince1970: 1_800_000_000))
-            }
         default:
             break
         }
@@ -609,8 +588,6 @@ final class ListeningRig {
         switch settlement.followUp {
         case .stored, .requestAgainThroughGate:
             break
-        case .neverResendToThisVoice:
-            if flight.isJob { job?.excluded.append(flight.piece.sentenceRange) } else { excluded.append(flight.piece.sentenceRange) }
         case .resanitizeThenHandOn:
             // Re-sanitize and retry once; then hand the range on so the queue is not blocked.
             let first = flight.piece.sentenceRange.lowerBound

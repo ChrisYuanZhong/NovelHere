@@ -670,8 +670,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// | 400 / 415 | none | kept | piece error |
     /// | possibly sent | all lost | kept | loss: rules 4 and 6, `degraded` |
     /// | started then dropped | lost beyond the kept part | kept | loss: rules 4 and 6, `degraded` |
-    /// | silent 200 | all lost | kept | rule 6 only; never re-sent to this voice |
-    /// | cut audio in a whole body | used | kept | as complete for the link; the part after the last sure sentence end is a hole again (decision 80) |
+    /// | 200, clean end, body not audio (decision 81) | all lost | kept | rule 6 only; as an undocumented status: piece error, or `configError` on a config that never succeeded |
     /// | complete | used | kept | success; "clean" if faster than playback |
     ///
     /// A loss "at the smallest size" (rule 4's gap) is judged by the piece that was sent:
@@ -704,16 +703,12 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             ticket: token.ticket, followUp: .requestAgainThroughGate, wasRateLimited: false)
         var endedGovernorMode: WasteGovernor.Mode?
 
-        if result.outcome != .complete, result.outcome != .cutAudio, path == .none { requestFailedWhileOffline = true }
+        if result.outcome != .complete, path == .none { requestFailedWhileOffline = true }
 
         switch result.outcome {
-        case .complete, .cutAudio:
-            // Decision 78: audio that ends cut in a body the transport saw end whole is a
-            // verdict on the content. The link delivered: no loss, no gap, no smaller piece.
-            // The characters were received; what the audio does not confirm is asked for
-            // again in the next piece.
+        case .complete:
             settlement.usage.received = reserved
-            settlement.followUp = result.outcome == .complete ? .stored : .requestAgainThroughGate
+            settlement.followUp = .stored
             link.noteByte(now: now, session: token.session)
             health?.recordSuccess(now: now)
             link.endUnsentSequence()
@@ -768,15 +763,20 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
                 governor.recordSlowSuccess()
             }
 
-        case .silentAudio:
-            // The service answered in full, so the link is fine and the key works; the
-            // characters are counted and bought nothing.
+        case .invalidAudio:
+            // Decision 81: the transfer ended clean and the body is not audio. The link
+            // delivered, so it is no link loss; it is the provider's answer, handled as one
+            // the service does not document (`httpStatus`'s `default` below). The service
+            // answered 200, so the characters are taken as counted, and they bought nothing.
             settlement.usage.lost = reserved
-            settlement.followUp = .neverResendToThisVoice
             link.noteByte(now: now, session: token.session)
             link.endUnsentSequence()
-            health?.recordSuccess(now: now)
             governor.recordLoss(counted: reserved, now: now)
+            if health?.hasEverSucceeded == false {
+                health?.recordConfigError()
+            } else {
+                settlement.followUp = .resanitizeThenHandOn
+            }
 
         case .httpStatus(let status):
             link.noteByte(now: now, session: token.session)

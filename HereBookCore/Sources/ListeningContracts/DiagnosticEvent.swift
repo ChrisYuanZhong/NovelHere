@@ -89,9 +89,15 @@ public final class InMemoryDiagnostics: DiagnosticsSink {
 
 public struct RequestDiagnostic: Sendable, Equatable, Codable {
     /// `AttemptOutcome`, flattened.
+    ///
+    /// `cutAudio` and `silentAudio` are never written since decision 81; they stay so that
+    /// the lines of earlier builds still read: a 2xx whose transfer ended clean but whose
+    /// audio a closing-silence threshold took for cut (decision 80), and one judged silent
+    /// or under half a second.
     public enum Outcome: String, Sendable, Hashable, Codable, CaseIterable {
         case neverSentNoPath, neverSentDNS, neverSentConnection, neverSentTLS, neverSentPolicy, neverSentCanceled
-        case notFullySent, httpStatus, possiblySent, startedThenDropped, cutAudio, silentAudio, complete
+        case notFullySent, httpStatus, possiblySent, startedThenDropped, invalidAudio, complete
+        case cutAudio, silentAudio
 
         public init(_ outcome: AttemptOutcome) {
             self = switch outcome {
@@ -105,8 +111,7 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
             case .httpStatus: .httpStatus
             case .possiblySent: .possiblySent
             case .startedThenDropped: .startedThenDropped
-            case .cutAudio: .cutAudio
-            case .silentAudio: .silentAudio
+            case .invalidAudio: .invalidAudio
             case .complete: .complete
             }
         }
@@ -147,9 +152,9 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
     public var unavailableReason: NetworkUnavailableReason?
     /// A 2xx answer that was not audio (a portal or a proxy answered).
     public var responseIsNotAudio: Bool
-    /// `SynthesisCompletion.endOfBodyUnverified`: HTTP/1.x audio without a length, whose
-    /// end only the audio could confirm.
-    public var endOfBodyUnverified: Bool
+    /// `SynthesisCompletion.bodyFraming`: how the end of the answer's body was marked; nil
+    /// when no answer arrived, and in entries written before decision 81.
+    public var bodyFraming: BodyFraming?
     /// `SynthesisCompletion.wasResent`: CFNetwork sent the request twice.
     public var wasResent: Bool
     /// `SynthesisCompletion.reusedConnection`.
@@ -161,21 +166,22 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
     /// Latency: from sending to the first audio byte, and to the end.
     public var firstByteSeconds: Double?
     public var totalSeconds: Double
-    /// What the decoder measured when it judged the audio cut (decision 80): set for every
-    /// cut verdict (`cutAudio`, and `startedThenDropped` with no transport error), nil
-    /// otherwise and in entries written before it existed.
-    public var audioCut: AudioCutDiagnostic?
+    /// What arrived of a 2xx audio answer, and the fact that decided its fate (decision 81):
+    /// how its transfer ended, its frames and their length, the format check. Nil for every
+    /// other answer, when the store did not follow the bytes, and in entries written before
+    /// decision 81.
+    public var audio: ReceivedAudioDiagnostic?
 
     /// From what the scheduler holds when a request is settled.
     ///
     /// - Parameters:
     ///   - configID: hashed here; the id itself is not stored.
-    ///   - settlement: of `CloudGate.finishText`; its outcome includes the decoder's
-    ///     verdict on the audio (silent, cut), which `completion` cannot know.
-    ///   - audioCut: the decoder's figures, when it judged the audio cut.
+    ///   - settlement: of `CloudGate.finishText`; its outcome includes the decoder's format
+    ///     check (`invalidAudio`), which `completion` cannot know.
+    ///   - audio: what the decoder found in a 2xx audio answer.
     public init(
         configID: String, session: SessionKey, purpose: TextPurpose, characters: Int,
-        completion: SynthesisCompletion, settlement: TextSettlement, audioCut: AudioCutDiagnostic? = nil
+        completion: SynthesisCompletion, settlement: TextSettlement, audio: ReceivedAudioDiagnostic? = nil
     ) {
         config = .hashed(configID)
         host = DiagnosticLabel(orHashOf: session.host.host)
@@ -192,7 +198,7 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
         localFailure = completion.localFailure
         unavailableReason = completion.unavailableReason
         responseIsNotAudio = completion.responseIsNotAudio
-        endOfBodyUnverified = completion.endOfBodyUnverified
+        bodyFraming = completion.bodyFraming
         wasResent = completion.wasResent
         reusedConnection = completion.reusedConnection
         networkProtocol = completion.networkProtocol
@@ -200,38 +206,37 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
         retryAfterSeconds = completion.hints.retryAfter
         firstByteSeconds = completion.timing.firstByteSeconds
         totalSeconds = completion.timing.totalSeconds
-        self.audioCut = audioCut
+        self.audio = audio
     }
 }
 
-/// What the decoder measured at the end of an answer whose audio it judged cut
-/// (`ReceivedAudioVerdict.cut`), so that the log says why (decision 80): the closing
-/// silence against the one a whole answer needs, or an end that did not decode. Numbers
-/// and a flag only.
-public struct AudioCutDiagnostic: Sendable, Equatable, Codable {
-    /// Milliseconds of audio decoded, at 1x; nil when the analysis did not finish.
-    public var audioMilliseconds: Int?
-    /// Milliseconds of silence the audio ends in; nil when the analysis did not finish.
-    public var closingSilenceMilliseconds: Int?
-    /// The closing silence a whole answer needs at the audio's speed, in milliseconds.
-    public var neededSilenceMilliseconds: Int
-    /// The bytes stopped being decodable before their end, or the analysis did not finish.
-    public var endUndecodable: Bool
-
-    /// - Parameters:
-    ///   - audioSeconds: `AnalyzedAudio.duration`; nil without an analysis.
-    ///   - closingSilenceSeconds: `AnalyzedAudio.trailingSilence`; nil without an analysis.
-    ///   - neededSilenceSeconds: `AnalyzedAudio.minimumTrailingSilence(speed:)`.
-    ///   - endUndecodable: `AnalyzedAudio.decodeError` is set, or there is no analysis.
-    public init(audioSeconds: Double?, closingSilenceSeconds: Double?, neededSilenceSeconds: Double, endUndecodable: Bool) {
-        audioMilliseconds = audioSeconds.map(Self.milliseconds)
-        closingSilenceMilliseconds = closingSilenceSeconds.map(Self.milliseconds)
-        neededSilenceMilliseconds = Self.milliseconds(neededSilenceSeconds)
-        self.endUndecodable = endUndecodable
+/// What arrived of a 2xx audio answer (decision 81): numbers, a flag and closed enums.
+public struct ReceivedAudioDiagnostic: Sendable, Equatable, Codable {
+    /// How the transfer ended: the fact that says whether the answer is whole.
+    public enum TransferEnd: String, Sendable, Hashable, Codable, CaseIterable {
+        /// Without an error: whole, whatever the audio sounds like.
+        case clean
+        /// With an error, or canceled by us: nothing of it is kept; it is asked for again.
+        case broken
     }
 
-    private static func milliseconds(_ seconds: Double) -> Int {
-        seconds.isFinite ? Int((max(0, seconds) * 1000).rounded()) : 0
+    public var transferEnd: TransferEnd
+    /// The format check of the bytes (`AnalyzedAudio.check`). After a broken transfer a
+    /// frame cut off at the end is expected and decides nothing.
+    public var check: ReceivedAudioCheck
+    /// Whole frames decoded.
+    public var frames: Int
+    /// Milliseconds of audio in them, at 1x.
+    public var audioMilliseconds: Int
+    /// Bytes outside the frames (a frame cut off at the end included).
+    public var strayBytes: Int
+
+    public init(transferEnd: TransferEnd, check: ReceivedAudioCheck, frames: Int, audioSeconds: Double, strayBytes: Int) {
+        self.transferEnd = transferEnd
+        self.check = check
+        self.frames = frames
+        audioMilliseconds = audioSeconds.isFinite ? Int((max(0, audioSeconds) * 1000).rounded()) : 0
+        self.strayBytes = strayBytes
     }
 }
 
@@ -527,7 +532,8 @@ public struct StorageDiagnostic: Sendable, Equatable, Codable {
         case pieceStored, pieceSalvaged, pieceDiscarded
         /// A range was recorded as unusable for a voice (`PieceState.unusable`).
         case pieceUnusable
-        /// Launch reconciliation found `count` leftovers of a killed process to salvage.
+        /// Launch reconciliation found `count` leftovers of a killed process (ended with
+        /// nothing kept).
         case leftoversFound
         case writeFailed, readFailed
         case migrated

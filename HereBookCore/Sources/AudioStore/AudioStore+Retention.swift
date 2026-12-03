@@ -33,12 +33,12 @@ extension AudioStore {
     // MARK: - Unusable ranges
 
     /// Remembers that this voice gave nothing usable for the planned piece's sentences: a
-    /// row without a file. For sentences that have no open sink: a piece the service
-    /// rejected twice, which never had one. A silent response still has its sink and is
-    /// ended with `PieceSink.failAsUnusable`, which cannot lose the verdict between two
-    /// transactions;
-    /// this call throws `.index` while a row with the piece's id exists. `createdAt` is
-    /// this store's clock.
+    /// row without a file, kept across launches until the text, the voice or the book
+    /// changes. For a piece the service rejected twice with a 400 or 415 (about its text),
+    /// which never had a sink; this call throws `.index` while a row with the piece's id
+    /// exists. (Any other piece error, an undocumented status or a body that is not audio,
+    /// is the provider's passing trouble and is handed on for the process only, decision
+    /// 81.) `createdAt` is this store's clock.
     public func recordUnusable(_ planned: StoredPiece) throws(AudioStoreError) {
         var piece = planned
         piece.createdAt = dates.now()

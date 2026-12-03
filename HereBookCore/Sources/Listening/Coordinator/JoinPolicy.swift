@@ -29,8 +29,10 @@ public enum JoinPolicy {
     /// on Tingting (compact, zh-CN): 0.19 s after a sentence rendered alone, 0.38 s between
     /// two sentences in one utterance.
     public static let localSentencePauseSeconds: TimeInterval = 0.38
-    /// Fade-in when audio is entered in the middle of a piece, at a detected silence
-    /// (PLAN 6.4 rule 3; `RenderItem.fadeInSamples`).
+    /// Fade-in when audio is entered in the middle of a piece (PLAN 6.4 rule 3;
+    /// `RenderItem.fadeInSamples`): at a detected silence, or in a stored piece at the
+    /// aligner's estimate where no unit would otherwise last more than two sentences
+    /// (`PieceLayout.boundedUnits`, decision 81), which may fall inside a word.
     public static let entryFadeInSeconds: TimeInterval = 0.02
     /// Client-side silence after a spoken chapter title (PLAN 6.11: "~0.8 s, no counted
     /// markup").

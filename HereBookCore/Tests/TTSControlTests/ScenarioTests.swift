@@ -919,7 +919,7 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
         let results: [TextResult] = [
             .complete(), .complete(), .complete(), .complete(fasterThanPlayback: false), .possiblySent(),
             .dropped(keptCounted: 50, deliveredCharacters: 30), .neverSent(.connection), .neverSent(.noPath), .notFullySent,
-            .silentAudio, .http(429), .http(503), .http(400), .http(401), .http(403, hints: ServerHints(bodyMentionsQuota: true)),
+            .invalidAudio, .http(429), .http(503), .http(400), .http(401), .http(403, hints: ServerHints(bodyMentionsQuota: true)),
         ]
         let checkResults: [CheckResult] = [
             .ok, .ok, .ok, .noAnswer, .noPath, .answered(status: 503, roundTripSeconds: 0.1),

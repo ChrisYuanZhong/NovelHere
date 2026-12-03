@@ -83,8 +83,9 @@ extension HereBookServices {
 
     /// One sample of the draft voice at the request's speed (the voice editor's draft speed,
     /// 1× in the setup; one request, only when tapped). The
-    /// whole answer is decoded to canonical PCM and must be audible, as a piece must; a 2xx
-    /// that is not audible MP3 is `.badAudio`. Under the DEBUG stub nothing is sent: the
+    /// whole answer is decoded to canonical PCM and must be valid audio, as a piece must
+    /// (decision 81: whole MP3 frames and nothing else, however short or quiet); a 2xx that
+    /// is not is `.badAudio`. Under the DEBUG stub nothing is sent: the
     /// on-device voice speaks the sample text.
     public func playSample(_ request: SampleRequest) async throws(CloudCallFailure) -> SampleAudio {
         try requireCloudConsent()
@@ -98,7 +99,7 @@ extension HereBookServices {
             .sample(text: request.text, config: config), key: request.key, regionID: config.region, billable: counted,
             judge: { response in
                 guard response.isSuccess else { return true }
-                decoded = await Self.decodeSample(response.body, text: request.text, counted: counted)
+                decoded = Self.decodeSample(response.body, counted: counted)
                 return decoded != nil
             }).response
         if let failure = CloudCallFailure.from(response, regionID: config.region, keyIsUnsaved: request.key.isUnsaved) {
@@ -113,14 +114,13 @@ extension HereBookServices {
         request.config.atSpeed(request.speed)
     }
 
-    /// The sample's audio, or nil when it is not audible MP3.
-    nonisolated static func decodeSample(_ body: Data, text: String, counted: Int) async -> SampleAudio? {
-        guard !body.isEmpty else { return nil }
+    /// The sample's audio, or nil when its bytes are not valid audio: no whole MP3 frame,
+    /// frames the decoder refused, or bytes outside the frames (decision 81's format check,
+    /// `ReceivedAudioCheck`). A short or quiet sample plays.
+    nonisolated static func decodeSample(_ body: Data, counted: Int) -> SampleAudio? {
         let decoder = MP3StreamDecoder()
-        guard let head = try? decoder.decode(body), let tail = try? decoder.finish() else { return nil }
-        let analyzed = try? await PieceAnalyzer.analyze(
-            bytes: DataByteSource(body), sentences: [AlignmentSentence(ttsText: text)])
-        guard let analyzed, analyzed.decodeError == nil, !analyzed.isSilentOrTooShort else { return nil }
+        guard let head = try? decoder.decode(body), let tail = try? decoder.finish(),
+              decoder.frames.frameCount > 0, decoder.strayByteCount == 0 else { return nil }
         return SampleAudio(samples: head + tail, countedCharacters: counted)
     }
 
@@ -134,8 +134,7 @@ extension HereBookServices {
 
     /// Steps 3 to 6 of the path for a keyed call; the caller has checked the consent (step
     /// 1) and the stub (step 2). `judge` sees a 2xx before the usage is settled and says
-    /// whether its audio was kept (a sample that is not audible is a loss, as a silent
-    /// piece is). Throws only what happens before sending (no slot, a key that can't be
+    /// whether its audio was kept (a sample that is not valid audio is a loss). Throws only what happens before sending (no slot, a key that can't be
     /// used); the answer itself is returned for the caller to map.
     func oneOffCloudCall(
         _ request: OneOffRequest, key: CloudCallKey, regionID: String, billable: Int = 0,
@@ -512,24 +511,5 @@ extension ConfigSaveFailure {
         case .storage(let error): self = .storage(error)
         case .invalidJSON, .notObjectOrArray, .noConfigs, .unreadableFile, .suspectedSecret: self = .rejectedJSON
         }
-    }
-}
-
-/// The whole body of a sample, read as a piece's bytes are (`PieceAnalyzer`).
-struct DataByteSource: PieceByteSource {
-    let data: Data
-
-    init(_ data: Data) {
-        self.data = data
-    }
-
-    func read(at offset: Int, maxLength: Int) async throws -> Data {
-        guard offset < data.count else { return Data() }
-        let end = min(offset + maxLength, data.count)
-        return data.subdata(in: data.startIndex + offset..<data.startIndex + end)
-    }
-
-    func progress() async -> PieceByteProgress {
-        PieceByteProgress(availableBytes: data.count, hasEnded: true)
     }
 }

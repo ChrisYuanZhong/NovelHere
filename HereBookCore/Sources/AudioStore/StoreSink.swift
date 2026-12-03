@@ -37,8 +37,4 @@ final class StoreSink: PieceSink {
     func fail(keeping salvage: SalvagedAudio?) async throws -> StoredPiece? {
         try await store.fail(pieceID, file: file, keeping: salvage)
     }
-
-    func failAsUnusable() async throws {
-        try await store.endAsUnusable(pieceID, file: file)
-    }
 }

@@ -128,12 +128,6 @@ private actor MemorySink: PieceSink {
         await storage.end(keeping: salvage.byteCount)
         return PieceRecord(piece: planned, fileName: "memory", state: .partial).salvaged(salvage).piece
     }
-
-    func failAsUnusable() async throws {
-        guard !isClosed else { throw PieceWriteError.closed }
-        isClosed = true
-        await storage.remove()
-    }
 }
 
 /// Emits a scripted response. As the contract demands, the transfer runs in a task of the
@@ -375,18 +369,6 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
         #expect(try await sink.fail(keeping: nil) == nil)
         await #expect(throws: PieceReadError.removed) { try await waiting.value }
         await #expect(throws: PieceReadError.removed) { try await sink.bytes.read(at: 0, maxLength: 10) }
-    }
-
-    /// A whole silent response: the sink ends without keeping anything, its readers learn
-    /// that the piece is gone, and no second ending is accepted.
-    @Test func anUnusableResponseEndsTheSinkWithNothingKept() async throws {
-        let sink: any PieceSink = MemorySink(planned: Self.planned())
-        try await sink.append(Data(repeating: 0x55, count: 100))
-        let waiting = Task { try await sink.bytes.read(at: 100, maxLength: 10) }
-        try await sink.failAsUnusable()
-        await #expect(throws: PieceReadError.removed) { try await waiting.value }
-        await #expect(throws: PieceWriteError.closed) { try await sink.failAsUnusable() }
-        await #expect(throws: PieceWriteError.closed) { try await sink.fail(keeping: nil) }
     }
 
     /// A decoder whose task is canceled while it waits for bytes of a stalled response

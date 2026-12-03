@@ -26,10 +26,30 @@ public enum NetworkProtocol: String, Sendable, Hashable, Codable, CaseIterable {
             .other
         }
     }
+}
 
-    /// The framing of the protocol marks the end of every body, so URLSession reports a
-    /// body that stopped early as an error. HTTP/1.x does that only with `Content-Length`.
-    public var marksTheEndOfABody: Bool { self == .h2 || self == .h3 }
+/// How the end of an answer's body was marked (decision 81). Logged with every request
+/// (`RequestDiagnostic.bodyFraming`); it decides nothing.
+///
+/// Measured on loopback against URLSession (docs/cloud-audio-checks.md, "What the
+/// connection reports"; `TransportEvidenceTests`): under the first three, every failure of
+/// the connection while the body arrives ends the task with an error: a reset, a close in
+/// the middle of a chunk or before the length, a TLS close or a GOAWAY in the middle of an
+/// HTTP/2 stream, an idle stall. A transfer that ended without an error therefore ended
+/// where the sender ended it. The sender can end it early that way too (an HTTP/2
+/// `RST_STREAM` with `NO_ERROR`, an HTTP/1.1 close between two chunks), and nothing at the
+/// transport tells that from a whole answer. Under `connectionClose` the close is the end,
+/// so a reset of the connection, too, ends the body without an error.
+public enum BodyFraming: String, Sendable, Hashable, Codable, CaseIterable {
+    /// HTTP/2 or HTTP/3: the stream's own frames mark the end.
+    case streamFrames
+    /// HTTP/1.x with a `Content-Length`.
+    case contentLength
+    /// HTTP/1.x with `Transfer-Encoding: chunked` (the service's own answers on HTTP/1.1:
+    /// it sends no length, measured).
+    case chunked
+    /// HTTP/1.x with neither: the body ends where the connection closes.
+    case connectionClose
 }
 
 /// What one `URLSessionTaskTransactionMetrics` of a finished task says, reduced to the
@@ -80,8 +100,7 @@ public enum TransportEvidence {
     ///   `TransactionFacts.requestEnded`), or the request was sent more than once
     ///   (`wasResent`): then nobody knows what the first attempt delivered, and the costly
     ///   reading is taken.
-    /// - `audioIsSilentOrTooShort` and `audioIsCut` are left false: the provider does not
-    ///   decode.
+    /// - `audioIsInvalid` is left false: the provider does not decode.
     public static func report(
         transactions: [TransactionFacts], urlErrorCode: Int?, httpStatus: Int?, bytesReceived: Int, canceledByUs: Bool
     ) -> AttemptReport {
@@ -107,15 +126,15 @@ public enum TransportEvidence {
         transactions.last { $0.isNetworkLoad && $0.requestStarted }
     }
 
-    /// Nothing at the transport level proves that a 2xx audio answer which ended without
-    /// an error ended where the server meant it to: the answer had no `Content-Length`,
-    /// and its protocol does not mark the end of a body (`NetworkProtocol.marksTheEndOfABody`;
-    /// an unnamed protocol is not trusted to). Azure sends no `Content-Length` (measured),
-    /// so on HTTP/1.1 its body is chunked, and URLSession reports a chunked body that lost
-    /// its last chunk as a success (measured, AzureTTS's tests). The audio is then the only
-    /// judge (`ReceivedAudioVerdict`), as it is for every answer.
-    public static func endOfBodyUnverified(protocol networkProtocol: NetworkProtocol?, hasContentLength: Bool) -> Bool {
-        !hasContentLength && networkProtocol?.marksTheEndOfABody != true
+    /// How the end of a body that came over `networkProtocol` was marked: the stream's
+    /// frames on HTTP/2 and HTTP/3, else the length, the chunks or the close of the
+    /// connection, as the answer's headers say.
+    public static func bodyFraming(
+        protocol networkProtocol: NetworkProtocol?, hasContentLength: Bool, isChunked: Bool
+    ) -> BodyFraming {
+        if networkProtocol == .h2 || networkProtocol == .h3 { return .streamFrames }
+        if hasContentLength { return .contentLength }
+        return isChunked ? .chunked : .connectionClose
     }
 
     /// The round trip of the last network transaction that measured one: request start to

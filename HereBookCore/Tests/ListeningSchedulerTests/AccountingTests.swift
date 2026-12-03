@@ -111,9 +111,7 @@ import TTSPlanning
     ///
     /// - Parameter reserved: counted characters the killed process had reserved for the
     ///   request with key "fp-a"'s ledger (pending when it died); nothing when nil.
-    private func leftover(
-        bytes: Data, hashOverride: Bool = false, reserved: Int? = nil
-    ) async throws -> (SchedulerHarness, SchedulerHarness) {
+    private func leftover(bytes: Data, reserved: Int? = nil) async throws -> (SchedulerHarness, SchedulerHarness) {
         let first = try SchedulerHarness()
         if let reserved {
             let ledger = UsageLedger(
@@ -121,9 +119,7 @@ import TTSPlanning
             _ = await ledger.reserve(billable: reserved)
         }
         let sentences = try await first.sentences()
-        let entries = sentences[0..<2].map {
-            StoredPiece.SentenceEntry(utf16Range: $0.sentence.range, hash: hashOverride ? SentenceHash(ttsText: "另一句话。") : $0.hash!)
-        }
+        let entries = sentences[0..<2].map { StoredPiece.SentenceEntry(utf16Range: $0.sentence.range, hash: $0.hash!) }
         let planned = StoredPiece(
             bookID: TestBook.id, chapterIndex: 0, utf16Range: sentences[0].sentence.range.lowerBound..<sentences[1].sentence.range.upperBound,
             sentences: entries, fingerprint: Configs.azureA.fingerprint, duration: 0, byteCount: 0, createdAt: first.dates.now())
@@ -135,26 +131,19 @@ import TTSPlanning
         return (first, second)
     }
 
-    @Test func aWholeLeftoverIsKeptWithEverySentence() async throws {
-        let (first, second) = try await leftover(bytes: Fixture.audio)
+    /// Decision 81: a leftover's transfer was never seen to end, so it is a broken transfer
+    /// and nothing of it is kept, even when its bytes are in fact the whole answer.
+    @Test(arguments: [true, false])
+    func aLeftoverKeepsNothing(whole: Bool) async throws {
+        let (first, second) = try await leftover(bytes: whole ? Fixture.audio : Fixture.audio.prefix(14 * 6000))
         defer { first.removeFiles() }
         let leftovers = try await second.store.reconcile().leftovers
         #expect(leftovers.count == 1)
-        let report = await second.scheduler.salvageLeftovers(leftovers)
-        #expect(report == LeftoverSalvageReport(kept: 1))
+        let report = await second.scheduler.discardLeftovers(leftovers)
+        #expect(report == LeftoverReport(discarded: 1))
         let audio = try #require(await second.scheduler.chapterAudio(for: ChapterKey(bookID: TestBook.id, chapterIndex: 0)))
-        #expect(audio.voices.first?.coverage.location(covering: 0)?.runLength == 2)
+        #expect(audio.voices.first?.coverage.isCovered(0) != true)
         #expect(try await second.store.reconcile().leftovers.isEmpty)
-    }
-
-    @Test func aCutLeftoverKeepsItsConfirmedSentencesOnly() async throws {
-        let (first, second) = try await leftover(bytes: Fixture.audio.prefix(14 * 6000))
-        defer { first.removeFiles() }
-        let report = await second.scheduler.salvageLeftovers(try await second.store.reconcile().leftovers)
-        #expect(report == LeftoverSalvageReport(kept: 1))
-        let audio = try #require(await second.scheduler.chapterAudio(for: ChapterKey(bookID: TestBook.id, chapterIndex: 0)))
-        #expect(audio.voices.first?.coverage.isCovered(0) == true)
-        #expect(audio.voices.first?.coverage.isCovered(1) == false)
     }
 
     /// The counted characters of the piece the leftover was planned as, from `count` of its
@@ -167,10 +156,10 @@ import TTSPlanning
     }
 
     /// PLAN 6.6: received is "sentences whose audio was kept". The relaunch books the
-    /// killed request as lost; what the salvage keeps moves back to committed, and out of
-    /// the loss record the next relaunch reads.
+    /// killed request as lost, and as nothing of a leftover is kept it stays lost, in the
+    /// totals and in the loss record the next relaunch reads.
     @Test(arguments: [true, false])
-    func whatASalvageKeepsIsReceivedNotLost(whole: Bool) async throws {
+    func aLeftoversRequestStaysLost(whole: Bool) async throws {
         let reserved = try await counted(sentences: 2, of: try SchedulerHarness())
         let bytes = whole ? Fixture.audio : Fixture.audio.prefix(14 * 6000)
         let (first, second) = try await leftover(bytes: bytes, reserved: reserved)
@@ -178,21 +167,11 @@ import TTSPlanning
         let ledger = try #require(await second.scheduler.ledger(forKey: "fp-a"))
         #expect(await ledger.totals() == UsageTotals(lost: reserved))
 
-        let report = await second.scheduler.salvageLeftovers(try await second.store.reconcile().leftovers)
-        #expect(report == LeftoverSalvageReport(kept: 1))
-        let kept = try await counted(sentences: whole ? 2 : 1, of: second)
-        #expect(await ledger.totals() == UsageTotals(committed: kept, lost: reserved - kept))
-        #expect(await ledger.recentLosses().map(\.counted).reduce(0, +) == reserved - kept)
+        let report = await second.scheduler.discardLeftovers(try await second.store.reconcile().leftovers)
+        #expect(report == LeftoverReport(discarded: 1))
+        #expect(await ledger.totals() == UsageTotals(lost: reserved))
+        #expect(await ledger.recentLosses().map(\.counted).reduce(0, +) == reserved)
         let stored = try second.database.usage.loadLossRecord(keyFingerprint: "fp-a").map(\.counted).reduce(0, +)
-        #expect(stored == reserved - kept)
-    }
-
-    @Test func aLeftoverWhoseTextChangedIsDiscarded() async throws {
-        let (first, second) = try await leftover(bytes: Fixture.audio, hashOverride: true)
-        defer { first.removeFiles() }
-        let report = await second.scheduler.salvageLeftovers(try await second.store.reconcile().leftovers)
-        #expect(report == LeftoverSalvageReport(discarded: 1))
-        let audio = try #require(await second.scheduler.chapterAudio(for: ChapterKey(bookID: TestBook.id, chapterIndex: 0)))
-        #expect(audio.voices.first?.coverage.isCovered(0) == false)
+        #expect(stored == reserved)
     }
 }

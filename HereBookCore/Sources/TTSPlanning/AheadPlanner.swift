@@ -36,8 +36,8 @@ public enum PlanningPriority: Sendable, Hashable, CaseIterable {
 ///   bought, the first stages included (PLAN 6.7 rule 3).
 /// - When less audio is queued than a first piece takes to arrive plus the 2 s margin, the
 ///   next piece is a first piece again, whatever the stage: audio must start.
-/// - Sentences in `Demand.excluded` are never planned for this voice: a silent 200 is
-///   "never re-sent to the same voice", and a piece rejected twice is handed on (PLAN 6.7).
+/// - Sentences in `Demand.excluded` are never planned for this voice: a piece rejected
+///   twice is handed on (PLAN 6.7).
 ///
 /// **Ladders** (design-2 §2.2, §2.3; PLAN 6.2). With `Demand.ladder` set, the first pieces
 /// from its anchor have fixed sizes: `.start` = [first, later], `.retune` = [20, first,
@@ -159,9 +159,9 @@ public struct AheadPlanner: Sendable, Hashable {
         /// continues into the next chapter with `playheadSentence` 0).
         public var aheadSecondsBefore: TimeInterval
         /// Sentence ranges of this chapter that must not be requested from this voice
-        /// (PLAN 6.7): the text of a response that came back silent ("never re-sent to the
-        /// same voice"), and of a piece that was rejected again after being re-sanitized
-        /// once ("mark that range for the next config so the queue is never blocked").
+        /// (PLAN 6.7): the text of a piece that was rejected again after being re-sanitized
+        /// once (a 400 or 415, an undocumented status, or a 200 whose body was not audio:
+        /// "mark that range for the next config so the queue is never blocked").
         /// The planner treats them as not-a-hole and plans around them; playback hands
         /// them to the next config or the on-device voice, so they count as audio ahead
         /// with their estimated length.

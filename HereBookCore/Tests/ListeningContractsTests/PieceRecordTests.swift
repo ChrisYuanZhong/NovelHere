@@ -157,7 +157,8 @@ import TTSPlanning
         #expect(StoredPiece.SentenceOffset(time: 1, confidence: 1).isEntryPoint)
         #expect(StoredPiece.SentenceOffset(time: 1, confidence: SentenceTiming.entryConfidence).isEntryPoint)
         #expect(!StoredPiece.SentenceOffset(time: 1, confidence: 0.49).isEntryPoint)
-        // An interpolated boundary of `StoredPiece.resplit` has confidence 0: never entered.
+        // An interpolated boundary of `StoredPiece.resplit` has confidence 0: no entry point
+        // (a stored piece may still be entered there through `PieceLayout.boundedUnits`).
         #expect(!StoredPiece.SentenceOffset(time: 1, confidence: 0).isEntryPoint)
     }
 

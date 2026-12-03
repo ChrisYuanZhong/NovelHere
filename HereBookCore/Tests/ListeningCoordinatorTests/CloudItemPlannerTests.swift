@@ -159,18 +159,44 @@ import TTSPlanning
         #expect(plan.endSample == CanonicalAudio.sampleCount(forSeconds: 4.13))
     }
 
+    /// The layouts here are made by hand: every entry point in them stands for a pause the
+    /// aligner detected (`detectedEntryPoints` is `entryPoints`). A stored piece's layout
+    /// can also have entry points at estimates: `aTitlePauseIsPutOnlyInADetectedPause`.
     @Test func aSpokenTitleEndsItsItem() throws {
-        // Title = sentence 0; the body is entered at its own entry point after the pause.
+        // Title = sentence 0; the body is entered at its own detected pause after the title pause.
         let plan = try #require(CloudItemPlanner.plan(
             Self.input(layout: Self.layout(entries: 3), entry: 0, run: [0, 1, 2], title: 0)))
         #expect(plan.sentences == [0])
         #expect(plan.endsTitle)
         #expect(plan.endSample == CanonicalAudio.sampleCount(forSeconds: 2.13))
-        // Without an entry point after it, the title plays on into the body, with no pause.
+        // Without a detected pause after it, the title plays on into the body, with no pause.
         let joined = try #require(CloudItemPlanner.plan(
             Self.input(layout: Self.layout(entries: 3, points: [true, false, true]), entry: 0, run: [0, 1, 2], title: 0)))
         #expect(joined.sentences == [0, 1, 2])
         #expect(!joined.endsTitle)
+    }
+
+    /// A stored piece whose aligner found no pause after the title (offsets [1, 0, 0],
+    /// title = sentence 0): `boundedUnits` makes entry 1 or 2 an entry point at an estimate,
+    /// for entering audio. The title pause is not put there, where it could fall inside a
+    /// word: the title plays on into the body during continuous listening, however many
+    /// entries the piece has.
+    @Test(arguments: [3, 4])
+    func aTitlePauseIsPutOnlyInADetectedPause(entryCount: Int) throws {
+        let entries = (0..<entryCount).map {
+            StoredPiece.SentenceEntry(utf16Range: $0 * 10..<$0 * 10 + 10, hash: Self.sentences[$0].hash!)
+        }
+        let offsets = (0..<entryCount).map { StoredPiece.SentenceOffset(time: 0.13 + Double($0) * 2, confidence: $0 == 0 ? 1 : 0) }
+        let piece = StoredPiece(
+            bookID: "b", chapterIndex: 0, utf16Range: 0..<entryCount * 10, sentences: entries, fingerprint: Fixture.voice,
+            duration: 0.77 + Double(entryCount) * 2, sentenceOffsets: offsets, byteCount: 10, createdAt: Fixture.created)
+        let layout = PieceLayout(stored: piece, configID: "c")
+        #expect(layout.detectedEntryPoints == (0..<entryCount).map { $0 == 0 })
+        #expect(layout.entryPoints != layout.detectedEntryPoints)
+        let run = Array(0..<entryCount)
+        let plan = try #require(CloudItemPlanner.plan(Self.input(layout: layout, entry: 0, run: run, title: 0)))
+        #expect(plan.sentences == run)
+        #expect(!plan.endsTitle)
     }
 
     @Test func sentencesWithoutADetectedSilenceBetweenThemAreReadAsOneUnit() throws {
@@ -203,13 +229,55 @@ import TTSPlanning
         #expect(CloudItemPlanner.spokenRun(from: 5, count: 3, in: Self.sentences) == [5])
     }
 
-    @Test func aStoredPieceWithoutOffsetsIsEnteredOnlyAtItsStart() {
+    /// A piece that could not be aligned: its duration shared out by sentence length, and
+    /// no unit longer than two sentences (`boundedUnits`).
+    @Test func aStoredPieceWithoutOffsetsIsEnteredAtItsStartAndEveryOtherEntry() {
         let entries = (0..<3).map { StoredPiece.SentenceEntry(utf16Range: $0 * 10..<$0 * 10 + 10, hash: Self.sentences[$0].hash!) }
         let piece = StoredPiece(
             bookID: "b", chapterIndex: 0, utf16Range: 0..<30, sentences: entries, fingerprint: Fixture.voice, duration: 6,
             byteCount: 10, createdAt: Fixture.created)
         let layout = PieceLayout(stored: piece, configID: "c")
-        #expect(layout.entryPoints == [true, false, false])
+        #expect(layout.entryPoints == [true, true, false])
         #expect(layout.entryStarts == [0, 2, 4])
     }
+
+    /// Decision 81: no unit of a stored piece lasts more than two sentences, whatever the
+    /// aligner found. Walking back from the piece's end, an entry two or more entries
+    /// before the next entry point becomes one; detected ones stay, and a unit of two
+    /// stays a unit.
+    @Test func aStoredUnitLastsAtMostTwoSentences() {
+        let t = true, f = false
+        #expect(PieceLayout.boundedUnits([t, f, f, f, f, f, f, f, f, f]) == [t, f, t, f, t, f, t, f, t, f])
+        #expect(PieceLayout.boundedUnits([t, f, t, f, t]) == [t, f, t, f, t])
+        #expect(PieceLayout.boundedUnits([t, f, f, t]) == [t, t, f, t])
+        #expect(PieceLayout.boundedUnits([t, t, t]) == [t, t, t])
+        #expect(PieceLayout.boundedUnits([t]) == [t])
+        #expect(PieceLayout.boundedUnits([t, f]) == [t, f])
+        // Through a stored piece's offsets: confidence 0 everywhere after the start.
+        let entries = (0..<4).map { StoredPiece.SentenceEntry(utf16Range: $0 * 10..<$0 * 10 + 10, hash: Self.sentences[$0].hash!) }
+        let offsets = (0..<4).map { StoredPiece.SentenceOffset(time: 0.13 + Double($0) * 2, confidence: $0 == 0 ? 1 : 0) }
+        let piece = StoredPiece(
+            bookID: "b", chapterIndex: 0, utf16Range: 0..<40, sentences: entries, fingerprint: Fixture.voice, duration: 8.77,
+            sentenceOffsets: offsets, byteCount: 10, createdAt: Fixture.created)
+        let layout = PieceLayout(stored: piece, configID: "c")
+        #expect(layout.entryPoints == [t, f, t, f])
+        // While the on-device voice speaks, the cloud voice takes over at the estimate of
+        // entry 2, with the fade-in; at entry 1 it waits one sentence for it.
+        let plan = CloudItemPlanner.plan(Self.input(layout: layout, entry: 2, run: [2, 3], mayBackUp: false))
+        #expect(plan?.startSample == CanonicalAudio.sampleCount(forSeconds: 4.13))
+        #expect(plan?.fadeInSamples == CanonicalAudio.sampleCount(forSeconds: JoinPolicy.entryFadeInSeconds))
+        #expect(CloudItemPlanner.plan(Self.input(layout: layout, entry: 1, run: [1, 2, 3], mayBackUp: false)) == nil)
+        // An arriving response keeps the aligner's own entry points.
+        let arriving = PieceLayout(
+            arriving: ArrivingPiece(
+                pieceID: UUID(), configID: "c", fingerprint: Fixture.voice, sentenceRange: 0..<4, spokenSentences: [0, 1, 2, 3],
+                bytes: EmptyBytes(), provisionalOffsets: offsets),
+            sentences: Self.sentences)
+        #expect(arriving.entryPoints == [t, f, f, f])
+    }
+}
+
+private struct EmptyBytes: PieceByteSource {
+    func read(at offset: Int, maxLength: Int) async throws -> Data { Data() }
+    func progress() async -> PieceByteProgress { PieceByteProgress(availableBytes: 0, hasEnded: false) }
 }

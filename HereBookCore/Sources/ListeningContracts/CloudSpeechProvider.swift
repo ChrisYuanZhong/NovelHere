@@ -268,8 +268,8 @@ public struct SynthesisCompletion: Sendable, Equatable {
     /// Filled from the task's error and its `URLSessionTaskMetrics` through
     /// `TransportEvidence.report`: whether the request started, whether the body was
     /// written completely, the status, the bytes received, whether HereBook canceled it.
-    /// The provider leaves `audioIsSilentOrTooShort` and `audioIsCut` false: it does not
-    /// decode; `outcome(audio:)` adds the decoder's verdict.
+    /// The provider leaves `audioIsInvalid` false: it does not decode; `outcome(audio:)` adds
+    /// the decoder's format check.
     public var report: AttemptReport
     /// `Retry-After`, and what the body of a 429 or 403 says about quota. `.none` otherwise.
     public var hints: ServerHints
@@ -281,13 +281,10 @@ public struct SynthesisCompletion: Sendable, Equatable {
     /// something between the device and the service answered in its place. None of its
     /// body was forwarded.
     public var responseIsNotAudio: Bool
-    /// A 2xx audio answer ended without an error, and nothing at the transport level
-    /// proves that its body is whole (`TransportEvidence.endOfBodyUnverified`: HTTP/1.x
-    /// without `Content-Length`). The audio is judged in every case (`outcome(audio:)`);
-    /// this decides what a cut verdict means: with it, the body may have lost its end
-    /// unseen and the cut is the link's (`startedThenDropped`); without it the transport
-    /// saw the body end, and the cut is the audio's (`cutAudio`, decision 80).
-    public var endOfBodyUnverified: Bool
+    /// How the end of the answer's body was marked (`TransportEvidence.bodyFraming`); nil
+    /// when no answer arrived. For the diagnostics log only: whether an answer is whole is
+    /// the transfer's end, on every framing (decision 81).
+    public var bodyFraming: BodyFraming?
     /// `TransportEvidence.wasResent`: CFNetwork sent the request more than once, which
     /// PLAN 6.7 rule 5 says must not happen. The report already reads it as fully sent.
     public var wasResent: Bool
@@ -304,7 +301,7 @@ public struct SynthesisCompletion: Sendable, Equatable {
         localFailure: LocalRequestFailure? = nil,
         unavailableReason: NetworkUnavailableReason? = nil,
         responseIsNotAudio: Bool = false,
-        endOfBodyUnverified: Bool = false,
+        bodyFraming: BodyFraming? = nil,
         wasResent: Bool = false,
         reusedConnection: Bool = false,
         networkProtocol: NetworkProtocol? = nil,
@@ -315,7 +312,7 @@ public struct SynthesisCompletion: Sendable, Equatable {
         self.localFailure = localFailure
         self.unavailableReason = unavailableReason
         self.responseIsNotAudio = responseIsNotAudio
-        self.endOfBodyUnverified = endOfBodyUnverified
+        self.bodyFraming = bodyFraming
         self.wasResent = wasResent
         self.reusedConnection = reusedConnection
         self.networkProtocol = networkProtocol
@@ -328,30 +325,30 @@ public struct SynthesisCompletion: Sendable, Equatable {
     /// - a 2xx answer that is not audio did not come from the service: it is the
     ///   interception case of the plan's TLS row, `.neverSent(.tls)`. Nothing is counted,
     ///   the link is degraded and a check comes first; on a config that never worked it is
-    ///   a `configError`. It is never judged "silent audio", which would book a loss and
-    ///   hand the text to another voice for good;
+    ///   a `configError`. It is never `invalidAudio`, which hands the range on to the next
+    ///   voice: a page that is not audio is the network's doing, not the provider's;
     /// - a request that iOS refused because of its own `NetworkAllowance` (-1009 with a
     ///   `requestForbids...` reason) says nothing about the path, which playback may be
     ///   using at that moment: `.neverSent(.canceled)`, which changes nothing in the gate,
     ///   instead of `.noPath`, which would degrade the host for everything.
     ///
-    /// - Parameter audio: the decoder's verdict on the audio of a 2xx answer
-    ///   (`AnalyzedAudio.verdict(speed:)`); the caller supplies it, the provider cannot. It
-    ///   counts only for a 2xx audio answer that the transport reported complete: `.cut`
-    ///   makes it `.cutAudio` when the transport saw the body end (`endOfBodyUnverified`
-    ///   false: the content's verdict, decision 80), else `.startedThenDropped` (then
-    ///   `TextResult.dropped` with what the salvage kept, and the gate and the ledger book
-    ///   the rest as lost); `.silentOrTooShort` makes it `.silentAudio`. The default,
-    ///   `.whole`, is for endings with no audio to judge.
-    public func outcome(audio: ReceivedAudioVerdict = .whole) -> AttemptOutcome {
+    /// Whether the answer arrived whole is the transfer's end alone (decision 81): a 2xx
+    /// that ended without an error and was not canceled by us is whole, one that ended with
+    /// an error is `startedThenDropped` (`TextResult.dropped`: nothing of it is kept),
+    /// whatever its audio sounds like.
+    ///
+    /// - Parameter audio: the decoder's format check of the bytes of a 2xx answer
+    ///   (`AnalyzedAudio.check`); the caller supplies it, the provider cannot. It counts
+    ///   only for a 2xx audio answer whose transfer ended clean: anything but `.valid` makes
+    ///   it `.invalidAudio`, the provider's error. The default, `.valid`, is for endings with
+    ///   no audio to check.
+    public func outcome(audio: ReceivedAudioCheck = .valid) -> AttemptOutcome {
         if let localFailure { return .neverSent(localFailure.neverSentCause) }
         if responseIsNotAudio, let status = report.httpStatus, (200..<300).contains(status) {
             return .neverSent(.tls)
         }
         var report = report
-        report.audioIsSilentOrTooShort = audio == .silentOrTooShort
-        report.audioIsCut = audio == .cut
-        report.transportEndedBody = !endOfBodyUnverified
+        report.audioIsInvalid = !audio.isValid
         let outcome = AttemptClassifier.classify(report)
         if outcome == .neverSent(.noPath), unavailableReason?.isRequestRestriction == true {
             return .neverSent(.canceled)

@@ -3,95 +3,12 @@ import Foundation
 import Testing
 @testable import TTSControl
 
-// Decision 78 (requests-13, the drive of 2026-12-02): one answer judged "cut" never stalls
-// the cloud voice. Times are on the harness clock.
+// Decision 80 (requests-13, the drive of 2026-12-02): what is left of it since decision 81
+// made a whole answer a fact of the connection: a spent link memory starts nothing, and
+// inside the loss gap the free check runs once a minute while the on-device voice stands
+// in. Times are on the harness clock.
 
 private let onDeviceVoice = AudioDemand(isPlaying: true, localVoiceActive: true, bufferedSeconds: 0)
-
-@Suite struct CutAudioIsTheContentsVerdict {
-    /// A cut verdict counts against the link only where the transport could not see the
-    /// body end; a body the transport saw end whole is `cutAudio`.
-    @Test func theTransportDecidesWhatACutVerdictMeans() {
-        func report(error: Int? = nil, canceled: Bool = false, endedBody: Bool) -> AttemptReport {
-            AttemptReport(
-                urlErrorCode: error, requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 80_928,
-                canceledByUs: canceled, audioIsCut: true, transportEndedBody: endedBody)
-        }
-        #expect(AttemptClassifier.classify(report(endedBody: true)) == .cutAudio)
-        #expect(AttemptClassifier.classify(report(endedBody: false)) == .startedThenDropped)
-        // An error or a cancel of ours is the transport's own word: a drop.
-        #expect(AttemptClassifier.classify(report(error: -1005, endedBody: true)) == .startedThenDropped)
-        #expect(AttemptClassifier.classify(report(canceled: true, endedBody: true)) == .startedThenDropped)
-        // The cut wins over "silent" as before, and nothing else changes.
-        var silentAndCut = report(endedBody: true)
-        silentAndCut.audioIsSilentOrTooShort = true
-        #expect(AttemptClassifier.classify(silentAndCut) == .cutAudio)
-        #expect(AttemptClassifier.classify(AttemptReport(
-            requestStarted: true, bodyFullySent: true, httpStatus: 200, transportEndedBody: true)) == .complete)
-        // Counted and used; the slot is kept; no back-off of its own.
-        let cost = AttemptClassifier.cost(of: .cutAudio)
-        #expect(cost.characters == .used && !cost.refundsLimiterSlot && cost.backoff == .none)
-    }
-
-    /// The drive: one 47-character sentence came back five times as the same whole HTTP/2
-    /// answer, judged cut each time, and each was booked as a lost link (degraded, gaps of
-    /// 15, 60, 300 and 900 s, the cap shrunk to that one sentence). As the content's verdict
-    /// none of that happens.
-    @Test func cutAnswersOpenNoGapAndShrinkNothing() throws {
-        let h = GateHarness()
-        h.warmUp()
-        for round in 0..<5 {
-            h.advance(2)
-            let started = try #require(h.begin(), "round \(round)")
-            #expect(started.permit.maxCharacters == 700)
-            h.advance(1)
-            let settlement = try #require(h.finish(started.token, .cutAudio()))
-            #expect(settlement.outcome == .cutAudio)
-            // "The characters were received and count as bought": nothing is "已发送未收到音频".
-            #expect(settlement.usage == RequestUsage(reserved: counted(700), received: counted(700), lost: 0))
-            #expect(settlement.followUp == .requestAgainThroughGate)
-            #expect(!settlement.refundLimiterSlot)
-            #expect(h.state() == .healthy)
-            #expect(h.lossGapEnd() == nil)
-            #expect(h.gate.linkMemory(now: h.now).isEmpty)
-        }
-        #expect(h.gate.lostInWindow(now: h.now) == 0)
-        // The next piece is the user's size, at once (no check: bytes arrived just now).
-        h.advance(1)
-        #expect(try #require(h.action().textPermit).maxCharacters == 700)
-    }
-
-    /// In `degraded` a cut answer to the small piece is a successful text request: the link
-    /// leaves `degraded` as after a complete one, no gap opens, and the next piece is not cut
-    /// down to what the audio confirmed (rule 3's "what the last response delivered").
-    @Test func inDegradedACutAnswerCountsAsDelivered() throws {
-        let h = GateHarness()
-        h.startDegraded()
-        #expect(h.check())
-        let first = try #require(h.begin())
-        #expect(first.permit.maxCharacters == 80)
-        h.finish(first.token, .cutAudio())
-        #expect(h.state() == .recovering)
-        #expect(h.lossGapEnd() == nil)
-        h.advance(1)
-        let next = try #require(h.action().textPermit)
-        #expect(next.maxCharacters == 150)
-        #expect(next.planningCaps.lastDeliveredCharacters == nil)
-    }
-
-    /// A slow cut answer is a slow success: it climbs nothing, as a slow complete one.
-    @Test func aSlowCutAnswerIsASlowSuccess() throws {
-        let h = GateHarness()
-        h.startDegraded()
-        #expect(h.check())
-        let first = try #require(h.begin())
-        h.finish(first.token, .cutAudio(fasterThanPlayback: false))
-        #expect(h.state() == .recovering)
-        h.advance(6)
-        #expect(h.check())
-        #expect(try #require(h.action().textPermit).maxCharacters == 80)
-    }
-}
 
 @Suite struct SpentLinkMemoryAtLaunch {
     private static let host = GateHarness.host.host

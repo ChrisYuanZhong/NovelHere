@@ -81,8 +81,8 @@ import TTSControl
         let token = try #require(fixture.textToken(characters: 40, counted: 100))
         let completion = SynthesisCompletion(
             report: AttemptReport(urlErrorCode: -1005, requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 7_200),
-            hints: ServerHints(retryAfter: 30), wasResent: true, reusedConnection: true, networkProtocol: .http1,
-            timing: timing)
+            hints: ServerHints(retryAfter: 30), bodyFraming: .chunked, wasResent: true, reusedConnection: true,
+            networkProtocol: .http1, timing: timing)
         let result = TextResult.dropped(keptCounted: 30, deliveredCharacters: 12)
         #expect(completion.outcome() == result.outcome)
         let settled = fixture.gate.finishText(token, result: result, now: fixture.clock.now())
@@ -90,8 +90,8 @@ import TTSControl
         return RequestDiagnostic(
             configID: "01K7ZZ4S2NJ15D0BCJK1X6EH7N", session: SessionKey(host: token.host, session: token.session),
             purpose: .interactive, characters: 40, completion: completion, settlement: settlement,
-            audioCut: AudioCutDiagnostic(
-                audioSeconds: 6.744, closingSilenceSeconds: 0.38, neededSilenceSeconds: 0.32, endUndecodable: false))
+            audio: ReceivedAudioDiagnostic(
+                transferEnd: .broken, check: .strayBytes, frames: 25, audioSeconds: 0.6004, strayBytes: 112))
     }
 
     /// One event of every kind, with every optional filled. The switch has no default: a
@@ -203,32 +203,32 @@ import TTSControl
     }
 
     /// The facts that tell a link's failures apart in the log: "-1005 on a reused HTTP/1.1
-    /// connection", "sent twice", "a chunked answer whose end only its audio could judge".
+    /// connection", "sent twice", "a body that ended where the connection closed".
     @Test func requestEventCarriesTheTransportFacts() throws {
         let lost = try Self.requestEvent()
         #expect(lost.wasResent)
         #expect(lost.reusedConnection)
         #expect(lost.networkProtocol == .http1)
-        #expect(!lost.endOfBodyUnverified)
+        #expect(lost.bodyFraming == .chunked)
 
         let fixture = GateFixture()
         let token = try #require(fixture.textToken(characters: 40, counted: 100))
         let completion = SynthesisCompletion(
             report: AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 50_400),
-            endOfBodyUnverified: true, networkProtocol: .http1, timing: Self.timing)
-        let settled = fixture.gate.finishText(
-            token, result: .dropped(keptCounted: 50, deliveredCharacters: 20), now: fixture.clock.now())
-        #expect(completion.outcome(audio: .cut) == .startedThenDropped)
-        let cut = RequestDiagnostic(
+            bodyFraming: .connectionClose, networkProtocol: .http1, timing: Self.timing)
+        let settled = fixture.gate.finishText(token, result: .complete(), now: fixture.clock.now())
+        #expect(completion.outcome() == .complete)
+        let whole = RequestDiagnostic(
             configID: GateFixture.configID, session: SessionKey(host: token.host, session: token.session),
-            purpose: .playback, characters: 40, completion: completion, settlement: try #require(settled))
-        #expect(cut.outcome == .startedThenDropped)
-        #expect(cut.endOfBodyUnverified)
-        #expect(!cut.wasResent)
-        #expect(!cut.reusedConnection)
-        #expect(cut.urlErrorCode == nil)
-        #expect(cut.lostCounted == 50)
-        let event = DiagnosticEvent.request(cut)
+            purpose: .playback, characters: 40, completion: completion, settlement: try #require(settled),
+            audio: ReceivedAudioDiagnostic(transferEnd: .clean, check: .valid, frames: 350, audioSeconds: 8.4, strayBytes: 0))
+        #expect(whole.outcome == .complete)
+        #expect(whole.bodyFraming == .connectionClose)
+        #expect(!whole.wasResent)
+        #expect(!whole.reusedConnection)
+        #expect(whole.urlErrorCode == nil)
+        #expect(whole.lostCounted == 0)
+        let event = DiagnosticEvent.request(whole)
         #expect(stringFields(in: event) == [])
         #expect(try JSONDecoder().decode(DiagnosticEvent.self, from: JSONEncoder().encode(event)) == event)
         // Stored by name: a new protocol is a new case, never a renamed one.
@@ -275,24 +275,40 @@ import TTSControl
             == ["configUnusable", "secretStoreUnavailable", "nothingToSay", "sessionRetired", "spendGuard"])
     }
 
-    /// Decision 78: a cut verdict says why in its log line, in whole milliseconds: the audio's
-    /// length, the silence it ends in, the silence a whole answer needs, and whether its end
-    /// decoded. Nothing of it for other endings, and entries written before it still read.
-    @Test func aCutVerdictSaysWhy() throws {
-        let cut = AudioCutDiagnostic(audioSeconds: 6.7444, closingSilenceSeconds: 0.3796, neededSilenceSeconds: 0.32, endUndecodable: false)
-        #expect(cut.audioMilliseconds == 6_744 && cut.closingSilenceMilliseconds == 380 && cut.neededSilenceMilliseconds == 320)
-        #expect(!cut.endUndecodable)
-        let unanalyzed = AudioCutDiagnostic(audioSeconds: nil, closingSilenceSeconds: nil, neededSilenceSeconds: 0.4, endUndecodable: true)
-        #expect(unanalyzed.audioMilliseconds == nil && unanalyzed.closingSilenceMilliseconds == nil && unanalyzed.endUndecodable)
+    /// Decision 81: every 2xx audio answer's line says what arrived and the fact that
+    /// decided its fate: how the transfer ended, the frames, their length in whole
+    /// milliseconds, the format check, the stray bytes. Entries written before it (with a
+    /// closing-silence `audioCut`, an `endOfBodyUnverified` flag, a `cutAudio` or
+    /// `silentAudio` outcome) still read.
+    @Test func aReceivedAnswerSaysWhatArrived() throws {
+        let audio = ReceivedAudioDiagnostic(transferEnd: .clean, check: .valid, frames: 281, audioSeconds: 6.7444, strayBytes: 0)
+        #expect(audio.audioMilliseconds == 6_744 && audio.frames == 281 && audio.strayBytes == 0)
+        #expect(ReceivedAudioDiagnostic(transferEnd: .clean, check: .valid, frames: 0, audioSeconds: .nan, strayBytes: 0)
+            .audioMilliseconds == 0)
         let event = try Self.requestEvent()
-        #expect(event.audioCut == cut)
+        #expect(event.audio == ReceivedAudioDiagnostic(
+            transferEnd: .broken, check: .strayBytes, frames: 25, audioSeconds: 0.6, strayBytes: 112))
         let json = String(decoding: try JSONEncoder().encode(DiagnosticEvent.request(event)), as: UTF8.self)
-        #expect(json.contains("\"closingSilenceMilliseconds\":380"))
-        // An entry of an earlier build has no such field.
+        #expect(json.contains("\"audioMilliseconds\":600"))
+        #expect(json.contains("\"transferEnd\":\"broken\""))
+        #expect(json.contains("\"bodyFraming\":\"chunked\""))
+        // Stored by name.
+        #expect(ReceivedAudioCheck.allCases.map(\.rawValue) == ["valid", "noFrames", "undecodable", "strayBytes"])
+        #expect(BodyFraming.allCases.map(\.rawValue) == ["streamFrames", "contentLength", "chunked", "connectionClose"])
+        #expect(ReceivedAudioDiagnostic.TransferEnd.allCases.map(\.rawValue) == ["clean", "broken"])
+        // An entry of build 14: its fields of decision 80 are passed over, its outcome reads.
         var older = try JSONSerialization.jsonObject(with: JSONEncoder().encode(event)) as? [String: Any] ?? [:]
-        older["audioCut"] = nil
+        older["audio"] = nil
+        older["bodyFraming"] = nil
+        older["outcome"] = "cutAudio"
+        older["endOfBodyUnverified"] = false
+        older["audioCut"] = ["audioMilliseconds": 6_744, "closingSilenceMilliseconds": 284, "neededSilenceMilliseconds": 320,
+                             "endUndecodable": false]
         let decoded = try JSONDecoder().decode(RequestDiagnostic.self, from: JSONSerialization.data(withJSONObject: older))
-        #expect(decoded.audioCut == nil && decoded.outcome == event.outcome)
+        #expect(decoded.audio == nil && decoded.bodyFraming == nil && decoded.outcome == .cutAudio)
+        older["outcome"] = "silentAudio"
+        let silent = try JSONDecoder().decode(RequestDiagnostic.self, from: JSONSerialization.data(withJSONObject: older))
+        #expect(silent.outcome == .silentAudio)
     }
 
     @Test func everyAttemptOutcomeHasAName() {
@@ -304,14 +320,14 @@ import TTSControl
         #expect(Outcome(.neverSent(.tls)) == .neverSentTLS)
         let others: [(AttemptOutcome, Outcome)] = [
             (.notFullySent, .notFullySent), (.httpStatus(429), .httpStatus), (.possiblySent, .possiblySent),
-            (.startedThenDropped, .startedThenDropped), (.cutAudio, .cutAudio), (.silentAudio, .silentAudio),
-            (.complete, .complete),
+            (.startedThenDropped, .startedThenDropped), (.invalidAudio, .invalidAudio), (.complete, .complete),
         ]
         for (outcome, name) in others {
             #expect(Outcome(outcome) == name)
             seen.insert(name)
         }
-        #expect(seen == Set(Outcome.allCases))
+        // Every name but the two that only entries of earlier builds carry.
+        #expect(seen == Set(Outcome.allCases).subtracting([.cutAudio, .silentAudio]))
         #expect(TextPurpose.allCases.map { RequestDiagnostic.Purpose($0).rawValue } == ["playback", "interactive", "buffering"])
     }
 

@@ -29,7 +29,8 @@ import TTSPlanning
         #expect(audio.sampleCount == Fixture.reference.count)
         #expect(audio.frames.frameCount == Fixture.frameCount)
         #expect(audio.frames.byteCount == Fixture.mp3.count)
-        #expect(!audio.isSilentOrTooShort)
+        #expect(audio.strayByteCount == 0)
+        #expect(audio.check == .valid)
         // The figures of docs/spikes/azure-measurements.md for this response.
         #expect(abs(audio.leadSilence - 0.13) < 0.011)
         #expect(abs(audio.trailingSilence - 0.62) < 0.011)
@@ -65,7 +66,7 @@ import TTSPlanning
         // The same samples; only the pause thresholds differ (lower), so a whole answer stays
         // whole and keeps at least the entry points it had.
         #expect(fast.sampleCount == normal.sampleCount)
-        #expect(fast.verdict(speed: fast.speed) == .whole)
+        #expect(fast.check == .valid)
         let entries = { (audio: AnalyzedAudio) in (audio.wholeTiming().sentenceOffsets ?? []).filter(\.isEntryPoint).count }
         #expect(entries(fast) >= entries(normal))
         // A speed that is not a speed counts as 1.
@@ -96,220 +97,126 @@ import TTSPlanning
         #expect(timing.sentenceOffsets?[1].time == provisional[1].time)
     }
 
-    // MARK: - The verdict
+    // MARK: - The format check (decision 81)
 
-    @Test func audioWithNothingAudibleIsUnusable() async throws {
+    /// Silence is audio: whole frames from the first byte to the last. Nothing in it is
+    /// measured against a threshold, and nothing about it makes the answer a loss.
+    @Test func silenceIsValidAudio() async throws {
         // 2.4 s of the digital silence the response ends with.
         let silentFrames = Fixture.mp3.suffix(20 * Fixture.frameLength)
         let silent = Data((0..<5).flatMap { _ in silentFrames })
         let audio = try await analyze(silent)
         #expect(audio.duration == 2.4)
-        #expect(audio.isSilentOrTooShort)
+        #expect(audio.check == .valid)
         #expect(audio.speechLevelDBFS == nil)
-        #expect(audio.salvage() == nil)
     }
 
-    @Test func audioUnderHalfASecondIsUnusable() async throws {
-        // 0.48 s, most of it speech.
-        let short = try await analyze(Data(Fixture.mp3.prefix(20 * Fixture.frameLength)))
-        #expect(short.peak > 0.05)
-        #expect(short.isSilentOrTooShort)
-        // 0.6 s of the same is long enough.
-        #expect(!(try await analyze(Data(Fixture.mp3.prefix(25 * Fixture.frameLength)))).isSilentOrTooShort)
+    /// "嗯。" must play: one frame of 24 ms is an answer, as are 20 (0.48 s, under the
+    /// half second a measurement once required).
+    @Test(arguments: [1, 2, 20])
+    func aVeryShortAnswerIsValidAudio(frames: Int) async throws {
+        let audio = try await analyze(Data(Fixture.mp3.prefix(frames * Fixture.frameLength)))
+        #expect(audio.frames.frameCount == frames)
+        #expect(audio.check == .valid)
+        let timing = audio.wholeTiming()
+        #expect(abs(timing.duration - Double(frames) * 0.024) < 1e-9)
+        #expect(timing.sentenceOffsets?.first == StoredPiece.SentenceOffset(time: 0, confidence: 1))
     }
 
-    @Test func bytesThatAreNotAudioAreUnusableAndNamed() async throws {
+    @Test func anEmptyBodyOrBytesThatAreNotMP3HaveNoFrames() async throws {
         let garbage = try await analyze(noise(count: 5_000))
         #expect(garbage.decodeError == .notMP3)
         #expect(garbage.sampleCount == 0)
-        #expect(garbage.isSilentOrTooShort)
-        #expect(garbage.salvage() == nil)
+        #expect(garbage.check == .noFrames)
         #expect(garbage.wholeTiming().duration == 0)
 
         let nothing = try await analyze(Data())
         #expect(nothing.decodeError == nil)
-        #expect(nothing.isSilentOrTooShort)
+        #expect(nothing.check == .noFrames)
     }
 
-    // MARK: - A response that was cut
+    /// A frame cut off at the end, or bytes between frames, are not whole frames: at a clean
+    /// end of the transfer that is the provider's error, never a matter of degree.
+    @Test func bytesOutsideTheFramesAreStray() async throws {
+        for extra in [1, 3, 4, 100, Fixture.frameLength - 1] {
+            let cut = try await analyze(Data(Fixture.mp3.prefix(300 * Fixture.frameLength + extra)))
+            #expect(cut.decodeError == nil)
+            #expect(cut.frames.frameCount == 300)
+            #expect(cut.strayByteCount == extra)
+            #expect(cut.check == .strayBytes)
+        }
+        var spliced = Data(Fixture.mp3.prefix(300 * Fixture.frameLength))
+        spliced.append(Data(repeating: 0x55, count: 37))
+        spliced.append(Fixture.mp3.suffix(from: 300 * Fixture.frameLength))
+        let damaged = try await analyze(spliced)
+        #expect(damaged.frames.frameCount == Fixture.frameCount)
+        #expect(damaged.strayByteCount == 37)
+        #expect(damaged.check == .strayBytes)
+    }
 
-    @Test func aCutResponseIsKeptUpToTheLastSentenceThatEnded() async throws {
+    /// An ID3v2 tag in front of the first frame is part of the format, not stray data.
+    @Test func aTagInFrontOfTheFramesIsPartOfTheFormat() async throws {
+        let tag = Data("ID3".utf8) + Data([4, 0, 0, 0, 0, 0, 10]) + Data(repeating: 0, count: 10)
+        let audio = try await analyze(tag + Fixture.mp3)
+        #expect(audio.frames.frameCount == Fixture.frameCount)
+        #expect(audio.strayByteCount == 0)
+        #expect(audio.check == .valid)
+    }
+
+    /// Four undecodable frames in a row: the decoder gives up, and the bytes are not audio
+    /// to their end. Fewer pass with silence in their place (24 ms each) and keep the
+    /// answer valid: the frames are whole, and a gap of silence harms nothing.
+    @Test func framesTheDecoderRefusesAreUndecodable() async throws {
+        func damaged(_ frames: Range<Int>) -> Data {
+            var bytes = Fixture.mp3
+            for frame in frames {
+                let start = frame * Fixture.frameLength
+                bytes.replaceSubrange(
+                    (start + 4)..<(start + Fixture.frameLength), with: Data(repeating: 0xFF, count: Fixture.frameLength - 4))
+            }
+            return bytes
+        }
+        let refused = try await analyze(damaged(400..<404))
+        #expect(refused.decodeError != nil)
+        #expect(refused.check == .undecodable)
+        let passed = try await analyze(damaged(400..<401))
+        #expect(passed.decodeError == nil)
+        #expect(passed.sampleCount == Fixture.reference.count)
+        #expect(passed.check == .valid)
+    }
+
+    // MARK: - A response still arriving
+
+    /// While a response arrives its audio is entered only at the ends the alignment
+    /// confirms (PLAN 6.4 rule 3); nothing of it is kept if its transfer breaks.
+    @Test func whileAResponseArrivesItsConfirmedEndsAreThoseOfTheWholeAlignment() async throws {
         let sentences = alignmentSentences(for: Self.tripleText)
         #expect(sentences.count == 6)
-        // Cut nine seconds into the second copy, in the middle of a frame.
-        let received = Data(Self.tripleMP3.prefix(151_000))
-        let audio = try await analyze(received, sentences: sentences)
-        let cut = try #require(audio.salvage())
+        // Nine seconds into the second copy, in the middle of a frame.
+        let audio = try await analyze(Data(Self.tripleMP3.prefix(151_000)), sentences: sentences)
 
         // The first copy's two sentences ended; the third sentence had not.
-        #expect(cut.lastConfirmedEntry == 1)
-        #expect(cut.timing.sentenceOffsets?.count == 2)
+        #expect(audio.lastConfirmedSentence == 1)
         // The same places as in the alignment of the whole stream.
+        let provisional = audio.provisionalOffsets()
         let whole = try await analyze(Self.tripleMP3, sentences: sentences).wholeTiming()
-        #expect(cut.timing.sentenceOffsets?.map(\.time) == whole.sentenceOffsets?.prefix(2).map(\.time))
-        #expect(cut.timing.sentenceOffsets?.allSatisfy(\.isEntryPoint) == true)
-        #expect(cut.timing.speechStart == whole.speechStart)
+        #expect(provisional.prefix(2).map(\.time) == whole.sentenceOffsets?.prefix(2).map(\.time))
+        #expect(provisional.prefix(2).allSatisfy { $0.isEntryPoint })
         #expect(whole.speechStart.map { abs($0 - 0.13) < 0.011 } == true)
-
-        // The cut is a frame boundary inside the silence between the copies (the first
-        // one's trailing silence and the second one's lead-in), at or before the point
-        // the third sentence would be entered at.
-        let silenceStart = Self.fixtureSeconds - 0.616
-        let voiceAgain = Self.fixtureSeconds + 0.13
-        #expect(cut.byteCount % Fixture.frameLength == 0)
-        #expect(cut.byteCount <= received.count)
-        #expect(cut.timing.speechEnd.map { abs($0 - silenceStart) < 0.011 } == true)
-        #expect(cut.timing.duration > silenceStart && cut.timing.duration <= voiceAgain - 0.05)
-        #expect(cut.timing.duration > voiceAgain - 0.05 - 0.024)
-        // What arithmetic expects for Azure's format is what the frame headers say.
-        #expect(cut.byteCount == MP3StreamFormat.azureDefault.byteCount(keepingSeconds: cut.timing.duration))
-        #expect(MP3StreamFormat.azureDefault.duration(ofBytes: cut.byteCount) == cut.timing.duration)
-
-        // The kept file is what the timing says it is.
-        let kept = try streamDecode(received.prefix(cut.byteCount), blockSize: 4_096)
-        #expect(CanonicalAudio.seconds(forSamples: kept.count) == cut.timing.duration)
-        #expect(cut.timing.speechLevelDBFS == SpeechLevelMeter.level(of: kept))
-        #expect(kept.suffix(CanonicalAudio.sampleCount(forSeconds: cut.timing.duration - silenceStart - 0.02)).allSatisfy { abs($0) < 0.003 })
     }
 
-    @Test func theCutFeedsSalvageAndTheSink() async throws {
-        let text = Self.tripleText
-        let ttsSentences = TTSTextPipeline().prepare(SentenceSplitter().sentences(in: text), in: text)
-        let planner = PiecePlanner(sentences: ttsSentences, requestSize: 1_000)
-        let piece = try #require(planner.plan(hole: 0..<ttsSentences.count).first)
-        let sentences = AlignmentSentence.spoken(in: piece, of: ttsSentences)
-        #expect(sentences == alignmentSentences(for: text))
-        #expect(sentences.count == piece.sentences.count)
-
-        // Cut in the fifth sentence: four are kept, the rest is asked for again.
-        let audio = try await analyze(Data(Self.tripleMP3.prefix(2 * Fixture.mp3.count + 30_000)), sentences: sentences)
-        let cut = try #require(audio.salvage())
-        let salvage = planner.salvage(piece, lastConfirmedEntry: cut.lastConfirmedEntry)
-        let kept = try #require(salvage.kept)
-        #expect(kept.sentences.count == 4)
-        #expect(salvage.lost?.sentences.count == 2)
-
-        let salvaged = SalvagedAudio(kept: kept, byteCount: cut.byteCount, timing: cut.timing)
-        let planned = StoredPiece(
-            bookID: "book", chapterIndex: 0, utf16Range: piece.utf16Range, sentences: piece.sentences,
-            fingerprint: VoiceFingerprint(serviceFamily: "azure", voice: "zh-CN-XiaoxiaoMultilingualNeural", outputFormat: "audio-24khz-48kbitrate-mono-mp3"), duration: 0, byteCount: 0, createdAt: Date(timeIntervalSince1970: 0))
-        let stored = PieceRecord(piece: planned, fileName: "a.mp3", state: .partial).salvaged(salvaged).piece
-        // The offsets fit the kept sentences, so the record keeps them.
-        #expect(stored.sentenceOffsets?.count == 4)
-        #expect(stored.sentenceOffsets?.allSatisfy(\.isEntryPoint) == true)
-        #expect(stored.duration == cut.timing.duration)
-        #expect(stored.byteCount == cut.byteCount)
-    }
-
-    @Test func aLeftoverThatIsInFactWholeIsKeptWhole() async throws {
-        // A process killed after the last byte: the file is analyzed as a cut response.
-        let audio = try await analyze(Fixture.mp3)
-        let cut = try #require(audio.salvage())
-        #expect(cut.lastConfirmedEntry == 1)
-        #expect(cut.byteCount == Fixture.mp3.count)
-        let whole = audio.wholeTiming()
-        #expect(cut.timing.duration == whole.duration)
-        #expect(cut.timing.speechStart == whole.speechStart)
-        #expect(cut.timing.speechEnd == whole.speechEnd)
-        #expect(cut.timing.speechLevelDBFS == whole.speechLevelDBFS)
-        #expect(cut.timing.sentenceOffsets?.map(\.time) == whole.sentenceOffsets?.map(\.time))
-        #expect(cut.timing.sentenceOffsets?.allSatisfy(\.isEntryPoint) == true)
-    }
-
-    @Test func aLeftoverCutInsideAFrameIsKeptToItsLastWholeFrame() async throws {
-        // The last sentence ended and 0.47 s of the trailing silence arrived, plus 50 bytes.
-        let frames = Fixture.frameCount - 6
-        let audio = try await analyze(Data(Fixture.mp3.prefix(frames * Fixture.frameLength + 50)))
-        let cut = try #require(audio.salvage())
-        #expect(cut.lastConfirmedEntry == 1)
-        #expect(cut.byteCount == frames * Fixture.frameLength)
-        #expect(cut.timing.duration == Double(frames) * 0.024)
-    }
-
-    /// 0.21 s and 0.30 s of the trailing silence: more than the 120 ms audio may be
-    /// entered at, and no more than the voice pauses at a comma (it reaches 0.30 s on real
-    /// audio). The last sentence may have been cut in its middle, so it is asked for
-    /// again; the first one is kept.
-    @Test(arguments: [17, 13])
-    func aLeftoverEndingInACommaLengthPauseDoesNotConfirmItsLastSentence(framesMissing: Int) async throws {
-        let frames = Fixture.frameCount - framesMissing
-        let audio = try await analyze(Data(Fixture.mp3.prefix(frames * Fixture.frameLength)))
-        let tail = try #require(audio.silences.last)
-        #expect(tail.endSample == audio.sampleCount && tail.duration > 0.2 && tail.duration < 0.31)
-        let cut = try #require(audio.salvage())
-        #expect(cut.lastConfirmedEntry == 0)
-        #expect(cut.byteCount < frames * Fixture.frameLength)
-    }
-
-    @Test func bytesThatStopBeingAudioAreCutInsideTheLastSilenceBeforeThem() async throws {
-        // A whole response, and behind it frames that cannot be decoded (their headers are
-        // intact, the rest is overwritten): a damaged file. The damage starts 4 s on, in a
-        // later read than the response's end.
-        var damaged = Self.tripleMP3
-        for frame in 840..<846 {
-            let start = frame * Fixture.frameLength
-            damaged.replaceSubrange((start + 4)..<(start + Fixture.frameLength), with: Data(repeating: 0xFF, count: Fixture.frameLength - 4))
-        }
-        let audio = try await analyze(damaged)
-        guard case .decoderFailed = audio.decodeError else {
-            Issue.record("expected a decode error, got \(String(describing: audio.decodeError))")
-            return
-        }
-        // The audio in front of the read that failed: the response and a little more.
-        #expect(audio.duration >= Self.fixtureSeconds && audio.duration < Self.fixtureSeconds + 4)
-        #expect(audio.frames.seconds(ofFrames: audio.frames.frameCount) > audio.duration)
-
-        // Both sentences are kept, and the file is cut where the timing says: not at the
-        // end of the frames that were found, which reaches into the damage.
-        let cut = try #require(audio.salvage())
-        #expect(cut.lastConfirmedEntry == 1)
-        #expect(cut.byteCount < audio.frames.byteCount)
-        #expect(MP3StreamFormat.azureDefault.duration(ofBytes: cut.byteCount) == cut.timing.duration)
-        #expect(cut.timing.duration <= audio.duration)
-        #expect(cut.timing.speechEnd.map { $0 < cut.timing.duration } == true)
-    }
-
-    @Test func aResponseCutInItsFirstSentenceKeepsNothing() async throws {
-        let audio = try await analyze(Data(Fixture.mp3.prefix(40_000)))
-        #expect(!audio.isSilentOrTooShort)
-        #expect(audio.salvage() == nil)
-    }
-
-    @Test func aResponseCutInThePauseAfterASentenceKeepsItOnlyOnceThePauseIsClear() async throws {
+    @Test func whileAResponseArrivesAPauseIsAnEndOnlyOnceItIsClear() async throws {
         let whole = try await analyze(Fixture.mp3)
         let pause = try #require(whole.silences.dropFirst().dropLast().max { $0.duration < $1.duration })
         func received(secondsIntoPause: Double) -> Data {
             Data(Fixture.mp3.prefix(MP3StreamFormat.azureDefault.byteCount(keepingSeconds: pause.start + secondsIntoPause)))
         }
+        // In its first sentence, no end has arrived.
+        #expect(try await analyze(Data(Fixture.mp3.prefix(40_000))).lastConfirmedSentence == nil)
         // 100 ms of silence may be a comma.
-        #expect(try await analyze(received(secondsIntoPause: 0.10)).salvage() == nil)
-        // Half a second is the end of a sentence: the first one is kept, with all that came.
-        let late = received(secondsIntoPause: 0.50)
-        let cut = try #require(try await analyze(late).salvage())
-        #expect(cut.lastConfirmedEntry == 0)
-        #expect(cut.byteCount == late.count)
-    }
-
-    @Test func theCutIsNeverTakenBeforeTheSilenceHasBegun() throws {
-        // A map of 72 ms frames (MPEG-2.5 at 8 kHz), as wide as a short silence.
-        let header = try #require(MP3FrameHeader(0xFF, 0xE3, 0x18, 0xC4))
-        var frames = MP3FrameMap()
-        for index in 0..<200 {
-            frames.append(MP3Framer.Frame(index: index, byteOffset: index * 72, header: header, bytes: Data(count: 72)))
-        }
-        let audio = AnalyzedAudio(pass: PCMAnalysisPass(), sentences: [], frames: frames)
-        func placement(start: Double, seconds: Double) -> SentenceAlignment.Placement {
-            SentenceAlignment.Placement(
-                silence: SilenceRun(
-                    startSample: CanonicalAudio.sampleCount(forSeconds: start),
-                    sampleCount: CanonicalAudio.sampleCount(forSeconds: seconds), depthDBFS: -90),
-                certainty: 1)
-        }
-        // Entered at 6.34 s; the frame boundary before that is 6.336 s, inside the silence.
-        #expect(audio.frameCount(keptBefore: placement(start: 6.26, seconds: 0.13)) == 88)
-        // Entered at 6.33 s; the boundary before that is 6.264 s, 4 ms into the silence:
-        // too close to its start to be sure nothing is clipped.
-        #expect(audio.frameCount(keptBefore: placement(start: 6.26, seconds: 0.12)) == nil)
+        #expect(try await analyze(received(secondsIntoPause: 0.10)).lastConfirmedSentence == nil)
+        // Half a second is the end of a sentence.
+        #expect(try await analyze(received(secondsIntoPause: 0.50)).lastConfirmedSentence == 0)
     }
 
     // MARK: - The byte source
@@ -331,32 +238,29 @@ import TTSPlanning
     }
 }
 
-/// The verdict on the two edge responses of spike a.
+/// The two edge responses of spike a: both are valid audio (decision 81).
 @Suite(.enabled(if: SpikeAudio.isAvailable, "the spike audio is not on this machine"))
 struct SpikeAudioVerdicts {
-    @Test func theSilentAnswerToPunctuationIsUnusable() async throws {
+    @Test func theSilentAnswerToPunctuationIsValidAudio() async throws {
         let audio = try await PieceAnalyzer.analyze(
             bytes: GrowingBytes(try SpikeAudio.mp3("B_punctuation_run1"), ended: true),
             sentences: [AlignmentSentence(characterCount: 4)])
         // 0.456 s, peak -61.7 dBFS (docs/spikes/azure-measurements.md).
         #expect(abs(audio.duration - 0.456) < 1e-9)
         #expect(audio.peak < 0.001)
-        #expect(audio.isSilentOrTooShort)
-        #expect(audio.salvage() == nil)
+        #expect(audio.check == .valid)
     }
 
-    @Test func oneSpokenCharacterIsUsable() async throws {
+    @Test func oneSpokenCharacterIsValidAudio() async throws {
         let audio = try await PieceAnalyzer.analyze(
             bytes: GrowingBytes(try SpikeAudio.mp3("B_single_run1"), ended: true),
             sentences: [AlignmentSentence(ttsText: "好")])
         #expect(abs(audio.duration - 1.872) < 1e-9)
-        #expect(!audio.isSilentOrTooShort)
+        #expect(audio.check == .valid)
         let timing = audio.wholeTiming()
         #expect(timing.sentenceOffsets == [StoredPiece.SentenceOffset(time: 0, confidence: 1)])
         // 0.10 s of lead-in and 1.30 s of trailing silence were measured.
         #expect(abs(audio.leadSilence - 0.10) < 0.05)
         #expect(abs(audio.trailingSilence - 1.30) < 0.05)
-        // Whole, it is also kept whole when it comes back as a leftover.
-        #expect(audio.salvage()?.byteCount == 11_232)
     }
 }
