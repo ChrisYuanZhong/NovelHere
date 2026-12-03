@@ -94,6 +94,7 @@ struct PlayerSpeedPopover: View {
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .buttonStyle(.bordered)
                 .disabled(shown == 1 || display.isFixed)
 
                 if !display.footnotes.isEmpty {

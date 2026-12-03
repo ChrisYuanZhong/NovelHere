@@ -68,6 +68,10 @@ struct FullPlayerView: View {
     private let onTravelChange: ((CGFloat) -> Void)?
     /// Keeps the sheet unseen as it comes, when a pull's panel is under it (decision 82).
     private let reveal: PlayerSheetReveal?
+    /// The close button, or Open in Reader for the book given: whether the presenter closes
+    /// the sheet itself, back into where it came out of (decision 82); otherwise it slides
+    /// away as the system dismisses it.
+    private let onClose: ((_ openingReaderFor: String?) -> Bool)?
 
     @State private var detent: PlayerDetent
     /// The compact column's height as last laid out while it showed: the sheet follows it
@@ -123,9 +127,11 @@ struct FullPlayerView: View {
         opening: PlayerDetent = .large, screenHeight: CGFloat = 0, isNonmodalAtCompact: Bool = false,
         isPreview: Bool = false, previewTravel: CGFloat? = nil, drawsOwnDimming: Bool = false,
         onSheetFrame: ((CGRect?) -> Void)? = nil, onDetentChange: ((PlayerDetent) -> Void)? = nil,
-        onTravelChange: ((CGFloat) -> Void)? = nil, reveal: PlayerSheetReveal? = nil
+        onTravelChange: ((CGFloat) -> Void)? = nil, reveal: PlayerSheetReveal? = nil,
+        onClose: ((_ openingReaderFor: String?) -> Bool)? = nil
     ) {
         self.reveal = isPreview ? nil : reveal
+        self.onClose = isPreview ? nil : onClose
         self.drawsOwnDimming = drawsOwnDimming
         self.onTravelChange = onTravelChange
         self.isPreview = isPreview
@@ -211,6 +217,10 @@ struct FullPlayerView: View {
         }
         .onChange(of: travel, initial: true) { _, travel in
             if !isPreview { onTravelChange?(travel) }
+        }
+        // A swipe down closes the sheet into its source only from the player's own page.
+        .onChange(of: pages.isEmpty, initial: true) { _, isEmpty in
+            reveal?.canCollapse = isEmpty
         }
         .onChange(of: followsDrag) {
             // A height reported while the layout did not follow (iPhone landscape) is not one
@@ -445,7 +455,9 @@ struct FullPlayerView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button(role: .close) { dismiss() }
+            Button(role: .close) {
+                if onClose?(nil) != true { dismiss() }
+            }
         }
         if let book = model.playing.book {
             // Always there, fading out as the layout goes large (`PlayerCollapse`).
@@ -461,6 +473,8 @@ struct FullPlayerView: View {
             .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 Button("Open in Reader", systemImage: "book") {
+                    // Over the reader of this book, the sheet closes into the reader's bar.
+                    guard onClose?(book.bookID) != true else { return }
                     readerBookID = book.bookID
                     dismiss()
                 }
@@ -689,7 +703,9 @@ struct FullPlayerView: View {
                 PlayerSleepTimerButton()
             }
         }
-        .buttonStyle(.bordered)
+        // Their fills crossfade between the glass's look and the opaque background's
+        // (`playerFillBlend`).
+        .buttonStyle(PlayerBorderedButtonStyle())
         // Moved as one piece while the player changes height, so the sleep timer's countdown
         // ticking mid-move does not land it where it is going.
         .geometryGroup()

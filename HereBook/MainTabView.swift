@@ -23,6 +23,10 @@ struct MainTabView: View {
     @State private var pull = PlayerPull()
     @State private var playerReveal = PlayerSheetReveal()
     @State private var pullEnding: Task<Void, Never>?
+    /// The sheet's top as drawn, in window points: where a close's panel starts. Kept out of
+    /// SwiftUI's state: nothing drawn reads it, and the sheet reports it at every frame it
+    /// moves.
+    @State private var playerSheet = PlayerSheetPlace()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -72,6 +76,17 @@ struct MainTabView: View {
         .onChange(of: miniPlayer.requests) {
             expandPlayer()
         }
+        // A swipe down that lets the player go closes it into the mini player, as its close
+        // button does (a closure made with what decides it as it is now).
+        .onChange(of: closeEnvironment, initial: true) {
+            playerReveal.onSwipedAway = { frame in closePlayerIntoMiniPlayer(swiped: frame) }
+            // The sheet uncovers the mini player as it is swiped down: its content waits for
+            // the panel to land there, as under the panel.
+            playerReveal.onSwipeDismissing = { isDismissing in
+                guard canExpandPlayer, !pull.isActive else { return }
+                miniPlayer.hidesContent = isDismissing
+            }
+        }
         .fullScreenCover(item: $model.reader) { route in
             // Another book while the cover is up (Open in Reader from the full player over
             // the reader) is a new reader, not the old one's state with another id.
@@ -83,9 +98,12 @@ struct MainTabView: View {
             FullPlayerView(
                 opening: .large, screenHeight: screenHeight,
                 onSheetFrame: { frame in
+                    playerSheet.top = frame?.minY
                     if frame != nil { pullSheetShown() }
                 },
-                reveal: playerReveal)
+                reveal: playerReveal,
+                // Open in Reader slides the sheet away, then the reader comes up.
+                onClose: { bookID in bookID == nil && closePlayerIntoMiniPlayer() })
         }
         .sheet(item: $model.onboarding) { screen in
             switch screen {
@@ -116,9 +134,7 @@ struct MainTabView: View {
             model.showFullPlayer()
             return
         }
-        let geometry = PlayerPullGeometry.forPlayerSheet(
-            capsule: frame, screen: screen, dynamicTypeSize: dynamicTypeSize, bottomInset: bottomSafeArea,
-            dimAtLarge: PlayerPullGeometry.systemLargeDim)
+        let geometry = geometry(miniPlayer: frame)
         pull.expand(geometry, to: .large)
         miniPlayer.hidesContent = true
         Task {
@@ -140,9 +156,64 @@ struct MainTabView: View {
         }
     }
 
+    /// The panel's shapes out of the mini player at `frame`, dimming the tab view as the
+    /// system does under the sheet, at both heights.
+    private func geometry(miniPlayer frame: CGRect) -> PlayerPullGeometry {
+        PlayerPullGeometry.forPlayerSheet(
+            capsule: frame, screen: screen, dynamicTypeSize: dynamicTypeSize, bottomInset: bottomSafeArea,
+            dimAtLarge: PlayerPullGeometry.systemLargeDim, dimAtCompact: PlayerPullGeometry.systemLargeDim)
+    }
+
+    private var closeEnvironment: PlayerCloseEnvironment {
+        PlayerCloseEnvironment(
+            reduceMotion: reduceMotion, horizontalSizeClass: horizontalSizeClass,
+            verticalSizeClass: verticalSizeClass, dynamicTypeSize: dynamicTypeSize)
+    }
+
+    /// The player closes (its close button, a swipe down that let it go drawn at `swiped`)
+    /// back into the mini player, the tap's expansion backward (the owner's request): the
+    /// panel shows where the sheet is drawn, the sheet goes hidden in the same update and is
+    /// dismissed unseen (a swipe's dismissal goes on as the system runs it), and the panel
+    /// shrinks into the accessory, whose content shows again as it lands. Only where the tap
+    /// expands it; else (false) the sheet slides away.
+    private func closePlayerIntoMiniPlayer(swiped: CGRect? = nil) -> Bool {
+        // A swipe's dismissal has been reported already (`playerDismissed`): the sheet is
+        // still on screen, sliding away.
+        guard canExpandPlayer, swiped != nil || model.isFullPlayerPresented, model.playing.isListened,
+              playerReveal.canCollapse, !pull.isActive, let frame = miniPlayer.frame
+        else { return false }
+        let geometry = geometry(miniPlayer: frame)
+        guard let start = swiped.map(geometry.swipeStart) ?? playerSheet.top.map({ (top: $0, drop: 0) }) else { return false }
+        let isSwipe = swiped != nil
+        pull.collapse(geometry, from: start.top, drop: start.drop)
+        playerReveal.closeIntoPanel()
+        miniPlayer.hidesContent = true
+        Task {
+            // The panel has been drawn where the sheet was, where its way starts.
+            await DisplayFrame.next()
+            guard pull.settling == .dismiss, pull.geometry == geometry else { return }
+            if !isSwipe {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { model.isFullPlayerPresented = false }
+            }
+            // A swipe's speed carries on as a release's does; a tap's way starts at rest.
+            withAnimation(isSwipe ? PlayerPullLook.settle : PlayerPullLook.expand, completionCriteria: .logicallyComplete) {
+                pull.top = geometry.top(for: .dismiss)
+                pull.drop = 0
+            } completion: {
+                guard pull.settling == .dismiss, pull.geometry == geometry else { return }
+                endPull()
+            }
+        }
+        return true
+    }
+
     /// The sheet's first frame after the panel presented it, hidden (`PlayerSheetReveal`): a
     /// frame on, the panel goes and the sheet shows in the same update.
     private func pullSheetShown() {
+        // Closing into the mini player: the sheet stays hidden until it is gone.
+        guard pull.settling != .dismiss else { return }
         guard pull.settling != nil else {
             playerReveal.show()
             return
@@ -167,10 +238,16 @@ struct MainTabView: View {
     }
 
     private func playerDismissed() {
-        playerReveal.isPending = false
-        playerReveal.show()
-        if pull.isActive { endPull() }
+        playerSheet.top = nil
+        playerReveal.sheetGone()
+        // A close's panel goes on into the mini player.
+        if pull.isActive, pull.settling != .dismiss { endPull() }
     }
+}
+
+/// Where the player sheet is, as it reports it: not observed.
+private final class PlayerSheetPlace {
+    var top: CGFloat?
 }
 
 /// The screen's size and bottom safe area, measured together.

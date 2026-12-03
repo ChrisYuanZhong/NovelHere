@@ -66,8 +66,9 @@ extension BookCoverView {
 
     /// A book without a cover: a book shape where the cover would be.
     private func placeholder(corner: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: corner)
-            .fill(.fill.tertiary)
+        // In the player, drawn both ways over its glass and its opaque background
+        // (`playerFillBlend`).
+        PlayerBlendedFill(shape: RoundedRectangle(cornerRadius: corner), style: .fill.tertiary)
             .overlay {
                 Image(systemName: "book.closed")
                     .font(.system(size: min(size.width, size.height) * 0.4))

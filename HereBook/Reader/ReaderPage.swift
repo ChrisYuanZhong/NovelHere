@@ -1,6 +1,7 @@
 import CoreModel
 import ListeningContracts
 import ListeningCoordinator
+import OSLog
 import SwiftUI
 import UIKit
 
@@ -69,8 +70,11 @@ struct ReaderPage: View {
     @State private var pull = PlayerPull()
     @State private var pullOpening: Task<Void, Never>?
     @State private var pullEnding: Task<Void, Never>?
-    /// The sheet a pull presents comes hidden and shows as the panel goes.
+    /// The sheet a pull presents comes hidden and shows as the panel goes; a closing one
+    /// goes hidden as the panel comes.
     @State private var playerReveal = PlayerSheetReveal()
+    /// The bar's capsule as it stands: what the player closes back into (nil with VoiceOver).
+    @State private var barCapsule: PlayerPullSource?
     /// The height the full player opens at: compact over the text (requests-10 decision 65).
     @State private var playerOpening = PlayerDetent.compact
     /// The player's height while it is up, from its opening until its dismissal has
@@ -181,6 +185,11 @@ struct ReaderPage: View {
         .onChange(of: wantsControls, initial: true) { _, wants in
             if wants { hasShownControls = true }
         }
+        // A swipe down that lets the player go closes it into the bar, as its close button
+        // does (a closure made with what decides it as it is now).
+        .onChange(of: closeEnvironment, initial: true) {
+            playerReveal.onSwipedAway = { frame in closePlayerIntoBar(swiped: frame) }
+        }
         // The bars show from a later update than the one that made them, in an animation
         // as a tap's (`surfaceTapped`): the status bar comes only so.
         .task(id: hasShownControls) {
@@ -252,6 +261,8 @@ struct ReaderPage: View {
         .onDisappear {
             reader.saveNow()
             UIApplication.shared.isIdleTimerDisabled = false
+            // The reveal outlives the page in the sheet's coordinator: let go of the page.
+            playerReveal.onSwipedAway = nil
         }
         .sheet(isPresented: isShowingContents) {
             if let book = reader.book, let contentsPosition {
@@ -283,7 +294,12 @@ struct ReaderPage: View {
                 onTravelChange: { travel in
                     if playerDetent != nil { playerTravel = travel }
                 },
-                reveal: playerReveal)
+                reveal: playerReveal,
+                onClose: { bookID in
+                    // Open in Reader for this book: the reader is here already.
+                    guard bookID == nil || bookID == reader.bookID else { return false }
+                    return closePlayerIntoBar()
+                })
         }
         .sheet(isPresented: $isShowingPlayFirst) {
             PlayFirstSheet()
@@ -349,6 +365,8 @@ struct ReaderPage: View {
                     pullBegan(source, top: top)
                 } letsPullGo: { velocity in
                     pullLetGo(velocity: velocity)
+                } capsuleChanged: { source in
+                    barCapsule = source
                 }
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bottomBarTop = $0 }
                     .padding(.bottom, barBottomPadding)
@@ -616,6 +634,7 @@ struct ReaderPage: View {
     ) {
         withAnimation(animation, completionCriteria: .logicallyComplete) {
             pull.top = top
+            pull.drop = 0
         } completion: {
             guard pull.settling == target else { return }
             switch target {
@@ -651,6 +670,8 @@ struct ReaderPage: View {
     /// frame on, once the sheet has been laid out where it is, the panel under it goes and
     /// the sheet shows in the same update.
     private func pullSheetShown() {
+        // Closing into the bar: the sheet stays hidden until it is gone.
+        guard pull.settling != .dismiss else { return }
         guard pull.settling != nil else {
             playerReveal.show()
             return
@@ -667,6 +688,52 @@ struct ReaderPage: View {
         }
     }
 
+    /// What decides whether the player closes into the bar, outside the reader's state.
+    private var closeEnvironment: PlayerCloseEnvironment {
+        PlayerCloseEnvironment(
+            reduceMotion: reduceMotion, horizontalSizeClass: horizontalSizeClass,
+            verticalSizeClass: verticalSizeClass, dynamicTypeSize: dynamicTypeSize,
+            isVoiceOverOn: isVoiceOverOn)
+    }
+
+    /// The player closes (its close button, Open in Reader for this book, a swipe down that
+    /// let it go drawn at `swiped`) back into the bar's capsule, the pull's way backward (the
+    /// owner's request): the panel shows where the sheet is drawn, the sheet goes hidden in
+    /// the same update and is dismissed unseen (a swipe's dismissal goes on as the system
+    /// runs it), and the panel shrinks into the capsule, its icons fading in. Only where a
+    /// pull could have opened it, with the bars showing; else (false) the sheet slides away.
+    private func closePlayerIntoBar(swiped: CGRect? = nil) -> Bool {
+        // A swipe's dismissal has been reported already (`playerDismissed`): the sheet is
+        // still on screen, sliding away.
+        guard canPullPlayer, !reduceMotion, hasShownControls, showsControls, isReading,
+              swiped != nil || (isShowingPlayer && playerDetent != nil), playerReveal.canCollapse,
+              !pull.isActive, let source = barCapsule, let geometry = pullGeometry(source),
+              let start = swiped.map(geometry.swipeStart) ?? playerSheetTop.map({ (top: $0, drop: 0) })
+        else { return false }
+        let isSwipe = swiped != nil
+        #if DEBUG
+        Logger(subsystem: "com.chriszhong.HereBook", category: "Reader").debug(
+            "Close into bar: top \(start.top, format: .fixed(precision: 1)), drop \(start.drop, format: .fixed(precision: 1)), swipe \(isSwipe)")
+        #endif
+        pull.collapse(geometry, from: start.top, drop: start.drop)
+        playerReveal.closeIntoPanel()
+        // The bar is back under the panel at once, its capsule the panel's while it shows.
+        playerDetent = nil
+        Task {
+            // The panel has been drawn where the sheet was, where its way starts.
+            await DisplayFrame.next()
+            guard pull.settling == .dismiss, pull.geometry == geometry else { return }
+            if !isSwipe {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { isShowingPlayer = false }
+            }
+            // A swipe's speed carries on as a release's does; a tap's way starts at rest.
+            settlePull(.dismiss, top: geometry.top(for: .dismiss), animation: isSwipe ? PlayerPullLook.settle : PlayerPullLook.expand)
+        }
+        return true
+    }
+
     /// The player's dismissal has finished: the text has its whole band again, and what a
     /// reader action asked for meanwhile comes now.
     private func playerDismissed() {
@@ -675,8 +742,7 @@ struct ReaderPage: View {
         playerSheet.top = nil
         playerSheetTop = nil
         playerTravel = 0
-        playerReveal.isPending = false
-        playerReveal.show()
+        playerReveal.sheetGone()
         let action = afterPlayer
         afterPlayer = nil
         if let action { perform(action) }

@@ -246,6 +246,9 @@ struct PlayerTravelReader<Content: View>: View, Animatable {
 
     var body: some View {
         content(PlayerCollapse.progress(travel: travel))
+            // The fills crossfade with the sheet's opaque background, which comes in by
+            // `travel` too.
+            .environment(\.playerFillBlend, travel)
     }
 }
 

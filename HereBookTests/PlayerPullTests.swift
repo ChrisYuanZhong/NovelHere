@@ -63,6 +63,12 @@ struct PlayerPullTests {
         var overTabs = geometry
         overTabs.dimAtLarge = PlayerPullGeometry.systemLargeDim
         #expect(near(overTabs.dim(top: geometry.largeTop), 0.48))
+        // Over the tab view the system dims at compact too: the panel's dimming comes in as
+        // it grows out of the mini player and is the compact sheet's there.
+        overTabs.dimAtCompact = PlayerPullGeometry.systemLargeDim
+        #expect(overTabs.dim(top: geometry.capsule.minY) == 0)
+        #expect(near(overTabs.dim(top: geometry.compactTop), 0.48))
+        #expect(near(overTabs.dim(top: geometry.largeTop), 0.48))
         // The reader's share for the real sheet at a top is the panel's fullness there.
         let top: CGFloat = 300
         #expect(near(
@@ -151,6 +157,53 @@ struct PlayerPullTests {
         #expect(pull.top == geometry.capsule.minY)
         pull.end()
         #expect(!pull.isActive)
+    }
+
+    @MainActor
+    @Test func aCloseShrinksThePanelFromTheSheetIntoTheCapsule() {
+        let pull = PlayerPull()
+        pull.collapse(geometry, from: geometry.compactTop, drop: 40)
+        #expect(pull.isActive && !pull.isDragging && pull.settling == .dismiss)
+        #expect(pull.top == geometry.compactTop && pull.drop == 40)
+        // No finger: a move does nothing.
+        pull.move(to: 500)
+        #expect(pull.top == geometry.compactTop)
+        pull.end()
+        #expect(!pull.isActive && pull.drop == 0)
+        // A drop up is none.
+        pull.collapse(geometry, from: geometry.largeTop, drop: -10)
+        #expect(pull.drop == 0)
+        // A pull or a tap's expansion has none.
+        pull.end()
+        pull.collapse(geometry, from: geometry.compactTop, drop: 40)
+        pull.expand(geometry, to: .compact)
+        #expect(pull.drop == 0)
+    }
+
+    @Test func aSwipedSheetIsItsHeightsPanelMovedDown() {
+        // The compact sheet swiped 138 points down, as drawn (215 points high).
+        let compact = geometry.swipeStart(sheet: CGRect(x: 8, y: geometry.compactTop + 138, width: 386, height: 215))
+        #expect(compact.top == geometry.compactTop && near(compact.drop, 138))
+        // The large sheet swiped down, as drawn (its layout stays large as it goes).
+        let large = geometry.swipeStart(sheet: CGRect(x: 0, y: 300, width: 402, height: 812))
+        #expect(large.top == geometry.largeTop && near(large.drop, 238))
+        // Above its height's top (let go between the heights): the panel at its top.
+        let between = geometry.swipeStart(sheet: CGRect(x: 0, y: 40, width: 402, height: 812))
+        #expect(between.top == geometry.largeTop && between.drop == 0)
+    }
+
+    @Test func theDimmingUnderASwipedSheetIsTheSheetsThere() {
+        // The reader's goes with the sheet's top: none below compact.
+        #expect(geometry.dim(top: geometry.compactTop, drop: 100) == 0)
+        #expect(near(geometry.dim(top: geometry.largeTop, drop: 100), geometry.dim(top: geometry.largeTop + 100)))
+        // The system's, over the tab view, with the share of the sheet still on the screen.
+        var overTabs = geometry
+        overTabs.dimAtLarge = PlayerPullGeometry.systemLargeDim
+        overTabs.dimAtCompact = PlayerPullGeometry.systemLargeDim
+        let room = geometry.screen.height - geometry.compactTop
+        #expect(near(overTabs.dim(top: geometry.compactTop, drop: room / 2), 0.24))
+        #expect(overTabs.dim(top: geometry.compactTop, drop: room) == 0)
+        #expect(near(overTabs.dim(top: geometry.compactTop, drop: 0), 0.48))
     }
 
     @Test func aLetGoSettlesWhereTheTravelAndSpeedPoint() {

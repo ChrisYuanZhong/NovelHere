@@ -43,6 +43,9 @@ struct ReaderBottomBar: View {
     /// The swipe up's finger lifted moving this many points a second (positive down), or the
     /// touch was canceled (0): the reader settles the pull.
     let letsPullGo: (CGFloat) -> Void
+    /// The capsule as it stands, as it changes: what the player closes back into (decision
+    /// 82); nil where it holds more than its symbols, with VoiceOver.
+    var capsuleChanged: (PlayerPullSource?) -> Void = { _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
@@ -187,6 +190,9 @@ struct ReaderBottomBar: View {
         }
         // The bars went mid-touch: no clock may open a scrubber afterward.
         .onDisappear { touchEnded() }
+        .onChange(of: isVoiceOverOn ? nil : capsuleSource, initial: true) { _, source in
+            capsuleChanged(source)
+        }
     }
 
     /// Play/Pause, Stop (while the book has listening progress), Position in Chapter (with

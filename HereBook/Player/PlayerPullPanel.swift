@@ -25,8 +25,8 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
     var body: some View {
         // One tree whether a pull shows or not, so the player in it is the one laid out
         // ahead of time.
-        PullFrame(top: pull.top ?? 0) { top in
-            layers(pull.top == nil ? nil : pull.geometry, top: top)
+        PullFrame(top: pull.top ?? 0, drop: pull.drop) { top, drop in
+            layers(pull.top == nil ? nil : pull.geometry, top: top, drop: drop)
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
         // Nothing drawn takes a touch (the preview's controls are a picture).
@@ -60,20 +60,25 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
     }
 
     /// The dimming, the panel's glass, the player in it and the capsule's icons; with no
-    /// pull (`geometry` nil), only the player, hidden, at the compact height.
-    private func layers(_ geometry: PlayerPullGeometry?, top: CGFloat) -> some View {
-        let rect = geometry?.panel(top: top) ?? CGRect(origin: .zero, size: screen)
+    /// pull (`geometry` nil), only the player, hidden, at the compact height. The panel is
+    /// drawn `drop` below its place at `top` (a swiped sheet's, `PlayerPull.drop`).
+    private func layers(_ geometry: PlayerPullGeometry?, top: CGFloat, drop: CGFloat) -> some View {
+        let rect = geometry?.panel(top: top).offsetBy(dx: 0, dy: drop) ?? CGRect(origin: .zero, size: screen)
         let radius = geometry?.cornerRadius(top: top) ?? 0
         let bottomRadius = geometry?.bottomCornerRadius(top: top) ?? 0
         let shape = UnevenRoundedRectangle(
             topLeadingRadius: radius, bottomLeadingRadius: bottomRadius, bottomTrailingRadius: bottomRadius,
             topTrailingRadius: radius, style: .circular)
         let scale = geometry?.contentScale(top: top) ?? 1
-        let previewTop = geometry?.previewTop(top: top, pixel: 1 / displayScale) ?? 0
+        // Hidden, the player waits halfway down, clear of the status bar: kept at the
+        // screen's top, its navigation bar took the status bar's height into its own and
+        // its scroll view's inset kept it after the panel moved down, so a close's panel
+        // showed the player's column 62 points low (seen, iOS 27.2).
+        let previewTop = geometry.map { $0.previewTop(top: top, pixel: 1 / displayScale) + drop } ?? screen.height / 2
         let travel = geometry?.travel(top: top) ?? 0
         return ZStack(alignment: .topLeading) {
             if let geometry {
-                Color.black.opacity(geometry.dim(top: top))
+                Color.black.opacity(geometry.dim(top: top, drop: drop))
                 shape.fill(.clear)
                     .glassEffect(.regular, in: shape)
                     .overlay(shape.fill(.white.opacity(sheetWash * geometry.widening(top: top))))
@@ -155,7 +160,8 @@ extension PlayerPullPanel where CapsuleContent == EmptyView {
 }
 
 /// Shows the hidden sheet from inside the panel's update once the panel is gone: the
-/// panel's last frame and the sheet's first are the same frame.
+/// panel's last frame and the sheet's first are the same frame. A closing sheet goes hidden
+/// the same way in the update that shows the panel.
 private struct SheetCue: UIViewRepresentable {
     let isPanelShown: Bool
     let reveal: PlayerSheetReveal
@@ -168,23 +174,27 @@ private struct SheetCue: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
-        if !isPanelShown { reveal.show() }
+        if isPanelShown { reveal.panelShown() } else { reveal.show() }
     }
 }
 
-/// Lays the panel out again at every frame while its top animates (a release settling), so
-/// every part of it follows the one top all the way.
+/// Lays the panel out again at every frame while its top (and a close's drop) animates (a
+/// release settling), so every part of it follows the one top all the way.
 private struct PullFrame<Content: View>: View, Animatable {
     var top: CGFloat
-    let content: (CGFloat) -> Content
+    var drop: CGFloat
+    let content: (CGFloat, CGFloat) -> Content
 
-    nonisolated var animatableData: CGFloat {
-        get { top }
-        set { top = newValue }
+    nonisolated var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(top, drop) }
+        set {
+            top = newValue.first
+            drop = newValue.second
+        }
     }
 
     var body: some View {
-        content(top)
+        content(top, drop)
     }
 }
 

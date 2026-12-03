@@ -29,6 +29,10 @@ final class PlayerPull {
     /// The panel's drawn top on screen while a pull shows (window points); nil otherwise.
     /// A release animates it to where the pull settles.
     var top: CGFloat?
+    /// How far below its place at `top` the whole panel is drawn: a sheet swiped down is its
+    /// height's shape moved down, and a close's panel starts there, the drop going to none
+    /// as the panel goes into the source (`collapse`). None otherwise.
+    var drop: CGFloat = 0
     /// The pull's shapes, fixed as it begins; nil with no pull.
     private(set) var geometry: PlayerPullGeometry?
     /// Where the finger let the pull go (nil while it is down or with no pull).
@@ -48,6 +52,7 @@ final class PlayerPull {
 
     func begin(_ geometry: PlayerPullGeometry, top: CGFloat) {
         self.geometry = geometry
+        drop = 0
         settling = nil
         isDragging = true
         self.top = geometry.clampedTop(top)
@@ -57,9 +62,22 @@ final class PlayerPull {
     /// top, which the caller animates it to (`top(for:)`). Touches stop at it meanwhile.
     func expand(_ geometry: PlayerPullGeometry, to target: Target) {
         self.geometry = geometry
+        drop = 0
         settling = target
         isDragging = false
         top = geometry.capsule.minY
+    }
+
+    /// The sheet closing (its close button, a swipe down): the panel stands where the sheet
+    /// is drawn, `top`, on its way back into the source, which the caller animates it to
+    /// (`top(for: .dismiss)`); the sheet goes hidden as the panel shows (`PlayerSheetReveal`).
+    /// Touches stop at it meanwhile.
+    func collapse(_ geometry: PlayerPullGeometry, from top: CGFloat, drop: CGFloat = 0) {
+        self.geometry = geometry
+        settling = .dismiss
+        isDragging = false
+        self.top = geometry.clampedTop(top)
+        self.drop = max(drop, 0)
     }
 
     func move(to top: CGFloat) {
@@ -80,6 +98,7 @@ final class PlayerPull {
     /// The pull is over: the bar is itself again, or the sheet has taken the panel's place.
     func end() {
         top = nil
+        drop = 0
         geometry = nil
         settling = nil
         isDragging = false
@@ -175,13 +194,16 @@ struct PlayerPullGeometry: Equatable {
     var bottomInset: CGFloat = 0
     /// The dimming under the panel at the large height: the one under the real sheet there.
     var dimAtLarge: CGFloat = Self.largeDim
+    /// The dimming under the panel at the compact height: none over the reader (its sheet is
+    /// nonmodal there); the system's over the tab view, whose sheet dims at both heights.
+    var dimAtCompact: CGFloat = 0
 
     /// The shapes for the player sheet's heights as they would be now, the compact one for
     /// `dynamicTypeSize` (as `FullPlayerView` computes them), out of the capsule at `capsule`.
     @MainActor
     static func forPlayerSheet(
         capsule: CGRect, screen: CGSize, dynamicTypeSize: DynamicTypeSize, bottomInset: CGFloat,
-        symbols: [String] = [], itemWidth: CGFloat = 0, dimAtLarge: CGFloat = largeDim
+        symbols: [String] = [], itemWidth: CGFloat = 0, dimAtLarge: CGFloat = largeDim, dimAtCompact: CGFloat = 0
     ) -> PlayerPullGeometry {
         let compact = PlayerSheetHeight.compact(
             column: PlayerSheetHeight.remembered[dynamicTypeSize] ?? PlayerSheetHeight.estimatedColumn,
@@ -191,7 +213,7 @@ struct PlayerPullGeometry: Equatable {
         return PlayerPullGeometry(
             capsule: capsule, screen: screen, compactHeight: compact, largeHeight: large,
             sheet: FloatingSheet.current(screen: screen), symbols: symbols, itemWidth: itemWidth,
-            bottomInset: bottomInset, dimAtLarge: dimAtLarge)
+            bottomInset: bottomInset, dimAtLarge: dimAtLarge, dimAtCompact: dimAtCompact)
     }
 
     nonisolated static let widenShare: CGFloat = 0.4
@@ -326,8 +348,21 @@ struct PlayerPullGeometry: Equatable {
         return Self.clamp((p - Self.contentFade.lowerBound) / (Self.contentFade.upperBound - Self.contentFade.lowerBound))
     }
 
+    /// The dimming under the panel: the compact sheet's coming in as the panel grows out of
+    /// the source, then the large sheet's with `fullness`.
     func dim(top: CGFloat) -> CGFloat {
-        dimAtLarge * fullness(top: top)
+        Self.lerp(dimAtCompact * progress(top: top), dimAtLarge, fullness(top: top))
+    }
+
+    /// The dimming under the panel drawn `drop` below its place at `top` (a swiped sheet's,
+    /// `PlayerPull.drop`), as under the sheet drawn there: the reader's goes with the sheet's
+    /// top (its `playerDim`); the system's, where it dims at compact (the tab view's), with
+    /// the share of the sheet's height still on the screen (measured, iOS 27.2: 0.22 with
+    /// the compact sheet's top 137 of its 254 points down).
+    func dim(top: CGFloat, drop: CGFloat) -> CGFloat {
+        guard dimAtCompact > 0 else { return dim(top: top + drop) }
+        let room = screen.height - top
+        return dim(top: top) * (room > 0 ? Self.clamp((room - drop) / room) : 0)
     }
 
     /// Where a pull let go at `top`, moving `velocity` points a second (positive down),
@@ -336,6 +371,18 @@ struct PlayerPullGeometry: Equatable {
         let scale = max(contentScale(top: top), 0.01)
         return PlayerPull.target(
             height: drawnLayoutHeight(top: top), velocity: velocity / scale, compact: compactHeight, large: largeHeight)
+    }
+
+    /// Where a close's panel starts for a sheet swiped away drawn at `sheet` (window points):
+    /// the panel at the height the sheet is laid out at (told by its drawn height), moved
+    /// down as far as the finger took the sheet below it (`PlayerPull.drop`). A sheet above
+    /// its height's top (let go between the heights) is the panel at its top.
+    func swipeStart(sheet: CGRect) -> (top: CGFloat, drop: CGFloat) {
+        let compactDrawn = compactHeight * self.sheet.scale
+        let largeDrawn = screen.height - largeTop
+        let rest = sheet.height > (compactDrawn + largeDrawn) / 2 ? largeTop : compactTop
+        guard sheet.minY > rest else { return (clampedTop(sheet.minY), 0) }
+        return (rest, sheet.minY - rest)
     }
 
     func top(for target: PlayerPull.Target) -> CGFloat {
@@ -380,6 +427,17 @@ struct PullVelocity: Equatable {
         guard let first = samples.first(where: { time - $0.time <= Self.window }), time > first.time else { return 0 }
         return (y - first.y) / CGFloat(time - first.time)
     }
+}
+
+/// What decides, outside the presenter's state, whether the player closes back into its
+/// source: the presenter hands the sheet's swipe down a new closure as it changes, so the
+/// closure never reads these as they were.
+struct PlayerCloseEnvironment: Equatable {
+    var reduceMotion: Bool
+    var horizontalSizeClass: UserInterfaceSizeClass?
+    var verticalSizeClass: UserInterfaceSizeClass?
+    var dynamicTypeSize: DynamicTypeSize
+    var isVoiceOverOn = false
 }
 
 /// Where a tap's expansion (or a pull) comes out of: the bar's capsule as it stands, with its

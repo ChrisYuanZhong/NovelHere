@@ -22,7 +22,7 @@ struct PlayerBufferBar: View {
             GeometryReader { proxy in
                 let width = proxy.size.width
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.fill.tertiary)
+                    PlayerBlendedFill(shape: Capsule(), style: .fill.tertiary)
                     Capsule().fill(.tint.opacity(0.35))
                         .frame(width: width * fraction(level.plannedAheadSeconds, of: scale))
                     Capsule().fill(.tint)

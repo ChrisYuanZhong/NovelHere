@@ -1,3 +1,4 @@
+import OSLog
 import QuartzCore
 import SwiftUI
 import UIKit
@@ -230,15 +231,56 @@ private final class PlayerSheetMarkerView: UIView {
 /// its own beside it, over everything the presenter draws, the panel included: shown with the
 /// sheet, it dimmed the panel's last frame (measured, iOS 27.2: the screen at about half its
 /// levels for a frame). It is hidden with the sheet and shown with it.
+///
+/// Closing runs the other way (the owner's request): the sheet goes hidden in the update that
+/// shows the panel where it is drawn, and the panel shrinks back into its source while the
+/// sheet is dismissed unseen; it stays hidden while it goes. A swipe down that lets the sheet
+/// go for good is reported with where the sheet is drawn then (`onSwipedAway`), just after
+/// SwiftUI has reported the dismissal: the system's dismissal goes on, hidden, under the
+/// panel.
 @MainActor
-final class PlayerSheetReveal {
+final class PlayerSheetReveal: NSObject {
     /// Set as a pull presents the sheet: the sheet comes hidden.
     var isPending = false
+    /// Whether a close may shrink the sheet into its source now: not while a page is pushed in
+    /// the sheet's stack (the panel holds the player's first page).
+    var canCollapse = true
+    /// A swipe down let the sheet go: its frame as drawn then, in window points. Returns
+    /// whether the sheet closes into its source (`closeIntoPanel`); otherwise the system's
+    /// dismissal goes on as it is.
+    var onSwipedAway: ((CGRect) -> Bool)?
+    /// A swipe down is taking the sheet away (true), or it let go of that (false: the sheet
+    /// stays, or slides away as the system dismisses it): over the tab view the mini player's
+    /// content is hidden meanwhile, as under the panel it would close into.
+    var onSwipeDismissing: ((Bool) -> Void)?
     private var hidden: [(view: UIView, opacity: Float)] = []
+    private weak var controller: UIViewController?
+    /// The sheet hides in the panel's next update (`panelShown`).
+    private var hidesWithPanel = false
+    /// The sheet is closing into its source: it stays hidden until it is gone.
+    private var isClosing = false
+    private var watchesDismissal = false
+    private let watchedGestures = NSHashTable<UIGestureRecognizer>.weakObjects()
+    #if DEBUG
+    private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Pull")
+    #endif
 
     fileprivate func sheetAdded(_ controller: UIViewController) {
-        guard isPending, let container = controller.presentationController?.containerView else { return }
+        // A sheet that closed into its source left hidden: those views are gone.
+        isClosing = false
+        hidesWithPanel = false
+        restore()
+        self.controller = controller
+        watchSwipes(controller)
+        guard isPending else { return }
         isPending = false
+        hide()
+    }
+
+    private func hide() {
+        guard hidden.isEmpty, let controller, let container = controller.presentationController?.containerView else {
+            return
+        }
         var views = [container]
         if let presenter = controller.presentingViewController?.view, let parent = presenter.superview {
             views += parent.subviews.filter {
@@ -246,16 +288,104 @@ final class PlayerSheetReveal {
             }
         }
         hidden = views.map { ($0, $0.layer.opacity) }
+        #if DEBUG
+        Self.logger.debug("Sheet hidden: \(views.map { String(describing: type(of: $0)) }.joined(separator: ", "), privacy: .public)")
+        #endif
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         for view in views { view.layer.opacity = 0 }
+        CATransaction.commit()
     }
 
-    /// Shows the sheet and its dimming, if they are hidden.
+    /// Shows the sheet and its dimming, if they are hidden (not while the sheet closes).
     func show() {
+        guard !isClosing else { return }
+        restore()
+    }
+
+    private func restore() {
         guard !hidden.isEmpty else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for (view, opacity) in hidden { view.layer.opacity = opacity }
         CATransaction.commit()
         hidden = []
+    }
+
+    /// The sheet closes into its source: it goes hidden in the update that shows the panel.
+    func closeIntoPanel() {
+        isClosing = true
+        hidesWithPanel = true
+    }
+
+    /// The panel's update that shows it (`PlayerPullPanel`).
+    func panelShown() {
+        guard hidesWithPanel else { return }
+        hidesWithPanel = false
+        hide()
+    }
+
+    /// The sheet's dismissal is over (as SwiftUI reports it: for a swipe, as the finger lets
+    /// it go, before it has slid away): what was hidden shows again, unless the sheet closed
+    /// into its source, whose views stay hidden while they leave (shown again as the next
+    /// sheet comes).
+    func sheetGone() {
+        isPending = false
+        watchesDismissal = false
+        if !isClosing { restore() }
+    }
+
+    // MARK: Swipe down
+
+    /// Follows the sheet's own pan gestures (the system's, on the sheet and the views it sits
+    /// in), to learn when one starts the sheet's dismissal.
+    private func watchSwipes(_ controller: UIViewController) {
+        let container = controller.presentationController?.containerView
+        var view = controller.presentationController?.presentedView
+        while let current = view {
+            for gesture in current.gestureRecognizers ?? [] where gesture is UIPanGestureRecognizer {
+                guard !watchedGestures.contains(gesture) else { continue }
+                watchedGestures.add(gesture)
+                gesture.addTarget(self, action: #selector(sheetPanned))
+            }
+            if current === container { break }
+            view = current.superview
+        }
+    }
+
+    /// A pan of the sheet moved: once it is dismissing the sheet, the end of the finger's part
+    /// of the dismissal is watched.
+    @objc private func sheetPanned() {
+        guard !watchesDismissal, !isClosing, let controller, controller.isBeingDismissed,
+              let coordinator = controller.transitionCoordinator, coordinator.isInteractive
+        else { return }
+        watchesDismissal = true
+        onSwipeDismissing?(true)
+        coordinator.notifyWhenInteractionChanges { [weak self] context in
+            let isCancelled = context.isCancelled
+            MainActor.assumeIsolated { self?.swipeEnded(isCancelled: isCancelled) }
+        }
+    }
+
+    private func swipeEnded(isCancelled: Bool) {
+        watchesDismissal = false
+        let frame = drawnSheetFrame
+        #if DEBUG
+        Self.logger.debug(
+            "Swipe down ended: canceled \(isCancelled), frame \(frame.map { String(describing: $0) } ?? "–", privacy: .public)")
+        #endif
+        // The presenter calls `closeIntoPanel` if it closes the sheet into its source.
+        guard !isCancelled, canCollapse, let frame, onSwipedAway?(frame) == true else {
+            onSwipeDismissing?(false)
+            return
+        }
+    }
+
+    /// The sheet's frame as drawn now, in window points.
+    private var drawnSheetFrame: CGRect? {
+        guard let view = controller?.presentationController?.presentedView, let window = view.window,
+              let layer = view.layer.presentation(), let windowLayer = window.layer.presentation()
+        else { return nil }
+        return layer.convert(layer.bounds, to: windowLayer)
     }
 }
