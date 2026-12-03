@@ -47,6 +47,7 @@ struct ReaderPage: View {
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var longerSide: CGFloat = 0
     /// The screen's height and the bottom of its safe area (the home indicator's band),
     /// where the bottom bar and 回到朗读位置 go.
@@ -63,8 +64,11 @@ struct ReaderPage: View {
     @State private var isShowingAppearance = false
     /// The full player, presented here: the root's sheet cannot come up over this cover.
     @State private var isShowingPlayer = false
-    /// The bottom bar's swipe up, which the player's top follows (decision 82).
+    /// The bottom bar's swipe up (decision 82): the panel it pulls, the opening of the book
+    /// for listening it starts, the handing over to the sheet.
     @State private var pull = PlayerPull()
+    @State private var pullOpening: Task<Void, Never>?
+    @State private var pullEnding: Task<Void, Never>?
     /// The height the full player opens at: compact over the text (requests-10 decision 65).
     @State private var playerOpening = PlayerDetent.compact
     /// The player's height while it is up, from its opening until its dismissal has
@@ -131,6 +135,13 @@ struct ReaderPage: View {
         // The cover reads in the page's light or dark: the status bar (which an environment
         // value never reached), the bars, and the sheets presented from here.
         .preferredColorScheme(palette.isDark ? .dark : .light)
+        // The bar's pull (decision 82): its panel, with the player laid out ahead of time,
+        // outside the navigation stack, as the player has one of its own.
+        .overlay {
+            if hasShownControls, canPullPlayer, isReading, usableWidth > 0, screenHeight > 0 {
+                PlayerPullPanel(pull: pull, screen: CGSize(width: usableWidth, height: screenHeight))
+            }
+        }
         // The status bar comes and goes with the bars, in every page turn (the owner's call);
         // with the bars hidden, scrolling text runs under its place.
         .statusBarHidden(!showsControls)
@@ -194,9 +205,6 @@ struct ReaderPage: View {
         .onChange(of: reader.app.listeningStop) { _, stop in
             if stop?.bookID == reader.bookID { reader.listeningStopped() }
         }
-        .onChange(of: pull.letGo) { _, target in
-            if let target, target != .dismiss { pullLetGo() }
-        }
         // Sleep Timer on the Home Screen icon's menu (decision 78): the player, where the
         // timer counts down, unless another sheet is up (one sheet at a time).
         .onChange(of: reader.app.readerPlayerRequest) {
@@ -236,12 +244,13 @@ struct ReaderPage: View {
         // and its height: at compact it is nonmodal and the reader stays usable (addendum A5).
         .sheet(isPresented: $isShowingPlayer, onDismiss: playerDismissed) {
             FullPlayerView(
-                opening: playerOpening, screenHeight: screenHeight, isNonmodalAtCompact: true, pull: pull,
+                opening: playerOpening, screenHeight: screenHeight, isNonmodalAtCompact: true,
                 onSheetFrame: { frame in
                     // A report after the dismissal finished (the sheet's own size at the
                     // origin, once it left the window) is not a sheet over the text.
                     guard playerDetent != nil else { return }
                     reader.setPlayerSheet(frame)
+                    pullSheetShown()
                     let top = PlayerOverReader.sheetTop(of: frame, screenHeight: screenHeight)
                     if top != playerSheet.top { playerSheet.top = top }
                 },
@@ -297,27 +306,31 @@ struct ReaderPage: View {
     /// 回到朗读位置 over the bottom bar. The bar is made the first time the controls show
     /// and then kept, faded out, untouchable and hidden from VoiceOver while they are
     /// hidden (design.md §1.2's keep-alive fallback: making it at each show cost more than a
-    /// 120 Hz frame, measured), and likewise while the compact player covers it (its glass
-    /// would show through the sheet's, and VoiceOver would reach its buttons under it), in
-    /// place, so the band the text follows in does not change. It sits where the system's
+    /// 120 Hz frame, measured), and likewise while the player is up at any height (at compact
+    /// its glass would show through the sheet's, and VoiceOver would reach its buttons under
+    /// it; a pull's large sheet comes over it), in place, so the band the text follows in does
+    /// not change. It sits where the system's
     /// bottom bar sat, its bottom 6 points into the home indicator's band; with the bars
     /// hidden the button sits in the page's footer band.
     private var bottomControls: some View {
         ZStack(alignment: .bottom) {
             if hasShownControls {
-                let showsBar = showsControls && !isUsableUnderPlayer
+                let showsBar = showsControls && playerDetent == nil
                 ReaderBottomBar(reader: reader, pull: pull, canPullPlayer: canPullPlayer) {
                     openPlayer()
-                } pullsPlayer: {
-                    openPlayer(animated: false)
+                } pullsPlayer: { capsule, symbols, itemWidth, top in
+                    pullBegan(capsule: capsule, symbols: symbols, itemWidth: itemWidth, top: top)
+                } letsPullGo: { velocity in
+                    pullLetGo(velocity: velocity)
                 }
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bottomBarTop = $0 }
                     .padding(.bottom, barBottomPadding)
                     .opacity(showsBar ? 1 : 0)
-                    // A swipe up keeps its touch while the player it pulls covers the bar.
+                    // A swipe up keeps its touch to the lift even if the bars hide meanwhile.
                     .allowsHitTesting(showsBar || pull.isDragging)
                     .accessibilityHidden(!showsBar)
-                    .animation(.easeInOut(duration: 0.2), value: isUsableUnderPlayer)
+                    // At once when a pull's sheet takes the panel's place over it.
+                    .animation(pull.isActive ? nil : .easeInOut(duration: 0.2), value: playerDetent == nil)
             }
             // 8 points between the button's capsule and the bar: the button is drawn 5
             // points past its 18-point band on either side. Over the compact player, just above
@@ -479,56 +492,99 @@ struct ReaderPage: View {
     /// full player, compact over the text, and the listening sentence brought above it once
     /// the sheet settles when the reader wants that (`playerWillOpen`). On an iPad at full
     /// width the sheet is a form sheet, which has no heights: it opens large, as before.
-    ///
-    /// The bar's swipe up (decision 82) presents it with no animation of its own: its top
-    /// follows the finger from the bar's top edge (`PlayerPull`).
-    private func openPlayer(_ opening: PlayerDetent? = nil, animated: Bool = true) {
+    private func openPlayer(_ opening: PlayerDetent? = nil) {
         Task {
             await reader.app.openForReader(bookID: reader.bookID)
-            // A pull let go before the book was open for listening: nothing followed the
-            // finger, so the player comes as Now Playing opens it, unless the finger was
-            // going back down.
-            if !animated, case .released(_, let velocity) = pull.state {
-                pull.state = nil
-                if velocity <= 0 { presentPlayer(opening) }
-                return
-            }
-            presentPlayer(opening, animated: animated)
+            presentPlayer(opening)
         }
     }
 
+    /// `animated` false: the sheet comes at once where a pull's panel came to rest
+    /// (decision 82).
     private func presentPlayer(_ opening: PlayerDetent?, animated: Bool = true) {
         guard !isShowingPlayer else { return }
         let opening = opening ?? (horizontalSizeClass == .regular ? .large : .compact)
         playerOpening = opening
         playerDetent = opening
-        // A pull's state is the swipe up's alone: none left over for a player opened otherwise
-        // (one opened while a finger pulls is the pull's).
-        if animated, !pull.isDragging {
-            pull.state = nil
-            reader.playerWillOpen()
-        }
-        if let top = pull.state?.top, !animated {
-            PlayerPullDetent.height = FullPlayerView.estimatedPullHeight(top: top, screenHeight: screenHeight)
-        }
-        // Under a pull the sentence comes above the sheet once the player has taken the
-        // finger's release and stays (`pullLetGo`), not while the finger still holds it.
+        reader.playerWillOpen()
         var transaction = Transaction()
         transaction.disablesAnimations = !animated
         withTransaction(transaction) { isShowingPlayer = true }
     }
 
-    /// Whether the bar's swipe up pulls the player with the finger (decision 82): where the
-    /// sheet has its compact height (not iPhone landscape, not a form sheet at regular width).
+    // MARK: - The bar's pull (decision 82)
+
+    /// Whether the bar's swipe up pulls the player's panel with the finger: where the sheet
+    /// has its compact height (not iPhone landscape, not a form sheet at regular width).
     private var canPullPlayer: Bool {
         horizontalSizeClass != .regular && verticalSizeClass != .compact
     }
 
-    /// The swipe up let the player go and it stays: the listening sentence comes above it
-    /// once it settles, as when the headphones open it.
-    private func pullLetGo() {
-        guard playerDetent != nil, isShowingPlayer else { return }
-        reader.playerWillOpen()
+    /// A swipe up began on the capsule: the panel comes out of it, laid out for the heights
+    /// the sheet would have now, and the book is opened for listening meanwhile, as the
+    /// headphones open it.
+    private func pullBegan(capsule: CGRect, symbols: [String], itemWidth: CGFloat, top: CGFloat) {
+        guard !isShowingPlayer, !pull.isActive, screenHeight > 0 else { return }
+        let screen = CGSize(width: usableWidth > 0 ? usableWidth : longerSide, height: screenHeight)
+        let compact = PlayerSheetHeight.compact(
+            column: PlayerSheetHeight.remembered[dynamicTypeSize] ?? PlayerSheetHeight.estimatedColumn,
+            bar: PlayerSheetHeight.bar, screenHeight: screenHeight)
+        let large = PlayerSheetTravel.largeHeight(
+            measured: PlayerSheetHeight.rememberedLarge[screenHeight], screenHeight: screenHeight) ?? compact
+        let geometry = PlayerPullGeometry(
+            capsule: capsule, screen: screen, compactHeight: compact, largeHeight: large,
+            sheet: FloatingSheet.current(screen: screen), symbols: symbols, itemWidth: itemWidth,
+            bottomInset: bottomSafeArea)
+        pull.begin(geometry, top: top)
+        let bookID = reader.bookID
+        pullOpening = Task { await reader.app.openForReader(bookID: bookID) }
+    }
+
+    /// The finger let the pull go: the panel springs to where it settles, back into the
+    /// capsule or to a height, where the sheet then takes its place.
+    private func pullLetGo(velocity: CGFloat) {
+        guard let (target, top) = pull.release(velocity: velocity) else { return }
+        withAnimation(PlayerPullPanel.settle, completionCriteria: .logicallyComplete) {
+            pull.top = top
+            // To large: on to the large sheet's own shape, where the sheet comes as it is.
+            if target == .large { pull.fullness = 1 }
+        } completion: {
+            guard pull.settling == target else { return }
+            switch target {
+            case .dismiss:
+                pull.end()
+            case .compact, .large:
+                presentPulled(target)
+            }
+        }
+    }
+
+    /// The panel is at rest at a height: the sheet is presented there with no animation, and
+    /// the panel goes once the sheet is on screen (`pullSheetShown`).
+    private func presentPulled(_ target: PlayerPull.Target) {
+        let opening = pullOpening
+        Task {
+            await opening?.value
+            guard pull.settling == target else { return }
+            guard !isShowingPlayer, !isShowingSheet else {
+                pull.end()
+                return
+            }
+            presentPlayer(target == .large ? .large : .compact, animated: false)
+        }
+    }
+
+    /// The sheet's first frame after a pull presented it: the panel under it goes once the
+    /// sheet is drawn.
+    private func pullSheetShown() {
+        guard pull.settling != nil, pullEnding == nil else { return }
+        pullEnding = Task {
+            // The next turn of the main loop: the sheet is drawn by then (seen, iOS 27.2: one
+            // frame shows both, none shows neither).
+            await Task.yield()
+            pull.end()
+            pullEnding = nil
+        }
     }
 
     /// The player's dismissal has finished: the text has its whole band again, and what a

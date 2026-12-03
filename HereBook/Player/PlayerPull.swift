@@ -3,84 +3,305 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// The reader bar's swipe up (decision 82): a drag that leaves the bar's capsule mainly up
-/// presents the full player at once, with no animation of its own, and its top follows the
-/// finger: it starts at the bar's top edge, so the bar turns into the player, and moves as
-/// far as the finger does, from the bar's top to the large height (the compact column's
-/// layout and decision 76's expand follow its height as they follow any drag of the sheet).
-/// Let go, it settles where the finger's travel and speed point (`PlayerPull.target`):
-/// compact, large, or away below half the compact height.
+/// The reader bar's swipe up (decision 82, as the owner revised it after trying it): a drag
+/// that leaves the bar's capsule mainly up pulls the player's panel out of the capsule under
+/// the finger. No sheet moves while the finger is down: the capsule's glass becomes the panel
+/// (`PlayerPullPanel`), its top under the finger, widening as the scrubber's track does and
+/// pushing the chapter buttons off the screen while the capsule's icons fade out and the
+/// compact player, laid out ahead of time, fades in inside it; past the compact height it
+/// goes on toward the large one, the player's layout opening with it (decision 76). Back down
+/// to the bar it closes into the capsule again, the same way backwards. Let go, it settles
+/// where the finger's place and speed point (`Target`): back into the capsule, at the compact
+/// height or at the large one (where it goes on to the large sheet's own shape, `fullness`);
+/// at either height the real sheet then takes its place, presented with no animation exactly
+/// where the panel came to rest.
 ///
-/// The reader writes the finger here; the player reads it, sizes its sheet to put its top
-/// there and settles it on the lift.
+/// The bar writes the finger here (`top`); the panel and the bar draw from it; the reader
+/// settles it and presents the sheet.
 @Observable
 @MainActor
 final class PlayerPull {
-    enum State: Equatable {
-        /// The finger is on the bar: the sheet's top goes to `top` (window points).
-        case dragging(top: CGFloat)
-        /// The finger lifted at `top`, moving `velocity` points a second (positive down); or
-        /// the system canceled the touch (`velocity` 0).
-        case released(top: CGFloat, velocity: CGFloat)
-
-        var top: CGFloat {
-            switch self {
-            case .dragging(let top), .released(let top, _): top
-            }
-        }
-    }
-
-    /// Nil while no pull is under way, or once the player took the last one's release.
-    var state: State? {
-        didSet {
-            let dragging = if case .dragging = state { true } else { false }
-            if dragging != isDragging { isDragging = dragging }
-        }
-    }
-    /// Where the player sent the last pull it let go (nil while a pull is under way): the
-    /// reader brings the listening sentence above a player that stays.
-    var letGo: Target?
-
-    /// A finger is pulling now: changed only as a pull begins and ends, so the reader page,
-    /// which reads it, is not drawn again at every move.
+    /// The panel's drawn top on screen while a pull shows (window points); nil otherwise.
+    /// A release animates it to where the pull settles.
+    var top: CGFloat?
+    /// How far the panel has gone from the floating sheet's shape at the large height to the
+    /// large sheet's (full width, higher, its content unscaled): 0 but in a release to large,
+    /// which animates it to 1 with `top`.
+    var fullness: CGFloat = 0
+    /// The pull's shapes, fixed as it begins; nil with no pull.
+    private(set) var geometry: PlayerPullGeometry?
+    /// Where the finger let the pull go (nil while it is down or with no pull).
+    private(set) var settling: Target?
+    /// A finger is pulling now: changed only as a pull begins and ends, so what reads it is
+    /// not drawn again at every move.
     private(set) var isDragging = false
 
-    /// The shortest the sheet is made while the finger pulls it.
-    nonisolated static let minimumHeight: CGFloat = 24
-
-    /// Where a pull let go at `height` (the sheet's layout height), moving `velocity`
-    /// points a second (positive down, in the sheet's layout points), settles. Pure.
+    /// Where a pull let go settles.
     enum Target: Equatable {
-        case dismiss, compact, large
+        /// Back into the capsule.
+        case dismiss
+        case compact, large
+    }
+
+    var isActive: Bool { geometry != nil }
+
+    func begin(_ geometry: PlayerPullGeometry, top: CGFloat) {
+        self.geometry = geometry
+        settling = nil
+        fullness = 0
+        isDragging = true
+        self.top = geometry.clampedTop(top)
+    }
+
+    func move(to top: CGFloat) {
+        guard isDragging, let geometry else { return }
+        self.top = geometry.clampedTop(top)
+    }
+
+    /// The finger lifted moving `velocity` points a second (positive down): where the pull
+    /// settles, and the panel's top there (nil with no pull).
+    func release(velocity: CGFloat) -> (target: Target, top: CGFloat)? {
+        guard isDragging, let geometry, let top else { return nil }
+        isDragging = false
+        let target = geometry.target(top: top, velocity: velocity)
+        settling = target
+        return (target, geometry.top(for: target))
+    }
+
+    /// The pull is over: the bar is itself again, or the sheet has taken the panel's place.
+    func end() {
+        top = nil
+        fullness = 0
+        geometry = nil
+        settling = nil
+        isDragging = false
     }
 
     /// How far ahead a release's speed carries it, in seconds: the system sheet's own
     /// projection is close to a scroll view's normal deceleration over about this long.
     nonisolated static let projection: CGFloat = 0.2
-    /// Below this share of the compact height (projected), the player goes.
+    /// Below this share of the compact height (projected), the pull closes into the capsule.
     nonisolated static let dismissShare: CGFloat = 0.5
 
+    /// Where a pull let go at `height` (a layout height, compact's units), moving `velocity`
+    /// layout points a second (positive down), settles. Pure.
     nonisolated static func target(height: CGFloat, velocity: CGFloat, compact: CGFloat, large: CGFloat?) -> Target {
         let projected = height - velocity * projection
         if projected < compact * dismissShare { return .dismiss }
         if let large, large > compact, projected > (compact + large) / 2 { return .large }
         return .compact
     }
+}
 
-    /// The layout height that puts the sheet's top at `top` on screen, from a sheet last
-    /// reported `reportedHeight` tall in layout with its drawn top at `reportedTop`, kept
-    /// between `minimum` and `maximum`. Pure.
-    ///
-    /// The sheet's top moves a point per point of height: the floating sheet is drawn a
-    /// little smaller than its layout (0.96 on the iPhone 18 Pro simulator, iOS 27.2), and
-    /// smaller still while it is short (0.86 at 61 points), so its top moves a little less than
-    /// its height, and a step by the drawn share overshot the finger by up to 60 points as the
-    /// share grew under 130 points; a step by the whole height falls short by 4% of the
-    /// finger's move between two reports, a fraction of a point, made up by the next.
-    nonisolated static func height(
-        forTop top: CGFloat, reportedHeight: CGFloat, reportedTop: CGFloat, minimum: CGFloat, maximum: CGFloat
-    ) -> CGFloat {
-        min(max(reportedHeight + reportedTop - top, minimum), max(maximum, minimum))
+/// How the floating player sheet is drawn at its compact height and between it and the large
+/// one: its content smaller than its layout by `scale`, centered, the content's bottom at
+/// `bottom`; its glass from the content's top down to `glassBottom`, into the home indicator's
+/// band, its top corners rounded by `cornerRadius` and its bottom ones, concentric with the
+/// display's, by `bottomCornerRadius` (as drawn). Measured on the iPhone 18 Pro simulator,
+/// iOS 27.2: 386 of 402 points wide (0.96), the content's bottom 40.6 points above the
+/// screen's and the glass's 7.3, corners of a circular 36.7 points at the top and about 55 at
+/// the bottom; learned from the real sheet at rest at compact (`learn`).
+struct FloatingSheet: Equatable {
+    var scale: CGFloat
+    var bottom: CGFloat
+    var glassBottom: CGFloat
+    var cornerRadius: CGFloat = Self.cornerRadius
+    var bottomCornerRadius: CGFloat = Self.bottomCornerRadius
+
+    nonisolated static let estimatedBottomGap: CGFloat = 40.6
+    nonisolated static let glassBottomGap: CGFloat = 7.3
+    nonisolated static let estimatedSideInset: CGFloat = 8
+    nonisolated static let cornerRadius: CGFloat = 36.7
+    nonisolated static let bottomCornerRadius: CGFloat = 55
+
+    /// The sheet as last seen at rest at compact in this process, by screen height.
+    @MainActor static var learned: [CGFloat: FloatingSheet] = [:]
+
+    @MainActor static func current(screen: CGSize) -> FloatingSheet {
+        learned[screen.height] ?? estimate(screen: screen)
+    }
+
+    nonisolated static func estimate(screen: CGSize) -> FloatingSheet {
+        let width = max(screen.width, 1)
+        return FloatingSheet(
+            scale: (width - 2 * estimatedSideInset) / width, bottom: screen.height - estimatedBottomGap,
+            glassBottom: screen.height - glassBottomGap)
+    }
+
+    /// The sheet's drawn frame at rest at compact (floating: inset from the sides).
+    @MainActor static func learn(frame: CGRect, screenHeight: CGFloat) {
+        guard frame.minX > 0.5, frame.width > 0, screenHeight > 0 else { return }
+        // At compact the sheet is only ever lower than at rest while a swipe moves it down
+        // (a swipe up resizes it, its bottom staying): a learned bottom never moves down.
+        if let known = learned[screenHeight], frame.maxY > known.bottom + 0.5 { return }
+        learned[screenHeight] = FloatingSheet(
+            scale: frame.width / (frame.width + 2 * frame.minX), bottom: frame.maxY,
+            glassBottom: screenHeight - glassBottomGap)
+    }
+}
+
+/// The pull's shapes in window points, from the capsule to the floating sheet (pure).
+///
+/// The panel's top is the pull's one value; everything else follows from it. Its `progress`
+/// is how far the top has come from the capsule's top to the compact sheet's (0 to 1); over
+/// the first 40% of it the panel widens from the capsule to the sheet's width and its
+/// corners go from the capsule's to the sheet's, as the scrubber's track opens, and the
+/// chapter buttons are pushed out; the capsule's icons fade out over the first quarter and
+/// the player fades in from 15% to 60%. Past compact the panel is the floating sheet at the
+/// height under the finger, up to the large height, and the reader under it dims as under
+/// the real sheet (`dim`).
+struct PlayerPullGeometry: Equatable {
+    /// The capsule as it stood when the pull began.
+    var capsule: CGRect
+    var screen: CGSize
+    /// The compact and large layout heights (`PlayerSheetHeight`, `PlayerSheetTravel`).
+    var compactHeight: CGFloat
+    var largeHeight: CGFloat
+    var sheet: FloatingSheet
+    /// The capsule's symbols, leading to trailing, and each one's width: the panel draws
+    /// them over its glass as they fade out (the bar's own are hidden while it pulls).
+    var symbols: [String] = []
+    var itemWidth: CGFloat = 0
+    /// The screen's bottom safe area: the large sheet's content ends above it.
+    var bottomInset: CGFloat = 0
+
+    nonisolated static let widenShare: CGFloat = 0.4
+    nonisolated static let iconFade: CGFloat = 0.25
+    nonisolated static let contentFade: ClosedRange<CGFloat> = 0.15...0.6
+    /// The reader's dimming under the panel at the large height: the real sheet's takes the
+    /// dark page's 37 of 255 down to about 15 (measured, iOS 27.2; it is also tinted by what is
+    /// under it, which a plain black cannot follow).
+    nonisolated static let largeDim: CGFloat = 0.6
+    /// The large sheet's top corners, as drawn (measured, iOS 27.2); its bottom ones are
+    /// square, the display's own corners rounding them.
+    nonisolated static let largeCornerRadius: CGFloat = 38
+
+    /// The panel's drawn top at compact, and at large (floating).
+    var compactTop: CGFloat { sheet.bottom - compactHeight * sheet.scale }
+    var largeTop: CGFloat { sheet.bottom - max(largeHeight, compactHeight) * sheet.scale }
+
+    /// The large sheet's top: its content full height above the bottom safe area.
+    var fullLargeTop: CGFloat { screen.height - bottomInset - max(largeHeight, compactHeight) }
+
+    func clampedTop(_ top: CGFloat) -> CGFloat {
+        min(max(top, largeTop), capsule.minY)
+    }
+
+    /// 0 at the capsule, 1 at compact and above.
+    func progress(top: CGFloat) -> CGFloat {
+        let span = capsule.minY - compactTop
+        guard span > 0 else { return 1 }
+        return Self.clamp((capsule.minY - top) / span)
+    }
+
+    /// The large layout's share between compact and large (`PlayerCollapse.travel`).
+    func travel(top: CGFloat, fullness: CGFloat = 0) -> CGFloat {
+        PlayerCollapse.travel(height: layoutHeight(top: top, fullness: fullness), compact: compactHeight, large: largeHeight) ?? 0
+    }
+
+    /// The player's layout height in the panel: compact while the panel is shorter (the
+    /// panel shows its top part), else the height under the finger; `fullness` of the way to
+    /// the large sheet's, the content's top, bottom and scale blended as the panel's are.
+    func layoutHeight(top: CGFloat, fullness: CGFloat = 0) -> CGFloat {
+        let minY = Self.lerp(clampedTop(top), fullLargeTop, fullness)
+        let bottom = Self.lerp(sheet.bottom, screen.height - bottomInset, fullness)
+        let height = (bottom - minY) / max(contentScale(fullness: fullness), 0.01)
+        return min(max(height, compactHeight), max(largeHeight, compactHeight))
+    }
+
+    /// The share of the widening (the panel's width, its corners, the chapter buttons' push).
+    func widening(top: CGFloat) -> CGFloat {
+        Self.smoothstep(progress(top: top) / Self.widenShare)
+    }
+
+    /// The panel as drawn, `fullness` of the way from the floating sheet's shape to the large
+    /// sheet's.
+    func panel(top: CGFloat, fullness: CGFloat = 0) -> CGRect {
+        let floating = floatingPanel(top: top)
+        guard fullness > 0 else { return floating }
+        let full = CGRect(x: 0, y: fullLargeTop, width: screen.width, height: screen.height - fullLargeTop)
+        return CGRect(
+            x: Self.lerp(floating.minX, full.minX, fullness), y: Self.lerp(floating.minY, full.minY, fullness),
+            width: Self.lerp(floating.width, full.width, fullness),
+            height: Self.lerp(floating.height, full.height, fullness))
+    }
+
+    /// Where the player in the panel is drawn: at the panel's top, but never on the large
+    /// sheet's top, which is the status bar's bottom edge. There, as the panel settled to
+    /// large, the preview's navigation bar took the status bar's height into its own and
+    /// the whole player jumped 16 pt up for the last frames before the sheet came (iPhone
+    /// 18 Pro, iOS 27.2: from 62 pt; one pixel lower, it stays put). The sheet takes its
+    /// place a pixel higher.
+    func previewTop(top: CGFloat, fullness: CGFloat = 0, pixel: CGFloat) -> CGFloat {
+        max(panel(top: top, fullness: fullness).minY, fullLargeTop + pixel)
+    }
+
+    /// The player's scale in the panel: the floating sheet's, or none in the large sheet.
+    func contentScale(fullness: CGFloat = 0) -> CGFloat {
+        Self.lerp(sheet.scale, 1, fullness)
+    }
+
+    private func floatingPanel(top: CGFloat) -> CGRect {
+        let top = clampedTop(top)
+        let p = progress(top: top)
+        let w = widening(top: top)
+        let sheetWidth = screen.width * sheet.scale
+        let sheetMinX = (screen.width - sheetWidth) / 2
+        let minX = Self.lerp(capsule.minX, sheetMinX, w)
+        let maxX = Self.lerp(capsule.maxX, sheetMinX + sheetWidth, w)
+        let maxY = max(Self.lerp(capsule.maxY, sheet.glassBottom, p), top + capsule.height)
+        return CGRect(x: minX, y: top, width: maxX - minX, height: maxY - top)
+    }
+
+    /// The panel's top corners' radius, from the capsule's to the sheet's.
+    func cornerRadius(top: CGFloat, fullness: CGFloat = 0) -> CGFloat {
+        Self.lerp(radius(toward: sheet.cornerRadius, top: top), Self.largeCornerRadius, fullness)
+    }
+
+    /// The panel's bottom corners' radius, from the capsule's to the sheet's.
+    func bottomCornerRadius(top: CGFloat, fullness: CGFloat = 0) -> CGFloat {
+        Self.lerp(radius(toward: sheet.bottomCornerRadius, top: top), 0, fullness)
+    }
+
+    private func radius(toward sheetRadius: CGFloat, top: CGFloat) -> CGFloat {
+        let rect = floatingPanel(top: top)
+        return min(Self.lerp(capsule.height / 2, sheetRadius, widening(top: top)), rect.height / 2, rect.width / 2)
+    }
+
+    func iconOpacity(top: CGFloat) -> CGFloat {
+        1 - Self.clamp(progress(top: top) / Self.iconFade)
+    }
+
+    func contentOpacity(top: CGFloat) -> CGFloat {
+        let p = progress(top: top)
+        return Self.clamp((p - Self.contentFade.lowerBound) / (Self.contentFade.upperBound - Self.contentFade.lowerBound))
+    }
+
+    func dim(top: CGFloat) -> CGFloat {
+        Self.largeDim * travel(top: top)
+    }
+
+    /// Where a pull let go at `top`, moving `velocity` points a second (positive down),
+    /// settles: the panel's height in layout points, as the sheet's (`PlayerPull.target`).
+    func target(top: CGFloat, velocity: CGFloat) -> PlayerPull.Target {
+        let scale = max(sheet.scale, 0.01)
+        let height = (sheet.bottom - clampedTop(top)) / scale
+        return PlayerPull.target(height: height, velocity: velocity / scale, compact: compactHeight, large: largeHeight)
+    }
+
+    func top(for target: PlayerPull.Target) -> CGFloat {
+        switch target {
+        case .dismiss: capsule.minY
+        case .compact: compactTop
+        case .large: largeTop
+        }
+    }
+
+    nonisolated static func clamp(_ value: CGFloat) -> CGFloat { min(max(value, 0), 1) }
+    nonisolated static func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
+    nonisolated static func smoothstep(_ value: CGFloat) -> CGFloat {
+        let t = clamp(value)
+        return t * t * (3 - 2 * t)
     }
 }
 
@@ -109,19 +330,5 @@ struct PullVelocity: Equatable {
     func velocity(liftedAt y: CGFloat, time: TimeInterval) -> CGFloat {
         guard let first = samples.first(where: { time - $0.time <= Self.window }), time > first.time else { return 0 }
         return (y - first.y) / CGFloat(time - first.time)
-    }
-}
-
-/// The sheet's height while the reader bar's pull holds it (decision 82): one detent whose
-/// height moves with the finger, so the sheet keeps the same selected detent all the way and
-/// only its height is resolved again (`PlayerSheetMotion.invalidateDetents`); a new
-/// `.height` detent at each move made the system put the sheet back at another of its heights
-/// for a frame and animate it to the new one (seen in the simulator, iOS 27.2).
-struct PlayerPullDetent: CustomPresentationDetent {
-    /// The layout height asked for now; one player sheet is up at a time.
-    nonisolated(unsafe) static var height: CGFloat = PlayerPull.minimumHeight
-
-    static func height(in context: Context) -> CGFloat? {
-        min(height, context.maxDetentValue)
     }
 }

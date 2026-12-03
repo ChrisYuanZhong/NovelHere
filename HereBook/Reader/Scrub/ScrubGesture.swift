@@ -11,9 +11,10 @@ import Foundation
 /// - A drag that passes the slop first, mainly sideways, opens it at once, and the same drag
 ///   goes on scrubbing: the scrubber starts at the touch-down x and moves to where the
 ///   finger is, so the travel since the touch went down counts.
-/// - A drag that passes the slop first, mainly up, pulls the full player up from the bar
-///   (decision 82): the bar presents it and its top follows the finger (`pullBegin`,
-///   `pullMove`) until the lift lets it go (`pullEnd`). It never scrubs. A slow start the
+/// - A drag that passes the slop first, mainly up, pulls the player's panel out of the
+///   capsule (decision 82, `PlayerPull`, `PlayerPullPanel`): its top follows the finger
+///   (`pullBegin`, `pullMove`) until the lift lets it go (`pullEnd`), and the reader presents
+///   the sheet where the panel settles. It never scrubs. A slow start the
 ///   hold opened the scrubber for, the finger not yet past the slop, still pulls when it
 ///   leaves mainly up: the scrubber closes where it opened (`end`) and the pull begins.
 /// - A drag that passes the slop first, mainly down, gives the touch up: it never scrubs,
@@ -33,7 +34,7 @@ struct ScrubGesture: Equatable {
         case pressing
         /// The scrubber was asked to open; the finger drives it until the lift.
         case scrubbing
-        /// The finger left mainly up first: it pulls the full player up until the lift.
+        /// The finger left mainly up first: it pulls the player's panel up until the lift.
         case pulling
         /// The finger left mainly down first: the touch is the buttons' alone.
         case declined
@@ -50,13 +51,14 @@ struct ScrubGesture: Equatable {
         case end
         /// After `end`: the touch was a tap on the button under `x`, where it went down.
         case tap(atX: CGFloat)
-        /// Present the full player, its top following the finger `dy` points below where the
-        /// touch went down (negative: above it).
+        /// Begin the pull: the player's panel comes out of the capsule, its top following the
+        /// finger `dy` points below where the touch went down (negative: above it).
         case pullBegin(dy: CGFloat)
         /// The finger is `dy` points below where the touch went down while pulling.
         case pullMove(dy: CGFloat)
         /// The finger lifted while pulling (`lifted`), or the system canceled the touch: the
-        /// player settles at a height or goes.
+        /// panel settles at a height, where the sheet takes its place, or goes back into the
+        /// capsule.
         case pullEnd(lifted: Bool)
     }
 

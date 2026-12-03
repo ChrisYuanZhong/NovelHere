@@ -12,8 +12,9 @@ import SwiftUI
 /// 100 ms, or dragging sideways on it straight away, stretches its glass into a full-width
 /// track and pushes the chapter buttons off the screen (the owner's push, not a fade), and
 /// the finger slides on without lifting (requests-4 decision 28, `ScrubGesture`). Swiping
-/// up on the capsule pulls the full player up under the finger instead (decision 82,
-/// `PlayerPull`).
+/// up on the capsule pulls the player's panel out of it under the finger instead: its glass
+/// grows into the panel and pushes the chapter buttons off the screen as the track does
+/// (decision 82, `PlayerPull`, `PlayerPullPanel`).
 /// This is the one exception to PLAN §10's "glass comes only from standard components"; it
 /// uses `Glass.regular` only. Its metrics match the system bar it replaced (measured on the
 /// iPhone 18 Pro simulator: 48-point circles 28 points from the sides, a 106 × 48 capsule).
@@ -25,7 +26,8 @@ import SwiftUI
 /// adjustable "Position in Chapter" item instead. It owns the scrubber's three haptics.
 struct ReaderBottomBar: View {
     let reader: ReaderModel
-    /// The swipe up's finger, which the full player's top follows (decision 82).
+    /// The swipe up's pull (decision 82): the bar writes the finger, draws its push and hides
+    /// its capsule while the panel shows.
     let pull: PlayerPull
     /// Whether a swipe up pulls the player with the finger: not where the sheet shows full
     /// height (iPhone landscape) or as a form sheet (regular width), where it opens the
@@ -34,9 +36,12 @@ struct ReaderBottomBar: View {
     /// Opens the full player, compact over the text (the reader presents it, requests-10
     /// decision 65).
     let showsPlayer: () -> Void
-    /// A swipe up began: the reader presents the full player at once, with no animation, its
-    /// top where `pull` says (decision 82).
-    let pullsPlayer: () -> Void
+    /// A swipe up began: the reader begins the pull from the capsule (on screen), its symbols
+    /// and each one's width, the panel's top at `top` (decision 82).
+    let pullsPlayer: (_ capsule: CGRect, _ symbols: [String], _ itemWidth: CGFloat, _ top: CGFloat) -> Void
+    /// The swipe up's finger lifted moving this many points a second (positive down), or the
+    /// touch was canceled (0): the reader settles the pull.
+    let letsPullGo: (CGFloat) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
@@ -55,7 +60,7 @@ struct ReaderBottomBar: View {
     /// The full-width bar on screen.
     @State private var barFrame = CGRect.zero
     /// A swipe up pulls the player (decision 82): the bar's top when it began, where the
-    /// player's top starts, and the speed of the lift.
+    /// panel's top starts, and the speed of the lift.
     @State private var isPulling = false
     @State private var pullOrigin: CGFloat = 0
     @State private var releaseVelocity: CGFloat = 0
@@ -73,6 +78,9 @@ struct ReaderBottomBar: View {
     static let pushGap: CGFloat = 8
 
     private static let hapticsLogger = Logger(subsystem: "com.chriszhong.HereBook", category: "Haptics")
+    #if DEBUG
+    private static let pullLogger = Logger(subsystem: "com.chriszhong.HereBook", category: "Reader")
+    #endif
 
     var body: some View {
         let scrubbing = reader.isScrubbing
@@ -134,11 +142,14 @@ struct ReaderBottomBar: View {
                 .glassEffectTransition(.materialize)
                 .dynamicTypeSize(.large)
                 .accessibilityShowsLargeContentViewer()
-                .offset(x: scrubbing && !reduceMotion ? (towardLeading ? -push : push) : 0)
-                .allowsHitTesting(!scrubbing)
+                .modifier(ChapterPush(
+                    push: towardLeading ? -push : push, isScrubbing: scrubbing, reduceMotion: reduceMotion,
+                    top: pull.top ?? 0, geometry: pull.top == nil ? nil : pull.geometry))
+                .allowsHitTesting(!scrubbing && !pull.isActive)
                 .accessibilityHidden(scrubbing)
         }
     }
+
 
     // MARK: - Center
 
@@ -156,7 +167,10 @@ struct ReaderBottomBar: View {
                     .glassEffectTransition(reduceMotion ? .materialize : .matchedGeometry)
             } else {
                 capsule
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    // While the pull's panel shows it is the capsule's glass and draws its
+                    // icons (`PlayerPullPanel`).
+                    .opacity(pull.isActive ? 0 : 1)
+                    .glassEffect(pull.isActive ? .identity : .regular.interactive(), in: .capsule)
                     .glassEffectID("center", in: glass)
                     .glassEffectTransition(reduceMotion ? .materialize : .matchedGeometry)
                     // Stop's coming and going: the glass's width animates with the items it
@@ -317,7 +331,7 @@ struct ReaderBottomBar: View {
                 pullBegan(dy: dy)
             case .pullMove(let dy):
                 guard isPulling else { break }
-                pull.state = .dragging(top: pullOrigin + dy)
+                pull.move(to: pullOrigin + dy)
             case .pullEnd(let lifted):
                 pullEnded(lifted: lifted)
             }
@@ -328,6 +342,8 @@ struct ReaderBottomBar: View {
     /// the button the touch went down on acts, as its own tap would have (`CapsuleHit`: the
     /// capsule sits in the bar's middle, its items from the leading side).
     private func tapped(atX x: CGFloat) {
+        // The pull's panel covers the capsule until the sheet takes its place.
+        guard !pull.isActive else { return }
         let hit = CapsuleHit.item(
             atX: x, midX: barFrame.midX, showsStop: showsStop, itemWidth: itemWidth,
             rightToLeft: layoutDirection == .rightToLeft)
@@ -350,6 +366,7 @@ struct ReaderBottomBar: View {
     /// A hold or a drag: the buttons' taps are off until after the lift, and the scrubber
     /// opens if it can (nothing opens, and no haptic plays, while the text isn't at rest).
     private func scrubBegan(atX x: CGFloat) {
+        guard !pull.isActive else { return }
         didHold = true
         holdRelease?.cancel()
         let bar = ScrubBar(
@@ -371,11 +388,12 @@ struct ReaderBottomBar: View {
 
     // MARK: - The swipe up (decision 82)
 
-    /// A swipe up began `dy` points from the touch-down: the player comes up from the bar's
-    /// top edge, following the finger. Not while the book isn't open for reading (Now
-    /// Playing is off then). The buttons' taps are off until after the lift.
+    /// A swipe up began `dy` points from the touch-down: the panel comes out of the capsule,
+    /// its top following the finger from the capsule's. Not while the book isn't open for
+    /// reading (Now Playing is off then), nor while a pull let go is still settling. The
+    /// buttons' taps are off until after the lift.
     private func pullBegan(dy: CGFloat) {
-        guard isReading else { return }
+        guard isReading, !pull.isActive else { return }
         didHold = true
         holdRelease?.cancel()
         guard canPullPlayer else {
@@ -384,22 +402,32 @@ struct ReaderBottomBar: View {
         }
         pullOrigin = barFrame.minY
         isPulling = true
-        pull.letGo = nil
-        pull.state = .dragging(top: pullOrigin + dy)
-        pullsPlayer()
+        let width = itemWidth
+        let symbols = [reader.isPlayingHere ? "pause.fill" : "play.fill"] + (showsStop ? ["stop.fill"] : []) + ["headphones"]
+        let capsuleWidth = width * CGFloat(symbols.count)
+        let capsule = CGRect(
+            x: barFrame.midX - capsuleWidth / 2, y: barFrame.minY, width: capsuleWidth, height: Self.capsuleItem.height)
+        // Leading to trailing: the panel's row follows the layout direction, as the capsule's.
+        pullsPlayer(capsule, symbols, width, pullOrigin + dy)
     }
 
-    /// The finger lifted (or the touch was canceled): the player settles or goes.
+    /// The finger lifted (or the touch was canceled): the panel settles.
     private func pullEnded(lifted: Bool) {
         guard isPulling else {
             releaseTaps()
             return
         }
         isPulling = false
-        let top = pull.state?.top ?? pullOrigin
-        pull.state = .released(top: top, velocity: lifted ? releaseVelocity : 0)
+        #if DEBUG
+        Self.pullLogger.debug(
+            "Pull end: lifted \(lifted), top \(pull.top ?? -1, format: .fixed(precision: 1)), velocity \(releaseVelocity, format: .fixed(precision: 0))")
+        #endif
+        letsPullGo(lifted ? releaseVelocity : 0)
         releaseTaps()
     }
+
+    /// How far the pull's panel has widened (0 to 1): the chapter buttons are pushed out by
+    /// as much (decision 82).
 
     private func scrubEnded() {
         reader.endScrub()
@@ -524,5 +552,29 @@ enum CapsuleHit: Equatable {
         let fromLeading = rightToLeft ? (midX + width / 2) - x : x - (midX - width / 2)
         let index = Int((fromLeading / max(itemWidth, 1)).rounded(.down))
         return items[min(max(index, 0), items.count - 1)]
+    }
+}
+
+/// A chapter button's place: out past the screen's edge (`push`, signed) while scrubbing; as
+/// far as the pull's panel has widened while it shows, read from the panel's top as it is
+/// drawn, so the buttons keep to its edges through a release's animation too. Under Reduce
+/// Motion they stay and fade instead.
+private struct ChapterPush: ViewModifier, Animatable {
+    let push: CGFloat
+    let isScrubbing: Bool
+    let reduceMotion: Bool
+    var top: CGFloat
+    let geometry: PlayerPullGeometry?
+
+    nonisolated var animatableData: CGFloat {
+        get { top }
+        set { top = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let widening = geometry?.widening(top: top) ?? 0
+        content
+            .offset(x: reduceMotion ? 0 : push * (isScrubbing ? 1 : widening))
+            .opacity(reduceMotion ? 1 - widening : 1)
     }
 }

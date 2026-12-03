@@ -61,20 +61,6 @@ final class PlayerSheetMotion {
         onFrame = nil
     }
 
-    /// Has the system ask the sheet's custom detents for their heights again, at once (not
-    /// inside an animation of the sheet): the reader bar's pull (decision 82) moves its
-    /// detent's height with the finger (`PlayerPullDetent`).
-    func invalidateDetents() {
-        var responder: UIResponder? = marker
-        while let current = responder {
-            if let controller = current as? UIViewController, let sheet = controller.sheetPresentationController {
-                sheet.invalidateDetents()
-                return
-            }
-            responder = current.next
-        }
-    }
-
     fileprivate func frame(_ link: CADisplayLink) {
         let offset = heightOffset(at: link.targetTimestamp)
         let onFrame = onFrame

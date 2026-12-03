@@ -3,15 +3,126 @@ import Foundation
 import Testing
 @testable import HereBook
 
-/// The reader bar's swipe up (decision 82): the sheet's height under the finger, the
+/// The reader bar's swipe up (decision 82): the panel's shapes under the finger, the
 /// finger's speed at the lift, and where a let-go pull settles.
 struct PlayerPullTests {
-    @Test func theHeightPutsTheTopUnderTheFinger() {
-        // A sheet 224 tall drawn from 618: the finger 100 points higher asks 100 more.
-        #expect(PlayerPull.height(forTop: 518, reportedHeight: 224, reportedTop: 618, minimum: 24, maximum: 778) == 324)
-        // Down past its bottom it stops at the minimum; up past large, at large.
-        #expect(PlayerPull.height(forTop: 900, reportedHeight: 224, reportedTop: 618, minimum: 24, maximum: 778) == 24)
-        #expect(PlayerPull.height(forTop: 0, reportedHeight: 224, reportedTop: 618, minimum: 24, maximum: 778) == 778)
+    /// The iPhone 18 Pro's shapes (measured, iOS 27.2): the two-item capsule, 106 wide over the
+    /// bar, and the floating sheet, 0.96 of the screen's width, its content's bottom 40.6
+    /// points up and its glass's 7.3.
+    private let geometry = PlayerPullGeometry(
+        capsule: CGRect(x: 148, y: 800, width: 106, height: 48), screen: CGSize(width: 402, height: 874),
+        compactHeight: 224, largeHeight: 778,
+        sheet: FloatingSheet(scale: 0.96, bottom: 833.4, glassBottom: 866.7), bottomInset: 34)
+
+    private func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 0.01 }
+
+    @Test func thePanelGrowsFromTheCapsuleToTheFloatingSheet() {
+        #expect(near(geometry.compactTop, 618.36))
+        #expect(near(geometry.largeTop, 86.52))
+        // At the capsule's top, the panel is the capsule.
+        #expect(geometry.panel(top: 800) == geometry.capsule)
+        #expect(near(geometry.cornerRadius(top: 800), 24))
+        // At compact, it is the floating sheet as drawn.
+        let compact = geometry.panel(top: geometry.compactTop)
+        #expect(near(compact.minX, 8.04) && near(compact.width, 385.92) && near(compact.maxY, 866.7))
+        #expect(near(geometry.cornerRadius(top: geometry.compactTop), 36.7))
+        #expect(near(geometry.bottomCornerRadius(top: geometry.compactTop), 55))
+        // The finger stops it at the capsule below and at large above.
+        #expect(geometry.clampedTop(900) == 800)
+        #expect(near(geometry.clampedTop(0), 86.52))
+    }
+
+    @Test func aReleaseToLargeEndsInTheLargeSheetsShape() {
+        // The large sheet as drawn: full width from 62 down, square at the bottom, unscaled.
+        let full = geometry.panel(top: geometry.largeTop, fullness: 1)
+        #expect(near(full.minX, 0) && near(full.minY, 62) && near(full.width, 402) && near(full.maxY, 874))
+        #expect(near(geometry.cornerRadius(top: geometry.largeTop, fullness: 1), PlayerPullGeometry.largeCornerRadius))
+        #expect(geometry.bottomCornerRadius(top: geometry.largeTop, fullness: 1) == 0)
+        #expect(geometry.contentScale(fullness: 1) == 1)
+        // Without it, the floating sheet at the large height.
+        let floating = geometry.panel(top: geometry.largeTop)
+        #expect(near(floating.minY, 86.52) && near(floating.maxY, 866.7))
+        #expect(geometry.contentScale() == 0.96)
+        // On the way, the player is laid out for the panel's blended height: large at both ends.
+        #expect(near(geometry.layoutHeight(top: geometry.largeTop, fullness: 0), 778))
+        #expect(near(geometry.layoutHeight(top: geometry.largeTop, fullness: 1), 778))
+        // From compact toward large, halfway in both: the content spans the blended panel.
+        let half = geometry.layoutHeight(top: (geometry.compactTop + geometry.largeTop) / 2, fullness: 0.5)
+        #expect(half > 224 && half < 778)
+        // The player is drawn at the panel's top, but a pixel short of the status bar's edge.
+        let pixel: CGFloat = 1 / 3
+        #expect(near(geometry.previewTop(top: geometry.largeTop, fullness: 1, pixel: pixel), 62 + pixel))
+        #expect(near(geometry.previewTop(top: geometry.largeTop, fullness: 0.5, pixel: pixel),
+                     geometry.panel(top: geometry.largeTop, fullness: 0.5).minY))
+        #expect(geometry.previewTop(top: geometry.compactTop, pixel: pixel) == geometry.panel(top: geometry.compactTop).minY)
+    }
+
+    @MainActor
+    @Test func aSheetSwipedDownTeachesNoLowerBottom() {
+        let screen: CGFloat = 1000
+        FloatingSheet.learned[screen] = nil
+        FloatingSheet.learn(frame: CGRect(x: 8, y: 700, width: 386, height: 215), screenHeight: screen)
+        #expect(FloatingSheet.learned[screen]?.bottom == 915)
+        // A frame of the sheet on its way down is no resting place.
+        FloatingSheet.learn(frame: CGRect(x: 8, y: 760, width: 386, height: 215), screenHeight: screen)
+        #expect(FloatingSheet.learned[screen]?.bottom == 915)
+        FloatingSheet.learned[screen] = nil
+    }
+
+    @Test func thePanelWidensFirstAsTheScrubbersTrackDoes() {
+        let span = 800 - geometry.compactTop
+        // A fifth of the way up: half widened; 40% up and on: wholly.
+        #expect(near(geometry.widening(top: 800 - span * 0.2), 0.5))
+        #expect(near(geometry.widening(top: 800 - span * 0.4), 1))
+        #expect(near(geometry.progress(top: 800 - span * 0.5), 0.5))
+    }
+
+    @Test func theIconsFadeOutAsThePlayerFadesIn() {
+        let span = 800 - geometry.compactTop
+        #expect(geometry.iconOpacity(top: 800) == 1)
+        #expect(geometry.contentOpacity(top: 800) == 0)
+        #expect(geometry.iconOpacity(top: 800 - span * 0.26) == 0)
+        #expect(near(geometry.contentOpacity(top: geometry.compactTop), 1))
+        // The reader dims only past compact, as under the sheet.
+        #expect(geometry.dim(top: geometry.compactTop) == 0)
+        #expect(near(geometry.dim(top: geometry.largeTop), PlayerPullGeometry.largeDim))
+    }
+
+    @Test func thePlayersLayoutIsCompactUntilTheFingerPassesIt() {
+        #expect(geometry.layoutHeight(top: 800) == 224)
+        #expect(near(geometry.layoutHeight(top: geometry.compactTop), 224))
+        #expect(near(geometry.layoutHeight(top: geometry.compactTop - 96), 324))
+        #expect(near(geometry.layoutHeight(top: geometry.largeTop), 778))
+    }
+
+    @Test func aPullSettlesBackIntoTheCapsuleOrAtAHeight() {
+        #expect(geometry.target(top: 800, velocity: 0) == .dismiss)
+        #expect(geometry.target(top: geometry.compactTop, velocity: 0) == .compact)
+        #expect(geometry.target(top: geometry.largeTop, velocity: 0) == .large)
+        // Up then back down to the bar, still: back into the capsule.
+        #expect(geometry.target(top: 780, velocity: 0) == .dismiss)
+        #expect(geometry.top(for: .dismiss) == 800)
+        #expect(geometry.top(for: .compact) == geometry.compactTop)
+        #expect(geometry.top(for: .large) == geometry.largeTop)
+    }
+
+    @MainActor
+    @Test func aPullFollowsTheFingerUntilItLetsGo() {
+        let pull = PlayerPull()
+        pull.begin(geometry, top: 790)
+        #expect(pull.isActive && pull.isDragging)
+        pull.move(to: 700)
+        #expect(pull.top == 700)
+        pull.move(to: 950)
+        #expect(pull.top == 800)
+        let release = pull.release(velocity: 0)
+        #expect(release?.target == .dismiss && release?.top == 800)
+        #expect(!pull.isDragging && pull.settling == .dismiss)
+        // A move after the lift moves nothing.
+        pull.move(to: 600)
+        #expect(pull.top == 800)
+        pull.end()
+        #expect(!pull.isActive && pull.top == nil)
     }
 
     @Test func aLetGoSettlesWhereTheTravelAndSpeedPoint() {
