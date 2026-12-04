@@ -5,7 +5,7 @@ import Testing
 
 @Suite struct AzureRequestBuilderTests {
     @Test func synthesisRequest() throws {
-        let azure = try #require(try TTSConfigImporter.importConfigs(from: Fixture.sampleData()).first?.azure)
+        let azure = try #require(try readStored(Fixture.sample()).azure)
         let request = try AzureRequestBuilder.makeRequest(text: "你好 & 再见", config: azure, secret: Fixture.fakeKey)
         #expect(request.url?.absoluteString == "https://westus.tts.speech.microsoft.com/cognitiveservices/v1")
         #expect(request.httpMethod == "POST")
@@ -76,7 +76,7 @@ import Testing
 
 @Suite struct AzureVoiceConfigTests {
     @Test func fingerprintHasNoKeyRegionOrHost() throws {
-        let azure = try #require(try TTSConfigImporter.importConfigs(from: Fixture.sampleData()).first?.azure)
+        let azure = try #require(try readStored(Fixture.sample()).azure)
         #expect(azure.fingerprint == VoiceFingerprint(
             serviceFamily: "azure", voice: "zh-CN-XiaoxiaoMultilingualNeural",
             outputFormat: "audio-24khz-48kbitrate-mono-mp3"))
@@ -202,44 +202,5 @@ import Testing
             AzureVoiceConfig.self, from: JSONSerialization.data(withJSONObject: old))
         #expect(decoded.speakingLanguage == nil)
         #expect(decoded.style == config.style)
-    }
-}
-
-@Suite struct SpeedMappingTests {
-    @Test func anchors() {
-        #expect(SpeedMapping.multiplier(forLegacyRatePercent: 0) == 0.5)
-        #expect(SpeedMapping.multiplier(forLegacyRatePercent: 0.5) == 1.0)
-        #expect(SpeedMapping.multiplier(forLegacyRatePercent: 1) == 2.0)
-        #expect(abs(SpeedMapping.multiplier(forLegacyRatePercent: 0.25) - 0.70710678) < 1e-6)
-        #expect(abs(SpeedMapping.multiplier(forLegacyRatePercent: 0.75) - 1.41421356) < 1e-6)
-    }
-
-    @Test func theOwnersSliderValue() {
-        // 0.5 * 4^0.66 = 1.2483...
-        #expect(abs(SpeedMapping.multiplier(forLegacyRatePercent: 0.6600000262260437) - 1.2483) < 1e-3)
-    }
-
-    @Test func clampsAndSurvivesNonsense() {
-        #expect(SpeedMapping.multiplier(forLegacyRatePercent: -3) == 0.5)
-        #expect(SpeedMapping.multiplier(forLegacyRatePercent: 7) == 2.0)
-        #expect(SpeedMapping.multiplier(forLegacyRatePercent: .nan) == 1.0)
-        #expect(SpeedMapping.multiplier(forLegacyRatePercent: .infinity) == 1.0)
-    }
-
-    @Test func newConfigsStartAtNormalSpeed() throws {
-        #expect(SpeedMapping.defaultMultiplier == 1.0)
-        // The imported value is kept for the optional "keep original speed" choice only.
-        let azure = try #require(try TTSConfigImporter.importConfigs(from: Fixture.sampleData()).first?.azure)
-        #expect(azure.legacyRatePercent != nil)
-        #expect(azure.serverRate == nil)
-    }
-
-    @Test func inverse() {
-        for p in stride(from: 0.0, through: 1.0, by: 0.05) {
-            #expect(abs(SpeedMapping.legacyRatePercent(forMultiplier: SpeedMapping.multiplier(forLegacyRatePercent: p)) - p) < 1e-9)
-        }
-        #expect(SpeedMapping.legacyRatePercent(forMultiplier: 0.1) == 0)
-        #expect(SpeedMapping.legacyRatePercent(forMultiplier: 9) == 1)
-        #expect(SpeedMapping.legacyRatePercent(forMultiplier: 0) == 0.5)
     }
 }

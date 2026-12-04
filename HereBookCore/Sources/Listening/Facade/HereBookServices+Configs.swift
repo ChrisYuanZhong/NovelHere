@@ -7,118 +7,9 @@ import Storage
 import TTSConfig
 import TTSControl
 
-// Cloud configs (PLAN 5): import, edits, the list with its state, and the push to the
-// scheduler after every change.
+// Cloud configs (PLAN 5): edits, the list with its state, and the push to the scheduler
+// after every change. Add Voice and the voice editor are `HereBookServices+AzureSetup`.
 extension HereBookServices {
-    // MARK: - Import (PLAN 5.1)
-
-    /// Parses pasted iReadNote JSON (PLAN 5.1); nothing is saved yet.
-    public func previewConfigImport(json: Data) throws(ConfigImportFailure) -> ConfigImportPreview {
-        let configs: [ImportedCloudConfig]
-        do throws(TTSConfigImportError) {
-            configs = try TTSConfigImporter.importConfigs(from: json)
-        } catch {
-            throw switch error {
-            case .invalidJSON: .invalidJSON
-            case .notObjectOrArray: .notObjectOrArray
-            case .noConfigs: .noConfigs
-            }
-        }
-        let existing = Set(storedConfigs.map(\.id))
-        return ConfigImportPreview(
-            candidates: configs.map { ConfigImportCandidate($0, existingIDs: existing) }, configs: configs)
-    }
-
-    /// Reads and parses a picked `.json` file; nothing is saved yet. A security-scoped URL
-    /// from the file importer must be opened for access by the caller.
-    public func previewConfigImport(fileAt url: URL) throws(ConfigImportFailure) -> ConfigImportPreview {
-        let data: Data
-        do {
-            data = try Data(contentsOf: url, options: .mappedIfSafe)
-        } catch {
-            throw .unreadableFile
-        }
-        return try previewConfigImport(json: data)
-    }
-
-    /// Saves the confirmed configs in the file's order (all of them, or those in `ids`):
-    /// for each, its secrets to the `SecretStore` under `SecretReference(configID:)`, then
-    /// its redacted JSON to Storage with the key's `ConfigSecrets.keyFingerprint` and the
-    /// secrets as `knownSecrets`, at the end of the list or in place of a config with the
-    /// same id; then the scheduler's configs. Returns the ids saved.
-    ///
-    /// - A config imported again (`replacesExisting`) gets the file's name, JSON and key and
-    ///   keeps what the user set on it (enabled, tier, request size, limits, reset day). A
-    ///   file without a key for it keeps the stored key.
-    /// - When Storage refuses a config (`.unredactedSecret`) its secrets are put back as
-    ///   they were and `.suspectedSecret` is thrown, unless `removingSuspectedSecrets`: then
-    ///   it is saved as `StoredCloudConfig.removingSuspectedSecrets`.
-    /// - A failure stops at its config; those before it stay saved and are pushed.
-    /// - A config imported again with another voice leaves the old voice's audio unused
-    ///   when no other config has that voice (`previewConfigImportAudio` says how much).
-    ///   It stays ("保留旧音频": played again once a config has the voice again, evicted by
-    ///   retention in time) unless `discardingUnusedAudio`: then it is removed after the
-    ///   configs are saved and pushed.
-    @discardableResult
-    public func commitConfigImport(
-        _ preview: ConfigImportPreview, ids: Set<String>? = nil, removingSuspectedSecrets: Bool = false,
-        discardingUnusedAudio: Bool = false
-    ) async throws(ConfigImportFailure) -> [String] {
-        let chosen = preview.configs(in: ids)
-        let leaving = discardingUnusedAudio ? Self.voicesLeaving(storedConfigs, importing: chosen) : []
-        var saved: [String] = []
-        do throws(ConfigImportFailure) {
-            for imported in chosen {
-                try await save(imported, removingSuspectedSecrets: removingSuspectedSecrets)
-                saved.append(imported.id)
-            }
-        } catch {
-            await pushConfigs()
-            await discardAudio(ofVoices: leaving)
-            throw error
-        }
-        await pushConfigs()
-        await discardAudio(ofVoices: leaving)
-        return saved
-    }
-
-    private func save(_ imported: ImportedCloudConfig, removingSuspectedSecrets: Bool) async throws(ConfigImportFailure) {
-        let existing: StoredCloudConfig?
-        do throws(StorageError) {
-            existing = try await database.cloudConfigs.config(id: imported.id)
-        } catch {
-            throw .storage(error)
-        }
-        let secrets = imported.secrets
-        var keeper = SecretKeeper(store: environment.secrets, reference: SecretReference(configID: imported.id))
-        var fingerprint = existing?.keyFingerprint
-        if !secrets.isEmpty {
-            try keeper.replace(with: secrets)
-            fingerprint = secrets.keyFingerprint
-        }
-        let fresh = StoredCloudConfig(imported, keyFingerprint: fingerprint)
-        let row = existing?.replaced(by: fresh) ?? fresh
-        do throws(StorageError) {
-            do throws(StorageError) {
-                try await write(row, isNew: existing == nil, knownSecrets: secrets)
-            } catch .unredactedSecret where removingSuspectedSecrets {
-                try await write(
-                    row.removingSuspectedSecrets(knownSecrets: secrets), isNew: existing == nil, knownSecrets: secrets)
-            }
-        } catch {
-            keeper.restore()
-            throw error == .unredactedSecret ? .suspectedSecret(configID: imported.id) : .storage(error)
-        }
-    }
-
-    private func write(_ config: StoredCloudConfig, isNew: Bool, knownSecrets: ConfigSecrets) async throws(StorageError) {
-        if isNew {
-            try await database.cloudConfigs.insert(config, knownSecrets: knownSecrets)
-        } else {
-            try await database.cloudConfigs.update(config, knownSecrets: knownSecrets)
-        }
-    }
-
     // MARK: - The list (PLAN 5.4)
 
     /// The configs in the user's order with their state: now and after every change of the
@@ -176,7 +67,7 @@ extension HereBookServices {
     /// never left in the store with no config to remove it by. A row that cannot be removed
     /// after its secrets were is `.storage`: the config stays listed without its key, and
     /// removing it again finishes the job.
-    public func removeConfig(id: String) async throws(ConfigImportFailure) {
+    public func removeConfig(id: String) async throws(ConfigRemovalFailure) {
         do throws(SecretStoreError) {
             try environment.secrets.remove(SecretReference(configID: id))
         } catch {
@@ -263,37 +154,4 @@ extension HereBookServices {
 struct ConfigsFold: Sendable {
     var stored: [StoredCloudConfig]?
     var link: LinkStatus?
-}
-
-/// One config's secrets while a commit may still have to put them back as they were.
-private struct SecretKeeper {
-    let store: any SecretStore
-    let reference: SecretReference
-    /// What was stored before `replace`; nil when nothing was replaced yet.
-    private var previous: ConfigSecrets??
-
-    init(store: any SecretStore, reference: SecretReference) {
-        self.store = store
-        self.reference = reference
-    }
-
-    mutating func replace(with secrets: ConfigSecrets) throws(ConfigImportFailure) {
-        do throws(SecretStoreError) {
-            previous = .some(try store.secrets(for: reference))
-            try store.store(secrets, for: reference)
-        } catch {
-            throw .secretStoreFailed
-        }
-    }
-
-    /// Puts back what `replace` replaced. A store that fails now keeps the new secrets; the
-    /// row that would use them was not written.
-    func restore() {
-        guard let previous else { return }
-        if let previous {
-            try? store.store(previous, for: reference)
-        } else {
-            try? store.remove(reference)
-        }
-    }
 }

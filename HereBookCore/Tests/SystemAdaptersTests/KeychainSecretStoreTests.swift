@@ -17,7 +17,7 @@ struct KeychainSecretStoreTests {
         defer { try? store.removeAll() }
         #expect(try store.secrets(for: Self.reference) == nil)
 
-        let first = ConfigSecrets(primary: "placeholder-one", others: [.string("placeholder-header")])
+        let first = ConfigSecrets(primary: "placeholder-one")
         try store.store(first, for: Self.reference)
         #expect(try store.secrets(for: Self.reference) == first)
         let second = ConfigSecrets(primary: "placeholder-two")

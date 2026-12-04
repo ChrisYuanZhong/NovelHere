@@ -45,7 +45,7 @@ struct UnsupportedConfigView: View {
 
     private func remove(_ config: ConfigSummary) {
         Task {
-            do throws(ConfigImportFailure) {
+            do throws(ConfigRemovalFailure) {
                 try await model.services.removeConfig(id: config.id)
                 dismiss()
             } catch {

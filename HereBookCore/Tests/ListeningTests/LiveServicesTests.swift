@@ -12,9 +12,10 @@ import TTSControl
 @testable import ListeningScheduler
 
 /// The facade with the real Azure provider, check and path monitor (PLAN 12 "live Azure
-/// smoke tests"). Runs only with `HEREBOOK_LIVE_AZURE=1`. The config, with its key, is read
-/// at run time from the gitignored `TestFixtures/azure-tts.local.json` through the facade's
-/// own config import into an in-memory secret store; nothing of it is printed.
+/// smoke tests"). Runs only with `HEREBOOK_LIVE_AZURE=1`. The voice, with its key, is read
+/// at run time from the gitignored `TestFixtures/azure-tts.local.json` with the DEBUG fixture
+/// loader (`LocalAzureFixture`, decision 87) and added with the facade's Add Voice, its key
+/// into an in-memory secret store; nothing of it is printed.
 ///
 /// Allowance per run: at most 2 text requests (a third would be held unsent by
 /// `LiveAllowance`) over about 124 Chinese characters of Lu Xun's 故乡 (public domain,
@@ -47,9 +48,9 @@ struct LiveServicesTests {
             backgroundTasks: RecordingBackgroundTasks(), clock: clock, cloud: cloud))
         try await services.giveCloudConsent()
 
-        let preview = try services.previewConfigImport(fileAt: Self.fixture)
-        let chosen = try #require(preview.candidates.first { $0.unsupportedReason == nil && $0.hasKey })
-        try await services.commitConfigImport(preview, ids: [chosen.id])
+        let voice = try #require(LocalAzureFixture.voices(in: Data(contentsOf: Self.fixture)).first)
+        let id = try await services.addAzureVoice(AzureVoiceSetup(
+            name: voice.name, key: voice.key, config: voice.config, laterRequestSize: voice.config.maxRequestCharacters))
         let file = directory.appendingPathComponent("passage.txt")
         try Data(Self.passage.utf8).write(to: file)
         let book = try await services.importBook(from: file).book
@@ -71,7 +72,7 @@ struct LiveServicesTests {
 
         #expect(cloud.sent == 2)
         #expect(cloud.held == 0)
-        let fingerprint = try #require(secrets.secrets(for: SecretReference(configID: chosen.id))?.keyFingerprint)
+        let fingerprint = try #require(secrets.secrets(for: SecretReference(configID: id))?.keyFingerprint)
         for transfer in cloud.finished {
             #expect(transfer.status == 200)
             #expect(transfer.chunks > 1)

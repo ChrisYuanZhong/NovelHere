@@ -9,8 +9,8 @@ extension HereBookServices {
     /// The configs, each with the `keyFingerprint` of the key the `SecretStore` holds for it
     /// (nil when it holds none).
     ///
-    /// A commit stores a config's secrets before it writes the row (`commitConfigImport`),
-    /// so a process killed in between leaves the row naming the key before. Requests are
+    /// The import of earlier builds stored a config's key before it wrote the row, so a
+    /// process killed in between left the row naming the key before. Requests are
     /// made with the stored key, while the ledger, the limiter, the loss record, the link
     /// memory and the usage meter go by the row's fingerprint: such a row is written again
     /// with the stored key's. A row whose secrets cannot be read now (the store is not
@@ -27,7 +27,7 @@ extension HereBookServices {
     }
 
     /// Removes the secrets no config names: a key left by a removal that stopped between
-    /// its two steps, by an import killed before its row was written, or by an earlier
+    /// its two steps, by an Add Voice killed before its row was written, or by an earlier
     /// installation of the app (iOS keeps Keychain items when an app is deleted, the
     /// database goes). No screen could reach such a key. A store that cannot be listed or
     /// cleared now is left as it is until the next launch.

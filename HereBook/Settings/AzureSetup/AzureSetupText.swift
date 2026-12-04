@@ -230,8 +230,8 @@ enum AzureSetupText {
             String(localized: "This voice isn't in the region's voice list. Refresh the list and choose again.")
         case .secretStoreFailed:
             String(localized: "The key couldn't be saved in the Keychain. Try again.")
-        case .rejectedJSON:
-            String(localized: "The voice couldn't be saved.")
+        case .secretUnreadable:
+            String(localized: "The key couldn't be read from the Keychain, so nothing was saved. Try again, or remove this voice and add it again with its key.")
         case .storage(let error):
             error.message
         }

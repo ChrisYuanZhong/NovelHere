@@ -234,8 +234,8 @@ final class AzureSetupModel {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft != nil && !isAdding
     }
 
-    /// Add: the voice is saved through the facade (the key to the Keychain, the redacted
-    /// row), the key is cleared here, and the setup ends.
+    /// Add: the voice is saved through the facade (the key to the Keychain, then the row,
+    /// which holds no key), the key is cleared here, and the setup ends.
     func add(_ model: AppModel) {
         guard canAdd, let draft else { return }
         isAdding = true

@@ -21,68 +21,13 @@ public enum LaunchError: Error, Equatable, Sendable {
     case fileSystem(code: Int)
 }
 
-/// One config of an imported file, as the confirmation screen shows it (PLAN 5.1: the
-/// destination host and voice, and a confirmation). Holds no secret.
-public struct ConfigImportCandidate: Sendable, Equatable, Identifiable {
-    public var id: String
-    public var name: String
-    public var group: String?
-    /// The host the key will be sent to.
-    public var destinationHost: String?
-    public var voice: String?
-    /// Why v1 cannot use it (it is saved anyway, marked "暂不支持", PLAN 5.2).
-    public var unsupportedReason: UnsupportedReason?
-    /// A config with this id is in the list already: committing replaces it (an edit).
-    public var replacesExisting: Bool
-    /// The file carried a key for it.
-    public var hasKey: Bool
-
-    public init(
-        id: String, name: String, group: String?, destinationHost: String?, voice: String?,
-        unsupportedReason: UnsupportedReason?, replacesExisting: Bool, hasKey: Bool
-    ) {
-        self.id = id
-        self.name = name
-        self.group = group
-        self.destinationHost = destinationHost
-        self.voice = voice
-        self.unsupportedReason = unsupportedReason
-        self.replacesExisting = replacesExisting
-        self.hasKey = hasKey
-    }
-}
-
-/// A parsed config file waiting for the user's confirmation. The secrets it carries stay
-/// inside (`ImportedCloudConfig` prints them redacted) until `commitConfigImport` moves them
-/// to the `SecretStore`.
-public struct ConfigImportPreview: Sendable {
-    public let candidates: [ConfigImportCandidate]
-    let configs: [ImportedCloudConfig]
-
-    init(candidates: [ConfigImportCandidate], configs: [ImportedCloudConfig]) {
-        self.candidates = candidates
-        self.configs = configs
-    }
-}
-
-/// Why a config import or edit failed. Typed; the app localizes.
-public enum ConfigImportFailure: Error, Equatable, Sendable {
-    /// `TTSConfigImportError`.
-    case invalidJSON
-    case notObjectOrArray
-    case noConfigs
-    /// The picked file could not be read.
-    case unreadableFile
-    /// The secret store refused to store (`SecretStoreError`): nothing of that config was
-    /// saved.
-    case secretStoreFailed
-    /// The secret store refused to remove a config's secrets (`removeConfig`): the config
-    /// and its key are kept.
+/// Why removing a voice failed (`removeConfig`). Typed; the app localizes.
+public enum ConfigRemovalFailure: Error, Equatable, Sendable {
+    /// The secret store refused to remove the config's key: the config and its key are
+    /// kept.
     case secretRemovalFailed
-    /// Storage still finds something secret-looking in the config (`StorageError
-    /// .unredactedSecret`). The app tells the user and may commit again with
-    /// `removingSuspectedSecrets`, which drops those values for good.
-    case suspectedSecret(configID: String)
+    /// The key was removed but the row was not: the config stays listed without its key,
+    /// and removing it again finishes the job.
     case storage(StorageError)
 }
 
@@ -186,11 +131,14 @@ public enum ConfigSaveFailure: Error, Equatable, Sendable {
     case invalidPitch
     /// The voice is not in the region's cached voice list.
     case voiceNotListed
-    /// The key could not be stored (`SecretStoreError`); nothing was saved.
+    /// Add Voice could not store the key in the Keychain (`SecretStoreError`). Nothing was
+    /// saved.
     case secretStoreFailed
-    /// The JSON the setup wrote was refused by the importer or by Storage's redaction
-    /// check: an app bug, shown with the storage message.
-    case rejectedJSON
+    /// The editor could not read the voice's key from the Keychain (`SecretStoreError`:
+    /// before the first unlock, or an item that isn't a key), so it can't keep the key out
+    /// of the row. Nothing was saved.
+    case secretUnreadable
+    /// `.unredactedSecret` when the key itself was typed into the name.
     case storage(StorageError)
 }
 

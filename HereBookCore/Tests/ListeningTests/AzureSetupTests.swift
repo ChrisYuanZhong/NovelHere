@@ -109,11 +109,13 @@ import TTSControl
         #expect(row.requestSize == 700)
         #expect(row.tier == .f0)
         #expect(row.isEnabled)
-        // The JSON written is what the importer reads.
-        let preview = try rig.services.previewConfigImport(json: row.storedJSON.serialized())
-        #expect(preview.candidates.map(\.id) == [id])
-        #expect(preview.candidates.first?.voice == "zh-CN-XiaoxiaoMultilingualNeural")
-        #expect(preview.candidates.first?.destinationHost == "eastasia.tts.speech.microsoft.com")
+        // The JSON written is what the stored-row reader reads, with no key header.
+        let read = try #require(StoredConfigShape(row).azure)
+        #expect(read.voice == "zh-CN-XiaoxiaoMultilingualNeural")
+        #expect(read.host == "eastasia.tts.speech.microsoft.com")
+        #expect(row.storedJSON["_TTSConfigID"]?.stringValue == id)
+        let headers = try #require(row.storedJSON["ttsHandles"]?.arrayValue?.first?["httpConfigs"]?["headers"]?.objectValue)
+        #expect(Set(headers.keys) == ["Content-Type", "X-Microsoft-OutputFormat", "User-Agent"])
         // Pushed with its sizes, and listed.
         #expect(rig.services.pushedConfigs?.contains { $0.id == id && $0.requestSize == 700 } == true)
         var configs = rig.services.configs().makeAsyncIterator()

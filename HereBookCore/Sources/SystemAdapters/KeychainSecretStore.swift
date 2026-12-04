@@ -13,8 +13,8 @@ import TTSConfig
 /// - Never synchronized (`kSecAttrSynchronizable` false).
 /// - Errors carry the `OSStatus` only; nothing of the secret reaches an error or a log.
 ///
-/// Every call goes straight to the Keychain (no cache): a key replaced by an import is used
-/// by the next request.
+/// Every call goes straight to the Keychain (no cache): a key stored now is used by the next
+/// request.
 public struct KeychainSecretStore: SecretStore {
     /// The service every item of the app is filed under.
     public static let appService = "com.chriszhong.HereBook.config-secrets"

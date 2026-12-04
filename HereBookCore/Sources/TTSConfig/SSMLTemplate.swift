@@ -1,6 +1,6 @@
 import Foundation
 
-/// Reads and edits the SSML body template of an imported config.
+/// Reads the SSML body template of a stored config (`StoredConfigReader`).
 enum SSMLTemplate {
     enum Voice: Equatable {
         case literal(String)
@@ -150,119 +150,6 @@ enum SSMLTemplate {
         if lower.range(of: zero, options: .regularExpression) != nil { return nil }
         if isRate, lower.range(of: one, options: .regularExpression) != nil { return nil }
         return value
-    }
-
-    // MARK: Editing (export)
-
-    /// Replaces the voice name in the template text, leaving everything else as written.
-    /// A `%@voiceName&` placeholder becomes the literal name.
-    static func settingVoice(_ voice: String, in template: String) -> String {
-        guard let range = firstRange(#"<voice\b[^>]*?\bname\s*=\s*(?:"([^"]*)"|'([^']*)')"#, in: template) else {
-            return template
-        }
-        var result = template
-        result.replaceSubrange(range, with: SSMLBuilder.escape(voice))
-        return result
-    }
-
-    /// Sets the express-as style (adding the wrapper and the mstts namespace when missing),
-    /// or with nil removes it.
-    static func settingStyle(_ style: String?, in template: String) -> String {
-        var result = template
-        let openTag = #"<mstts:express-as\b[^>]*>"#
-        if let tag = result.range(of: openTag, options: .regularExpression) {
-            let tagText = String(result[tag])
-            if let style {
-                if let value = firstRange(#"\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')"#, in: tagText) {
-                    var edited = tagText
-                    edited.replaceSubrange(value, with: SSMLBuilder.escape(style))
-                    result.replaceSubrange(tag, with: edited)
-                } else {
-                    let insertAt = result.index(tag.lowerBound, offsetBy: "<mstts:express-as".count)
-                    result.insert(contentsOf: " style=\"\(SSMLBuilder.escape(style))\"", at: insertAt)
-                }
-            } else if tagText.range(of: #"\brole\s*="#, options: .regularExpression) != nil {
-                let stripped = tagText.replacingOccurrences(
-                    of: #"\s+style(degree)?\s*=\s*("[^"]*"|'[^']*')"#, with: "", options: .regularExpression)
-                result.replaceSubrange(tag, with: stripped)
-            } else {
-                result.replaceSubrange(tag, with: "")
-                result = result.replacingOccurrences(
-                    of: #"</mstts:express-as\s*>"#, with: "", options: .regularExpression)
-            }
-            return result
-        }
-        guard let style,
-              let voiceOpen = result.range(of: #"<voice\b[^>]*>"#, options: .regularExpression),
-              let voiceClose = result.range(of: #"</voice\s*>"#, options: [.regularExpression, .backwards]),
-              voiceOpen.upperBound <= voiceClose.lowerBound else {
-            return result
-        }
-        result = result[..<voiceOpen.upperBound]
-            + "<mstts:express-as style=\"\(SSMLBuilder.escape(style))\">"
-            + result[voiceOpen.upperBound..<voiceClose.lowerBound]
-            + "</mstts:express-as>"
-            + result[voiceClose.lowerBound...]
-        if let speakOpen = result.range(of: #"<speak\b[^>]*>"#, options: .regularExpression),
-           !result[speakOpen].contains("xmlns:mstts") {
-            let insertAt = result.index(speakOpen.lowerBound, offsetBy: "<speak".count)
-            result.insert(contentsOf: " xmlns:mstts=\"\(msttsNamespace)\"", at: insertAt)
-        }
-        return result
-    }
-
-    /// Sets the `<lang xml:lang>` wrapper's language, or with nil removes the wrapper. A new
-    /// wrapper goes where `SSMLBuilder` puts it, `express-as > lang > prosody`: around the
-    /// prosody element if there is one, else around everything inside express-as, else
-    /// around everything inside the voice.
-    static func settingSpeakingLanguage(_ language: String?, in template: String) -> String {
-        var result = template
-        let openTag = #"<lang\b[^>]*>"#
-        if let tag = result.range(of: openTag, options: .regularExpression) {
-            if let language {
-                let tagText = String(result[tag])
-                if let value = firstRange(#"\bxml:lang\s*=\s*(?:"([^"]*)"|'([^']*)')"#, in: tagText) {
-                    var edited = tagText
-                    edited.replaceSubrange(value, with: SSMLBuilder.escape(language))
-                    result.replaceSubrange(tag, with: edited)
-                }
-            } else {
-                result.replaceSubrange(tag, with: "")
-                result = result.replacingOccurrences(of: #"</lang\s*>"#, with: "", options: .regularExpression)
-            }
-            return result
-        }
-        guard let language else { return result }
-        let open = "<lang xml:lang=\"\(SSMLBuilder.escape(language))\">"
-        let close = "</lang>"
-        if let prosodyOpen = result.range(of: #"<prosody\b[^>]*>"#, options: .regularExpression),
-           let prosodyClose = result.range(of: #"</prosody\s*>"#, options: [.regularExpression, .backwards]),
-           prosodyOpen.upperBound <= prosodyClose.lowerBound {
-            let inner = String(result[prosodyOpen.lowerBound..<prosodyClose.upperBound])
-            return String(result[..<prosodyOpen.lowerBound]) + open + inner + close + String(result[prosodyClose.upperBound...])
-        }
-        for (openPattern, closePattern) in [
-            (#"<mstts:express-as\b[^>]*>"#, #"</mstts:express-as\s*>"#), (#"<voice\b[^>]*>"#, #"</voice\s*>"#),
-        ] {
-            guard let outerOpen = result.range(of: openPattern, options: .regularExpression),
-                  let outerClose = result.range(of: closePattern, options: [.regularExpression, .backwards]),
-                  outerOpen.upperBound <= outerClose.lowerBound else { continue }
-            let inner = String(result[outerOpen.upperBound..<outerClose.lowerBound])
-            return String(result[..<outerOpen.upperBound]) + open + inner + close + String(result[outerClose.lowerBound...])
-        }
-        return result
-    }
-
-    /// Range of the first non-nil capture group of the first match.
-    private static func firstRange(_ pattern: String, in text: String) -> Range<String.Index>? {
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else {
-            return nil
-        }
-        for group in 1..<match.numberOfRanges {
-            if let range = Range(match.range(at: group), in: text) { return range }
-        }
-        return nil
     }
 
     // MARK: XML tree

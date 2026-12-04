@@ -8,7 +8,7 @@ import TTSConfig
 /// kept in a queue: the key itself is read from the `SecretStore` at the moment a request
 /// is sent and lives only in that URLRequest.
 public struct SecretReference: Hashable, Sendable, Codable, CustomStringConvertible {
-    /// `ImportedCloudConfig.id` of the config the secrets belong to.
+    /// `StoredCloudConfig.id` of the config the secrets belong to.
     public let configID: String
 
     public init(configID: String) {
@@ -26,13 +26,14 @@ public enum SecretStoreError: Error, Equatable, Sendable {
     case corruptItem
 }
 
-/// Where the secrets taken out of imported configs live (PLAN 5.1: the Keychain, readable
-/// after the first unlock so that playback with the screen locked can read them).
+/// Where the configs' keys live (PLAN 5.1: the Keychain, readable after the first unlock so
+/// that playback with the screen locked can read them).
 ///
 /// Implemented by the app target on the Keychain (one item per config, holding the encoded
 /// `ConfigSecrets`) and by `InMemorySecretStore` for tests. Called by `AzureTTS` when a
-/// request is sent, by config import (store), config deletion (remove), explicit export,
-/// and at launch (`references`, to remove secrets no config names any more).
+/// request is sent, by Add Voice (store), the voice editor (read, to keep the key out of
+/// the row), config deletion (remove), and at launch (`references`, to remove secrets no
+/// config names any more).
 ///
 /// Invariants:
 /// - Calls are synchronous and may come from any thread.

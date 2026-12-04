@@ -8,12 +8,12 @@ import Storage
 import TTSConfig
 import TTSControl
 
-// A stored cloud config as each reader takes it: the scheduler (`SchedulerConfig`), the
-// settings list (`ConfigSummary`), the import confirmation (`ConfigImportCandidate`).
+// A stored cloud config as each reader takes it: the scheduler (`SchedulerConfig`) and the
+// settings list (`ConfigSummary`).
 
 extension SchedulerConfig {
-    /// The row, its JSON classified again (`TTSConfigImporter.classify`: a later version
-    /// may understand a shape this one saved as unsupported).
+    /// The row, its JSON read again (`StoredConfigReader.classify`: a later version may
+    /// understand a shape an earlier one saved as unsupported).
     init(_ stored: StoredCloudConfig) {
         self.init(
             id: stored.id, azure: StoredConfigShape(stored).azure, isEnabled: stored.isEnabled, tier: stored.tier,
@@ -44,8 +44,9 @@ extension ConfigSummary {
 
 extension StoredCloudConfig {
     /// Where the later request size comes from: the user's value, else a `maxWordCount` the
-    /// importer reads as a size (a number of at least 1, as `TTSConfigImporter` takes it),
-    /// else the default.
+    /// reader reads as a size (a number of at least 1, as `StoredConfigReader` takes it),
+    /// else the default. Add Voice sets the user's value, so in practice `.importedFile` is
+    /// a voice an earlier build imported (the owner's says 700).
     func requestSizeSource(_ shape: StoredConfigShape) -> RequestSizeSource {
         if requestSize != nil { return .user }
         if shape.azure != nil, let size = storedJSON["maxWordCount"]?.looseDouble, size >= 1 { return .importedFile }
@@ -65,22 +66,13 @@ extension AzureVoiceConfig {
     }
 }
 
-extension ConfigImportCandidate {
-    init(_ imported: ImportedCloudConfig, existingIDs: Set<String>) {
-        self.init(
-            id: imported.id, name: imported.name, group: imported.group, destinationHost: imported.destinationHost,
-            voice: imported.azure?.voice, unsupportedReason: imported.unsupportedReason,
-            replacesExisting: existingIDs.contains(imported.id), hasKey: imported.secrets.keyFingerprint != nil)
-    }
-}
-
-/// What a stored config's JSON is (`TTSConfigImporter.classify`). Worked out once per
+/// What a stored config's JSON is (`StoredConfigReader.classify`). Worked out once per
 /// config and JSON in the process: the lists, meters, records and the Download sheet read
 /// every config's shape at every change, and a config's JSON changes only when it is saved.
 struct StoredConfigShape: Sendable {
     let azure: AzureVoiceConfig?
     let unsupportedReason: UnsupportedReason?
-    /// The host of the first request step, as the import screen showed it.
+    /// The host of the first request step, also of a config v1 cannot use.
     let host: String?
 
     /// The shapes worked out so far, by config id, with the JSON each was worked out from.
@@ -97,7 +89,7 @@ struct StoredConfigShape: Sendable {
     }
 
     private init(classifying stored: StoredCloudConfig) {
-        switch TTSConfigImporter.classify(stored.storedJSON) {
+        switch StoredConfigReader.classify(stored.storedJSON) {
         case .azure(let config):
             azure = config
             unsupportedReason = nil
@@ -107,18 +99,5 @@ struct StoredConfigShape: Sendable {
         }
         let url = stored.storedJSON["ttsHandles"]?.arrayValue?.first?["url"]?.stringValue
         host = azure?.host ?? url.flatMap { URLComponents(string: $0)?.host?.lowercased() }
-    }
-}
-
-extension StoredCloudConfig {
-    /// A config imported again under the id of this one (an edited export): the new name,
-    /// JSON and key fingerprint, and what the user set on this one (enabled, tier, sizes,
-    /// limits, reset day, speed) kept.
-    func replaced(by imported: StoredCloudConfig) -> StoredCloudConfig {
-        var config = self
-        config.name = imported.name
-        config.storedJSON = imported.storedJSON
-        config.keyFingerprint = imported.keyFingerprint
-        return config
     }
 }

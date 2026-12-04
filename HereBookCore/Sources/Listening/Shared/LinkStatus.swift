@@ -14,7 +14,7 @@ public enum LinkState: String, Sendable, Hashable, Codable, CaseIterable {
     case secretsUnavailable
     /// No key is stored for the config: it is not offered to the gate at all.
     case missingKey
-    /// The config is of a shape v1 cannot use (`ImportedCloudConfig.Kind.unsupported`) or
+    /// The config is of a shape v1 cannot use (`StoredConfigReader.Kind.unsupported`) or
     /// is disabled by the user.
     case unusable
 

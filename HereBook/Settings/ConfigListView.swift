@@ -122,7 +122,7 @@ struct ConfigListView: View {
     private func remove(_ config: ConfigSummary) {
         shown.removeAll { $0.id == config.id }
         Task {
-            do throws(ConfigImportFailure) {
+            do throws(ConfigRemovalFailure) {
                 try await model.services.removeConfig(id: config.id)
             } catch {
                 pending.failure = error.message

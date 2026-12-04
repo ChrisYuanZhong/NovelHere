@@ -37,11 +37,63 @@ enum Path {
     static let keyHeader: [JSONPathKey] = stepHeaders + ["ocp-apim-subscription-key"]
 }
 
-/// Goes through the public entry point, so the JSON text path is exercised too.
-func importOne(_ json: JSONValue) throws -> ImportedCloudConfig {
-    let configs = try TTSConfigImporter.importConfigs(from: json.serialized())
-    try #require(configs.count == 1)
-    return configs[0]
+/// What the stored-row reader makes of `json`, read back from its text as a row is.
+func readStored(_ json: JSONValue) throws -> StoredConfigReader.Kind {
+    StoredConfigReader.classify(try JSONValue.parse(json.serialized()))
+}
+
+extension StoredConfigReader.Kind {
+    var azure: AzureVoiceConfig? {
+        if case let .azure(config) = self { config } else { nil }
+    }
+
+    var unsupportedReason: UnsupportedReason? {
+        if case let .unsupported(reason) = self { reason } else { nil }
+    }
+}
+
+// The fixtures' variants are made by editing the sample (the app never edits a row's JSON:
+// the editor writes it again whole).
+extension JSONValue {
+    /// Sets (or with nil removes) the value at `path`. Missing objects on the way are created;
+    /// a path through a missing array index or a non-container is ignored.
+    mutating func set(_ newValue: JSONValue?, at path: [JSONPathKey]) {
+        set(newValue, at: path[...])
+    }
+
+    private mutating func set(_ newValue: JSONValue?, at path: ArraySlice<JSONPathKey>) {
+        guard let step = path.first else {
+            if let newValue { self = newValue }
+            return
+        }
+        let rest = path.dropFirst()
+        switch step {
+        case let .key(key):
+            var members: [String: JSONValue]
+            switch self {
+            case let .object(existing): members = existing
+            case .null: members = [:]
+            default: return
+            }
+            if rest.isEmpty {
+                members[key] = newValue
+            } else {
+                var child = members[key] ?? .null
+                child.set(newValue, at: rest)
+                if case .null = child, members[key] == nil { return }
+                members[key] = child
+            }
+            self = .object(members)
+        case let .index(index):
+            guard case var .array(items) = self, items.indices.contains(index) else { return }
+            if rest.isEmpty {
+                if let newValue { items[index] = newValue } else { items.remove(at: index) }
+            } else {
+                items[index].set(newValue, at: rest)
+            }
+            self = .array(items)
+        }
+    }
 }
 
 func speak(_ inner: String, attributes: String = "xml:lang=\"zh-CN\"") -> String {

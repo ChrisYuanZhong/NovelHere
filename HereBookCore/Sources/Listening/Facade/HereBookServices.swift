@@ -59,13 +59,13 @@ import TTSPlanning
 /// Every write the facade makes (a config, a setting, a rule) is pushed to whoever it steers
 /// before the call returns; the observations catch the writes made elsewhere (a config's
 /// first success, recorded by the scheduler). A change that makes stored audio unusable (a
-/// rule, a config's voice) can be priced first (`previewRuleChange`,
-/// `previewConfigImportAudio`, PLAN 6.2).
+/// rule, a config's voice) can be priced first (`previewRuleChange`, `audioSize(ofVoices:)`,
+/// PLAN 6.2).
 ///
 /// **Consent** (PLAN 10, 14: App Review 5.1.2(i)). Until the user agrees
 /// (`giveCloudConsent`) the scheduler is given no cloud config at all: no text request, no
 /// reachability check, nothing else of the cloud, whatever configs are stored and enabled.
-/// Configs can still be imported, listed and edited, and playback uses stored audio and the
+/// Configs can still be added, listed and edited, and playback uses stored audio and the
 /// on-device voice. `withdrawCloudConsent` takes the configs from the scheduler before it
 /// returns; a response already arriving may finish. The calls outside the scheduler (the
 /// Azure setup's voice list, Refresh, Play Sample, the region check) refuse without the
@@ -171,7 +171,8 @@ public final class HereBookServices {
     let storage: StorageWatch
     /// Pushes to the scheduler, the coordinator and the library, in the order they were made.
     let pushes = InOrderQueue()
-    /// The configs as last read, for `previewConfigImport` ("replaces an existing one").
+    /// The configs as last pushed (`push`): what the facade reads of them without asking
+    /// the database (speeds, downloads, the editor, the warm-up).
     var storedConfigs: [StoredCloudConfig]
     var pushedConfigs: [SchedulerConfig]?
     /// The config revision of design-2 §8.3: raised by an audio-affecting voice edit, which

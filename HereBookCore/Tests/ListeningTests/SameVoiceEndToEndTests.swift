@@ -23,10 +23,7 @@ import TTSPlanning
         let rig = ServicesRig()
         try await rig.launch()
         try await rig.importConfig()
-        let twin = try String(contentsOf: TestContent.configFile, encoding: .utf8)
-            .replacingOccurrences(of: TestContent.configID, with: Self.twinID)
-        try await rig.services.commitConfigImport(try rig.services.previewConfigImport(json: Data(twin.utf8)))
-        await rig.settle()
+        try await rig.importConfig(id: Self.twinID)
         let book = try await rig.importBook()
         return (rig, book)
     }
@@ -86,9 +83,7 @@ import TTSPlanning
         try await rig.launch()
         try await rig.importConfig()
         // A twin config with the same voice at 1.25.
-        let twin = try String(contentsOf: TestContent.configFile, encoding: .utf8)
-            .replacingOccurrences(of: TestContent.configID, with: "twin")
-        try await rig.services.commitConfigImport(try rig.services.previewConfigImport(json: Data(twin.utf8)))
+        try await rig.importConfig(id: "twin")
         try await rig.database.cloudConfigs.setSpeed(1.25, id: "twin")
         let book = try await rig.importBook()
         let other = try await rig.importBook(TestContent.book + "又一本。")

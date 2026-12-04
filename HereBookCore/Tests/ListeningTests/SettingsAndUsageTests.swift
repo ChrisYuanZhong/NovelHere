@@ -34,7 +34,7 @@ import TTSPlanning
         #expect(preferences.playStartGrace == .seconds10)
         #expect(preferences.behind == .keepAll)
         // Each setting is observed on its own: they arrive in any order.
-        let seen = await ConfigImportTests.next(of: &values) {
+        let seen = await ConfigListTests.next(of: &values) {
             $0.onDeviceSpeed == 1.5 && $0.localVoiceGrace == .never && $0.buffer == buffer && !$0.downloadsOnWiFiOnly
                 && $0.playStartGrace == .seconds10
         }
@@ -42,7 +42,7 @@ import TTSPlanning
         try await rig.services.update(ListeningSettings.playStartGrace, to: .seconds30)
         #expect(rig.services.coordinator.preferences.playStartGrace == .seconds30)
         #expect(rig.services.coordinator.preferences.localVoiceGrace == .never)
-        #expect(await ConfigImportTests.next(of: &values) { $0.playStartGrace == .seconds30 && $0.localVoiceGrace == .never } != nil)
+        #expect(await ConfigListTests.next(of: &values) { $0.playStartGrace == .seconds30 && $0.localVoiceGrace == .never } != nil)
 
         // A write made elsewhere reaches them through the observation.
         try await rig.database.settings.set(false, for: ListeningSettings.speaksChapterTitles)
@@ -88,9 +88,7 @@ import TTSPlanning
         defer { rig.removeFiles() }
         try await rig.launch()
         try await rig.importConfig()
-        let other = try String(contentsOf: TestContent.configFile, encoding: .utf8)
-            .replacingOccurrences(of: TestContent.configID, with: "second")
-        try await rig.services.commitConfigImport(try rig.services.previewConfigImport(json: Data(other.utf8)))
+        try await rig.importConfig(id: "second")
         let book = try await rig.importBook()
         try await rig.services.coordinator.open(bookID: book.id, at: .bookStart)
         _ = try await rig.services.coordinator.play()
@@ -237,12 +235,10 @@ import TTSPlanning
         var meters = rig.services.usage().makeAsyncIterator()
         #expect(await meters.next(isolation: #isolation) == [])
         try await rig.importConfig()
-        let sameKey = try String(contentsOf: TestContent.configFile, encoding: .utf8)
-            .replacingOccurrences(of: TestContent.configID, with: "same-key")
-        try await rig.services.commitConfigImport(try rig.services.previewConfigImport(json: Data(sameKey.utf8)))
+        try await rig.importConfig(id: "same-key")
         let fingerprint = try #require(rig.secrets.secrets(for: SecretReference(configID: TestContent.configID))?.keyFingerprint)
 
-        var meter = try #require(await ConfigImportTests.next(of: &meters) { $0.first?.configIDs.count == 2 }?.first)
+        var meter = try #require(await ConfigListTests.next(of: &meters) { $0.first?.configIDs.count == 2 }?.first)
         #expect(meter.id == fingerprint)
         #expect(meter.configIDs == [TestContent.configID, "same-key"])
         #expect(meter.monthlyAllowance == ProviderLimitDefaults.monthlyAllowance)
@@ -254,12 +250,21 @@ import TTSPlanning
         try await rig.services.coordinator.open(bookID: book.id, at: .bookStart)
         _ = try await rig.services.coordinator.play()
         await rig.run(for: 20)
-        let counted = rig.cloud.requests.map(\.counted).reduce(0, +)
-        meter = try #require(await ConfigImportTests.next(of: &meters) { $0.first?.totals.committed == counted }?.first)
+        // A request still on its way when the run ends (sent late, or late under load) is
+        // in `requests` but only pending in the ledger, and is answered only when the clock
+        // moves (the meter never reached that sum: the 60 s time limit): move the clock
+        // until every request sent is answered and committed.
+        let ledger = try #require(await rig.services.scheduler.ledger(forKey: fingerprint))
+        var counted = 0
+        #expect(await rig.run(until: {
+            counted = rig.cloud.requests.map(\.counted).reduce(0, +)
+            let totals = await ledger.totals()
+            return totals.pending == 0 && totals.committed == counted
+        }, limit: 30))
+        meter = try #require(await ConfigListTests.next(of: &meters) { $0.first?.totals.committed == counted }?.first)
         let hours = try #require(meter.hoursLeft)
         // About 0.2 s per character, two counted per character: tens of hours.
         #expect(hours > 5 && hours < 50)
-        let ledger = try #require(await rig.services.scheduler.ledger(forKey: fingerprint))
         #expect(await ledger.totals() == meter.totals)
 
         // Hours of listening at the speed (design-2 §1.7) of the key's first config
@@ -268,7 +273,7 @@ import TTSPlanning
         await rig.services.coordinator.pause()
         try await rig.database.cloudConfigs.setSpeed(2, id: TestContent.configID)
         let committed = meter.totals
-        meter = try #require(await ConfigImportTests.next(of: &meters) {
+        meter = try #require(await ConfigListTests.next(of: &meters) {
             $0.first?.totals == committed && $0.first?.hoursLeft != hours
         }?.first)
         let atDouble = try #require(meter.hoursLeft)
@@ -365,7 +370,7 @@ import TTSPlanning
         try await rig.services.update(ListeningSettings.resumesAfterBriefInterruptions, to: true)
         #expect(rig.services.coordinator.preferences.resumesAfterBriefInterruptions)
         var values = rig.services.settings().makeAsyncIterator()
-        let seen = await ConfigImportTests.next(of: &values) { $0.resumesAfterBriefInterruptions }
+        let seen = await ConfigListTests.next(of: &values) { $0.resumesAfterBriefInterruptions }
         #expect(seen != nil)
 
         let next = rig.relaunched()
@@ -381,12 +386,12 @@ import TTSPlanning
         defer { rig.removeFiles() }
         try await rig.launch()
         var values = rig.services.settings().makeAsyncIterator()
-        let first = await ConfigImportTests.next(of: &values) { _ in true }
+        let first = await ConfigListTests.next(of: &values) { _ in true }
         #expect(first?.stepButtonStyle == .arrows)
         let preferences = rig.services.coordinator.preferences
 
         try await rig.services.update(ListeningSettings.stepButtonStyle, to: .circularArrows)
-        let seen = await ConfigImportTests.next(of: &values) { $0.stepButtonStyle == .circularArrows }
+        let seen = await ConfigListTests.next(of: &values) { $0.stepButtonStyle == .circularArrows }
         #expect(seen != nil)
         #expect(rig.services.coordinator.preferences == preferences)
 
@@ -394,7 +399,7 @@ import TTSPlanning
         defer { next.removeFiles() }
         try await next.launch()
         var nextValues = next.services.settings().makeAsyncIterator()
-        let kept = await ConfigImportTests.next(of: &nextValues) { _ in true }
+        let kept = await ConfigListTests.next(of: &nextValues) { _ in true }
         #expect(kept?.stepButtonStyle == .circularArrows)
     }
 
@@ -406,12 +411,12 @@ import TTSPlanning
         try await rig.launch()
         #expect(rig.services.coordinator.preferences.showsSentenceLyrics)
         var values = rig.services.settings().makeAsyncIterator()
-        let first = await ConfigImportTests.next(of: &values) { _ in true }
+        let first = await ConfigListTests.next(of: &values) { _ in true }
         #expect(first?.showsSentenceLyrics == true)
 
         try await rig.services.update(ListeningSettings.showsSentenceLyrics, to: false)
         #expect(rig.services.coordinator.preferences.showsSentenceLyrics == false)
-        let seen = await ConfigImportTests.next(of: &values) { !$0.showsSentenceLyrics }
+        let seen = await ConfigListTests.next(of: &values) { !$0.showsSentenceLyrics }
         #expect(seen != nil)
 
         let next = rig.relaunched()
@@ -457,7 +462,7 @@ import TTSPlanning
         #expect(rig.services.coordinator.preferences.playFirstOrder == order)
         #expect(await rig.services.downloadRunner.notificationsEnabled == false)
         var values = rig.services.settings().makeAsyncIterator()
-        let seen = await ConfigImportTests.next(of: &values) { $0.playFirstOrder == order && !$0.downloadNotifications }
+        let seen = await ConfigListTests.next(of: &values) { $0.playFirstOrder == order && !$0.downloadNotifications }
         #expect(seen != nil)
 
         let next = rig.relaunched()

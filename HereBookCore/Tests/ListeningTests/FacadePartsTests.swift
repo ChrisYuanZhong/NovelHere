@@ -165,29 +165,6 @@ import ListeningScheduler
         #expect(SchedulerConfig(plain).firstRequestSize == FirstRequestSize.range.lowerBound)
     }
 
-    /// A voice is matched at every speed (design-2 §1.8): re-importing a config whose old
-    /// template asked for a speed leaves no audio of that voice unused.
-    @MainActor @Test func aVoiceLeavesOnlyWhenNoConfigHasItAtAnySpeed() throws {
-        let fast = StoredCloudConfig(id: "a", name: "a", storedJSON: try Self.template(rate: "1.20"))
-        let plain = try TTSConfigImporter.importConfigs(from: Self.template(rate: nil, id: "a").serialized())
-        #expect(StoredConfigShape(fast).azure?.serverRate == "1.20")
-        #expect(HereBookServices.voicesLeaving([fast], importing: plain).isEmpty)
-        let other = try TTSConfigImporter.importConfigs(
-            from: Self.template(rate: nil, id: "a", voice: "zh-CN-YunxiNeural").serialized())
-        #expect(HereBookServices.voicesLeaving([fast], importing: other).map(\.voice) == ["zh-CN-XiaoxiaoNeural"])
-    }
-
-    /// The fixture's config with another id, voice and a prosody rate in its template.
-    static func template(rate: String?, id: String = "a", voice: String = "zh-CN-XiaoxiaoNeural") throws -> JSONValue {
-        var text = try String(contentsOf: TestContent.configFile, encoding: .utf8)
-        text = text.replacingOccurrences(of: TestContent.configID, with: id)
-        text = text.replacingOccurrences(of: "zh-CN-XiaoxiaoNeural", with: voice)
-        if let rate {
-            text = text.replacingOccurrences(of: "%@content&", with: "<prosody rate=\\\"\(rate)\\\">%@content&</prosody>")
-        }
-        return try JSONValue.parse(Data(text.utf8))
-    }
-
     /// The coordinator does not know the cover file; the facade's adapter fills it in.
     @Test func nowPlayingGetsTheStoredCover() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("hb-cover-\(UUID().uuidString)")

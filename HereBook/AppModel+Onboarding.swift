@@ -5,7 +5,7 @@ import Storage
 
 /// The screens the root puts over the tabs on its own (PLAN 10 "First run").
 enum OnboardingScreen: String, Identifiable {
-    /// No books, no configs, never dismissed: import a config or start with on-device voices.
+    /// No books, no configs, never dismissed: add an Azure voice or start with on-device voices.
     case firstRun
     /// Before the first cloud use (PLAN 14: App Review 5.1.2(i)).
     case consent
@@ -48,7 +48,7 @@ extension AppModel {
     }
 
     /// The consent screen's "not now": the configs stay stored and unused until the user
-    /// agrees later (settings, or a config imported or enabled again).
+    /// agrees later (settings, or a voice added or enabled again).
     func declineCloudConsent() {
         if onboarding == .consent { onboarding = nil }
     }

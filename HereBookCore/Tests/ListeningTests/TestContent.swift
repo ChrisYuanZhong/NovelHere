@@ -1,6 +1,7 @@
 import Foundation
 
-/// What the tests import: the config with a placeholder key, and a TXT book made of Lu Xun's
+/// What the tests store and import: the config with a placeholder key
+/// (`ServicesRig.importConfig`), and a TXT book made of Lu Xun's
 /// 故乡 (1921, public domain; `Fixtures/luxun-guxiang.txt`).
 enum TestContent {
     static let fixtures = Bundle.module.url(forResource: "Fixtures", withExtension: nil)!
@@ -9,6 +10,8 @@ enum TestContent {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     static let configFile = fixtures.appendingPathComponent("azure-config.json")
     static let configID = "hb-test-azure-xiaoxiao"
+    /// The voice of the config file.
+    static let configVoice = "zh-CN-XiaoxiaoNeural"
     /// The key the config file carries (a placeholder, not a key of any service).
     static let placeholderKey = "placeholder-test-key-for-herebook-tests"
 

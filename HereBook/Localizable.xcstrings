@@ -6351,29 +6351,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No key. Import the configuration again with its key."
+            "value" : "No key. Remove this voice and add it again with its key."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有密钥。请移除此语音，然后用密钥重新添加。"
-          }
-        }
-      }
-    },
-    "No voice configuration was found." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No voice configuration was found."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到语音配置。"
           }
         }
       }
@@ -9793,22 +9777,6 @@
         }
       }
     },
-    "The configuration still contains something that looks like a key. It can be imported without those values." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The configuration still contains something that looks like a key. It can be imported without those values."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "配置中仍有疑似密钥的内容。可以去掉这些内容后再导入。"
-          }
-        }
-      }
-    },
     "The connection is unreliable. Trying again soon." : {
       "comment" : "A download's state: server trouble or lost requests; it waits before trying again (design-3 §6.6).",
       "localizations" : {
@@ -9977,18 +9945,13 @@
         }
       }
     },
-    "The key couldn't be saved in the Keychain." : {
+    "The key couldn't be read from the Keychain, so nothing was saved. Try again, or remove this voice and add it again with its key." : {
+      "comment" : "A voice editor change that couldn't be saved: the voice's key couldn't be read to keep it out of the stored voice (ConfigSaveFailure.secretUnreadable).",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The key couldn't be saved in the Keychain."
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法将密钥存入钥匙串。"
+            "value" : "无法从钥匙串中读取密钥，因此未保存更改。请再试一次，或移除此语音，然后用密钥重新添加。"
           }
         }
       }
@@ -10228,17 +10191,6 @@
         }
       }
     },
-    "The voice couldn't be saved." : {
-      "comment" : "Azure setup's Add or a voice editor change that couldn't be saved (ConfigSaveFailure).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法保存此语音。"
-          }
-        }
-      }
-    },
     "The voice imitates another age or gender." : {
       "comment" : "Advanced: the role footer.",
       "localizations" : {
@@ -10473,22 +10425,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这不是语音配置。"
-          }
-        }
-      }
-    },
-    "This isn't valid JSON." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This isn't valid JSON."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这不是有效的 JSON。"
           }
         }
       }

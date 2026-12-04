@@ -11,8 +11,8 @@ public enum StorageError: Error, Equatable, Sendable {
     /// `BookCatalog`: the chapters do not belong to the book, are not numbered
     /// 0..<chapterCount, or their byte ranges are not back to back from 0.
     case invalidChapters
-    /// A config's JSON or name still holds something `SecretRedaction` or Storage's own
-    /// search takes for a secret (see `CloudConfigRepository`).
+    /// A config's id, name or JSON holds its key, which belongs in the Keychain only (see
+    /// `CloudConfigRepository`).
     case unredactedSecret
     /// A config's key fingerprint has the shape of a key (see `DiagnosticLabel`).
     case invalidKeyFingerprint

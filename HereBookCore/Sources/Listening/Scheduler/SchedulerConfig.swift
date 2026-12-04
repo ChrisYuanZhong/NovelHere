@@ -7,10 +7,10 @@ import TTSPlanning
 
 /// One cloud config as the scheduler takes it: everything about it that decides what may be
 /// sent, without its secret. The facade builds these from `Storage.StoredCloudConfig` rows
-/// (re-classifying `storedJSON` with `TTSConfigImporter.classify`) and hands the whole list,
+/// (reading `storedJSON` again with `StoredConfigReader.classify`) and hands the whole list,
 /// in the user's order, to `SynthesisScheduler.setConfigs` after every change.
 public struct SchedulerConfig: Sendable, Equatable, Identifiable {
-    /// `ImportedCloudConfig.id`; also the `SecretReference.configID` of its key.
+    /// `StoredCloudConfig.id`; also the `SecretReference.configID` of its key.
     public var id: String
     /// The native Azure provider's view of the config; nil for a config of a shape v1
     /// cannot use. Such a config is listed (`LinkState.unusable`) and never offered to the

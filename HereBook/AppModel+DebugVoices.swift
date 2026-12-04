@@ -14,8 +14,9 @@
     ///   after the consent check, and nothing reaches the network. `ok` serves the saved
     ///   voice list of `Spikes/azure-measure/out/C-voices-full.json` (public data, no key;
     ///   the test fixture `voices-sample.json` when that file is missing), and Play Sample
-    ///   is spoken by the on-device voice. A voice added under the stub is saved turned off,
-    ///   so its made-up key is never used for playback.
+    ///   is spoken by the on-device voice. A voice the setup adds under the stub is saved
+    ///   turned off, so its made-up key is never used for playback; `-HBAddAzureVoice`'s
+    ///   voices, whose key is real, are not.
     /// - `-HBVerifyVoices 1`: fetches the voice list once through the setup's path: with
     ///   the first Azure config's saved key when there is one (`refreshAzureVoices`, run C),
     ///   else, only under the stub, with a made-up key for East Asia. Logs the voice count,
@@ -67,7 +68,7 @@
             DebugVoices.logger.info("One-off stub installed: \(raw, privacy: .public)")
         }
 
-        /// `-HBVerifyVoices 1`, after the automation's consent and config import.
+        /// `-HBVerifyVoices 1`, after the automation's consent and `-HBAddAzureVoice`.
         func verifyVoicesIfAsked(_ services: HereBookServices) async {
             guard defaults.bool(forKey: "HBVerifyVoices") else { return }
             let config = await configsForVerify(services).first
@@ -96,7 +97,7 @@
         }
 
         /// The Azure configs with a key, as stored now (the model's mirror may not have
-        /// caught up with the automation's import yet).
+        /// caught up with the voices the automation added yet).
         private func configsForVerify(_ services: HereBookServices) async -> [ConfigSummary] {
             var stored = services.configs().makeAsyncIterator()
             return (await stored.next() ?? []).filter { $0.azure != nil && $0.hasKey }

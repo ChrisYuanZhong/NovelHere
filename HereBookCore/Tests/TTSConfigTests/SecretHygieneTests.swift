@@ -16,36 +16,26 @@ import Testing
         }
     }
 
-    @Test func importedConfigNeverPrintsItsSecret() throws {
-        let imported = try #require(TTSConfigImporter.importConfigs(from: Fixture.sampleData()).first)
-        #expect(imported.secret == Fixture.fakeKey)
-        expectNoSecret(imported)
-        expectNoSecret([imported])
-        expectNoSecret(Optional(imported))
-        expectNoSecret(["config": imported])
-        expectNoSecret((imported, 1))
-        struct Holder { let config: ImportedCloudConfig }
-        expectNoSecret(Holder(config: imported))
-        expectNoSecret(imported.kind)
-        expectNoSecret(imported.storedJSON)
-        expectNoSecret(try #require(imported.azure))
-        expectNoSecret(try #require(imported.azure).fingerprint)
-        // Still says that there is one.
-        #expect(String(describing: imported).contains("<redacted>"))
-        #expect(String(describing: imported).contains("01K7ZZ4S2NJ15D0BCJK1X6EH7N"))
+    @Test func aKeychainItemNeverPrintsItsKey() {
+        let secrets = ConfigSecrets(primary: Fixture.fakeKey)
+        expectNoSecret(secrets)
+        expectNoSecret([secrets])
+        expectNoSecret(Optional(secrets))
+        struct Holder { let secrets: ConfigSecrets }
+        expectNoSecret(Holder(secrets: secrets))
     }
 
-    @Test func unsupportedConfigNeverPrintsItsSecret() throws {
-        let imported = try importOne(Fixture.sample((Path.url, "https://api.example.com/tts")))
-        #expect(imported.secret == Fixture.fakeKey)
-        expectNoSecret(imported)
-        expectNoSecret(imported.kind)
-        expectNoSecret(imported.storedJSON)
-        #expect(String(describing: try importOne(imported.storedJSON)).contains("secret: none"))
+    @Test func aFixtureVoiceNeverPrintsItsKey() throws {
+        let voice = try #require(LocalAzureFixture.voices(in: Fixture.sampleData()).first)
+        #expect(voice.key == Fixture.fakeKey)
+        expectNoSecret(voice)
+        expectNoSecret([voice])
+        expectNoSecret(voice.config)
+        #expect(String(describing: voice).contains("<redacted>"))
     }
 
     @Test func requestsDoNotDescribeTheirHeaders() throws {
-        let azure = try #require(try TTSConfigImporter.importConfigs(from: Fixture.sampleData()).first?.azure)
+        let azure = try #require(try readStored(Fixture.sample()).azure)
         let synthesis = try AzureRequestBuilder.makeRequest(text: "你好", config: azure, secret: Fixture.fakeKey)
         let voices = try AzureRequestBuilder.voicesListRequest(config: azure, secret: Fixture.fakeKey)
         for request in [synthesis, voices] {
@@ -69,17 +59,6 @@ import Testing
                 throw error
             }
         }
-        let weird = try importOne(Fixture.sample((["ttsHandles"], "REDACTED_TEST_KEY_0000000000000000-not-a-header")))
-        #expect(weird.secret == nil)
-    }
-
-    @Test func theSecretAppearsOnlyInAnExplicitExport() throws {
-        let imported = try #require(TTSConfigImporter.importConfigs(from: Fixture.sampleData()).first)
-        let withSecret = TTSConfigExporter.export(storedJSON: imported.storedJSON, secret: imported.secret)
-        #expect(String(decoding: withSecret, as: UTF8.self).contains(Fixture.fakeKey))
-        let without = TTSConfigExporter.export(
-            storedJSON: imported.storedJSON, secret: nil, edits: ConfigEdits(name: "n", voice: "v", style: .set("s")))
-        #expect(!String(decoding: without, as: UTF8.self).contains(Fixture.fakeKey))
     }
 
     @Test func bundledSampleHoldsOnlyTheFakeKey() throws {

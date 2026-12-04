@@ -59,7 +59,8 @@ public enum AzureRequestBuilder {
         return request
     }
 
-    /// Header values come from imported files: drop anything that could break out of a header.
+    /// Header values come from stored rows (an earlier build's import kept a file's own
+    /// User-Agent) and the user: drop anything that could break out of a header.
     private static func headerSafe(_ value: String) -> String {
         String(String.UnicodeScalarView(value.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F })).trimmed
     }

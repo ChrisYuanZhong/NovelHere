@@ -153,8 +153,7 @@ public struct DownloadRepository: Sendable {
     ///
     /// Throws `StorageError.unknownBook` for a book with no row, `.duplicate` for an id that
     /// is taken, `.invalidValue` for a range that ends before it starts or a number that is
-    /// not finite, `.unredactedSecret` when the voice's settings hold something that looks
-    /// like a secret.
+    /// not finite (or settings that can't be encoded).
     @discardableResult
     public func create(
         download: StoredDownload, startingVoice: StoredDownloadVoice
@@ -162,7 +161,7 @@ public struct DownloadRepository: Sendable {
         var voice = startingVoice
         voice.position = 0
         voice.reason = .start
-        let synthesis = try Self.checkedSynthesis(voice.synthesis)
+        let synthesis = try StoredJSON.text(voice.synthesis)
         try Self.validate(download)
         let now = core.dateSource.now()
         var stored = download
@@ -211,11 +210,11 @@ public struct DownloadRepository: Sendable {
 
     /// Adds a voice the download moved to, after the others (design-3 §6.5). Written before
     /// any request with the new voice (design-3 §4.4 rule 2). Returns it with its position.
-    /// Throws `StorageError.notFound` when the download has no row, `.unredactedSecret` as
-    /// `create` does.
+    /// Throws `StorageError.notFound` when the download has no row, `.invalidValue` for
+    /// settings that can't be encoded.
     @discardableResult
     public func addVoice(_ voice: StoredDownloadVoice, to id: DownloadID) async throws(StorageError) -> StoredDownloadVoice {
-        let synthesis = try Self.checkedSynthesis(voice.synthesis)
+        let synthesis = try StoredJSON.text(voice.synthesis)
         let now = core.dateSource.now()
         return try await core.asyncWrite { db in
             guard try Self.exists(id, db) else { throw StorageError.notFound }
@@ -470,14 +469,5 @@ public struct DownloadRepository: Sendable {
     private static func validate(_ download: StoredDownload) throws(StorageError) {
         guard download.start <= download.end, download.speed.isFinite, download.countedRatio.isFinite,
               download.requestedSeconds?.isFinite ?? true else { throw .invalidValue }
-    }
-
-    /// The frozen settings as JSON (sorted keys), refused when they hold something that
-    /// looks like a secret (`SuspectedSecrets`): a download's row must never hold a key.
-    static func checkedSynthesis(_ synthesis: AzureVoiceConfig) throws(StorageError) -> String {
-        let text = try StoredJSON.text(synthesis)
-        guard let json = try? JSONValue.parse(Data(text.utf8)),
-              SuspectedSecrets.removed(from: json, known: []) == json else { throw .unredactedSecret }
-        return text
     }
 }

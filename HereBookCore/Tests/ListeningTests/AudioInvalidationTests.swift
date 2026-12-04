@@ -128,41 +128,6 @@ import TTSPlanning
         #expect(try await rig.database.replacementRules.all().isEmpty)
     }
 
-    /// Re-importing the config with another voice: the preview gives the old voice's stored
-    /// audio, unless another config has that voice; keeping it leaves every piece, and
-    /// discarding removes them.
-    @Test func aVoiceChangeIsPricedFirstAndKeepsOrDiscardsTheOldAudio() async throws {
-        let (rig, book) = try await Self.rigWithStoredAudio()
-        defer { rig.removeFiles() }
-        let original = try String(contentsOf: TestContent.configFile, encoding: .utf8)
-        let otherVoice = try rig.services.previewConfigImport(
-            json: Data(original.replacingOccurrences(of: "zh-CN-XiaoxiaoNeural", with: "zh-CN-YunxiNeural").utf8))
-        let rows = try rig.pieceRows(bookID: book.id)
-        let voice = try #require(rows.first?.fingerprint)
-        let stored = try await rig.services.audioStore.audio(of: voice)
-        #expect(stored.seconds > 0)
-        #expect(try await rig.services.previewConfigImportAudio(otherVoice) == stored)
-
-        // Another config with the voice keeps its audio in use.
-        let sameVoice = try rig.services.previewConfigImport(
-            json: Data(original.replacingOccurrences(of: TestContent.configID, with: "same-voice").utf8))
-        try await rig.services.commitConfigImport(sameVoice)
-        #expect(try await rig.services.previewConfigImportAudio(otherVoice) == .nothing)
-        try await rig.services.removeConfig(id: "same-voice")
-
-        try await rig.services.commitConfigImport(otherVoice)
-        #expect(try rig.pieceRows(bookID: book.id).map(\.id) == rows.map(\.id))
-        // Back to the old voice: its audio is in use again, nothing to price.
-        let back = try rig.services.previewConfigImport(json: Data(original.utf8))
-        #expect(try await rig.services.previewConfigImportAudio(back) == .nothing)
-        try await rig.services.commitConfigImport(back)
-
-        try await rig.services.commitConfigImport(otherVoice, discardingUnusedAudio: true)
-        #expect(try rig.pieceRows(bookID: book.id).isEmpty)
-        #expect(rig.audioFiles().complete.isEmpty)
-        #expect(await rig.services.scheduler.roster.usable.first?.azure.voice == "zh-CN-YunxiNeural")
-    }
-
     /// The sentences of the book's chapters with stored audio that the audio serves now.
     static func coveredSentences(of bookID: String, in rig: ServicesRig) async throws -> [Int: [Int]] {
         let voice = try #require(try rig.pieceRows(bookID: bookID).first?.fingerprint)

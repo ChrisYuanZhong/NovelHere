@@ -126,7 +126,7 @@ import TTSConfig
         var row = try #require(try await rig.database.cloudConfigs.config(id: TestContent.configID))
         var azure = try #require(StoredConfigShape(row).azure)
         azure.pitch = "+10%"
-        row.storedJSON = azure.makeIReadNoteJSON(name: row.name, secret: nil, id: row.id)
+        row.storedJSON = azure.makeIReadNoteJSON(name: row.name, id: row.id)
         try await rig.database.cloudConfigs.update(row)
         await services.pushConfigs()
         await rig.settle()
@@ -175,11 +175,7 @@ import TTSConfig
     @Test func anEditOfAVoiceThatIsNotPlayingMakesNoLadder() async throws {
         let (rig, _) = try await Self.playing()
         defer { rig.removeFiles() }
-        let other = try String(contentsOf: TestContent.configFile, encoding: .utf8)
-            .replacingOccurrences(of: TestContent.configID, with: "second")
-            .replacingOccurrences(of: "zh-CN-XiaoxiaoNeural", with: "zh-CN-YunxiNeural")
-        try await rig.services.commitConfigImport(try rig.services.previewConfigImport(json: Data(other.utf8)))
-        await rig.settle()
+        try await rig.importConfig(id: "second", voice: "zh-CN-YunxiNeural")
         let before = rig.cloud.requests.count
         let result = try await rig.services.updateAzureVoice(id: "second", .pitch(percent: 10))
         #expect(result.affectsAudio)

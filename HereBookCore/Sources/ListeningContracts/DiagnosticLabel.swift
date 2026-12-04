@@ -1,6 +1,5 @@
 import CoreModel
 import Foundation
-import TTSConfig
 
 /// The only text a `DiagnosticEvent` can carry: a short machine name (a host, a voice, an
 /// error domain) or the 8-digit hash of anything else. PLAN 12: the diagnostics log holds
@@ -11,7 +10,7 @@ import TTSConfig
 /// - 1...64 characters of ASCII letters, digits and `. - _ :` (so no spaces, no
 ///   punctuation of prose and no character of Chinese text: a sentence does not fit), and
 /// - has no run of 20 or more letters and digits with a digit among them (subscription
-///   keys, tokens and hashes are such runs; "XiaoxiaoMultilingualNeural" is not).
+///   keys, tokens and hashes are such runs).
 ///
 /// Everything else can only go in hashed: `#` and the first 8 hex digits of its SHA-256.
 /// That is enough to tell two configs apart in a log and says nothing about the value.
@@ -22,9 +21,10 @@ import TTSConfig
 /// id or a `HostKey` (see `DiagnosticEvent`); a label made elsewhere has no event to go in.
 public struct DiagnosticLabel: Sendable, Hashable, CustomStringConvertible {
     public static let maxLength = 64
-    /// A run of letters and digits this long that contains a digit is taken for a secret:
-    /// the shape the importer moves out of a URL path into the Keychain.
-    public static let keyShapedRunLength = SecretRedaction.keyShapedRunLength
+    /// A run of letters and digits this long that contains a digit is taken for a secret.
+    /// A few names have such a run too (the voice "en-US-JennyMultilingualV2Neural"): they go
+    /// in hashed, which costs the log its readability there and nothing else.
+    public static let keyShapedRunLength = 20
 
     public let text: String
 
@@ -35,7 +35,8 @@ public struct DiagnosticLabel: Sendable, Hashable, CustomStringConvertible {
     }
 
     /// `candidate` itself when it qualifies as a name, its hash otherwise. For values that
-    /// are names in practice (hosts, voices, error domains) but come from imported files.
+    /// are names in practice (hosts, voices, error domains) but come from stored configs or
+    /// the network.
     public init(orHashOf candidate: String) {
         self = DiagnosticLabel(candidate) ?? .hashed(candidate)
     }

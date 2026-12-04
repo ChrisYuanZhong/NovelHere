@@ -4,12 +4,7 @@ import Testing
 
 @Suite struct UnsupportedConfigTests {
     private func reason(_ json: JSONValue) throws -> UnsupportedReason? {
-        let imported = try importOne(json)
-        // Unsupported configs are still returned whole, with the secret taken out.
-        #expect(imported.name == json["_TTSName"]?.stringValue)
-        #expect(!String(decoding: imported.storedJSON.serialized(), as: UTF8.self).contains(Fixture.fakeKey))
-        if imported.unsupportedReason != nil { #expect(imported.azure == nil) }
-        return imported.unsupportedReason
+        try readStored(json).unsupportedReason
     }
 
     private func isMalformed(_ reason: UnsupportedReason?) -> Bool {

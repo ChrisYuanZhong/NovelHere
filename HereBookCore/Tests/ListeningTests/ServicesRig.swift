@@ -8,6 +8,7 @@ import ListeningTestSupport
 import Playback
 import Storage
 import Testing
+import TTSConfig
 import TTSControl
 import TTSPlanning
 @testable import Listening
@@ -104,13 +105,31 @@ final class ServicesRig {
 
     // MARK: - Content
 
-    /// Imports the test config (`Fixtures/azure-config.json`, a placeholder key).
+    /// Stores the test config (`Fixtures/azure-config.json`) as the import of earlier builds
+    /// stored a file (decision 87: such rows stay as they are): the file's JSON with the
+    /// key header's value replaced by `{{HEREBOOK_SECRET}}`, no `requestSize` (the file's
+    /// `maxWordCount` 300 applies), its key in the secret store first, then the row; then
+    /// the configs pushed. Another `id` (a second config: with `key`, the same key or
+    /// another) and another `voice` change only those in the file. Returns `[id]`.
     @discardableResult
-    func importConfig() async throws -> [String] {
-        let preview = try services.previewConfigImport(fileAt: TestContent.configFile)
-        let saved = try await services.commitConfigImport(preview)
+    func importConfig(
+        id: String = TestContent.configID, voice: String = TestContent.configVoice,
+        key: String = TestContent.placeholderKey
+    ) async throws -> [String] {
+        let text = try String(contentsOf: TestContent.configFile, encoding: .utf8)
+            .replacingOccurrences(of: TestContent.configID, with: id)
+            .replacingOccurrences(of: TestContent.configVoice, with: voice)
+            .replacingOccurrences(of: TestContent.placeholderKey, with: "{{HEREBOOK_SECRET}}")
+        let json = try JSONValue.parse(Data(text.utf8))
+        let item = ConfigSecrets(primary: key)
+        secrets.store(item, for: SecretReference(configID: id))
+        try await database.cloudConfigs.insert(
+            StoredCloudConfig(
+                id: id, name: json["_TTSName"]?.stringValue ?? "", storedJSON: json, keyFingerprint: item.keyFingerprint),
+            knownSecrets: item)
+        await services.pushConfigs()
         await settle()
-        return saved
+        return [id]
     }
 
     /// Writes `text` as a TXT file and imports it.

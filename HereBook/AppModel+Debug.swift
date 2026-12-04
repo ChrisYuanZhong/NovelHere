@@ -13,7 +13,7 @@ import OSLog
 /// |---|---|
 /// | `-HBResetData 1` | Deletes everything under Application Support (database, audio, books) and the first-run flag before the launch. Keychain items stay. |
 /// | `-HBGrantConsent 1` | Gives the cloud consent after the launch. |
-/// | `-HBImportConfig <absolute path>` | Imports every supported config with a key from that JSON file. Only the path is handled here; the facade's importer reads the file, and nothing of it is logged. |
+/// | `-HBAddAzureVoice <absolute path>` | Adds each Azure voice of that config file (the other app's format with a real key, `TestFixtures/azure-tts.local.json`) with Add Voice (`LocalAzureFixture`, decision 87), turned on also under `-HBVoiceListStub` (the key is real), unless a voice with its key, host and voice is listed already, so a relaunch adds none. Nothing of the file is logged. |
 /// | `-HBImportBook <absolute path>` | Imports that book file. |
 /// | `-HBPageTurn slide\|curl\|none\|scroll\|infiniteScroll` | Sets the stored appearance's page turn (the rest of it as stored) before the reader opens. |
 /// | `-HBOpenFirstBook 1` | Opens the newest book in the reader. |
@@ -27,7 +27,7 @@ import OSLog
 /// | `-HBInitialTab library\|listen\|settings` | The tab shown first. |
 /// | `-HBShowFirstRun 1` | Shows the first-run screen whatever the library holds. |
 ///
-/// They run in this order after the launch, after the font report (below): consent, config,
+/// They run in this order after the launch, after the font report (below): consent, voice,
 /// book, page turn, reader, play.
 ///
 /// The fonts' harnesses (`AppModel+DebugFonts`, design-2 §5.2):
@@ -50,8 +50,8 @@ import OSLog
 /// | `-HBAzureBudget requests:characters` | Before the launch: arms the spend guard of the live Azure runs, only when no remainder is stored; otherwise ignored, and the remainder is logged. Persistent across launches; `-HBResetData` does not touch it. |
 /// | `-HBRequestSizeOverride n` | Before the launch: every config's later requests are at most n characters (150 on live runs, 300 on download runs). |
 /// | `-HBAheadTargetOverride s` | Before the launch: the ahead buffer is s seconds of listening (30 on live runs). |
-/// | `-HBVoiceListStub ok\|401\|offline\|429\|dns\|nonjson` | Right after the launch: every one-off call (voice list, Refresh, Play Sample, the region check) is answered by the stub after the consent check; nothing is sent. A voice added under it is saved turned off. |
-/// | `-HBVerifyVoices 1` | After consent and config: one voice-list fetch through the setup's path (the first Azure config's key, or a made-up key under the stub); logs the count, the key ID and the requests sent. |
+/// | `-HBVoiceListStub ok\|401\|offline\|429\|dns\|nonjson` | Right after the launch: every one-off call (voice list, Refresh, Play Sample, the region check) is answered by the stub after the consent check; nothing is sent. A voice the setup adds under it (a made-up key) is saved turned off; `-HBAddAzureVoice`'s voices are not. |
+/// | `-HBVerifyVoices 1` | After consent and `-HBAddAzureVoice`: one voice-list fetch through the setup's path (the first Azure config's key, or a made-up key under the stub); logs the count, the key ID and the requests sent. |
 /// | `-HBFakeActiveVoice fixed` | After play: every snapshot reports a Fixed Speed voice (`SpeedSupport.fixed`). |
 /// | `-HBMeasureLocalRates 1` | After play: renders one fixed Chinese sentence with the zh-CN on-device voice at utterance rates 0.30 … 1.00 and logs each duration and multiplier (`LocalSpeechRate.table`). No request. |
 /// | `-HBSetRateAfter seconds:rate` | After play: sets the speed that many seconds after playback started (a release, as the lock screen's rate change). |
@@ -120,16 +120,19 @@ enum DebugLaunch {
         logger.info("Application Support data deleted")
     }
 
-    /// Every supported config with a key in the file, saved without asking.
-    static func importConfigs(atPath path: String, into services: HereBookServices) async {
-        do throws(ConfigImportFailure) {
-            let preview = try services.previewConfigImport(fileAt: URL(fileURLWithPath: path))
-            let ids = preview.candidates.filter { $0.unsupportedReason == nil && $0.hasKey }.map(\.id)
-            let saved = try await services.commitConfigImport(preview, ids: Set(ids))
-            logger.info("Configs imported: \(saved.count)")
-        } catch {
-            logger.error("Config import failed: \(error.message, privacy: .public)")
+    /// `-HBAddAzureVoice`: each Azure voice of the file with its key, added with Add Voice
+    /// unless it is listed already (`HereBookServices.addFixtureVoices`). Logs counts and
+    /// failures only.
+    static func addAzureVoices(atPath path: String, into services: HereBookServices) async {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+            logger.error("Add voice: the file couldn't be read")
+            return
         }
+        let result = await services.addFixtureVoices(data)
+        for failure in result.failures {
+            logger.error("Add voice failed: \(AzureSetupText.message(failure), privacy: .public)")
+        }
+        logger.info("Voices added: \(result.added), already listed: \(result.alreadyListed)")
     }
 }
 
@@ -142,8 +145,8 @@ extension AppModel {
         if defaults.bool(forKey: "HBGrantConsent") {
             try? await services.giveCloudConsent()
         }
-        if let path = defaults.string(forKey: "HBImportConfig") {
-            await DebugLaunch.importConfigs(atPath: path, into: services)
+        if let path = defaults.string(forKey: "HBAddAzureVoice") {
+            await DebugLaunch.addAzureVoices(atPath: path, into: services)
         }
         await verifyVoicesIfAsked(services)
         if let path = defaults.string(forKey: "HBImportBook") {

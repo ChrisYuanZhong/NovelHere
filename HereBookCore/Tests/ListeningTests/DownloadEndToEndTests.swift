@@ -74,7 +74,7 @@ struct DownloadEndToEndTests {
         await rig.run(for: 130, step: 5)
         #expect(Set(try await rig.heldPieces(id).map(\.id)) == held)
 
-        // Removing the voice's audio (the editor's Delete…, a re-import) keeps it too.
+        // Removing the voice's audio (the editor's Delete…) keeps it too.
         let voice = try #require(try await rig.download(id)?.voices.first?.fingerprint)
         await rig.services.discardAudio(ofVoices: [voice])
         #expect(Set(try await rig.heldPieces(id).map(\.id)) == held)
@@ -272,13 +272,8 @@ struct DownloadEndToEndTests {
     @Test func continueWithAnotherVoiceAfterTheConfigIsRemoved() async throws {
         let (rig, book) = try await ready()
         defer { rig.removeFiles() }
-        let json = try String(contentsOf: TestContent.configFile, encoding: .utf8)
-            .replacingOccurrences(of: "hb-test-azure-xiaoxiao", with: "hb-test-azure-yunxi")
-            .replacingOccurrences(of: "zh-CN-XiaoxiaoNeural", with: "zh-CN-YunxiNeural")
-            .replacingOccurrences(of: "placeholder-test-key-for-herebook-tests", with: "placeholder-second-key-for-herebook")
-        let preview = try rig.services.previewConfigImport(json: Data(json.utf8))
-        try await rig.services.commitConfigImport(preview)
-        await rig.settle()
+        try await rig.importConfig(
+            id: "hb-test-azure-yunxi", voice: "zh-CN-YunxiNeural", key: "placeholder-second-key-for-herebook")
         let id = try await rig.startDownload(book)
         await rig.run(until: { (try? await rig.heldPieces(id).count) ?? 0 >= 1 }, limit: 120)
 

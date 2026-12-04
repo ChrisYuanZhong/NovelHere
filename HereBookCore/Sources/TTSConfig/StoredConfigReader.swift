@@ -1,70 +1,39 @@
-import CoreModel
 import Foundation
 
-public enum TTSConfigImportError: Error, Equatable, Sendable {
-    case invalidJSON
-    /// The top level is neither an object nor an array.
-    case notObjectOrArray
-    /// An array without a single object in it.
-    case noConfigs
-}
-
-/// Reads TTS-source JSON in the "JxdAdvCustomTTS" format. There is no official schema: this is
-/// written from the fields seen in user-exported files, and is tolerant about value types.
+/// Reads a stored cloud config: the JSON of a `ttsConfig` row, in the "JxdAdvCustomTTS"
+/// format of another app (iReadNote). Every row is in it: those Add Voice writes
+/// (`AzureVoiceConfig.makeIReadNoteJSON`), and those that earlier builds imported from that
+/// app's files, kept in the file's own shape (decision 87: no migration). There is no
+/// official schema: this is written from the fields seen in user-exported files, and is
+/// tolerant about value types. Frozen: what it accepts and returns decides how the rows on
+/// the owner's phone play (their `VoiceFingerprint` and request size), so a change here is a
+/// change to stored data.
 ///
-/// Fields relied on (observed 2026-11): `_ClassName`, `_TTSName`, `_TTSConfigID`,
-/// `ttsConfigGroup`, `maxWordCount`, `ratePercent`, `loginUrl`, `voiceList[{name, display}]`,
-/// `httpConfigs.headers`, and per step in `ttsHandles`: `url`, `method` (0 POST, 1 GET) or the
-/// older `forGetMethod`, `requestByWebView`, `parser.playData`, `params`,
-/// `httpConfigs.customFormatParams` ("params[name]" = that param is the raw body) and
-/// `httpConfigs.headers` (which win over the config-level ones). Everything else is kept
-/// untouched and ignored.
+/// Fields relied on (observed 2026-11): `_ClassName`, `maxWordCount`, `ratePercent`,
+/// `loginUrl`, `voiceList[{name, display}]`, `httpConfigs.headers`, and per step in
+/// `ttsHandles`: `url`, `method` (0 POST, 1 GET) or the older `forGetMethod`,
+/// `requestByWebView`, `parser.playData`, `params`, `httpConfigs.customFormatParams`
+/// ("params[name]" = that param is the raw body) and `httpConfigs.headers` (which win over
+/// the config-level ones). Everything else is kept in the row untouched and ignored, the
+/// placeholders an import put where a secret was among it (`{{HEREBOOK_SECRET}}`): requests
+/// take the key from the Keychain.
 ///
 /// Checks run in a fixed order and the first failure is the reported reason: class name,
 /// steps, login, web view, URL scheme, host, endpoint, method, parser, body param, script,
 /// SSML template.
-public enum TTSConfigImporter {
+public enum StoredConfigReader {
     public static let className = "JxdAdvCustomTTS"
 
-    /// Accepts one config object or an array of them. Array elements that are not objects are
-    /// skipped. Configs HereBook cannot use are still returned, as `.unsupported`.
-    public static func importConfigs(from data: Data) throws(TTSConfigImportError) -> [ImportedCloudConfig] {
-        guard let json = try? JSONValue.parse(data) else { throw .invalidJSON }
-        switch json {
-        case .object:
-            return [importConfig(from: json)]
-        case let .array(items):
-            let configs = items.filter { $0.objectValue != nil }.map(importConfig(from:))
-            guard !configs.isEmpty else { throw .noConfigs }
-            return configs
-        default:
-            throw .notObjectOrArray
-        }
+    /// What a stored config is.
+    public enum Kind: Sendable, Equatable {
+        case azure(AzureVoiceConfig)
+        /// A config an earlier build imported that the native provider cannot use: listed
+        /// ("暂不支持", PLAN 5.2) with Remove.
+        case unsupported(UnsupportedReason)
     }
 
-    /// One config object (with its secrets still in place) -> redacted JSON, secrets and kind.
-    public static func importConfig(from object: JSONValue) -> ImportedCloudConfig {
-        let extraction = SecretRedaction.extract(object)
-        let stored = extraction.redacted
-
-        let id = stored["_TTSConfigID"]?.looseString?.trimmed.nonEmpty
-            ?? "hb-" + StableHash.sha256Hex(stored.serialized()).prefix(24)
-        let url = stored[path: ["ttsHandles", 0, "url"]]?.stringValue?.trimmed
-        return ImportedCloudConfig(
-            id: id,
-            name: stored["_TTSName"]?.looseString?.trimmed ?? "",
-            group: stored["ttsConfigGroup"]?.looseString?.trimmed.nonEmpty,
-            kind: classify(stored),
-            secret: extraction.primary,
-            extraSecrets: extraction.others,
-            storedJSON: stored,
-            destinationHost: url.flatMap { URLComponents(string: $0)?.host?.lowercased().nonEmpty }
-        )
-    }
-
-    /// Decides what a stored config is. Works on redacted JSON, so the app can re-run it on
-    /// what it saved (for instance after an update that understands more shapes).
-    public static func classify(_ json: JSONValue) -> ImportedCloudConfig.Kind {
+    /// Decides what a stored config is.
+    public static func classify(_ json: JSONValue) -> Kind {
         do {
             return .azure(try azureConfig(from: json))
         } catch {
@@ -149,19 +118,12 @@ public enum TTSConfigImporter {
         )
     }
 
-    // MARK: - Pieces shared with the exporter
+    // MARK: - Pieces
 
+    /// The request body of a step: an "@dyn:" script, if any, and the SSML template.
     struct BodyTemplate: Equatable {
-        var paramName: String
-        /// Index inside the param's array value; nil when the param is a plain string.
-        var arrayIndex: Int?
         var script: String?
         var template: String
-
-        /// Where the template text lives inside the step object.
-        var path: [JSONPathKey] {
-            ["params", .key(paramName)] + (arrayIndex.map { [.index($0)] } ?? [])
-        }
     }
 
     /// Finds the param that is the raw request body and splits it into script and template.
@@ -189,7 +151,7 @@ public enum TTSConfigImporter {
         switch value {
         case let .string(template):
             if DynScript.isScript(template) { throw .unrecognizedDynScript }
-            return BodyTemplate(paramName: name, arrayIndex: nil, script: nil, template: template)
+            return BodyTemplate(script: nil, template: template)
         case let .array(items):
             let texts = items.compactMap(\.stringValue)
             guard texts.count == items.count, !texts.isEmpty else {
@@ -197,12 +159,12 @@ public enum TTSConfigImporter {
             }
             if texts.count == 1 {
                 if DynScript.isScript(texts[0]) { throw .unrecognizedDynScript }
-                return BodyTemplate(paramName: name, arrayIndex: 0, script: nil, template: texts[0])
+                return BodyTemplate(script: nil, template: texts[0])
             }
             guard texts.count == 2, DynScript.isScript(texts[0]), !DynScript.isScript(texts[1]) else {
                 throw .unrecognizedDynScript
             }
-            return BodyTemplate(paramName: name, arrayIndex: 1, script: texts[0], template: texts[1])
+            return BodyTemplate(script: texts[0], template: texts[1])
         default:
             throw .malformed("body param is not a string or an array of strings")
         }
@@ -212,8 +174,13 @@ public enum TTSConfigImporter {
     static func headers(of object: JSONValue?) -> [String: JSONValue] {
         guard let headers = object?[path: ["httpConfigs", "headers"]]?.objectValue else { return [:] }
         var result: [String: JSONValue] = [:]
-        for key in headers.keys.sorted() { result[SecretRedaction.normalizedName(key)] = headers[key] }
+        for key in headers.keys.sorted() { result[normalizedName(key)] = headers[key] }
         return result
+    }
+
+    /// A header name as `headers(of:)` keys it: without surrounding white space, lowercased.
+    static func normalizedName(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     /// `method` (0 = POST, 1 = GET, or the words) wins over the older `forGetMethod` (1 = GET).

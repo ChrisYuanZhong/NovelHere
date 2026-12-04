@@ -36,7 +36,7 @@ private final class SSMLReader: NSObject, XMLParserDelegate {
     }
 
     @Test func sampleConfigProducesTheExpectedRequestBody() throws {
-        let azure = try #require(try TTSConfigImporter.importConfigs(from: Fixture.sampleData()).first?.azure)
+        let azure = try #require(try readStored(Fixture.sample()).azure)
         #expect(builder.ssml(for: "第一章 A&B", config: azure) ==
             "<speak version=\"1.0\" xmlns=\"http://www.w3.org/2001/10/synthesis\" xml:lang=\"zh-CN\">"
             + "<voice name=\"zh-CN-XiaoxiaoMultilingualNeural\">第一章 A&amp;B</voice></speak>")

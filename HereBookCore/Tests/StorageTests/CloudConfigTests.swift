@@ -10,7 +10,10 @@ import TTSControl
     /// A made-up value in the place of a subscription key. Not a key.
     static let madeUpKey = "MADE_UP_KEY_" + Sample.keyShapedText
 
-    /// A config file as a user would import it, the made-up key in its header.
+    /// The config's Keychain item, which the caller passes to `insert` and `update`.
+    static let knownSecrets = ConfigSecrets(primary: madeUpKey)
+
+    /// A config file in the other app's format, `key` in its header.
     static func configFile(id: String = "config-1", key: String = madeUpKey) -> JSONValue {
         [
             "_ClassName": "JxdAdvCustomTTS",
@@ -39,9 +42,12 @@ import TTSControl
         ]
     }
 
+    /// The row an earlier build's import stored for the file (decision 87): the key
+    /// header's value replaced by `{{HEREBOOK_SECRET}}`, the rest kept.
     static func imported(id: String = "config-1") -> StoredCloudConfig {
-        let config = TTSConfigImporter.importConfig(from: configFile(id: id))
-        return StoredCloudConfig(config, keyFingerprint: config.secrets.keyFingerprint)
+        StoredCloudConfig(
+            id: id, name: "晓晓", storedJSON: configFile(id: id, key: "{{HEREBOOK_SECRET}}"),
+            keyFingerprint: knownSecrets.keyFingerprint)
     }
 
     @Test func anImportedConfigRoundTrips() async throws {
@@ -82,14 +88,14 @@ import TTSControl
         let (database, _) = try makeDatabase()
         let unredacted = StoredCloudConfig(id: "config-1", name: "raw", storedJSON: Self.configFile())
         await #expect(throws: StorageError.unredactedSecret) {
-            try await database.cloudConfigs.insert(unredacted)
+            try await database.cloudConfigs.insert(unredacted, knownSecrets: Self.knownSecrets)
         }
         #expect(try database.rowCount("ttsConfig") == 0)
 
         // Nor can an edit put it back.
-        try await database.cloudConfigs.insert(Self.imported())
+        try await database.cloudConfigs.insert(Self.imported(), knownSecrets: Self.knownSecrets)
         await #expect(throws: StorageError.unredactedSecret) {
-            try await database.cloudConfigs.update(unredacted)
+            try await database.cloudConfigs.update(unredacted, knownSecrets: Self.knownSecrets)
         }
         #expect(try await database.cloudConfigs.config(id: "config-1") == Self.imported())
         #expect(try database.strings("SELECT json FROM ttsConfig").allSatisfy { !($0 ?? "").contains(Self.madeUpKey) })
@@ -113,10 +119,10 @@ import TTSControl
         let directory = try TemporaryDirectory()
         do {
             let database = try directory.open()
-            try await database.cloudConfigs.insert(Self.imported())
+            try await database.cloudConfigs.insert(Self.imported(), knownSecrets: Self.knownSecrets)
             var edited = Self.imported()
             edited.name = "edited"
-            try await database.cloudConfigs.update(edited)
+            try await database.cloudConfigs.update(edited, knownSecrets: Self.knownSecrets)
             database.diagnostics.flush()
         }
         let folder = directory.databaseURL.deletingLastPathComponent()
@@ -129,7 +135,71 @@ import TTSControl
         }
         // The placeholder is what stands in its place.
         let raw = try RawConnection(directory.databaseURL)
-        #expect(try raw.strings("SELECT json FROM ttsConfig").allSatisfy { $0.contains(SecretRedaction.placeholder) })
+        #expect(try raw.strings("SELECT json FROM ttsConfig").allSatisfy { $0.contains("{{HEREBOOK_SECRET}}") })
+    }
+
+    // MARK: The fact check (decision 87)
+
+    /// Where the key may not be: in the id, the name, a string of the JSON at any depth, or
+    /// a member name. Looked for in the decoded JSON, so escaping hides nothing, and by its
+    /// UTF-8 bytes, so a mark joined to its last letter (a combining accent, a zero-width
+    /// joiner, a variation selector), which makes one `Character` of the two, hides nothing
+    /// either.
+    @Test(arguments: [
+        "in the id", "in the name", "in a nested string", "in a member name", "escaped in the JSON",
+        "joined to a combining mark in the name", "joined to a zero-width joiner in a string",
+        "joined to a variation selector in a member name", "joined to a skin-tone modifier in the id",
+    ])
+    func theKeyIsRefusedWhereverItStands(place: String) async throws {
+        let (database, _) = try makeDatabase()
+        let key = place == "escaped in the JSON" ? #"made-up "key" \ with escapes"# : Self.madeUpKey
+        let secrets = ConfigSecrets(primary: " \(key)\n")
+        var config = Self.imported()
+        switch place {
+        case "in the id": config.id = "config-\(key)"
+        case "in the name": config.name = "晓晓 \(key)"
+        case "in a nested string": config.storedJSON = Self.configFile(key: "{{HEREBOOK_SECRET}}")
+            .merging(["notes": ["list": [.string("key: \(key).")]]])
+        case "in a member name": config.storedJSON = Self.configFile(key: "{{HEREBOOK_SECRET}}")
+            .merging(["notes": [key: 1]])
+        case "joined to a combining mark in the name": config.name = "晓晓 \(key)\u{301}"
+        case "joined to a zero-width joiner in a string":
+            config.storedJSON = Self.configFile(key: "{{HEREBOOK_SECRET}}").merging(["notes": .string("\(key)\u{200D}x")])
+        case "joined to a variation selector in a member name":
+            config.storedJSON = Self.configFile(key: "{{HEREBOOK_SECRET}}").merging(["notes": ["\(key)\u{FE0F}": 1]])
+        case "joined to a skin-tone modifier in the id": config.id = "config-\(key)\u{1F3FB}"
+        default: config.storedJSON = Self.configFile(key: key)
+        }
+        await #expect(throws: StorageError.unredactedSecret) {
+            try await database.cloudConfigs.insert(config, knownSecrets: secrets)
+        }
+        #expect(try database.rowCount("ttsConfig") == 0)
+        // Nor can an edit put it there (an edit keeps the id).
+        guard !place.hasSuffix("in the id") else { return }
+        try await database.cloudConfigs.insert(Self.imported(), knownSecrets: secrets)
+        await #expect(throws: StorageError.unredactedSecret) {
+            try await database.cloudConfigs.update(config, knownSecrets: secrets)
+        }
+        #expect(try await database.cloudConfigs.config(id: config.id) == Self.imported())
+    }
+
+    /// Only the known key is looked for: voice and config names with long runs of letters
+    /// and digits, and a key too short to look for, are stored as they are.
+    @Test func whatIsNotTheKeyIsStored() async throws {
+        let (database, _) = try makeDatabase()
+        var config = Self.imported()
+        config.name = "Gina2024Multilingual"
+        config.storedJSON = Self.configFile(key: "{{HEREBOOK_SECRET}}").merging([
+            "_TTSName": "Gina2024Multilingual", "voiceList": [["name": "en-US-JennyMultilingualV2Neural"]],
+            "notes": .string(Sample.keyShapedText),
+        ])
+        try await database.cloudConfigs.insert(config, knownSecrets: Self.knownSecrets)
+        #expect(try await database.cloudConfigs.config(id: config.id) == config)
+
+        var short = Self.imported(id: "short")
+        short.name = "Azure"
+        try await database.cloudConfigs.insert(short, knownSecrets: ConfigSecrets(primary: "Azure"))
+        #expect(try await database.cloudConfigs.config(id: "short")?.name == "Azure")
     }
 
     @Test func configsAreKeptInTheUsersOrder() async throws {
@@ -267,5 +337,14 @@ import TTSControl
         config.tier = tier
         try await database.cloudConfigs.insert(config)
         #expect(try await database.cloudConfigs.config(id: "config-1")?.tier == tier)
+    }
+}
+
+private extension JSONValue {
+    /// The object with `members` added, or put in place of those of the same name.
+    func merging(_ members: [String: JSONValue]) -> JSONValue {
+        guard case var .object(existing) = self else { return self }
+        existing.merge(members) { _, new in new }
+        return .object(existing)
     }
 }

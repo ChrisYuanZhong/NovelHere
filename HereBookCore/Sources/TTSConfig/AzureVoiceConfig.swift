@@ -54,7 +54,8 @@ public struct AzureVoiceConfig: Codable, Sendable, Equatable {
     public var outputFormat: String
     public var userAgent: String?
     public var maxRequestCharacters: Int
-    /// The other app's speed slider value (0...1, 0.5 = normal). Not applied by default.
+    /// The other app's speed slider (`ratePercent`, 0...1, 0.5 = normal) as a stored row
+    /// has it; written back with the row and applied nowhere (`StoredConfigReader`).
     public var legacyRatePercent: Double?
     public var limits: Limits
 

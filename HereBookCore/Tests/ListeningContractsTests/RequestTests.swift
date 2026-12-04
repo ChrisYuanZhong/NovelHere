@@ -12,9 +12,9 @@ import TTSControl
         let second = SecretReference(configID: "b")
         #expect(store.secrets(for: first) == nil)
         store.store(ConfigSecrets(primary: keyShapedText), for: first)
-        store.store(ConfigSecrets(primary: "other", others: [.string("x")]), for: second)
+        store.store(ConfigSecrets(primary: "other"), for: second)
         #expect(store.secrets(for: first)?.primary == keyShapedText)
-        #expect(store.secrets(for: second)?.others.count == 1)
+        #expect(store.secrets(for: second)?.primary == "other")
         store.store(ConfigSecrets(primary: "replaced"), for: first)
         #expect(store.secrets(for: first) == ConfigSecrets(primary: "replaced"))
         store.remove(first)
@@ -42,8 +42,8 @@ import TTSControl
         #expect(fingerprint.allSatisfy { $0.isHexDigit })
         #expect(!keyShapedText.contains(fingerprint))
         #expect(fingerprint != String(StableHash.sha256Hex(keyShapedText).prefix(16)))
-        // The same key in another config, with other secrets beside it, pasted with a newline.
-        #expect(ConfigSecrets(primary: " " + keyShapedText + "\n", others: [.string("x")]).keyFingerprint == fingerprint)
+        // The same key in another config, pasted with a newline.
+        #expect(ConfigSecrets(primary: " " + keyShapedText + "\n").keyFingerprint == fingerprint)
         #expect(ConfigSecrets(primary: keyShapedText.uppercased()).keyFingerprint != fingerprint)
         #expect(ConfigSecrets(primary: nil).keyFingerprint == nil)
         #expect(ConfigSecrets(primary: "  ").keyFingerprint == nil)

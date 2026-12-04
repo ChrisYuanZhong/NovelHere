@@ -287,10 +287,26 @@ public struct AzureOneOffCalls: OneOffCloudCalling {
 // MARK: - Add Voice and the editor (design-2 §7.7, §8)
 
 extension HereBookServices {
-    /// Page 3's Add: the voice saved through the import pipeline (`makeIReadNoteJSON`, then
-    /// `previewConfigImport` and `commitConfigImport`: the key to the Keychain, the redacted
-    /// row last), then its sizes and tier, then the configs pushed. Returns the new id.
+    /// Page 3's Add: the key to the Keychain under a new id, then the row
+    /// (`makeIReadNoteJSON`, no key in it, with the sizes and tier), then the configs
+    /// pushed. Returns the new id. A row that can't be written takes its key out of the
+    /// Keychain again; a process killed in between leaves a key no row names, which the
+    /// next launch removes (`removeOrphanedSecrets`).
     public func addAzureVoice(_ setup: AzureVoiceSetup) async throws(ConfigSaveFailure) -> String {
+        #if DEBUG
+            // Under the stub the key is made up: the voice never plays (design-2 §16 item 7).
+            let isEnabled = oneOffStub == nil
+        #else
+            let isEnabled = true
+        #endif
+        return try await addAzureVoice(setup, id: UUID().uuidString, isEnabled: isEnabled)
+    }
+
+    /// `addAzureVoice` with the id given, the voice turned on or off as `isEnabled` says
+    /// (tests, and the DEBUG `addFixtureVoices`, whose key is real also under the stub).
+    func addAzureVoice(
+        _ setup: AzureVoiceSetup, id: String, isEnabled: Bool = true
+    ) async throws(ConfigSaveFailure) -> String {
         let name = setup.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw .emptyName }
         let key = setup.key.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -298,28 +314,22 @@ extension HereBookServices {
         var config = setup.config
         config.serverRate = nil
         config.maxRequestCharacters = RequestSize.clamped(setup.laterRequestSize)
-        let id = UUID().uuidString
-        let json = config.makeIReadNoteJSON(name: name, secret: key, id: id)
-        let saved: [String]
-        do throws(ConfigImportFailure) {
-            let preview = try previewConfigImport(json: json.serialized())
-            saved = try await commitConfigImport(preview)
+        let secrets = ConfigSecrets(primary: key)
+        let row = StoredCloudConfig(
+            id: id, name: name, storedJSON: config.makeIReadNoteJSON(name: name, id: id), isEnabled: isEnabled,
+            tier: setup.tier, requestSize: config.maxRequestCharacters, keyFingerprint: secrets.keyFingerprint,
+            firstRequestSize: FirstRequestSize.clamped(setup.firstRequestSize))
+        let reference = SecretReference(configID: id)
+        do throws(SecretStoreError) {
+            try environment.secrets.store(secrets, for: reference)
         } catch {
-            throw ConfigSaveFailure(error)
+            throw .secretStoreFailed
         }
-        guard saved == [id] else { throw .rejectedJSON }
         do throws(StorageError) {
-            guard var row = try await database.cloudConfigs.config(id: id) else { throw .notFound }
-            row.requestSize = RequestSize.clamped(setup.laterRequestSize)
-            row.firstRequestSize = FirstRequestSize.clamped(setup.firstRequestSize)
-            row.tier = setup.tier
-            #if DEBUG
-                // Under the stub the key is made up: the voice never plays (design-2 §16 item 7).
-                if oneOffStub != nil { row.isEnabled = false }
-            #endif
-            try await database.cloudConfigs.update(row)
+            try await database.cloudConfigs.insert(row, knownSecrets: secrets)
         } catch {
-            await pushConfigs()
+            // A store that fails now keeps the key; the next launch removes it.
+            try? environment.secrets.remove(reference)
             throw .storage(error)
         }
         await pushConfigs()
@@ -334,15 +344,18 @@ extension HereBookServices {
 
     /// The voice editor's draft, confirmed with its checkmark (design-2 §8.2, decision 46):
     /// every change in one write. The edits are applied in order to the stored config's
-    /// JSON (regenerated with `makeIReadNoteJSON`, no key in it) and its `name` column, the
-    /// sizes, tier, switch and speed to their columns; the key, `hasSucceededBefore` and the
-    /// other columns stay. When the voice, speed, pitch, style, style strength, role,
-    /// speaking language or quality end up different, the edit makes a new fingerprint
-    /// (requests-6 decision 49: the speed counts): the config revision is raised, the row
-    /// written once, the configs pushed once (their speeds reach the coordinator first),
-    /// and then the coordinator is told, once for the whole draft (design-2 §8.3), so the
-    /// current sentence restarts with the new settings when the edited voice is the one
-    /// playing (by fingerprint, decision 52). A change that fails validation saves nothing.
+    /// JSON (regenerated with `makeIReadNoteJSON`, no key in it, its group kept) and its
+    /// `name` column, the sizes, tier, switch and speed to their columns; the key,
+    /// `hasSucceededBefore` and the other columns stay. The key is read from the Keychain
+    /// so Storage can keep it out of the row (a name it was typed into): a Keychain that
+    /// can't be read saves nothing (`.secretUnreadable`). When the voice, speed, pitch,
+    /// style, style strength, role, speaking language or quality end up different, the edit
+    /// makes a new fingerprint (requests-6 decision 49: the speed counts): the config
+    /// revision is raised, the row written once, the configs pushed once (their speeds
+    /// reach the coordinator first), and then the coordinator is told, once for the whole
+    /// draft (design-2 §8.3), so the current sentence restarts with the new settings when
+    /// the edited voice is the one playing (by fingerprint, decision 52). A change that
+    /// fails validation saves nothing.
     @discardableResult
     public func saveAzureVoice(id: String, _ changes: AzureVoiceChanges) async throws(ConfigSaveFailure) -> AzureVoiceEditResult {
         let stored: StoredCloudConfig
@@ -366,7 +379,7 @@ extension HereBookServices {
         var row = stored
         row.name = change.name
         let group = stored.storedJSON["ttsConfigGroup"]?.stringValue ?? "Azure"
-        row.storedJSON = change.config.makeIReadNoteJSON(name: change.name, secret: nil, id: id, group: group)
+        row.storedJSON = change.config.makeIReadNoteJSON(name: change.name, id: id, group: group)
         if let size = changes.requestSize { row.requestSize = RequestSize.clamped(size) }
         if let size = changes.firstRequestSize { row.firstRequestSize = FirstRequestSize.clamped(size) }
         if let tier = changes.tier { row.tier = tier }
@@ -376,9 +389,15 @@ extension HereBookServices {
         let before = azure.atSpeed(stored.speed ?? PlaybackRate.normal).fingerprint
         let after = change.config.atSpeed(row.speed ?? PlaybackRate.normal).fingerprint
         let affectsAudio = before != after
+        let secrets: ConfigSecrets?
+        do throws(SecretStoreError) {
+            secrets = try environment.secrets.secrets(for: SecretReference(configID: id))
+        } catch {
+            throw .secretUnreadable
+        }
         if affectsAudio { configRevision += 1 }
         do throws(StorageError) {
-            try await database.cloudConfigs.update(row)
+            try await database.cloudConfigs.update(row, knownSecrets: secrets ?? ConfigSecrets())
         } catch {
             await pushConfigs()
             if affectsAudio { await retuneAfterEdit(configID: id, previousFingerprint: before) }
@@ -502,13 +521,3 @@ extension HereBookServices {
         }
     }
 #endif
-
-extension ConfigSaveFailure {
-    init(_ failure: ConfigImportFailure) {
-        switch failure {
-        case .secretStoreFailed, .secretRemovalFailed: self = .secretStoreFailed
-        case .storage(let error): self = .storage(error)
-        case .invalidJSON, .notObjectOrArray, .noConfigs, .unreadableFile, .suspectedSecret: self = .rejectedJSON
-        }
-    }
-}

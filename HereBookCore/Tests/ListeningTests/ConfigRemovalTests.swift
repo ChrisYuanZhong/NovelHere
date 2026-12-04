@@ -26,7 +26,7 @@ import TTSConfig
         environment.secrets = store
         let services = try await HereBookServices.launch(environment)
         store.refusesRemoval = true
-        await #expect(throws: ConfigImportFailure.secretRemovalFailed) {
+        await #expect(throws: ConfigRemovalFailure.secretRemovalFailed) {
             try await services.removeConfig(id: TestContent.configID)
         }
         #expect(try await services.database.cloudConfigs.config(id: TestContent.configID) == row)
@@ -42,7 +42,7 @@ import TTSConfig
     }
 
     /// Keys whose config row is gone (an earlier installation of the app, whose database
-    /// went with it; an import killed between the key and the row) are removed at launch;
+    /// went with it; an Add Voice killed between the key and the row) are removed at launch;
     /// the keys of configs that exist stay.
     @Test func theLaunchRemovesKeysNoConfigNames() async throws {
         let rig = ServicesRig()

@@ -46,6 +46,22 @@ import Testing
         #expect(JSONValue.double(.nan).serialized() == Data("null".utf8))
     }
 
+    /// A file a person saved (the DEBUG fixture loader reads one): a byte order mark,
+    /// trailing commas, UTF-16.
+    @Test func parsesWhatHandEditedFilesHave() throws {
+        let sample = try Fixture.sample()
+        var withBOM = Data([0xEF, 0xBB, 0xBF])
+        withBOM.append(try Fixture.sampleData())
+        #expect(try JSONValue.parse(withBOM) == sample)
+
+        let text = String(decoding: try Fixture.sampleData(), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(try JSONValue.parse(Data(("[" + text + ",]").utf8)) == [sample])
+
+        let utf16 = try #require(text.data(using: .utf16))
+        #expect(try JSONValue.parse(utf16) == sample)
+    }
+
     @Test func codableRoundTrip() throws {
         let json = try Fixture.sample()
         let data = try JSONEncoder().encode(json)

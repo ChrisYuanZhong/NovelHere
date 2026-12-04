@@ -124,12 +124,6 @@ import TTSPlanning
         await #expect(throws: StorageError.duplicate) {
             try await database.downloads.create(download: created, startingVoice: Self.voice())
         }
-        // A user agent holding a key-shaped text: a download's row never holds a secret.
-        var leaky = Self.synthesis
-        leaky.userAgent = "HereBook \(Sample.keyShapedText)"
-        await #expect(throws: StorageError.unredactedSecret) {
-            try await database.downloads.create(download: Self.download(), startingVoice: Self.voice(leaky))
-        }
         #expect(try await database.downloads.all().count == 1)
     }
 

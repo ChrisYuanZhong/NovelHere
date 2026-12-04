@@ -11,7 +11,8 @@ import TTSControl
 /// piece of at most 120 characters, and prints sizes and timings only.
 ///
 /// The config, with its key, is read at run time from the gitignored fixture
-/// `TestFixtures/azure-tts.local.json` through the importer; nothing of it is printed.
+/// `TestFixtures/azure-tts.local.json` with the DEBUG fixture loader (`LocalAzureFixture`,
+/// decision 87); nothing of it is printed.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["HEREBOOK_LIVE_AZURE"] == "1"), .timeLimit(.minutes(1)))
 struct LiveAzureTests {
     /// The opening of Lu Xun's "My Old Home" (1921, public domain), as in
@@ -26,11 +27,11 @@ struct LiveAzureTests {
 
     @Test func oneCheckAndOnePieceFromTheRealService() async throws {
         #expect(Self.passage.count <= 120)
-        let imported = try #require(try TTSConfigImporter.importConfigs(from: Data(contentsOf: Self.fixture)).first { $0.azure != nil })
-        let config = try #require(imported.azure)
-        let reference = SecretReference(configID: imported.id)
+        let voice = try #require(LocalAzureFixture.voices(in: Data(contentsOf: Self.fixture)).first)
+        let config = voice.config
+        let reference = SecretReference(configID: "live-azure")
         let secrets = InMemorySecretStore()
-        secrets.store(imported.secrets, for: reference)
+        secrets.store(ConfigSecrets(primary: voice.key), for: reference)
 
         let metrics = Collected<URLSessionTaskMetrics>()
         let client = AzureSpeechClient(

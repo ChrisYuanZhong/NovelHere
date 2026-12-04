@@ -278,9 +278,7 @@ import TTSPlanning
         defer { rig.removeFiles() }
         try await rig.launch()
         try await rig.importConfig()
-        let sameKey = try String(contentsOf: TestContent.configFile, encoding: .utf8)
-            .replacingOccurrences(of: TestContent.configID, with: "same-key")
-        try await rig.services.commitConfigImport(try rig.services.previewConfigImport(json: Data(sameKey.utf8)))
+        try await rig.importConfig(id: "same-key")
         let now = rig.dates.now()
         let day = try #require((2...28).first {
             UsagePeriod.containing(now, resetDay: $0) != UsagePeriod.containing(now, resetDay: 1)
@@ -296,7 +294,7 @@ import TTSPlanning
         #expect(await rig.services.usedThisMonth(keyFingerprint: key) == 1_000)
         let meters = rig.services.usage()
         var iterator = meters.makeAsyncIterator()
-        let meter = try #require(await ConfigImportTests.next(of: &iterator) { $0.first?.totals.committed == 1_000 }?.first)
+        let meter = try #require(await ConfigListTests.next(of: &iterator) { $0.first?.totals.committed == 1_000 }?.first)
         #expect(meter.period == UsagePeriod.containing(now, resetDay: day))
     }
 

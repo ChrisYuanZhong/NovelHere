@@ -292,7 +292,7 @@ public actor SynthesisScheduler: SynthesisScheduling {
         await runPass()
     }
 
-    /// The configs in the user's order, after every change (import, edit, reorder, enable,
+    /// The configs in the user's order, after every change (add, edit, reorder, enable,
     /// remove). Registers new and edited configs with the gate (`credentialsChanged` when
     /// the key fingerprint or host differs), removes the ones gone, sets the order, makes
     /// ledgers and limiters per key fingerprint (the smallest `requestsPerMinute` among a

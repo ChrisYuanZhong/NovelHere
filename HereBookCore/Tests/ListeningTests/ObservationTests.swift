@@ -84,7 +84,7 @@ import TTSPlanning
         try Self.execute("UPDATE ttsConfig SET json = '\(quoted)', tier = 's0' WHERE id = '\(id)'", in: rig)
         await rig.run(for: StorageWatch.firstPause + 0.5)
 
-        #expect(await ConfigImportTests.next(of: &configs) { $0.first?.tier == .s0 }?.map(\.id) == [id])
+        #expect(await ConfigListTests.next(of: &configs) { $0.first?.tier == .s0 }?.map(\.id) == [id])
         let scheduled = await rig.services.scheduler.roster.all.first
         #expect(scheduled?.tier == .s0)
         #expect(scheduled?.hasSucceededBefore == true)
@@ -165,14 +165,14 @@ import TTSPlanning
         #expect(await books.next(isolation: #isolation) == [])
         #expect(await rig.services.currentBooks() == [])
         let book = try await rig.importBook()
-        #expect(await ConfigImportTests.next(of: &books) { !$0.isEmpty }?.map(\.id) == [book.id])
+        #expect(await ConfigListTests.next(of: &books) { !$0.isEmpty }?.map(\.id) == [book.id])
         // Read once, without observing (app-ui-9).
         #expect(await rig.services.currentBooks()?.map(\.id) == [book.id])
 
         var snapshots = rig.services.nowPlaying().makeAsyncIterator()
         #expect(await snapshots.next(isolation: #isolation)?.state == .idle)
         try await rig.services.coordinator.open(bookID: book.id, at: .bookStart)
-        #expect(await ConfigImportTests.next(of: &snapshots) { $0.book != nil }?.book?.bookID == book.id)
+        #expect(await ConfigListTests.next(of: &snapshots) { $0.book != nil }?.book?.bookID == book.id)
 
         #expect(await rig.services.onDeviceVoices() == [LocalVoiceGroup(language: "zh-CN", voices: [ScriptedLocalVoices.voice])])
     }
@@ -190,15 +190,15 @@ import TTSPlanning
         await rig.services.handle(.enteredForeground)
         let id = try await rig.startDownload(book)
         var records = rig.services.downloads().makeAsyncIterator()
-        #expect(await ConfigImportTests.next(of: &records) { $0.first?.state == .active }?.first?.id == id)
+        #expect(await ConfigListTests.next(of: &records) { $0.first?.state == .active }?.first?.id == id)
 
         await rig.services.handle(.enteredBackground)
         await rig.settle()
-        let paused = await ConfigImportTests.next(of: &records) { $0.first?.state == .paused }
+        let paused = await ConfigListTests.next(of: &records) { $0.first?.state == .paused }
         #expect(paused?.first?.pauseReason == .stoppedInBackground)
 
         await rig.services.handle(.enteredForeground)
         await rig.settle()
-        #expect(await ConfigImportTests.next(of: &records) { $0.first?.state == .active }?.first?.id == id)
+        #expect(await ConfigListTests.next(of: &records) { $0.first?.state == .active }?.first?.id == id)
     }
 }

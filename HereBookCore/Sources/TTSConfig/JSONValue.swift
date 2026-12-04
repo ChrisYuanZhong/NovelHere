@@ -223,7 +223,7 @@ extension JSONValue {
     }
 }
 
-// MARK: - Paths (module-internal editing helper)
+// MARK: - Paths (module-internal)
 
 enum JSONPathKey: ExpressibleByStringLiteral, ExpressibleByIntegerLiteral, Sendable {
     case key(String)
@@ -248,46 +248,6 @@ extension JSONValue {
             }
         }
         return current
-    }
-
-    /// Sets (or with nil removes) the value at `path`. Missing objects on the way are created;
-    /// a path through a missing array index or a non-container is ignored.
-    mutating func set(_ newValue: JSONValue?, at path: [JSONPathKey]) {
-        set(newValue, at: path[...])
-    }
-
-    private mutating func set(_ newValue: JSONValue?, at path: ArraySlice<JSONPathKey>) {
-        guard let step = path.first else {
-            if let newValue { self = newValue }
-            return
-        }
-        let rest = path.dropFirst()
-        switch step {
-        case let .key(key):
-            var members: [String: JSONValue]
-            switch self {
-            case let .object(existing): members = existing
-            case .null: members = [:]
-            default: return
-            }
-            if rest.isEmpty {
-                members[key] = newValue
-            } else {
-                var child = members[key] ?? .null
-                child.set(newValue, at: rest)
-                if case .null = child, members[key] == nil { return }
-                members[key] = child
-            }
-            self = .object(members)
-        case let .index(index):
-            guard case var .array(items) = self, items.indices.contains(index) else { return }
-            if rest.isEmpty {
-                if let newValue { items[index] = newValue } else { items.remove(at: index) }
-            } else {
-                items[index].set(newValue, at: rest)
-            }
-            self = .array(items)
-        }
     }
 }
 
