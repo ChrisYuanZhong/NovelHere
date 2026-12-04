@@ -81,7 +81,7 @@ private struct VoiceEditorForm: View {
                     if !isOffering { dismiss() }
                 }
         } else {
-            ContentUnavailableView("This Voice Was Removed", systemImage: "cloud")
+            ContentUnavailableView("This Voice Was Removed", systemImage: "server.rack")
         }
     }
 

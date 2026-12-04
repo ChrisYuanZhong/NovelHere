@@ -51,11 +51,12 @@ struct PlayerCloudStatus: View {
     }
 
     private static func symbol(for link: LinkStatus, awaitingConsent: Bool) -> String {
-        if awaitingConsent { return "icloud.slash" }
+        // The consent owed has Privacy's hand; the rest name server voices (decision 88).
+        if awaitingConsent { return "hand.raised" }
         switch link.outlook {
         case .unavailable(.audioStoreUnavailable): return "externaldrive.badge.exclamationmark"
-        case .unavailable: return "icloud.slash"
-        case .expected: return "exclamationmark.icloud"
+        case .unavailable: return "server.rack"
+        case .expected: return "exclamationmark.triangle"
         }
     }
 }

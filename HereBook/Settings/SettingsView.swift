@@ -10,7 +10,7 @@ struct SettingsView: View {
                     NavigationLink {
                         ConfigListView()
                     } label: {
-                        Label("Server Voices", systemImage: "cloud")
+                        Label("Server Voices", systemImage: "server.rack")
                     }
                     NavigationLink {
                         OnDeviceVoicesView()

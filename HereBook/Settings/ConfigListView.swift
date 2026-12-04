@@ -52,7 +52,7 @@ struct ConfigListView: View {
         .overlay {
             if shown.isEmpty {
                 ContentUnavailableView {
-                    Label("No Server Voices", systemImage: "cloud")
+                    Label("No Server Voices", systemImage: "server.rack")
                 } description: {
                     Text("Add a Microsoft Azure voice with your own key. Until then, books are read with on-device voices.")
                 } actions: {

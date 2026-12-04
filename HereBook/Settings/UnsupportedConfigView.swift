@@ -39,7 +39,7 @@ struct UnsupportedConfigView: View {
             }
             .saveFailureAlert($failure)
         } else {
-            ContentUnavailableView("This Voice Was Removed", systemImage: "cloud")
+            ContentUnavailableView("This Voice Was Removed", systemImage: "server.rack")
         }
     }
 

@@ -201,7 +201,7 @@ struct DownloadSheet: View {
                 Label {
                     Text("Server Voices Are Off", comment: "Download sheet: cloud consent was not given (design-3 §3.4).")
                 } icon: {
-                    Image(systemName: "icloud.slash")
+                    Image(systemName: "hand.raised")
                 }
             } description: {
                 Text("Turn on server voices in Privacy to download audio.", comment: "Download sheet: cloud consent was not given (design-3 §3.4).")
