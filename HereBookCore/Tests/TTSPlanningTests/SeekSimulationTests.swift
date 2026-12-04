@@ -127,13 +127,14 @@ enum SpeedModel {
     }
 
     /// PLAN 12: "20 seeks 3 s apart ... buy ≤ 4,000 counted characters and never empty the
-    /// limiter"; at most 18 request starts in any 60 s (PLAN 6.5).
-    @Test(arguments: [1.0, 2.0])
+    /// limiter"; at most 18 request starts in any 60 s (PLAN 6.5). Each jump carries the
+    /// start ladder, as in the app (decision 85: the first size, then the one ramp).
+    @Test(arguments: [1.0, 2.0, 3.0])
     func twentySeeksThreeSecondsApart(speed: Double) {
         var simulation = simulation(speed: speed)
         for seek in 0..<20 {
             simulation.run(until: Double(seek) * 3)
-            simulation.seek(to: 100 + seek * 150)
+            simulation.jump(to: 100 + seek * 150)
         }
         simulation.run(until: 60)             // abandoned 3 s after the last seek
         print("20 seeks 3 s apart at \(speed)x: \(simulation.countedCharacters) counted in \(simulation.starts.count) requests, most starts in 60 s: \(simulation.mostStartsPerMinute)")
@@ -304,8 +305,8 @@ enum SpeedModel {
         print("long sentences at \(speed)x: minimum buffer \(String(format: "%.2f", lowest)) s; short-then-long openings: minimum buffer \(String(format: "%.2f", lowestOpening)) s, smallest first piece \(smallestFirstPiece) characters")
         #expect(lowest > 1)
         // At 2x a first piece of half the first request size is only 5 s of listening, and
-        // a response plays only once all of it is there (decision 83): the margin is
-        // thinner, and still never an underrun.
+        // this simulation plays a response only once all of it is there (the app plays it
+        // while it arrives): the margin is thinner, and still never an underrun.
         #expect(lowestOpening > (speed >= 2 ? 0.5 : 1))
     }
 }

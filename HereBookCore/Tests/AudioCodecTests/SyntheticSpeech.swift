@@ -66,9 +66,11 @@ struct SyntheticSpeech {
         return audio
     }
 
-    /// The analysis of the audio, fed in chunks of `chunk` samples.
-    func analyzed(chunk: Int = 4_800) -> AnalyzedAudio {
-        let count = samples.count
+    /// The analysis of the first `seconds` (all, when nil), fed in chunks of `chunk` samples.
+    func analyzed(
+        upTo seconds: TimeInterval? = nil, chunk: Int = 4_800, secondsPerCharacter: Double = 0.2
+    ) -> AnalyzedAudio {
+        let count = seconds.map { min(CanonicalAudio.sampleCount(forSeconds: $0), samples.count) } ?? samples.count
         var pass = PCMAnalysisPass()
         var index = 0
         while index < count {
@@ -76,6 +78,18 @@ struct SyntheticSpeech {
             pass.add(Array(samples[index..<end]))
             index = end
         }
-        return AnalyzedAudio(pass: pass, sentences: sentences)
+        return AnalyzedAudio(pass: pass, sentences: sentences, secondsPerCharacter: secondsPerCharacter)
+    }
+}
+
+extension AnalyzedAudio {
+    /// The last sentence whose end the alignment of audio that is not whole confirms:
+    /// while a response arrives, audio is entered at the ends up to it.
+    var lastConfirmedSentence: Int? {
+        let minimumSilence = SentenceTiming.minimumEntrySilenceSeconds(speed: speed)
+        return alignment(isComplete: false).placements.lastIndex {
+            guard let placement = $0 else { return false }
+            return placement.certainty >= SentenceTiming.entryConfidence && placement.silence.duration >= minimumSilence
+        }
     }
 }

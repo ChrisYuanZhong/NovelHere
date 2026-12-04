@@ -6,20 +6,18 @@ public enum PieceReadError: Error, Equatable, Sendable {
     case removed
     /// The response's transfer broke, or the store could not follow it (decision 81): every
     /// byte that arrived was returned, nothing more comes, and nothing of it is kept. Thrown
-    /// at the end of what arrived, never in front of it, so that the scheduler's analysis
-    /// describes all of it and learns that the response is not whole: never an end that
-    /// would pass for one. Nothing of such bytes is ever played (decision 83).
+    /// at the end of what arrived, never in front of it, so that a reader plays all of it
+    /// and then learns that the response is not whole: never an end that would pass for
+    /// one.
     case broken
     /// The file could not be read (`errno`).
     case io(code: Int32)
 }
 
-/// The bytes of one piece's file.
+/// The bytes of one piece's file, readable from the start while the response that fills
+/// it is still arriving (PLAN 6.7 rule 5: a response is played through from its start).
 ///
-/// Implemented by `AudioStore`: for a piece being written (`PieceSink.bytes`, read by one
-/// reader, the scheduler's analysis, which follows the response while it arrives) and for
-/// a stored one (`AudioStore.bytes(for:)`, read by playback). Decision 83: playback reads
-/// only stored pieces, so nothing of a response still arriving is ever heard. Read by
+/// Implemented by `AudioStore` (for a piece being written and for a stored one). Read by
 /// `AudioCodec`, which decodes and analyzes from it. Any number of readers may read the
 /// same piece at their own offsets.
 ///
@@ -99,10 +97,10 @@ public enum PieceWriteError: Error, Equatable, Sendable {
 ///   arrived, after a `fail` and for a leftover, `io` when an `append` had failed. The
 ///   scheduler then ends the sink with nothing kept (`fail`).
 /// - `fail`: nothing is kept (decision 81). Bytes that have not ended end broken first:
-///   the analysis reads every byte that arrived and then gets `PieceReadError.broken`,
-///   never an end that would pass for a whole response (a sealed sink's readers keep the
-///   end they have). Then the row goes, then the file's name: a reader that has `bytes`
-///   keeps reading what arrived until it is done, and nobody else finds the piece. When the
+///   readers read every byte that arrived and then get `PieceReadError.broken`, never an
+///   end that would pass for a whole response (a sealed sink's readers keep the end they
+///   have). Then the row goes, then the file's name: a reader that has `bytes` keeps
+///   reading what arrived until it is done, and nobody else finds the piece. When the
 ///   index refuses, the call throws `index` with the bytes ended broken and the row still
 ///   `.partial`; the call may be repeated.
 /// - A sink that is dropped without an ending (the app was killed) leaves its file and its

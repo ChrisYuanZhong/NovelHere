@@ -1,4 +1,3 @@
-import AudioCodec
 import CoreModel
 import Foundation
 import ListeningContracts
@@ -158,51 +157,28 @@ import TTSPlanning
         #expect(harness.scheduler.triggers == [.playbackCommand(startsPlayback: true)])
         #expect(harness.scheduler.demands.allSatisfy { $0.activity != .paused })
     }
+}
 
-    @Test func eventsComeInThroughTheStreams() async throws {
-        let harness = Harness()
-        await harness.store(chapter: 0, [0..<6])
-        await harness.start()
-        _ = try await harness.openAndPlay()
-        let item = harness.queue[0].id
-        harness.renderer.setPosition(RenderPosition(item: item, sample: 0))
-        harness.renderer.emit(.started(item))
-        await harness.waitUntil { harness.coordinator.snapshot.state == .playing }
-        #expect(harness.coordinator.snapshot.state == .playing)
-
-        let level = BufferLevel(storedAheadSeconds: 42, plannedAheadSeconds: 50, targetAheadSeconds: 300, settingAheadSeconds: 600)
-        harness.scheduler.emit(.buffer(level))
-        await harness.waitUntil { harness.coordinator.snapshot.buffer == level }
-        #expect(harness.coordinator.snapshot.buffer == level)
+/// Decision 85: the demand is sent again as the time stayed passes 3 s, where the ramp's
+/// second piece and a retune's First Request become due, not up to a second later.
+@MainActor @Suite struct StayRefreshTimingTests {
+    @Test func theRefreshMeetsTheThreeSecondMark() {
+        #expect(PlaybackCoordinator.stayRefreshDelay(stayed: 0) == 1)
+        #expect(PlaybackCoordinator.stayRefreshDelay(stayed: 2.5) == 0.5)
+        #expect(PlaybackCoordinator.stayRefreshDelay(stayed: 2.999) == 3 - 2.999)
+        #expect(PlaybackCoordinator.stayRefreshDelay(stayed: 3) == 1)
+        #expect(PlaybackCoordinator.stayRefreshDelay(stayed: 3.001) == 1)
+        #expect(PlaybackCoordinator.stayRefreshDelay(stayed: 40) == 1)
     }
 
-    @Test func aStoredPieceIsDecodedFromTheEntryItIsEnteredAt() async throws {
-        // Real Azure audio (Lu Xun, public domain), two sentences; the second is entered at
-        // a detected silence 1.5 s in.
-        let fixtures = try #require(Bundle.module.url(forResource: "Fixtures", withExtension: nil))
-        let mp3 = try Data(contentsOf: fixtures.appending(path: "A_80_run1.mp3"))
-        let text = try String(contentsOf: fixtures.appending(path: "A_80_run1.txt"), encoding: .utf8)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let harness = Harness(chapters: [ChapterContent(title: "故乡", text: text)])
-        let chapter = await harness.chapter(0)
-        #expect(chapter.sentences.count == 2)
-        var record = Fixture.piece(chapter, sentences: 0..<2, seconds: 1.37, confidences: [1, 1])
-        record.piece.byteCount = mp3.count
-        harness.pieces.add(record, bytes: mp3)
-        harness.setAudio(Fixture.audio(chapter, stored: [record]))
-        await harness.start()
-        try await harness.coordinator.open(bookID: Fixture.bookID, at: .text(TextPosition(chapterIndex: 0, utf16Offset: chapter.sentences[1].sentence.range.lowerBound)))
-        _ = try await harness.coordinator.play()
-        await harness.settle()
-
-        let plan = try #require(harness.queue.first?.cloudRun?.plan)
-        #expect(plan.startSample == CanonicalAudio.sampleCount(forSeconds: 1.5))
-        let item = try #require(harness.renderer.items.first)
-        let first = try #require(try await item.source.next(maxSamples: 4_800))
-        #expect(first.startSample == plan.startSample)
-        #expect(first.samples.count == 4_800)
-        var total = first.samples.count
-        while let chunk = try await item.source.next(maxSamples: 24_000) { total += chunk.samples.count }
-        #expect(total > CanonicalAudio.sampleCount(forSeconds: 1))
+    /// The refresh timed for the mark reads the mark itself, not a hair under it (audible
+    /// since 7.7 s, 2.6 s stayed: plain arithmetic gives 2.999999999999999 at the deadline,
+    /// which waits for the next refresh) and not over it.
+    @Test func theTimeStayedAtTheRefreshIsTheMark() {
+        var stayed = StayedTime()
+        stayed.setAudible(true, now: 7.7)
+        let now = 7.7 + 2.6
+        let deadline = now + PlaybackCoordinator.stayRefreshDelay(stayed: stayed.seconds(now: now))
+        #expect(stayed.seconds(now: deadline) == SeekBuyingDefaults.secondPieceAfterSeconds)
     }
 }

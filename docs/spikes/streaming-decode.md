@@ -33,7 +33,7 @@
 - "No silent buffers": every block of bytes was answered with samples, and no block's samples were zeros where the whole-file decode has sound. (The responses end in digital silence, which is zeros in both decodes.)
 - On `A_80_run1` the same holds for blocks of 1, 7, 143, 144, 145, 1,000 and 4,096 bytes and for the whole file as one block.
 
-The fallback named in the plan (partial audio used only for salvage after a drop) is not needed. Since decision 83 (2026-12-03) nothing plays while it arrives: the streaming path serves the analysis of an answer as its bytes come in and the windowed decoding of stored pieces, and salvage itself is gone (decision 81).
+The fallback named in the plan (partial audio used only for salvage after a drop) is not needed.
 
 ## How the decoder behaves (measured)
 

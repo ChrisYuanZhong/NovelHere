@@ -70,7 +70,7 @@ public struct FallbackPlacement: Sendable, Hashable {
 
 /// Where a sentence's audio comes from under Play First.
 public enum PlayFirstSource: Sendable {
-    /// Stored audio of a current voice: `.stored` as `ChapterAudio.source(forSentence:)`
+    /// Audio of a current voice: `.stored` or `.arriving` as `ChapterAudio.source(forSentence:)`
     /// gives it.
     case current(SentenceAudioSource)
     /// A Short-term Buffer's or a download's audio: play it now.
@@ -209,8 +209,8 @@ extension ChapterAudio {
     /// 1. Out of range: `missing` with nothing after the grace. Nothing to say: `skipped`.
     /// 2. Each source ranked above Current, in order: its best covering fallback.
     /// 3. The on-device voice chosen: `localOnly`.
-    /// 4. Current audio covering the sentence (stored: a piece in flight covers nothing
-    ///    until it is stored whole, decision 83; a lower voice only where it serves).
+    /// 4. Current audio covering the sentence (stored or arriving, a lower voice only where
+    ///    it serves).
     /// 5. `lower`: the best covering fallback of the sources below Current, in order.
     /// 6. No cloud voice will be asked for it (`localOnly`): `lower`, else `localOnly`.
     ///    Nothing is waited for.

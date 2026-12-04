@@ -98,9 +98,8 @@ enum Run: Equatable, CustomStringConvertible {
     }
 }
 
-/// A `PCMSource` the test feeds while it is being played: a source slower than playback (a
-/// read or a decode that falls behind). `next` suspends while nothing is there, as the
-/// contract demands.
+/// A `PCMSource` the test feeds while it is being played: a response that is still
+/// arriving. `next` suspends while nothing is there, as the contract demands.
 final class GrowingSource: PCMSource {
     struct ReadFailure: Error {}
 

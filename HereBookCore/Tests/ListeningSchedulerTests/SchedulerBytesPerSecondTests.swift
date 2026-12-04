@@ -7,8 +7,9 @@ import TTSConfig
 import TTSControl
 @testable import ListeningScheduler
 
-// design-2 §7.6: bytes per second follow the config's output format: the store's check is as
-// large as the largest piece the config may buy.
+// design-2 §7.6: bytes per second follow the config's output format: the provisional offsets
+// of an arriving response are refreshed after one second of its audio, and the store's check
+// is as large as the largest piece the config may buy.
 
 private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
 
@@ -31,6 +32,24 @@ private func config(format: String, requestSize: Int = 1000) -> SchedulerConfig 
         #expect(SchedulerTuning.bytesPerSecond(of: AzureVoiceConfig(region: "westus", voice: "v", outputFormat: Formats.dataSaver)) == 4000)
         // A name it cannot read: the 48 kbit/s figure.
         #expect(SchedulerTuning.bytesPerSecond(of: AzureVoiceConfig(region: "westus", voice: "v", outputFormat: "riff-24khz-16bit-mono-pcm")) == 6000)
+    }
+
+    /// Offsets are refreshed after one second of the format's audio.
+    @Test(arguments: [(Formats.dataSaver, 3_000, 5_000), (Formats.standard, 5_000, 7_000), (Formats.high, 11_000, 13_000)])
+    func theOffsetsAreRefreshedAfterOneSecondOfAudio(format: String, below: Int, above: Int) async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.start([config(format: format)])
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
+        await harness.advance(by: 0.6)
+        try #require(harness.requests.count == 1)
+        await harness.answer(0, with: [.responseStarted(ResponseHead(status: 200, contentType: "audio/mpeg")),
+                                       .bytes(Fixture.audio.prefix(below))])
+        let early = try #require(await harness.scheduler.chapterAudio(for: chapterZero)?.arriving.first)
+        #expect(early.provisionalOffsets == nil)
+        await harness.answer(0, with: [.bytes(Fixture.audio.dropFirst(below).prefix(above - below))])
+        let later = try #require(await harness.scheduler.chapterAudio(for: chapterZero)?.arriving.first)
+        #expect(later.provisionalOffsets != nil)
     }
 
     /// The store's check writes what the largest piece takes: 1,000 characters at 0.2 s

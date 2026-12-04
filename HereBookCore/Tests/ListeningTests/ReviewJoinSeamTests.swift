@@ -78,7 +78,7 @@ import TTSPlanning
             voices: [VoiceCoverage(
                 configID: "c", fingerprint: voice,
                 coverage: CoverageMap(chapterIndex: 0, fingerprint: voice, sentences: sentences, pieces: pieces))],
-            localOnly: [], revision: 1))
+            arriving: [], localOnly: [], revision: 1))
 
         let clock = ManualListeningClock(start: 0)
         let renderer = EngineAudioRenderer(offlineMaximumFrameCount: 512)

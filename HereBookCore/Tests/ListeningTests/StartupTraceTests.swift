@@ -66,7 +66,7 @@ import Testing
         let start = Self.firstTrace(of: .start, in: all)
         Self.expectInOrder(start, [
             .commandReceived, .demandSent, .demandReceived, .debounceSkipped, .requestSent, .firstAudioByte,
-            .storedAnnounced, .itemQueued, .audioStarted,
+            .itemQueued, .audioStarted,
         ])
         #expect(start.first?.stage == .commandReceived)
         #expect(start.first?.milliseconds == 0)

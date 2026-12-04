@@ -7,16 +7,9 @@ import Testing
 @Suite struct ListeningDemandRampTests {
     let anchor = SentencePosition(chapterIndex: 3, sentenceIndex: 12)
 
-    @Test func stepSizesByKind() {
-        #expect(Ramp.start(anchor: anchor).stepCharacters(firstRequestSize: 100, laterRequestSize: 1_000) == [100, 1_000])
-        #expect(Ramp.seek(anchor: anchor).stepCharacters(firstRequestSize: 100, laterRequestSize: 1_000) == [100])
-        #expect(Ramp.retune(anchor: anchor).stepCharacters(firstRequestSize: 100, laterRequestSize: 1_000)
-            == [RetuneDefaults.firstStepCharacters, 100, 1_000])
-        // The first size never exceeds the later size.
-        #expect(Ramp.start(anchor: anchor).stepCharacters(firstRequestSize: 500, laterRequestSize: 300) == [300, 300])
-        #expect(Ramp.retune(anchor: anchor).stepCharacters(firstRequestSize: 10, laterRequestSize: 50) == [10, 10, 50])
-        #expect(Ramp.seek(anchor: anchor).stepCharacters(firstRequestSize: 0, laterRequestSize: -5) == [1])
-    }
+    // The step sizes are computed in one place, `AheadPlanner.Ladder.steps(first:speed:)`
+    // (AheadPlannerLadderTests.theStepSizes): `.start` and `.seek` buy the first size and
+    // then the one grow-with-time ramp, `.retune` its step of 20 × the speed first.
 
     @Test func onlyARetuneIsARetune() {
         let retune = Ramp.retune(anchor: anchor)

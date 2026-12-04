@@ -7,10 +7,9 @@ import TTSPlanning
 /// (`bytes(for:)`, `record(of:)`, `markPlayed(_:behind:)`) and by fakes in tests; called by
 /// the coordinator only.
 ///
-/// Invariants: as `AudioStore`'s. `bytes(for:)` serves stored pieces only (decision 83:
-/// nothing of a response still arriving is ever played), and throws
-/// `PieceReadError.removed` for one that is gone or not stored. `markPlayed` never throws: a
-/// failure only costs retention recency.
+/// Invariants: as `AudioStore`'s. `bytes(for:)` serves a piece whose response is still
+/// arriving as well as a stored one, and throws `PieceReadError.removed` for one that is
+/// gone. `markPlayed` never throws: a failure only costs retention recency.
 public protocol PieceAudioSource: Sendable {
     func bytes(for pieceID: UUID) async throws(PieceReadError) -> any PieceByteSource
     /// The row, for what `StoredPiece` does not carry: `speechStart`, `speechEnd` and

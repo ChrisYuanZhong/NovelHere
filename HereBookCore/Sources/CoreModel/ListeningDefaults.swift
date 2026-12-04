@@ -43,9 +43,21 @@ public enum FirstRequestSize {
 /// The ladder after a speed change or an audio-affecting voice change (design-2 §2.2;
 /// requests-6 decision 50): not settings.
 public enum RetuneDefaults {
-    /// The first request after the change is about this many characters (whole sentences):
-    /// the current sentence, from its start.
+    /// The first request after the change at 1x: about this many characters (whole
+    /// sentences), the current sentence from its start. It grows with the speed
+    /// (`firstStepCharacters(atSpeed:)`).
     public static let firstStepCharacters = 20
+
+    /// The first request after the change at `speed` (decision 85): `firstStepCharacters` ×
+    /// the speed, rounded (10 at 0.5x, 20 at 1x, 40 at 2x, 60 at 3x), so that it lasts about
+    /// as long at every speed (about 4.8 s with the request's padding) and the First Request
+    /// can wait for 3 s heard behind it. A piece is whole sentences: the sentence at the
+    /// playhead is sent whole when it is longer. A speed that is not a positive number
+    /// counts as 1x.
+    public static func firstStepCharacters(atSpeed speed: Double) -> Int {
+        let speed = speed.isFinite && speed > 0 ? speed : 1
+        return max(Int((Double(firstStepCharacters) * speed).rounded()), 1)
+    }
 }
 
 /// "Play First" / 优先播放 as build 6 stored it (FINAL v4): Current or Downloads. Legacy:

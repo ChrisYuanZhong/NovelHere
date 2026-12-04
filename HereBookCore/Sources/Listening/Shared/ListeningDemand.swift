@@ -92,23 +92,24 @@ public enum VoicePreference: String, Sendable, Hashable, Codable, CaseIterable {
     case onDevice
 }
 
-/// A request ramp the coordinator asks for (design-2 §2.2, §2.3): the sizes of the first
-/// pieces bought from `anchor` on, after a start, a seek or a retune (a speed commit, a
-/// switch to another voice or an audio-affecting voice edit, each restarting the current
-/// sentence: requests-6 decision 50). The planner stays stateless: step k is the number of pieces
-/// of the current fingerprint, stored or in flight, that start at or after the anchor and
-/// follow on from it without a gap. The coordinator clears the ramp on the next seek or
-/// play, or when the anchor's chapter is left.
+/// A request ramp the coordinator asks for (design-2 §2.2, §2.3): what started the audio
+/// bought from `anchor` on, after a start, a seek or a retune (a speed commit, a switch to
+/// another voice or an audio-affecting voice edit, each restarting the current sentence:
+/// requests-6 decision 50). The scheduler's planner sizes its pieces
+/// (`AheadPlanner.Ladder.steps`): Play and a jump the same way (decision 85), a retune with
+/// its first step before. The coordinator clears the ramp on the next seek or play, or when
+/// the anchor's chapter is left.
 public struct Ramp: Sendable, Hashable {
     public enum Kind: Sendable, Hashable {
-        /// Play into text with no audio of the current fingerprint: first, then later.
+        /// Play (any source) into text with no audio of the current fingerprint: not
+        /// debounced (F1); the first request size, then the grow-with-time ramp of PLAN 6.2.
         case start
-        /// A seek while listening, or the return from the on-device voice: first, then the
-        /// grow-with-time ramp of PLAN 6.2.
+        /// A jump while listening, or the return from the on-device voice: debounced, then
+        /// the same as `.start`.
         case seek
         /// A speed commit, a voice switch or an audio-affecting voice edit, each restarting
-        /// the current sentence at once (decision 50): 20, first, then later after 3 s heard
-        /// since the restart.
+        /// the current sentence at once (decision 50): 20 characters × the speed, then the
+        /// first request size after 3 s heard since the restart, then the ramp.
         case retune
     }
 
@@ -126,21 +127,6 @@ public struct Ramp: Sendable, Hashable {
     public static func retune(anchor: SentencePosition) -> Ramp { Ramp(kind: .retune, anchor: anchor) }
 
     public var isRetune: Bool { kind == .retune }
-
-    /// The step sizes in characters, by kind (design-2 §2.3): `.start` = [first, later],
-    /// `.retune` = [20, first, later], `.seek` = [first] (then the grow-with-time ramp).
-    /// The first size never exceeds the later size (first = min(first, later)); a size
-    /// below 1 counts as 1. A sentence longer than a step is still sent whole; that is the
-    /// planner's business.
-    public func stepCharacters(firstRequestSize: Int, laterRequestSize: Int) -> [Int] {
-        let later = max(laterRequestSize, 1)
-        let first = min(max(firstRequestSize, 1), later)
-        switch kind {
-        case .start: return [first, later]
-        case .seek: return [first]
-        case .retune: return [min(RetuneDefaults.firstStepCharacters, first), first, later]
-        }
-    }
 }
 
 /// The startup trace a command opened (design-2 §2.4): its id and t0 on the coordinator's

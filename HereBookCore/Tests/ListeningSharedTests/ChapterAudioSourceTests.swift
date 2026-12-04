@@ -76,7 +76,7 @@ import TTSPlanning
         voices: [VoiceCoverage] = [voice(current, [])], fallbacks: [SourcedCoverage], localOnly: [Range<Int>] = []
     ) -> ChapterAudio {
         ChapterAudio(
-            chapter: chapter, sentences: sentences, voices: voices, localOnly: localOnly, revision: 1,
+            chapter: chapter, sentences: sentences, voices: voices, arriving: [], localOnly: localOnly, revision: 1,
             fallbacks: fallbacks)
     }
 

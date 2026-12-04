@@ -43,7 +43,8 @@ public struct BufferSettings: Sendable, Codable, Hashable {
 /// Speed is a synthesis setting (design-2 §1.7): stored audio is already at the listening
 /// speed, so a stored second is a listening second. `secondsPerCharacter` is the pace at
 /// the speed (the rate-aware fingerprint's measured pace, else the voice's 1x pace ÷ speed,
-/// else the seed ÷ speed); `synthesisSpeed` only sizes the second piece after a seek.
+/// else the seed ÷ speed); `synthesisSpeed` only sizes the ramp's second piece and the
+/// retune step.
 public struct BufferPolicy: Sendable, Hashable {
     /// About 280 汉字 per minute at 1x; replaced by the value calibrated for the voice.
     public static let defaultSecondsPerCharacter = 0.214
@@ -56,15 +57,16 @@ public struct BufferPolicy: Sendable, Hashable {
 
     public var settings: BufferSettings
     /// The speed the voice makes its audio at (its prosody rate, 1 without one). It sizes
-    /// the second piece after a seek (PLAN 6.2); every other figure gets the speed through
-    /// `secondsPerCharacter`.
+    /// the ramp's second piece after a start (PLAN 6.2) and a retune's first step
+    /// (`RetuneDefaults.firstStepCharacters(atSpeed:)`); every other figure gets the speed
+    /// through `secondsPerCharacter`.
     public var synthesisSpeed: Double
     /// Seconds of audio (which is at the speed) per character.
     public var secondsPerCharacter: Double
     public var isLowDataMode: Bool
     /// The voice's first request size (design-2 §2.1, "First Request", 50–500, default
-    /// 100): the size of a first piece after a seek or a cold start, and of any piece
-    /// bought because audio must start. It replaces build 1's "about 12 s of listening".
+    /// 100): the size of a first piece after Play or a jump, and of any piece bought
+    /// because audio must start. It replaces build 1's "about 12 s of listening".
     public var firstRequestCharacters: Int
     /// The whole ahead buffer in listening seconds instead of the "向前缓冲" minutes: the
     /// DEBUG `-HBAheadTargetOverride` of the live runs (design-2 §2.5), which keeps the
@@ -118,8 +120,8 @@ public struct BufferPolicy: Sendable, Hashable {
     /// How far ahead of the playhead audio is wanted right now, in listening seconds
     /// (PLAN 6.2 "buy in proportion to how long you stay", PLAN 6.3).
     ///
-    /// `playbackRunSeconds` is the listening time played since the last seek, cold start or
-    /// voice switch.
+    /// `playbackRunSeconds` is the listening time played since the last start of audio at a
+    /// new place (a jump, a cold start) or a voice or speed change.
     /// - Under 3 s: the first piece only (`firstPieceCharacters`, about 21 s at 1x).
     /// - From 3 s: 4 × the time stayed, never less than the first piece, until that
     ///   reaches the first-five-minutes figure (at about 75 s, so the rest of PLAN 6.3's
@@ -203,7 +205,7 @@ public struct BufferPolicy: Sendable, Hashable {
 
     // MARK: - Seek and cold start (PLAN 6.2)
 
-    /// Size limit of the first piece after a seek or cold start into a hole: the voice's
+    /// Size limit of the first piece after Play or a jump into a hole: the voice's
     /// first request size (design-2 §2.1, 100 by default). It is a number of characters,
     /// not of seconds: the voice makes the speed, so the same text is the same request at
     /// any speed.

@@ -188,7 +188,7 @@ struct AzureAdvancedOptionsView: View {
                 in: FirstRequestSize.range.lowerBound...max(firstTop, FirstRequestSize.range.lowerBound),
                 step: FirstRequestSize.step, shown: Self.characters(first))
         } footer: {
-            Text("The first request after you press play is small, so it arrives quickly. Playback starts as soon as it has arrived whole.")
+            Text("The first request after you press play or jump somewhere is small, so you don't pay for much audio at a place you leave quickly, and a slow connection isn't kept busy with audio you won't hear.")
         }
         Section {
             StepperRow(
@@ -201,7 +201,7 @@ struct AzureAdvancedOptionsView: View {
                 Button("Use \(RequestSize.defaultCharacters)") { laterSizeNote.useDefault() }
             }
         } footer: {
-            Text("Later requests are large: fewer requests (the free tier allows 20 a minute) and less repeated markup to pay for.")
+            Text("Larger requests use less quota over time, since Azure also counts the voice settings sent with each request, and they make fewer requests (the free tier allows 20 a minute). If you often listen to only a few sentences at a time, a smaller size buys less audio you won't hear.")
         }
     }
 

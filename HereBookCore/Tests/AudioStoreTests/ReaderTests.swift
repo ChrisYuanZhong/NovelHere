@@ -5,8 +5,7 @@ import ListeningContracts
 import Testing
 import TTSPlanning
 
-/// Reading a piece while it arrives (`PieceSink.bytes`, the scheduler's analysis) and after it
-/// was stored (`bytes(for:)`, playback) (`PieceByteSource`).
+/// Reading a piece while it arrives and after it was stored (`PieceByteSource`).
 @Suite(.timeLimit(.minutes(1)))
 struct ReaderTests {
     let fixture = Fixture()
@@ -108,10 +107,9 @@ struct ReaderTests {
         await #expect(throws: CancellationError.self) { _ = try await alreadyCanceled.value }
     }
 
-    /// Decision 81: a broken transfer keeps nothing, and its reader (the scheduler's
-    /// analysis; nothing of it plays, decision 83) reads what arrived. A reader waiting at
-    /// the end of the bytes learns that they are not whole there, never in front of a byte
-    /// that arrived, and never from an end a whole response would have.
+    /// Decision 81: a broken transfer keeps nothing, and its readers play what arrived. A
+    /// reader waiting at the end of the bytes learns that they are not whole there, never
+    /// in front of a byte that arrived, and never from an end a whole response would have.
     @Test func aReaderAtTheEndOfABrokenTransferLearnsItThere() async throws {
         let store = fixture.store()
         let sink = try await store.openSink(for: plannedPiece(sentences, 0..<3))
@@ -130,8 +128,8 @@ struct ReaderTests {
         #expect(fixture.fileNames.isEmpty)
     }
 
-    /// A reader that is behind the arrival edge still has every byte that arrived after the
-    /// row and the file's name are gone.
+    /// A reader that is behind (the renderer, a minute of audio after the arrival edge)
+    /// still has every byte that arrived after the row and the file's name are gone.
     @Test func aReaderBehindABrokenTransferReadsEveryByteThatArrived() async throws {
         let store = fixture.store()
         let sink = try await store.openSink(for: plannedPiece(sentences, 0..<3))
@@ -193,28 +191,17 @@ struct ReaderTests {
         await #expect(throws: PieceReadError.removed) { _ = try await store.bytes(for: unusable.id) }
     }
 
-    /// Decision 83: only a stored piece is audio that plays. A piece whose sink is open has
-    /// no bytes by id, however much of it has arrived, also once its bytes have ended; it
-    /// has them once the sink has stored it, and a piece whose transfer broke never does.
-    @Test func bytesByIDAreThoseOfAStoredPieceOnly() async throws {
+    @Test func bytesByIDOfAnArrivingPieceIsTheGrowingFile() async throws {
         let store = fixture.store()
         let planned = plannedPiece(sentences, 0..<3)
         let sink = try await store.openSink(for: planned)
-        await #expect(throws: PieceReadError.removed) { _ = try await store.bytes(for: planned.id) }
-        try await sink.append(audio(900))
-        await #expect(throws: PieceReadError.removed) { _ = try await store.bytes(for: planned.id) }
-        await sink.seal()
-        await #expect(throws: PieceReadError.removed) { _ = try await store.bytes(for: planned.id) }
+        let source = try await store.bytes(for: planned.id)
+        let reader = Task { try await readAll(source) }
 
+        try await sink.append(audio(900))
         _ = try await sink.finish(timing(10, sentences: 3))
 
-        #expect(try await readAll(try await store.bytes(for: planned.id)) == audio(900))
-
-        let broken = plannedPiece(sentences, 3..<6)
-        let brokenSink = try await store.openSink(for: broken)
-        try await brokenSink.append(audio(900))
-        try await brokenSink.fail()
-        await #expect(throws: PieceReadError.removed) { _ = try await store.bytes(for: broken.id) }
+        #expect(try await reader.value == audio(900))
     }
 
     @Test func aSourceTakenWhileArrivingServesTheStoredPieceUntilItIsRemoved() async throws {

@@ -2,8 +2,8 @@ import Foundation
 import Synchronization
 
 /// Canonical PCM (`CanonicalAudio`) of one item, pulled a chunk at a time. An item is a
-/// stored piece or a sentence rendered by an on-device voice (decision 83: nothing of a
-/// response still arriving plays).
+/// stored piece, a piece whose response is still arriving, or a sentence rendered by an
+/// on-device voice.
 ///
 /// Implemented by `AudioCodec` (a streaming MP3 decoder reading a `PieceByteSource`, already
 /// positioned at the sample playback enters at) and by `InMemoryPCMSource`. Pulled by
@@ -13,9 +13,9 @@ import Synchronization
 /// - `next` returns a chunk of 1...`maxSamples` samples that starts where the previous one
 ///   ended (`startSample` of the first chunk is where the source was positioned), or nil
 ///   when the item is over. After nil it keeps returning nil.
-/// - When the audio is not there yet (a slow read or decode), `next` suspends until it is.
-///   It does not return an empty chunk and it does not invent silence: the renderer is
-///   what notices an underrun.
+/// - When the audio is not there yet (the response is still arriving), `next` suspends
+///   until it is. It does not return an empty chunk and it does not invent silence: the
+///   renderer is what notices an underrun.
 /// - It throws when the bytes cannot be read or decoded, and `CancellationError` when the
 ///   pulling task is canceled. A source that threw is finished.
 /// - No more than about one chunk is decoded ahead of what was asked for: memory stays

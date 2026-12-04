@@ -144,8 +144,7 @@ struct PlanningPass: Sendable {
             return nil
         }
         let kind: AheadPlanner.Ladder.Kind = switch ramp.kind {
-        case .start: .start
-        case .seek: .seek
+        case .start, .seek: .start
         case .retune: .retune
         }
         return AheadPlanner.Ladder(kind: kind, anchorSentence: ramp.anchor.sentenceIndex)

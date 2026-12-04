@@ -165,9 +165,7 @@ struct SinkTests {
         #expect(fixture.index.rows.isEmpty)
     }
 
-    /// Nothing of a response still arriving is played (decision 83), so only a pin can
-    /// reach it before it is stored.
-    @Test func pinningWhileTheResponseArrivesSurvivesFinish() async throws {
+    @Test func pinningAndPlayingWhileTheResponseArrivesSurviveFinish() async throws {
         let store = fixture.store()
         let planned = plannedPiece(sentences, 0..<3)
         let sink = try await store.openSink(for: planned)
@@ -175,11 +173,16 @@ struct SinkTests {
 
         try await store.setPinned(true, ids: [planned.id])
         fixture.dates.advance(by: 30)
+        let played = fixture.dates.now()
+        try await store.markPlayed([planned.id], behind: .audioMinutes(15))
+        fixture.dates.advance(by: 30)
 
         let stored = try await sink.finish(timing(10, sentences: 3))
 
         #expect(stored.isPinned)
+        #expect(stored.lastPlayed == played)
         #expect(fixture.index.row(planned.id)?.piece.isPinned == true)
+        #expect(fixture.index.row(planned.id)?.piece.lastPlayed == played)
     }
 
     @Test func theSinkIgnoresTheCancellationOfItsCaller() async throws {

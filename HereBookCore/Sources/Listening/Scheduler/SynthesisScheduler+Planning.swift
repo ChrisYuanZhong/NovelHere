@@ -13,6 +13,9 @@ extension SynthesisScheduler {
     /// unsettled sinks.
     struct LoadedChapter: Sendable {
         let key: ChapterKey
+        /// The voices it was loaded for, in order: a pass plans on it only while they are
+        /// still `playbackVoices` (`pass(for:handedOn:chain:)`).
+        let voices: [VoiceFingerprint]
         let sentences: [TTSSentence]
         let audio: [VoiceFingerprint: ChapterPlans.VoiceAudio]
         /// The store's unsettled sinks per fingerprint of the voices loaded.
@@ -62,6 +65,7 @@ extension SynthesisScheduler {
     private func planRound() async {
         gateWakeAt = nil
         limiterRetryAt = nil
+        awaitsAudioInFlight = false
         await measureBufferIfStale()
         selectActiveConfig()
         noteVoiceOrder()
@@ -107,7 +111,11 @@ extension SynthesisScheduler {
                 chain = fresh
             }
             publishLevel(of: chain)
-            guard mayPlan() else { return false }
+            rankFlights(chain)
+            // What playback waits for is on its way: it has the link to itself until it
+            // plays (decision 85). Nothing in flight is ever canceled or suspended for it.
+            awaitsAudioInFlight = awaitsAudioInFlight(chain)
+            guard !awaitsAudioInFlight, mayPlan() else { return false }
             switch act(on: chain, holdingFarAhead: holdingFarAhead) {
             case .sent(let id): await finishSending(id)
             case .stopped: return false
@@ -130,6 +138,76 @@ extension SynthesisScheduler {
         guard debounceAllowsRequest() else { return false }
         if !bypassesDebounce { recordTrace(.debounceEnded) }
         return true
+    }
+
+    /// Playback waits for the network (nothing plays, or the playhead has caught up with
+    /// an answer still arriving) and the first sentence it needs from the playhead on is
+    /// carried by a request in flight (`flightsPlayedNext`): the awaited piece. Until its
+    /// audio is ahead of the playhead again (playback goes on, or the piece is stored) no
+    /// other request starts, so that on a slow link it does not share the bandwidth (the
+    /// owner: "is there a way to prioritize on the download that the user currently wants
+    /// to play?").
+    func awaitsAudioInFlight(_ chain: [LoadedChapter]) -> Bool {
+        demand.activity.isWaitingForNetwork && flightsPlayedNext(chain)?.isEmpty == false
+    }
+
+    /// The requests in flight that carry what playback plays next, in the order it plays
+    /// them: from the playhead on through the chain, the sentences with no stored audio of
+    /// a playback voice (`playbackVoices`), each carried by a flight of one of those voices,
+    /// up to the first one none carries. A flight of a superseded speed or voice cannot be
+    /// played and is not among them. Empty when the first sentence needed is carried by
+    /// none; nil for a chain loaded for other voices (`LoadedChapter.voices`).
+    func flightsPlayedNext(_ chain: [LoadedChapter]) -> [UInt64]? {
+        let voices = playbackVoices
+        let fingerprints = voices.map(\.fingerprint)
+        guard chain.allSatisfy({ $0.voices == fingerprints }) else { return nil }
+        var next: [UInt64] = []
+        for (index, loaded) in chain.enumerated() {
+            let view = view(of: loaded, voices: voices)
+            var sentence = index == 0 && loaded.key.chapterIndex == demand.playhead.chapterIndex
+                ? max(demand.playhead.sentenceIndex, 0) : 0
+            while sentence < view.sentences.count {
+                if view.sentences[sentence].isSkipped
+                    || view.voices.contains(where: { $0.coverage.duration(ofSentence: sentence) != nil }) {
+                    sentence += 1
+                    continue
+                }
+                let carrying = flights.values.filter {
+                    $0.chapter == loaded.key && fingerprints.contains($0.config.fingerprint)
+                        && $0.piece.sentenceRange.contains(sentence)
+                }
+                guard let flight = carrying.min(by: { $0.id < $1.id }) else { return next }
+                if !next.contains(flight.id) { next.append(flight.id) }
+                sentence = max(sentence + 1, flight.piece.sentenceRange.upperBound)
+            }
+        }
+        return next
+    }
+
+    /// Moves every request in flight to the transport hint that matches what the listener
+    /// needs now (decision 85; with `RequestStart.hint`, which sets it at send, the one place
+    /// the hint is decided): the first of `flightsPlayedNext` `.awaited`, whatever its class
+    /// (the piece heard while it streams, waited for, or heard next; a jump into text a
+    /// download is still bringing makes that download's request the one); the others
+    /// `.ahead`, or `.background` for the far part of the ahead buffer (the download class);
+    /// every other flight `.background`: the download's, and what the listener left
+    /// (another place, another speed or voice). Only a hint (`TransportPriority`), changed
+    /// on the running request (`CloudSpeechProvider.setPriority`); nothing is canceled or
+    /// suspended. Nothing moves for a chain loaded for other voices.
+    func rankFlights(_ chain: [LoadedChapter]) {
+        guard let next = flightsPlayedNext(chain) else { return }
+        for flight in flights.values.sorted(by: { $0.id < $1.id }) {
+            let hint: TransportPriority = if flight.id == next.first {
+                .awaited
+            } else if next.contains(flight.id), flight.priority != .download {
+                .ahead
+            } else {
+                .background
+            }
+            guard hint != flight.transportPriority else { continue }
+            flights[flight.id]?.transportPriority = hint
+            dependencies.provider.setPriority(hint, of: flight.requestID)
+        }
     }
 
     // MARK: - Deciding and acting (synchronous)
@@ -169,9 +247,16 @@ extension SynthesisScheduler {
 
     /// The pass of one config over the chain. `handedOn`: only the ranges the voices
     /// before it gave nothing usable for are planned (nil when there are none).
+    ///
+    /// Nil too for a chain loaded for other voices than `playbackVoices`: a speed or voice
+    /// change came while it loaded (the actor runs other calls at every suspension), so it
+    /// holds no audio of the voices now in force, and planning on it would buy what may be
+    /// stored. The change asks for another round, which loads the chain again.
     private func pass(for config: ConfigRoster.Usable, handedOn: Bool, chain: [LoadedChapter]) -> PlanningPass? {
         let voices = playbackVoices
-        guard let voiceIndex = voices.firstIndex(where: { $0.fingerprint == config.fingerprint }) else { return nil }
+        let fingerprints = voices.map(\.fingerprint)
+        guard chain.allSatisfy({ $0.voices == fingerprints }),
+              let voiceIndex = voices.firstIndex(where: { $0.fingerprint == config.fingerprint }) else { return nil }
         let views = chain.map { view(of: $0, voices: voices) }
         var anyHandedOn = false
         let chapters = views.map { view -> PlanningPass.Chapter in
@@ -190,8 +275,7 @@ extension SynthesisScheduler {
         // superseded speed or voice settings holds no share of the healthy cap.
         let own = flights.values.filter { $0.config.id == config.id && $0.config.fingerprint == config.fingerprint }
         return PlanningPass(
-            config: config, planner: planner(for: config),
-            handoff: HandoffPlanner(requestSize: requestSize(of: config), latency: latency(of: config.id)),
+            config: config, planner: planner(for: config), handoff: HandoffPlanner(requestSize: requestSize(of: config)),
             listener: listener(), chapters: chapters,
             playbackRequestsInFlight: own.count { $0.priority != .download },
             downloadRequestsInFlight: own.count { $0.priority == .download },
@@ -273,13 +357,13 @@ extension SynthesisScheduler {
         lastFlightID += 1
         let request = SynthesisRequest(
             token: token, text: piece.ttsText, config: config.azure, secret: SecretReference(configID: config.id),
-            network: start.network)
+            network: start.network, priority: start.transportPriority)
         let receiver = FlightReceiver(work: work)
         flights[lastFlightID] = RequestFlight(
             id: lastFlightID, token: token, requestID: request.id, config: config, keys: resources, slot: slot,
             piece: piece, priority: start.priority, purpose: permit.purpose, chapter: start.chapter,
             sentences: start.sentences, secondsPerCharacter: secondsPerCharacter(for: config.fingerprint),
-            handoff: start.handoff, receiver: receiver, downloadID: start.downloadID)
+            handoff: start.handoff, receiver: receiver, transportPriority: request.priority, downloadID: start.downloadID)
         return (lastFlightID, request, receiver)
     }
 
@@ -350,29 +434,28 @@ extension SynthesisScheduler {
         let later = requestSize(of: config)
         return AheadPlanner(
             policy: policy(for: config.fingerprint, firstRequestSize: min(config.config.firstRequestSize, later)),
-            requestSize: later, latency: latency(of: config.id),
-            audio: AudioLengthModel(perCharacter: secondsPerCharacter(for: config.fingerprint)))
+            requestSize: later, audio: AudioLengthModel(perCharacter: secondsPerCharacter(for: config.fingerprint)),
+            firstByteSeconds: firstByteEstimate(of: config.id))
     }
 
-    /// How long a piece of the config takes until it is whole (`LatencyModel`; decision 83:
-    /// a piece plays only once it is whole). The planning figure (`LatencyModel.seed`, 0.5 s
-    /// + 10 ms per character), unless the config's latest whole answer was delivered more
-    /// slowly per character from its first byte to its last: then that pace, so that on a
-    /// link that delivers near playback speed every piece is sized to be whole in time. A
-    /// faster link keeps the seed, which covers every observation of a good one.
-    func latency(of configID: String) -> LatencyModel {
-        let seed = LatencyModel.seed
-        guard let pace = deliveryPace[configID], pace > seed.perCharacter else { return seed }
-        return LatencyModel(fixed: seed.fixed, perCharacter: pace)
+    /// The p90 of the config's recent first bytes (design-2 §2.3), the seed until it has
+    /// a few.
+    func firstByteEstimate(of configID: String) -> TimeInterval {
+        guard let samples = firstBytes[configID], samples.count >= SchedulerTuning.firstByteSamplesBeforeUse else {
+            return SynthesisSeeds.firstByteSeconds
+        }
+        let sorted = samples.sorted()
+        let index = min(sorted.count - 1, Int((Double(sorted.count) * 0.9).rounded(.up)) - 1)
+        return sorted[max(index, 0)]
     }
 
-    /// A whole answer of the config (stored: its transfer ended clean): its delivery pace
-    /// for `latency(of:)`. Failed requests are not measured (PLAN 6.7 hand-off step 1).
-    func noteDelivery(_ timing: SynthesisTiming, characters: Int, configID: String) {
-        guard characters > 0, let firstByte = timing.firstByteAt else { return }
-        let pace = max(timing.finishedAt - firstByte, 0) / Double(characters)
-        guard pace.isFinite else { return }
-        deliveryPace[configID] = pace
+    /// A 2xx answer's first byte, for `firstByteEstimate`.
+    func noteFirstByte(_ seconds: TimeInterval, configID: String) {
+        guard seconds.isFinite, seconds >= 0 else { return }
+        var samples = firstBytes[configID] ?? []
+        samples.append(seconds)
+        if samples.count > SchedulerTuning.firstByteSamples { samples.removeFirst(samples.count - SchedulerTuning.firstByteSamples) }
+        firstBytes[configID] = samples
     }
 
     // MARK: - Loading
@@ -420,7 +503,8 @@ extension SynthesisScheduler {
             unsettledByFingerprint[fingerprint] = own
         }
         var loaded = LoadedChapter(
-            key: key, sentences: sentences, audio: audio, unsettledByFingerprint: unsettledByFingerprint)
+            key: key, voices: voices.map(\.fingerprint), sentences: sentences, audio: audio,
+            unsettledByFingerprint: unsettledByFingerprint)
         let above = Set(settings.playFirstOrder.above(.current))
         if !above.isEmpty {
             let fallbacks = await fallbacks(for: key, sentences: sentences, current: voices.first?.fingerprint)
@@ -550,6 +634,21 @@ struct RequestStart {
         case .interactive: .interactive
         case .playback: .playback
         case .download: .download
+        }
+    }
+
+    /// The transport's hint at send (decision 85; with `SynthesisScheduler.rankFlights`,
+    /// which moves it while the request runs, the one place it is decided): an interactive
+    /// piece is what the listener waits for or will hear while it streams, a playback piece
+    /// is bought ahead, a download-class piece (the far part of the ahead buffer, the
+    /// download) can wait the longest.
+    var transportPriority: TransportPriority { Self.hint(for: priority) }
+
+    static func hint(for priority: PlanningPriority) -> TransportPriority {
+        switch priority {
+        case .interactive: .awaited
+        case .playback: .ahead
+        case .download: .background
         }
     }
 }

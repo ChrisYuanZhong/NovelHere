@@ -3,8 +3,8 @@ import ListeningContracts
 import Playback
 import Testing
 
-/// A source that has not delivered (a read or a decode slower than playback): the underrun
-/// events. Offline engine; "time" is rendered output.
+/// A source that has not delivered: the underrun events, and playing a response that is
+/// still arriving. Offline engine; "time" is rendered output.
 @Suite struct RendererUnderrunTests {
     static let grace = CanonicalAudio.sampleCount(forSeconds: RendererLimits.stallGraceSeconds)
 
@@ -101,6 +101,32 @@ import Testing
         await rig.enqueue(GrowingSource())
         _ = await rig.render(24_000, settling: false)
         #expect(rig.events.values.isEmpty)
+    }
+
+    @Test func aResponseThatIsStillArrivingIsPlayedFromItsStart() async throws {
+        let rig = await OfflineRig()
+        let source = GrowingSource(startSample: 5_000)
+        let item = await rig.enqueue(source)
+        try await rig.renderer.play()
+
+        // A tenth of a second arrives for every tenth of a second played, just ahead of
+        // the output: the item plays from its first sample and never waits.
+        var output: [Float] = []
+        var fed = 0
+        for _ in 0..<20 {
+            source.feed(Signal.ramp(5_000 + fed..<5_000 + fed + 2_400))
+            fed += 2_400
+            #expect(await rig.waitForDelivery(of: item, samples: fed))
+            if fed >= 4_800 { output += await rig.render(2_400, settling: false) }
+        }
+        #expect(await rig.sawEvents([.started(item)]))
+        source.finish()
+        await rig.settle()
+        output += await rig.render(6_000)
+
+        #expect(Array(output[..<48_000]) == Signal.ramp(5_000..<53_000))
+        #expect(output[48_000...].allSatisfy { $0 == 0 })
+        #expect(await rig.sawEvents([.started(item), .finished(item)]))
     }
 
     @Test func playingWithAnEmptyQueueStartsWhatIsEnqueuedByItself() async throws {

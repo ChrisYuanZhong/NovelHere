@@ -7,22 +7,21 @@ import TTSPlanning
 /// decision 81).
 ///
 /// `Listening` creates one per response when its `PieceSink` is opened and starts
-/// `analyze()` in a task of its own. The analysis follows the response as it arrives, so
-/// that little is left to do when its last byte comes (decision 83: a piece plays only once
-/// it is stored, and the store needs this analysis), and returns once the bytes have ended,
-/// which is when the sink is sealed or ended broken: before the piece is settled, and with
-/// nothing but the byte source to tell it where the end is. Bytes that have ended already
-/// are analyzed the same way.
+/// `analyze()` in a task of its own. The analysis follows the response as it arrives and
+/// returns once the bytes have ended, which is when the sink is sealed: before the piece
+/// is settled, and with nothing but the byte source to tell it where the end is. Bytes
+/// that have ended already are analyzed the same way.
 ///
-/// It is a second decoder next to the one that plays the stored piece (`MP3PCMSource`):
-/// that one starts where the listener is, this one must hear every sample. A
-/// 1,000-character response is decoded in about 0.1 s.
+/// It is a second decoder next to the one that plays the response (`MP3PCMSource`): that
+/// one starts where the listener is, this one must hear every sample. A 1,000-character
+/// response is decoded in about 0.1 s.
 public actor PieceAnalyzer {
     /// Bytes asked of the byte source at a time: 5.4 s of Azure's default format.
     private static let readLength = 32_400
 
     private let bytes: any PieceByteSource
     private let sentences: [AlignmentSentence]
+    private let secondsPerCharacter: Double
     private let speed: Double
     private let decoder = MP3StreamDecoder()
     private var pass = PCMAnalysisPass()
@@ -31,11 +30,19 @@ public actor PieceAnalyzer {
     /// - Parameters:
     ///   - sentences: the spoken sentences of the piece in audio order, one per entry of
     ///     `PlannedPiece.sentences` (`AlignmentSentence.spoken(in:of:)`).
+    ///   - secondsPerCharacter: audio seconds per character of this voice at the speed the
+    ///     audio is made at, pauses included, as measured on its earlier pieces. It places
+    ///     the sentences of a response that has not ended; a whole response is measured by
+    ///     itself.
     ///   - speed: the speed the audio is made at (the SSML prosody rate); the pause
     ///     thresholds tuned on 1× audio are divided by it above 1× (design-2 §1.7).
-    public init(bytes: any PieceByteSource, sentences: [AlignmentSentence], speed: Double = 1) {
+    public init(
+        bytes: any PieceByteSource, sentences: [AlignmentSentence],
+        secondsPerCharacter: Double = AudioLengthModel.seed.perCharacter, speed: Double = 1
+    ) {
         self.bytes = bytes
         self.sentences = sentences
+        self.secondsPerCharacter = secondsPerCharacter
         self.speed = speed
     }
 
@@ -74,9 +81,17 @@ public actor PieceAnalyzer {
         return data.isEmpty ? nil : data
     }
 
+    /// Where the sentences start, judged from the audio received so far. For highlight
+    /// and skip while `analyze()` is still following the response. Each call aligns anew
+    /// (some tens of milliseconds for the longest piece): ask when more audio has
+    /// arrived, not for every frame drawn.
+    public func provisionalOffsets() -> [StoredPiece.SentenceOffset] {
+        result().provisionalOffsets()
+    }
+
     private func result(decodeError: MP3DecodeError? = nil) -> AnalyzedAudio {
         AnalyzedAudio(
             pass: pass, sentences: sentences, frames: decoder.frames, strayByteCount: decoder.strayByteCount,
-            decodeError: decodeError, speed: speed)
+            secondsPerCharacter: secondsPerCharacter, decodeError: decodeError, speed: speed)
     }
 }

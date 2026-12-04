@@ -598,12 +598,10 @@ public struct StartupDiagnostic: Sendable, Equatable, Codable {
         case responseStarted
         /// Its first audio bytes arrived.
         case firstAudioByte
-        /// Builds up to decision 83 announced the arriving piece to the coordinator; no
-        /// longer recorded (nothing plays while it arrives), kept so that their log lines
-        /// still read.
+        /// The scheduler announced the arriving piece to the coordinator.
         case arrivingAnnounced
-        /// The piece was stored whole and announced to the coordinator: from here it can
-        /// play (decision 83).
+        /// Build 17 (decision 83) announced a piece once it was stored whole; no longer
+        /// recorded, kept so that its log lines still read.
         case storedAnnounced
         /// The first item was queued for the renderer.
         case itemQueued

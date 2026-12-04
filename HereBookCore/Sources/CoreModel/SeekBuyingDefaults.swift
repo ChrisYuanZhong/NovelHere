@@ -4,7 +4,8 @@ import Foundation
 // other modules may need too. Each is defined once, here. The retry numbers of 6.5 and 6.7
 // (recovery ladder, size ceiling, lower-config cap, downloads in flight) are in RetryDefaults.swift.
 
-/// Cold start / seek into a hole: "buy in proportion to how long you stay" (PLAN 6.2).
+/// Every start of audio (Play, a jump, a speed or voice change after its retune step): "buy
+/// in proportion to how long you stay" (PLAN 6.2; decision 85: one ramp for all of them).
 public enum SeekBuyingDefaults {
     // The first piece is the voice's first request size (`FirstRequestSize`, design-2 §2.1);
     // build 1's "about 12 s of listening at the current speed" is gone (design-2 §2.3).
@@ -21,8 +22,14 @@ public enum SeekBuyingDefaults {
     /// of its size (a short sentence in front of a long one), the long sentence is taken too.
     /// Otherwise the audio would run out before the second piece can arrive.
     public static let firstPieceMinimumShare: Double = 0.5
-    /// Playback must have run this long at the new place before a second piece is bought.
+    /// Playback must have run this long at the new place before a second piece is bought,
+    /// and at a new speed or voice before the retune's First Request (decision 85).
     public static let secondPieceAfterSeconds: TimeInterval = 3
+    /// Not a number of PLAN 6.2: while the ramp runs, the time stayed reaches the scheduler
+    /// at least this often while audio is audible (and at `secondPieceAfterSeconds` itself),
+    /// so the planner looks again within this long. A piece due at 3 s heard waits only
+    /// while its need is still met at that next look (`AheadPlanner`: just in time).
+    public static let stayRefreshSeconds: TimeInterval = 1
     /// "a second piece of ≤ 150–300 characters": 150 at 1x, growing with the speed to 300.
     public static let secondPieceCharacters = 150...300
     /// A piece must be expected to arrive this long before the queued audio runs out.
@@ -71,6 +78,20 @@ public enum SynthesisSeeds {
     /// Audio of a piece of n characters: n × `audioSecondsPerCharacter` + `audioSecondsPerRequest`.
     public static let audioSecondsPerCharacter: TimeInterval = 0.200
     public static let audioSecondsPerRequest: TimeInterval = 0.84
+    /// Seconds from sending a request to its first audio byte, before a config has measured
+    /// its own (design-2 §2.3: the seed of the running p90). Azure's first byte barely
+    /// depends on the length (the spike: 134-516 ms from 80 to 1,014 characters); this
+    /// covers a check-less request on a warm connection with room to spare.
+    public static let firstByteSeconds: TimeInterval = 0.9
+    /// Not a number of the owner's. A ladder step plays from its first byte (PLAN 6.7 rule
+    /// 5): it fits when the audio queued ahead of it lasts at least the first byte plus this
+    /// margin. The one figure for a retune's First Request both ways: it waits for 3 s
+    /// heard while the step's audio would still fit it at the planner's next look, and it
+    /// is bought ahead (`.playback`), not awaited, when it fits as it is sent. A whole
+    /// step of 20 characters × the speed lasts about 4 s plus Azure's silences (0.84 s per
+    /// request at 1x, measured at 1x only), so at 3 s heard it fits with about 0.6 s to
+    /// spare; a step cut short by a sentence end goes just in time instead.
+    public static let firstByteMarginSeconds: TimeInterval = 0.3
 }
 
 /// The hand-off from the on-device voice back to the cloud voice (PLAN 6.7).

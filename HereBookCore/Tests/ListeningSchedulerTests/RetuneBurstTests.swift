@@ -8,11 +8,12 @@ import TTSControl
 import TTSPlanning
 @testable import ListeningScheduler
 
-// design-2 §1.5, §2.3: a release while playing restarts the sentence playing (requests-6
-// decision 50) and buys 20, then the first size, and the later size after 3 s heard since the
-// restart; a newer release supersedes the old ladder, so an abandoned release costs at most
-// 20 + the first size. The coordinator's side (the anchor at the playhead, the stay that
-// starts again) is played by the test.
+// design-2 §1.5, §2.3 and decision 85: a release while playing restarts the sentence playing
+// (requests-6 decision 50) and buys its step (20 characters × the new speed) at once, the
+// first size after 3 s heard since the restart, then the grow-with-time ramp; a newer
+// release supersedes the old ladder, so an abandoned release costs its step alone. The
+// coordinator's side (the anchor at the playhead, the stay that starts again) is played by
+// the test.
 
 /// A config whose later requests are 1,000 characters.
 private let large = SchedulerConfig(
@@ -33,8 +34,10 @@ private func anchor(_ sentence: Int) -> SentencePosition {
 }
 
 @Suite struct RetuneBurstTests {
-    /// Releases at 1.3×, 1.5× and 1.4× within 5 s while playing.
-    @Test func anAbandonedReleaseCostsAtMostTwentyAndTheFirstSize() async throws {
+    /// Releases at 1.3×, 1.5× and 1.4× within 5 s while playing: each buys its step; the
+    /// First Request waits for 3 s heard at the new speed (the owner: "this should also wait
+    /// for 3s"), so a speed tried and left costs its step and nothing more.
+    @Test func anAbandonedReleaseCostsOnlyItsStep() async throws {
         let harness = try SchedulerHarness(chapters: TestBook.chapters(count: 2, repeats: 4))
         defer { harness.removeFiles() }
         await harness.start([large])
@@ -66,58 +69,52 @@ private func anchor(_ sentence: Int) -> SentencePosition {
             await harness.advance(by: 1)
             await answerAll()
         }
-        // Under 3 s heard at the new speed: never a later-size piece.
-        let beforeLater = harness.requests.count
+        // Under 3 s heard at the new speed: no First Request.
+        let beforeFirst = harness.requests.count
         for stayed in [1.0, 2] {
             await harness.scheduler.update(playing(at: 6, rate: 1.4, ramp: .retune(anchor: anchor(6)), stayed: stayed, played: stayed))
             await harness.advance(by: 1)
         }
-        #expect(harness.requests.count == beforeLater)
+        #expect(harness.requests.count == beforeFirst)
         await harness.scheduler.update(playing(at: 6, rate: 1.4, ramp: .retune(anchor: anchor(6)), stayed: 3, played: 3))
         await harness.advance(by: 1)
-        try #require(harness.requests.count == beforeLater + 1)
-        let later = harness.requests[beforeLater]
-        #expect(later.request.config.serverRate == "1.40")
-        #expect(later.request.text.count > FirstRequestSize.defaultCharacters)
-        #expect(later.at >= releasedAt + 3)
+        try #require(harness.requests.count == beforeFirst + 1)
+        let first = harness.requests[beforeFirst]
+        #expect(first.request.config.serverRate == "1.40")
+        #expect(first.request.text.count > RetuneDefaults.firstStepCharacters(atSpeed: 1.4))
+        #expect(first.request.text.count <= FirstRequestSize.defaultCharacters)
+        #expect(first.at >= releasedAt + 3)
 
         func sent(at rate: String) -> [ScriptedProvider.Sent] {
             harness.requests.filter { $0.request.config.serverRate == rate }
         }
-        let abandoned = sent(at: "1.30") + sent(at: "1.50")
-        let kept = sent(at: "1.40")
-        // Each abandoned speed: the 20 (the anchor sentence) and the first size, nothing more.
-        for rate in ["1.30", "1.50"] {
-            let requests = sent(at: rate)
-            #expect((1...2).contains(requests.count), "\(rate): \(requests.map(\.request.text.count))")
-            let twenty = try #require(requests.first?.request.text)
-            #expect(twenty.hasPrefix(sentences[6].ttsText))
-            #expect(twenty.count <= max(RetuneDefaults.firstStepCharacters, sentences[6].ttsText.count) + 1)
-            #expect(requests.allSatisfy { $0.request.text.count <= FirstRequestSize.defaultCharacters })
+        // Each speed: its step (the anchor sentence, 20 × the speed), once.
+        for (rate, speed) in [("1.30", 1.3), ("1.50", 1.5), ("1.40", 1.4)] {
+            let step = try #require(sent(at: rate).first?.request.text)
+            #expect(step.hasPrefix(sentences[6].ttsText))
+            #expect(step.count <= max(RetuneDefaults.firstStepCharacters(atSpeed: speed), sentences[6].ttsText.count) + 1)
         }
-        // The same texts at 1.4: the bound of design-2 §15, 2 × (counted(20) + counted(first)).
-        try #require(kept.count >= 2)
-        func counted(_ sent: ScriptedProvider.Sent) -> Int { BillableCounter.count(text: sent.request.text, config: sent.request.config) }
-        let bound = 2 * (counted(kept[0]) + counted(kept[1]))
-        #expect(abandoned.reduce(0) { $0 + counted($1) } <= bound)
-        // Every request before the later one is a 20 or a first-size piece.
-        #expect(harness.requests.prefix(beforeLater).allSatisfy { $0.request.text.count <= FirstRequestSize.defaultCharacters })
+        // The abandoned speeds: the step alone.
+        #expect(sent(at: "1.30").count == 1)
+        #expect(sent(at: "1.50").count == 1)
+        #expect(sent(at: "1.40").count == 2)
     }
 
-    /// A superseded 1,000-character flight never blocks the new 20: its text is not covered
-    /// for the new speed, and it holds no class slot.
-    @Test func aSupersededLongFlightNeverBlocksTheNewTwenty() async throws {
+    /// A superseded 1,000-character flight never blocks the new step: its text is not
+    /// covered for the new speed, and it holds no class slot.
+    @Test func aSupersededLongFlightNeverBlocksTheNewStep() async throws {
         let harness = try SchedulerHarness(chapters: TestBook.chapters(count: 2, repeats: 4))
         defer { harness.removeFiles() }
         await harness.start([large])
-        // Play from sentence 0: the first size, then the later size after 3 s.
+        // Play from sentence 0: the first size; then, long after (80 s heard: the ramp is
+        // over), a piece of the request size.
         await harness.scheduler.update(ListeningDemand(
             bookID: TestBook.id, playhead: anchor(0), activity: .waitingForNetwork(since: harness.clock.now()),
             seekGeneration: 1, ramp: .start(anchor: anchor(0))))
         await harness.settle()
         try #require(harness.requests.count == 1)
         await harness.answer(0, with: Responses.whole(Fixture.audio))
-        await harness.scheduler.update(playing(at: 0, rate: 1, ramp: .start(anchor: anchor(0)), stayed: 3, played: 3))
+        await harness.scheduler.update(playing(at: 0, rate: 1, ramp: .start(anchor: anchor(0)), stayed: 80, played: 3))
         await harness.advance(by: 1)
         try #require(harness.requests.count == 2)
         let long = try #require(await harness.piece(of: 1))
@@ -125,40 +122,53 @@ private func anchor(_ sentence: Int) -> SentencePosition {
         // A release at 1.5× restarting a sentence inside the long flight's text, which is
         // still in flight.
         let inside = long.range.lowerBound + 1
+        let sentences = try await harness.sentences()
         await harness.scheduler.update(playing(at: inside, rate: 1.5, ramp: .retune(anchor: anchor(inside)), stayed: 0))
         await harness.advance(by: 1)
         try #require(harness.requests.count == 3)
         #expect(harness.requests[2].request.config.serverRate == "1.50")
-        #expect(await harness.piece(of: 2)?.range == inside..<(inside + 1))
+        #expect(await harness.piece(of: 2)?.range.lowerBound == inside)
+        #expect(harness.requests[2].request.text.count
+            <= max(RetuneDefaults.firstStepCharacters(atSpeed: 1.5), sentences[inside].ttsText.count) + 1)
         #expect(harness.requests[2].at - harness.requests[1].at <= 1.0 + 1e-9)
     }
 
     /// The re-anchor case (design-2 §1.5): when the sentence a restart anchors at is already
-    /// in flight for the new speed, the 20 is skipped and the next step is the first size,
-    /// from where that flight ends.
-    @Test func aReanchorInsideTheFirstSizePieceSkipsTheTwenty() async throws {
+    /// in flight for the new speed, the step is skipped and the next step is the first size,
+    /// from where that flight ends, after 3 s heard since the restart.
+    @Test func aReanchorInsideTheFirstSizePieceSkipsTheStep() async throws {
         let harness = try SchedulerHarness(chapters: TestBook.chapters(count: 2, repeats: 4))
         defer { harness.removeFiles() }
         await harness.start([large])
         await harness.scheduler.update(playing(at: 6, rate: 1.5, ramp: .retune(anchor: anchor(6)), stayed: 0))
         await harness.settle()
         try #require(harness.requests.count == 1)
+        let step = try #require(await harness.piece(of: 0))
         await harness.advance(by: 1)
         await harness.answer(0, with: Responses.whole(Fixture.audio))
+        await harness.advance(by: 1)
+        #expect(harness.requests.count == 1)            // the first size waits for 3 s heard
+        await harness.scheduler.update(playing(at: 6, rate: 1.5, ramp: .retune(anchor: anchor(6)), stayed: 3, played: 3))
+        await harness.advance(by: 1)
         try #require(harness.requests.count == 2)
         let first = try #require(await harness.piece(of: 1))
-        #expect(first.range.lowerBound == 7)
-        // Another restart at 1.5×, inside the text of the first-size piece still in flight.
-        let reanchor = first.range.lowerBound + 1
+        #expect(first.range.lowerBound == step.range.upperBound)
+        // Another restart at 1.5×, at the last sentence of the first-size piece still in
+        // flight (here it is one sentence of 68 characters).
+        let reanchor = first.range.upperBound - 1
         await harness.scheduler.update(playing(at: reanchor, rate: 1.5, ramp: .retune(anchor: anchor(reanchor)), stayed: 0))
         await harness.advance(by: 1)
         #expect(harness.requests.count == 2)            // nothing for the anchor: it is in flight
         await harness.answer(1, with: Responses.whole(Fixture.audio))
         await harness.advance(by: 1)
+        #expect(harness.requests.count == 2)            // the first size waits for 3 s heard again
+        await harness.scheduler.update(playing(
+            at: reanchor, rate: 1.5, ramp: .retune(anchor: anchor(reanchor)), stayed: 3, played: 3))
+        await harness.advance(by: 1)
         try #require(harness.requests.count == 3)
         let next = try #require(await harness.piece(of: 2))
         #expect(next.range.lowerBound == first.range.upperBound)
-        #expect(harness.requests[2].request.text.count > RetuneDefaults.firstStepCharacters)
+        #expect(harness.requests[2].request.text.count > RetuneDefaults.firstStepCharacters(atSpeed: 1.5))
     }
 
     /// A restart anchors at the playhead, but the scheduler does not rely on it: while the
@@ -171,28 +181,29 @@ private func anchor(_ sentence: Int) -> SentencePosition {
         await harness.scheduler.update(playing(at: 5, rate: 1.5, ramp: .retune(anchor: anchor(6)), stayed: 0))
         await harness.settle()
         try #require(harness.requests.count == 1)
-        #expect(await harness.piece(of: 0)?.range.lowerBound == 6)
-        // The 20 arrives while sentence 5 still plays.
+        let step = try #require(await harness.piece(of: 0))
+        #expect(step.range.lowerBound == 6)
+        // The step arrives while sentence 5 still plays; the first size waits for 3 s heard.
         await harness.answer(0, with: Responses.whole(Fixture.audio))
         await harness.scheduler.update(playing(at: 5, rate: 1.5, ramp: .retune(anchor: anchor(6)), stayed: 0))
         await harness.advance(by: 1)
-        try #require(harness.requests.count == 2)
-        let first = try #require(await harness.piece(of: 1))
-        #expect(first.range.lowerBound == 7)
+        #expect(harness.requests.count == 1)
         // Not even later: nothing before the anchor while the ramp is in force.
         for stayed in [1.0, 2, 3, 4] {
             await harness.scheduler.update(playing(at: 5, rate: 1.5, ramp: .retune(anchor: anchor(6)), stayed: stayed))
             await harness.advance(by: 1)
         }
+        try #require(harness.requests.count >= 2)
+        let first = try #require(await harness.piece(of: 1))
+        #expect(first.range.lowerBound == step.range.upperBound)
         let sentences = try await harness.sentences()
-        #expect(harness.requests.count >= 2)
         #expect(harness.requests.allSatisfy { !$0.request.text.hasPrefix(sentences[5].ttsText) })
     }
 
     /// requests-6 decision 50: the release restarts the sentence playing, so the coordinator
-    /// anchors at the playhead. The new speed is bought 20 (that
-    /// sentence alone), then the first size, then the later size once 3 s were heard; a
-    /// release back to a speed whose audio is stored buys nothing there.
+    /// anchors at the playhead. The new speed is bought its step (that sentence alone), then
+    /// the first size once 3 s were heard, then the ramp; a release back to a speed whose
+    /// audio is stored buys nothing there.
     @Test func aRestartBuysTheLadderFromThePlayheadAndAReturnReusesTheStoredSpeed() async throws {
         let harness = try SchedulerHarness(chapters: TestBook.chapters(count: 2, repeats: 4))
         defer { harness.removeFiles() }
@@ -211,24 +222,32 @@ private func anchor(_ sentence: Int) -> SentencePosition {
         await harness.scheduler.update(playing(at: 6, rate: 1.5, ramp: .retune(anchor: anchor(6)), stayed: 0))
         await harness.settle()
         try #require(harness.requests.count == release + 1)
-        let twenty = harness.requests[release].request
-        #expect(twenty.config.serverRate == "1.50")
-        #expect(twenty.text.hasPrefix(sentences[6].ttsText))
-        #expect(twenty.text.count <= max(RetuneDefaults.firstStepCharacters, sentences[6].ttsText.count) + 1)
+        let step = harness.requests[release].request
+        #expect(step.config.serverRate == "1.50")
+        #expect(step.text.hasPrefix(sentences[6].ttsText))
+        #expect(step.text.count <= max(RetuneDefaults.firstStepCharacters(atSpeed: 1.5), sentences[6].ttsText.count) + 1)
         await harness.answer(release, with: Responses.whole(Fixture.audio))
+        // Before 3 s heard at the new speed: nothing more.
+        for stayed in [0.0, 1, 2] {
+            await harness.scheduler.update(playing(at: 6, rate: 1.5, ramp: .retune(anchor: anchor(6)), stayed: stayed, played: stayed))
+            await harness.advance(by: 1)
+        }
+        #expect(harness.requests.count == release + 1)
+        // At 3 s: the first size.
+        await harness.scheduler.update(playing(at: 6, rate: 1.5, ramp: .retune(anchor: anchor(6)), stayed: 3, played: 3))
         await harness.advance(by: 1)
         try #require(harness.requests.count == release + 2)
         #expect(harness.requests[release + 1].request.text.count <= FirstRequestSize.defaultCharacters)
         await harness.answer(release + 1, with: Responses.whole(Fixture.audio))
-        // Before 3 s heard at the new speed: nothing of the later size.
-        await harness.scheduler.update(playing(at: 6, rate: 1.5, ramp: .retune(anchor: anchor(6)), stayed: 1, played: 1))
-        await harness.advance(by: 1)
-        #expect(harness.requests.dropFirst(release).allSatisfy { $0.request.text.count <= FirstRequestSize.defaultCharacters })
-        for stayed in [2.0, 3, 4] {
+        // Then the ramp, once 4 × the time heard is more than what is queued (32 s of
+        // fixture audio here): its second piece, at most 225 characters at 1.5×.
+        for stayed in [4.0, 5, 6, 7, 8] {
             await harness.scheduler.update(playing(at: 6, rate: 1.5, ramp: .retune(anchor: anchor(6)), stayed: stayed, played: stayed))
             await harness.advance(by: 1)
         }
-        #expect(harness.requests.dropFirst(release).contains { $0.request.text.count > FirstRequestSize.defaultCharacters })
+        let ramp = harness.requests.dropFirst(release + 2)
+        #expect(ramp.first.map { $0.request.text.count > FirstRequestSize.defaultCharacters } == true)
+        #expect(ramp.allSatisfy { $0.request.text.count <= 225 + 45 })
 
         // Back to 1× at sentence 6: its audio is stored, so nothing it covers is bought.
         let back = harness.requests.count

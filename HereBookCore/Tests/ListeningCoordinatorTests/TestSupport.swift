@@ -626,12 +626,12 @@ enum Fixture {
     }
 
     static func audio(
-        _ chapter: PreparedChapter, stored: [PieceRecord] = [],
+        _ chapter: PreparedChapter, stored: [PieceRecord] = [], arriving: [ArrivingPiece] = [],
         localOnly: [Range<Int>] = [], revision: UInt64 = 1, speakingTitle: Bool = true, fingerprint: VoiceFingerprint = voice,
         listsVoice: Bool = false, fallbacks: [SourcedCoverage] = []
     ) -> ChapterAudio {
         let sentences = chapter.sentences(speakingTitle: speakingTitle)
-        let voices = stored.isEmpty && !listsVoice
+        let voices = stored.isEmpty && arriving.isEmpty && !listsVoice
             ? []
             : [VoiceCoverage(
                 configID: configID, fingerprint: fingerprint,
@@ -639,7 +639,7 @@ enum Fixture {
                     chapterIndex: chapter.index, fingerprint: fingerprint, sentences: sentences, pieces: stored.map(\.piece)))]
         return ChapterAudio(
             chapter: ChapterKey(bookID: chapter.bookID, chapterIndex: chapter.index), sentences: sentences, voices: voices,
-            localOnly: localOnly, revision: revision, fallbacks: fallbacks)
+            arriving: arriving, localOnly: localOnly, revision: revision, fallbacks: fallbacks)
     }
 
     // MARK: Downloads (Play First, FINAL v4)
@@ -668,6 +668,15 @@ enum Fixture {
     static let offline = LinkStatus(
         activeConfigID: configID, activeVoice: voice, state: .offline, outlook: .expected, path: .offline)
 
+
+    static func arriving(
+        _ chapter: PreparedChapter, sentences range: Range<Int>, offsets: [StoredPiece.SentenceOffset]? = nil, id: UUID = UUID(),
+        fingerprint: VoiceFingerprint = voice, bytes: any PieceByteSource = DataBytes(data: Data())
+    ) -> ArrivingPiece {
+        ArrivingPiece(
+            pieceID: id, configID: configID, fingerprint: fingerprint, sentenceRange: range,
+            spokenSentences: range.filter { !chapter.sentences[$0].isSkipped }, bytes: bytes, provisionalOffsets: offsets)
+    }
 
     /// The test voice at 1.5x: what the scheduler buys after a commit at 1.5.
     static let fastVoice = VoiceFingerprint(

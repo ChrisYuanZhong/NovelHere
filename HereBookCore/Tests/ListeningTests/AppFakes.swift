@@ -246,13 +246,20 @@ final class FakeNotifier: DownloadNotifying {
     var requested: Int { state.withLock { $0.requested } }
 }
 
-/// One installed zh-CN voice that renders 0.1 s of a quiet tone per character, and records
-/// what it was asked to say.
+/// One installed zh-CN voice that renders 0.1 s of a quiet tone per character (or
+/// `secondsPerCharacter`), and records what it was asked to say.
 final class ScriptedLocalVoices: LocalVoiceProvider {
     static let voice = LocalVoice(id: "test.voice.zh-CN.compact", name: "Tingting", language: "zh-CN", quality: .compact)
     static let samplesPerCharacter = CanonicalAudio.sampleRate / 10
 
     private let spoken = Mutex<[String]>([])
+    private let pace = Mutex(Double(ScriptedLocalVoices.samplesPerCharacter) / Double(CanonicalAudio.sampleRate))
+
+    /// Seconds of tone per character (0.1 by default; the cloud's answers are 0.2 at 1x).
+    var secondsPerCharacter: Double {
+        get { pace.withLock { $0 } }
+        set { pace.withLock { $0 = newValue } }
+    }
 
     func installedVoices() async -> [LocalVoice] {
         [Self.voice]
@@ -261,7 +268,7 @@ final class ScriptedLocalVoices: LocalVoiceProvider {
     func render(_ text: String, voiceID: String) async throws -> PCMChunk {
         try Task.checkCancellation()
         guard voiceID == Self.voice.id else { throw LocalVoiceError.voiceNotInstalled }
-        let count = text.count * Self.samplesPerCharacter
+        let count = CanonicalAudio.sampleCount(forSeconds: Double(text.count) * secondsPerCharacter)
         spoken.withLock { $0.append(text) }
         let samples = (0..<count).map { Float(0.05 * sin(Double($0) * 2 * .pi * 220 / Double(CanonicalAudio.sampleRate))) }
         return PCMChunk(samples: samples)

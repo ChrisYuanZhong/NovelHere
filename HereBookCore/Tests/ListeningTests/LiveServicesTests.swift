@@ -150,6 +150,10 @@ final class LiveAllowance: CloudSpeechProvider, ReachabilityProbing {
         inner.cancel(id)
     }
 
+    func setPriority(_ priority: TransportPriority, of id: SynthesisRequestID) {
+        inner.setPriority(priority, of: id)
+    }
+
     func probe(_ request: ProbeRequest) async -> ProbeResult {
         await inner.probe(request)
     }

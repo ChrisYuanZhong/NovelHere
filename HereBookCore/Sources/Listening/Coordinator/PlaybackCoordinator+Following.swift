@@ -75,7 +75,7 @@ extension PlaybackCoordinator {
         case .cloud(let run):
             if lastAudibleWasLocal { record(.cloudVoiceResumed) }
             lastAudibleWasLocal = false
-            lastCloudLevelDBFS = run.speechLevelDBFS
+            lastCloudLevel = CloudLevel(pieceID: run.pieceID, levelDBFS: run.speechLevelDBFS)
             await dependencies.pieces.markPlayed([run.pieceID], behind: preferences.behind)
         case .local(let item):
             if !lastAudibleWasLocal { record(.localVoiceStarted) }
@@ -97,10 +97,10 @@ extension PlaybackCoordinator {
         guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
         record(failed ? .itemFailed : .itemFinished)
         let item = queue[index]
-        if failed {
-            // The source threw (a stored piece removed, a read or a decode that failed; never
-            // the network, decision 83): playback goes on from the start of the sentence it
-            // was in, from what is there now.
+        if failed || item.lostItsPiece {
+            // The source threw (a piece removed, a read that failed, a transfer that broke),
+            // or the piece was not kept: what it delivered was heard; playback goes on from
+            // the sentence it was in, from what is there now.
             let resume = item.failureResumePoint
             await dropQueue()
             resetPlayback(at: resume)
@@ -121,10 +121,15 @@ extension PlaybackCoordinator {
     }
 
     /// PLAN 7: the graph was rebuilt and everything queued is gone. Assembly starts again at
-    /// the sentence that was playing; the renderer plays only if the lifecycle is playing,
-    /// so a reset while paused stays paused.
+    /// the sentence that was playing (in a piece still arriving, at its `cutPoint`); the
+    /// renderer plays only if the lifecycle is playing, so a reset while paused stays
+    /// paused.
     private func engineReset(lastPosition: RenderPosition?) async {
-        let resume = lastPosition.flatMap(reading(at:))?.sentence ?? playhead
+        var resume = cutPoint
+        if let reading = lastPosition.flatMap(reading(at:)) {
+            queue[reading.itemIndex].reached = reading.runIndex
+            resume = queue[reading.itemIndex].failureResumePoint
+        }
         await dropQueue()
         resetPlayback(at: resume)
         let phase = lifecycle.phase
@@ -143,8 +148,10 @@ extension PlaybackCoordinator {
 
     // MARK: - Position
 
-    /// Turns a renderer position into a unit of the book with the item's stored offsets;
-    /// nil for an item that is not queued or a title pause. Never goes back within an item.
+    /// Turns a renderer position into a unit of the book with the item's offsets (stored,
+    /// or provisional while the response arrives); nil for an item that is not queued or a
+    /// title pause. Never goes back within an item, except once its piece is whole: the
+    /// estimates of a response still arriving are dropped then (`updateQueuedRuns`).
     func reading(at position: RenderPosition) -> Reading? {
         guard let index = queue.firstIndex(where: { $0.id == position.item }) else { return nil }
         let item = queue[index]
@@ -234,16 +241,30 @@ extension PlaybackCoordinator {
 
     // MARK: - The queue
 
+    /// Where playback goes on when the audio playing is cut off now (a speed or voice
+    /// change, a paused restart, an engine reset, a stop), and the listening position
+    /// stored, which a relaunch resumes at: the playhead, the start of the unit playing. In
+    /// a piece still arriving, the playing item's `failureResumePoint` instead, the start of
+    /// the unit before: there the playhead follows the aligner's estimates, which run ahead
+    /// of the audio when the playhead catches up with a slow download, and starting again
+    /// at one would pass over the end of the sentence really playing, or a whole sentence
+    /// (rule 1). A break in arriving audio goes on from the same place, so one rule decides
+    /// where arriving audio is left. Read after `readPosition`, which moves `reached`.
+    var cutPoint: SentencePosition {
+        guard let item = playingItem, item.cloudRun?.layout.isArriving == true else { return playhead }
+        return item.failureResumePoint
+    }
+
     /// Throws away everything queued (`AudioRenderer.stop`); what was rendered ahead for it
     /// goes too. Assembly goes on where the audio thrown away would have: an item that
-    /// played is cut off, so its sentence is said again from the start of its unit (the
-    /// playhead), a fresh start; else the first item, which had not started. With nothing
+    /// played is cut off, so its sentence is said again from the start of its unit
+    /// (`cutPoint`), a fresh start; else the first item, which had not started. With nothing
     /// queued (a wait: the last item played to its end) it goes on where it was, at the
     /// sentence after the one heard whole, not that one again.
     func dropQueue() async {
         if let first = queue.first {
             if first.hasStarted, !first.isTitlePause {
-                assembly = .fresh(at: playhead)
+                assembly = .fresh(at: cutPoint)
             } else {
                 assembly = resumeCursor(for: first, at: 0)
             }

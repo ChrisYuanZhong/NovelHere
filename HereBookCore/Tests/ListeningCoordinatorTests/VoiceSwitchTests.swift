@@ -133,7 +133,7 @@ import TTSPlanning
                 VoiceCoverage(configID: Fixture.configID, fingerprint: Fixture.voice, coverage: coverage(Fixture.voice, first)),
                 VoiceCoverage(configID: "config-2", fingerprint: Self.other, coverage: coverage(Self.other, lower), servesOnly: [3..<6]),
             ],
-            localOnly: [], revision: 1))
+            arriving: [], localOnly: [], revision: 1))
         await harness.start()
         let start = TextPosition(chapterIndex: 0, utf16Offset: chapter.sentences[3].sentence.range.lowerBound)
         _ = try await harness.openAndPlay(at: .text(start))

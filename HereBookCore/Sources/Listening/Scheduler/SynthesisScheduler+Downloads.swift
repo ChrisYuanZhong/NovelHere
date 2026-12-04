@@ -209,6 +209,11 @@ extension SynthesisScheduler {
 
         await checkHeldStore(bookID: job.bookID, chapterIndex: view.chapter.chapterIndex, config: config)
         if let until = storeBlockedUntil { return .waiting(.storage, wakeAt: until) }
+        // Playback waits for a piece in flight: it has the link to itself (decision 85), and
+        // the download goes on once that audio plays. A request is on its way and nothing
+        // more may go now, so the download runs, as with its own requests in flight: the
+        // link is not unhealthy (`DownloadWait.listeningFirst` would say it is).
+        if awaitsAudioInFlight { return .running }
 
         let action = gate.nextAction(
             for: config.id, purpose: .buffering, now: now, demand: downloadAudioDemand(job, config: config),
@@ -312,7 +317,8 @@ extension SynthesisScheduler {
     private func downloadPlanner(for config: ConfigRoster.Usable) -> AheadPlanner {
         AheadPlanner(
             policy: policy(for: config.fingerprint), requestSize: requestSize(of: config),
-            latency: latency(of: config.id), audio: AudioLengthModel(perCharacter: secondsPerCharacter(for: config.fingerprint)))
+            audio: AudioLengthModel(perCharacter: secondsPerCharacter(for: config.fingerprint)),
+            firstByteSeconds: firstByteEstimate(of: config.id))
     }
 
     /// Starts the piece on the download's frozen voice, with the download's own network

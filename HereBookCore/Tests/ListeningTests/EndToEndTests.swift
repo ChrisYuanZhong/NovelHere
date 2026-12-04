@@ -45,8 +45,7 @@ import TTSPlanning
         #expect(first.request.text.count <= 2 * RequestSize.smallPieceCharacters)
         #expect(rig.cloud.checks.first.map { $0.passed && $0.at <= first.at } == true)
 
-        // Each piece plays once it is stored: the highlight follows the pieces in order,
-        // nothing runs out.
+        // Played as it arrives: the highlight follows the pieces in order, nothing runs out.
         #expect(await rig.run(until: { rig.snapshot.state == .playing }, limit: 3))
         await rig.run(for: 40)
         #expect(rig.snapshot.state == .playing)

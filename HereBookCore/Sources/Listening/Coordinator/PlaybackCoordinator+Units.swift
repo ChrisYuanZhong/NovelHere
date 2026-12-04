@@ -16,11 +16,13 @@ extension PlaybackCoordinator {
     }
 
     /// The first sentence of the unit `target` is in: where a cloud item made for it starts
-    /// (`CloudItemPlanner` backs up to it).
+    /// (`CloudItemPlanner` backs up to it). Inside a response whose stream has not reached
+    /// `target` yet, `target` itself: playback waits there (`CloudItemPlanner.awaitsArrival`).
     private func unitStart(of target: SentencePosition) async -> SentencePosition {
         guard let audio = await audio(ofChapter: target.chapterIndex),
-              let candidate = cloudCandidate(for: target.sentenceIndex, in: audio),
-              let plan = CloudItemPlanner.plan(planInput(for: candidate, in: audio, record: nil, entry: .unitStart)),
+              let candidate = cloudCandidate(for: target.sentenceIndex, in: audio) else { return target }
+        let input = planInput(for: candidate, in: audio, record: nil, entry: .unitStart)
+        guard !CloudItemPlanner.awaitsArrival(input), let plan = CloudItemPlanner.plan(input),
               let first = plan.sentences.first else { return target }
         return SentencePosition(chapterIndex: target.chapterIndex, sentenceIndex: first)
     }
@@ -34,9 +36,13 @@ extension PlaybackCoordinator {
             switch audio.source(forSentence: index) {
             case .skipped:
                 index += 1
-            case .stored:
+            case .stored, .arriving:
+                // A unit starts here, or a response's stream has not reached it yet: playback
+                // waits here rather than passing over text still arriving (decision 85).
                 guard let candidate = cloudCandidate(for: index, in: audio),
-                      !candidate.layout.entryPoints[candidate.entryIndex] else {
+                      !candidate.layout.entryPoints[candidate.entryIndex],
+                      !CloudItemPlanner.awaitsArrival(planInput(for: candidate, in: audio, record: nil, entry: .unitStart))
+                else {
                     return SentencePosition(chapterIndex: target.chapterIndex, sentenceIndex: index)
                 }
                 index += 1

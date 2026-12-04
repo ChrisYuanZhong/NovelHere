@@ -76,11 +76,27 @@ public final class AzureSpeechClient: CloudSpeechProvider, ReachabilityProbing {
         }
         transfer.attach(task)
         running.add(transfer)
+        task.priority = Self.taskPriority(request.priority)
         task.resume()
+    }
+
+    /// `TransportPriority` as URLSession takes it: a hint, set before the task starts and
+    /// changed while it runs (`setPriority`), which URLSession allows at any time (a
+    /// protocol may ignore a change once the task has started).
+    static func taskPriority(_ priority: TransportPriority) -> Float {
+        switch priority {
+        case .awaited: URLSessionTask.highPriority
+        case .ahead: URLSessionTask.defaultPriority
+        case .background: URLSessionTask.lowPriority
+        }
     }
 
     public func cancel(_ id: SynthesisRequestID) {
         running.transfer(id)?.cancel()
+    }
+
+    public func setPriority(_ priority: TransportPriority, of id: SynthesisRequestID) {
+        running.transfer(id)?.setTaskPriority(Self.taskPriority(priority))
     }
 
     /// A request that ends before URLSession is asked for anything. The event is delivered

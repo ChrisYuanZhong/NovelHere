@@ -8,10 +8,9 @@ import TTSPlanning
 
 /// The single entry point for every playback command (PLAN 6.12): the app's buttons, the
 /// remote commands, App Intents (PLAN 8: they call this and nothing else). It turns stored
-/// pieces into render items (decision 83: a piece plays only once its whole answer has
-/// arrived and been kept), follows the renderer to highlight and persist the current
-/// sentence, waits for the network and hands off to the on-device voice and back (PLAN
-/// 6.7), and runs the pause/resume lifecycle of PLAN 7.
+/// and arriving pieces into render items, follows the renderer to highlight and persist the
+/// current sentence, waits for the network and hands off to the on-device voice and back
+/// (PLAN 6.7), and runs the pause/resume lifecycle of PLAN 7.
 ///
 /// One per process, on the main actor, made by the `Listening` facade at launch (not in a
 /// view, so it exists on a background launch). Its timers run on the injected
@@ -20,19 +19,20 @@ import TTSPlanning
 /// **Assembling audio** (PLAN 6.4, 6.9, 6.11). For the sentences from the playhead on, in
 /// listening order (`BookOutline.chapterToListen(after:skippingFrontMatter:)`), the source
 /// of each is `ChapterAudio.source(forSentence:)` of the scheduler's latest `ChapterAudio`:
-/// - stored cloud audio: one `RenderItem` per run of sentences one piece serves
-///   (`CoverageMap.Location.runLength`), its source an `MP3PCMSource` over
-///   `PieceAudioSource.bytes(for:)` started at the entry sentence's offset. Audio is
-///   entered at a detected silence (`StoredPiece.SentenceOffset.isEntryPoint`, the piece
-///   start always qualifies) and, on a fresh start (a seek, a tap, a step, a resume of an
-///   item cut off) or after a lower source's audio, at the aligner's estimate where no
-///   unit would otherwise last more than two sentences (`PieceLayout.boundedUnits`,
-///   decision 81), with `JoinPolicy.entryFadeInSeconds` of fade-in. After a hand-off or
-///   the on-device voice it is entered only at the piece's start or a detected silence
-///   (the hand-back rule, decision 83; `entry(for:after:)`). At a
-///   join of two pieces inside a paragraph the lead of the later one, and after a
-///   sentence without sentence-final punctuation the trailing padding of the earlier one,
-///   are trimmed to `JoinPolicy`'s figures (`PieceRecord.speechStart`, `.speechEnd`);
+/// - stored or arriving cloud audio: one `RenderItem` per run of sentences one piece
+///   serves (`CoverageMap.Location.runLength`), its source an `MP3PCMSource` over
+///   `PieceAudioSource.bytes(for:)` (arriving: `ArrivingPiece.bytes`) started at the entry
+///   sentence's offset. Audio is entered at a detected silence
+///   (`StoredPiece.SentenceOffset.isEntryPoint`, the piece start always qualifies) and, in a
+///   stored piece on a fresh start (a seek, a tap, a step, a resume of an item cut off) or
+///   after a fallback's audio, at the aligner's estimate where no unit would otherwise last
+///   more than two sentences (`PieceLayout.boundedUnits`, decision 81), with
+///   `JoinPolicy.entryFadeInSeconds` of fade-in. After a hand-off or the on-device voice it
+///   is entered only at the piece's start or a detected silence (the hand-back rule,
+///   decision 83; `entry(for:after:)`). At a join of two pieces inside a paragraph
+///   the lead of the later one, and after a sentence without sentence-final punctuation
+///   the trailing padding of the earlier one, are trimmed to `JoinPolicy`'s figures
+///   (`PieceRecord.speechStart`, `.speechEnd`);
 /// - the chapter title (`PreparedChapter.titleSentences`, when spoken) is followed by
 ///   `JoinPolicy.titlePauseSeconds` of silence, an item of its own;
 /// - `localOnly`, and `missing` once the grace has run out (or at once while the cloud
@@ -46,28 +46,30 @@ import TTSPlanning
 /// At most `JoinPolicy.itemsQueuedAhead` items are queued beyond the one playing.
 ///
 /// **Following the renderer.** `AudioRenderer.position()` is read when the next sentence
-/// boundary is due by the item's offsets (a timer on the clock, re-armed at every
-/// boundary; no faster polling), and on every renderer event. The renderer always plays at
-/// 1x: the speed is a synthesis setting (design-2 §1.7), so audio seconds are listening
-/// seconds. The item and sample give the sentence by its stored offsets. Sentences with no
-/// detected silence between them are one skip and highlight unit (PLAN 6.4 rule 3): the
-/// playhead is the unit's first sentence and seeks land on unit starts (forward ones on
-/// the next unit's). At every boundary: publish the highlight, tell the scheduler
-/// (`update`), and hand the position to the position writer, a task that is never
-/// canceled and writes the latest position of each book through `ListeningPositionStore`.
-/// When an item starts, its pieces are marked played (`PieceAudioSource.markPlayed`).
+/// boundary is due by the item's offsets (a timer on the clock, re-armed at every boundary
+/// and change of the playing item's offsets; no faster polling), and on every renderer
+/// event. The renderer always plays at 1x: the speed is a synthesis setting (design-2
+/// §1.7), so audio seconds are listening seconds. The item and sample give the sentence:
+/// stored offsets, or `ArrivingPiece.provisionalOffsets` while the response arrives. In a
+/// stored piece, sentences with no detected silence between them are one skip and
+/// highlight unit (PLAN 6.4 rule 3): the playhead is the unit's first sentence and seeks
+/// land on unit starts (forward ones on the next unit's). At every boundary: publish the
+/// highlight, tell the scheduler (`update`), and hand the position to the position writer,
+/// a task that is never canceled and writes the latest position of each book through
+/// `ListeningPositionStore`. When an item starts, its pieces are marked played
+/// (`PieceAudioSource.markPlayed`).
 ///
 /// **Waiting and the on-device voice** (PLAN 6.7 "When the buffer does run out"). The next
-/// sentence `missing` with nothing queued (a piece in flight for it is missing until it is
-/// stored whole): `PlayState.waitingForNetwork`, the demand says
+/// sentence `missing` with nothing queued: `PlayState.waitingForNetwork`, the demand says
 /// `.waitingForNetwork(since:)`, and `LocalFallbackPolicy.decision` with the wait that
 /// applies (a command's until its first audio, else the buffer's: decision 84) decides when
 /// the on-device voice speaks (at once for `localOnly`, for `CloudOutlook.unavailable`, and
 /// while the cloud can't play, unless the wait is "never") and when the pause path runs
 /// (60 s of silence with "never" or a wait of a minute or more). While the on-device voice speaks the demand carries its
 /// `LocalVoicePlayhead`, sent again every second so its time left stays current; playback
-/// switches back at the first sentence boundary whose sentence is stored cloud audio at the
-/// piece's start or a detected silence (hand-off steps 3 and 4, the hand-back rule).
+/// switches back at the first sentence boundary whose sentence is stored or arriving cloud
+/// audio at the piece's start or a detected silence (hand-off steps 3 and 4, the hand-back
+/// rule).
 ///
 /// **Serialized work.** Commands, renderer and scheduler events, due timers and finished
 /// on-device renders enter one at a time through a gate (`CommandGate`) and keep it across
@@ -174,8 +176,7 @@ public final class PlaybackCoordinator {
     /// first audio heard (`itemStarted`). Playing on (the next chapter, a stall, a resume at
     /// an interruption's end) never sets it.
     var commandAwaitsFirstAudio = false
-    /// An item stalled for want of samples (a stored read or a decode slower than playback;
-    /// never the network, decision 83): since when. The highlight holds while it lasts.
+    /// An item stalled for want of samples: since when.
     var stallSince: TimeInterval?
     var link = LinkStatus.initial
     var buffer = BufferLevel.empty
@@ -191,7 +192,7 @@ public final class PlaybackCoordinator {
     var lastError: PlaybackError?
     /// The level the on-device voice is gain-matched to: the last cloud piece heard, or
     /// before one is, a stored piece of the cloud voice near the on-device sentence.
-    var lastCloudLevelDBFS: Double?
+    var lastCloudLevel: CloudLevel?
     /// Which voice was last audible, for the diagnostics of a hand-off.
     var lastAudibleWasLocal = false
 
@@ -465,8 +466,9 @@ public final class PlaybackCoordinator {
     /// slider (`voice`: the voice it opened on), a remote `changePlaybackRate`, Siri and the
     /// DEBUG `-HBSetRateAfter` (`voice` nil: the current voice, `NowPlayingSnapshot.speedVoice`).
     /// When it is the voice playing, playback stops at once and the current sentence starts
-    /// again from its beginning at the new speed, with the ramp 20 characters, then the
-    /// voice's first request size, then its later size; audio already stored at the new
+    /// again from its beginning at the new speed, with the ladder 20 characters × the speed,
+    /// then the voice's first request size after 3 s heard, then the grow-with-time ramp
+    /// (decision 85); audio already stored at the new
     /// speed plays instead of being bought (going back to an earlier speed reuses its
     /// buffer). Nothing is deleted. Paused, the next play starts the paused sentence again;
     /// another voice's speed changes only what that voice is asked at, and posts no notice.
@@ -769,8 +771,13 @@ struct StayedTime {
     private var accumulated: TimeInterval = 0
     private var audibleSince: TimeInterval?
 
+    /// To the millisecond: a refresh timed to reach a mark of the planner's
+    /// (`PlaybackCoordinator.stayRefreshDelay`) then reads the mark itself, not a hair
+    /// under it as the clock's arithmetic can leave it, and a time short of a mark is short
+    /// of it by a millisecond at least.
     func seconds(now: TimeInterval) -> TimeInterval {
-        accumulated + (audibleSince.map { max(now - $0, 0) } ?? 0)
+        let seconds = accumulated + (audibleSince.map { max(now - $0, 0) } ?? 0)
+        return (seconds * 1000).rounded() / 1000
     }
 
     mutating func reset(now: TimeInterval) {
@@ -818,4 +825,9 @@ struct PendingVoiceChange {
     var fingerprint: VoiceFingerprint?
     /// When a switch that the scheduler showed as the same voice is forgotten.
     var deadline: TimeInterval
+}
+
+struct CloudLevel {
+    var pieceID: UUID
+    var levelDBFS: Double?
 }

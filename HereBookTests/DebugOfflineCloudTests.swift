@@ -17,6 +17,9 @@ struct DebugOfflineCloudTests {
             calls.withLock { $0.append("synthesize") }
         }
         func cancel(_ id: SynthesisRequestID) { calls.withLock { $0.append("cancel") } }
+        func setPriority(_ priority: TransportPriority, of id: SynthesisRequestID) {
+            calls.withLock { $0.append("setPriority") }
+        }
         func probe(_ request: ProbeRequest) async -> ProbeResult {
             calls.withLock { $0.append("probe") }
             return .answered(status: 401, roundTripSeconds: 0.1)

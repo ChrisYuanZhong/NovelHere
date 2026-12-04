@@ -43,13 +43,17 @@ public struct AnalyzedAudio: Sendable {
     /// thresholds are divided by it above 1× (design-2 §1.7). 1 for 1× audio.
     public let speed: Double
 
+    private let secondsPerCharacter: Double
+
     init(
         pass: PCMAnalysisPass, sentences: [AlignmentSentence], frames: MP3FrameMap = MP3FrameMap(),
-        strayByteCount: Int = 0, decodeError: MP3DecodeError? = nil, speed: Double = 1
+        strayByteCount: Int = 0, secondsPerCharacter: Double = AudioLengthModel.seed.perCharacter,
+        decodeError: MP3DecodeError? = nil, speed: Double = 1
     ) {
         self.sentences = sentences
         self.frames = frames
         self.strayByteCount = strayByteCount
+        self.secondsPerCharacter = secondsPerCharacter > 0 ? secondsPerCharacter : AudioLengthModel.seed.perCharacter
         self.decodeError = decodeError
         self.speed = speed.isFinite && speed > 0 ? speed : 1
         sampleCount = pass.sampleCount
@@ -104,10 +108,11 @@ public struct AnalyzedAudio: Sendable {
     /// silence, so a join that stops there cuts nothing that sounds; with no trailing
     /// silence there is no `speechEnd`). The offsets place the highlight and the skips; a
     /// sentence the aligner cannot place gets an estimate with confidence 0, which merges
-    /// it with its neighbor into one skip unit. Nothing here keeps or drops audio. (Bytes
-    /// with a `decodeError` are never stored.)
+    /// it with its neighbor into one skip unit. Nothing here keeps or drops audio. (After a
+    /// `decodeError` the audio is aligned as audio that is not whole; such bytes are never
+    /// stored.)
     public func wholeTiming() -> PieceTiming {
-        let alignment = alignment()
+        let alignment = alignment(isComplete: decodeError == nil)
         return PieceTiming(
             duration: duration,
             sentenceOffsets: sentences.isEmpty ? nil : alignment.offsets,
@@ -116,7 +121,17 @@ public struct AnalyzedAudio: Sendable {
             speechLevelDBFS: speechLevelDBFS)
     }
 
-    func alignment() -> SentenceAlignment {
-        SentenceAligner(sentences: sentences, silences: silences, sampleCount: sampleCount, speed: speed).align()
+    /// Where the sentences start as far as the audio received so far shows, for highlight
+    /// and skip inside a response that is still arriving (PLAN 6.7 rule 5). Sentences
+    /// whose audio has not arrived get an estimate with confidence 0.
+    public func provisionalOffsets() -> [StoredPiece.SentenceOffset] {
+        alignment(isComplete: false).offsets
+    }
+
+    func alignment(isComplete: Bool) -> SentenceAlignment {
+        SentenceAligner(
+            sentences: sentences, silences: silences, sampleCount: sampleCount, isComplete: isComplete,
+            secondsPerCharacter: secondsPerCharacter, speed: speed
+        ).align()
     }
 }

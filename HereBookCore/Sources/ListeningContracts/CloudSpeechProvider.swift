@@ -87,6 +87,23 @@ public struct NetworkAllowance: Sendable, Hashable {
     }
 }
 
+/// How much the listener needs a text request's answer now (decision 85): a hint the
+/// provider passes to its transport (`URLSessionTask.priority`), so that on a slow link the
+/// bytes of the piece the listener waits for or hears while it streams go before those of
+/// pieces bought ahead, and those before a download's. Only a hint: the system may ignore
+/// it, and with Azure's HTTP/2 server whether it changes anything must be measured on a
+/// device. It is set when the request is sent and moved while it runs as the listener's
+/// needs change (`CloudSpeechProvider.setPriority`); no request is ever canceled or
+/// suspended to make room for another.
+public enum TransportPriority: Sendable, Hashable {
+    /// Audio must start: the piece the listener waits for, or hears while it arrives.
+    case awaited
+    /// A piece bought ahead of the playhead.
+    case ahead
+    /// The far part of the ahead buffer and the download's pieces.
+    case background
+}
+
 public struct SynthesisRequestID: Hashable, Sendable, CustomStringConvertible {
     public let rawValue: UUID
 
@@ -117,6 +134,8 @@ public struct SynthesisRequest: Sendable {
     public let network: NetworkAllowance
     /// Idle 10 s, no total timeout (rule 5).
     public let timeouts: TextRequestTimeouts
+    /// The hint for the transport (`TransportPriority`).
+    public let priority: TransportPriority
 
     /// - Parameter config: its `host` must be the host the token was issued for; a
     ///   provider refuses a request where they differ (`LocalRequestFailure.configUnusable`).
@@ -127,6 +146,7 @@ public struct SynthesisRequest: Sendable {
         secret: SecretReference,
         network: NetworkAllowance = .unrestricted,
         timeouts: TextRequestTimeouts = TextRequestTimeouts(),
+        priority: TransportPriority = .ahead,
         id: SynthesisRequestID = SynthesisRequestID()
     ) {
         self.id = id
@@ -136,6 +156,7 @@ public struct SynthesisRequest: Sendable {
         self.secret = secret
         self.network = network
         self.timeouts = timeouts
+        self.priority = priority
     }
 
     /// True when the config's host is the one the gate issued the token for.
@@ -426,6 +447,9 @@ public protocol CloudSpeechProvider: Sendable {
     func synthesize(_ request: SynthesisRequest, to receiver: any SynthesisReceiver)
     /// Cancels a running request. Unknown and finished ids are ignored.
     func cancel(_ id: SynthesisRequestID)
+    /// Moves a running request to another transport hint (`TransportPriority`): nothing
+    /// else about it changes. Unknown and finished ids are ignored.
+    func setPriority(_ priority: TransportPriority, of id: SynthesisRequestID)
 }
 
 /// A `SynthesisReceiver` that keeps the events of one request until they are asked for.

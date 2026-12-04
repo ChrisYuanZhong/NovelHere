@@ -88,7 +88,8 @@ func stored(
     bookID: String = "book",
     chapter: Int = 0,
     voice: VoiceFingerprint = testVoice,
-    secondsPerCharacter: Double = 0.2
+    secondsPerCharacter: Double = 0.2,
+    padding: TimeInterval = 0
 ) -> StoredPiece {
     StoredPiece(
         bookID: bookID,
@@ -96,7 +97,7 @@ func stored(
         utf16Range: planned.utf16Range,
         sentences: planned.sentences,
         fingerprint: voice,
-        duration: Double(planned.characterCount) * secondsPerCharacter,
+        duration: Double(planned.characterCount) * secondsPerCharacter + padding,
         byteCount: planned.characterCount * 1290,
         createdAt: testDate
     )
@@ -132,11 +133,16 @@ func novelSentences(count: Int, seed: UInt64, lengths range: ClosedRange<Int> = 
 /// stepped with a fixed clock. Deterministic.
 ///
 /// - A request of n characters is complete `latency.expectedFinish(n)` after it was sent and
-///   returns `audio.expectedDuration(n)` seconds of audio. Audio is playable only once the
-///   whole response is there, as in the app (decision 83).
+///   returns `audio.expectedDuration(n)` seconds of audio. Without `firstByte` its audio is
+///   playable only once the whole response is there (worse than the app, which plays a
+///   response while it arrives); with it, from its first byte on (the app's streaming:
+///   Azure delivers far faster than playback, so the listener never catches up with the
+///   arrival edge). The planner sees it in flight until it is whole either way.
 /// - Request starts are at least `minimumSpacing` apart (PLAN 6.5).
-/// - Playback starts as soon as the target sentence is stored and stops when stored audio
-///   runs out (an underrun).
+/// - Playback starts as soon as the target sentence is playable and stops when playable
+///   audio runs out (an underrun).
+/// - `press(at:)`, `jump(to:)` and `retune(planner:audio:)` set the coordinator's ladder
+///   (design-2 §2.2, decision 85); `seek(to:)` alone sets none.
 struct ListeningSimulation {
     struct Start {
         var time: TimeInterval
@@ -145,18 +151,26 @@ struct ListeningSimulation {
     }
 
     let sentences: [TTSSentence]
-    let planner: AheadPlanner
+    private(set) var planner: AheadPlanner
     let latency: LatencyModel
-    let audio: AudioLengthModel
+    private(set) var audio: AudioLengthModel
     var caps = PlanningCaps.none
     var minimumSpacing: TimeInterval = 1
     var step: TimeInterval = 0.05
+    /// Seconds from sending a request to its first audio byte, when responses stream.
+    var firstByte: TimeInterval?
+    /// The ladder in force, sent with every demand.
+    private(set) var ladder: AheadPlanner.Ladder?
+    /// A Play or a retune: not debounced, only the budget of seek starts holds it (F1).
+    private var bypassesDebounce = false
 
     private var ticks = 0
     var now: TimeInterval { Double(ticks) * step }
     private(set) var pieces: [StoredPiece] = []
     private(set) var coverage: CoverageMap
-    private(set) var flights: [(piece: PlannedPiece, priority: PlanningPriority, finish: TimeInterval)] = []
+    private(set) var flights: [(piece: PlannedPiece, priority: PlanningPriority, firstByte: TimeInterval, finish: TimeInterval)] = []
+    /// Stored pieces plus the pieces whose first byte has arrived: what can be played.
+    private(set) var playable: CoverageMap
     private(set) var debouncer = SeekDebouncer<Int>()
     private(set) var playhead = 0
     private(set) var playedAudio: TimeInterval = 0
@@ -176,6 +190,7 @@ struct ListeningSimulation {
         self.latency = latency
         self.audio = audio
         coverage = CoverageMap(chapterIndex: 0, fingerprint: testVoice, sentences: sentences, pieces: [])
+        playable = coverage
     }
 
     var countedCharacters: Int { starts.reduce(0) { $0 + TTSPlanningTests.countedCharacters($1.piece) } }
@@ -188,11 +203,19 @@ struct ListeningSimulation {
             inFlight: flights.map(\.piece.sentenceRange),
             playbackRequestsInFlight: flights.filter { $0.priority != .download }.count,
             downloadRequestsInFlight: flights.filter { $0.priority == .download }.count,
-            isAudioPlaying: isPlaying
+            isAudioPlaying: isPlaying,
+            ladder: ladder
         )
     }
 
     var storedAheadSeconds: TimeInterval { planner.levels(coverage: coverage, demand: demand).storedAheadSeconds }
+
+    /// Playable audio ahead of the playhead (stored or arriving), in listening seconds.
+    var playableAheadSeconds: TimeInterval {
+        var plain = demand
+        plain.inFlight = []
+        return planner.levels(coverage: playable, demand: plain).storedAheadSeconds
+    }
 
     /// The most request starts in any 60 s window.
     var mostStartsPerMinute: Int {
@@ -200,13 +223,50 @@ struct ListeningSimulation {
     }
 
     mutating func seek(to sentence: Int) {
+        restart(at: sentence)
+        debouncer.seek(to: sentence, at: now)
+        bypassesDebounce = false
+    }
+
+    /// Play at `sentence`: not debounced (design-2 §2.6 F1), the start ladder.
+    mutating func press(at sentence: Int) {
+        restart(at: sentence)
+        debouncer.seek(to: sentence, at: now)
+        bypassesDebounce = true
+        ladder = AheadPlanner.Ladder(kind: .start, anchorSentence: sentence)
+    }
+
+    /// A jump to `sentence`: debounced, the start ladder (decision 85: one ramp for Play and
+    /// every jump).
+    mutating func jump(to sentence: Int) {
+        seek(to: sentence)
+        ladder = AheadPlanner.Ladder(kind: .start, anchorSentence: sentence)
+    }
+
+    /// A speed change while playing (requests-6 decision 50): the sentence playing restarts
+    /// at once in the new voice (`planner` and `audio` at the new speed). Audio stored or in
+    /// flight for the old speed is of another voice: none of it plays or counts. The retune
+    /// ladder anchors at the playhead.
+    mutating func retune(planner: AheadPlanner, audio: AudioLengthModel) {
+        self.planner = planner
+        self.audio = audio
+        pieces = []
+        flights = []
+        coverage = CoverageMap(chapterIndex: 0, fingerprint: testVoice, sentences: sentences, pieces: [])
+        playable = coverage
+        restart(at: playhead)
+        debouncer.seek(to: playhead, at: now)
+        bypassesDebounce = true
+        ladder = AheadPlanner.Ladder(kind: .retune, anchorSentence: playhead)
+    }
+
+    private mutating func restart(at sentence: Int) {
         playhead = sentence
         playedAudio = 0
         isPlaying = false
         stayed = 0
         minimumBuffer = .infinity
         playbackStartedAt = nil
-        debouncer.seek(to: sentence, at: now)
     }
 
     mutating func run(until end: TimeInterval) {
@@ -215,25 +275,33 @@ struct ListeningSimulation {
             deliver()
             play()
             plan()
-            if isPlaying { minimumBuffer = min(minimumBuffer, storedAheadSeconds) }
+            if isPlaying {
+                minimumBuffer = min(minimumBuffer, firstByte == nil ? storedAheadSeconds : playableAheadSeconds)
+            }
         }
+    }
+
+    private func storedPiece(_ piece: PlannedPiece) -> StoredPiece {
+        StoredPiece(
+            bookID: "book", chapterIndex: 0, utf16Range: piece.utf16Range, sentences: piece.sentences,
+            fingerprint: testVoice, duration: audio.expectedDuration(characters: piece.characterCount),
+            byteCount: piece.characterCount * 1200, createdAt: testDate)
     }
 
     private mutating func deliver() {
         let deadline = now + 1e-9
         let arrived = flights.filter { $0.finish <= deadline }
-        guard !arrived.isEmpty else { return }
         flights.removeAll { $0.finish <= deadline }
-        for flight in arrived {
-            pieces.append(StoredPiece(
-                bookID: "book", chapterIndex: 0, utf16Range: flight.piece.utf16Range, sentences: flight.piece.sentences,
-                fingerprint: testVoice, duration: audio.expectedDuration(characters: flight.piece.characterCount),
-                byteCount: flight.piece.characterCount * 1200, createdAt: testDate))
+        pieces += arrived.map { storedPiece($0.piece) }
+        if !arrived.isEmpty {
+            coverage = CoverageMap(chapterIndex: 0, fingerprint: testVoice, sentences: sentences, pieces: pieces)
         }
-        coverage = CoverageMap(chapterIndex: 0, fingerprint: testVoice, sentences: sentences, pieces: pieces)
+        let streaming = firstByte == nil ? [] : flights.filter { $0.firstByte <= deadline }.map { storedPiece($0.piece) }
+        playable = CoverageMap(chapterIndex: 0, fingerprint: testVoice, sentences: sentences, pieces: pieces + streaming)
     }
 
     private mutating func play() {
+        let coverage = playable
         if !isPlaying {
             guard playhead < sentences.count, coverage.duration(ofSentence: playhead) != nil else { return }
             isPlaying = true
@@ -262,11 +330,14 @@ struct ListeningSimulation {
     }
 
     private mutating func plan() {
-        guard debouncer.mayRequest(now: now + 1e-9) else { return }
+        let mayRequest = bypassesDebounce
+            ? debouncer.budgetAllows(now: now + 1e-9) : debouncer.mayRequest(now: now + 1e-9)
+        guard mayRequest else { return }
         if let last = starts.last, now - last.time < minimumSpacing - 1e-9 { return }
         guard case .request(let piece, let priority) = planner.next(coverage: coverage, demand: demand, caps: caps) else { return }
-        _ = debouncer.start(now: now + 1e-9)
-        flights.append((piece, priority, now + latency.expectedFinish(characters: piece.characterCount)))
+        _ = debouncer.start(now: now + 1e-9, bypassingDebounce: bypassesDebounce)
+        let finish = now + latency.expectedFinish(characters: piece.characterCount)
+        flights.append((piece, priority, min(now + (firstByte ?? .infinity), finish), finish))
         starts.append(Start(time: now, piece: piece, priority: priority))
     }
 }

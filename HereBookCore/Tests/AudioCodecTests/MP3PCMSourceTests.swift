@@ -39,6 +39,40 @@ import Testing
         #expect(try await pulling.value.samples == Fixture.reference)
     }
 
+    @Test func itWaitsForBytesInsteadOfInventingAudio() async throws {
+        let bytes = GrowingBytes()
+        let source = MP3PCMSource(bytes: bytes)
+        let first = Task { try await source.next(maxSamples: 24_000) }
+        #expect(await eventually { await bytes.waitingReaders == 1 })
+
+        // Ten frames: the decoder keeps 529 samples back until it sees what follows.
+        await bytes.append(Fixture.mp3.prefix(1_440))
+        let chunk = try #require(try await first.value)
+        #expect(chunk.startSample == 0)
+        #expect(chunk.samples == Array(Fixture.reference[..<(5_760 - 529)]))
+
+        // Nothing more yet: the next pull waits again, and the end of the bytes ends it.
+        let second = Task { try await source.next(maxSamples: 24_000) }
+        #expect(await eventually { await bytes.waitingReaders == 1 })
+        await bytes.end()
+        let tail = try #require(try await second.value)
+        #expect(tail.startSample == 5_760 - 529)
+        #expect(tail.samples.count == 529)
+        #expect(try await source.next(maxSamples: 24_000) == nil)
+    }
+
+    @Test func cancelingThePullEndsTheWaitForBytes() async throws {
+        let bytes = GrowingBytes()
+        let source = MP3PCMSource(bytes: bytes)
+        let pulling = Task { try await source.next(maxSamples: 24_000) }
+        #expect(await eventually { await bytes.waitingReaders == 1 })
+        pulling.cancel()
+        await #expect(throws: CancellationError.self) { try await pulling.value }
+        // A source that threw is finished.
+        await bytes.append(Fixture.mp3)
+        #expect(try await source.next(maxSamples: 24_000) == nil)
+    }
+
     @Test func aPieceThatWasRemovedFailsThePull() async throws {
         let bytes = GrowingBytes(Fixture.mp3.prefix(14_400))
         let source = MP3PCMSource(bytes: bytes)
@@ -100,6 +134,19 @@ import Testing
     @Test func aStartPastTheEndIsOverAtOnce() async throws {
         let source = MP3PCMSource(bytes: GrowingBytes(Fixture.mp3, ended: true), startSample: Fixture.reference.count + 10)
         #expect(try await source.next(maxSamples: 1_000) == nil)
+    }
+
+    @Test func aStartInAResponseThatHasNotReachedItWaits() async throws {
+        let bytes = GrowingBytes(Fixture.mp3.prefix(1_440))
+        let start = 300 * Fixture.samplesPerFrame + 17
+        let source = MP3PCMSource(bytes: bytes, startSample: start)
+        let pulling = Task { try await drain(source) }
+        #expect(await eventually { await bytes.waitingReaders == 1 })
+        await bytes.append(Fixture.mp3.suffix(from: 1_440))
+        await bytes.end()
+        let audio = try await pulling.value
+        #expect(audio.startSample == start)
+        #expect(audio.samples == Array(Fixture.reference[start...]))
     }
 
     @Test func framesThatAreNotWhereArithmeticPutsThemAreFoundByReading() async throws {

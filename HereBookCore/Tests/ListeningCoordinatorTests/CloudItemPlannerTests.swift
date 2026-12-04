@@ -28,7 +28,7 @@ import TTSPlanning
     /// Entries at 0.13, 2.13, 4.13 ... s; `points` says which are entry points.
     static func layout(entries: Int, points: [Bool]? = nil) -> PieceLayout {
         PieceLayout(
-            pieceID: UUID(), configID: "c", voiceName: "v",
+            pieceID: UUID(), configID: "c", voiceName: "v", isArriving: false,
             entryStarts: (0..<entries).map { 0.13 + Double($0) * 2 },
             entryPoints: points ?? (0..<entries).map { _ in true })
     }
@@ -126,7 +126,7 @@ import TTSPlanning
         let speechStart = try #require(timing.speechStart)
         let speechEnd = try #require(timing.speechEnd)
         let layout = PieceLayout(
-            pieceID: UUID(), configID: "c", voiceName: "v", entryStarts: offsets.map(\.time),
+            pieceID: UUID(), configID: "c", voiceName: "v", isArriving: false, entryStarts: offsets.map(\.time),
             entryPoints: offsets.map(\.isEntryPoint))
         func plan(_ run: [Int], joins: Bool) -> CloudItemPlan? {
             CloudItemPlanner.plan(CloudItemPlanner.Input(
@@ -208,6 +208,12 @@ import TTSPlanning
         #expect(CloudItemPlanner.nextUnitIndex(after: 0, plan: plan, layout: layout) == 2)
         #expect(CloudItemPlanner.runIndex(atSeconds: 4.2, plan: plan, layout: layout) == 2)
         #expect(CloudItemPlanner.nextUnitIndex(after: 2, plan: plan, layout: layout) == nil)
+        // While the response arrives, the estimates count (PLAN 6.7 rule 5).
+        let arriving = PieceLayout(
+            pieceID: layout.pieceID, configID: "c", voiceName: "v", isArriving: true, entryStarts: layout.entryStarts,
+            entryPoints: layout.entryPoints)
+        #expect(CloudItemPlanner.runIndex(atSeconds: 3, plan: plan, layout: arriving) == 1)
+        #expect(CloudItemPlanner.nextUnitIndex(after: 0, plan: plan, layout: arriving) == 1)
     }
 
     @Test func theSentencePlayingIsTheLastEntryThatHasStarted() throws {
@@ -261,13 +267,23 @@ import TTSPlanning
         let plan = CloudItemPlanner.plan(Self.input(layout: layout, entry: 2, run: [2, 3]))
         #expect(plan?.startSample == CanonicalAudio.sampleCount(forSeconds: 4.13))
         #expect(plan?.fadeInSamples == CanonicalAudio.sampleCount(forSeconds: JoinPolicy.entryFadeInSeconds))
+        // An arriving response keeps the aligner's own entry points: its promoted estimates
+        // and its detected pauses are the same thing (decision 85).
+        let arriving = PieceLayout(
+            arriving: ArrivingPiece(
+                pieceID: UUID(), configID: "c", fingerprint: Fixture.voice, sentenceRange: 0..<4, spokenSentences: [0, 1, 2, 3],
+                bytes: EmptyBytes(), provisionalOffsets: offsets),
+            sentences: Self.sentences)
+        #expect(arriving.entryPoints == [t, f, f, f])
+        #expect(arriving.detectedEntryPoints == arriving.entryPoints)
     }
 
-    /// Decision 83, the hand-back rule: after the on-device voice or a hand-off, cloud audio
-    /// takes over again only at its piece's first sentence or at an entry point the aligner
-    /// detected, never at a promoted estimate (`boundedUnits`), where the cut could fall
-    /// inside a word that the on-device voice has already said. A join of two sources with
-    /// no hand-off between them may use the promoted estimate, never a bare one.
+    /// Decision 83, the hand-back rule (kept by decision 85): after the on-device voice or a
+    /// hand-off, cloud audio takes over again only at its piece's first sentence or at an
+    /// entry point the aligner detected, never at a promoted estimate (`boundedUnits`),
+    /// where the cut could fall inside a word that the on-device voice has already said. A
+    /// join of two sources with no hand-off between them may use the promoted estimate,
+    /// never a bare one.
     @Test func theCloudVoiceTakesOverOnlyAtAPieceStartOrADetectedPause() throws {
         let t = true, f = false
         let entries = (0..<4).map { StoredPiece.SentenceEntry(utf16Range: $0 * 10..<$0 * 10 + 10, hash: Self.finishedSentences[$0].hash!) }
@@ -313,4 +329,8 @@ import TTSPlanning
         #expect(CloudItemPlanner.plan(Self.input(
             layout: layout, entry: 2, run: Array(2..<4), from: .entryPoint, sentences: sentences)) == nil)
     }
+}
+
+private struct EmptyBytes: PieceByteSource {
+    func read(at offset: Int, maxLength: Int) async throws -> Data { Data() }
 }

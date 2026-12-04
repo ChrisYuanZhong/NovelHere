@@ -18,6 +18,9 @@ struct QueuedItem {
     var hasStarted = false
     /// Index into `sentences` of the last sentence the playhead reached in this item.
     var reached: Int?
+    /// It plays a piece that arrived and was not kept (decision 81): nothing is queued
+    /// behind it, and its end resumes playback at `failureResumePoint`.
+    var lostItsPiece = false
     /// What spoke the last sentence before this item in continuous listening
     /// (`AssemblyCursor.lastSource` when it was queued): what an item made again in its
     /// place follows.
@@ -46,12 +49,26 @@ struct QueuedItem {
     }
 
     /// Where playback goes on when the item ends before its audio played to its end: its
-    /// source threw (a stored piece removed, a read or a decode that failed; never the
-    /// network, decision 83: only stored pieces play). The sentence it was playing is read
-    /// again from its start: the start of the unit `reached` is in.
+    /// source threw (a piece removed, a read that failed, a transfer that broke), its
+    /// arriving piece was not kept (decision 81), or it was cut off while it played
+    /// (`PlaybackCoordinator.cutPoint`). The sentence it was playing is read again from its
+    /// start: the start of the unit `reached` is in.
+    ///
+    /// In a piece still arriving that is a unit earlier. There the highlight, and `reached`
+    /// with it, follows the aligner's estimates, which can run ahead of the audio, and the
+    /// audio ran out at the arrival edge, where the last end the aligner was sure of may be
+    /// a pause inside a sentence. So playback goes on one unit before the one `reached` is
+    /// in, units bounded by the ends the alignment confirmed (`PieceLayout.entryPoints`, the
+    /// item's first entry always): one placement error costs a sentence said again, never
+    /// one passed over.
     var failureResumePoint: SentencePosition {
         guard let reached, sentences.indices.contains(reached) else { return sentences.first ?? resumePoint }
-        return sentences[reached]
+        guard case .cloud(let run) = content, run.layout.isArriving else { return sentences[reached] }
+        let unitStarts = (0...reached).filter { offset in
+            let entry = run.plan.firstEntry + offset
+            return offset == 0 || (run.layout.entryPoints.indices.contains(entry) && run.layout.entryPoints[entry])
+        }
+        return sentences[unitStarts.dropLast().last ?? 0]
     }
 
     var chapterIndex: Int {

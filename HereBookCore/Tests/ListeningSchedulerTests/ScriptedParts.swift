@@ -20,6 +20,7 @@ final class ScriptedProvider: CloudSpeechProvider {
     private let clock: any TimeSource
     private let sent = Mutex<[Sent]>([])
     private let canceledIDs = Mutex<[SynthesisRequestID]>([])
+    private let movedHints = Mutex<[(id: SynthesisRequestID, priority: TransportPriority)]>([])
 
     init(clock: any TimeSource) {
         self.clock = clock
@@ -34,8 +35,21 @@ final class ScriptedProvider: CloudSpeechProvider {
         canceledIDs.withLock { $0.append(id) }
     }
 
+    func setPriority(_ priority: TransportPriority, of id: SynthesisRequestID) {
+        movedHints.withLock { $0.append((id, priority)) }
+    }
+
     var requests: [Sent] { sent.withLock { $0 } }
     var canceled: [SynthesisRequestID] { canceledIDs.withLock { $0 } }
+    /// Every `setPriority`, in order.
+    var hintMoves: [(id: SynthesisRequestID, priority: TransportPriority)] { movedHints.withLock { $0 } }
+
+    /// The hint request `index` runs with now: the one it was sent with, or the last it was
+    /// moved to.
+    func hint(of index: Int) -> TransportPriority {
+        let request = requests[index].request
+        return hintMoves.last { $0.id == request.id }?.priority ?? request.priority
+    }
 
     /// Delivers events to request `index`, in order.
     func deliver(_ events: [SynthesisEvent], to index: Int) {

@@ -247,6 +247,22 @@ struct RetentionTests {
         #expect(try await store.storageSummary(bookID: "no such book") == [])
     }
 
+    @Test func keepEverythingPinsWhatIsHeardWhileItIsStillArriving() async throws {
+        let store = fixture.store()
+        let stored = try await storePieces(store, 0..<2)
+        let other = try await storePieces(store, 0..<1, book: bookB)
+        let arrivingPiece = plannedPiece(sentences, 2..<3)
+        let arriving = try await store.openSink(for: arrivingPiece)
+        try await arriving.append(audio(700))
+
+        try await store.markPlayed(stored + [arrivingPiece.id], behind: .keepAll)
+        let finished = try await arriving.finish(timing(300, sentences: 1))
+
+        #expect(finished.isPinned)
+        #expect(Set(fixture.index.rows.filter(\.piece.isPinned).map(\.id)) == Set(stored + [arrivingPiece.id]))
+        #expect(fixture.index.row(other[0])?.piece.isPinned == false)
+    }
+
     @Test func aPieceAskedToBePinnedIsStoredPinned() async throws {
         let store = fixture.store()
         let ids = try await storePieces(store, 0..<2, isPinned: true)

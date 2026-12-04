@@ -57,6 +57,11 @@ final class SynthesisTransfer: TaskEvents {
         state.withLock { $0.task = task }
     }
 
+    /// `CloudSpeechProvider.setPriority`: the task's priority, a hint.
+    func setTaskPriority(_ priority: Float) {
+        state.withLock { $0.task }?.priority = priority
+    }
+
     /// `CloudSpeechProvider.cancel`: the request ends with `canceledByUs` set, unless it
     /// was over already.
     func cancel() {

@@ -55,10 +55,6 @@ final class ListeningSimulation {
     /// Seconds from sending to the whole answer (PLAN 6: 0.5 s + 10 ms per character).
     var latency: (Int) -> TimeInterval = { 0.5 + 0.01 * Double($0) }
     var answer: (Int, SynthesisRequest, TimeInterval) -> Answer = { _, _, _ in .whole }
-    /// Answers as long as their text takes (0.2 s per character at 1×, divided by the
-    /// speed), cut from the repeated fixture at a frame; otherwise whole copies of it, at
-    /// least one (16 s): the short pieces of a ladder at 2× or 3× need their own length.
-    var answersOfExactLength = false
 
     private(set) var mode = Mode.waiting
     private(set) var playhead: SentencePosition
@@ -151,7 +147,7 @@ final class ListeningSimulation {
         switch mode {
         case .waiting:
             switch audio.source(forSentence: playhead.sentenceIndex) {
-            case .stored, .skipped: mode = .cloud
+            case .stored, .arriving, .skipped: mode = .cloud
             case .localOnly: mode = .local
             case .missing:
                 stalled += step
@@ -195,7 +191,7 @@ final class ListeningSimulation {
 
     private func isCloud(_ source: SentenceAudioSource) -> Bool {
         switch source {
-        case .stored: true
+        case .stored, .arriving: true
         case .skipped, .localOnly, .missing: false
         }
     }
@@ -248,10 +244,7 @@ final class ListeningSimulation {
     private func audio(for request: SynthesisRequest) -> Data {
         let speed = request.config.serverRate.flatMap(Double.init) ?? 1
         let seconds = Double(request.text.count) * SynthesisSeeds.audioSecondsPerCharacter / speed
-        guard answersOfExactLength else { return Fixture.audio(copies: Int((seconds / Fixture.audioSeconds).rounded())) }
-        // 24 ms frames of 144 bytes.
-        let frames = max(1, Int((seconds / 0.024).rounded()))
-        return Fixture.audio(copies: Int((seconds / Fixture.audioSeconds).rounded(.up))).prefix(frames * 144)
+        return Fixture.audio(copies: Int((seconds / Fixture.audioSeconds).rounded()))
     }
 
     private func cutAudio(_ audio: Data, share: Double) -> Data {

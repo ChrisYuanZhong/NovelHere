@@ -347,20 +347,17 @@ import TTSPlanning
         #expect(harness.voices.listings == listings + 1)
     }
 
-    /// Decision 83: only stored audio plays, so a stall is a stored read or a decode that
-    /// fell behind, never the network: the player says "Loading", the highlight holds, and
-    /// the scheduler is not told that playback waits for the network.
-    @Test func aStallIsLoadingAndHoldsTheHighlightUntilTheAudioComesBack() async throws {
+    @Test func aStallIsWaitingForTheNetworkUntilTheAudioComesBack() async throws {
         let harness = Harness()
-        await harness.store(chapter: 0, [0..<6])
+        let chapter = await harness.chapter(0)
+        harness.setAudio(Fixture.audio(chapter, arriving: [Fixture.arriving(chapter, sentences: 0..<6)]))
         await harness.start()
         _ = try await harness.openAndPlay()
         await harness.play(item: 0)
-        #expect(harness.coordinator.boundaryDeadline != nil)
         await harness.advance(to: 101)
         await harness.deliver(.stalled(harness.queue[0].id))
-        #expect(harness.coordinator.snapshot.state == .loading)
-        #expect(harness.scheduler.lastDemand?.activity == .playing)
+        #expect(harness.coordinator.snapshot.state == .waitingForNetwork)
+        #expect(harness.scheduler.lastDemand?.activity == .waitingForNetwork(since: 101))
         #expect(harness.nowPlaying.infos.last?.state == .buffering)
         #expect(harness.coordinator.boundaryDeadline == nil)
         await harness.deliver(.recovered(harness.queue[0].id))
@@ -480,16 +477,17 @@ import TTSPlanning
         #expect(harness.queue.first?.isLocal == true)
     }
 
-    /// The grace runs from the stall when the stalled item ends with nothing stored after it.
-    @Test func aStallThatEndsTheItemCountsTheWaitFromTheStall() async throws {
+    @Test func aStallThatEndsTheResponseCountsTheWaitFromTheStall() async throws {
         let harness = Harness()
-        await harness.store(chapter: 0, [0..<3])
+        let chapter = await harness.chapter(0)
+        harness.setAudio(Fixture.audio(chapter, arriving: [Fixture.arriving(chapter, sentences: 0..<3)]))
         await harness.start()
         _ = try await harness.openAndPlay()
         await harness.play(item: 0)
         await harness.advance(to: 101)
         await harness.deliver(.stalled(harness.queue[0].id))
         await harness.advance(to: 103)
+        // The response never delivered more; the item ends while stalled.
         await harness.deliver(.finished(harness.queue[0].id))
         #expect(harness.scheduler.lastDemand?.activity == .waitingForNetwork(since: 101))
         #expect(harness.coordinator.graceDeadline == 105)

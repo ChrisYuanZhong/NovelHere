@@ -103,29 +103,67 @@ public struct SourcedCoverage: Sendable {
     }
 }
 
+/// A response that is still arriving (PLAN 6.7 rule 5: played through from its start while
+/// it arrives). Its sink was opened at `responseStarted`; when the response ends the piece
+/// leaves `ChapterAudio.arriving` and, if anything was kept, appears in the coverage of its
+/// voice under the same `pieceID`, reading the same file.
+public struct ArrivingPiece: Sendable {
+    public let pieceID: UUID
+    public let configID: String
+    public let fingerprint: VoiceFingerprint
+    /// The sentences of the request, skipped ones included (`PlannedPiece.sentenceRange`).
+    public let sentenceRange: Range<Int>
+    /// The spoken sentences in audio order: one per entry of the piece.
+    public let spokenSentences: [Int]
+    /// The growing file: `PieceSink.bytes`. Readers suspend until bytes arrive.
+    public let bytes: any PieceByteSource
+    /// Where each spoken sentence starts as far as the audio received so far shows
+    /// (`PieceAnalyzer.provisionalOffsets`), one per entry of `spokenSentences`; nil until
+    /// the first estimate. Estimates have confidence 0 until audio confirms them: audio is
+    /// entered only at `isEntryPoint` offsets (PLAN 6.4 rule 3), highlight may use any.
+    public let provisionalOffsets: [StoredPiece.SentenceOffset]?
+
+    public init(
+        pieceID: UUID, configID: String, fingerprint: VoiceFingerprint, sentenceRange: Range<Int>,
+        spokenSentences: [Int], bytes: any PieceByteSource, provisionalOffsets: [StoredPiece.SentenceOffset]? = nil
+    ) {
+        self.pieceID = pieceID
+        self.configID = configID
+        self.fingerprint = fingerprint
+        self.sentenceRange = sentenceRange
+        self.spokenSentences = spokenSentences
+        self.bytes = bytes
+        self.provisionalOffsets = provisionalOffsets
+    }
+
+    /// Index into `spokenSentences` of `sentence`; nil when it is not spoken in this piece.
+    public func entryIndex(ofSentence sentence: Int) -> Int? {
+        spokenSentences.firstIndex(of: sentence)
+    }
+}
+
 /// Where the audio of one sentence comes from, by the rule of `ChapterAudio.source`.
 public enum SentenceAudioSource: Sendable {
     /// Stored audio: `voices[voiceIndex]`'s piece at `location`.
     case stored(voiceIndex: Int, location: CoverageMap.Location)
+    /// `arriving[arrivingIndex]`, at its entry `entryIndex`.
+    case arriving(arrivingIndex: Int, entryIndex: Int)
     /// The sentence needs no audio (empty TTS text): playback passes over it.
     case skipped
     /// No cloud voice will be asked for it: the on-device voice speaks it at once.
     case localOnly
-    /// Nothing is stored yet; cloud audio may still come (waiting for network, then the
-    /// on-device voice after the grace). A piece in flight for the sentence is missing
-    /// until it is stored whole (decision 83).
+    /// Nothing is there yet; cloud audio may still come (waiting for network, then the
+    /// on-device voice after the grace).
     case missing
 }
 
 /// Everything playback may play in one chapter right now. Made by the scheduler, which
-/// knows what is stored and what it will never ask a cloud voice for; read by the
-/// coordinator, which plays from it and asks nothing else about cloud audio. Only stored
-/// pieces are in it (decision 83: a piece plays once its whole answer has arrived and been
-/// kept).
+/// knows what is stored, what is arriving and what it will never ask a cloud voice for;
+/// read by the coordinator, which plays from it and asks nothing else about cloud audio.
 ///
 /// Sent as `SchedulerEvent.audio` whenever it changes for a chapter the scheduler plans in
-/// (a piece stored, a range excluded, the voice order changed), and returned by
-/// `SynthesisScheduling.chapterAudio(for:)` on request.
+/// (a sink opened, a piece settled, a range excluded, the voice order changed), and
+/// returned by `SynthesisScheduling.chapterAudio(for:)` on request.
 public struct ChapterAudio: Sendable {
     public let chapter: ChapterKey
     /// The chapter's sentences as planning and playback use them
@@ -139,6 +177,8 @@ public struct ChapterAudio: Sendable {
     /// entry (decision 52). Empty while the on-device voice was chosen
     /// (`VoicePreference.onDevice`).
     public let voices: [VoiceCoverage]
+    /// Responses still arriving, in sentence order.
+    public let arriving: [ArrivingPiece]
     /// Sentence ranges no cloud voice will be asked for: excluded for every usable config
     /// (a piece rejected twice, nothing to say: PLAN 6.7), every sentence while
     /// no config is usable or the on-device voice was chosen.
@@ -157,20 +197,22 @@ public struct ChapterAudio: Sendable {
     public let fallbacks: [SourcedCoverage]
 
     public init(
-        chapter: ChapterKey, sentences: [TTSSentence], voices: [VoiceCoverage], localOnly: [Range<Int>],
-        revision: UInt64, fallbacks: [SourcedCoverage] = []
+        chapter: ChapterKey, sentences: [TTSSentence], voices: [VoiceCoverage], arriving: [ArrivingPiece],
+        localOnly: [Range<Int>], revision: UInt64, fallbacks: [SourcedCoverage] = []
     ) {
         self.chapter = chapter
         self.sentences = sentences
         self.voices = voices
+        self.arriving = arriving
         self.localOnly = localOnly
         self.revision = revision
         self.fallbacks = fallbacks
     }
 
     /// Where sentence `index` is played from. A skipped sentence is `skipped`. Otherwise
-    /// voices are tried in order for stored audio. Then `localOnly`, else `missing`. An
-    /// index outside the chapter is `missing`.
+    /// voices are tried in order; for each, its stored audio first, then a response of that
+    /// voice still arriving. Then `localOnly`, else `missing`. An index outside the chapter
+    /// is `missing`.
     ///
     /// The coordinator decides with this alone, so the preference order is defined once.
     /// It is the Current half of Play First; `source(forSentence:order:cloudCanPlay:
@@ -183,13 +225,18 @@ public struct ChapterAudio: Sendable {
         return .missing
     }
 
-    /// Stored audio of a current voice for sentence `index` (in range, not skipped):
-    /// `.stored`, else nil. A lower voice counts only where it serves
-    /// (`VoiceCoverage.servesOnly`).
+    /// Stored or arriving audio of a current voice for sentence `index` (in range, not
+    /// skipped): `.stored` or `.arriving`, else nil. A lower voice counts only where it
+    /// serves (`VoiceCoverage.servesOnly`).
     func currentSource(forSentence index: Int) -> SentenceAudioSource? {
         for (voiceIndex, voice) in voices.enumerated() where voice.serves(index) {
             if let location = voice.coverage.location(covering: index) {
                 return .stored(voiceIndex: voiceIndex, location: location)
+            }
+            for (arrivingIndex, piece) in arriving.enumerated() where piece.fingerprint == voice.fingerprint {
+                if let entry = piece.entryIndex(ofSentence: index) {
+                    return .arriving(arrivingIndex: arrivingIndex, entryIndex: entry)
+                }
             }
         }
         return nil

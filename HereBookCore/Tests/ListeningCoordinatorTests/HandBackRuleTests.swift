@@ -1,3 +1,4 @@
+import AudioCodec
 import CoreModel
 import Foundation
 import ListeningContracts
@@ -7,7 +8,8 @@ import TTSControl
 import TTSPlanning
 @testable import ListeningCoordinator
 
-/// Decision 83's hand-back rule in continuous listening, and the owner's rule behind it:
+/// Decision 83's hand-back rule in continuous listening (kept by decision 85, for arriving
+/// pieces too), and the owner's rule behind it:
 /// "the user should never miss a sentence due to network errors. then, if an error
 /// happened, we shouldn't let the user hear the same sentence twice."
 ///
@@ -84,6 +86,42 @@ import TTSPlanning
         // The on-device voice reads up to the first detected pause after the title.
         let firstDetected = try #require((1..<5).first { layout.detectedEntryPoints[$0] })
         #expect(heard.filter(\.isLocal).flatMap(\.sentences) == Array(0..<firstDetected), "\(heard)")
+    }
+
+    /// Decision 85: a piece still arriving is entered after the on-device voice by the same
+    /// rule, at its first sentence or at a pause detected in the audio that has arrived (a
+    /// confirmed offset), never at an estimate of audio not yet there.
+    @Test func anArrivingPieceAfterTheOnDeviceVoiceIsEnteredOnlyAtAPauseDetectedInWhatArrived() async throws {
+        let harness = Harness(
+            chapters: [Fixture.chapter(0, paragraphs: [4, 4])], preferences: ListeningPreferences(localVoiceGrace: .immediately))
+        await harness.store(chapter: 0, [0..<2])
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        await harness.deliver(.finished(harness.queue[0].id))
+        let chapter = await harness.chapter(0)
+        await harness.play(item: 0)
+        #expect(harness.queue.first?.isLocal == true)
+        #expect(harness.queue.first?.sentences == [harness.sentence(0, 2)])
+        // Sentences 2-7 arriving; what arrived confirms the pause before sentence 5 only.
+        let offsets = zip([0.13, 2.13, 4.13, 6.13, 8.13, 10.13], [1.0, 0, 0, 0.9, 0, 0]).map {
+            StoredPiece.SentenceOffset(time: $0, confidence: $1)
+        }
+        let arriving = Fixture.arriving(chapter, sentences: 2..<8, offsets: offsets)
+        await harness.publish(Fixture.audio(
+            chapter, stored: [Fixture.piece(chapter, sentences: 0..<2)], arriving: [arriving], revision: 2))
+        var spokenOnDevice: [Int] = []
+        while let first = harness.queue.first, first.isLocal, spokenOnDevice.count < 8 {
+            spokenOnDevice += first.sentences.map(\.sentenceIndex)
+            await harness.finishAndStartNext()
+        }
+        #expect(spokenOnDevice == [2, 3, 4])
+        let run = try #require(harness.queue.first?.cloudRun)
+        #expect(run.pieceID == arriving.pieceID)
+        #expect(run.plan.sentences == [5, 6, 7])
+        #expect(run.plan.firstEntry == 3)
+        #expect(run.plan.startSample == CanonicalAudio.sampleCount(forSeconds: 6.13))
+        #expect(run.plan.fadeInSamples == CanonicalAudio.sampleCount(forSeconds: JoinPolicy.entryFadeInSeconds))
     }
 
     // MARK: - The first item after a hand-off

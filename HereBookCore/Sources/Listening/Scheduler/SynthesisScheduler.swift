@@ -211,9 +211,9 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// The facade's revision of the configs last pushed (design-2 §8.3). No new text is
     /// planned while it differs from `demand.configRevision`.
     var configsRevision: UInt64 = 0
-    /// Seconds per character from the first audio byte to the last of each config's latest
-    /// whole answer: how fast its link delivers now (`latency(of:)`).
-    var deliveryPace: [String: TimeInterval] = [:]
+    /// Seconds to the first audio byte of each config's recent 2xx answers, newest last
+    /// (the first-byte fit, design-2 §2.3).
+    var firstBytes: [String: [TimeInterval]] = [:]
     /// The scheduler's stages of the startup trace the demand carries (design-2 §2.4).
     var trace = StartupTraceRecorder()
 
@@ -243,6 +243,10 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// attached, the download and the playing book's far-ahead buffer take turns (design-3
     /// §6.2, §5.4).
     var downloadTurn = false
+    /// Playback waits for audio a request already in flight brings (decision 85), as this
+    /// round of planning found it: no other request starts, the download's included, until
+    /// that audio plays (`SynthesisScheduler.awaitsAudioInFlight`).
+    var awaitsAudioInFlight = false
     /// `ChapterAudio.fallbacks` per chapter and current fingerprint, until that chapter's
     /// stored audio changes (`audioChanged(in:)`) or a book-wide change drops them all.
     var fallbackCache: [FallbackKey: [SourcedCoverage]] = [:]
@@ -360,6 +364,7 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// `ManualListeningClock`.
     public func runDueWork() async {
         recheckCancellations()
+        await refreshDueArrivals()
         await noteUsagePeriods()
         await runPass()
     }

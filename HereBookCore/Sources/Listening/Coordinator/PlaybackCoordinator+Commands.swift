@@ -98,11 +98,12 @@ extension PlaybackCoordinator {
         _ = try await loadChapter(playhead.chapterIndex)
         traceStage(.chapterReady)
         try await requireAVoice()
-        // The ladder (design-2 §2.2): a start buys first, then later; when what is queued was
-        // made with other settings than the current ones (a speed, voice or edit change made
-        // while paused, requests-6 §3.3: by fingerprint, so a config with the same voice and
-        // speed resumes), the paused sentence starts again at the new settings with 20,
-        // first, later (§1.6). The planner skips a ladder whose anchor is stored.
+        // The ladder (design-2 §2.2): a start buys the first request size, then the
+        // grow-with-time ramp as a jump does (decision 85); when what is queued was made with
+        // other settings than the current ones (a speed, voice or edit change made while
+        // paused, requests-6 §3.3: by fingerprint, so a config with the same voice and speed
+        // resumes), the paused sentence starts again at the new settings with the retune
+        // ladder (§1.6). The planner skips a ladder whose anchor is stored.
         let retunes = await dropQueueIfStale()
         ramp = retunes ? .retune(anchor: playhead) : .start(anchor: playhead)
         // A Play has the link checked again: the scheduler re-creates its path monitor, every
@@ -450,9 +451,11 @@ extension PlaybackCoordinator {
         book?.keep(only: kept)
     }
 
-    /// Hands the playhead to the position writer.
+    /// Hands the playhead to the position writer (its `cutPoint`: in a piece still
+    /// arriving, the unit before, where a relaunch can resume without passing over audio
+    /// not heard).
     func submitPosition() {
-        guard let book, let stored = book.storedPosition(of: playhead) else { return }
+        guard let book, let stored = book.storedPosition(of: cutPoint) else { return }
         positionWriter.submit(stored, bookID: book.bookID)
         self.book?.hasListeningPosition = true
     }
@@ -465,7 +468,7 @@ extension PlaybackCoordinator {
     /// (a chapter, a place in the text) has its place written, as before.
     /// A book with no listening position writes none (decision 68).
     func submitPositionIfMoved() {
-        guard let book, book.hasListeningPosition, let stored = book.storedPosition(of: playhead) else { return }
+        guard let book, book.hasListeningPosition, let stored = book.storedPosition(of: cutPoint) else { return }
         var handedIn: StoredListeningPosition?
         if case .position(let position)? = positionWriter.latest(bookID: book.bookID) { handedIn = position }
         guard stored != (handedIn ?? book.resumedAt) else { return }

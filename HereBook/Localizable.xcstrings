@@ -5311,6 +5311,17 @@
         }
       }
     },
+    "Larger requests use less quota over time, since Azure also counts the voice settings sent with each request, and they make fewer requests (the free tier allows 20 a minute). If you often listen to only a few sentences at a time, a smaller size buys less audio you won't hear." : {
+      "comment" : "Advanced: the Later Requests footer.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "长期来看，较大的请求更省额度，因为 Azure 也会计入每次请求附带的语音设置，而且请求次数更少（免费层每分钟最多 20 次）。如果你常常每次只听几句，较小的请求可以少买你听不到的音频。"
+          }
+        }
+      }
+    },
     "Last Chapter" : {
       "localizations" : {
         "en" : {
@@ -5366,17 +5377,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "后续请求"
-          }
-        }
-      }
-    },
-    "Later requests are large: fewer requests (the free tier allows 20 a minute) and less repeated markup to pay for." : {
-      "comment" : "Advanced: the Later Requests footer.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "后续请求较大：请求次数更少（免费层每分钟最多 20 次），重复计费的标记也更少。"
           }
         }
       }
@@ -5589,7 +5589,7 @@
       }
     },
     "Loading" : {
-      "comment" : "Play state: audio is being prepared (after Play, or stored audio read or decoded more slowly than it plays).",
+      "comment" : "Play state: audio is being prepared after Play.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -9891,13 +9891,13 @@
         }
       }
     },
-    "The first request after you press play is small, so it arrives quickly. Playback starts as soon as it has arrived whole." : {
+    "The first request after you press play or jump somewhere is small, so you don't pay for much audio at a place you leave quickly, and a slow connection isn't kept busy with audio you won't hear." : {
       "comment" : "Advanced: the First Request footer.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按下播放后的首次请求较小，能很快返回；完整收到后即开始朗读。"
+            "value" : "按下播放或跳到别处后的首次请求较小：在很快就离开的位置不必为太多音频付费，网速慢时连接也不会忙于下载你听不到的音频。"
           }
         }
       }

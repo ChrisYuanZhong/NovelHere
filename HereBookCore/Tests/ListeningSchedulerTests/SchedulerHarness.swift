@@ -103,11 +103,14 @@ final class SchedulerHarness: Sendable {
     /// - Parameter files: the store's file system steps, for a test that makes some fail.
     /// - Parameter index: the store's index, made from the database's (to count or refuse
     ///   what the store asks of it).
+    /// - Parameter bookText: what the scheduler reads the book through, made from `text`
+    ///   (to hold a read).
     init(
         chapters: [ChapterContent] = TestBook.chapters(), path: NetworkPathReport? = .wifi,
         sharing earlier: SchedulerHarness? = nil, audioRoot: URL? = nil, files: PosixFiles = PosixFiles(),
         gatePolicy: CloudGate<String>.Policy = CloudGate<String>.Policy(),
-        index: (any AudioPieceIndex) -> any AudioPieceIndex = { $0 }
+        index: (any AudioPieceIndex) -> any AudioPieceIndex = { $0 },
+        bookText: (InMemoryBookText) -> any BookTextSource = { $0 }
     ) throws {
         clock = earlier?.clock ?? ManualListeningClock(start: 1_000)
         dates = earlier?.dates ?? ManualDateSource(Date(timeIntervalSince1970: 1_800_000_000))
@@ -124,7 +127,7 @@ final class SchedulerHarness: Sendable {
         health.cooldownJitterFraction = 0
         let freeSpace = self.freeSpace
         scheduler = SynthesisScheduler(SynthesisScheduler.Dependencies(
-            provider: provider, probe: probe, pathMonitor: monitor, audioStore: store, bookText: text,
+            provider: provider, probe: probe, pathMonitor: monitor, audioStore: store, bookText: bookText(text),
             usageStore: database.usage, linkMemory: database.linkMemory, configSuccess: successes,
             diagnostics: diagnostics, clock: clock, dates: dates, gatePolicy: gatePolicy, healthConfiguration: health,
             downloadStopFlag: stopFlag, freeSpace: { freeSpace.bytes }))

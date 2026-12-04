@@ -415,6 +415,10 @@
             inner.cancel(id)
         }
 
+        func setPriority(_ priority: TransportPriority, of id: SynthesisRequestID) {
+            inner.setPriority(priority, of: id)
+        }
+
         func probe(_ request: ProbeRequest) async -> ProbeResult {
             guard isOffline() else { return await inner.probe(request) }
             return .failed(urlErrorCode: -1009)

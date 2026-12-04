@@ -22,9 +22,7 @@ extension PlaybackCoordinator {
         guard book != nil else { return .idle }
         if hasEnded { return .ended }
         guard lifecycle.phase == .playing else { return .paused }
-        // A stalled item waits for a stored read or a decode (decision 83: only stored pieces
-        // play), never for the network: its audio is loading.
-        if stallSince != nil { return .loading }
+        if stallSince != nil { return .waitingForNetwork }
         if let item = playingItem {
             switch item.content {
             case .local: return .onDeviceVoice
@@ -49,7 +47,7 @@ extension PlaybackCoordinator {
             return .paused
         case .playing:
             if let local = localPlayhead { return .localVoice(local) }
-            if let since = waitingSince { return .waitingForNetwork(since: since) }
+            if let since = waitingSince ?? stallSince { return .waitingForNetwork(since: since) }
             return .playing
         }
     }
@@ -137,7 +135,7 @@ extension PlaybackCoordinator {
         lastDemand = demand
         let refreshes = demand.activity.isAudible
             && (demand.stayedSeconds < Self.stayRampSeconds || demand.activity.localVoice != nil)
-        stayRefreshDeadline = refreshes ? now + Self.stayRampRefreshSeconds : nil
+        stayRefreshDeadline = refreshes ? now + Self.stayRefreshDelay(stayed: demand.stayedSeconds) : nil
         armTimer()
         if demand.trace != nil { traceStage(.demandSent) }
         await dependencies.scheduler.update(demand)
@@ -151,7 +149,21 @@ extension PlaybackCoordinator {
     /// run out. While the on-device voice speaks, the same refresh keeps its playhead's
     /// time left in the sentence current, which the hand-off piece is aimed by (PLAN 6.7
     /// hand-off step 1: "the first sentence that begins at least the lead from now").
-    static let stayRampRefreshSeconds: TimeInterval = 1
+    static let stayRampRefreshSeconds = SeekBuyingDefaults.stayRefreshSeconds
+
+    /// When the refresh after a demand with `stayed` seconds stayed is due:
+    /// `stayRampRefreshSeconds` later, or as the time stayed passes 3 s
+    /// (`SeekBuyingDefaults.secondPieceAfterSeconds`: where the ramp's second piece and a
+    /// retune's First Request become due) when that comes first, so that neither waits for
+    /// the next refresh. A retune's First Request is sent 3 s into a first step of about
+    /// 4.8 s (decision 85), so a second's lateness would leave too little for its first
+    /// byte. The time stayed is whole milliseconds (`StayedTime.seconds`), so the demand
+    /// sent at the mark carries the mark itself however the clock's arithmetic rounds.
+    static func stayRefreshDelay(stayed: TimeInterval) -> TimeInterval {
+        let untilMark = SeekBuyingDefaults.secondPieceAfterSeconds - stayed
+        guard untilMark > 0 else { return stayRampRefreshSeconds }
+        return min(stayRampRefreshSeconds, untilMark)
+    }
 
     /// The time stayed at which the ahead target reaches the first 5 minutes and stops
     /// growing with it (PLAN 6.2, 6.3: about 75 s).

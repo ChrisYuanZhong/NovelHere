@@ -48,15 +48,54 @@ extension PlaybackCoordinator {
         }
     }
 
-    /// New stored audio of a chapter (decision 83: only stored pieces are in it, and a
-    /// stored piece's offsets never change). A piece gone from `audio` (evicted, its voice
-    /// no longer current): an item of it that has not started is assembled again
-    /// (`revalidateQueue`); one that plays fails by itself, its bytes being gone.
     private func receive(_ audio: ChapterAudio) async {
         guard book?.accept(audio) == true else { return }
+        let playing = playingItem?.cloudRun
+        await updateQueuedRuns(in: audio)
+        // The item playing has new offsets (the response ended, or its estimates moved):
+        // the highlight and the boundary timer follow them now, not at the boundary the old
+        // ones put next. Paused too, so that the playhead, where a stop or a restart goes on
+        // from (`cutPoint`), is where the audio is by the piece's own offsets once it is
+        // whole.
+        if let playing, let now = playingItem?.cloudRun, now.pieceID == playing.pieceID,
+           now.layout != playing.layout || now.plan != playing.plan {
+            await follow()
+        }
         await revalidateQueue(in: audio)
         await fillQueue()
         await afterFill()
+    }
+
+    /// Queued items of a piece follow its newest offsets. A piece gone from `audio` (nothing
+    /// of it was kept, or its voice is no longer current; a piece being stored is never
+    /// left out, `SynthesisScheduler.chapterAudioSnapshot`): an item of it that has not
+    /// started is assembled again; a stored piece's item that plays fails by itself (its
+    /// bytes are gone). An arriving piece's item that plays (decision 81: a broken transfer,
+    /// a store that did not follow it, a body that is not audio) plays what arrived; nothing
+    /// is queued behind it, and its end, however the renderer reports it, resumes playback
+    /// at the sentence it was in (`QueuedItem.failureResumePoint`). So it does not matter
+    /// whether the renderer or the scheduler reports first, and nothing after the sentence
+    /// the audio ran out in is passed over.
+    private func updateQueuedRuns(in audio: ChapterAudio) async {
+        for index in queue.indices {
+            guard case .cloud(var run) = queue[index].content, run.chapterIndex == audio.chapter.chapterIndex else { continue }
+            guard let layout = PieceLayout(pieceID: run.pieceID, in: audio, asFallback: run.layout.isFallback) else {
+                if !queue[index].hasStarted {
+                    await truncateTail(from: index, resumingAt: resumeCursor(for: queue[index], at: index))
+                    return
+                }
+                guard run.layout.isArriving else { continue }
+                queue[index].lostItsPiece = true
+                await truncateTail(from: index + 1, resumingAt: .fresh(at: queue[index].failureResumePoint))
+                return
+            }
+            // The sentence reached by the estimates of a piece still arriving, which can run
+            // ahead of the audio, no longer holds once the piece is whole: the next reading
+            // places the position by the piece's own offsets.
+            if run.layout.isArriving, !layout.isArriving { queue[index].reached = nil }
+            run.layout = layout
+            queue[index].content = .cloud(run)
+        }
     }
 
     /// Items that have not started and are no longer what assembly would queue now are
@@ -116,7 +155,7 @@ extension PlaybackCoordinator {
     /// another fallback's piece that can be entered there.
     private func isStale(fallbackRun run: CloudRun, in audio: ChapterAudio, after cursor: AssemblyCursor) -> Bool {
         let sentence = run.requestedSentence
-        guard PieceLayout.fallbackPiece(run.pieceID, in: audio) != nil else { return true }
+        guard PieceLayout(pieceID: run.pieceID, in: audio, asFallback: true)?.isFallback == true else { return true }
         switch playFirstSource(forSentence: sentence, in: audio, previous: .some(cursor.playedSource)) {
         case .current:
             return cloudCanTakeOver(at: sentence, in: audio, after: cursor)
@@ -148,11 +187,10 @@ extension PlaybackCoordinator {
 
     // MARK: - Waiting
 
-    /// Nothing is queued and the next sentence has no stored audio (decision 83: a piece in
-    /// flight for it is missing until it is stored whole): waiting for the network, which is
-    /// not a pause (checks keep running, playback resumes by itself on the first stored
-    /// audio). The wait runs from the stall, or from the command (a Play, a move, a
-    /// restart), that left nothing to play.
+    /// Nothing is queued and the next sentence has no audio: waiting for the network, which
+    /// is not a pause (checks keep running, playback resumes by itself on the first audio).
+    /// The wait runs from the stall, or from the command (a Play, a move, a restart), that
+    /// left nothing to play.
     func beginWaiting() async {
         guard lifecycle.phase == .playing else { return }
         if waitingSince == nil {

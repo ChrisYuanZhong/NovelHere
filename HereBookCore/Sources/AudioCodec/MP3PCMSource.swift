@@ -3,12 +3,12 @@ import ListeningContracts
 
 /// The audio of one piece as canonical PCM, decoded from its MP3 bytes as they are asked
 /// for, from `startSample` on. This is what `Listening` puts into a `RenderItem` for a
-/// stored piece (PLAN 6.9; decision 83: only stored pieces play).
+/// stored piece and for a response that is still arriving (PLAN 6.7 rule 5, 6.9).
 ///
 /// It reads a few thousand bytes, decodes them, and reads again only when those samples
 /// have been handed out, so it holds well under a second of audio whatever the piece's
-/// length. While the byte source has not delivered the next bytes, `next` is suspended in
-/// its `read`; canceling the pulling task ends that wait.
+/// length. While the response has not delivered the next bytes, `next` is suspended in the
+/// byte source's `read`; canceling the pulling task ends that wait.
 ///
 /// A start in the middle is exact: decoding begins some frames early (`MP3SeekPlan`). For
 /// the constant-frame streams Azure sends the bytes before that point are not read at all.

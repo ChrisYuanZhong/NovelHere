@@ -28,6 +28,8 @@ struct RequestFlight: Sendable {
     let secondsPerCharacter: Double
     let handoff: HandoffPlanner.Target?
     let receiver: FlightReceiver
+    /// The transport hint the request runs with now (`SynthesisScheduler.rankFlights`).
+    var transportPriority: TransportPriority
     /// Set for a request of the running download (design-3 §6.1): its config is the
     /// download's frozen voice, it is never superseded by playback's speed or voice, and its
     /// stored piece is told to the runner (`DownloadEvent.stored`).
@@ -36,15 +38,24 @@ struct RequestFlight: Sendable {
     /// Set once `UsageLedger.reserve` returned; the pump starts after that.
     var reservation: ReservationID?
     var head: ResponseHead?
-    /// Opened at `responseStarted` for a 2xx audio answer. Nothing of it plays until it is
-    /// stored whole (decision 83): playback hears of the piece when `finish` has stored it.
+    /// Opened at `responseStarted` for a 2xx audio answer.
     var sink: (any PieceSink)?
-    /// The analysis that follows the response as it arrives (`PieceAnalyzer.analyze`).
+    var analyzer: PieceAnalyzer?
     var analysis: Task<AnalyzedAudio, any Error>?
     /// Why the store did not take the whole response; nil while it does. The response is
     /// still received to its end.
     var storeLoss: StoreLoss?
+    /// Its transfer broke (decision 81): nothing of it is kept, and from the moment the
+    /// scheduler hears of it playback no longer finds it arriving, so that an item whose
+    /// audio ran out is never assembled again from the same bytes.
+    var transferBroke = false
     var bytesReceived = 0
+    var bytesSinceOffsets = 0
+    var provisionalOffsets: [StoredPiece.SentenceOffset]?
+    /// When `provisionalOffsets` were last refreshed, and when a refresh held back by
+    /// `SchedulerTuning.arrivingRefreshSeconds` is due.
+    var offsetsRefreshedAt: TimeInterval?
+    var offsetsDueAt: TimeInterval?
     /// `provider.cancel` was called on `CancellationAdvice.mayCancel` (rule 5).
     var canceledBecauseNetworkWentAway = false
     /// When to ask `CloudGate.cancellationAdvice` again (`.recheck(at:)`).
@@ -57,9 +68,12 @@ struct RequestFlight: Sendable {
     /// thresholds of the analysis are divided by it above 1× (design-2 §1.7).
     var speed: Double { SynthesisScheduler.speed(of: config.fingerprint) }
 
-    /// Bytes per second of the response's format (design-2 §7.6): a download's progress
-    /// counts its bytes as audio by it.
+    /// Bytes per second of the response's format (design-2 §7.6): its provisional offsets
+    /// are refreshed after one second of audio.
     var bytesPerSecond: Int { SchedulerTuning.bytesPerSecond(of: config.azure) }
+
+    /// Whether the response has started to arrive as audio that playback may read.
+    var isArriving: Bool { sink != nil && storeLoss == nil && !transferBroke }
 
     /// The piece as planned, for `AudioStore.openSink` and `recordUnusable`, which stamp
     /// its `createdAt` with the store's clock.
@@ -68,6 +82,16 @@ struct RequestFlight: Sendable {
             bookID: chapter.bookID, chapterIndex: chapter.chapterIndex, utf16Range: piece.utf16Range,
             sentences: piece.sentences, fingerprint: config.fingerprint, duration: 0, byteCount: 0,
             createdAt: .distantPast)
+    }
+
+    /// `ChapterAudio.arriving` for this response, while it arrives.
+    var arriving: ArrivingPiece? {
+        guard isArriving, let sink else { return nil }
+        return ArrivingPiece(
+            pieceID: sink.pieceID, configID: config.id, fingerprint: config.fingerprint,
+            sentenceRange: piece.sentenceRange,
+            spokenSentences: piece.sentenceRange.filter { !sentences[$0].isSkipped }, bytes: sink.bytes,
+            provisionalOffsets: provisionalOffsets)
     }
 }
 

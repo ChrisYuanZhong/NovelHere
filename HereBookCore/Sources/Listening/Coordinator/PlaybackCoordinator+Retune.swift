@@ -7,8 +7,9 @@ import TTSPlanning
 // Speed and voice changes (requests-6 decisions 49, 50, 52; design-2 §2.2). A speed commit
 // for the voice playing, a switch to another voice and an audio-affecting edit of the voice
 // playing all restart the current sentence: playback stops at once and starts again at the
-// beginning of the sentence with the new settings, with the ladder 20 characters, then the
-// voice's first request size, then its later size. Audio already stored with the new
+// beginning of the sentence with the new settings, with the ladder 20 characters × the
+// speed, then the voice's first request size after 3 s heard, then the grow-with-time ramp
+// (decision 85). Audio already stored with the new
 // settings plays instead of being bought; nothing is deleted. Paused, the next play starts
 // the paused sentence again when what is queued was made with other settings (by
 // fingerprint, so a switch to a config with the same voice and speed resumes where it
@@ -80,8 +81,9 @@ extension PlaybackCoordinator {
     /// Restarts the current sentence with the settings in force now (requests-6 §3.3).
     ///
     /// Playing: the playhead is read (the unit playing, by its first sentence), the queue
-    /// dropped (the renderer stops at once), and assembly starts at the playhead again; for
-    /// a cloud voice with the retune ramp anchored there (the on-device voice needs no
+    /// dropped (the renderer stops at once), and assembly starts again at the playhead (in a
+    /// piece still arriving, at its `cutPoint`, which the playhead moves back to); for a
+    /// cloud voice with the retune ramp anchored there (the on-device voice needs no
     /// ladder, and a hand-off to it goes on: nothing is asked of the cloud for its sake).
     /// The scheduler hears the new settings first (unless it has them already), so it asks
     /// with them, and the chapter's audio is read fresh, so audio already stored with them
@@ -98,13 +100,14 @@ extension PlaybackCoordinator {
         _ = await readPosition()
         await sendDemand(force: false)
         await refreshAudio(chapter: playhead.chapterIndex)
+        let resume = cutPoint
         let mark = RestartMark(
-            playhead: playhead, fingerprint: book?.audio[playhead.chapterIndex]?.currentFingerprint,
+            playhead: resume, fingerprint: book?.audio[resume.chapterIndex]?.currentFingerprint,
             localRate: localRate, voicePreference: voicePreference)
         if mark == lastRestart, !queueHoldsStaleAudio { return true }
         openTrace(reason)
         await dropQueue()
-        resetPlayback(at: playhead)
+        resetPlayback(at: resume)
         clearWaiting()
         // The listener's change (a speed, a voice, an edit of it): a wait for the new audio
         // is the command's (decision 84). A hand-off goes on, as said above.
@@ -188,15 +191,16 @@ extension PlaybackCoordinator {
 
     /// Drops what is queued when it was made with other settings than the current ones, or
     /// when the on-device voice was chosen or given up while paused: the paused sentence
-    /// starts again with the settings now in force. Reads the playhead chapter's audio
-    /// first. True when it dropped the queue.
+    /// starts again with the settings now in force (from its `cutPoint`). Reads the
+    /// playhead chapter's audio first. True when it dropped the queue.
     func dropQueueIfStale() async -> Bool {
         await refreshAudio(chapter: playhead.chapterIndex)
         let stale = queueHoldsStaleAudio || onDeviceChoiceChangedWhilePaused
         onDeviceChoiceChangedWhilePaused = false
         guard stale else { return false }
+        let resume = cutPoint
         await dropQueue()
-        resetPlayback(at: playhead)
+        resetPlayback(at: resume)
         return true
     }
 }

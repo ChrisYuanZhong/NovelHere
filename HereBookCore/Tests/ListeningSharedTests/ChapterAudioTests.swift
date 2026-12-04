@@ -33,15 +33,24 @@ import TTSPlanning
             coverage: CoverageMap(chapterIndex: 0, fingerprint: voice, sentences: sentences, pieces: pieces))
     }
 
-    /// Decision 83: only stored audio is in a chapter's audio; a response still arriving
-    /// is not.
-    @Test func voicesAreTriedInOrderEachWithItsStoredAudio() {
+    struct NoBytes: PieceByteSource {
+        func read(at offset: Int, maxLength: Int) async throws -> Data { Data() }
+    }
+
+    static func arriving(_ range: Range<Int>, voice: VoiceFingerprint) -> ArrivingPiece {
+        ArrivingPiece(
+            pieceID: UUID(), configID: voice.voice, fingerprint: voice, sentenceRange: range,
+            spokenSentences: range.filter { !sentences[$0].isSkipped }, bytes: NoBytes())
+    }
+
+    @Test func voicesAreTriedInOrderEachWithItsStoredAudioThenItsArrivingResponse() {
         let audio = ChapterAudio(
             chapter: Self.chapter, sentences: Self.sentences,
             voices: [
-                Self.coverage(Self.primary, pieces: [Self.piece(0..<2, voice: Self.primary), Self.piece(4..<5, voice: Self.primary)]),
+                Self.coverage(Self.primary, pieces: [Self.piece(0..<2, voice: Self.primary)]),
                 Self.coverage(Self.secondary, pieces: [Self.piece(0..<5, voice: Self.secondary)]),
             ],
+            arriving: [Self.arriving(3..<4, voice: Self.primary), Self.arriving(5..<6, voice: Self.secondary)],
             localOnly: [], revision: 1)
 
         guard case .stored(let voice, let location) = audio.source(forSentence: 1) else {
@@ -50,19 +59,21 @@ import TTSPlanning
         }
         #expect(voice == 0)
         #expect(location.entryIndex == 1)
+        // The primary voice's arriving response wins over the secondary's stored audio.
+        guard case .arriving(let arriving, let entry) = audio.source(forSentence: 3) else {
+            Issue.record("sentence 3 should come from the primary voice's arriving response")
+            return
+        }
+        #expect(arriving == 0)
+        #expect(entry == 0)
         // Where the primary voice has nothing, the secondary's stored audio plays.
-        guard case .stored(let fallback, _) = audio.source(forSentence: 3) else {
-            Issue.record("sentence 3 should be stored audio of the secondary voice")
+        guard case .stored(let fallback, _) = audio.source(forSentence: 4) else {
+            Issue.record("sentence 4 should be stored audio of the secondary voice")
             return
         }
         #expect(fallback == 1)
-        // The primary voice's stored audio wins over the secondary's.
-        guard case .stored(0, _) = audio.source(forSentence: 4) else {
-            Issue.record("sentence 4 should be stored audio of the primary voice")
-            return
-        }
-        guard case .missing = audio.source(forSentence: 5) else {
-            Issue.record("sentence 5 has no stored audio")
+        guard case .arriving(1, 0) = audio.source(forSentence: 5) else {
+            Issue.record("sentence 5 should come from the secondary voice's arriving response")
             return
         }
     }
@@ -70,7 +81,7 @@ import TTSPlanning
     @Test func skippedLocalOnlyAndMissingSentences() {
         let audio = ChapterAudio(
             chapter: Self.chapter, sentences: Self.sentences,
-            voices: [Self.coverage(Self.primary, pieces: [])], localOnly: [3..<5], revision: 1)
+            voices: [Self.coverage(Self.primary, pieces: [])], arriving: [], localOnly: [3..<5], revision: 1)
         guard case .skipped = audio.source(forSentence: 2) else {
             Issue.record("a sentence with nothing to say is skipped")
             return
@@ -89,7 +100,7 @@ import TTSPlanning
     @Test func fallbacksDefaultToNoneAndNeverChangeTheCurrentChoice() {
         let plain = ChapterAudio(
             chapter: Self.chapter, sentences: Self.sentences, voices: [Self.coverage(Self.primary, pieces: [])],
-            localOnly: [], revision: 1)
+            arriving: [], localOnly: [], revision: 1)
         #expect(plain.fallbacks.isEmpty)
         let download = SourcedCoverage(
             origin: .download(DownloadID(rawValue: "d")), configID: "gone", fingerprint: Self.secondary, voiceName: "B",
@@ -100,7 +111,7 @@ import TTSPlanning
         #expect(download.downloadID == DownloadID(rawValue: "d"))
         let withDownload = ChapterAudio(
             chapter: Self.chapter, sentences: Self.sentences, voices: [Self.coverage(Self.primary, pieces: [])],
-            localOnly: [], revision: 1, fallbacks: [download])
+            arriving: [], localOnly: [], revision: 1, fallbacks: [download])
         // `source(forSentence:)` is the Current half only: a download is not current audio.
         guard case .missing = withDownload.source(forSentence: 1) else {
             Issue.record("download coverage is not current coverage")
@@ -110,7 +121,7 @@ import TTSPlanning
 
     @Test func withoutCloudVoicesASkippedSentenceIsStillSkipped() {
         let audio = ChapterAudio(
-            chapter: Self.chapter, sentences: Self.sentences, voices: [], localOnly: [0..<6], revision: 1)
+            chapter: Self.chapter, sentences: Self.sentences, voices: [], arriving: [], localOnly: [0..<6], revision: 1)
         guard case .skipped = audio.source(forSentence: 2), case .localOnly = audio.source(forSentence: 0) else {
             Issue.record("the on-device voice speaks what is spoken, and nothing else")
             return

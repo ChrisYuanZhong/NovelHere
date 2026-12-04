@@ -136,6 +136,8 @@ private final class ScriptedProvider: CloudSpeechProvider, ReachabilityProbing {
 
     func cancel(_ id: SynthesisRequestID) {}
 
+    func setPriority(_ priority: TransportPriority, of id: SynthesisRequestID) {}
+
     func probe(_ request: ProbeRequest) async -> ProbeResult {
         .answered(status: 401, roundTripSeconds: 0.09)
     }
@@ -278,8 +280,8 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
                 #expect(head.isAudio)
                 let sink = MemorySink(planned: Self.planned())
                 opened = sink
-                // A reader that gives up after the first frame, and one that reads the whole
-                // piece from its start while it arrives (as the scheduler's analysis does).
+                // A listener that gives up after the first frame, and one that plays the
+                // whole piece from its start while it arrives.
                 impatient = Task { try await sink.bytes.read(at: 0, maxLength: 144) }
                 patient = Task { try await Self.readToEnd(sink.bytes) }
             case .bytes(let data):
@@ -316,9 +318,8 @@ private struct OneVoice: LocalVoiceProvider, NetworkPathMonitoring {
         #expect(await storage.isEnded)
     }
 
-    /// Decision 81: a broken transfer keeps nothing, and its reader (the analysis) reads what
-    /// arrived; nothing of it is played (decision 83). A reader waiting where it broke learns
-    /// it there; one behind it reads on to that point.
+    /// Decision 81: a broken transfer keeps nothing, and its readers play what arrived. A
+    /// reader waiting where it broke learns it there; one behind it reads on to that point.
     @Test func aBrokenTransferIsReadToWhereItBrokeAndNoFurther() async throws {
         let sink = MemorySink(planned: Self.planned())
         try await sink.append(Data(repeating: 0x55, count: 1_000))

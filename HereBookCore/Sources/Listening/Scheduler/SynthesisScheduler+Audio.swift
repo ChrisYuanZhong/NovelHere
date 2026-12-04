@@ -8,16 +8,22 @@ import TTSPlanning
 // What playback is told about audio (`ChapterAudio` with its Play First fallbacks,
 // `BufferLevel`), and retention.
 extension SynthesisScheduler {
-    /// `ChapterAudio` of one chapter as it is now: its stored pieces (decision 83: nothing
-    /// arriving plays); nil when the book or chapter is unknown or its stored audio cannot
-    /// be read. Its revision is taken before anything is read, so a snapshot begun after a
-    /// change always outranks one begun before it, whichever finishes loading first (the
-    /// coordinator keeps the highest): a piece stored while a snapshot loads is in the next
-    /// one, which outranks it.
+    /// `ChapterAudio` of one chapter as it is now; nil when the book or chapter is unknown
+    /// or its stored audio cannot be read. Its revision is taken before anything is read,
+    /// so a snapshot begun after a change always outranks one begun before it, whichever
+    /// finishes loading first (the coordinator keeps the highest). The pieces arriving are
+    /// taken with it, before the stored ones are read: a piece is stored before its flight
+    /// goes, so one stored while the snapshot loads is still listed as arriving, never in
+    /// neither list, which playback takes for a piece nothing of was kept (decision 81).
+    /// The next snapshot, which outranks this one, lists it stored.
     func chapterAudioSnapshot(_ chapter: ChapterKey) async -> ChapterAudio? {
         chapterAudioRevision += 1
         let revision = chapterAudioRevision
         let voices = playbackVoices
+        let arriving = flights.values
+            .filter { $0.chapter == chapter }
+            .compactMap(\.arriving)
+            .sorted { $0.sentenceRange.lowerBound < $1.sentenceRange.lowerBound }
         guard let loaded = await loadChapter(chapter, voices: voices) else { return nil }
         let view = view(of: loaded, voices: voices)
         // The buffer's and the downloads' coverage (decision 51 Play First): the coordinator
@@ -31,13 +37,16 @@ extension SynthesisScheduler {
                     configID: voice.configID, fingerprint: voice.fingerprint, coverage: voice.coverage,
                     servesOnly: view.servesOnly(forVoiceAt: index))
             },
-            localOnly: Array(view.localOnly.ranges), revision: revision,
+            arriving: arriving, localOnly: Array(view.localOnly.ranges), revision: revision,
             fallbacks: fallbacks)
     }
 
     func publishAudio(_ chapter: ChapterKey) async {
         guard let audio = await chapterAudioSnapshot(chapter) else { return }
         hub.yield(.audio(audio))
+        if let traced = trace.open?.flight, let flight = flights[traced], flight.chapter == chapter, flight.isArriving {
+            recordTrace(.arrivingAnnounced, flight: traced)
+        }
     }
 
     /// Sends `ChapterAudio` for the chapters of a pass that were not announced since the

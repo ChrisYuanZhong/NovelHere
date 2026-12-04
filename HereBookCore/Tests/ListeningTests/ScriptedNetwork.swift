@@ -1,6 +1,7 @@
 import CoreModel
 import Foundation
 import ListeningContracts
+import ListeningShared
 import Synchronization
 import TTSConfig
 import TTSControl
@@ -36,9 +37,14 @@ final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
         var sent: [Sent] = []
         var checks: [Check] = []
         var canceled: [SynthesisRequestID] = []
+        var hintMoves: [(id: SynthesisRequestID, priority: TransportPriority)] = []
         var checksPass = true
         var holdsAnswers = false
         var answersAsLongAsTheirText = false
+        /// With `answerWithTruth`: the book's spoken sentences, and the answers made so far.
+        var truthBook: [TruthAudio.Spoken]?
+        var truths: [SynthesisRequestID: (serverRate: String?, audio: Data, sentences: [TruthAudio.Sentence])] = [:]
+        var truthMisses: [String] = []
     }
 
     private let clock: any TimeSource
@@ -61,6 +67,10 @@ final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
         state.withLock { $0.canceled.append(id) }
     }
 
+    func setPriority(_ priority: TransportPriority, of id: SynthesisRequestID) {
+        state.withLock { $0.hintMoves.append((id, priority)) }
+    }
+
     func probe(_ request: ProbeRequest) async -> ProbeResult {
         let now = clock.now()
         let passes = state.withLock { state in
@@ -75,6 +85,13 @@ final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
     var requests: [Sent] { state.withLock { $0.sent } }
     var checks: [Check] { state.withLock { $0.checks } }
     var canceled: [SynthesisRequestID] { state.withLock { $0.canceled } }
+
+    /// The hint request `index` runs with now: the one it was sent with, or the last
+    /// `setPriority` moved it to.
+    func hint(of index: Int) -> TransportPriority {
+        let request = requests[index].request
+        return state.withLock { $0.hintMoves.last { $0.id == request.id } }?.priority ?? request.priority
+    }
 
     /// Checks time out (the link is gone although the path says otherwise) or pass again.
     func setChecksPass(_ passes: Bool) {
@@ -92,8 +109,55 @@ final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
         state.withLock { $0.answersAsLongAsTheirText = exact }
     }
 
+    /// Answers whose sentences lie where the test knows them (`TruthAudio`), for the
+    /// sentences of `book` (its spoken sentences in order, with their texts), at the speed
+    /// the request names. Ahead of `answerAsLongAsTheText`.
+    func answerWithTruth(_ book: [TruthAudio.Spoken]) {
+        state.withLock { $0.truthBook = book }
+    }
+
+    /// Request texts `answerWithTruth` could not find in its book (answered as long as
+    /// their text instead).
+    var truthMisses: [String] { state.withLock { $0.truthMisses } }
+
+    /// Where the sentences lie in the answer to the piece of `entryCount` sentences whose
+    /// entry `entry` is `position`, at `serverRate`: the truth of every answer made for it
+    /// (the same sentences at the same speed sound the same); nil when none was.
+    func truth(entryCount: Int, entry: Int, is position: SentencePosition, serverRate: String?) -> [TruthAudio.Sentence]? {
+        state.withLock { state in
+            state.truths.values.first {
+                $0.serverRate == serverRate && $0.sentences.count == entryCount
+                    && $0.sentences.indices.contains(entry) && $0.sentences[entry].position == position
+            }?.sentences
+        }
+    }
+
+    private func truthAnswer(for sent: Sent) -> Data? {
+        let (book, made) = state.withLock { ($0.truthBook, $0.truths[sent.request.id]) }
+        guard let book else { return nil }
+        if let made { return made.audio }
+        guard let sentences = TruthAudio.sentences(of: sent.request.text, in: book) else {
+            state.withLock { $0.truthMisses.append(sent.request.text) }
+            return nil
+        }
+        let rate = sent.request.config.serverRate
+        let answer = TruthAudio.answer(sentences, speed: rate.flatMap(Double.init) ?? 1)
+        state.withLock { $0.truths[sent.request.id] = (rate, answer.audio, answer.sentences) }
+        return answer.audio
+    }
+
+    /// Seconds of audio in request `index`'s answer (6,000 bytes a second).
+    func answerSeconds(of index: Int) -> TimeInterval {
+        Double(audio(for: requests[index]).count) / 6_000
+    }
+
+    /// With `answerAsLongAsTheText`, at the speed the request names: the voice makes the
+    /// speed (design-2 §1.7), so 0.2 s per character ÷ the speed.
     private func audio(for sent: Sent) -> Data {
-        AzureAudio.answer(forCharacters: sent.request.text.count, exact: state.withLock { $0.answersAsLongAsTheirText })
+        if let truth = truthAnswer(for: sent) { return truth }
+        let exact = state.withLock { $0.answersAsLongAsTheirText }
+        let speed = exact ? sent.request.config.serverRate.flatMap(Double.init) ?? 1 : 1
+        return AzureAudio.answer(forCharacters: sent.request.text.count, exact: exact, speed: speed)
     }
 
     /// Answers every request whose latency has passed on the clock. True when it answered any.
@@ -216,8 +280,8 @@ enum AzureAudio {
     /// ends in Azure's trailing silence, so the result decodes and is judged as one whole
     /// longer answer. Whole copies, at least one (16 s); with `exact`, cut at a 24 ms frame
     /// of 144 bytes to the length itself (as `ListeningSimulation.answersOfExactLength`).
-    static func answer(forCharacters characters: Int, exact: Bool = false) -> Data {
-        let length = Double(characters) * 0.2
+    static func answer(forCharacters characters: Int, exact: Bool = false, speed: Double = 1) -> Data {
+        let length = Double(characters) * 0.2 / (speed.isFinite && speed > 0 ? speed : 1)
         let copies = max(1, Int((length / seconds).rounded(exact ? .up : .toNearestOrAwayFromZero)))
         var data = Data()
         for _ in 0..<copies { data.append(mp3) }

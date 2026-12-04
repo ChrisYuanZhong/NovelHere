@@ -1,4 +1,4 @@
-import AudioStore
+@testable import AudioStore
 import BookLibrary
 import CoreModel
 import Foundation
@@ -272,10 +272,31 @@ final class ServicesRig {
     /// Waits until the renderer's pull tasks have decoded what they can.
     private func waitForPulls() async {
         for _ in 0..<2_000 {
-            let items = await renderer.snapshot().items
-            if items.allSatisfy({ $0.sourceIsDone || $0.isWaitingForRoom }) { return }
+            if await pullsAreDone() { return }
             try? await Task.sleep(for: .milliseconds(1))
         }
+    }
+
+    /// Every pull task has decoded what it can: its source is done, it waits for room in
+    /// the decode window, or it waits for bytes of a piece still arriving. The last is
+    /// known when every reader of the piece's file waits: each pulling item playing it and
+    /// the piece's analysis (decision 85: a piece plays while it arrives; without this a
+    /// step waited out the 2 s limit whenever the audio caught up with the arrival edge).
+    private func pullsAreDone() async -> Bool {
+        let pulling = await renderer.snapshot().items.filter { !$0.sourceIsDone && !$0.isWaitingForRoom }
+        guard !pulling.isEmpty else { return true }
+        let queue = services.coordinator.queue
+        var readers: [UUID: Int] = [:]
+        for item in pulling {
+            guard let piece = queue.first(where: { $0.id == item.id })?.cloudRun?.pieceID else { return false }
+            readers[piece, default: 0] += 1
+        }
+        for (piece, count) in readers {
+            guard let file = (try? await services.audioStore.bytes(for: piece)) as? PieceFile, file.isArriving,
+                  file.waitingReads >= count + 1
+            else { return false }
+        }
+        return true
     }
 
     // MARK: - Reading
