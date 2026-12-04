@@ -60,9 +60,9 @@ import TTSPlanning
         }
         #expect(playhead.sentence == harness.sentence(0, 2))
         // The pace is measured on the render as it is heard: 2,400 samples (0.1 s) per
-        // character at 1x, then the sentence pause after its "。".
+        // character at 1x, then the fixed gap after its "。".
         let characters = Double(chapter.sentences[2].ttsText.count)
-        let pace = (0.1 * characters + JoinPolicy.localSentencePauseSeconds) / characters
+        let pace = (0.1 * characters + JoinPolicy.localSentenceGapSeconds) / characters
         #expect(abs(playhead.secondsPerCharacter - pace) < 1e-6)
         #expect(abs(playhead.remainingSeconds - pace * characters) < 1e-6)
         await harness.play(item: 0)

@@ -306,7 +306,7 @@ final class SeamPositions: ListeningPositionStore {
 }
 
 /// Review measurement: the pause between two on-device sentences, each rendered on its own,
-/// given its sentence pause as the coordinator gives it (`LocalSpeech.withSentencePause`)
+/// given its gap as the coordinator gives it (`LocalSpeech.withSentenceGap`)
 /// and queued back to back (PLAN 6.7 hand-off step 2), next to the voice's own pause when
 /// it speaks both in one utterance. Skipped when no zh-CN voice is installed.
 @Suite struct ReviewOnDeviceJoinTests {
@@ -326,7 +326,7 @@ final class SeamPositions: ListeningPositionStore {
         else { return }
         let first = "我冒了严寒，回到相隔二千余里，别了二十余年的故乡去。"
         let second = "时候既然是深冬，天气又阴晦了。"
-        let one = LocalSpeech.withSentencePause(try await provider.render(first, voiceID: voice.id), after: first).samples
+        let one = LocalSpeech.withSentenceGap(try await provider.render(first, voiceID: voice.id), after: first).samples
         let two = try await provider.render(second, voiceID: voice.id).samples
         let both = try await provider.render(first + second, voiceID: voice.id).samples
         let a = Self.edges(one)

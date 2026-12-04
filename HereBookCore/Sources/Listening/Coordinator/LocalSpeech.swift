@@ -13,16 +13,17 @@ import TTSPlanning
 ///   the coordinator excludes it for the session, and the next one is tried;
 /// - `nothingToSay`: not the voice's fault; the sentence is passed over.
 ///
-/// A sentence that ends with sentence-final punctuation is given the voice's pause after
-/// it (`withSentencePause`), so sentences queued one after another pause as the voice does
-/// between sentences it speaks together.
+/// A sentence that ends with sentence-final punctuation is given a fixed gap after it
+/// (`withSentenceGap`, `JoinPolicy.localSentenceGapSeconds`), so sentences queued one after
+/// another pause about as the voice does between sentences it speaks together.
 ///
 /// Runs outside the coordinator's gate, in a task of its own: a render takes about as long
 /// as speaking the sentence, and a broken voice the watchdog's time.
 enum LocalSpeech {
     enum Outcome: Sendable {
-        /// The sentence with its pause, the voice that spoke it, and how loud it is
-        /// (`SpeechLevelMeter`, measured here rather than on the main actor).
+        /// The sentence as the voice rendered it, followed by the fixed gap when it ends with
+        /// sentence-final punctuation (`withSentenceGap`); the voice that spoke it; and how
+        /// loud it is (`SpeechLevelMeter`, measured here rather than on the main actor).
         case rendered(PCMChunk, LocalVoice, levelDBFS: Double?)
         case nothingToSay
         /// No installed voice could render it.
@@ -67,7 +68,7 @@ enum LocalSpeech {
             do {
                 let chunk = try await provider.render(text, voiceID: voice.id, rate: rate)
                 let level = SpeechLevelMeter.level(of: chunk.samples)
-                return result(.rendered(withSentencePause(chunk, after: text), voice, levelDBFS: level))
+                return result(.rendered(withSentenceGap(chunk, after: text), voice, levelDBFS: level))
             } catch LocalVoiceError.voiceNotInstalled {
                 stale.insert(voice.id)
                 installed = await provider.installedVoices()
@@ -83,19 +84,15 @@ enum LocalSpeech {
         return result(.canceled)
     }
 
-    /// `chunk` ending in at least `JoinPolicy.localSentencePauseSeconds` of silence when
-    /// `text` ends with sentence-final punctuation (`AlignmentSentence`, as the aligner and
-    /// the cloud joins read it); as it is otherwise, where the voice pauses briefly or not
-    /// at all.
-    static func withSentencePause(_ chunk: PCMChunk, after text: String) -> PCMChunk {
+    /// `chunk` followed by `JoinPolicy.localSentenceGapSeconds` of silence when `text` ends
+    /// with sentence-final punctuation (`AlignmentSentence`, as the aligner and the cloud
+    /// joins read it); as it is otherwise, where the voice pauses briefly or not at all.
+    /// Whatever the voice ends the sentence with (silence, a breath, its noise floor) is kept
+    /// and not measured: the gap is the same after every sentence of every voice.
+    static func withSentenceGap(_ chunk: PCMChunk, after text: String) -> PCMChunk {
         guard AlignmentSentence(ttsText: text).endsWithSentenceFinalPunctuation else { return chunk }
-        var detector = SilenceDetector()
-        _ = detector.add(chunk.samples)
-        var trailing = 0
-        if let run = detector.openRun, run.endSample == detector.sampleCount { trailing = run.sampleCount }
-        let missing = CanonicalAudio.sampleCount(forSeconds: JoinPolicy.localSentencePauseSeconds) - trailing
-        guard missing > 0 else { return chunk }
-        return PCMChunk(startSample: chunk.startSample, samples: chunk.samples + [Float](repeating: 0, count: missing))
+        let gap = [Float](repeating: 0, count: CanonicalAudio.sampleCount(forSeconds: JoinPolicy.localSentenceGapSeconds))
+        return PCMChunk(startSample: chunk.startSample, samples: chunk.samples + gap)
     }
 }
 

@@ -40,8 +40,8 @@ import TTSPlanning
 ///   in memory but at most one queued in the renderer (PLAN 6.7 hand-off step 2),
 ///   gain-matched to the last cloud piece played, or before any, to the cloud voice's
 ///   stored piece nearest to it (`SpeechLevelMeter.gain(from:to:)` with
-///   `PieceRecord.speechLevelDBFS`), and ending in the voice's sentence pause
-///   (`JoinPolicy.localSentencePauseSeconds`);
+///   `PieceRecord.speechLevelDBFS`), and, when it ends with sentence-final punctuation,
+///   followed by a fixed gap (`JoinPolicy.localSentenceGapSeconds`);
 /// - `skipped`: nothing.
 /// At most `JoinPolicy.itemsQueuedAhead` items are queued beyond the one playing.
 ///

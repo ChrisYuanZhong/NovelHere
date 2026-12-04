@@ -128,7 +128,7 @@ Three runs of each sequence; the tap delivers what the time-pitch unit puts out.
 Measured on this Mac through the offline renderer, from the coordinator's own join rule (PLAN §6.9 "Joins"):
 
 - Between two cloud pieces inside a paragraph, with the earlier piece keeping its trailing pause after sentence-final punctuation and the later piece's lead trimmed to 0.05 s: 0.666 / 0.694 / 0.670 / 0.700 s for the A_80 / A_300 / A_700 / A_1000 answers, against the voice's own sentence-pause medians of 0.72 / 0.68 / 0.67 / 0.68 s inside one answer. Rendered chapter joins at 1x: 0.67–0.68 s; between paragraphs 0.75 s; at 2.5x 0.27 s against 0.28 s. No clicks found.
-- On-device voice (Tingting, compact), sentence by sentence with the padding the coordinator adds: 0.390 s between sentences against 0.380 s inside one utterance. Premium and enhanced voices were not measured.
+- On-device voice (Tingting, compact), sentence by sentence with the padding the coordinator adds: 0.390 s between sentences against 0.380 s inside one utterance. (Then the padding topped the measured ending up to 0.38 s; since decision 86 it is a fixed 0.19 s after the voice's own ending, which for Tingting is 0.19 s.) Premium and enhanced voices were not measured.
 - One voice only (zh-CN-XiaoxiaoMultilingualNeural, default rate and style). Other voices and `prosody` rates are re-checked on a device (M8).
 
 ## Not measured

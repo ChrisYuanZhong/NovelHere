@@ -366,20 +366,29 @@ import TTSPlanning
 
     // MARK: - The on-device voice next to the cloud voice (PLAN 6.7 hand-off step 2)
 
-    /// An on-device sentence that ends a sentence ends in the voice's sentence pause; one
-    /// cut short (no sentence-final punctuation) does not.
-    @Test func anOnDeviceSentenceEndsInTheVoicesSentencePause() {
-        let pause = CanonicalAudio.sampleCount(forSeconds: JoinPolicy.localSentencePauseSeconds)
+    /// An on-device sentence that ends with sentence-final punctuation is followed by the
+    /// fixed gap, whatever the voice ends it with (decision 86: nothing is measured); one cut
+    /// short (no sentence-final punctuation) is as the voice rendered it.
+    @Test func anOnDeviceSentenceIsFollowedByTheFixedGap() {
+        let gap = CanonicalAudio.sampleCount(forSeconds: JoinPolicy.localSentenceGapSeconds)
+        #expect(gap == 4_560)
         let speech = [Float](repeating: 0.1, count: 24_000)
-        // 0.19 s of its own silence: topped up to the pause.
-        let ownSilence = CanonicalAudio.sampleCount(forSeconds: 0.19)
-        let rendered = PCMChunk(samples: speech + [Float](repeating: 0, count: ownSilence))
-        #expect(LocalSpeech.withSentencePause(rendered, after: "天气又阴晦了。").samples.count == speech.count + pause)
-        #expect(LocalSpeech.withSentencePause(rendered, after: "“天气又阴晦了！”").samples.count == speech.count + pause)
-        #expect(LocalSpeech.withSentencePause(rendered, after: "冷风吹进船舱中，").samples == rendered.samples)
-        // Already long enough: as it is.
-        let long = PCMChunk(samples: speech + [Float](repeating: 0, count: pause + 2_400))
-        #expect(LocalSpeech.withSentencePause(long, after: "天气又阴晦了。").samples == long.samples)
+        let tails: [(String, [Float])] = [
+            ("its own silence (Tingting: 0.19 s)", [Float](repeating: 0, count: 4_560)),
+            ("no silence", []),
+            ("a breath above -50 dBFS", [Float](repeating: 0.01, count: 7_200)),
+            ("a noise floor", (0..<7_200).map { $0 % 2 == 0 ? 0.005 : -0.005 }),
+            ("a long silence", [Float](repeating: 0, count: 24_000)),
+        ]
+        for (name, tail) in tails {
+            let rendered = PCMChunk(startSample: 480, samples: speech + tail)
+            for text in ["天气又阴晦了。", "“天气又阴晦了！”", "Is it?"] {
+                let given = LocalSpeech.withSentenceGap(rendered, after: text)
+                #expect(given.startSample == rendered.startSample, "\(name), \(text)")
+                #expect(given.samples == rendered.samples + [Float](repeating: 0, count: gap), "\(name), \(text)")
+            }
+            #expect(LocalSpeech.withSentenceGap(rendered, after: "冷风吹进船舱中，") == rendered, "\(name)")
+        }
     }
 
     /// Back to the cloud voice inside a paragraph: the cloud piece keeps its lead, since no

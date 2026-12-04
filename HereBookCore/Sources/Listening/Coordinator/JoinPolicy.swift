@@ -23,12 +23,14 @@ public enum JoinPolicy {
     /// At a join inside a paragraph the later piece is entered this long before its
     /// `speechStart`: the pause is the earlier piece's.
     public static let keptLeadSilenceSeconds: TimeInterval = 0.05
-    /// Silence an on-device sentence that ends with sentence-final punctuation ends in, at
-    /// least (PLAN 6.7 hand-off step 2: each sentence is rendered on its own, and the voice
-    /// ends one with less silence than it pauses between two it speaks together). Measured
-    /// on Tingting (compact, zh-CN): 0.19 s after a sentence rendered alone, 0.38 s between
-    /// two sentences in one utterance.
-    public static let localSentencePauseSeconds: TimeInterval = 0.38
+    /// Silence added after an on-device sentence that ends with sentence-final punctuation,
+    /// after whatever the voice ends it with (PLAN 6.9 "Joins", decision 86: each sentence is
+    /// rendered on its own, and a voice ends one with less silence than it pauses between two
+    /// it speaks together). A product constant, never measured against the audio: Tingting
+    /// (compact, zh-CN) ends a sentence rendered alone with 0.19 s and pauses 0.38 s between
+    /// two in one utterance, so this keeps its pause; another voice pauses its own ending
+    /// plus this.
+    public static let localSentenceGapSeconds: TimeInterval = 0.19
     /// Fade-in when audio is entered in the middle of a piece (PLAN 6.4 rule 3;
     /// `RenderItem.fadeInSamples`): at a detected silence, or in a stored piece at the
     /// aligner's estimate where no unit would otherwise last more than two sentences
