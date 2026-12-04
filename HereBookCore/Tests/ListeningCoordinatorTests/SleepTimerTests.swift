@@ -84,6 +84,83 @@ import TTSPlanning
         #expect(harness.positions.saves.last?.position == TextPosition(chapterIndex: 1, utf16Offset: 0))
     }
 
+    /// End of Chapter set in the book's last chapter: the book ended, which counts as a
+    /// Stop (decision 91), as it does with no timer: no longer the active progress, off the
+    /// lock screen, its listening position gone.
+    @Test func theTimersLastChapterBeingTheBooksEndsTheBook() async throws {
+        let harness = await Self.harness()
+        try await harness.coordinator.open(bookID: Fixture.bookID, at: .chapter(2))
+        _ = try await harness.coordinator.play()
+        await harness.settle()
+        await harness.play(item: 0)
+        await harness.coordinator.setSleepTimer(.endOfChapter)
+        await harness.deliver(.finished(harness.queue[0].id))
+        #expect(harness.lifecycleEvents.contains(.sleepTimerFired))
+        #expect(harness.playbackEvents.contains(.endOfBook))
+        #expect(harness.coordinator.snapshot.state == .ended)
+        #expect(harness.coordinator.snapshot.sleepTimer == nil)
+        #expect(harness.coordinator.snapshot.activeBookID == nil)
+        #expect(!harness.coordinator.snapshot.hasListeningPosition)
+        await harness.coordinator.positionWriter.flushed()
+        #expect(harness.positions.listening[Fixture.bookID] == nil)
+    }
+
+    /// After the end, a reader place left from before the reader closed is not where a play
+    /// starts: the end puts the reading place where it wrote the reading progress, as a Stop
+    /// does, and the reader's rests no longer move the finished book's last sentence.
+    @Test func afterTheEndAnOldReaderPlaceIsForgotten() async throws {
+        let harness = await Self.harness()
+        let early = await harness.chapter(0)
+        harness.coordinator.setReaderBook(Fixture.bookID)
+        harness.coordinator.setReadingPlace(
+            TextPosition(chapterIndex: 0, utf16Offset: early.sentences[1].sentence.range.lowerBound), bookID: Fixture.bookID)
+        harness.coordinator.setReaderBook(nil)
+        try await harness.coordinator.open(bookID: Fixture.bookID, at: .chapter(2))
+        _ = try await harness.coordinator.play()
+        await harness.settle()
+        await harness.play(item: 0)
+        harness.renderer.setPosition(RenderPosition(item: harness.queue[0].id, sample: CanonicalAudio.sampleCount(forSeconds: 2.2)))
+        await harness.advance(to: harness.coordinator.boundaryDeadline!)
+        await harness.deliver(.finished(harness.queue[0].id))
+        #expect(harness.coordinator.snapshot.state == .ended)
+        #expect(harness.highlighted == harness.sentence(2, 1))
+        await harness.coordinator.placeAtReadingPlace()
+        #expect(harness.coordinator.snapshot.state == .ended)
+        #expect(harness.highlighted == harness.sentence(2, 1))
+        _ = try await harness.coordinator.play()
+        await harness.settle()
+        #expect(harness.queue.first?.chapterIndex == 2)
+        #expect(harness.queue.first?.cloudRun?.plan.firstEntry == 1)
+    }
+
+    /// A reader showing the book at the end hands its place, as to the players' Stop over
+    /// the reader: the text read back in an earlier chapter while the voice went on to the
+    /// end is the reading progress written and where a play starts, not the last sentence.
+    @Test func aReaderShowingTheBookKeepsItsPlaceAtTheEnd() async throws {
+        let harness = await Self.harness()
+        try await harness.coordinator.open(bookID: Fixture.bookID, at: .chapter(2))
+        _ = try await harness.coordinator.play()
+        await harness.settle()
+        await harness.play(item: 0)
+        let early = await harness.chapter(0)
+        let readerPlace = TextPosition(chapterIndex: 0, utf16Offset: early.sentences[1].sentence.range.lowerBound)
+        harness.coordinator.setReaderBook(Fixture.bookID)
+        harness.coordinator.setReadingPlace(readerPlace, bookID: Fixture.bookID)
+        harness.renderer.setPosition(RenderPosition(item: harness.queue[0].id, sample: CanonicalAudio.sampleCount(forSeconds: 2.2)))
+        await harness.advance(to: harness.coordinator.boundaryDeadline!)
+        await harness.deliver(.finished(harness.queue[0].id))
+        #expect(harness.coordinator.snapshot.state == .ended)
+        #expect(harness.highlighted == harness.sentence(2, 1))
+        await harness.coordinator.positionWriter.flushed()
+        #expect(harness.positions.listening[Fixture.bookID] == nil)
+        #expect(harness.positions.clears.last?.reading?.position == readerPlace)
+        #expect(harness.coordinator.readingPlace(of: Fixture.bookID) == readerPlace)
+        _ = try await harness.coordinator.play()
+        await harness.settle()
+        #expect(harness.queue.first?.chapterIndex == 0)
+        #expect(harness.queue.first?.cloudRun?.plan.firstEntry == 1)
+    }
+
     @Test func nChaptersCountTheChapterEndsPlayedThrough() async throws {
         let harness = await Self.harness()
         _ = try await harness.openAndPlay()
@@ -121,15 +198,25 @@ import TTSPlanning
         #expect(harness.coordinator.snapshot.state == .ended)
         #expect(harness.highlighted == harness.sentence(2, 1))
         #expect(harness.session.deactivations == 0)
-        #expect(harness.nowPlaying.clearCount == 0)
+        // Its listening is no longer the active progress (decision 91): off the lock screen.
+        #expect(harness.coordinator.snapshot.activeBookID == nil)
+        #expect(harness.nowPlaying.clearCount == 1)
         await harness.coordinator.positionWriter.flushed()
+        #expect(harness.positions.active == nil)
         let chapter = await harness.chapter(2)
-        #expect(harness.positions.saves.last?.position == TextPosition(chapterIndex: 2, utf16Offset: chapter.sentences[1].sentence.range.lowerBound))
+        let last = TextPosition(chapterIndex: 2, utf16Offset: chapter.sentences[1].sentence.range.lowerBound)
+        #expect(harness.positions.saves.last?.position == last)
+        // The end counts as a Stop (decision 91): the listening position goes, the reading
+        // progress is written where listening ended.
+        #expect(harness.positions.listening[Fixture.bookID] == nil)
+        #expect(harness.positions.clears.last?.reading?.position == last)
+        #expect(!harness.coordinator.snapshot.hasListeningPosition)
 
-        // Play at the end plays the last sentence again.
+        // Play at the end plays the last sentence again, the active progress again.
         _ = try await harness.coordinator.play()
         await harness.settle()
         #expect(harness.queue.first?.cloudRun?.plan.firstEntry == 1)
+        #expect(harness.coordinator.snapshot.activeBookID == Fixture.bookID)
     }
 
     @Test func aTimerCanBeCanceled() async throws {

@@ -4,31 +4,30 @@ import Listening
 import ListeningCoordinator
 import Storage
 
-/// What "Audiobook Continue" (requests-4 decision 21) plays: the book read or listened to
-/// last, with nothing to choose. Pure: the intent hands in the first snapshot of
-/// `HereBookServices.positions()`, the books on the shelf and what the coordinator has open.
+/// What "Audiobook Continue" (requests-4 decision 21) and the Home Screen menu (decision 78)
+/// play, with nothing to choose (decision 91). Pure: the intent hands in the first snapshot of
+/// `HereBookServices.positions()`, the books on the shelf and the coordinator's snapshot (the
+/// open book, the active listening progress, whether audio is heard).
 ///
-/// - The book: the one whose latest position save (reading or listening) is newest. A
-///   position of a book no longer on the shelf is skipped. Ties go to the open book, then
-///   to the smaller id, so the choice never depends on dictionary order.
-/// - The place: its listening position whenever it has one (`.resume`), wherever it was
-///   read since, as every play does (requests-5 decision 39: only 从这里朗读 moves where
-///   listening resumes); a book with none (never listened to, or stopped in the app,
-///   decision 68) starts at its reading progress (`Start.reading`): opened with `.resume` too,
-///   which for such a book is the reader's place in it, else its reading position, and
-///   writes nothing before the play (C16, C17). After a Stop the stopped book is the newest
-///   activity (Stop stamps its reading position), so Continue plays it from there, even
-///   while another book has a listening position.
-/// - No positions at all: the open book, where it is. No book at all: `.noBookOpen`.
 /// - While audio plays, nothing moves: "continue" keeps playing what plays.
+/// - The active listening progress (`NowPlayingSnapshot.activeBookID`), paused, whatever was
+///   read since: its book from its listening position (`.resume`). Reading or opening other
+///   books never changes it; only listening does.
+/// - With none (never listened to, stopped in the app, the book ended, decision 68): the
+///   latest reading progress, the book whose reading position was saved last, from there
+///   (`OpenPosition.readingProgress`), whatever listening position that book keeps of its
+///   own. After a Stop that is usually the stopped book (Stop stamps its reading position),
+///   until another book is read. A position of a book no longer on the shelf is skipped.
+///   Ties go to the open book, then to the smaller id, so the choice never depends on
+///   dictionary order.
+/// - No reading position at all: the open book, where it is. No book at all: `.noBookOpen`.
 nonisolated struct ContinuePlan: Equatable {
     /// Where the chosen book starts.
     enum Start: Equatable {
-        /// The stored listening position (`OpenPosition.resume`).
+        /// The active progress's listening position (`OpenPosition.resume`).
         case listening
-        /// The reading progress: the coordinator's resume of a book with no listening
-        /// position (`OpenPosition.resume`, which follows a re-import); the stored reading
-        /// position is kept here for the tests and the log.
+        /// The reading progress (`OpenPosition.readingProgress`): the reader's place in the
+        /// book, else its stored reading position, kept here for the tests and the log.
         case reading(TextPosition)
     }
 
@@ -36,9 +35,15 @@ nonisolated struct ContinuePlan: Equatable {
         var bookID: String
         var start: Start
 
-        /// Where the coordinator opens it: `.resume` for both starts (decision 68: a book
-        /// with no listening position resumes at its reading progress, writing nothing).
-        var openPosition: OpenPosition { .resume }
+        /// Where the coordinator opens it. Neither writes anything before the play (C16,
+        /// C17): a book opened at its reading progress gets a listening position once audio
+        /// starts (decision 68).
+        var openPosition: OpenPosition {
+            switch start {
+            case .listening: .resume
+            case .reading: .readingProgress
+            }
+        }
     }
 
     /// The book that plays.
@@ -48,24 +53,33 @@ nonisolated struct ContinuePlan: Equatable {
 
     /// - Parameters:
     ///   - openBookID: the book open in the coordinator, if any.
+    ///   - activeBookID: the active listening progress's book (`NowPlayingSnapshot
+    ///     .activeBookID`), if any.
     ///   - isPlaying: audio is heard now (`AppModel.isAudible`).
     ///   - positions: every book's positions, as stored (`HereBookServices.positions()`).
     ///   - books: the ids of the books on the shelf.
-    /// - Throws: `.playback(.noBookOpen)` when no book has a position and none is open.
+    /// - Throws: `.playback(.noBookOpen)` when nothing is active, no book has a reading
+    ///   position and none is open.
     init(
-        openBookID: String?, isPlaying: Bool, positions: [String: BookPositions], books: Set<String>
+        openBookID: String?, activeBookID: String?, isPlaying: Bool, positions: [String: BookPositions],
+        books: Set<String>
     ) throws(IntentFailure) {
         if isPlaying, let openBookID {
             bookID = openBookID
             opening = nil
             return
         }
-        let candidates = positions.compactMap { id, positions -> (id: String, positions: BookPositions, latest: Date)? in
-            guard books.contains(id), let latest = Self.latestSave(positions) else { return nil }
-            return (id, positions, latest)
+        if let activeBookID, books.contains(activeBookID) {
+            bookID = activeBookID
+            opening = activeBookID == openBookID ? nil : Opening(bookID: activeBookID, start: .listening)
+            return
+        }
+        let candidates = positions.compactMap { id, positions -> (id: String, reading: SavedPosition)? in
+            guard books.contains(id), let reading = positions.reading else { return nil }
+            return (id, reading)
         }
         let newest = candidates.max { lhs, rhs in
-            if lhs.latest != rhs.latest { return lhs.latest < rhs.latest }
+            if lhs.reading.updatedAt != rhs.reading.updatedAt { return lhs.reading.updatedAt < rhs.reading.updatedAt }
             if (lhs.id == openBookID) != (rhs.id == openBookID) { return rhs.id == openBookID }
             return lhs.id > rhs.id
         }
@@ -76,19 +90,7 @@ nonisolated struct ContinuePlan: Equatable {
             return
         }
         bookID = newest.id
-        let start = Self.start(newest.positions)
-        opening = newest.id == openBookID && start == .listening ? nil : Opening(bookID: newest.id, start: start)
-    }
-
-    /// The later of a book's two saves; nil when it has neither.
-    static func latestSave(_ positions: BookPositions) -> Date? {
-        [positions.reading?.updatedAt, positions.listening?.updatedAt].compactMap(\.self).max()
-    }
-
-    /// The listening position whenever the book has one; else the reading position.
-    static func start(_ positions: BookPositions) -> Start {
-        guard positions.listening == nil, let reading = positions.reading else { return .listening }
-        return .reading(reading.position)
+        opening = Opening(bookID: newest.id, start: .reading(newest.reading.position))
     }
 
     /// Opens if the plan says so, then plays; returns what the play committed to.

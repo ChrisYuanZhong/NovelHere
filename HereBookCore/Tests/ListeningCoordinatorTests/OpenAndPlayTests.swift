@@ -23,6 +23,8 @@ import TTSPlanning
         #expect(harness.coordinator.snapshot.book == nil)
     }
 
+    /// The active listening progress reopened (a launch, decision 91): paused at its stored
+    /// sentence, on the lock screen. A book only opened to read is not (`ActiveProgressTests`).
     @Test func openingLeavesPlaybackPausedAtTheStoredSentence() async throws {
         let harness = Harness()
         let chapter = await harness.chapter(0)
@@ -33,6 +35,7 @@ import TTSPlanning
             bookID: Fixture.bookID)
         await harness.store(chapter: 0, [0..<6])
         await harness.start()
+        await harness.coordinator.restoreActiveProgress(bookID: Fixture.bookID)
         try await harness.coordinator.open(bookID: Fixture.bookID)
         await harness.settle()
 

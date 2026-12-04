@@ -1,6 +1,7 @@
 import CoreModel
 import Foundation
 import Listening
+import ListeningContracts
 import ListeningCoordinator
 import ListeningShared
 import OSLog
@@ -12,31 +13,54 @@ import TTSPlanning
 // decision 73), 回到朗读位置 (decision 47).
 extension ReaderModel {
     /// The reader's book is being read aloud (or audio for it is on its way): from the
-    /// snapshot's book and state alone (`AppModel.playing`), so the bottom bar's play button
-    /// is not drawn again as the buffer moves.
+    /// snapshot's book and state alone (`AppModel.playing`). The reading progress follows
+    /// the voice only then (`ReadingProgressKeeper`): another book heard moves nothing here.
     var isPlayingHere: Bool {
         app.playing.book?.bookID == bookID && AppModel.isAudible(app.playing.state)
     }
 
-    /// The reader's book has listening progress (decision 68, `ListeningProgress`): the bar's
-    /// Stop shows. Open for listening here: its listening position; else a stored one.
-    var hasListeningProgress: Bool {
-        ListeningProgress.isShown(
-            isOpenHere: app.playing.book?.bookID == bookID, openHasPosition: app.playing.hasListeningPosition,
-            stored: storedListening)
+    /// A book is being read aloud, this one or another (or audio for it is on its way): the
+    /// bar's play button shows Pause (decision 91), and is not drawn again as the buffer
+    /// moves.
+    var isListeningAudible: Bool {
+        app.playing.book != nil && AppModel.isAudible(app.playing.state)
     }
 
-    /// Pauses this book, or starts it (requests-5 decisions 38, 39, `ReaderPlay`): a book with
-    /// a listening position resumes it wherever the reader is, and the text glides there
-    /// (decision 69); a book with none (never listened to, or stopped: decision 68) starts at
-    /// the reader's place (the top line, or the first sentence that starts on the page) and
-    /// has one once audio starts: nothing is written for a play that fails. When another
-    /// book, or none, is open for listening, this one is opened first, at its own listening
-    /// position.
+    /// A book's listening is the active listening progress, this one's or another's (decision
+    /// 91, `ListeningProgress`): the bar's Stop shows, and stops it.
+    var hasListeningProgress: Bool {
+        ListeningProgress.isShown(activeBookID: app.playing.activeBookID)
+    }
+
+    /// The title of the book the bar's Play, Pause and Stop act on when it is not this one
+    /// (decision 91), for VoiceOver; nil when they act on this book.
+    var otherListenedTitle: String? {
+        let playing = app.playing
+        let target = playing.book.flatMap { AppModel.isAudible(playing.state) ? $0 : nil }?.bookID
+            ?? playing.activeBookID
+        guard let target, target != bookID else { return nil }
+        if playing.book?.bookID == target { return playing.book?.title }
+        return app.books.first { $0.id == target }?.metadata.title
+    }
+
+    /// Pauses what is read aloud, or plays (requests-5 decisions 38, 39; decision 91,
+    /// `ReaderPlay`). Another book's paused listening, the active progress, resumes where it
+    /// stopped, and this reader's text stays. Else this book: with a listening position it
+    /// resumes wherever the reader is, and the text glides there (decision 69); with none
+    /// (never listened to, or stopped: decision 68) it starts at the reader's place (the top
+    /// line, or the first sentence that starts on the page) and has one once audio starts:
+    /// nothing is written for a play that fails. When another book, or none, is open for
+    /// listening, this one is opened first, at its own listening position.
     func playOrPause() async {
-        if ReaderPlay.choice(snapshot: app.services.coordinator.snapshot, bookID: bookID) == .pause {
+        switch ReaderPlay.choice(snapshot: app.services.coordinator.snapshot, bookID: bookID) {
+        case .pause:
             await app.services.coordinator.pause()
             return
+        case .resumeActive:
+            await playActive()
+            return
+        case .resume, .fromReadingPlace:
+            break
         }
         let bookID = bookID
         let start = await playStart()
@@ -66,10 +90,33 @@ extension ReaderModel {
         }
     }
 
-    /// The reader's Stop (decision 68): the book stops if it is the one heard, its listening
-    /// position goes, and the reading progress is the reader's kept one
-    /// (`ReadingProgressKeeper.placeNow`: also mid-fling).
+    /// Another book's listening, the active progress, plays on where it stopped (decision
+    /// 91): opened first in the rare case it is not the open book (a launch that could not
+    /// open it, a play of another book that failed). Nothing in this reader moves. A failure
+    /// is shown with the shared wording (`PlaybackError.message`).
+    private func playActive() async {
+        let coordinator = app.services.coordinator
+        guard let active = coordinator.snapshot.activeBookID else { return }
+        do throws(PlaybackError) {
+            if coordinator.snapshot.book?.bookID != active {
+                try await coordinator.open(bookID: active, at: .resume)
+            }
+            try await coordinator.play()
+        } catch {
+            playbackError = error
+        }
+    }
+
+    /// The reader's Stop (decisions 68, 91): stops the active listening progress, this book's
+    /// or another's. Its listening position goes; the reading progress written is the
+    /// reader's kept one (`ReadingProgressKeeper.placeNow`: also mid-fling) only for this
+    /// book, never this reader's place as another book's.
     func stopListening() async {
+        guard let active = app.services.coordinator.snapshot.activeBookID else { return }
+        guard active == bookID else {
+            await app.stopListening(bookID: active, readerPlace: nil, from: .reader)
+            return
+        }
         let live = surface?.place ?? place
         let readerPlace = progress?.placeNow(live: live) ?? live ?? currentPosition
         await app.stopListening(bookID: bookID, readerPlace: readerPlace, from: .reader)
@@ -99,7 +146,9 @@ extension ReaderModel {
         let coordinator = app.services.coordinator
         do throws(PlaybackError) {
             try await commands(coordinator)
-            if let playing = ListeningMark.shown(in: coordinator.snapshot, bookID: bookID, stored: storedListening) {
+            // Only this book's sentence: another book's offsets mean nothing in this text.
+            if coordinator.snapshot.book?.bookID == bookID,
+               let playing = ListeningMark.shown(in: coordinator.snapshot, bookID: bookID, stored: storedListening) {
                 revealListening(playing, as: .explicit)
                 // Heard now: the text follows the voice, and where it stands is the reading
                 // progress (decision 68), also before the glide's own rest (the mirror may not
@@ -230,9 +279,10 @@ extension ReaderModel {
     /// the connection is warmed with a free, keyless check, so the first request does not
     /// wait for DNS, TCP and TLS. The facade decides whether anything is sent: nothing
     /// without consent and a usable cloud voice, nor when the voice in use has the sentence
-    /// at the listening position stored.
+    /// at the listening position stored. Play acts on the active listening progress, another
+    /// book's too (decision 91): that book is the one warmed for.
     func prepareToPlay() async {
-        await app.prepareToPlay(bookID: bookID, from: "Reader")
+        await app.prepareToPlay(bookID: app.services.coordinator.snapshot.activeBookID ?? bookID, from: "Reader")
     }
 
     /// 回到朗读位置: the sentence comes into view at once, even while the text is still

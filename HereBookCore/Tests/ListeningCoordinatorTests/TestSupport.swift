@@ -234,6 +234,9 @@ final class MemoryPositions: ListeningPositionStore {
         var reading: [String: DatedPosition] = [:]
         var saves: [StoredListeningPosition] = []
         var clears: [(bookID: String, reading: StopReading?)] = []
+        /// The active listening progress's book as written (decision 91), and every write.
+        var active: String?
+        var activeWrites: [String?] = []
         var failsReads = false
         var failsClears = false
         var holdsPositions = false
@@ -293,7 +296,16 @@ final class MemoryPositions: ListeningPositionStore {
         }
     }
 
+    func setActive(bookID: String?) async throws {
+        state.withLock {
+            $0.active = bookID
+            $0.activeWrites.append(bookID)
+        }
+    }
+
     var saves: [StoredListeningPosition] { state.withLock { $0.saves } }
+    var active: String? { state.withLock { $0.active } }
+    var activeWrites: [String?] { state.withLock { $0.activeWrites } }
     var clears: [(bookID: String, reading: StopReading?)] { state.withLock { $0.clears } }
     var listening: [String: StoredListeningPosition] { state.withLock { $0.positions } }
 

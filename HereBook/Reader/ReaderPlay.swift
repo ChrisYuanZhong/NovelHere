@@ -2,25 +2,33 @@ import CoreModel
 import Foundation
 import ListeningCoordinator
 
-/// What the reader's play button does (requests-5 decisions 38, 39), decided from the
-/// coordinator's snapshot once the reader's book is open for listening.
+/// What the reader's play button does (requests-5 decisions 38, 39; decision 91), decided
+/// from the coordinator's snapshot. It acts on the one active listening progress, in
+/// whichever book the reader shows; only with none does it start the reader's own book.
 enum ReaderPlay: Equatable {
-    /// The book is read aloud: pause it.
+    /// A book is read aloud, this one or another: pause it.
     case pause
-    /// The book has a listening position: resume it, wherever the reader is; the text then
-    /// glides to it (decision 69) and follows it. Only 从这里朗读 moves the listening position.
+    /// Another book's listening is the active progress, paused: resume it where it stopped.
+    /// The reader's text stays where it is.
+    case resumeActive
+    /// This book's listening is the active progress, or none is and this book has a
+    /// listening position: resume it, wherever the reader is; the text then glides to it
+    /// (decision 69) and follows it. Only 从这里朗读 moves the listening position.
     case resume
-    /// The book has no listening position (never listened to, or stopped: decision 68):
-    /// start at the sentence that holds the reader's place (the top line of the scrolling
-    /// text, or the first sentence that starts on the page, `ReaderPlayStart`).
+    /// None is active and this book has no listening position (never listened to, stopped:
+    /// decision 68, or ended, which the owner counts as a Stop: decision 91): start at the
+    /// sentence that holds the reader's place (the top line of the scrolling text, or the
+    /// first sentence that starts on the page, `ReaderPlayStart`).
     case fromReadingPlace
 
     static func choice(snapshot: NowPlayingSnapshot, bookID: String) -> ReaderPlay {
+        if snapshot.book != nil, AppModel.isAudible(snapshot.state) { return .pause }
+        if let active = snapshot.activeBookID, active != bookID { return .resumeActive }
         let isOpenHere = snapshot.book?.bookID == bookID
-        if isOpenHere, AppModel.isAudible(snapshot.state) { return .pause }
         return isOpenHere && snapshot.hasListeningPosition ? .resume : .fromReadingPlace
     }
 }
+
 
 /// When 回到朗读位置 / Back to Listening Position shows (requests-5 decision 41, requests-6
 /// decisions 47, 54, requests-10).
@@ -39,12 +47,14 @@ enum ReturnToListening {
     }
 }
 
-/// Whether the reader's book has listening progress (decision 68): the reader's Stop shows
-/// while it has. Open for listening here: the open book's listening position; not open here:
-/// a stored listening position (the paused sentence kept, `StoredListening`). Pure.
+/// Whether the reader's Stop shows (decisions 68, 91): while a book's listening is the
+/// active listening progress, this book's or another's, playing or paused. A book's own
+/// stored listening position that is not the active one (left when another book was started
+/// with 从这里朗读, or at the end of the book) shows no Stop: Play resumes it, and 从这里朗读
+/// moves it. Pure.
 enum ListeningProgress {
-    static func isShown(isOpenHere: Bool, openHasPosition: Bool, stored: ListeningMark?) -> Bool {
-        isOpenHere ? openHasPosition : stored != nil
+    static func isShown(activeBookID: String?) -> Bool {
+        activeBookID != nil
     }
 }
 

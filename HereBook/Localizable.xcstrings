@@ -2368,7 +2368,7 @@
       }
     },
     "Continue Listening" : {
-      "comment" : "Home Screen: the action on HereBook's icon menu that plays the book read or listened to last (decision 78).",
+      "comment" : "Home Screen: the action on HereBook's icon menu that plays the book listened to (the active listening), else the book read last (decisions 78, 91).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2389,6 +2389,17 @@
         }
       }
     },
+    "Continues the book you're listening to, or else reads aloud from where you last read." : {
+      "comment" : "Description of Audiobook Continue (Shortcuts app and Settings → Siri Shortcuts): the active listening, else the book read last from where it was read (decision 91).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续你正在听的书；没有时，从你最近读到的地方开始朗读。"
+          }
+        }
+      }
+    },
     "Continues when HereBook opens" : {
       "comment" : "Added after \" · \" to a download paused because HereBook was closed or stopped in the background (design-3 §4.3).",
       "localizations" : {
@@ -2396,6 +2407,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开 HereBook 后继续"
+          }
+        }
+      }
+    },
+    "Continues “%@”." : {
+      "comment" : "Reader bar: VoiceOver hint of Play when it resumes another book's listening, the active one (decision 91); the book's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续播放《%@》。"
           }
         }
       }
@@ -7201,6 +7223,17 @@
         }
       }
     },
+    "Pauses “%@”." : {
+      "comment" : "Reader bar: VoiceOver hint of Pause when another book than the one shown is read aloud (decision 91); the book's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂停《%@》。"
+          }
+        }
+      }
+    },
     "Percent Complete" : {
       "localizations" : {
         "en" : {
@@ -7420,17 +7453,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无论当前声音和语速如何，都会优先播放。"
-          }
-        }
-      }
-    },
-    "Plays the book you read or listened to last, from where you left off." : {
-      "comment" : "Description of Audiobook Continue (Shortcuts app and Settings → Siri Shortcuts).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "播放你最近阅读或收听的书，从上次停下的地方继续。"
           }
         }
       }
@@ -9224,7 +9246,7 @@
       }
     },
     "Stop Listening" : {
-      "comment" : "Stop button after Play (the reader's bar, the mini player, the full player, Listen): stops and clears this book's listening position.",
+      "comment" : "Stop button after Play (the reader's bar, the mini player, the full player, Listen): stops the listening and clears its listening position; in the reader's bar, also another book's, the active listening (decision 91).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -9334,6 +9356,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "停止收听并退出锁定屏幕上的播放器。书中的位置会保留。"
+          }
+        }
+      }
+    },
+    "Stops “%@” and clears its listening position." : {
+      "comment" : "Reader bar: VoiceOver hint of Stop when it stops another book than the one shown, the active listening (decision 91); the book's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止《%@》并清除它的朗读位置。"
           }
         }
       }

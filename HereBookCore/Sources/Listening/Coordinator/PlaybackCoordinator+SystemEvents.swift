@@ -118,12 +118,13 @@ extension PlaybackCoordinator {
     /// go a refused resume or play still being retried, except one that plays, which
     /// decides in `performPlay` (a resume's retries go on for it if it is refused too).
     ///
-    /// While the open book has no listening position (stopped in the app, or never listened
-    /// to), a play or a move is ignored and recorded (`RemoteGate`, decision 68): a car's play
-    /// on connecting, or a tap on AirPods, never restarts a book the listener stopped.
+    /// While the open book's listening is not the active listening progress (stopped in the
+    /// app, ended, never listened to, or only opened to read: decisions 68, 91), a play or a
+    /// move is ignored and recorded (`RemoteGate`): a car's play on connecting, or a tap on
+    /// AirPods, never restarts a book the listener stopped or only read.
     private func performRemote(_ remote: RemoteCommand) async {
         record(.remoteCommand, code: remote.diagnosticCode, route: await dependencies.session.route())
-        let isPlaceholder = book.map { !$0.hasListeningPosition } ?? false
+        let isPlaceholder = book != nil && !isOpenBookActive
         guard RemoteGate.accepts(remote, isPlaceholder: isPlaceholder) else {
             record(.remoteCommandIgnored, code: remote.diagnosticCode)
             return
@@ -172,6 +173,8 @@ extension PlaybackCoordinator {
     }
 
     private func receive(_ change: BookTextChange) async {
+        // A book gone, open or not, takes its active listening progress (decision 91).
+        if case .bookRemoved(let removed) = change { endActiveProgress(of: removed) }
         guard let bookID = book?.bookID else { return }
         switch change {
         case .rulesChanged(let changed):

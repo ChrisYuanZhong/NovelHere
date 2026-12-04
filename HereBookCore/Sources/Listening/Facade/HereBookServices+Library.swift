@@ -84,6 +84,9 @@ extension HereBookServices {
         }
         await scheduler.forgetBook(id)
         try await library.deleteBook(id: id)
+        // Only once it is gone, also when it was not open: a deletion that failed keeps the
+        // book's active listening progress (decision 91).
+        await coordinator.forgetActiveProgress(bookID: id)
     }
 }
 

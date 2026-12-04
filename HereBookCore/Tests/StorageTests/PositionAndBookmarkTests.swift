@@ -157,6 +157,38 @@ import Testing
         }
     }
 
+    // MARK: - The active listening progress (decision 91)
+
+    @Test func theActiveListeningProgressIsOneBookOrNone() async throws {
+        let (database, _) = try makeLibrary()
+        #expect(try await database.positions.activeListeningBookID() == nil)
+        try await database.positions.setActiveListening(bookID: "book-1")
+        #expect(try await database.positions.activeListeningBookID() == "book-1")
+        try await database.positions.setActiveListening(bookID: "book-2")
+        #expect(try await database.positions.activeListeningBookID() == "book-2")
+        #expect(try database.rowCount("activeListening") == 1)
+        try await database.positions.setActiveListening(bookID: nil)
+        #expect(try await database.positions.activeListeningBookID() == nil)
+        // None to clear is not an error.
+        try await database.positions.setActiveListening(bookID: nil)
+    }
+
+    @Test func theActiveListeningProgressGoesWithItsBook() async throws {
+        let (database, _) = try makeLibrary()
+        try await database.positions.setActiveListening(bookID: "book-1")
+        try database.books.deleteBook(id: "book-2")
+        #expect(try await database.positions.activeListeningBookID() == "book-1")
+        try database.books.deleteBook(id: "book-1")
+        #expect(try await database.positions.activeListeningBookID() == nil)
+    }
+
+    @Test func anActiveListeningProgressOfABookWithoutARowIsRefused() async throws {
+        let (database, _) = try makeLibrary()
+        await #expect(throws: StorageError.unknownBook) {
+            try await database.positions.setActiveListening(bookID: "no-such-book")
+        }
+    }
+
     @Test func recentPositionsAreOfOneKindNewestFirst() async throws {
         let (database, dates) = try makeLibrary()
         for id in ["book-2", "book-1", "book-3"] {

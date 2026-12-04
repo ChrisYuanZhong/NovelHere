@@ -47,9 +47,10 @@ public enum StopReadingPlace {
 }
 
 /// Whether a remote command (the lock screen, Control Center, CarPlay, a car's or headphones'
-/// buttons) is carried out (decision 68). While the open book has no listening position (a
-/// book stopped in the app, or never listened to: a "placeholder"), a play or a move would
-/// restart a book the listener stopped (a car connecting, a tap on AirPods): it is ignored.
+/// buttons) is carried out (decisions 68, 91). While the open book's listening is not the
+/// active listening progress (a book stopped in the app, ended, never listened to, or only
+/// opened to read: a "placeholder"), a play or a move would restart a book the listener
+/// stopped or only read (a car connecting, a tap on AirPods): it is ignored.
 /// Pause, stop and a speed change change nothing that matters and are carried out. Pure.
 public enum RemoteGate {
     public static func accepts(_ command: RemoteCommand, isPlaceholder: Bool) -> Bool {

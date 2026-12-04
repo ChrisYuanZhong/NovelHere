@@ -48,12 +48,14 @@ extension HereBookServices {
         let settings: ListeningSettingsValues
         let rules: [ReplacementRule]
         let recent: [SavedPosition]
+        let activeBookID: String?
         let consent: Date?
         do throws(StorageError) {
             configs = try await database.cloudConfigs.all()
             settings = try await ListeningSettingsValues.load(from: database.settings)
             rules = try await database.replacementRules.all()
             recent = try await database.positions.recent(.listening, limit: resumeReserveBooks)
+            activeBookID = try await activeListening(database.positions)
             consent = try await database.settings.value(for: PrivacySettings.cloudConsent)
         } catch {
             throw .database(error)
@@ -69,7 +71,7 @@ extension HereBookServices {
         let downloads = try? await database.downloads.all()
         if let downloads {
             _ = try? await audioStore.applyRetention(
-                launchRetentionPolicy(settings, configs: configs), resumePositions: resumePositions, playingBookID: recent.first?.bookID,
+                launchRetentionPolicy(settings, configs: configs), resumePositions: resumePositions, playingBookID: activeBookID,
                 currentFingerprints: currentFingerprints(configs),
                 holds: downloads.map(\.hold), reconciled: reconciliation.stored)
         }
@@ -99,9 +101,12 @@ extension HereBookServices {
                 diagnostics: database.diagnostics, clock: environment.clock),
             preferences: settings.preferences(configs: configs))
         await coordinator.start()
-        if let last = recent.first {
-            // A book whose text cannot be served stays closed; the library still lists it.
-            try? await coordinator.open(bookID: last.bookID, at: .resume)
+        // The active listening progress reopens, paused (decision 91); with none, no book is
+        // open until one is read or played. A book whose text cannot be served stays closed
+        // and active (the library still lists it): the Continue actions report it.
+        if let activeBookID {
+            await coordinator.restoreActiveProgress(bookID: activeBookID)
+            try? await coordinator.open(bookID: activeBookID, at: .resume)
         }
 
         // Fonts are the reader's, not playback's: registered after the launch returns.
@@ -154,6 +159,19 @@ extension HereBookServices {
         return BufferPolicy(
             settings: settings.buffer, synthesisSpeed: speed,
             secondsPerCharacter: BufferPolicy.defaultSecondsPerCharacter / speed)
+    }
+
+    /// The active listening progress's book as stored (decision 91), when that book still has
+    /// a listening position; a name left without one (a Stop's two writes cut short by the
+    /// process's end) is forgotten. Only the reads can fail the launch: clearing the stale
+    /// name is best-effort, as the launch's other writes are, and the next launch checks again.
+    static func activeListening(_ positions: PositionRepository) async throws(StorageError) -> String? {
+        guard let bookID = try await positions.activeListeningBookID() else { return nil }
+        guard try await positions.position(bookID: bookID, kind: .listening) != nil else {
+            try? await positions.setActiveListening(bookID: nil)
+            return nil
+        }
+        return bookID
     }
 
     /// The speed of the first enabled config with a key, else 1×.

@@ -43,7 +43,7 @@ extension PlaybackCoordinator {
         book = session
         let sentence = place.offset.flatMap { chapter.sentenceIndex(containing: $0) } ?? 0
         resetPlayback(at: SentencePosition(chapterIndex: chapter.index, sentenceIndex: sentence))
-        if start == .resume {
+        if start == .resume || start == .readingProgress {
             // Only a book that has a listening position resumes one (decision 68).
             let resumedAt = place.isListeningPosition ? book?.storedPosition(of: playhead) : nil
             book?.resumedAt = resumedAt
@@ -66,9 +66,10 @@ extension PlaybackCoordinator {
         stayed.reset(now: now)
         await refreshAudio(chapter: chapter.index)
         _ = lifecycle.handle(.open, now: now, keepReadySeconds: preferences.keepReadySeconds)
-        // A book with no listening position is not on the lock screen (decision 68): what
-        // the book before it published goes; a play shows it.
-        showsNowPlaying = place.isListeningPosition
+        // Only the active listening progress is on the lock screen (decisions 68, 91): a book
+        // with no listening position, or one opened to read whose listening is not the one
+        // listened to; what the book before it published goes, and a play shows it.
+        showsNowPlaying = isOpenBookActive
         if !showsNowPlaying, publishedNowPlaying != nil {
             publishedNowPlaying = nil
             await dependencies.nowPlaying.clear()
@@ -83,7 +84,8 @@ extension PlaybackCoordinator {
     /// the chapter's start); and whether that is a listening position (`BookSession
     /// .hasListeningPosition`): every start but a resume with no listening position, which
     /// sits at the reading progress (decision 68: the reader's place in this book, else the
-    /// stored reading position, else the first chapter to listen to).
+    /// stored reading position, else the first chapter to listen to), and `.readingProgress`,
+    /// which sits there whatever listening position the book has.
     private func startPlace(
         for start: OpenPosition, in outline: BookOutline
     ) async throws(PlaybackError) -> (chapter: Int, offset: Int?, isListeningPosition: Bool) {
@@ -98,6 +100,9 @@ extension PlaybackCoordinator {
             }
             let place = Self.resumePlace(of: stored, in: outline) ?? (first, nil)
             return (place.chapter, place.offset, true)
+        case .readingProgress:
+            let place = await readingProgress(in: outline) ?? (first, nil)
+            return (place.chapter, place.offset, false)
         case .chapterStart:
             let stored = try await storedPosition(bookID: outline.bookID)
             if let chapter = stored.flatMap({ Self.resumePlace(of: $0, in: outline)?.chapter }) { return (chapter, nil, true) }

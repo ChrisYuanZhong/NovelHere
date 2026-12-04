@@ -82,9 +82,14 @@ final class NowPlayingParts {
     /// The open book has a listening position (its listening progress): the players' Stop
     /// shows (decision 68).
     private(set) var hasListeningPosition = false
-    /// The open book is being listened to: it has a listening position, or audio for it is
-    /// heard or on its way. The mini player and 听书's card show only then (decision 68).
+    /// The open book is being listened to: its listening is the active listening progress
+    /// (decision 91), audio for it is heard or on its way, or it has just ended (the players
+    /// show it finished). The mini player and 听书's card show only then (decision 68): not
+    /// for a book stopped, or only opened to read.
     private(set) var isListened = false
+    /// The book whose listening is the active listening progress (decision 91): what the
+    /// reader's Play, Pause and Stop act on in any book. Nil when none is.
+    private(set) var activeBookID: String?
 
     /// How far the deadline may drift (the snapshot's delivery delay) before it is moved.
     static let deadlineTolerance: TimeInterval = 1
@@ -129,7 +134,9 @@ final class NowPlayingParts {
         set(\.notice, snapshot.notice)
         let hasPosition = snapshot.book != nil && snapshot.hasListeningPosition
         set(\.hasListeningPosition, hasPosition)
-        set(\.isListened, snapshot.book != nil && (hasPosition || AppModel.isAudible(snapshot.state)))
+        let isActive = snapshot.book != nil && snapshot.book?.bookID == snapshot.activeBookID
+        set(\.isListened, isActive || (snapshot.book != nil && (AppModel.isAudible(snapshot.state) || snapshot.state == .ended)))
+        set(\.activeBookID, snapshot.activeBookID)
     }
 
     /// Assigns only a new value, so observers of an unchanged part are not told.

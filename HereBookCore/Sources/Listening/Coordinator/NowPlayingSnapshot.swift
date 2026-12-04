@@ -17,7 +17,8 @@ public enum PlayState: Sendable, Equatable {
     case waitingForNetwork
     /// The on-device voice is speaking (the app says "On-device voice", 本地语音).
     case onDeviceVoice
-    /// The end of the book was reached; the position stays at the end (PLAN 6.11).
+    /// The end of the book was reached; the playhead stays on the last sentence while the book
+    /// stays open, with no listening position: the end counts as a Stop (PLAN 6.11, decision 91).
     case ended
 }
 
@@ -274,6 +275,12 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
     /// to resume that was never listened to (its `sentence` is only where the book starts),
     /// and while no book is open.
     public var hasListeningPosition: Bool
+    /// The book whose listening is the active listening progress (decision 91): the one the
+    /// Continue actions play and the reader's Play, Pause and Stop act on, in whichever book
+    /// the reader shows. The open book, or none; another book only after a launch that could
+    /// not open it, or an open of another book whose play failed. Nil when none is: nothing
+    /// listened to yet, or stopped, or ended.
+    public var activeBookID: String?
 
     public init(
         book: OpenBook? = nil, chapterIndex: Int? = nil, chapterTitle: String? = nil,
@@ -285,9 +292,10 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
         chapterDurationSeconds: TimeInterval? = nil, audibleSpeed: Double = PlaybackRate.normal,
         buffer: BufferLevel = .empty, link: LinkStatus = .initial,
         sleepTimer: SleepTimerStatus? = nil, lastError: PlaybackError? = nil, source: PlayingSource? = nil,
-        notice: SourceNotice? = nil, hasListeningPosition: Bool = false
+        notice: SourceNotice? = nil, hasListeningPosition: Bool = false, activeBookID: String? = nil
     ) {
         self.hasListeningPosition = hasListeningPosition
+        self.activeBookID = activeBookID
         self.book = book
         self.chapterIndex = chapterIndex
         self.chapterTitle = chapterTitle

@@ -3,8 +3,9 @@ import OSLog
 import SwiftUI
 
 /// The reader's bottom bar (design.md §1.2–§1.4, §1.9, §1.13–§1.15): ‹ previous chapter |
-/// ▶︎ ■ 🎧 in a glass capsule | next chapter ›, Stop (■, decision 68) only while the book has
-/// listening progress: the capsule is 159 × 48 with it, 106 × 48 without, centered, its items
+/// ▶︎ ■ 🎧 in a glass capsule | next chapter ›, Stop (■, decision 68) only while a book's
+/// listening is the active listening progress, this book's or another's (decision 91), which
+/// Play/Pause and Stop then act on: the capsule is 159 × 48 with it, 106 × 48 without, centered, its items
 /// shrinking on narrow widths so the glass shapes never merge (`CapsuleLayout`). Stop's coming
 /// and going animates the capsule's width; Play/Pause's own symbol changes at once. After a
 /// Stop, VoiceOver's focus moves to Play. A custom glass bar, not the system's bottom
@@ -202,18 +203,19 @@ struct ReaderBottomBar: View {
         }
     }
 
-    /// Play/Pause, Stop (while the book has listening progress), Position in Chapter (with
-    /// VoiceOver), Now Playing. Stop's insertion and the capsule's width animate (`center`);
-    /// Play/Pause's symbol does not (`PlayPauseSymbol`): only its position moves.
+    /// Play/Pause, Stop (while a book's listening is the active progress), Position in Chapter
+    /// (with VoiceOver), Now Playing. Stop's insertion and the capsule's width animate
+    /// (`center`); Play/Pause's symbol does not (`PlayPauseSymbol`): only its position moves.
     private var capsule: some View {
         let showsStop = self.showsStop
         let width = itemWidth
+        let other = reader.otherListenedTitle
         return HStack(spacing: 0) {
-            playPause(width: width)
+            playPause(width: width, other: other)
             if showsStop {
                 Button("Stop Listening", systemImage: "stop.fill") { stopTapped() }
                     .modifier(CapsuleItem(width: width))
-                    .accessibilityHint(Text("Clears this book's listening position."))
+                    .accessibilityHint(stopHint(other: other))
                     .disabled(!isReading)
                     .transition(stopTransition)
             }
@@ -229,9 +231,10 @@ struct ReaderBottomBar: View {
 
     /// One button whose title and symbol follow the play state, so inside the capsule's
     /// animation only its position moves (the owner: "the play button still flips between a
-    /// triangle and a pause icon").
-    private func playPause(width: CGFloat) -> some View {
-        let isPlaying = reader.isPlayingHere
+    /// triangle and a pause icon"). Pause while any book is read aloud (decision 91); acting
+    /// on another book, VoiceOver names it (`other`).
+    private func playPause(width: CGFloat, other: String?) -> some View {
+        let isPlaying = reader.isListeningAudible
         return Button {
             togglePlayback()
         } label: {
@@ -243,10 +246,28 @@ struct ReaderBottomBar: View {
         }
         .disabled(!isPlaying && !isReading)
         .modifier(CapsuleItem(width: width))
+        .accessibilityHint(playHint(isPlaying: isPlaying, other: other))
         .accessibilityFocused($isPlayFocused)
     }
 
-    /// Stop shows while the book has listening progress (decision 68), hidden otherwise.
+    /// Names the other book Play or Pause acts on (decision 91); none for this book's.
+    private func playHint(isPlaying: Bool, other: String?) -> Text {
+        guard let other else { return Text(verbatim: "") }
+        return isPlaying
+            ? Text("Pauses “\(other)”.", comment: "Reader bar: VoiceOver hint of Pause when another book than the one shown is read aloud (decision 91); the book's title.")
+            : Text("Continues “\(other)”.", comment: "Reader bar: VoiceOver hint of Play when it resumes another book's listening, the active one (decision 91); the book's title.")
+    }
+
+    /// What Stop clears: this book's listening position, or the other book's (decision 91).
+    private func stopHint(other: String?) -> Text {
+        guard let other else { return Text("Clears this book's listening position.") }
+        return Text(
+            "Stops “\(other)” and clears its listening position.",
+            comment: "Reader bar: VoiceOver hint of Stop when it stops another book than the one shown, the active listening (decision 91); the book's title.")
+    }
+
+    /// Stop shows while a book's listening is the active progress (decisions 68, 91), hidden
+    /// otherwise.
     private var showsStop: Bool { reader.hasListeningProgress }
 
     /// Each capsule item's width for the bar's width now (`CapsuleLayout`).
@@ -363,7 +384,7 @@ struct ReaderBottomBar: View {
             rightToLeft: layoutDirection == .rightToLeft)
         switch hit {
         case .playPause:
-            guard reader.isPlayingHere || isReading else { return }
+            guard reader.isListeningAudible || isReading else { return }
             Task { await reader.playOrPause() }
         case .stop:
             guard isReading else { return }
@@ -424,7 +445,7 @@ struct ReaderBottomBar: View {
     /// layout direction, as the capsule's).
     private var capsuleSource: PlayerPullSource {
         let width = itemWidth
-        let symbols = [reader.isPlayingHere ? "pause.fill" : "play.fill"] + (showsStop ? ["stop.fill"] : []) + ["headphones"]
+        let symbols = [reader.isListeningAudible ? "pause.fill" : "play.fill"] + (showsStop ? ["stop.fill"] : []) + ["headphones"]
         let capsuleWidth = width * CGFloat(symbols.count)
         let capsule = CGRect(
             x: barFrame.midX - capsuleWidth / 2, y: barFrame.minY, width: capsuleWidth, height: Self.capsuleItem.height)

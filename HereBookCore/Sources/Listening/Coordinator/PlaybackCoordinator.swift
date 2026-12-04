@@ -187,8 +187,14 @@ public final class PlaybackCoordinator {
     var sleepTimer: SleepTimer?
     var fade: Fade?
     var hasEnded = false
+    /// The book whose listening is the active listening progress (decision 91,
+    /// `PlaybackCoordinator+ActiveProgress`): the open book, or none; another book only after
+    /// a launch that could not open it, or an open of another book whose play failed.
+    var activeBookID: String?
     /// Where the reader last came to rest, and in which book (`setReadingPlace`).
     var readingPlace: (bookID: String, position: TextPosition)?
+    /// The book the reader shows, nil while it is closed (`setReaderBook`).
+    public private(set) var readerBookID: String?
     var lastError: PlaybackError?
     /// The level the on-device voice is gain-matched to: the last cloud piece heard, or
     /// before one is, a stored piece of the cloud voice near the on-device sentence.
@@ -342,6 +348,15 @@ public final class PlaybackCoordinator {
         readingPlace = (bookID, position)
     }
 
+    /// The book the reader shows, nil once it closes (`AppModel.reader`). While it shows the
+    /// book that ends, the end writes the reader's place as the reading progress and keeps it
+    /// where a play starts, as the players' Stop over the reader does (decision 91); with no
+    /// reader on it, the reading progress written at the end replaces a place left from
+    /// before the reader closed.
+    public func setReaderBook(_ bookID: String?) {
+        readerBookID = bookID
+    }
+
     /// The reader's last place in `bookID` (`setReadingPlace`), nil for another book.
     public func readingPlace(of bookID: String) -> TextPosition? {
         guard let readingPlace, readingPlace.bookID == bookID else { return nil }
@@ -438,6 +453,25 @@ public final class PlaybackCoordinator {
     /// Stops and closes the book; the coordinator is idle afterward.
     public func closeBook() async {
         await infallibleCommand { await self.performClose() }
+    }
+
+    /// The active listening progress as stored (decision 91), before the launch reopens it:
+    /// nothing is written.
+    public func restoreActiveProgress(bookID: String?) async {
+        await shielded {
+            self.activeBookID = bookID
+            await self.refreshOutputs()
+        }
+    }
+
+    /// A book was deleted (decision 91): when its listening was the active progress, there
+    /// is none. Its rows went with the book. Called once the deletion succeeded, also when
+    /// the book was not open (`.bookRemoved` reaches only an open book's coordinator late).
+    public func forgetActiveProgress(bookID: String) async {
+        await shielded {
+            self.endActiveProgress(of: bookID)
+            await self.refreshOutputs()
+        }
     }
 
     /// Seeks by a unit (PLAN 6.11, 8 `Seek` / `Navigate`): `SeekUnits` at the current speed,

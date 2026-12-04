@@ -135,7 +135,7 @@ extension PlaybackCoordinator {
     private func savePlaybackPosition() async {
         if lifecycle.phase != .idle { _ = await readPosition() }
         guard book?.hasListeningPosition == true else { return }
-        submitPosition()
+        submitPosition(activating: false)
     }
 
     // MARK: - Background task

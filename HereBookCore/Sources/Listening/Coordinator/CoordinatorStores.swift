@@ -87,4 +87,12 @@ public protocol ListeningPositionStore: Sendable {
     /// there (its chapter's hash, stamped now) unless that row changed since
     /// `ifUnchangedSince`; one transaction. Nothing to delete is not an error.
     func clear(bookID: String, reading: StopReading?) async throws
+    /// Names the book whose listening is the active listening progress, or none (decision
+    /// 91).
+    func setActive(bookID: String?) async throws
+}
+
+extension ListeningPositionStore {
+    /// A store that keeps no active book (tests that do not look at it).
+    public func setActive(bookID: String?) async throws {}
 }

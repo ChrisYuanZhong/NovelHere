@@ -10,18 +10,27 @@ extension AppModel {
         await openForReader(bookID: bookID)
     }
 
-    /// The reader's book in the player (decision 68, `ReaderBookOpen`): opened (paused, at
-    /// its listening position, else its reading progress) when no book is open for listening
-    /// or the open one has no listening position; this book with none is placed at the
-    /// reader's place; a book that is listened to, playing or paused, stays the one to resume
-    /// (PLAN 6.11 keeps reading and listening apart, PLAN 7 resumes what was heard): a glance
-    /// at another book does not change it. The reader's opening and its headphones call it;
-    /// its play button opens its own book.
+    /// The reader's book in the player (decisions 68, 91, `ReaderBookOpen`): the active
+    /// listening progress, playing or paused, stays the one to resume, in whichever book the
+    /// reader shows (PLAN 6.11 keeps reading and listening apart, PLAN 7 resumes what was
+    /// heard): a glance at another book does not change it, and the reader's Play, Pause and
+    /// Stop act on it. With none, the reader's book is opened (paused, at its own listening
+    /// position, else its reading progress), or, already open with no listening position,
+    /// placed at the reader's place. The reader's opening and its headphones call it.
     func openForReader(bookID: String) async {
         let coordinator = services.coordinator
         // The coordinator's own state, not the mirror, which may not have caught up yet (an
         // App Shortcut right at a cold start, a command just returned).
         switch ReaderBookOpen.decide(snapshot: coordinator.snapshot, readerBookID: bookID) {
+        case .openActive(let active):
+            // The active progress that is not open (a launch that could not open it, a play
+            // of another book that failed); the reader's book if it still cannot be and is
+            // another (the same book is not tried twice).
+            do throws(PlaybackError) {
+                try await coordinator.open(bookID: active, at: .resume)
+            } catch {
+                if active != bookID { try? await coordinator.open(bookID: bookID, at: .resume) }
+            }
         case .open:
             // A failure shows in the snapshot (`lastError`).
             try? await coordinator.open(bookID: bookID, at: .resume)
@@ -70,28 +79,44 @@ extension AppModel {
     }
 }
 
-/// What the reader's book does to the book open for listening (decision 68): a book with no
-/// listening position (a "placeholder": never listened to, or stopped in the app) gives way
-/// to the reader's book; a book listened to stays. Pure.
+/// What the reader's book does to the book open for listening (decisions 68, 91): the
+/// active listening progress stays, playing or paused; any other open book (a "placeholder":
+/// never listened to, stopped in the app, ended, or only opened to read) gives way to the
+/// reader's book. Pure.
 enum ReaderBookOpen: Equatable {
     /// Open the reader's book (`.resume`).
     case open
-    /// The reader's book is the placeholder: it moves to the reader's place.
+    /// Open the active progress's book (`.resume`), which is not the open one.
+    case openActive(String)
+    /// The reader's book is the open placeholder: with no listening position it moves to the
+    /// reader's place (`placeAtReadingPlace`).
     case refreshPlace
     /// Leave the open book alone.
     case keep
 
-    /// - Parameter isPlaceholder: the open book has no listening position and is not heard.
-    static func decide(openBookID: String?, isPlaceholder: Bool, readerBookID: String) -> ReaderBookOpen {
+    /// - Parameters:
+    ///   - isPlaceholder: the open book's listening is not the active progress and it is not
+    ///     heard.
+    ///   - activeBookID: the active progress's book, when it is not the open one.
+    static func decide(
+        openBookID: String?, isPlaceholder: Bool, activeBookID: String? = nil, readerBookID: String
+    ) -> ReaderBookOpen {
+        if openBookID == nil || isPlaceholder, let activeBookID, activeBookID != openBookID {
+            return .openActive(activeBookID)
+        }
         guard let openBookID else { return .open }
         guard isPlaceholder else { return .keep }
         return openBookID == readerBookID ? .refreshPlace : .open
     }
 
     /// From the coordinator's own snapshot (never the mirror, C5): the open book is a
-    /// placeholder while it has no listening position and is not heard.
+    /// placeholder while its listening is not the active progress and it is not heard.
     static func decide(snapshot: NowPlayingSnapshot, readerBookID: String) -> ReaderBookOpen {
-        let isPlaceholder = snapshot.book != nil && !snapshot.hasListeningPosition && !AppModel.isAudible(snapshot.state)
-        return decide(openBookID: snapshot.book?.bookID, isPlaceholder: isPlaceholder, readerBookID: readerBookID)
+        let openBookID = snapshot.book?.bookID
+        let isPlaceholder = openBookID != nil && openBookID != snapshot.activeBookID
+            && !AppModel.isAudible(snapshot.state)
+        return decide(
+            openBookID: openBookID, isPlaceholder: isPlaceholder, activeBookID: snapshot.activeBookID,
+            readerBookID: readerBookID)
     }
 }

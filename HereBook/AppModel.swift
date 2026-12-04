@@ -133,8 +133,12 @@ final class AppModel {
     // MARK: Where the UI is
 
     var selectedTab = AppTab.library
-    /// The book open in the reader, a full-screen cover over everything.
-    var reader: ReaderRoute?
+    /// The book open in the reader, a full-screen cover over everything. The coordinator is
+    /// told which (`setReaderBook`): the end of that book writes the reader's place, as the
+    /// players' Stop over the reader does (decision 91).
+    var reader: ReaderRoute? {
+        didSet { launchedServices?.coordinator.setReaderBook(reader?.bookID) }
+    }
     var isFullPlayerPresented = false
     /// Grows when a Home Screen action asks the reader to show its player (decision 78): the
     /// root's sheet cannot come up over the reader.
@@ -299,8 +303,7 @@ final class AppModel {
             },
             Task { [weak self] in
                 for await snapshot in services.nowPlaying() {
-                    self?.nowPlaying = snapshot
-                    self?.playing.update(snapshot)
+                    self?.mirror(snapshot)
                     self?.updateHomeScreenMenu()
                 }
             },
@@ -345,9 +348,20 @@ extension AppModel {
     /// The coordinator's snapshot in the mirror at once (after a command whose result the
     /// caller reads next), not when the stream's task runs.
     func mirrorSnapshotNow() {
-        let snapshot = services.coordinator.snapshot
+        mirror(services.coordinator.snapshot)
+    }
+
+    /// A snapshot into the mirror. The end of a book counts as a Stop of it (decision 91):
+    /// its readers drop the listening sentence they keep (`listeningStop`), as after the
+    /// app's Stop.
+    private func mirror(_ snapshot: NowPlayingSnapshot) {
+        let ends = snapshot.state == .ended
+            && (nowPlaying.state != .ended || nowPlaying.book?.bookID != snapshot.book?.bookID)
         nowPlaying = snapshot
         playing.update(snapshot)
+        if ends, let bookID = snapshot.book?.bookID {
+            listeningStop = ListeningStop(bookID: bookID, id: (listeningStop?.id ?? 0) &+ 1)
+        }
     }
 }
 

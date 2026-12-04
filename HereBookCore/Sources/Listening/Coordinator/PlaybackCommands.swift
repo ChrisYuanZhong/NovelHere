@@ -11,8 +11,14 @@ public enum OpenPosition: Sendable, Equatable {
     /// The stored listening position (when its chapter's text hash no longer matches: the
     /// start of that chapter); the reading progress when there is none (the reader's place in
     /// the book, else its reading position), else the book's start (decision 68). Only this
-    /// start opens a book with no listening position; every other is one, written at once.
+    /// start and `readingProgress` open a book with no listening position; every other is
+    /// one, written at once.
     case resume
+    /// The reading progress (the reader's place in the book, else its reading position),
+    /// else the book's start, whatever listening position the book has: opened as a book
+    /// with none (decision 68), so nothing is written before a play, which writes one once
+    /// audio starts. Audiobook Continue with no active listening progress (decision 91).
+    case readingProgress
     /// The start of the chapter of the stored listening position, else of the reading
     /// progress.
     case chapterStart

@@ -95,6 +95,64 @@ import TTSPlanning
         #expect(next.nowPlaying.infos.last?.state == .paused)
     }
 
+    /// Decision 91: the launch reopens the active listening progress's book, though another
+    /// book's listening position was saved after it (a book only opened to read keeps its
+    /// own), and that book's listening is still the active one after the launch.
+    @Test func theActiveListeningProgressReopensNotTheNewestListeningPosition() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        try await rig.importConfig()
+        let other = try await rig.importBook(TestContent.paragraphs[3])
+        let book = try await rig.importBook()
+        try await rig.services.coordinator.open(bookID: book.id, at: .chapter(1))
+        await rig.settle()
+        _ = try #require(try await rig.storedPosition(bookID: book.id))
+        rig.dates.advance(by: 1)
+        try await rig.database.positions.save(
+            TextPosition(chapterIndex: 0, utf16Offset: 0), kind: .listening, bookID: other.id, chapterTextHash: "h")
+        #expect(try await rig.database.positions.activeListeningBookID() == book.id)
+
+        let next = rig.relaunched()
+        defer { next.removeFiles() }
+        try await next.launch()
+        #expect(next.snapshot.book?.bookID == book.id)
+        #expect(next.snapshot.chapterIndex == 1)
+        #expect(next.snapshot.activeBookID == book.id)
+        #expect(next.snapshot.state == .paused)
+        #expect(next.nowPlaying.infos.last?.state == .paused)
+    }
+
+    /// Decision 91: after the app's Stop there is no active listening progress, and the
+    /// launch reopens no book, though another book keeps its listening position (before,
+    /// the newest of those reopened and Continue played it).
+    @Test func afterTheAppsStopTheLaunchReopensNoBook() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        try await rig.importConfig()
+        let older = try await rig.importBook(TestContent.paragraphs[3])
+        let book = try await rig.importBook()
+        try await rig.services.coordinator.open(bookID: older.id, at: .bookStart)
+        await rig.settle()
+        rig.dates.advance(by: 1)
+        try await rig.services.coordinator.open(bookID: book.id, at: .bookStart)
+        await rig.settle()
+        await rig.services.stopListening(bookID: book.id, readerPlace: nil, from: .reader)
+        await rig.settle()
+        #expect(try await rig.storedPosition(bookID: book.id) == nil)
+        #expect(try await rig.storedPosition(bookID: older.id) != nil)
+        #expect(try await rig.database.positions.activeListeningBookID() == nil)
+
+        let next = rig.relaunched()
+        defer { next.removeFiles() }
+        try await next.launch()
+        #expect(next.snapshot.book == nil)
+        #expect(next.snapshot.activeBookID == nil)
+        #expect(next.nowPlaying.infos.isEmpty)
+        #expect(try await next.storedPosition(bookID: older.id) != nil)
+    }
+
     /// PLAN 6.3: retention runs once at launch, before anything is planned. Over the size
     /// cap, audio behind a resume position goes first.
     @Test func retentionRunsAtLaunch() async throws {

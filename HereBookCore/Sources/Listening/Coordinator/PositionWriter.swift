@@ -2,16 +2,20 @@ import Foundation
 import ListeningContracts
 import Synchronization
 
-/// Writes listening positions (PLAN 6.11: at every sentence boundary) and Stop's clears of
-/// them (decision 68) so that the coordinator never waits for the database, and from a task
-/// that is never canceled: a GRDB call from a canceled task does not run at all
-/// (`ListeningPositionStore`).
+/// Writes listening positions (PLAN 6.11: at every sentence boundary), Stop's clears of
+/// them (decision 68) and which book is the active listening progress (decision 91) so that
+/// the coordinator never waits for the database, and from a task that is never canceled: a
+/// GRDB call from a canceled task does not run at all (`ListeningPositionStore`).
 ///
 /// What waits for each book is one write (`Write`), merged with what is handed in after it
 /// in order (`Write.merged`): the latest position only, a clear superseding an unwritten
 /// save, and a save after a clear written after it. A write handed in while another runs is
 /// written after it. A failed write of either kind is recorded as a storage diagnostic and
 /// not retried: the next boundary writes again, and Stop can be pressed again.
+///
+/// The active book waits apart, the latest value only, and is written after the books'
+/// writes waiting with it: the coordinator's own value is the truth in this process, and a
+/// relaunch checks that the book named still has a listening position.
 final class PositionWriter: Sendable {
     /// The last thing handed in for a book in this process, written or not.
     enum Latest: Equatable {
@@ -45,6 +49,9 @@ final class PositionWriter: Sendable {
         var order: [String] = []
         /// The last thing handed in per book, written or not.
         var latest: [String: Latest] = [:]
+        /// The active listening progress's book to write (`.some(nil)`: none); nil when
+        /// nothing waits.
+        var active: String??
         var drain: Task<Void, Never>?
     }
 
@@ -67,6 +74,14 @@ final class PositionWriter: Sendable {
         hand(.clear(reading), latest: .cleared, bookID: bookID)
     }
 
+    /// Names the active listening progress's book, or none (decision 91).
+    func setActive(bookID: String?) {
+        state.withLock { state in
+            state.active = .some(bookID)
+            startDrain(&state)
+        }
+    }
+
     /// The last thing handed in for `bookID` in this process: newer than the store's while
     /// its write is still to come.
     func latest(bookID: String) -> Latest? {
@@ -86,21 +101,37 @@ final class PositionWriter: Sendable {
             let pending = state.pending[bookID]
             if pending == nil { state.order.append(bookID) }
             state.pending[bookID] = Write.merged(pending, write)
-            guard state.drain == nil else { return }
-            state.drain = Task.detached { [self] in await drainPending() }
+            startDrain(&state)
         }
     }
 
+    private func startDrain(_ state: inout State) {
+        guard state.drain == nil else { return }
+        state.drain = Task.detached { [self] in await drainPending() }
+    }
+
+    /// One thing to write: a book's, or the active book.
+    private enum Next {
+        case book(String, Write)
+        case active(String?)
+    }
+
     private func drainPending() async {
-        while let (bookID, write) = takeNext() {
-            switch write {
-            case .save(let position):
+        while let next = takeNext() {
+            switch next {
+            case .book(let bookID, .save(let position)):
                 await save(position, bookID: bookID)
-            case .clear(let reading):
+            case .book(let bookID, .clear(let reading)):
                 await clear(bookID: bookID, reading: reading)
-            case .clearThenSave(let reading, let position):
+            case .book(let bookID, .clearThenSave(let reading, let position)):
                 await clear(bookID: bookID, reading: reading)
                 await save(position, bookID: bookID)
+            case .active(let bookID):
+                do {
+                    try await store.setActive(bookID: bookID)
+                } catch {
+                    diagnostics.record(.storage(StorageDiagnostic(.writeFailed)))
+                }
             }
         }
     }
@@ -121,11 +152,15 @@ final class PositionWriter: Sendable {
         }
     }
 
-    private func takeNext() -> (String, Write)? {
+    private func takeNext() -> Next? {
         state.withLock { state in
             while !state.order.isEmpty {
                 let bookID = state.order.removeFirst()
-                if let write = state.pending.removeValue(forKey: bookID) { return (bookID, write) }
+                if let write = state.pending.removeValue(forKey: bookID) { return .book(bookID, write) }
+            }
+            if let active = state.active {
+                state.active = nil
+                return .active(active)
             }
             state.drain = nil
             return nil

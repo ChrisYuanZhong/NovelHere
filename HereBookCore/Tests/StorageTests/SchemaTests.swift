@@ -7,7 +7,7 @@ import Testing
 
 @Suite struct SchemaTests {
     static let tables = [
-        "audioPiece", "book", "bookmark", "chapter", "configHealth", "diagnostic", "download", "downloadVoice",
+        "activeListening", "audioPiece", "book", "bookmark", "chapter", "configHealth", "diagnostic", "download", "downloadVoice",
         "linkMemory", "position", "replacementRule", "settings", "ttsConfig", "usage", "usageLoss",
     ]
 
@@ -23,7 +23,7 @@ import Testing
             WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'grdb_migrations' ORDER BY name
             """)
         #expect(tables == Self.tables)
-        #expect(try raw.strings("SELECT identifier FROM grdb_migrations") == ["v1", "v2", "v3", "v4", "v5", "v6", "v7"])
+        #expect(try raw.strings("SELECT identifier FROM grdb_migrations") == ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"])
         #expect(try raw.strings("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'audioPiece_place'").count == 1)
     }
 
@@ -56,7 +56,7 @@ import Testing
     /// will not run it again. The schema each step leaves behind is compared with the text
     /// it had when it was written (Fixtures/schema-<step>.sql). A change to the schema is a
     /// new step, with a fixture of its own.
-    @Test(arguments: ["v1", "v2", "v3", "v4", "v5", "v6", "v7"])
+    @Test(arguments: ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"])
     func everySchemaStepIsFrozen(step: String) throws {
         let queue = try DatabaseQueue()
         try Schema.migrator.migrate(queue, upTo: step)
@@ -194,6 +194,45 @@ import Testing
         #expect(try reopened.audioPieces.summaries(bookID: nil).map(\.id) == [complete.id, partial.id, later.id])
     }
 
+    /// Step v8 (decision 91): the active listening progress starts as the book whose
+    /// listening position was saved last, which the launch reopened before the step; none
+    /// with no listening position.
+    @Test func stepV8MakesTheNewestListeningPositionTheActiveOne() throws {
+        let cases: [(rows: [(String, Double)], active: [String])] = [
+            ([("a", 10), ("b", 30), ("c", 20)], ["b"]), ([], []),
+        ]
+        for (rows, active) in cases {
+            let queue = try DatabaseQueue()
+            try Schema.migrator.migrate(queue, upTo: "v7")
+            try queue.write { db in
+                for id in ["a", "b", "c"] {
+                    try db.execute(
+                        sql: """
+                            INSERT INTO book (id, title, format, sourceFileName, toc, chapterCount, importedAt)
+                            VALUES (?, 'T', 'txt', 'a.txt', '[]', 1, 0)
+                            """,
+                        arguments: [id])
+                }
+                // A newer reading position does not count.
+                try db.execute(
+                    sql: """
+                        INSERT INTO position (bookID, kind, chapterIndex, utf16Offset, chapterTextHash, updatedAt)
+                        VALUES ('a', 'reading', 0, 0, 'h', 99)
+                        """)
+                for (id, updatedAt) in rows {
+                    try db.execute(
+                        sql: """
+                            INSERT INTO position (bookID, kind, chapterIndex, utf16Offset, chapterTextHash, updatedAt)
+                            VALUES (?, 'listening', 0, 0, 'h', ?)
+                            """,
+                        arguments: [id, updatedAt])
+                }
+            }
+            try Schema.migrator.migrate(queue, upTo: "v8")
+            #expect(try queue.read { try String.fetchAll($0, sql: "SELECT bookID FROM activeListening") } == active)
+        }
+    }
+
     /// A database migrated up to v4 with two configs and `settings`, then opened.
     static func v4Database(settings: [(String, String)]) throws -> (StorageDatabase, TemporaryDirectory) {
         let directory = try TemporaryDirectory()
@@ -232,7 +271,7 @@ import Testing
         #expect(try database.books.chapters(bookID: sample.book.id) == sample.chapters)
         // The first opening ran every step and said so; the second ran none.
         let migrations = try await database.diagnostics.page(limit: 10, kind: .storage)
-        #expect(migrations.map(\.event) == [.storage(StorageDiagnostic(.migrated, count: 7))])
+        #expect(migrations.map(\.event) == [.storage(StorageDiagnostic(.migrated, count: 8))])
     }
 
     @Test func aFileWithStepsOfALaterVersionIsNotOpened() throws {

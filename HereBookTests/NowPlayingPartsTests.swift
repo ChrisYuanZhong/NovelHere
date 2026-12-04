@@ -66,21 +66,30 @@ import Testing
         #expect(parts.state == .paused)
     }
 
-    /// Decision 68: the players' Stop and the mini player / 听书's card follow two stored parts.
+    /// Decisions 68, 91: the players' Stop follows the listening position; the mini player /
+    /// 听书's card follow the active listening progress and the state.
     @Test func theListeningPartsFollowThePositionAndTheState() {
-        func parts(book: OpenBook?, state: PlayState, hasPosition: Bool) -> NowPlayingParts {
+        func parts(book: OpenBook?, state: PlayState, hasPosition: Bool, active: String? = nil) -> NowPlayingParts {
             let parts = NowPlayingParts()
-            parts.update(NowPlayingSnapshot(book: book, state: state, hasListeningPosition: hasPosition), now: Self.start)
+            parts.update(
+                NowPlayingSnapshot(book: book, state: state, hasListeningPosition: hasPosition, activeBookID: active),
+                now: Self.start)
             return parts
         }
         let none = parts(book: nil, state: .idle, hasPosition: false)
-        #expect(!none.hasListeningPosition && !none.isListened)
+        #expect(!none.hasListeningPosition && !none.isListened && none.activeBookID == nil)
         let placeholder = parts(book: Self.book, state: .paused, hasPosition: false)
         #expect(!placeholder.hasListeningPosition && !placeholder.isListened)
         let loading = parts(book: Self.book, state: .loading, hasPosition: false)
         #expect(!loading.hasListeningPosition && loading.isListened)
-        let paused = parts(book: Self.book, state: .paused, hasPosition: true)
-        #expect(paused.hasListeningPosition && paused.isListened)
+        let paused = parts(book: Self.book, state: .paused, hasPosition: true, active: Self.book.bookID)
+        #expect(paused.hasListeningPosition && paused.isListened && paused.activeBookID == Self.book.bookID)
+        // Only opened to read, with a listening position of its own: not listened to.
+        let read = parts(book: Self.book, state: .paused, hasPosition: true)
+        #expect(read.hasListeningPosition && !read.isListened)
+        // Just ended: still shown, finished.
+        let ended = parts(book: Self.book, state: .ended, hasPosition: true)
+        #expect(ended.isListened && ended.activeBookID == nil)
     }
 
     /// C10: a sentence change does not redraw the tab view or 听书.

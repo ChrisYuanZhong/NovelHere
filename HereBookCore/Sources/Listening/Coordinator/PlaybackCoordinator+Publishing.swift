@@ -224,7 +224,7 @@ extension PlaybackCoordinator {
         guard let book else {
             return NowPlayingSnapshot(
                 rate: currentRate, speedVoice: speedVoice, speeds: preferences.speeds, speedSupport: speedSupport,
-                audibleSpeed: audibleSpeed, buffer: buffer, link: link, lastError: lastError)
+                audibleSpeed: audibleSpeed, buffer: buffer, link: link, lastError: lastError, activeBookID: activeBookID)
         }
         let chapter = book.chapters[playhead.chapterIndex]
         let highlight = chapter.flatMap { chapter -> HighlightedSentence? in
@@ -249,7 +249,8 @@ extension PlaybackCoordinator {
                 SleepTimerStatus(
                     setting: $0.setting, secondsLeft: $0.deadline.map { max($0 - now, 0) }, chapterEndsLeft: $0.chapterEndsLeft)
             },
-            lastError: lastError, source: playingSource, notice: notice, hasListeningPosition: book.hasListeningPosition)
+            lastError: lastError, source: playingSource, notice: notice, hasListeningPosition: book.hasListeningPosition,
+            activeBookID: activeBookID)
     }
 
     /// The playhead chapter's title (the outline lists the chapters in index order).

@@ -9,44 +9,70 @@ import Testing
 import UIKit
 @testable import HereBook
 
-/// requests-5 decisions 38–41 and requests-6 decisions 47, 54: what the reader's Play does,
-/// which sentence it marks and how, when 回到朗读位置 shows, and where a book opens.
+/// requests-5 decisions 38–41, requests-6 decisions 47, 54 and decision 91: what the reader's
+/// Play and Stop do, which sentence it marks and how, when 回到朗读位置 shows, and where a
+/// book opens.
 @MainActor struct ReaderListeningTests {
     private let bookID = "book"
     private let sentence = HighlightedSentence(chapterIndex: 2, sentenceIndex: 5, utf16Range: 40..<60)
 
     private func snapshot(
-        book: String? = "book", state: PlayState = .paused, hasListeningPosition: Bool = true
+        book: String? = "book", state: PlayState = .paused, hasListeningPosition: Bool = true, active: String? = nil
     ) -> NowPlayingSnapshot {
         NowPlayingSnapshot(
             book: book.map { OpenBook(bookID: $0, title: "Title", author: nil, chapterCount: 9) },
             sentence: book == nil ? nil : sentence, state: book == nil ? .idle : state,
-            hasListeningPosition: hasListeningPosition)
+            hasListeningPosition: hasListeningPosition, activeBookID: active)
     }
 
     // MARK: - Play (decisions 38, 39)
 
+    /// Pause while any book is heard (decision 91): this one, or another in this reader.
     @Test func playPausesWhatIsHeard() {
         for state in [PlayState.playing, .loading, .waitingForNetwork, .onDeviceVoice] {
-            #expect(ReaderPlay.choice(snapshot: snapshot(state: state), bookID: bookID) == .pause)
+            #expect(ReaderPlay.choice(snapshot: snapshot(state: state, active: bookID), bookID: bookID) == .pause)
+            #expect(
+                ReaderPlay.choice(snapshot: snapshot(book: "other", state: state, active: "other"), bookID: bookID)
+                    == .pause)
         }
     }
 
-    /// With a listening position, play resumes it wherever the reader is, paused, stopped or
-    /// at the end.
+    /// With a listening position, play resumes it wherever the reader is, paused or stopped
+    /// from the lock screen: the active progress, or the book's own when none is.
     @Test func aListeningPositionIsResumed() {
-        for state in [PlayState.paused, .ended] {
-            #expect(ReaderPlay.choice(snapshot: snapshot(state: state), bookID: bookID) == .resume)
-        }
+        #expect(ReaderPlay.choice(snapshot: snapshot(), bookID: bookID) == .resume)
+        #expect(ReaderPlay.choice(snapshot: snapshot(active: bookID), bookID: bookID) == .resume)
+    }
+
+    /// Decision 91: the book that ended has no listening position, as after a Stop, so its
+    /// Play starts at the reader's place, not at the last sentence.
+    @Test func theBookThatEndedStartsAtTheReadersPlace() {
+        #expect(
+            ReaderPlay.choice(snapshot: snapshot(state: .ended, hasListeningPosition: false), bookID: bookID)
+                == .fromReadingPlace)
+    }
+
+    /// Decision 91: another book's paused listening, the active progress, is what Play
+    /// resumes, not this book (the owner's report: opening another book does not clear it).
+    @Test func anotherBooksActiveListeningIsResumed() {
+        #expect(ReaderPlay.choice(snapshot: snapshot(book: "other", active: "other"), bookID: bookID) == .resumeActive)
+        // Also when this book was open, or none is (the active one could not be opened).
+        #expect(ReaderPlay.choice(snapshot: snapshot(active: "other"), bookID: bookID) == .resumeActive)
+        #expect(ReaderPlay.choice(snapshot: snapshot(book: nil, active: "other"), bookID: bookID) == .resumeActive)
     }
 
     /// Never listened to (opened to resume with nothing stored), or not open for listening at
-    /// all yet: play starts at the reader's place. (Once the reader opened its book, the
-    /// choice is made again from the coordinator's snapshot.)
+    /// all yet, and no other book's listening active: play starts at the reader's place.
+    /// (Once the reader opened its book, the choice is made again from the coordinator's
+    /// snapshot.)
     @Test func noListeningPositionStartsAtTheReadersPlace() {
         #expect(ReaderPlay.choice(snapshot: snapshot(hasListeningPosition: false), bookID: bookID) == .fromReadingPlace)
         #expect(ReaderPlay.choice(snapshot: snapshot(book: nil), bookID: bookID) == .fromReadingPlace)
-        #expect(ReaderPlay.choice(snapshot: snapshot(book: "other", state: .playing), bookID: bookID) == .fromReadingPlace)
+        // Another book open but stopped or ended (not active): this book starts.
+        #expect(ReaderPlay.choice(snapshot: snapshot(book: "other", state: .ended), bookID: bookID) == .fromReadingPlace)
+        #expect(
+            ReaderPlay.choice(snapshot: snapshot(book: "other", hasListeningPosition: false), bookID: bookID)
+                == .fromReadingPlace)
     }
 
     // MARK: - The sentence marked (decision 40)
@@ -183,12 +209,13 @@ import UIKit
 
     // MARK: - Listening progress (decision 68, C25)
 
-    @Test func theReadersStopShowsWhileTheBookHasListeningProgress() {
-        let stored = ListeningMark(chapterIndex: 1, utf16Range: 0..<4, isActive: false)
-        #expect(ListeningProgress.isShown(isOpenHere: true, openHasPosition: true, stored: nil))
-        #expect(!ListeningProgress.isShown(isOpenHere: true, openHasPosition: false, stored: stored))
-        #expect(ListeningProgress.isShown(isOpenHere: false, openHasPosition: false, stored: stored))
-        #expect(!ListeningProgress.isShown(isOpenHere: false, openHasPosition: true, stored: nil))
+    /// Decision 91: the reader's Stop shows while a book's listening is the active progress,
+    /// this book's or another's; a book's own stored listening position that is not the
+    /// active one shows none.
+    @Test func theReadersStopShowsWhileAListeningIsActive() {
+        #expect(ListeningProgress.isShown(activeBookID: bookID))
+        #expect(ListeningProgress.isShown(activeBookID: "other"))
+        #expect(!ListeningProgress.isShown(activeBookID: nil))
     }
 
     /// With no listening progress there is no mark, so no Back to Listening Position.
@@ -202,6 +229,13 @@ import UIKit
         #expect(ReaderBookOpen.decide(openBookID: "a", isPlaceholder: true, readerBookID: "a") == .refreshPlace)
         #expect(ReaderBookOpen.decide(openBookID: "b", isPlaceholder: false, readerBookID: "a") == .keep)
         #expect(ReaderBookOpen.decide(openBookID: "a", isPlaceholder: false, readerBookID: "a") == .keep)
+        // The active progress not open (decision 91): it is opened, not the reader's book.
+        #expect(
+            ReaderBookOpen.decide(openBookID: nil, isPlaceholder: false, activeBookID: "c", readerBookID: "a")
+                == .openActive("c"))
+        #expect(
+            ReaderBookOpen.decide(openBookID: "b", isPlaceholder: true, activeBookID: "c", readerBookID: "a")
+                == .openActive("c"))
     }
 
     /// C13: from the coordinator's snapshot, as the reader's opening, its headphones and each
@@ -211,18 +245,27 @@ import UIKit
     @Test func theReadersRestsPlaceOnlyItsOwnPlaceholder() {
         let a = OpenBook(bookID: "a", title: "A", author: nil, chapterCount: 3)
         let b = OpenBook(bookID: "b", title: "B", author: nil, chapterCount: 3)
-        func decide(_ book: OpenBook?, _ state: PlayState, hasPosition: Bool) -> ReaderBookOpen {
+        func decide(_ book: OpenBook?, _ state: PlayState, hasPosition: Bool, active: String? = nil) -> ReaderBookOpen {
             ReaderBookOpen.decide(
-                snapshot: NowPlayingSnapshot(book: book, state: state, hasListeningPosition: hasPosition), readerBookID: "a")
+                snapshot: NowPlayingSnapshot(
+                    book: book, state: state, hasListeningPosition: hasPosition, activeBookID: active),
+                readerBookID: "a")
         }
         #expect(decide(a, .paused, hasPosition: false) == .refreshPlace)
         #expect(decide(a, .idle, hasPosition: false) == .refreshPlace)
-        #expect(decide(a, .paused, hasPosition: true) == .keep)
-        // Heard (or on its way): it has its listening position, or will at once.
+        #expect(decide(a, .paused, hasPosition: true, active: "a") == .keep)
+        // Its own listening position, not the active one (decision 91): still its placeholder,
+        // which the coordinator does not move (`placeAtReadingPlace` needs none).
+        #expect(decide(a, .paused, hasPosition: true) == .refreshPlace)
+        // Heard (or on its way): it is the active progress, or will be at once.
         #expect(decide(a, .loading, hasPosition: false) == .keep)
-        #expect(decide(a, .playing, hasPosition: true) == .keep)
+        #expect(decide(a, .playing, hasPosition: true, active: "a") == .keep)
         #expect(decide(b, .paused, hasPosition: false) == .open)
-        #expect(decide(b, .paused, hasPosition: true) == .keep)
+        // Another book's paused listening, the active progress, stays (decision 91).
+        #expect(decide(b, .paused, hasPosition: true, active: "b") == .keep)
+        // Another book stopped, ended or only opened to read gives way.
+        #expect(decide(b, .paused, hasPosition: true) == .open)
+        #expect(decide(b, .ended, hasPosition: true) == .open)
         #expect(decide(nil, .idle, hasPosition: false) == .open)
     }
 

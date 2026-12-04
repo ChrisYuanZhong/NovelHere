@@ -7,7 +7,8 @@ import UIKit
 @testable import HereBook
 
 /// The Home Screen icon's menu (decision 78): Continue Listening and Sleep Timer while
-/// "Audiobook Continue" has a book to play, with that book's title; nothing otherwise.
+/// "Audiobook Continue" has a book to play, with that book's title (the active listening
+/// progress, else the book read last: decision 91); nothing otherwise.
 struct HomeScreenMenuTests {
     private let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
@@ -28,11 +29,12 @@ struct HomeScreenMenuTests {
     }
 
     private func menu(
-        open: String? = nil, playing: Bool = false, _ positions: [String: BookPositions] = [:],
+        open: String? = nil, active: String? = nil, playing: Bool = false, _ positions: [String: BookPositions] = [:],
         books: [BookRecord]? = nil
     ) -> HomeScreenMenu? {
         HomeScreenMenu.make(
-            openBookID: open, isPlaying: playing, positions: positions, books: books ?? shelf, sleepMinutes: 15)
+            openBookID: open, activeBookID: active, isPlaying: playing, positions: positions, books: books ?? shelf,
+            sleepMinutes: 15)
     }
 
     /// An empty shelf has no actions.
@@ -45,13 +47,37 @@ struct HomeScreenMenuTests {
         #expect(menu() == nil)
     }
 
-    /// The book listened to last is named, with the sleep timer's length.
-    @Test func theBookListenedToLastIsNamed() {
+    /// The active listening progress is named, with the sleep timer's length, though
+    /// another book keeps a newer listening position of its own.
+    @Test func theActiveListeningIsNamed() {
         let positions = [
             "a": BookPositions(listening: saved("a", .listening, minutes: 10)),
             "b": BookPositions(listening: saved("b", .listening, minutes: 20)),
         ]
-        #expect(menu(positions) == HomeScreenMenu(bookTitle: "天才俱乐部", sleepMinutes: 15))
+        #expect(menu(open: "a", active: "a", positions) == HomeScreenMenu(bookTitle: "Alpha", sleepMinutes: 15))
+    }
+
+    /// The owner's report (decision 91): Alpha paused (the active progress), 天才俱乐部 added
+    /// and read, never listened to: Alpha stays named, also while 天才俱乐部 is open.
+    @Test func readingAnotherBookKeepsThePausedListeningNamed() {
+        let positions = [
+            "a": BookPositions(
+                reading: saved("a", .reading, minutes: 5), listening: saved("a", .listening, minutes: 10)),
+            "b": BookPositions(reading: saved("b", .reading, minutes: 20)),
+        ]
+        #expect(menu(open: "a", active: "a", positions)?.bookTitle == "Alpha")
+        #expect(menu(open: "b", active: "a", positions)?.bookTitle == "Alpha")
+    }
+
+    /// With no active progress (stopped, ended), the book read last is named, not the one
+    /// listened to last.
+    @Test func withNoActiveListeningTheBookReadLastIsNamed() {
+        let positions = [
+            "a": BookPositions(
+                reading: saved("a", .reading, minutes: 5), listening: saved("a", .listening, minutes: 30)),
+            "b": BookPositions(reading: saved("b", .reading, minutes: 20)),
+        ]
+        #expect(menu(open: "a", positions)?.bookTitle == "天才俱乐部")
     }
 
     /// A book only read, never listened to, is what Continue plays: the actions show.
@@ -71,12 +97,21 @@ struct HomeScreenMenuTests {
             "a": BookPositions(listening: saved("a", .listening, minutes: 10)),
             "b": BookPositions(reading: saved("b", .reading, minutes: 20)),
         ]
-        #expect(menu(open: "a", playing: true, positions)?.bookTitle == "Alpha")
+        #expect(menu(open: "a", active: "a", playing: true, positions)?.bookTitle == "Alpha")
     }
 
-    /// Positions of a deleted book are skipped; with nothing else, no actions.
+    /// Positions of a deleted book are skipped, and so is an active progress of one; with
+    /// nothing else, no actions.
     @Test func aDeletedBooksPositionsAreSkipped() {
-        let positions = ["gone": BookPositions(listening: saved("gone", .listening, minutes: 10))]
+        let positions = ["gone": BookPositions(reading: saved("gone", .reading, minutes: 10))]
+        #expect(menu(positions) == nil)
+        #expect(menu(active: "gone", positions) == nil)
+    }
+
+    /// Only listening positions and no active progress (an ended book never read, nothing
+    /// open): nothing to continue.
+    @Test func listeningPositionsAloneHaveNoActions() {
+        let positions = ["a": BookPositions(listening: saved("a", .listening, minutes: 10))]
         #expect(menu(positions) == nil)
     }
 

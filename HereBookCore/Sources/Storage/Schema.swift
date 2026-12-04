@@ -36,8 +36,25 @@ enum Schema {
         migrator.registerMigration("v7") { db in
             try db.execute(sql: v7)
         }
+        migrator.registerMigration("v8") { db in
+            try db.execute(sql: v8)
+        }
         return migrator
     }
+
+    /// The one active listening progress (decision 91): the book whose listening the
+    /// Continue actions, the reader's Play and Stop and a relaunch go back to, at most one,
+    /// gone with its book. Every book keeps its own listening position; this names which one
+    /// is listened to. Seeded with the book a relaunch reopened until now: the newest
+    /// listening position.
+    private static let v8 = """
+        CREATE TABLE activeListening (
+            id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+            bookID TEXT NOT NULL REFERENCES book(id) ON DELETE CASCADE
+        ) STRICT;
+        INSERT INTO activeListening (id, bookID)
+            SELECT 1, bookID FROM position WHERE kind = 'listening' ORDER BY updatedAt DESC, bookID LIMIT 1;
+        """
 
     /// Decision 81: only a 400 or 415 for the same piece twice (about its text) writes an
     /// `.unusable` row now. Earlier builds also wrote one for an answer judged silent or far

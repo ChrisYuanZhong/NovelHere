@@ -46,6 +46,10 @@ struct StoragePositionStore: ListeningPositionStore {
         try await positions.clearListening(bookID: bookID, reading: write)
     }
 
+    func setActive(bookID: String?) async throws {
+        try await positions.setActiveListening(bookID: bookID)
+    }
+
     private static func dated(_ saved: SavedPosition) -> DatedPosition {
         DatedPosition(
             stored: StoredListeningPosition(position: saved.position, chapterTextHash: saved.chapterTextHash),

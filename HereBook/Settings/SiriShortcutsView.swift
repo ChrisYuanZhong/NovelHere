@@ -22,7 +22,7 @@ struct SiriShortcutsView: View {
             Section {
                 SiriActionRow(
                     name: "Audiobook Continue", systemImage: "play.fill",
-                    detail: "Plays the book you read or listened to last, from where you left off.",
+                    detail: "Continues the book you're listening to, or else reads aloud from where you last read.",
                     phrase: "“Hey Siri, Audiobook Continue”")
                 SiriActionRow(
                     name: "Audiobook Pause", systemImage: "pause.fill",

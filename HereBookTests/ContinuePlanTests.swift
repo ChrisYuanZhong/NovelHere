@@ -5,9 +5,9 @@ import Storage
 import Testing
 @testable import HereBook
 
-/// What "Audiobook Continue" (requests-4 decision 21) plays: the book read or listened to
-/// last, from its listening position, or its reading position when it was never listened
-/// to (requests-5 decisions 38, 39).
+/// What "Audiobook Continue" (requests-4 decision 21) and the Home Screen menu play
+/// (decision 91): the active listening progress from its listening position, whatever was
+/// read since; with none, the book read last from its reading position.
 struct ContinuePlanTests {
     private let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
@@ -24,130 +24,128 @@ struct ContinuePlanTests {
     }
 
     private func plan(
-        open: String? = nil, playing: Bool = false, _ positions: [String: BookPositions],
+        open: String? = nil, active: String? = nil, playing: Bool = false, _ positions: [String: BookPositions],
         books: Set<String> = ["a", "b"]
     ) throws -> ContinuePlan {
-        try ContinuePlan(openBookID: open, isPlaying: playing, positions: positions, books: books)
+        try ContinuePlan(openBookID: open, activeBookID: active, isPlaying: playing, positions: positions, books: books)
     }
 
-    // MARK: - The book
+    // MARK: - The active listening progress
 
-    /// Book b was read after book a was listened to: b plays, from where it was read.
-    @Test func theLatestOfReadingOrListeningAcrossTwoBooksWins() throws {
+    /// The owner's report (decision 91): book a's listening is paused (the active progress),
+    /// book b was added and read (never listened to), then a was opened again. Continue plays
+    /// a from where its listening stopped, however much b or a was read since.
+    @Test func theActiveListeningWinsOverAnyReading() throws {
         let positions = [
-            "a": BookPositions(listening: saved("a", .listening, chapter: 3, offset: 120, minutes: 10)),
+            "a": BookPositions(
+                reading: saved("a", .reading, chapter: 1, minutes: 30),
+                listening: saved("a", .listening, chapter: 3, offset: 120, minutes: 10)),
             "b": BookPositions(reading: saved("b", .reading, chapter: 5, offset: 40, minutes: 20)),
         ]
-        let continued = try plan(open: "a", positions)
-        #expect(continued.bookID == "b")
-        #expect(continued.opening == .init(bookID: "b", start: .reading(TextPosition(chapterIndex: 5, utf16Offset: 40))))
-    }
-
-    /// Listening to book a after reading book b: a plays where it is, nothing is opened.
-    @Test func listeningLastToTheOpenBookPlaysItWhereItIs() throws {
-        let positions = [
-            "a": BookPositions(listening: saved("a", .listening, chapter: 3, minutes: 30)),
-            "b": BookPositions(reading: saved("b", .reading, chapter: 5, minutes: 20)),
-        ]
-        let continued = try plan(open: "a", positions)
+        let continued = try plan(open: "a", active: "a", positions)
         #expect(continued.bookID == "a")
         #expect(continued.opening == nil)
+        // b read after a, a not reopened: still a.
+        let readLater = [
+            "a": BookPositions(listening: saved("a", .listening, chapter: 3, minutes: 10)),
+            "b": BookPositions(reading: saved("b", .reading, chapter: 5, minutes: 20)),
+        ]
+        #expect(try plan(open: "a", active: "a", readLater).bookID == "a")
     }
 
-    /// The book listened to last is not the open one (another was opened since, then left):
-    /// it is opened at its listening position.
-    @Test func aBookThatIsNotOpenIsOpenedAtItsListeningPosition() throws {
+    /// The active progress not open (a launch that could not open it, another book's failed
+    /// play): opened at its listening position. Another book's newer listening position, left
+    /// when the active one was started with Read from Here, does not count.
+    @Test func theActiveProgressThatIsNotOpenIsOpenedAtItsListeningPosition() throws {
         let positions = [
             "a": BookPositions(listening: saved("a", .listening, chapter: 1, minutes: 5)),
             "b": BookPositions(listening: saved("b", .listening, chapter: 2, minutes: 15)),
         ]
+        #expect(try plan(open: "b", active: "a", positions).opening == .init(bookID: "a", start: .listening))
+        #expect(try plan(open: nil, active: "a", positions).opening == .init(bookID: "a", start: .listening))
+        #expect(try plan(open: nil, active: "a", positions).opening?.openPosition == .resume)
+    }
+
+    /// An active progress of a book no longer on the shelf counts as none.
+    @Test func anActiveBookThatIsGoneCountsAsNone() throws {
+        let reading = saved("a", .reading, chapter: 2, minutes: 5)
+        let continued = try plan(open: nil, active: "gone", ["a": BookPositions(reading: reading)], books: ["a"])
+        #expect(continued.opening == .init(bookID: "a", start: .reading(reading.position)))
+    }
+
+    // MARK: - No active progress: the latest reading progress
+
+    /// Nothing listened to (stopped, ended, never): the book read last, from its reading
+    /// position, opened at its reading progress whatever listening position it keeps.
+    @Test func withNoActiveProgressTheBookReadLastPlaysFromItsReadingPosition() throws {
+        let reading = saved("b", .reading, chapter: 5, offset: 40, minutes: 20)
+        let positions = [
+            "a": BookPositions(
+                reading: saved("a", .reading, chapter: 1, minutes: 10),
+                listening: saved("a", .listening, chapter: 3, minutes: 25)),
+            "b": BookPositions(reading: reading, listening: saved("b", .listening, chapter: 9, minutes: 1)),
+        ]
         let continued = try plan(open: "a", positions)
-        #expect(continued.opening == .init(bookID: "b", start: .listening))
-        let cold = try plan(open: nil, positions)
-        #expect(cold.opening == .init(bookID: "b", start: .listening))
+        #expect(continued.bookID == "b")
+        #expect(continued.opening == .init(bookID: "b", start: .reading(reading.position)))
+        #expect(continued.opening?.openPosition == .readingProgress)
+    }
+
+    /// The fallback book open already is opened again at its reading progress: it may sit at
+    /// a listening position of its own that is not the active one.
+    @Test func theOpenBookReadLastIsOpenedAtItsReadingProgress() throws {
+        let reading = saved("a", .reading, chapter: 4, offset: 12, minutes: 30)
+        let continued = try plan(open: "a", [
+            "a": BookPositions(reading: reading, listening: saved("a", .listening, chapter: 9, minutes: 31)),
+        ])
+        #expect(continued.opening == .init(bookID: "a", start: .reading(reading.position)))
+    }
+
+    /// Decision 68: after a Stop the stopped book (its reading position stamped then, its
+    /// listening position gone) is the book read last, though another book keeps a newer
+    /// listening position of its own.
+    @Test func aStoppedBookPlaysFromItsReadingPosition() throws {
+        let reading = saved("a", .reading, chapter: 4, offset: 12, minutes: 30)
+        let continued = try plan(open: "a", [
+            "a": BookPositions(reading: reading),
+            "b": BookPositions(listening: saved("b", .listening, chapter: 1, minutes: 40)),
+        ])
+        #expect(continued.bookID == "a")
+        #expect(continued.opening == .init(bookID: "a", start: .reading(reading.position)))
     }
 
     /// A position of a book no longer on the shelf is skipped.
     @Test func aDeletedBookIsSkipped() throws {
         let positions = [
-            "a": BookPositions(listening: saved("a", .listening, chapter: 1, minutes: 5)),
+            "a": BookPositions(reading: saved("a", .reading, chapter: 1, minutes: 5)),
             "gone": BookPositions(reading: saved("gone", .reading, chapter: 2, minutes: 50)),
         ]
         let continued = try plan(open: nil, positions, books: ["a"])
         #expect(continued.bookID == "a")
-        #expect(continued.opening == .init(bookID: "a", start: .listening))
     }
 
     /// Equal dates go to the open book, then to the smaller id.
     @Test func tiesGoToTheOpenBookThenTheSmallerID() throws {
         let positions = [
-            "a": BookPositions(listening: saved("a", .listening, chapter: 1, minutes: 5)),
-            "b": BookPositions(listening: saved("b", .listening, chapter: 1, minutes: 5)),
+            "a": BookPositions(reading: saved("a", .reading, chapter: 1, minutes: 5)),
+            "b": BookPositions(reading: saved("b", .reading, chapter: 1, minutes: 5)),
         ]
         #expect(try plan(open: "b", positions).bookID == "b")
         #expect(try plan(open: nil, positions).bookID == "a")
     }
 
-    // MARK: - The place in the book
-
-    /// requests-5 decision 39: a book with a listening position resumes it, wherever it was
-    /// read since: past it, in another chapter, far behind it.
-    @Test func aLaterReadingPositionDoesNotMoveWhereListeningResumes() throws {
-        for reading in [
-            saved("a", .reading, chapter: 4, offset: 900, minutes: 12),
-            saved("a", .reading, chapter: 2, offset: 5_000, minutes: 12),
-            saved("a", .reading, chapter: 4, offset: 100, minutes: 12),
-            saved("a", .reading, chapter: 4, offset: 0, minutes: 12),
-        ] {
-            let positions = [
-                "a": BookPositions(
-                    reading: reading, listening: saved("a", .listening, chapter: 4, offset: 4_000, minutes: 10))
-            ]
-            #expect(try plan(open: "a", positions).opening == nil)
-            #expect(try plan(open: nil, positions).opening == .init(bookID: "a", start: .listening))
-            #expect(try plan(open: "b", positions).opening == .init(bookID: "a", start: .listening))
-        }
-    }
-
-    /// A reading position older than the listening one does not count either.
-    @Test func anEarlierReadingPositionIsIgnored() throws {
-        let positions = [
-            "a": BookPositions(
-                reading: saved("a", .reading, chapter: 9, minutes: 5),
-                listening: saved("a", .listening, chapter: 4, minutes: 10))
-        ]
-        #expect(try plan(open: "a", positions).opening == nil)
-    }
-
-    /// A book only read, never listened to, starts where it was read.
-    @Test func aBookOnlyReadStartsAtItsReadingPosition() throws {
-        let reading = saved("b", .reading, chapter: 7, offset: 33, minutes: 1)
-        let continued = try plan(open: nil, ["b": BookPositions(reading: reading)])
-        #expect(continued.opening == .init(bookID: "b", start: .reading(reading.position)))
-    }
-
-    /// Decision 68: after a Stop the stopped book (its reading position stamped then, its
-    /// listening position gone) is the newest activity: it plays from its reading progress,
-    /// opened with `.resume`, though another book has a listening position.
-    @Test func aStoppedBookPlaysFromItsReadingPosition() throws {
-        let reading = saved("a", .reading, chapter: 4, offset: 12, minutes: 30)
-        let continued = try plan(open: "a", [
-            "a": BookPositions(reading: reading),
-            "b": BookPositions(listening: saved("b", .listening, chapter: 1, minutes: 20)),
-        ])
-        #expect(continued.bookID == "a")
-        #expect(continued.opening == .init(bookID: "a", start: .reading(reading.position)))
-        #expect(continued.opening?.openPosition == .resume)
-    }
-
     // MARK: - Nothing stored, nothing open, already playing
 
-    @Test func withNoPositionsTheOpenBookPlaysWhereItIs() throws {
+    /// No reading position anywhere: the open book plays where it is, also when only
+    /// listening positions are left (an ended book never read).
+    @Test func withNoReadingPositionTheOpenBookPlaysWhereItIs() throws {
         let continued = try plan(open: "a", [:])
         #expect(continued.bookID == "a")
         #expect(continued.opening == nil)
+        let listenedOnly = ["b": BookPositions(listening: saved("b", .listening, chapter: 0, minutes: 1))]
+        #expect(try plan(open: "a", listenedOnly).opening == nil)
         // Positions only of books that are gone count as none.
-        let gone = ["x": BookPositions(listening: saved("x", .listening, chapter: 0, minutes: 1))]
+        let gone = ["x": BookPositions(reading: saved("x", .reading, chapter: 0, minutes: 1))]
         #expect(try plan(open: "a", gone).opening == nil)
     }
 
@@ -168,7 +166,7 @@ struct ContinuePlanTests {
             "a": BookPositions(listening: saved("a", .listening, chapter: 1, minutes: 10)),
             "b": BookPositions(reading: saved("b", .reading, chapter: 3, minutes: 11)),
         ]
-        let continued = try plan(open: "a", playing: true, positions)
+        let continued = try plan(open: "a", active: "a", playing: true, positions)
         #expect(continued.bookID == "a")
         #expect(continued.opening == nil)
     }

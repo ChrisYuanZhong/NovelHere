@@ -137,6 +137,32 @@ public struct PositionRepository: Sendable {
         }
     }
 
+    /// The book whose listening is the active listening progress (decision 91), as stored;
+    /// nil with none. Its listening position may be gone (a write cut short): the caller
+    /// checks.
+    public func activeListeningBookID() async throws(StorageError) -> String? {
+        try await core.asyncRead { db in
+            try String.fetchOne(db, sql: "SELECT bookID FROM activeListening WHERE id = 1")
+        }
+    }
+
+    /// Names the active listening progress's book (decision 91), or none. Throws
+    /// `StorageError.unknownBook` for a book with no row.
+    public func setActiveListening(bookID: String?) async throws(StorageError) {
+        try await core.asyncWrite { db in
+            if let bookID {
+                try db.execute(
+                    sql: """
+                        INSERT INTO activeListening (id, bookID) VALUES (1, ?)
+                        ON CONFLICT (id) DO UPDATE SET bookID = excluded.bookID
+                        """,
+                    arguments: [bookID])
+            } else {
+                try db.execute(sql: "DELETE FROM activeListening")
+            }
+        }
+    }
+
     public func position(bookID: String, kind: PositionKind) async throws(StorageError) -> SavedPosition? {
         try await core.asyncRead { db in
             try Row.fetchOne(

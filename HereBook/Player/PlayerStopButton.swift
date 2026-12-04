@@ -16,7 +16,9 @@ struct PlayerStopButton: View {
     var onStopped: (() -> Void)?
 
     var body: some View {
-        let shows = model.playing.hasListeningPosition
+        // Also for the book that ended, which has no listening position left (the end counts
+        // as a Stop, decision 91): its Stop puts the finished players away.
+        let shows = model.playing.hasListeningPosition || model.playing.state == .ended
         if shows || keepsRoomWhenHidden {
             Button {
                 Task {

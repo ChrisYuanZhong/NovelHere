@@ -64,22 +64,53 @@ extension PlaybackCoordinator {
         guard sleepTimer != nil else { return }
         sleepTimer = nil
         record(.sleepTimerFired)
-        if let next = book?.outline.chapterToListen(after: playhead.chapterIndex, skippingFrontMatter: preferences.skipsFrontMatter),
-           await preparedChapter(next) != nil {
+        let next = book?.outline.chapterToListen(after: playhead.chapterIndex, skippingFrontMatter: preferences.skipsFrontMatter)
+        // The timer's last chapter was the book's: the book ended, which counts as a Stop
+        // (decision 91), as it does with no timer.
+        guard let next else {
+            await beginEndOfBook()
+            return
+        }
+        if await preparedChapter(next) != nil {
             resetPlayback(at: SentencePosition(chapterIndex: next, sentenceIndex: 0))
             submitPosition()
         }
         await enterPausePath()
     }
 
-    /// Nothing follows the last sentence of the book: stopped, paused the PLAN 7 way
-    /// (session and Now Playing kept), the position on the last sentence.
+    /// Nothing follows the last sentence of the book: stopped, paused the PLAN 7 way (the
+    /// session kept), the playhead on the last sentence, which the players show finished.
+    /// The owner counts the end as a Stop (decision 91): its listening is no longer the
+    /// active progress, so it leaves the lock screen, whose Play would now be ignored
+    /// (`RemoteGate`), and its listening position goes as a Stop's does: the reading progress
+    /// written is the reader's place while a reader shows the book, as the players' Stop over
+    /// the reader writes it, else where listening ended unless the book was read elsewhere
+    /// since (`StopReadingPlace`). A play then starts as in a stopped book: at the reader's
+    /// place in it, else at the last sentence; a reopen at the reading progress. Nothing a
+    /// failed play leaves can be written as a place heard (decision 68).
     func beginEndOfBook() async {
         record(.endOfBook)
         await cancelFade()
         await dropQueue()
         await enterPausePath()
         hasEnded = true
+        if let bookID = book?.bookID {
+            endActiveProgress(of: bookID)
+            // As the players' Stop (`AppModel.stopListening`): a reader showing the book hands
+            // its last rest, which stays where a play and Continue start. With none, they start
+            // from the reading progress written now, not from a reader place left from before
+            // the reader closed. The playhead stays on the last sentence, where a seek starts.
+            let readerPlace = readerBookID == bookID ? readingPlace(of: bookID) : nil
+            let (write, reading) = await clearListeningPosition(bookID: bookID, readerPlace: readerPlace)
+            if readerPlace == nil, let at = write ?? reading { readingPlace = (bookID, at) }
+            book?.hasListeningPosition = false
+            book?.resumedAt = nil
+        }
+        showsNowPlaying = false
+        if publishedNowPlaying != nil {
+            publishedNowPlaying = nil
+            await dependencies.nowPlaying.clear()
+        }
     }
 
     /// The minutes' ramp is over.

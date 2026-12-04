@@ -32,7 +32,7 @@
       }
     },
     "${applicationName} continue" : {
-      "comment" : "Audiobook Continue (requests-4 decision 21): plays the book read or listened to last. ${applicationName} is HereBook or a spoken name, 听书 in Chinese (“听书继续”). One phrase per line; no options, no numbers.",
+      "comment" : "Audiobook Continue (requests-4 decision 21): plays the book listened to (the active listening), else the book read last (decision 91). ${applicationName} is HereBook or a spoken name, 听书 in Chinese (“听书继续”). One phrase per line; no options, no numbers.",
       "localizations" : {
         "zh-Hans" : {
           "stringSet" : {
