@@ -270,7 +270,7 @@ import Testing
         #expect(book.toc == [TOCEntry(title: "", level: 0, chapterIndex: 0)])
     }
 
-    @Test func bookWithoutTextIsMalformed() {
+    @Test func bookWithoutTextHasNoText() {
         let document = FB2Fixture.document(bodies: "<body><section><empty-line/></section></body>")
         #expect(throws: BookImportError.noText) { try FB2Fixture.open(document) }
         let notesOnly = FB2Fixture.document(bodies: "<body name=\"notes\"><section><p>Note.</p></section></body>")

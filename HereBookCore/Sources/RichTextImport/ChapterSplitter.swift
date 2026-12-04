@@ -18,7 +18,8 @@ import TXTImport
 ///
 /// A chapter longer than `maxChapterLength` is cut further: at the next heading level it
 /// holds (or TXT's rules inside it), then into parts of about `splitLength` at paragraph
-/// boundaries, as TXT does (TXT's sizes, `ChapterCut`, unless the settings say others). The table of contents follows TXT's convention, so
+/// boundaries, as TXT does (TXT's sizes, `ChapterCut`, unless the settings say others).
+/// The table of contents follows TXT's convention, so
 /// `TXTBook.continuations(chapterCount:toc:)` tells the parts apart: the first part of a
 /// headed stretch has a titled entry, its later parts none, and every part of untitled text
 /// an untitled one. A heading's title is its text in one line: a heading set on two lines

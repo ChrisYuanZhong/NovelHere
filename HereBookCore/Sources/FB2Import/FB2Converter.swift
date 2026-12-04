@@ -18,9 +18,9 @@ import TXTImport
 ///   (`SectionTitle.namesChapter`: titled, not by signs alone, and not numbered inside a
 ///   section titled as a chapter, which are its scenes; a section titled by its number
 ///   alone that is longer than `SectionTitle.numberedPartLength` is a part numbered as its
-///   chapters are). When its
-///   only section is a wrapper (an untitled section around its chapters, say), the
-///   wrapper's sections count, as `split` descends into it (`partSections(of:)`). Its head
+///   chapters are). When its only section is a wrapper (an untitled section around its
+///   chapters, say), the wrapper's sections count, as `split` descends into it
+///   (`partSections(of:)`). Its head
 ///   (title, epigraphs, any text before its first section) becomes a short chapter of its
 ///   own, and each of its sections a chapter one level deeper when it has a title; a
 ///   section of a part may be a part again, `maxWrapperDepth` deep. Shorter sections, and
