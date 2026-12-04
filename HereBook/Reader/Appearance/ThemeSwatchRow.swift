@@ -156,6 +156,7 @@ private struct ThemeSwatch: View {
     let isDraft: Bool
     @Environment(AppModel.self) private var model
     @ScaledMetric(relativeTo: .body) private var diameter = 44.0
+    @Environment(\.displayScale) private var displayScale
     @State private var picture: UIImage?
 
     var body: some View {
@@ -200,7 +201,7 @@ private struct ThemeSwatch: View {
                 picture = nil
                 return
             }
-            picture = await ThemePicturePicker.thumbnail(at: url, maxPixels: Int(diameter * 3))
+            picture = await ThemePicturePicker.thumbnail(at: url, maxPixels: Int((diameter * displayScale).rounded(.up)))
         }
     }
 }

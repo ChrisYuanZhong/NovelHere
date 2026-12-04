@@ -9,6 +9,8 @@ import Foundation
 public enum RequestSize {
     /// Limits of the user setting.
     public static let range = 50...1000
+    /// The step of the setting's stepper.
+    public static let step = 50
     /// Used when a config has neither a size the user set nor a `maxWordCount`
     /// (design-2 §2.1; build 1 used 300).
     public static let defaultCharacters = 1000

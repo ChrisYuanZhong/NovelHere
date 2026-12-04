@@ -22,6 +22,7 @@ struct AzureOptionValues: Equatable {
     static let pitchRange = AzurePitch.range
     static let pitchStep = 5
     static let styleDegreeRange = AzureStyleDegree.range
+    static let styleDegreeStep = 0.1
 
     init() {}
 

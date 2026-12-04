@@ -10,6 +10,7 @@ import TTSPlanning
 @Suite struct SharedConstantsTests {
     @Test func requestSizeIsThePlansEverywhere() {
         #expect(RequestSize.range == 50...1000)
+        #expect(RequestSize.step == 50)
         // design-2 §2.1: "Later Requests" defaults to 1,000 (build 1: 300).
         #expect(RequestSize.defaultCharacters == 1000)
         #expect(PiecePlanner.requestSizeRange == RequestSize.range)

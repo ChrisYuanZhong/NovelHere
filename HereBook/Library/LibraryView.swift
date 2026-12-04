@@ -89,7 +89,7 @@ struct LibraryView: View {
             ContentUnavailableView {
                 Label("No Books", systemImage: "books.vertical")
             } description: {
-                Text("Import TXT or EPUB books from the Files app.")
+                Text("Import books from the Files app.")
             } actions: {
                 Button("Import Books") { isPickingFiles = true }
                     .buttonStyle(.borderedProminent)

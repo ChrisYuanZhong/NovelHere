@@ -74,7 +74,8 @@ private struct DeleteDownloadConfirmation: ViewModifier {
             Button("Cancel", role: .cancel) {}
         } message: { record in
             Text(DownloadText.deleteMessage(
-                seconds: record.listeningSeconds, bytes: record.byteCount, share: DownloadText.redownloadShare([record])))
+                seconds: record.listeningSeconds, bytes: record.byteCount,
+                share: DownloadText.redownloadShare([record], allowance: model.redownloadAllowance([record]))))
         }
     }
 }
@@ -96,7 +97,14 @@ private struct DeleteAllDownloadsConfirmation: ViewModifier {
         } message: {
             Text(DownloadText.deleteMessage(
                 seconds: records.reduce(0) { $0 + $1.listeningSeconds }, bytes: model.downloads.bytes(of: records),
-                share: DownloadText.redownloadShare(records)))
+                share: DownloadText.redownloadShare(records, allowance: model.redownloadAllowance(records))))
         }
+    }
+}
+
+private extension AppModel {
+    /// The allowance the Delete confirmations' cost is a share of (`redownloadAllowance`).
+    func redownloadAllowance(_ records: [DownloadRecord]) -> Int? {
+        DownloadText.redownloadAllowance(records, configs: configs, usage: usage)
     }
 }

@@ -3,6 +3,7 @@ import Foundation
 import Listening
 import ListeningCoordinator
 import ListeningShared
+import TTSControl
 import TTSPlanning
 
 /// The Downloads UI's words (design-3 §10, worded for Play First's order, decision 51), in
@@ -439,17 +440,40 @@ enum DownloadText {
         return string("\(time) · \(size). Downloading it again uses about \(percent) of a month's free characters.", locale, "Delete This Download?: its listening time and size, and the share of a month's free characters downloading it again uses (design-3 §7.5).")
     }
 
+    /// Counted characters per TTS character for a download that has counted none yet: a Han
+    /// ideograph counts twice (PLAN 6.6), and HereBook is made for Chinese books.
+    static let fallbackCountedRatio = 2.0
+
     /// The share of a month's free characters downloading it again uses, from its range's
-    /// counted characters and the standard allowance; nil when unknown.
-    static func redownloadShare(_ records: [DownloadRecord], allowance: Int? = 500_000) -> Double? {
+    /// counted characters and `allowance` (`redownloadAllowance`); nil when unknown.
+    static func redownloadShare(
+        _ records: [DownloadRecord], allowance: Int? = ProviderLimitDefaults.monthlyAllowance
+    ) -> Double? {
         guard let allowance, allowance > 0 else { return nil }
         let counted = records.reduce(0.0) { total, record in
             let ratio = record.doneCharacters > 0 && record.countedCharacters > 0
-                ? Double(record.countedCharacters) / Double(record.doneCharacters) : 2
+                ? Double(record.countedCharacters) / Double(record.doneCharacters) : fallbackCountedRatio
             return total + Double(record.totalCharacters) * ratio
         }
         guard counted > 0 else { return nil }
         return counted / Double(allowance)
+    }
+
+    /// The monthly allowance downloading `records` again counts against: that of the key
+    /// their starting voices use (its usage meter's). Nil when a starting voice is gone, is
+    /// on a key with no allowance (Standard S0 is billed, as the planner reads it) or has no
+    /// meter, or when the records start with voices of different keys.
+    static func redownloadAllowance(
+        _ records: [DownloadRecord], configs: [ConfigSummary], usage: [UsageMeter]
+    ) -> Int? {
+        let meters = records.map { record -> UsageMeter? in
+            guard let configID = record.voices.first?.configID,
+                  let config = configs.first(where: { $0.id == configID }), config.tier != .s0
+            else { return nil }
+            return usage.first { $0.configIDs.contains(configID) }
+        }
+        guard let first = meters.first ?? nil, meters.allSatisfy({ $0?.id == first.id }) else { return nil }
+        return first.monthlyAllowance
     }
 
     /// "Delete 3 Downloads?"

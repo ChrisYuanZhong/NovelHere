@@ -10,13 +10,15 @@ struct FirstRunView: View {
     @Environment(AppModel.self) private var model
     @State private var setup: AzureSetupModel?
     @State private var isAddingVoice = false
+    /// The headphones symbol's size, grown with the text size.
+    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 56
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
                     Image(systemName: "headphones")
-                        .font(.system(size: 56))
+                        .font(.system(size: iconSize))
                         .foregroundStyle(.tint)
                         .accessibilityHidden(true)
                     Text("Welcome to HereBook")

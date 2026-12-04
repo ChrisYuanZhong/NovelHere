@@ -34,7 +34,7 @@ struct VoiceSpeedRow: View {
             Slider(
                 value: Binding(get: { min(max(value, range.lowerBound), range.upperBound) }, set: drag),
                 in: range,
-                neutralValue: 1,
+                neutralValue: PlaybackRate.normal,
                 label: { Text("Speed") },
                 minimumValueLabel: {
                     if !dynamicTypeSize.isAccessibilitySize { Image(systemName: "tortoise.fill").accessibilityHidden(true) }

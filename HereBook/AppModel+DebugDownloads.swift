@@ -200,7 +200,9 @@
         }
 
         func request(title: String, subtitle: String, events: ContinuedTaskEvents) async -> ContinuedRequestResult {
-            let identifier = "com.chriszhong.HereBook.buffer.\(UUID().uuidString)"
+            // `<bundle>.buffer.<UUID>`, as the real adapter names a submission.
+            let bundleID = Bundle.main.bundleIdentifier ?? "com.chriszhong.HereBook"
+            let identifier = "\(bundleID).buffer.\(UUID().uuidString)"
             DebugDownloads.logger.info("FakeTask: submitted, pending (title \(title.count, privacy: .public) characters)")
             let delay = attachDelay
             let expiry = expiry

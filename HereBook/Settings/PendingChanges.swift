@@ -60,13 +60,23 @@ final class PendingChanges {
     }
 
     /// Returns once `condition` holds, or after `timeout`: the model mirrors the facade's
-    /// streams a moment after a write returns, and a stream that never delivers must not
-    /// hang a screen.
-    static func untilMirrored(timeout: Duration = .seconds(2), _ condition: () -> Bool) async {
-        let clock = ContinuousClock()
-        let deadline = clock.now + timeout
-        while !condition(), clock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(20))
+    /// streams a moment after a write returns. `condition` reads the model's observable
+    /// mirror, so it is checked again at each change of what it read (`Observations`); the
+    /// timeout is only a safety net, so a stream that never delivers can't hang a screen.
+    static func untilMirrored(timeout: Duration = .seconds(2), _ condition: @escaping @MainActor () -> Bool) async {
+        guard !condition() else { return }
+        let holds = Observations { condition() }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                for await mirrored in holds where mirrored { return }
+            }
+            group.addTask {
+                try? await Task.sleep(for: timeout)
+            }
+            // Whichever ends first; cancelling ends the other (an iteration of
+            // `Observations` returns nil when its task is cancelled).
+            await group.next()
+            group.cancelAll()
         }
     }
 }

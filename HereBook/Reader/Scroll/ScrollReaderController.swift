@@ -497,7 +497,7 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         flashing = mark
         redraw([old, mark].compactMap { $0 })
         unmarking = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: SearchHitMark.duration)
             guard let self, !Task.isCancelled, let shown = flashing else { return }
             flashing = nil
             redraw([shown])

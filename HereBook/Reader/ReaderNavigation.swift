@@ -38,3 +38,10 @@ protocol ReaderNavigating: AnyObject, Observable {
     /// `currentPosition`.
     func toggleBookmarkHere() async
 }
+
+/// A search hit's mark (`ReaderNavigating.jump(to:mark:)`), the same in the paged and the
+/// scrolling reader.
+enum SearchHitMark {
+    /// How long a search hit stays marked.
+    static let duration = Duration.seconds(2)
+}

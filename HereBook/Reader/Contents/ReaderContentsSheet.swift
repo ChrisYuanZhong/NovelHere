@@ -24,6 +24,9 @@ struct ReaderContentsSheet: View {
     @State private var segment = Segment.contents
     @State private var detent = PresentationDetent.medium
     @State private var search = BookSearch()
+    /// Each segment's width: 56 at the default text size (design-2 §11), grown with the
+    /// text size so the symbols aren't clipped.
+    @ScaledMetric(relativeTo: .body) private var segmentWidth: CGFloat = 56
 
     var body: some View {
         NavigationStack {
@@ -44,14 +47,15 @@ struct ReaderContentsSheet: View {
                     // Symbols, not words (the owner's call; HIG allows either, never a mix).
                     // VoiceOver reads each segment's name. Sized to its symbols the control
                     // gave each segment about 38 points (measured, iOS 27), under the 44-point
-                    // target, so it gets a width that leaves each segment 56 (design-2 §11).
+                    // target, so it gets a width that leaves each segment 56 (design-2 §11),
+                    // more at larger text sizes (`segmentWidth`).
                     Picker("Show", selection: $segment) {
                         Label("Contents", systemImage: "list.bullet").labelStyle(.iconOnly).tag(Segment.contents)
                         Label("Bookmarks", systemImage: "bookmark").labelStyle(.iconOnly).tag(Segment.bookmarks)
                         Label("Search", systemImage: "magnifyingglass").labelStyle(.iconOnly).tag(Segment.search)
                     }
                     .pickerStyle(.segmented)
-                    .frame(width: CGFloat(Segment.allCases.count) * 56)
+                    .frame(width: CGFloat(Segment.allCases.count) * segmentWidth)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }

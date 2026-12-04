@@ -47,9 +47,6 @@ final class PageViewController: UIViewController {
     /// The long-pressed selection and its menu (`PageViewController+Selection`).
     lazy var sentenceMenu = makeSentenceMenu()
 
-    /// How long a search hit stays marked.
-    private static let markDuration = Duration.seconds(2)
-
     init(target: PageTarget, host: PagedReaderController) {
         self.target = target
         self.host = host
@@ -185,7 +182,7 @@ final class PageViewController: UIViewController {
         unmarking?.cancel()
         canvas.marks.mark = range
         unmarking = Task { [weak self] in
-            try? await Task.sleep(for: Self.markDuration)
+            try? await Task.sleep(for: SearchHitMark.duration)
             guard let self, !Task.isCancelled else { return }
             canvas.marks.mark = nil
         }

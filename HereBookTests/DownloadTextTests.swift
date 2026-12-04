@@ -4,6 +4,7 @@ import Listening
 import ListeningCoordinator
 import ListeningShared
 import Testing
+import TTSControl
 import TTSPlanning
 @testable import HereBook
 
@@ -241,6 +242,40 @@ struct DownloadTextTests {
         // 100,000 TTS characters at 2 counted each, of 500,000: 40%.
         #expect(DownloadText.redownloadShare([record]) == 0.4)
         #expect(DownloadText.redownloadShare([record], allowance: nil) == nil)
+    }
+
+    /// The cost is a share of the starting voice's key's allowance; with none (S0, a removed
+    /// voice, two keys) the sentence is left out.
+    @Test func redownloadAllowanceIsTheStartingVoicesKeys() {
+        func config(_ id: String, tier: ConfigTier) -> ConfigSummary {
+            ConfigSummary(
+                id: id, name: id, host: nil, voice: nil, isEnabled: true, tier: tier, requestSize: 1000,
+                defaultRequestSize: 1000, unsupportedReason: nil, hasKey: true, link: nil)
+        }
+        func meter(_ key: String, configIDs: [String], allowance: Int) -> UsageMeter {
+            UsageMeter(
+                id: key, configIDs: configIDs, period: UsagePeriod.containing(Date(timeIntervalSince1970: 0), resetDay: 1),
+                totals: UsageTotals(committed: 0, lost: 0, pending: 0), monthlyAllowance: allowance, hoursLeft: nil)
+        }
+        let configs = [config("Xiaoxiao", tier: .f0), config("Yunxi", tier: .unknown), config("Paid", tier: .s0)]
+        let usage = [
+            meter("k1", configIDs: ["Xiaoxiao"], allowance: 2_000_000), meter("k2", configIDs: ["Yunxi"], allowance: 500_000),
+            meter("k3", configIDs: ["Paid"], allowance: 500_000),
+        ]
+        let xiaoxiao = Self.record()
+        let yunxi = Self.record(voices: [Self.voice("Yunxi")])
+        #expect(DownloadText.redownloadAllowance([xiaoxiao], configs: configs, usage: usage) == 2_000_000)
+        #expect(DownloadText.redownloadAllowance([xiaoxiao, xiaoxiao], configs: configs, usage: usage) == 2_000_000)
+        #expect(DownloadText.redownloadAllowance([yunxi], configs: configs, usage: usage) == 500_000)
+        // Nil: billed (S0), a voice that is gone, two keys, nothing to delete.
+        #expect(DownloadText.redownloadAllowance([Self.record(voices: [Self.voice("Paid")])], configs: configs, usage: usage) == nil)
+        #expect(DownloadText.redownloadAllowance([Self.record(voices: [Self.voice("Gone")])], configs: configs, usage: usage) == nil)
+        #expect(DownloadText.redownloadAllowance([xiaoxiao, yunxi], configs: configs, usage: usage) == nil)
+        #expect(DownloadText.redownloadAllowance([], configs: configs, usage: usage) == nil)
+        // A nil allowance leaves the sentence out.
+        let share = DownloadText.redownloadShare([xiaoxiao], allowance: DownloadText.redownloadAllowance(
+            [Self.record(voices: [Self.voice("Paid")])], configs: configs, usage: usage))
+        #expect(DownloadText.deleteMessage(seconds: 15 * 3600, bytes: 324_000_000, share: share, locale: Self.english) == "15 hr · 324 MB.")
     }
 
     @Test func voiceReasonsNameThePreviousVoice() {

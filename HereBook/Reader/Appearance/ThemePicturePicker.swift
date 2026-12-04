@@ -21,6 +21,7 @@ struct ThemePicturePicker: View {
     @State private var thumbnail: UIImage?
     @State private var failure: String?
     @ScaledMetric(relativeTo: .body) private var thumbnailSide = 28.0
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         // The picker builds its label off the main actor: it gets the row's values, not the view.
@@ -40,7 +41,7 @@ struct ThemePicturePicker: View {
                 thumbnail = nil
                 return
             }
-            thumbnail = await Self.thumbnail(at: url, maxPixels: Int(thumbnailSide * 3))
+            thumbnail = await Self.thumbnail(at: url, maxPixels: Int((thumbnailSide * displayScale).rounded(.up)))
         }
         .alert(
             "Couldn't Use the Picture",

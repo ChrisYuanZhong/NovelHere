@@ -64,15 +64,15 @@ struct DownloadDetailView: View {
             }
             voicesSection(record)
             Section {
-                row("Length", DownloadText.duration(record.listeningSeconds), comment: "Download detail: its stored listening time (design-3 §8.4).")
-                row("Size", DownloadText.bytes(record.byteCount), comment: "")
-                row("From", record.startChapterTitle, comment: "Download detail: the chapter the download starts in (design-3 §8.4).")
-                row("To", record.endChapterTitle, comment: "Download detail: the chapter the download ends in (design-3 §8.4).")
-                row("Made", record.createdAt.formatted(date: .abbreviated, time: .shortened), comment: "Download detail: when the download was started (design-3 §8.4).")
+                row(Text("Length", comment: "Download detail: its stored listening time (design-3 §8.4)."), DownloadText.duration(record.listeningSeconds))
+                row(Text("Size", comment: "Download detail: the size of its stored audio (design-3 §8.4)."), DownloadText.bytes(record.byteCount))
+                row(Text("From", comment: "Download detail: the chapter the download starts in (design-3 §8.4)."), record.startChapterTitle)
+                row(Text("To", comment: "Download detail: the chapter the download ends in (design-3 §8.4)."), record.endChapterTitle)
+                row(Text("Made", comment: "Download detail: when the download was started (design-3 §8.4)."), record.createdAt.formatted(date: .abbreviated, time: .shortened))
                 if let finished = record.finishedAt {
-                    row("Completed", finished.formatted(date: .abbreviated, time: .shortened), comment: "Download detail: when the download finished (design-3 §8.4).")
+                    row(Text("Completed", comment: "Download detail: when the download finished (design-3 §8.4's \"Finished\"; that key is taken by a finished book)."), finished.formatted(date: .abbreviated, time: .shortened))
                 }
-                row("Characters Used", DownloadText.approximately(DownloadText.count(record.countedCharacters)), comment: "Download detail: the counted characters its requests used (design-3 §8.4).")
+                row(Text("Characters Used", comment: "Download detail: the counted characters its requests used (design-3 §8.4)."), DownloadText.approximately(DownloadText.count(record.countedCharacters)))
                 LabeledContent {
                     Text(record.allowsCellular
                         ? String(localized: "On", comment: "Download detail, Cellular Data: the download may use cellular data.")
@@ -195,12 +195,14 @@ struct DownloadDetailView: View {
         }
     }
 
-    private func row(_ title: LocalizedStringResource, _ value: String, comment: StaticString) -> some View {
+    /// A detail and its value. The title is a `Text` made where its literal is, so its
+    /// comment reaches the string catalog.
+    private func row(_ title: Text, _ value: String) -> some View {
         LabeledContent {
             Text(value)
                 .multilineTextAlignment(.trailing)
         } label: {
-            Text(title)
+            title
         }
     }
 

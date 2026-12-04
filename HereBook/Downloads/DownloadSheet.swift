@@ -166,6 +166,8 @@ struct DownloadSheet: View {
     }
 
     private func awayFooter(notify: Bool) -> String {
+        // "About 20 seconds" is the core's background soft limit (design-3 §5.4:
+        // `DownloadRunner.Limits.soft`, `DownloadTuning.backgroundSoftLimitSeconds`).
         let away = String(
             localized: "HereBook keeps downloading after you leave the app. If no audio arrives for about 20 seconds, for example with no internet or a busy service, the download pauses until you open HereBook again.",
             comment: "Download sheet: footer of While You're Away (design-3 §3.1, §5.4).")

@@ -83,11 +83,16 @@ struct AzureAdvancedOptionsView: View {
 
     // MARK: Sections
 
+    /// `AzureOptionValues.pitchRange` as the slider's values.
+    private static let pitchRange =
+        Double(AzureOptionValues.pitchRange.lowerBound)...Double(AzureOptionValues.pitchRange.upperBound)
+
     private var pitchSection: some View {
         let isFixed = voice?.isFixedSpeed == true
         return Section {
             PumpedSlider(
-                title: "Pitch", value: Double(values.pitchPercent), range: -50...50, step: 5, neutral: 0,
+                title: "Pitch", value: Double(values.pitchPercent), range: Self.pitchRange,
+                step: Double(AzureOptionValues.pitchStep), neutral: 0,
                 label: "pitch", format: { AzureSetupText.pitch(Int($0.rounded())) }
             ) { apply(.pitch(Int($0.rounded()))) }
             .disabled(isFixed)
@@ -113,7 +118,8 @@ struct AzureAdvancedOptionsView: View {
         if values.style != nil {
             Section {
                 PumpedSlider(
-                    title: "Style Strength", value: values.styleDegree, range: 0.1...2, step: 0.1, neutral: 1,
+                    title: "Style Strength", value: values.styleDegree, range: AzureOptionValues.styleDegreeRange,
+                    step: AzureOptionValues.styleDegreeStep, neutral: 1,
                     label: "style strength", format: AzureSetupText.styleDegree
                 ) { apply(.styleDegree($0)) }
             } footer: {
@@ -194,7 +200,7 @@ struct AzureAdvancedOptionsView: View {
             StepperRow(
                 title: Text("Later Requests"),
                 value: Binding(get: { later }, set: { laterDraft = $0 }),
-                in: RequestSize.range, step: 50, shown: Self.characters(later))
+                in: RequestSize.range, step: RequestSize.step, shown: Self.characters(later))
             if let laterSizeNote, laterDraft == nil {
                 Text("\(laterSizeNote.importedSize), from the imported file.")
                     .foregroundStyle(.secondary)
