@@ -68,7 +68,7 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
         let bottomRadius = geometry?.bottomCornerRadius(top: top) ?? 0
         let shape = UnevenRoundedRectangle(
             topLeadingRadius: radius, bottomLeadingRadius: bottomRadius, bottomTrailingRadius: bottomRadius,
-            topTrailingRadius: radius, style: .circular)
+            topTrailingRadius: radius, style: .continuous)
         let scale = geometry?.contentScale(top: top) ?? 1
         // Hidden, the player waits halfway down, clear of the status bar: kept at the
         // screen's top, its navigation bar took the status bar's height into its own and
@@ -119,8 +119,6 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
     /// would (`travel` makes the layout, not the height).
     private func preview(width: CGFloat, travel: CGFloat) -> some View {
         FullPlayerView(opening: .compact, screenHeight: screen.height, isPreview: true, previewTravel: travel)
-            // Over a material, as in the sheet: its bordered buttons take the same fills.
-            .environment(\.backgroundMaterial, .regular)
             .frame(width: width, height: previewHeight, alignment: .top)
             // The sheet's content is drawn this far below its top.
             .offset(y: PlayerPullLook.contentTop)

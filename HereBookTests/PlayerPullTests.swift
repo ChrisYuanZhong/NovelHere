@@ -8,11 +8,13 @@ import Testing
 struct PlayerPullTests {
     /// The iPhone 18 Pro's shapes (measured, iOS 27.2): the two-item capsule, 106 wide over the
     /// bar, and the floating sheet, 0.96 of the screen's width, its content's bottom 40.6
-    /// points up and its glass's 7.3.
+    /// points up and its glass's 7.3, its corners 38 and 54 of its own points.
     private let geometry = PlayerPullGeometry(
         capsule: CGRect(x: 148, y: 800, width: 106, height: 48), screen: CGSize(width: 402, height: 874),
         compactHeight: 224, largeHeight: 778,
-        sheet: FloatingSheet(scale: 0.96, bottom: 833.4, glassBottom: 866.7), bottomInset: 34)
+        sheet: FloatingSheet(
+            scale: 0.96, bottom: 833.4, glassBottom: 866.7, cornerRadius: 38 * 0.96, bottomCornerRadius: 54 * 0.96),
+        bottomInset: 34)
 
     private func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 0.01 }
 
@@ -26,8 +28,8 @@ struct PlayerPullTests {
         // At compact, it is the floating sheet as drawn.
         let compact = geometry.panel(top: geometry.compactTop)
         #expect(near(compact.minX, 8.04) && near(compact.width, 385.92) && near(compact.maxY, 866.7))
-        #expect(near(geometry.cornerRadius(top: geometry.compactTop), 36.7))
-        #expect(near(geometry.bottomCornerRadius(top: geometry.compactTop), 55))
+        #expect(near(geometry.cornerRadius(top: geometry.compactTop), 36.48))
+        #expect(near(geometry.bottomCornerRadius(top: geometry.compactTop), 51.84))
         // The finger stops it at the capsule below and at the large sheet's top above, so a
         // release there moves nothing.
         #expect(geometry.clampedTop(900) == 800)
@@ -38,7 +40,8 @@ struct PlayerPullTests {
         // The large sheet as drawn: full width from 62 down, square at the bottom, unscaled.
         let full = geometry.panel(top: geometry.largeTop)
         #expect(near(full.minX, 0) && near(full.minY, 62) && near(full.width, 402) && near(full.maxY, 874))
-        #expect(near(geometry.cornerRadius(top: geometry.largeTop), PlayerPullGeometry.largeCornerRadius))
+        // The large sheet's corners are its own points' unscaled.
+        #expect(near(geometry.cornerRadius(top: geometry.largeTop), 38))
         #expect(geometry.bottomCornerRadius(top: geometry.largeTop) == 0)
         #expect(geometry.contentScale(top: geometry.largeTop) == 1)
         #expect(near(geometry.travel(top: geometry.largeTop), 1))
@@ -74,6 +77,36 @@ struct PlayerPullTests {
         #expect(near(
             PlayerPullGeometry.sheetShare(top: top, compactTop: geometry.compactTop, largeTop: geometry.largeTop),
             geometry.fullness(top: top)))
+    }
+
+    @Test func theSheetIsEstimatedFromTheDisplaysCorners() {
+        // The iPhone 18 Pro's display: 62-point corners; the sheet 8 points in, its own
+        // corners concentric, drawn at its scale.
+        let sheet = FloatingSheet.estimate(screen: CGSize(width: 402, height: 874), displayCornerRadius: 62)
+        #expect(near(sheet.scale, 386.0 / 402))
+        #expect(near(sheet.cornerRadius, 38 * sheet.scale))
+        #expect(near(sheet.bottomCornerRadius, 54 * sheet.scale))
+        #expect(near(sheet.layoutBottomCornerRadius, 54) && near(sheet.layoutCornerRadius, 38))
+        #expect(sheet.glassBottom == 866)
+        // A display with smaller corners (an iPhone 15 Pro's 55) has a sheet with smaller
+        // bottom corners: the panel fits its corners, not the simulator's.
+        let smaller = FloatingSheet.estimate(screen: CGSize(width: 393, height: 852), displayCornerRadius: 55)
+        #expect(near(smaller.layoutBottomCornerRadius, 47))
+    }
+
+    @MainActor
+    @Test func theSheetsOutlineTeachesItsCorners() {
+        let screen: CGFloat = 1001
+        FloatingSheet.learned[screen] = nil
+        let outline = SheetOutline(
+            frame: CGRect(x: 8, y: 700, width: 386, height: 293), scale: 386.0 / 402, cornerRadius: 38,
+            bottomCornerRadius: 47)
+        FloatingSheet.learn(frame: CGRect(x: 8, y: 700, width: 386, height: 215), outline: outline, screenHeight: screen)
+        let learned = FloatingSheet.learned[screen]
+        #expect(learned.map { near($0.layoutBottomCornerRadius, 47) } == true)
+        #expect(learned.map { near($0.cornerRadius, 38 * 386 / 402) } == true)
+        #expect(learned?.glassBottom == 993)
+        FloatingSheet.learned[screen] = nil
     }
 
     @MainActor
@@ -144,6 +177,16 @@ struct PlayerPullTests {
         #expect(pull.top == 800)
         pull.end()
         #expect(!pull.isActive && pull.top == nil)
+    }
+
+    @MainActor
+    @Test func aCancelledTouchNeverCloses() {
+        let pull = PlayerPull()
+        pull.begin(geometry, top: geometry.compactTop)
+        pull.move(to: 800)
+        let release = pull.release(velocity: 3000, closes: false)
+        #expect(release?.target == .compact && release?.top == geometry.compactTop)
+        #expect(pull.settling == .compact)
     }
 
     @MainActor

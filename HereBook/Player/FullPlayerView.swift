@@ -160,6 +160,12 @@ struct FullPlayerView: View {
             .toolbar { toolbar }
             .navigationBarTitleDisplayMode(.inline)
             .modifier(PreviewBackground(isPreview: isPreview))
+            // The same look over the glass and over the opaque background: the system gives a
+            // sheet's content a material at compact and none at large, and the secondary
+            // text's vibrant look over it changed in one frame where the sheet reached either
+            // height or took the pull's panel's place (the owner, seen). The fills that
+            // differ are crossfaded instead (`playerFillBlend`).
+            .environment(\.backgroundMaterial, nil)
         }
         // The visible sheet above its home indicator band, in window points (probed on iOS
         // 27.1: the floating compact sheet reads 0.96 of its layout, as drawn).
@@ -221,6 +227,14 @@ struct FullPlayerView: View {
         // A swipe down closes the sheet into its source only from the player's own page.
         .onChange(of: pages.isEmpty, initial: true) { _, isEmpty in
             reveal?.canCollapse = isEmpty
+        }
+        // A drag the pull's panel took over settles at a height: the hidden sheet goes there.
+        .onAppear {
+            reveal?.setDetent = { next in
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { detent = next }
+            }
         }
         .onChange(of: followsDrag) {
             // A height reported while the layout did not follow (iPhone landscape) is not one
@@ -310,7 +324,7 @@ struct FullPlayerView: View {
         floatingLearning = Task {
             try? await Task.sleep(for: Self.learningDelay)
             guard !Task.isCancelled else { return }
-            FloatingSheet.learn(frame: frame, screenHeight: screenHeight)
+            FloatingSheet.learn(frame: frame, outline: motion.outline, screenHeight: screenHeight)
         }
     }
 

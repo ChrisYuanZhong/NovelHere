@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import QuartzCore
 import SwiftUI
+import UIKit
 
 /// The reader bar's swipe up (decision 82, as the owner revised it after trying it): a drag
 /// that leaves the bar's capsule mainly up pulls the player's panel out of the capsule under
@@ -87,10 +88,13 @@ final class PlayerPull {
 
     /// The finger lifted moving `velocity` points a second (positive down): where the pull
     /// settles, and the panel's top there (nil with no pull).
-    func release(velocity: CGFloat) -> (target: Target, top: CGFloat)? {
+    /// A release that may not close (`closes` false: a touch the system cancelled) settles
+    /// at compact where it would have closed.
+    func release(velocity: CGFloat, closes: Bool = true) -> (target: Target, top: CGFloat)? {
         guard isDragging, let geometry, let top else { return nil }
         isDragging = false
-        let target = geometry.target(top: top, velocity: velocity)
+        var target = geometry.target(top: top, velocity: velocity)
+        if !closes, target == .dismiss { target = .compact }
         settling = target
         return (target, geometry.top(for: target))
     }
@@ -124,46 +128,116 @@ final class PlayerPull {
 /// one: its content smaller than its layout by `scale`, centered, the content's bottom at
 /// `bottom`; its glass from the content's top down to `glassBottom`, into the home indicator's
 /// band, its top corners rounded by `cornerRadius` and its bottom ones, concentric with the
-/// display's, by `bottomCornerRadius` (as drawn). Measured on the iPhone 18 Pro simulator,
-/// iOS 27.2: 386 of 402 points wide (0.96), the content's bottom 40.6 points above the
-/// screen's and the glass's 7.3, corners of a circular 36.7 points at the top and about 55 at
-/// the bottom; learned from the real sheet at rest at compact (`learn`).
+/// display's, by `bottomCornerRadius` (as drawn, continuous corners). Read from the real sheet
+/// at rest at compact (`learn`; iPhone 18 Pro simulator, iOS 27.2: 386 of 402 points wide,
+/// 0.96, the content's bottom 40.6 points above the screen's and the glass's 8, corners of 38
+/// and 54 of the sheet's own points, the bottom ones the display's 62 less the 8 points'
+/// inset); estimated from the display's corners until then.
+///
+/// The corners were once fixed at what that simulator showed: on an iPhone 15 Pro, whose
+/// display's corners are smaller, the panel's bottom corners then did not fit the display's
+/// and changed to the sheet's in one frame as the sheet took its place (the owner, seen).
 struct FloatingSheet: Equatable {
     var scale: CGFloat
     var bottom: CGFloat
     var glassBottom: CGFloat
-    var cornerRadius: CGFloat = Self.cornerRadius
-    var bottomCornerRadius: CGFloat = Self.bottomCornerRadius
+    var cornerRadius: CGFloat
+    var bottomCornerRadius: CGFloat
 
     nonisolated static let estimatedBottomGap: CGFloat = 40.6
-    nonisolated static let glassBottomGap: CGFloat = 7.3
+    /// The sheet's inset from the screen's sides and bottom edge, as drawn.
     nonisolated static let estimatedSideInset: CGFloat = 8
-    nonisolated static let cornerRadius: CGFloat = 36.7
-    nonisolated static let bottomCornerRadius: CGFloat = 55
+    /// The sheet's top corners in its own points, at both heights (iOS 27.2).
+    nonisolated static let estimatedCornerRadius: CGFloat = 38
+    /// The display's corners where they cannot be read.
+    nonisolated static let estimatedDisplayCornerRadius: CGFloat = 62
+
+    /// The sheet's top corners in its own points: the large sheet's as drawn.
+    var layoutCornerRadius: CGFloat { cornerRadius / max(scale, 0.01) }
+    /// The bottom corners in the sheet's own points.
+    var layoutBottomCornerRadius: CGFloat { bottomCornerRadius / max(scale, 0.01) }
 
     /// The sheet as last seen at rest at compact in this process, by screen height.
     @MainActor static var learned: [CGFloat: FloatingSheet] = [:]
 
     @MainActor static func current(screen: CGSize) -> FloatingSheet {
-        learned[screen.height] ?? estimate(screen: screen)
+        learned[screen.height] ?? estimate(screen: screen, displayCornerRadius: DisplayCorner.radius)
     }
 
-    nonisolated static func estimate(screen: CGSize) -> FloatingSheet {
+    nonisolated static func estimate(screen: CGSize, displayCornerRadius: CGFloat?) -> FloatingSheet {
         let width = max(screen.width, 1)
+        let scale = (width - 2 * estimatedSideInset) / width
+        let display = displayCornerRadius ?? estimatedDisplayCornerRadius
         return FloatingSheet(
-            scale: (width - 2 * estimatedSideInset) / width, bottom: screen.height - estimatedBottomGap,
-            glassBottom: screen.height - glassBottomGap)
+            scale: scale, bottom: screen.height - estimatedBottomGap,
+            glassBottom: screen.height - estimatedSideInset,
+            cornerRadius: estimatedCornerRadius * scale,
+            bottomCornerRadius: max(display - estimatedSideInset, 0) * scale)
     }
 
-    /// The sheet's drawn frame at rest at compact (floating: inset from the sides).
-    @MainActor static func learn(frame: CGRect, screenHeight: CGFloat) {
+    /// The sheet's content's drawn frame at rest at compact (floating: inset from the
+    /// sides), and its glass as UIKit draws it, when it was found (`SheetOutline`).
+    @MainActor static func learn(frame: CGRect, outline: SheetOutline? = nil, screenHeight: CGFloat) {
         guard frame.minX > 0.5, frame.width > 0, screenHeight > 0 else { return }
         // At compact the sheet is only ever lower than at rest while a swipe moves it down
         // (a swipe up resizes it, its bottom staying): a learned bottom never moves down.
         if let known = learned[screenHeight], frame.maxY > known.bottom + 0.5 { return }
+        let scale = frame.width / (frame.width + 2 * frame.minX)
+        let estimate = estimate(
+            screen: CGSize(width: frame.width + 2 * frame.minX, height: screenHeight),
+            displayCornerRadius: DisplayCorner.radius)
         learned[screenHeight] = FloatingSheet(
-            scale: frame.width / (frame.width + 2 * frame.minX), bottom: frame.maxY,
-            glassBottom: screenHeight - glassBottomGap)
+            scale: scale, bottom: frame.maxY,
+            glassBottom: outline?.frame.maxY ?? estimate.glassBottom,
+            cornerRadius: outline.map { $0.cornerRadius * $0.scale } ?? estimate.cornerRadius,
+            bottomCornerRadius: outline.map { $0.bottomCornerRadius * $0.scale } ?? estimate.bottomCornerRadius)
+    }
+}
+
+/// The sheet's glass as UIKit draws it: its frame in window points, and its corners in the
+/// sheet's own points, drawn at `scale`.
+struct SheetOutline: Equatable {
+    var frame: CGRect
+    var scale: CGFloat
+    var cornerRadius: CGFloat
+    var bottomCornerRadius: CGFloat
+
+    /// The first view up from `view` that rounds its corners: the sheet's clipping view.
+    @MainActor static func read(from view: UIView) -> SheetOutline? {
+        var current = view.superview
+        while let candidate = current {
+            let top = candidate.effectiveRadius(corner: .topLeft)
+            if top > 0, candidate.bounds.width > 0 {
+                let frame = candidate.convert(candidate.bounds, to: nil)
+                return SheetOutline(
+                    frame: frame, scale: frame.width / candidate.bounds.width, cornerRadius: top,
+                    bottomCornerRadius: candidate.effectiveRadius(corner: .bottomLeft))
+            }
+            current = candidate.superview
+        }
+        return nil
+    }
+}
+
+/// The display's corners' radius, read once from a view concentric with the window.
+@MainActor
+enum DisplayCorner {
+    private static var known: CGFloat?
+
+    static var radius: CGFloat? {
+        if let known { return known }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        // A square display reads 0, an answer too; no window yet is none.
+        guard let window = scene?.keyWindow, !window.bounds.isEmpty else { return nil }
+        let probe = UIView(frame: window.bounds)
+        probe.isUserInteractionEnabled = false
+        probe.cornerConfiguration = .corners(radius: .containerConcentric())
+        window.addSubview(probe)
+        defer { probe.removeFromSuperview() }
+        let radius = max(probe.effectiveRadius(corner: .bottomLeft), 0)
+        known = radius
+        return radius
     }
 }
 
@@ -227,9 +301,6 @@ struct PlayerPullGeometry: Equatable {
     /// The system's own dimming under a sheet over the tab view: black at this opacity
     /// (its dimming view's, iOS 27.2), which the panel's matches there.
     nonisolated static let systemLargeDim: CGFloat = 0.48
-    /// The large sheet's top corners, as drawn (measured, iOS 27.2); its bottom ones are
-    /// square, the display's own corners rounding them.
-    nonisolated static let largeCornerRadius: CGFloat = 38
 
     /// The panel's drawn top at compact (the floating sheet's).
     var compactTop: CGFloat { sheet.bottom - compactHeight * sheet.scale }
@@ -324,9 +395,11 @@ struct PlayerPullGeometry: Equatable {
         return CGRect(x: minX, y: top, width: maxX - minX, height: maxY - top)
     }
 
-    /// The panel's top corners' radius, from the capsule's to the sheet's.
+    /// The panel's top corners' radius, from the capsule's to the sheet's, then to the large
+    /// sheet's (its own points' radius unscaled); its bottom ones go square there, the
+    /// display's own corners rounding them.
     func cornerRadius(top: CGFloat) -> CGFloat {
-        Self.lerp(radius(toward: sheet.cornerRadius, top: top), Self.largeCornerRadius, fullness(top: top))
+        Self.lerp(radius(toward: sheet.cornerRadius, top: top), sheet.layoutCornerRadius, fullness(top: top))
     }
 
     /// The panel's bottom corners' radius, from the capsule's to the sheet's, then square.

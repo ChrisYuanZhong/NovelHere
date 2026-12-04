@@ -83,6 +83,8 @@ struct ReaderPage: View {
     /// The player sheet's top on screen, in whole points, for 回到朗读位置 above it: read only by
     /// the button's line, so the sheet's moves do not draw the page again.
     @State private var playerSheet = PlayerSheetPlacement()
+    /// A drag of the sheet the panel follows (`sheetDragBegan`).
+    @State private var sheetDrag = PlayerSheetDrag()
     /// The player sheet's drawn top and its layout's share of the large height, for the
     /// dimming drawn here (`playerDim`); nil and 0 with no sheet.
     @State private var playerSheetTop: CGFloat?
@@ -189,6 +191,9 @@ struct ReaderPage: View {
         // does (a closure made with what decides it as it is now).
         .onChange(of: closeEnvironment, initial: true) {
             playerReveal.onSwipedAway = { frame in closePlayerIntoBar(swiped: frame) }
+            playerReveal.onDragBegan = { frame, rest in sheetDragBegan(frame, rest: rest) }
+            playerReveal.onDragMoved = { dy in pull.move(to: sheetDrag.start + dy) }
+            playerReveal.onDragEnded = { velocity, cancelled in sheetDragEnded(velocity: velocity, cancelled: cancelled) }
         }
         // The bars show from a later update than the one that made them, in an animation
         // as a tap's (`surfaceTapped`): the status bar comes only so.
@@ -263,6 +268,10 @@ struct ReaderPage: View {
             UIApplication.shared.isIdleTimerDisabled = false
             // The reveal outlives the page in the sheet's coordinator: let go of the page.
             playerReveal.onSwipedAway = nil
+            playerReveal.onDragBegan = nil
+            playerReveal.onDragMoved = nil
+            playerReveal.onDragEnded = nil
+            playerReveal.setDetent = nil
         }
         .sheet(isPresented: isShowingContents) {
             if let book = reader.book, let contentsPosition {
@@ -279,14 +288,8 @@ struct ReaderPage: View {
                 opening: playerOpening, screenHeight: screenHeight, isNonmodalAtCompact: true,
                 drawsOwnDimming: true,
                 onSheetFrame: { frame in
-                    // A report after the dismissal finished (the sheet's own size at the
-                    // origin, once it left the window) is not a sheet over the text.
-                    guard playerDetent != nil else { return }
-                    reader.setPlayerSheet(frame)
-                    playerSheetTop = frame?.minY
-                    pullSheetShown()
-                    let top = PlayerOverReader.sheetTop(of: frame, screenHeight: screenHeight)
-                    if top != playerSheet.top { playerSheet.top = top }
+                    sheetDrag.lastFrame = frame
+                    sheetFrameReported(frame)
                 },
                 onDetentChange: { detent in
                     if playerDetent != nil { playerDetent = detent }
@@ -734,9 +737,94 @@ struct ReaderPage: View {
         return true
     }
 
+    /// The sheet reported where it is: the text keeps clear of it, and the dimming follows
+    /// it. A report after the dismissal finished (the sheet's own size at the origin, once it
+    /// left the window) is not a sheet over the text, nor one while the panel holds its place.
+    private func sheetFrameReported(_ frame: CGRect?) {
+        guard playerDetent != nil else { return }
+        reader.setPlayerSheet(frame)
+        playerSheetTop = frame?.minY
+        pullSheetShown()
+        let top = PlayerOverReader.sheetTop(of: frame, screenHeight: screenHeight)
+        if top != playerSheet.top { playerSheet.top = top }
+    }
+
+    /// A finger began moving the open sheet (from `rest` to `frame`, window points): the
+    /// panel takes its place under the finger, as a pull out of the bar would be there, and
+    /// follows it (the owner's request: a drag of the open sheet plays the pull's way, back
+    /// into the capsule or to a height). Where the player could close into the bar; else
+    /// (false) the system drags the sheet. At large a drag up only stretches the sheet.
+    private func sheetDragBegan(_ frame: CGRect, rest: CGRect) -> Bool {
+        guard canPullPlayer, !reduceMotion, hasShownControls, showsControls, isReading, isShowingPlayer,
+              let detent = playerDetent, !(detent == .large && frame.minY < rest.minY),
+              !pull.isActive, let source = barCapsule, let geometry = pullGeometry(source)
+        else { return false }
+        pull.begin(geometry, top: frame.minY)
+        sheetDrag.start = pull.top ?? frame.minY
+        sheetDrag.follows = true
+        playerReveal.followIntoPanel()
+        // The bar is back under the panel, its capsule the panel's while it shows.
+        playerDetent = nil
+        return true
+    }
+
+    /// The finger let the sheet's panel go: back into the capsule, the sheet dismissed
+    /// unseen, as a close; or to a height, where the hidden sheet goes too and shows again
+    /// once the panel and it are there.
+    private func sheetDragEnded(velocity: CGFloat, cancelled: Bool) {
+        guard let (target, top) = pull.release(velocity: velocity, closes: !cancelled),
+              let geometry = pull.geometry
+        else { return }
+        switch target {
+        case .dismiss:
+            sheetDrag.follows = false
+            playerReveal.closeIntoPanel()
+            playerReveal.afterTransition {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { isShowingPlayer = false }
+            }
+            settlePull(.dismiss, top: top)
+        case .compact, .large:
+            let detent: PlayerDetent = target == .large ? .large : .compact
+            playerReveal.setDetent?(detent)
+            withAnimation(PlayerPullLook.settle, completionCriteria: .logicallyComplete) {
+                pull.top = top
+            } completion: {
+                guard pull.settling == target, pull.geometry == geometry else { return }
+                Task {
+                    await playerReveal.sheetSettled()
+                    guard pull.settling == target, isShowingPlayer else { return }
+                    // The sheet is the reader's again while the panel still covers it, as a
+                    // pull's presented sheet is (the bar goes at once under the panel); its
+                    // last report hands the panel over a frame on (`pullSheetShown`).
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        playerDetent = detent
+                        playerTravel = target == .large ? 1 : 0
+                    }
+                    sheetDrag.follows = false
+                    sheetFrameReported(sheetDrag.lastFrame)
+                    // What came while the finger held the panel comes once the sheet shows.
+                    await DisplayFrame.next()
+                    await DisplayFrame.next()
+                    presentWaiting()
+                }
+            }
+        }
+    }
+
     /// The player's dismissal has finished: the text has its whole band again, and what a
     /// reader action asked for meanwhile comes now.
     private func playerDismissed() {
+        // A drag's panel that was not closing has no sheet to hand over to.
+        if sheetDrag.follows, pull.isActive, pull.settling != .dismiss {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { pull.end() }
+        }
+        sheetDrag.follows = false
         reader.setPlayerSheet(nil)
         playerDetent = nil
         playerSheet.top = nil
@@ -756,6 +844,11 @@ struct ReaderPage: View {
     /// One sheet at a time (HIG; addendum A5): with the player up, it closes first and the
     /// action comes once its dismissal has finished.
     private func present(_ action: AfterPlayer) {
+        // Under a finger the sheet can't go: the action waits for the drag's end.
+        if isSheetUnderDrag {
+            afterPlayer = action
+            return
+        }
         switch PlayerOverReader.route(isPlayerPresented: playerDetent != nil, isPlayerShowing: isShowingPlayer) {
         case .presentNow:
             perform(action)
@@ -778,10 +871,29 @@ struct ReaderPage: View {
     /// Something the reader's state presents (Look Up, the playback error) is waiting: the
     /// player goes first.
     private func closePlayerForPresentation() {
+        // Under a finger the sheet can't go: it does once the drag has ended (`presentWaiting`).
+        guard !isSheetUnderDrag else { return }
         if PlayerOverReader.route(isPlayerPresented: playerDetent != nil, isPlayerShowing: isShowingPlayer)
             == .closePlayerFirst {
             isShowingPlayer = false
         }
+    }
+
+    /// What waited for a drag's end, the sheet at a height again: Look Up or the playback
+    /// error close the player, and a reader action closes it first.
+    private func presentWaiting() {
+        guard playerDetent != nil, isShowingPlayer else { return }
+        if reader.playbackError != nil || reader.lookUpTerm != nil { closePlayerForPresentation() }
+        if let action = afterPlayer {
+            afterPlayer = nil
+            present(action)
+        }
+    }
+
+    /// The panel holds the presented sheet's place under a finger, or settles it at a height
+    /// (`sheetDragBegan`): the player is up, though the reader's detent is not set.
+    private var isSheetUnderDrag: Bool {
+        sheetDrag.follows && isShowingPlayer && pull.isActive
     }
 
     /// The reader is usable under the player at its compact height (addendum A5).
@@ -862,14 +974,14 @@ struct ReaderPage: View {
 
     /// The playback error's alert, once no player is up (one presentation at a time).
     private var isShowingPlaybackError: Binding<Bool> {
-        let isPlayerUp = playerDetent != nil
+        let isPlayerUp = playerDetent != nil || isSheetUnderDrag
         return Binding(
             get: { reader.playbackError != nil && !isPlayerUp }, set: { if !$0 { reader.playbackError = nil } })
     }
 
     /// Look Up's term, once no player is up (one sheet at a time).
     private var lookUpTerm: Binding<LookUpTerm?> {
-        let isPlayerUp = playerDetent != nil
+        let isPlayerUp = playerDetent != nil || isSheetUnderDrag
         return Binding(get: { isPlayerUp ? nil : reader.lookUpTerm }, set: { reader.lookUpTerm = $0 })
     }
 }
@@ -901,4 +1013,14 @@ private struct ReturnButtonLine<Content: View>: View {
                 PlayerOverReader.returnButtonBottom(
                     sheetTop: isAbovePlayer ? sheet.top : nil, screenHeight: screenHeight, footerBottom: footerBottom))
     }
+}
+
+/// A drag of the player sheet the pull's panel follows: where the panel's top was as it took
+/// the sheet's place, and the sheet's last reported frame (its reports are not the reader's
+/// while the panel holds its place). Not observed.
+private final class PlayerSheetDrag {
+    var start: CGFloat = 0
+    /// From the panel's takeover until the sheet is the reader's again or goes.
+    var follows = false
+    var lastFrame: CGRect?
 }

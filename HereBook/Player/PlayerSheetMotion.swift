@@ -17,6 +17,8 @@ import UIKit
 final class PlayerSheetMotion {
     /// A view inside the sheet, under every view the system resizes.
     fileprivate weak var marker: UIView?
+    /// The sheet's glass as UIKit draws it now (`SheetOutline`).
+    var outline: SheetOutline? { marker.flatMap(SheetOutline.read) }
     private var link: CADisplayLink?
     private var onFrame: ((CGFloat?) -> Void)?
 
@@ -239,7 +241,7 @@ private final class PlayerSheetMarkerView: UIView {
 /// SwiftUI has reported the dismissal: the system's dismissal goes on, hidden, under the
 /// panel.
 @MainActor
-final class PlayerSheetReveal: NSObject {
+final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     /// Set as a pull presents the sheet: the sheet comes hidden.
     var isPending = false
     /// Whether a close may shrink the sheet into its source now: not while a page is pushed in
@@ -253,6 +255,19 @@ final class PlayerSheetReveal: NSObject {
     /// stays, or slides away as the system dismisses it): over the tab view the mini player's
     /// content is hidden meanwhile, as under the panel it would close into.
     var onSwipeDismissing: ((Bool) -> Void)?
+    /// A finger began moving the sheet (`frame`, from where it rested, `rest`; window
+    /// points): returns whether the presenter's panel follows the finger from here
+    /// (`followIntoPanel`), the system's own drag of the sheet then stopped. The owner's
+    /// request: a drag of the open sheet plays the pull's way, under the finger, as a drag
+    /// of the bar's capsule does.
+    var onDragBegan: ((_ frame: CGRect, _ rest: CGRect) -> Bool)?
+    /// The finger moved this far down (points) since the panel took the sheet's place.
+    var onDragMoved: ((CGFloat) -> Void)?
+    /// The finger let go at this speed (points a second, positive down), or the system cancelled the touch
+    /// (true: not a choice to close).
+    var onDragEnded: ((_ velocity: CGFloat, _ cancelled: Bool) -> Void)?
+    /// Moves the sheet to a height while it is hidden (the player sets it).
+    var setDetent: ((PlayerDetent) -> Void)?
     private var hidden: [(view: UIView, opacity: Float)] = []
     private weak var controller: UIViewController?
     /// The sheet hides in the panel's next update (`panelShown`).
@@ -261,6 +276,16 @@ final class PlayerSheetReveal: NSObject {
     private var isClosing = false
     private var watchesDismissal = false
     private let watchedGestures = NSHashTable<UIGestureRecognizer>.weakObjects()
+    /// The app's own pan on the sheet, beside the system's (`sheetDragged`).
+    private var drag: UIPanGestureRecognizer?
+    /// Where the sheet rested as the drag began; nil once the drag is not the panel's.
+    private var dragRest: CGRect?
+    /// The finger's travel when the panel took the sheet's place, while it follows.
+    private var dragStart: CGFloat?
+    /// The finger's recent moves, for its speed at the lift: the pan's own velocity kept the
+    /// last move's after the finger had stopped (a drag held still at compact and let go
+    /// closed the player, seen).
+    private var dragVelocity = PullVelocity()
     #if DEBUG
     private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Pull")
     #endif
@@ -272,6 +297,7 @@ final class PlayerSheetReveal: NSObject {
         restore()
         self.controller = controller
         watchSwipes(controller)
+        watchDrags(controller)
         guard isPending else { return }
         isPending = false
         hide()
@@ -344,7 +370,7 @@ final class PlayerSheetReveal: NSObject {
         var view = controller.presentationController?.presentedView
         while let current = view {
             for gesture in current.gestureRecognizers ?? [] where gesture is UIPanGestureRecognizer {
-                guard !watchedGestures.contains(gesture) else { continue }
+                guard gesture !== drag, !watchedGestures.contains(gesture) else { continue }
                 watchedGestures.add(gesture)
                 gesture.addTarget(self, action: #selector(sheetPanned))
             }
@@ -381,11 +407,132 @@ final class PlayerSheetReveal: NSObject {
         }
     }
 
+    // MARK: Drag
+
+    /// Puts the app's own pan on the sheet: it sees every pan the system's see, and acts on
+    /// none until the sheet moves.
+    private func watchDrags(_ controller: UIViewController) {
+        guard let view = controller.presentationController?.presentedView else { return }
+        if let drag, drag.view === view { return }
+        let drag = UIPanGestureRecognizer(target: self, action: #selector(sheetDragged))
+        drag.cancelsTouchesInView = false
+        drag.delaysTouchesEnded = false
+        drag.delegate = self
+        view.addGestureRecognizer(drag)
+        self.drag = drag
+    }
+
+    /// The sheet's frame where the system has put it (not as drawn), in window points.
+    private var sheetFrame: CGRect? {
+        guard let view = controller?.presentationController?.presentedView, view.window != nil else { return nil }
+        return view.convert(view.bounds, to: nil)
+    }
+
+    /// A pan on the sheet: once the system moves the sheet with it (a drag of the sheet, not
+    /// of its content), the presenter's panel may take the sheet's place under the finger
+    /// (`onDragBegan`); the system's pans are then stopped, and the panel follows this one.
+    @objc private func sheetDragged(_ gesture: UIPanGestureRecognizer) {
+        switch gesture.state {
+        case .began:
+            dragStart = nil
+            dragRest = isClosing || !canCollapse ? nil : sheetFrame
+        case .changed:
+            if let dragStart {
+                let y = gesture.translation(in: nil).y
+                dragVelocity.add(y: y, at: CACurrentMediaTime())
+                onDragMoved?(y - dragStart)
+                return
+            }
+            guard let rest = dragRest, let frame = sheetFrame,
+                  abs(frame.minY - rest.minY) > Self.dragSlop || abs(frame.height - rest.height) > Self.dragSlop
+            else { return }
+            guard !isClosing, canCollapse, onDragBegan?(frame, rest) == true else {
+                // The large sheet stretched up is the system's (the presenters decline it); a
+                // finger that turns back down past its height may still hand it over.
+                if frame.minY >= rest.minY { dragRest = nil }
+                return
+            }
+            #if DEBUG
+            Self.logger.debug("Sheet drag taken: \(String(describing: frame), privacy: .public) from \(String(describing: rest), privacy: .public)")
+            #endif
+            dragStart = gesture.translation(in: nil).y
+            dragVelocity = PullVelocity()
+            dragVelocity.add(y: dragStart ?? 0, at: CACurrentMediaTime())
+            stopSystemDrags()
+        default:
+            let wasFollowing = dragStart != nil
+            dragStart = nil
+            dragRest = nil
+            guard wasFollowing else { return }
+            let cancelled = gesture.state == .cancelled || gesture.state == .failed
+            let velocity = cancelled
+                ? 0 : dragVelocity.velocity(liftedAt: gesture.translation(in: nil).y, time: CACurrentMediaTime())
+            onDragEnded?(velocity, cancelled)
+        }
+    }
+
+    /// The system lets go of the sheet (it goes back to its height, hidden): its pans on the
+    /// sheet and the views around it, and any in the sheet that moves it (a scroll view at
+    /// its top drags the sheet), are stopped.
+    private func stopSystemDrags() {
+        var pans = watchedGestures.allObjects
+        var views = controller?.presentationController?.presentedView.map { [$0] } ?? []
+        while let view = views.popLast() {
+            pans += (view.gestureRecognizers ?? []).filter { $0 is UIPanGestureRecognizer }
+            views += view.subviews
+        }
+        for pan in pans where pan !== drag && pan.isEnabled && (pan.state == .began || pan.state == .changed) {
+            pan.isEnabled = false
+            pan.isEnabled = true
+        }
+    }
+
+    /// How far the sheet moves before the drag is the panel's.
+    private static let dragSlop: CGFloat = 2
+
+    /// A drag's panel took the sheet's place: the sheet goes hidden in the panel's update.
+    func followIntoPanel() {
+        hidesWithPanel = true
+    }
+
+    /// Runs `action` once no transition of the sheet runs: the dismissal the system began
+    /// under a finger at compact, cancelled as the panel took over, animates back first, and
+    /// a dismissal asked for meanwhile would be dropped.
+    func afterTransition(_ action: @escaping @MainActor () -> Void) {
+        guard let coordinator = controller?.transitionCoordinator else {
+            action()
+            return
+        }
+        coordinator.animate(alongsideTransition: nil) { _ in
+            MainActor.assumeIsolated { action() }
+        }
+    }
+
+    /// Waits (a second at most) until the sheet is drawn where the system has put it: back
+    /// at a height after a drag let it go, before it shows again.
+    func sheetSettled() async {
+        for _ in 0..<60 {
+            guard let model = sheetFrame, let drawn = drawnSheetFrame else { return }
+            if abs(model.minY - drawn.minY) < 0.5, abs(model.height - drawn.height) < 0.5 { return }
+            await DisplayFrame.next()
+        }
+    }
+
     /// The sheet's frame as drawn now, in window points.
     private var drawnSheetFrame: CGRect? {
         guard let view = controller?.presentationController?.presentedView, let window = view.window,
               let layer = view.layer.presentation(), let windowLayer = window.layer.presentation()
         else { return nil }
         return layer.convert(layer.bounds, to: windowLayer)
+    }
+}
+
+extension PlayerSheetReveal {
+    /// The app's pan goes along with every other on the sheet.
+    nonisolated func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
     }
 }
