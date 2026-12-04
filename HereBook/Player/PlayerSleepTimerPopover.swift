@@ -55,7 +55,7 @@ struct PlayerSleepTimerPopover: View {
                 }
             }
             .padding(20)
-            .frame(width: isLarge ? nil : 300)
+            .frame(width: isLarge ? nil : PlayerSpeedPopover.width)
         }
         .scrollBounceBehavior(.basedOnSize)
     }

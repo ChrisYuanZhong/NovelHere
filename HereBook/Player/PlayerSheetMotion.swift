@@ -24,12 +24,12 @@ final class PlayerSheetMotion {
 
     /// An animation of the sheet not begun yet begins once the update that added it (the one
     /// that reported the release) is committed, and is first drawn a frame later at the
-    /// earliest (the app draws at most 60 frames a second on an iPhone); a frame read before
-    /// then reads it one frame in, so what is committed with the release is not a frame
-    /// behind the sheet's first one. (Over the reader, whose update at the release is long,
-    /// the sheet's first frame was drawn some 25 ms in, 60 to 80 points along on a fast
+    /// earliest (a frame at the most the app draws a second, `FrameRate`); a frame read
+    /// before then reads it one frame in, so what is committed with the release is not a
+    /// frame behind the sheet's first one. (Over the reader, whose update at the release is
+    /// long, the sheet's first frame was drawn some 25 ms in, 60 to 80 points along on a fast
     /// flick.)
-    static let firstFrame: CFTimeInterval = 1.0 / 60
+    static var firstFrame: CFTimeInterval { FrameRate.frameDuration }
 
     /// How far the sheet's drawn height is from its layout height at `time` (a media time),
     /// while the system animates it; nil when nothing animates it then.
@@ -54,6 +54,7 @@ final class PlayerSheetMotion {
         self.onFrame = onFrame
         guard link == nil else { return }
         let link = CADisplayLink(target: DisplayLinkTarget(self), selector: #selector(DisplayLinkTarget.fire))
+        link.preferredFrameRateRange = FrameRate.range
         link.add(to: .main, forMode: .common)
         self.link = link
     }
@@ -508,10 +509,11 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    /// Waits (a second at most) until the sheet is drawn where the system has put it: back
-    /// at a height after a drag let it go, before it shows again.
+    /// Waits (a second at most, at any frame rate) until the sheet is drawn where the system
+    /// has put it: back at a height after a drag let it go, before it shows again.
     func sheetSettled() async {
-        for _ in 0..<60 {
+        let deadline = CACurrentMediaTime() + 1
+        while CACurrentMediaTime() < deadline {
             guard let model = sheetFrame, let drawn = drawnSheetFrame else { return }
             if abs(model.minY - drawn.minY) < 0.5, abs(model.height - drawn.height) < 0.5 { return }
             await DisplayFrame.next()

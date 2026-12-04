@@ -121,9 +121,11 @@ struct MainTabView: View {
     private var screen: CGSize { CGSize(width: screenWidth, height: screenHeight) }
 
     /// Where the sheet has its compact height and motion is welcome: the panel grows there;
-    /// elsewhere the tap presents the sheet as the system does.
+    /// elsewhere the tap presents the sheet as the system does. Only on an iPhone: an iPad
+    /// window in Split View or Slide Over is compact too, but its sheet was never measured.
     private var canExpandPlayer: Bool {
-        !reduceMotion && horizontalSizeClass == .compact && verticalSizeClass != .compact
+        !reduceMotion && PlayerPullGeometry.isAvailable(
+            horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass)
             && screenWidth > 0 && screenHeight > 0
     }
 

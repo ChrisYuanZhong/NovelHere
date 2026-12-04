@@ -72,8 +72,15 @@ struct ReaderBottomBar: View {
     /// VoiceOver's focus goes to Play after a Stop.
     @AccessibilityFocusState private var isPlayFocused: Bool
 
+    /// The system bar's metrics (measured on the iPhone 18 Pro simulator, iOS 27.2).
     static let sideMargin: CGFloat = 28
     static let circleSize: CGFloat = 48
+    /// How far the bar reaches into the home indicator's band: 28 points from the screen's
+    /// bottom over its 34, as the system's bar.
+    static let homeIndicatorOverlap: CGFloat = 6
+    /// Between the bar and what stands on the line just above it: the playback notice's
+    /// card, and 回到朗读位置's band (its capsule drawn 5 points past it).
+    static let gapAbove: CGFloat = 8
     /// Each of the capsule's buttons at full width (`CapsuleLayout` narrows them).
     static let capsuleItem = CGSize(width: 53, height: 48)
     /// The line inside the stretched track starts this far from its ends.

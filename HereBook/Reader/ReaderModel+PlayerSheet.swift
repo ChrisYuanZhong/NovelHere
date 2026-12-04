@@ -122,8 +122,8 @@ extension ReaderModel {
         /// side of the player over the reader, without the player. Once per process, 3 s
         /// after the reader first comes to rest, the headphones' reveal is armed
         /// (`playerWillOpen`) and a sheet frame as the floating compact sheet's is reported,
-        /// its top at `top` window points (386 wide at x 8, ending 41 above the screen's
-        /// bottom); 20 s later the sheet goes (`setPlayerSheet(nil)`). Nothing is drawn: the
+        /// its top at `top` window points (its sides and bottom as `FloatingSheet` draws it on
+        /// this device); 20 s later the sheet goes (`setPlayerSheet(nil)`). Nothing is drawn: the
         /// log (category Reader) shows the band, the reveal and each follow.
         func startFakePlayerSheetIfAsked() {
             guard !Self.hasFakedPlayerSheet else { return }
@@ -134,8 +134,10 @@ extension ReaderModel {
                 try? await Task.sleep(for: .seconds(3))
                 guard let window = (self?.surface as? any ReaderSurfaceController)?.view.window else { return }
                 let bounds = window.bounds
+                let sheet = FloatingSheet.current(screen: bounds.size)
+                let width = bounds.width * sheet.scale
                 let frame = CGRect(
-                    x: bounds.width * 0.02, y: top, width: bounds.width * 0.96, height: max(bounds.height - 41 - top, 0))
+                    x: (bounds.width - width) / 2, y: top, width: width, height: max(sheet.bottom - top, 0))
                 Self.logger.info("Fake player sheet: opening")
                 self?.playerWillOpen()
                 self?.setPlayerSheet(frame)

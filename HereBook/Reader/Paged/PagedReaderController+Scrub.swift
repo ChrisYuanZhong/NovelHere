@@ -107,8 +107,7 @@ extension PagedReaderController {
 
     /// The finger moved within the last two frames.
     private var isScrubFingerMoving: Bool {
-        let rate = Double(max(view.window?.windowScene?.screen.maximumFramesPerSecond ?? 60, 1))
-        return CACurrentMediaTime() - reader.scrubFingerMoved <= 2 / rate
+        return CACurrentMediaTime() - reader.scrubFingerMoved <= 2 * FrameRate.frameDuration(on: view.window?.windowScene?.screen)
     }
 
     /// Shows the page waiting, if any and if no turn is in flight (the turn's end comes back

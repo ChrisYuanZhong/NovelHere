@@ -94,6 +94,40 @@ struct PlayerPullTests {
         #expect(near(smaller.layoutBottomCornerRadius, 47))
     }
 
+    @Test func theSheetsBottomFollowsTheHomeIndicatorsBand() {
+        // The iPhone 18 Pro's 34-point band at 0.96 and the glass's 8: 40.6 points up, as measured.
+        let withBand = FloatingSheet.estimate(
+            screen: CGSize(width: 402, height: 874), displayCornerRadius: 62, bottomSafeArea: 34)
+        #expect(abs((874 - withBand.bottom) - 40.6) < 0.1)
+        // No home indicator: the content ends where the glass does.
+        let noBand = FloatingSheet.estimate(
+            screen: CGSize(width: 375, height: 667), displayCornerRadius: 0, bottomSafeArea: 0)
+        #expect(noBand.bottom == 667 - FloatingSheet.estimatedSideInset)
+        #expect(noBand.bottomCornerRadius == 0)
+        // The safe area not known: the measured gap.
+        let unknown = FloatingSheet.estimate(screen: CGSize(width: 402, height: 874), displayCornerRadius: 62)
+        #expect(unknown.bottom == 874 - FloatingSheet.estimatedBottomGap)
+    }
+
+    @MainActor
+    @Test func aSheetLearnedWithoutItsGlassUsesItsOwnInset() {
+        let screen: CGFloat = 1003
+        FloatingSheet.learned[screen] = nil
+        FloatingSheet.learn(frame: CGRect(x: 10, y: 700, width: 382, height: 250), outline: nil, screenHeight: screen)
+        #expect(FloatingSheet.learned[screen]?.glassBottom == 993)
+        FloatingSheet.learned[screen] = nil
+    }
+
+    @Test func theLargeSheetsCornersReplaceTheFloatingOnesAtTheTop() {
+        let sheet = FloatingSheet.estimate(screen: CGSize(width: 402, height: 874), displayCornerRadius: 62)
+        var geometry = PlayerPullGeometry(
+            capsule: CGRect(x: 100, y: 800, width: 200, height: 48), screen: CGSize(width: 402, height: 874),
+            compactHeight: 224, largeHeight: 778, sheet: sheet, bottomInset: 34)
+        #expect(near(geometry.cornerRadius(top: geometry.largeTop), 38))
+        geometry.largeCornerRadius = 30
+        #expect(near(geometry.cornerRadius(top: geometry.largeTop), 30))
+    }
+
     @MainActor
     @Test func theSheetsOutlineTeachesItsCorners() {
         let screen: CGFloat = 1001

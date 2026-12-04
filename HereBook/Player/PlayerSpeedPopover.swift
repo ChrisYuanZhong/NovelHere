@@ -15,6 +15,9 @@ import SwiftUI
 /// sentence at the new speed, decision 50; 0.8 s after the last VoiceOver step; at once for
 /// Normal Speed; flushed when the popover closes, then `onClose`).
 struct PlayerSpeedPopover: View {
+    /// The popover's width below the accessibility text sizes (the sleep timer's too).
+    static let width: CGFloat = 300
+
     let editor: PlayerSpeedEditor
     /// After the popover is gone and its pending value committed (the clear question).
     var onClose: () -> Void = {}
@@ -110,7 +113,7 @@ struct PlayerSpeedPopover: View {
                 }
             }
             .padding(20)
-            .frame(width: isLarge ? nil : 300)
+            .frame(width: isLarge ? nil : Self.width)
         }
         .scrollBounceBehavior(.basedOnSize)
         .sensoryFeedback(.impact(weight: .light), trigger: editor.detentEntries) { _, _ in Self.playsDetentHaptic }

@@ -55,7 +55,8 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
     private var previewHeight: CGFloat {
         pull.geometry?.largeHeight
             ?? PlayerSheetTravel.largeHeight(
-                measured: PlayerSheetHeight.rememberedLarge[screen.height], screenHeight: screen.height)
+                measured: PlayerSheetHeight.rememberedLarge[screen.height], screenHeight: screen.height,
+                inset: PlayerSheetTravel.largeInset)
             ?? screen.height
     }
 

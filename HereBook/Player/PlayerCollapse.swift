@@ -139,18 +139,26 @@ enum PlayerCollapse {
 
 /// The sheet's travel between its heights as the layout follows it (decision 76).
 enum PlayerSheetTravel {
-    /// The large height before it is first measured: the screen less the status bar's band
-    /// above the sheet and the home indicator's below it (measured on the iPhone 18 Pro
-    /// simulator, iOS 27.2: 874 − 778 = 62 + 34). A device with a shorter status bar has a
-    /// taller sheet: the layout is then whole a few points early, and nothing jumps.
+    /// The large height before it is first measured is the screen less the status bar's band
+    /// above the sheet and the home indicator's below it (`largeInset`: on the iPhone 18 Pro
+    /// simulator, iOS 27.2, 874 − 778 = 62 + 34, the window's safe area). This is that
+    /// simulator's, for when the window's safe area cannot be read.
     static let estimatedLargeInset: CGFloat = 96
 
+    /// The large sheet's inset from the screen's height on this device: the window's safe
+    /// area above and below (an iPhone 15 Pro's status bar band is 59, not 62).
+    @MainActor static var largeInset: CGFloat {
+        guard let insets = WindowSafeArea.insets, insets.top > 0 else { return estimatedLargeInset }
+        return insets.top + insets.bottom
+    }
+
     /// The sheet's large layout height: as measured (the tallest report, the system never
-    /// stretching the sheet past it), else as estimated from the screen; nil when neither is
-    /// known.
-    static func largeHeight(measured: CGFloat?, screenHeight: CGFloat) -> CGFloat? {
+    /// stretching the sheet past it), else the screen less `inset`; nil when neither is known.
+    static func largeHeight(
+        measured: CGFloat?, screenHeight: CGFloat, inset: CGFloat = estimatedLargeInset
+    ) -> CGFloat? {
         if let measured { return measured }
-        return screenHeight > estimatedLargeInset ? screenHeight - estimatedLargeInset : nil
+        return screenHeight > inset ? screenHeight - inset : nil
     }
 }
 

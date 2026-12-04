@@ -8,6 +8,9 @@ import Foundation
 enum PlayerSpeedStep {
     /// The grid: 0.05.
     static let step = 0.05
+    /// Grid steps in 1×: every value is `k / stepsPerUnit` for a whole `k` (`1 / step`, kept
+    /// whole so the division gives the same `Double` as the literal).
+    static let stepsPerUnit = 20
     /// How far a drag must move from 1× before it leaves 1× once it is there.
     static let detentReach = 0.075
 
@@ -15,9 +18,9 @@ enum PlayerSpeedStep {
     /// not a number gives 1× (within the range).
     static func quantized(_ raw: Double, in range: ClosedRange<Double>) -> Double {
         let (low, high) = gridBounds(range)
-        guard raw.isFinite else { return Double(min(max(20, low), high)) / 20 }
-        let k = Int((raw * 20).rounded())
-        return Double(min(max(k, low), high)) / 20
+        guard raw.isFinite else { return Double(min(max(stepsPerUnit, low), high)) / Double(stepsPerUnit) }
+        let k = Int((raw * Double(stepsPerUnit)).rounded())
+        return Double(min(max(k, low), high)) / Double(stepsPerUnit)
     }
 
     /// A drag's next value: the grid, except that 1× holds while the finger stays within
@@ -33,18 +36,18 @@ enum PlayerSpeedStep {
     static func stepped(_ value: Double, up: Bool, in range: ClosedRange<Double>) -> Double {
         let (low, high) = gridBounds(range)
         guard value.isFinite else { return quantized(1, in: range) }
-        let scaled = value * 20
+        let scaled = value * Double(stepsPerUnit)
         let k = up ? Int((scaled + 1e-6).rounded(.down)) + 1 : Int((scaled - 1e-6).rounded(.up)) - 1
-        return Double(min(max(k, low), high)) / 20
+        return Double(min(max(k, low), high)) / Double(stepsPerUnit)
     }
 
     /// The first and last grid steps (`k` of `k / 20`) inside `range`. A range narrower than
     /// one step gives the step nearest its middle.
     private static func gridBounds(_ range: ClosedRange<Double>) -> (Int, Int) {
-        let low = Int((range.lowerBound * 20 - 1e-6).rounded(.up))
-        let high = Int((range.upperBound * 20 + 1e-6).rounded(.down))
+        let low = Int((range.lowerBound * Double(stepsPerUnit) - 1e-6).rounded(.up))
+        let high = Int((range.upperBound * Double(stepsPerUnit) + 1e-6).rounded(.down))
         guard low <= high else {
-            let middle = Int(((range.lowerBound + range.upperBound) * 10).rounded())
+            let middle = Int(((range.lowerBound + range.upperBound) / 2 * Double(stepsPerUnit)).rounded())
             return (middle, middle)
         }
         return (low, high)

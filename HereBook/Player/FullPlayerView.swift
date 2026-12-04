@@ -317,7 +317,8 @@ struct FullPlayerView: View {
         floatingLearning = nil
         guard showsCompactLayout, travel == 0, !follow.isSettling, !motion.isAnimatingHeight,
               verticalSizeClass != .compact, horizontalSizeClass == .compact,
-              frame.maxY < screenHeight - Self.learningBand else {
+              frame.maxY < screenHeight - FloatingSheet.learningBand else {
+            learnLargeIfResting()
             return
         }
         let screenHeight = screenHeight
@@ -325,12 +326,35 @@ struct FullPlayerView: View {
             try? await Task.sleep(for: Self.learningDelay)
             guard !Task.isCancelled else { return }
             FloatingSheet.learn(frame: frame, outline: motion.outline, screenHeight: screenHeight)
+            #if DEBUG
+            if let sheet = FloatingSheet.learned[screenHeight] {
+                Self.logger.debug(
+                    "Learned floating sheet: scale \(sheet.scale, format: .fixed(precision: 4)), bottom \(sheet.bottom, format: .fixed(precision: 1)), glass bottom \(sheet.glassBottom, format: .fixed(precision: 1)), corners \(sheet.cornerRadius, format: .fixed(precision: 1)) / \(sheet.bottomCornerRadius, format: .fixed(precision: 1)), outline \(motion.outline != nil)")
+            }
+            #endif
+        }
+    }
+
+    /// At rest at the large height, the sheet's glass teaches the panel the large sheet's
+    /// corners (`FloatingSheet.learnLarge`).
+    private func learnLargeIfResting() {
+        guard detent == .large, pages.isEmpty, travel == 1, !follow.isSettling, !motion.isAnimatingHeight,
+              verticalSizeClass != .compact, horizontalSizeClass == .compact else {
+            return
+        }
+        let screenHeight = screenHeight
+        floatingLearning = Task {
+            try? await Task.sleep(for: Self.learningDelay)
+            guard !Task.isCancelled, let outline = motion.outline else { return }
+            FloatingSheet.learnLarge(outline: outline, screenHeight: screenHeight)
+            #if DEBUG
+            Self.logger.debug(
+                "Learned large sheet corners: \(outline.cornerRadius, format: .fixed(precision: 1)) at scale \(outline.scale, format: .fixed(precision: 3))")
+            #endif
         }
     }
 
     private static let learningDelay = Duration.milliseconds(300)
-    /// The bottom band a resting compact sheet ends above (it ends 40.6 points up, measured).
-    private static let learningBand: CGFloat = 20
 
     /// The compact column laid out in the scroll view (`size` is `.zero` for the sheet's
     /// first pass, which has no viewport yet): a measurement while the compact layout shows
@@ -384,7 +408,9 @@ struct FullPlayerView: View {
         // The preview lives as long as the reader: it reads the height the sheet learned last,
         // as the pull's panel does.
         let measured = isPreview ? PlayerSheetHeight.rememberedLarge[screenHeight] : largeHeight
-        guard let large = PlayerSheetTravel.largeHeight(measured: measured, screenHeight: screenHeight) else {
+        guard let large = PlayerSheetTravel.largeHeight(
+            measured: measured, screenHeight: screenHeight, inset: PlayerSheetTravel.largeInset)
+        else {
             return nil
         }
         return PlayerCollapse.travel(height: height, compact: compactHeight, large: large)
@@ -439,6 +465,8 @@ struct FullPlayerView: View {
         withoutAnimation { follow.settled() }
         if let lastColumnSize { columnLaidOut(lastColumnSize) }
         log(travel, settling: false)
+        // The large sheet reports its frame as its settle begins, never at rest after it.
+        learnLargeIfResting()
     }
 
     private func withoutAnimation(_ change: () -> Void) {

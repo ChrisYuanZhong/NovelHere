@@ -34,11 +34,13 @@ struct PlayerCollapseTests {
         #expect(PlayerCollapse.travel(height: 300, compact: 480, large: 400) == nil)
     }
 
-    /// The large height before it is first measured is the screen less 96 points (the status
-    /// bar's 62 above the large sheet, the home indicator's 34 below it, on the iPhone 18 Pro).
+    /// The large height before it is first measured is the screen less the window's safe area
+    /// (the status bar's band above the large sheet, the home indicator's below it): 62 + 34
+    /// on the iPhone 18 Pro, 59 + 34 on an iPhone 15 Pro.
     @Test func theLargeHeightIsMeasuredElseEstimated() {
         #expect(PlayerSheetTravel.largeHeight(measured: nil, screenHeight: 874) == 778)
-        #expect(PlayerSheetTravel.largeHeight(measured: 781, screenHeight: 874) == 781)
+        #expect(PlayerSheetTravel.largeHeight(measured: nil, screenHeight: 852, inset: 59 + 34) == 759)
+        #expect(PlayerSheetTravel.largeHeight(measured: 781, screenHeight: 874, inset: 59 + 34) == 781)
         #expect(PlayerSheetTravel.largeHeight(measured: nil, screenHeight: 0) == nil)
     }
 

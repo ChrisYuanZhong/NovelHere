@@ -98,7 +98,9 @@ enum ReadableBand {
 /// follows the whole band, so the text is in place when the sheet comes down or goes.
 enum SheetCover {
     static let minimumWidthShare: CGFloat = 0.85
-    static let bottomSlack: CGFloat = 64
+    /// The floating compact sheet's gap under it is at most about 41 points (a home
+    /// indicator's band at 0.96, and the glass's inset); a form sheet's is far more.
+    static let bottomSlack: CGFloat = PlayerOverReader.bottomSlack
     static let minimumTextShare: CGFloat = 0.3
 
     /// `sheet`: the sheet's frame on screen, in the view's coordinates; `size`: the view's;

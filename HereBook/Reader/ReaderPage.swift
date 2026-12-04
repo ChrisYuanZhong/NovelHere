@@ -389,10 +389,12 @@ struct ReaderPage: View {
             ) {
                 returnToListening
             }
-            // The notice's card sits on the same line, 8 points above the bar, growing upward.
+            // The notice's card sits on the same line, just above the bar, growing upward.
             playbackNotice
                 .padding(.horizontal, 16)
-                .padding(.bottom, showsControls ? barBottomPadding + ReaderBottomBar.circleSize + 8 : footerBandBottom)
+                .padding(
+                    .bottom,
+                    showsControls ? barBottomPadding + ReaderBottomBar.circleSize + ReaderBottomBar.gapAbove : footerBandBottom)
         }
         .animation(.default, value: shownNotice?.id)
         .ignoresSafeArea(.container, edges: .bottom)
@@ -402,13 +404,15 @@ struct ReaderPage: View {
     /// the bottom bar while it shows, else the page's own footer band.
     private var footerBandBottom: CGFloat {
         showsControls
-            ? barBottomPadding + ReaderBottomBar.circleSize + 13 : max(bottomSafeArea, PageGeometry.minimumBottomPadding)
+            ? barBottomPadding + ReaderBottomBar.circleSize + ReaderBottomBar.gapAbove
+                + PlayerOverReader.returnButtonOverhang
+            : max(bottomSafeArea, PageGeometry.minimumBottomPadding)
     }
 
-    /// From the screen's bottom edge to the bottom bar's: 28 points over a 34-point home
-    /// indicator band, as the system's bar.
+    /// From the screen's bottom edge to the bottom bar's: into the home indicator's band as
+    /// the system's bar (`ReaderBottomBar.homeIndicatorOverlap`).
     private var barBottomPadding: CGFloat {
-        max(bottomSafeArea - 6, PageGeometry.minimumBottomPadding)
+        max(bottomSafeArea - ReaderBottomBar.homeIndicatorOverlap, PageGeometry.minimumBottomPadding)
     }
 
     /// Opaque, not glass: it sits on the page while reading. Centered on the page's footer
@@ -477,7 +481,7 @@ struct ReaderPage: View {
                     .allowsTightening(true)
                     .minimumScaleFactor(0.85)
                     .frame(minWidth: min(titleWidth, titleRoom))
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, Self.titlePadding)
                     .frame(minHeight: 44)
                     .contentShape(.capsule)
                     .background {
@@ -508,12 +512,25 @@ struct ReaderPage: View {
 
     static let titleFont = Font.subheadline.weight(.semibold)
 
-    /// The most the title may ask for: the width between the top bar's side groups (the
-    /// trailing one, two buttons in a glass group, is the wider: about 120 points with its
-    /// margin), less the capsule's padding.
+    /// The most the title may ask for: the width the top bar leaves it, from the leading
+    /// group (Close) to the trailing one (two buttons in a glass group), less the gaps beside
+    /// it and the capsule's own padding. The system bar places the title just after the
+    /// leading group, not centered (iOS 27.2).
     private var titleRoom: CGFloat {
-        max(usableWidth - 2 * 136 - 24, 0)
+        max(
+            usableWidth - Self.topBarLeadingExtent - Self.topBarTrailingExtent - 2 * Self.topBarItemGap
+                - 2 * Self.titlePadding, 0)
     }
+
+    /// The top bar's side groups from the screen's edges, margins included, and the gap
+    /// between groups (measured, iPhone 18 Pro simulator, iOS 27.2: Close 16 to 60 points,
+    /// the trailing group 121 points in, the title 12 points after Close). Bar items keep
+    /// their size whatever the text size.
+    private static let topBarLeadingExtent: CGFloat = 60
+    private static let topBarTrailingExtent: CGFloat = 121
+    private static let topBarItemGap: CGFloat = 12
+    /// The title capsule's padding on each side.
+    private static let titlePadding: CGFloat = 12
 
     /// The top bar's title: the chapter's, else the book's (front matter has no chapter
     /// title), else "Contents".
@@ -563,9 +580,10 @@ struct ReaderPage: View {
     // MARK: - The bar's pull (decision 82)
 
     /// Whether the bar's swipe up pulls the player's panel with the finger: where the sheet
-    /// has its compact height (not iPhone landscape, not a form sheet at regular width).
+    /// has its compact height and the panel was matched to it (`PlayerPullGeometry
+    /// .isAvailable`: an iPhone in portrait).
     private var canPullPlayer: Bool {
-        horizontalSizeClass != .regular && verticalSizeClass != .compact
+        PlayerPullGeometry.isAvailable(horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass)
     }
 
     /// The headphones: the player comes out of the capsule as a pull's would, to compact
@@ -593,10 +611,11 @@ struct ReaderPage: View {
 
     /// The pull's shapes for the heights the sheet would have now, out of `source`.
     private func pullGeometry(_ source: PlayerPullSource) -> PlayerPullGeometry? {
-        guard screenHeight > 0 else { return nil }
+        // Before the page's width is known there is no screen to shape the panel for.
+        guard screenHeight > 0, usableWidth > 0 else { return nil }
         return .forPlayerSheet(
             capsule: source.frame,
-            screen: CGSize(width: usableWidth > 0 ? usableWidth : longerSide, height: screenHeight),
+            screen: CGSize(width: usableWidth, height: screenHeight),
             dynamicTypeSize: dynamicTypeSize, bottomInset: bottomSafeArea,
             symbols: source.symbols, itemWidth: source.itemWidth)
     }

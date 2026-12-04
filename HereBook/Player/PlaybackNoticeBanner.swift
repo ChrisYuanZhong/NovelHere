@@ -12,6 +12,9 @@ import SwiftUI
 /// a fade. Under VoiceOver or Switch Control it gets a "Dismiss" button and stays until
 /// dismissed (a control that goes after 6 s can't be reached in time; WCAG 2.2.1).
 struct PlaybackNoticeBanner: View {
+    /// The card's corners, its background's and its border's.
+    static let cornerRadius: CGFloat = 22
+
     let notice: SourceNotice
     /// Opens Play First (`PlayFirstSheet`).
     let onPlayFirst: () -> Void
@@ -42,9 +45,9 @@ struct PlaybackNoticeBanner: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 22, style: .continuous))
+        .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: Self.cornerRadius, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.separator, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous).strokeBorder(.separator, lineWidth: 0.5)
         }
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
         .accessibilityElement(children: .contain)
