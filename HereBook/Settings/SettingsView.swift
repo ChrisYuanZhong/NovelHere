@@ -1,11 +1,8 @@
 import SwiftUI
 
-/// 设置 (PLAN 10): the screens this version has, in this order, Storage (design-3 §8.6),
-/// Display on a ProMotion iPhone (decision 89), and the app's version.
+/// 设置 (PLAN 10): the screens this version has, in this order, Storage (design-3 §8.6), and
+/// the app's version.
 struct SettingsView: View {
-    /// ProMotion's 120 Hz for the app's own motion (decision 89, `FrameRate`).
-    @AppStorage(FrameRate.key) private var highFrameRate = true
-
     var body: some View {
         NavigationStack {
             List {
@@ -32,15 +29,6 @@ struct SettingsView: View {
                     }
                 }
                 StorageSettingsSection()
-                if FrameRate.isAvailable {
-                    Section {
-                        Toggle("ProMotion (120 Hz)", isOn: $highFrameRate)
-                    } header: {
-                        Text("Display")
-                    } footer: {
-                        Text("Scrolling text and the player move at up to 120 frames a second. Off, they stop at 60, which uses a little less battery.")
-                    }
-                }
                 Section {
                     NavigationLink {
                         SiriShortcutsView()

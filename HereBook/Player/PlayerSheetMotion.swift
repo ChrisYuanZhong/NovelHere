@@ -24,7 +24,7 @@ final class PlayerSheetMotion {
 
     /// An animation of the sheet not begun yet begins once the update that added it (the one
     /// that reported the release) is committed, and is first drawn a frame later at the
-    /// earliest (a frame at the most the app draws a second, `FrameRate`); a frame read
+    /// earliest (a frame at the most the screen shows a second, `FrameRate`); a frame read
     /// before then reads it one frame in, so what is committed with the release is not a
     /// frame behind the sheet's first one. (Over the reader, whose update at the release is
     /// long, the sheet's first frame was drawn some 25 ms in, 60 to 80 points along on a fast

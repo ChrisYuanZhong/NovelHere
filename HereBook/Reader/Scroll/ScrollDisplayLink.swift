@@ -14,8 +14,7 @@ final class ScrollDisplayLink: NSObject {
     #endif
 
     /// A link added to the main run loop's common modes (it runs while a finger is down), at
-    /// up to 120 Hz unless the setting holds the app to 60 (`FrameRate`); `name` is for the
-    /// DEBUG log of its target's life.
+    /// up to 120 Hz (`FrameRate`); `name` is for the DEBUG log of its target's life.
     static func make(
         for controller: ScrollReaderController, name: String, tick: @escaping (ScrollReaderController, CADisplayLink) -> Void
     ) -> CADisplayLink {

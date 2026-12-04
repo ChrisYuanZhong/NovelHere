@@ -175,8 +175,8 @@ extension ScrollReaderController {
         }
     }
 
-    /// The display's frame time: the scrub link's last frame, or the fastest the app draws
-    /// before it has run.
+    /// The display's frame time: the scrub link's last frame, or the screen's fastest before
+    /// it has run.
     private var scrubFrameTime: TimeInterval {
         if let link = scrubLink, link.targetTimestamp > link.timestamp, link.timestamp > 0 {
             return link.targetTimestamp - link.timestamp
