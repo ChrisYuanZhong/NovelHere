@@ -19,7 +19,7 @@ struct ListeningStatusEntity: TransientAppEntity {
     @Property(title: "Playing") var isPlaying: Bool
     @Property(title: "Speed") var speed: Double
     /// Nil while the on-device voice reads (`StatusSummary.cloud`).
-    @Property(title: "Cloud Audio Ready") var cloudAudioReady: Measurement<UnitDuration>?
+    @Property(title: "Server Audio Ready") var cloudAudioReady: Measurement<UnitDuration>?
     @Property(title: "Characters Used This Month") var charactersUsed: Int?
     @Property(title: "Monthly Allowance") var monthlyAllowance: Int?
 

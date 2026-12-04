@@ -20,7 +20,7 @@ extension LinkState {
         case .quotaSuspected: String(localized: "Quota may be used up")
         case .quotaExhausted: String(localized: "Quota used up")
         case .authFailed: String(localized: "Key rejected")
-        case .configError: String(localized: "Configuration error")
+        case .configError: String(localized: "Voice settings error")
         case .secretsUnavailable: String(localized: "Key readable after unlock")
         case .missingKey: String(localized: "No key")
         case .healthy, .offline, .degraded, .recovering, .serverTrouble, .rateLimited, .unusable: nil
@@ -33,7 +33,7 @@ extension CloudUnavailableReason {
     /// voice chosen (the voice row above says which voice reads).
     var attentionText: String? {
         switch self {
-        case .noUsableConfig: String(localized: "No cloud voice available")
+        case .noUsableConfig: String(localized: "No server voice available")
         case .audioStoreUnavailable: String(localized: "Storage full")
         case .noConfig, .onDeviceVoiceChosen: nil
         }
@@ -50,7 +50,7 @@ extension LinkStatus {
     ///   - hasConfigs: configs are stored. Without the consent the scheduler holds none even
     ///     when they are all switched off, so its "no config" means none can be used.
     func attentionText(awaitingConsent: Bool, hasConfigs: Bool) -> String? {
-        if awaitingConsent { return String(localized: "Cloud voice off until you agree") }
+        if awaitingConsent { return String(localized: "Server voice off until you agree") }
         switch outlook {
         case .unavailable(.noConfig) where hasConfigs: return CloudUnavailableReason.noUsableConfig.attentionText
         case .unavailable(let reason): return reason.attentionText

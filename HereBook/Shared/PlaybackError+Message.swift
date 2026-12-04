@@ -15,7 +15,7 @@ extension PlaybackError {
         case .renderer:
             String(localized: "Audio couldn't start on this output.")
         case .noVoiceAvailable:
-            String(localized: "No voice is available. Set up a cloud voice, or install a voice in the Settings app.")
+            String(localized: "No voice is available. Set up a server voice, or install a voice in the Settings app.")
         }
     }
 }

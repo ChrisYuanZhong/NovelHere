@@ -2,7 +2,7 @@ import Listening
 import SwiftUI
 import TTSConfig
 
-/// One cloud voice in 语音配置 (PLAN 5.4): name, voice and region (a shape this build can't
+/// One server voice in 服务器语音 (PLAN 5.4): name, voice and region (a shape this build can't
 /// use: voice and host), its state in plain words or what keeps it from being used, and its
 /// switch.
 struct ConfigRow: View {

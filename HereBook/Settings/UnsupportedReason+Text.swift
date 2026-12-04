@@ -7,15 +7,15 @@ extension UnsupportedReason {
     var text: String {
         switch self {
         case .wrongClassName:
-            String(localized: "This isn't a voice configuration.")
+            String(localized: "This voice's format isn't supported.")
         case .malformed:
-            String(localized: "The configuration is incomplete.")
+            String(localized: "The voice's settings are incomplete.")
         case .multipleSteps:
-            String(localized: "Configurations with several request steps aren't supported yet.")
+            String(localized: "Voices with several request steps aren't supported yet.")
         case .loginRequired:
-            String(localized: "Configurations that need a login aren't supported yet.")
+            String(localized: "Voices that need a login aren't supported yet.")
         case .webView:
-            String(localized: "Configurations that use a web page aren't supported yet.")
+            String(localized: "Voices that use a web page aren't supported yet.")
         case .nonHTTPS:
             String(localized: "Only secure (https) addresses are supported.")
         case .notAzureHost, .notAzureEndpoint:

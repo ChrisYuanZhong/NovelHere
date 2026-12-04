@@ -764,7 +764,7 @@
       }
     },
     "Add Voice" : {
-      "comment" : "The + button of 语音配置, the empty state's button, and the title of the provider list (design-2 §7.1, requests-4 decision 26).",
+      "comment" : "The + button of 服务器语音, the empty state's button, and the title of the provider list (design-2 §7.1, requests-4 decision 26).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -775,7 +775,7 @@
       }
     },
     "Add a Microsoft Azure voice with your own key. Until then, books are read with on-device voices." : {
-      "comment" : "语音配置's empty state description.",
+      "comment" : "服务器语音's empty state description.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2242,142 +2242,6 @@
         }
       }
     },
-    "Cloud Audio Ready" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cloud Audio Ready"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已缓冲的云端音频"
-          }
-        }
-      }
-    },
-    "Cloud Voice" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cloud Voice"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "云端语音"
-          }
-        }
-      }
-    },
-    "Cloud Voices Are Off" : {
-      "comment" : "Download sheet: cloud consent was not given (design-3 §3.4).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "云端声音已关闭"
-          }
-        }
-      }
-    },
-    "Cloud Voices and Your Privacy" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cloud Voices and Your Privacy"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "云端语音与隐私"
-          }
-        }
-      }
-    },
-    "Cloud voice" : {
-      "comment" : "Usage meter title when no config name is known for the key.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cloud voice"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "云端语音"
-          }
-        }
-      }
-    },
-    "Cloud voice off until you agree" : {
-      "comment" : "Short status of a config: configs exist but the privacy consent is not given (same text as the foundation's).",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cloud voice off until you agree"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同意后才会使用云端语音"
-          }
-        }
-      }
-    },
-    "Cloud voices are off until you agree to send the text being read to Microsoft Azure." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cloud voices are off until you agree to send the text being read to Microsoft Azure."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在你同意将朗读的文字发送给 Microsoft Azure 之前，不会使用云端语音。"
-          }
-        }
-      }
-    },
-    "Cloud voices are off." : {
-      "comment" : "A download's state: cloud consent was withdrawn (design-3 §6.6).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "云端声音已关闭。"
-          }
-        }
-      }
-    },
-    "Cloud voices are synthetic voices made by Microsoft Azure." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cloud voices are synthetic voices made by Microsoft Azure."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "云端语音是由 Microsoft Azure 合成的语音。"
-          }
-        }
-      }
-    },
     "Collapse" : {
       "comment" : "Contents sheet: the chevron button's VoiceOver label, and the VoiceOver action on an open volume (卷) row, that hides the entries under it (design-2 §6.2).",
       "localizations" : {
@@ -2418,71 +2282,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "完成于"
-          }
-        }
-      }
-    },
-    "Configuration error" : {
-      "comment" : "Short status of a cloud voice config (PLAN 6.7 state configError).",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Configuration error"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "配置有误"
-          }
-        }
-      }
-    },
-    "Configurations that need a login aren't supported yet." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Configurations that need a login aren't supported yet."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "暂不支持需要登录的配置。"
-          }
-        }
-      }
-    },
-    "Configurations that use a web page aren't supported yet." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Configurations that use a web page aren't supported yet."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "暂不支持使用网页的配置。"
-          }
-        }
-      }
-    },
-    "Configurations with several request steps aren't supported yet." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Configurations with several request steps aren't supported yet."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "暂不支持包含多个请求步骤的配置。"
           }
         }
       }
@@ -2826,13 +2625,13 @@
         }
       }
     },
-    "Current: your voice at its speed, from stored audio, a download made with them, or the cloud." : {
+    "Current: your voice at its speed, from stored audio, a download made with them, or the server." : {
       "comment" : "Play First footer line for the Current source.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前设置：当前声音及其语速，来自已存储的音频、用它们制作的离线下载或云端。"
+            "value" : "当前设置：当前声音及其语速，来自已存储的音频、用它们制作的离线下载或服务器。"
           }
         }
       }
@@ -3543,13 +3342,13 @@
         }
       }
     },
-    "Downloading needs a cloud voice. Add one in Voice Configurations." : {
+    "Downloading needs a server voice. Add one in Server Voices." : {
       "comment" : "Download sheet: no cloud voice is set up (design-3 §3.4).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "离线下载需要云端声音。请在“语音配置”中添加。"
+            "value" : "离线下载需要服务器语音。请在“服务器语音”中添加。"
           }
         }
       }
@@ -4006,13 +3805,13 @@
         }
       }
     },
-    "For each sentence, the first source in this order that has it plays; when the cloud can't play, such as offline or out of free characters, the next one plays at once. The on-device voice reads what none of them has." : {
+    "For each sentence, the first source in this order that has it plays; when the server voice can't play, such as offline or out of free characters, the next one plays at once. The on-device voice reads what none of them has." : {
       "comment" : "Play First footer: how the order is used.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每一句由排在最前、且有该句音频的来源播放；无法在线播放时（例如离线或免费字数用完），立即改用下一个来源。以上都没有的内容由本地语音朗读。"
+            "value" : "每一句由排在最前、且有该句音频的来源播放；服务器语音无法播放时（例如离线或免费字数用完），立即改用下一个来源。以上都没有的内容由本地语音朗读。"
           }
         }
       }
@@ -4235,18 +4034,18 @@
         }
       }
     },
-    "Gives the book, chapter, progress, time left, speed, cloud buffer and usage, for use in a shortcut." : {
+    "Gives the book, chapter, progress, time left, speed, buffered server audio and usage, for use in a shortcut." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gives the book, chapter, progress, time left, speed, cloud buffer and usage, for use in a shortcut."
+            "value" : "Gives the book, chapter, progress, time left, speed, buffered server audio and usage, for use in a shortcut."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "提供书、章节、进度、剩余时间、语速、云端缓冲和用量，供快捷指令使用。"
+            "value" : "提供书、章节、进度、剩余时间、语速、已缓冲的服务器音频和用量，供快捷指令使用。"
           }
         }
       }
@@ -4510,18 +4309,18 @@
         }
       }
     },
-    "HereBook collects nothing and has no server. Your keys stay in the Keychain on this device and are sent only to Azure." : {
+    "HereBook collects nothing and has no server of its own. Your keys stay in the Keychain on this device and are sent only to Azure." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook collects nothing and has no server. Your keys stay in the Keychain on this device and are sent only to Azure."
+            "value" : "HereBook collects nothing and has no server of its own. Your keys stay in the Keychain on this device and are sent only to Azure."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook 不收集任何信息，也没有服务器。你的密钥保存在本机的钥匙串中，只会发送给 Azure。"
+            "value" : "HereBook 不收集任何信息，也没有自己的服务器。你的密钥保存在本机的钥匙串中，只会发送给 Azure。"
           }
         }
       }
@@ -4596,18 +4395,12 @@
         }
       }
     },
-    "HereBook reads your books aloud. With your own Microsoft Azure key, natural cloud voices read; without one, the voices on this device do." : {
+    "HereBook reads your books aloud. With your own Microsoft Azure key, natural server voices read; without one, the voices on this device do." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "HereBook reads your books aloud. With a voice configuration for Microsoft Azure and your own key, natural cloud voices read; without one, the voices on this device do."
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook 为你朗读书籍。使用你自己的 Microsoft Azure 密钥时，由自然的云端语音朗读；没有密钥时，由本地语音朗读。"
+            "value" : "HereBook 为你朗读书籍。使用你自己的 Microsoft Azure 密钥时，由自然的服务器语音朗读；没有密钥时，由本地语音朗读。"
           }
         }
       }
@@ -4721,19 +4514,19 @@
         }
       }
     },
-    "How long HereBook waits for the cloud voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice’s server can’t be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play." : {
-      "comment" : "Reading Aloud: footer under the two waits for the cloud voice, When You Play or Jump and When the Buffer Runs Out (decision 84).",
+    "How long HereBook waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice’s server can’t be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play." : {
+      "comment" : "Reading Aloud: footer under the two waits for the server voice, When You Play or Jump and When the Buffer Runs Out (decision 84).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How long HereBook waits for the cloud voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice’s server can’t be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play."
+            "value" : "How long HereBook waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice’s server can’t be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook 等待云端语音多久后改用本地语音朗读。“播放或跳转时”也包括更改语速或声音。HereBook 发现无法连接网络或该声音的服务器时，本地语音会立即朗读。选择“永不使用本地语音”或等待一分钟及以上时，后台播放在静音一分钟后会暂停，直到你再次按下播放。"
+            "value" : "HereBook 等待服务器语音多久后改用本地语音朗读。“播放或跳转时”也包括更改语速或声音。HereBook 发现无法连接网络或该声音的服务器时，本地语音会立即朗读。选择“永不使用本地语音”或等待一分钟及以上时，后台播放在静音一分钟后会暂停，直到你再次按下播放。"
           }
         }
       }
@@ -4936,13 +4729,13 @@
         }
       }
     },
-    "It plays with this voice and speed, and whenever the cloud can't play." : {
+    "It plays with this voice and speed, and whenever the server voice can't play." : {
       "comment" : "Download sheet: added to the Voice footer when Play First ranks Current above Downloads (decision 51).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用此声音和语速收听时播放；无法在线播放时也会播放。"
+            "value" : "用此声音和语速收听时播放；服务器语音无法播放时也会播放。"
           }
         }
       }
@@ -6118,22 +5911,6 @@
         }
       }
     },
-    "Next Cloud Voice" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Next Cloud Voice"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "下一个云端语音"
-          }
-        }
-      }
-    },
     "Next Paragraph" : {
       "localizations" : {
         "en" : {
@@ -6162,6 +5939,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下一句"
+          }
+        }
+      }
+    },
+    "Next Server Voice" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Server Voice"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一个服务器语音"
           }
         }
       }
@@ -6215,33 +6008,6 @@
         }
       }
     },
-    "No Cloud Voice" : {
-      "comment" : "Download sheet: no cloud voice is set up (design-3 §3.4).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "没有云端声音"
-          }
-        }
-      }
-    },
-    "No Cloud Voices" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No Voice Configurations"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "没有云端语音"
-          }
-        }
-      }
-    },
     "No Downloads" : {
       "comment" : "The Downloads list is empty (design-3 §8.3).",
       "localizations" : {
@@ -6264,6 +6030,27 @@
         }
       }
     },
+    "No Server Voice" : {
+      "comment" : "Download sheet: no cloud voice is set up (design-3 §3.4).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有服务器语音"
+          }
+        }
+      }
+    },
+    "No Server Voices" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有服务器语音"
+          }
+        }
+      }
+    },
     "No Style" : {
       "comment" : "Advanced: the voice's plain style.",
       "localizations" : {
@@ -6271,38 +6058,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无风格"
-          }
-        }
-      }
-    },
-    "No cloud voice available" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No cloud voice available"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "没有可用的云端语音"
-          }
-        }
-      }
-    },
-    "No cloud voice is available, so the on-device voice reads." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No cloud voice is available, so the on-device voice reads."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "没有可用的云端语音，将由本地语音朗读。"
           }
         }
       }
@@ -6362,18 +6117,50 @@
         }
       }
     },
-    "No voice is available. Set up a cloud voice, or install a voice in the Settings app." : {
+    "No server voice available" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No voice is available. Set up a cloud voice, or install a voice in the Settings app."
+            "value" : "No server voice available"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有可用的语音。请设置云端语音，或在“设置”App 中安装语音。"
+            "value" : "没有可用的服务器语音"
+          }
+        }
+      }
+    },
+    "No server voice is available, so the on-device voice reads." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No server voice is available, so the on-device voice reads."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可用的服务器语音，将由本地语音朗读。"
+          }
+        }
+      }
+    },
+    "No voice is available. Set up a server voice, or install a voice in the Settings app." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No voice is available. Set up a server voice, or install a voice in the Settings app."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可用的语音。请设置服务器语音，或在“设置”App 中安装语音。"
           }
         }
       }
@@ -7522,13 +7309,13 @@
         }
       }
     },
-    "Plays when your voice and speed match, and whenever the cloud can't play." : {
+    "Plays when your voice and speed match, and whenever the server voice can't play." : {
       "comment" : "A download's note when Play First ranks Current above Downloads: when its audio plays (decision 51).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "声音和语速一致时播放；无法在线播放时也会播放。"
+            "value" : "声音和语速一致时播放；服务器语音无法播放时也会播放。"
           }
         }
       }
@@ -7609,18 +7396,18 @@
         }
       }
     },
-    "Primary Cloud Voice" : {
+    "Primary Server Voice" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Primary Cloud Voice"
+            "value" : "Primary Server Voice"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "首选云端语音"
+            "value" : "首选服务器语音"
           }
         }
       }
@@ -7785,19 +7572,19 @@
         }
       }
     },
-    "Reads with the primary or the next cloud voice, the on-device voice, or chooses automatically." : {
+    "Reads with the primary or the next server voice, the on-device voice, or chooses automatically." : {
       "comment" : "Siri Shortcuts page: what Audiobook Switch Voice does.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reads with the primary or the next cloud voice, the on-device voice, or chooses automatically."
+            "value" : "Reads with the primary or the next server voice, the on-device voice, or chooses automatically."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用首选或下一个云端语音、本地语音朗读，或自动选择。"
+            "value" : "使用首选或下一个服务器语音、本地语音朗读，或自动选择。"
           }
         }
       }
@@ -8372,6 +8159,158 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "严肃"
+          }
+        }
+      }
+    },
+    "Server Audio Ready" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server Audio Ready"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已缓冲的服务器音频"
+          }
+        }
+      }
+    },
+    "Server Voice" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server Voice"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器语音"
+          }
+        }
+      }
+    },
+    "Server Voices" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server Voices"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器语音"
+          }
+        }
+      }
+    },
+    "Server Voices Are Off" : {
+      "comment" : "Download sheet: cloud consent was not given (design-3 §3.4).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器语音已关闭"
+          }
+        }
+      }
+    },
+    "Server Voices and Your Privacy" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server Voices and Your Privacy"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器语音与隐私"
+          }
+        }
+      }
+    },
+    "Server voice" : {
+      "comment" : "Usage meter title when no config name is known for the key.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server voice"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器语音"
+          }
+        }
+      }
+    },
+    "Server voice off until you agree" : {
+      "comment" : "Short status of a config: configs exist but the privacy consent is not given (same text as the foundation's).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server voice off until you agree"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同意后才会使用服务器语音"
+          }
+        }
+      }
+    },
+    "Server voices are off until you agree to send the text being read to Microsoft Azure." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server voices are off until you agree to send the text being read to Microsoft Azure."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在你同意将朗读的文字发送给 Microsoft Azure 之前，不会使用服务器语音。"
+          }
+        }
+      }
+    },
+    "Server voices are off." : {
+      "comment" : "A download's state: cloud consent was withdrawn (design-3 §6.6).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器语音已关闭。"
+          }
+        }
+      }
+    },
+    "Server voices are synthetic voices made by Microsoft Azure." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server voices are synthetic voices made by Microsoft Azure."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器语音是由 Microsoft Azure 合成的语音。"
           }
         }
       }
@@ -9745,38 +9684,6 @@
         }
       }
     },
-    "The configuration is incomplete." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The configuration is incomplete."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "配置不完整。"
-          }
-        }
-      }
-    },
-    "The configuration still contains something that looks like a key." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The configuration still contains something that looks like a key."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "配置中仍有疑似密钥的内容。"
-          }
-        }
-      }
-    },
     "The connection is unreliable. Trying again soon." : {
       "comment" : "A download's state: server trouble or lost requests; it waits before trying again (design-3 §6.6).",
       "localizations" : {
@@ -9872,12 +9779,6 @@
     },
     "The first voice is used first. The next one takes over only while one can't be used: its rate limit or monthly allowance is reached, or its key is rejected." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The first configuration is used first. The next one takes over only while one can't be used: its rate limit or monthly allowance is reached, or its key is rejected."
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9929,18 +9830,18 @@
         }
       }
     },
-    "The key couldn't be deleted from the Keychain, so the configuration was kept. Try again." : {
+    "The key couldn't be deleted from the Keychain, so the voice was kept. Try again." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The key couldn't be deleted from the Keychain, so the configuration was kept. Try again."
+            "value" : "The key couldn't be deleted from the Keychain, so the voice was kept. Try again."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法从钥匙串中删除密钥，因此保留了此配置。请再试一次。"
+            "value" : "无法从钥匙串中删除密钥，因此保留了此语音。请再试一次。"
           }
         }
       }
@@ -10032,18 +9933,18 @@
         }
       }
     },
-    "The log records how requests to the voice service went (outcome, status, timing) and playback events, so a problem can be traced. It contains no book text and no key." : {
+    "The log records how server voice requests went (outcome, status, timing) and playback events, so a problem can be traced. It contains no book text and no key." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The log records how requests to the voice service went (outcome, status, timing) and playback events, so a problem can be traced. It contains no book text and no key."
+            "value" : "The log records how server voice requests went (outcome, status, timing) and playback events, so a problem can be traced. It contains no book text and no key."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "日志记录语音服务请求的情况（结果、状态、耗时）和播放事件，便于排查问题。其中不含书籍文字，也不含密钥。"
+            "value" : "日志记录服务器语音请求的情况（结果、状态、耗时）和播放事件，便于排查问题。其中不含书籍文字，也不含密钥。"
           }
         }
       }
@@ -10202,6 +10103,38 @@
         }
       }
     },
+    "The voice's name or settings contain its key." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The voice's name or settings contain its key."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此语音的名称或设置中包含它的密钥。"
+          }
+        }
+      }
+    },
+    "The voice's settings are incomplete." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The voice's settings are incomplete."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此语音的设置不完整。"
+          }
+        }
+      }
+    },
     "Theme" : {
       "localizations" : {
         "en" : {
@@ -10286,12 +10219,6 @@
     },
     "This Voice Was Removed" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This Configuration Was Removed"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10409,22 +10336,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这次比平时慢一些，HereBook 会在后台完成。"
-          }
-        }
-      }
-    },
-    "This isn't a voice configuration." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This isn't a voice configuration."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这不是语音配置。"
           }
         }
       }
@@ -10588,6 +10499,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此语音已被移除。"
+          }
+        }
+      }
+    },
+    "This voice's format isn't supported." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This voice's format isn't supported."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不支持此语音的格式。"
           }
         }
       }
@@ -10761,13 +10688,13 @@
         }
       }
     },
-    "Turn on cloud voices in Privacy to download audio." : {
+    "Turn on server voices in Privacy to download audio." : {
       "comment" : "Download sheet: cloud consent was not given (design-3 §3.4).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请在“隐私”中开启云端声音后再下载。"
+            "value" : "请在“隐私”中开启服务器语音后再下载。"
           }
         }
       }
@@ -10956,12 +10883,6 @@
     },
     "Use This Voice" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use This Configuration"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -11016,18 +10937,18 @@
         }
       }
     },
-    "Using the next cloud voice." : {
+    "Using the next server voice." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Using the next cloud voice."
+            "value" : "Using the next server voice."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在使用下一个云端语音。"
+            "value" : "正在使用下一个服务器语音。"
           }
         }
       }
@@ -11048,18 +10969,18 @@
         }
       }
     },
-    "Using the primary cloud voice." : {
+    "Using the primary server voice." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Using the primary cloud voice."
+            "value" : "Using the primary server voice."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在使用首选云端语音。"
+            "value" : "正在使用首选服务器语音。"
           }
         }
       }
@@ -11097,18 +11018,19 @@
         }
       }
     },
-    "Voice Configurations" : {
+    "Voice settings error" : {
+      "comment" : "Short status of a cloud voice config (PLAN 6.7 state configError).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voice Configurations"
+            "value" : "Voice settings error"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "语音配置"
+            "value" : "语音设置有误"
           }
         }
       }
@@ -11135,19 +11057,67 @@
         }
       }
     },
-    "Wait for Cloud Voice" : {
-      "comment" : "Reading Aloud: section header over the two waits for the cloud voice before the on-device voice reads, When You Play or Jump and When the Buffer Runs Out (等待云端，多久后改用本地语音; decision 84).",
+    "Voices that need a login aren't supported yet." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wait for Cloud Voice"
+            "value" : "Voices that need a login aren't supported yet."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "等待云端语音"
+            "value" : "暂不支持需要登录的语音。"
+          }
+        }
+      }
+    },
+    "Voices that use a web page aren't supported yet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voices that use a web page aren't supported yet."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂不支持使用网页的语音。"
+          }
+        }
+      }
+    },
+    "Voices with several request steps aren't supported yet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voices with several request steps aren't supported yet."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂不支持包含多个请求步骤的语音。"
+          }
+        }
+      }
+    },
+    "Wait for Server Voice" : {
+      "comment" : "Reading Aloud: section header over the two waits for the server voice before the on-device voice reads, When You Play or Jump and When the Buffer Runs Out (等待服务器语音，多久后改用本地语音; decision 84).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wait for Server Voice"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待服务器语音"
           }
         }
       }
@@ -11423,7 +11393,7 @@
       }
     },
     "When You Play or Jump" : {
-      "comment" : "Reading Aloud, under Wait for Cloud Voice: how long the wait for the cloud voice is, before the on-device voice reads, after a command of the listener with nothing loaded: Play (the app, the lock screen, Siri, CarPlay, headphones), a move of the playhead (a seek, Play from Here, a step, a chapter jump, Previous / Next) or a change of speed or voice (播放或跳转时, decision 84).",
+      "comment" : "Reading Aloud, under Wait for Server Voice: how long the wait for the server voice is, before the on-device voice reads, after a command of the listener with nothing loaded: Play (the app, the lock screen, Siri, CarPlay, headphones), a move of the playhead (a seek, Play from Here, a step, a chapter jump, Previous / Next) or a change of speed or voice (播放或跳转时, decision 84).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -11467,7 +11437,7 @@
       }
     },
     "When the Buffer Runs Out" : {
-      "comment" : "Reading Aloud, under Wait for Cloud Voice: how long to wait for the cloud voice before the on-device voice reads when the audio ahead runs out while playing on (the next chapter, a stall, a resume at an interruption's end), not after a command of the listener (缓冲用尽时).",
+      "comment" : "Reading Aloud, under Wait for Server Voice: how long to wait for the server voice before the on-device voice reads when the audio ahead runs out while playing on (the next chapter, a stall, a resume at an interruption's end), not after a command of the listener (缓冲用尽时).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -11494,18 +11464,12 @@
         }
       }
     },
-    "When you listen with a cloud voice, the text being read is sent to Microsoft Azure, using your own key and the region you chose for the voice. Azure turns it into speech and sends the audio back." : {
+    "When you listen with a server voice, the text being read is sent to Microsoft Azure, using your own key and the region you chose for the voice. Azure turns it into speech and sends the audio back." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "When you listen with a cloud voice, the text being read is sent to Microsoft Azure, using your own key and the region in your voice configuration. Azure turns it into speech and sends the audio back."
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用云端语音收听时，正在朗读的文字会用你自己的密钥，发送到你为该语音选择的区域的 Microsoft Azure。Azure 将文字转为语音，再把音频传回。"
+            "value" : "使用服务器语音收听时，正在朗读的文字会用你自己的密钥，发送到你为该语音选择的区域的 Microsoft Azure。Azure 将文字转为语音，再把音频传回。"
           }
         }
       }
@@ -11695,24 +11659,24 @@
         }
       }
     },
-    "You're at %@ in %@, %@ through. About %@ left in this chapter. %@ of cloud audio is ready, and %@ of this month's allowance is used." : {
+    "You're at %@ in %@, %@ through. About %@ left in this chapter. %@ of server audio is ready, and %@ of this month's allowance is used." : {
       "comment" : "As above; %6$@ is the share of the month's Azure allowance used, a percentage.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "读到《%2$@》%1$@，已听 %3$@，本章还剩约 %4$@。已缓冲 %5$@的云端音频，本月额度已用 %6$@。"
+            "value" : "读到《%2$@》%1$@，已听 %3$@，本章还剩约 %4$@。已缓冲 %5$@的服务器音频，本月额度已用 %6$@。"
           }
         }
       }
     },
-    "You're at %@ in %@, %@ through. About %@ left in this chapter. %@ of cloud audio is ready." : {
+    "You're at %@ in %@, %@ through. About %@ left in this chapter. %@ of server audio is ready." : {
       "comment" : "As above; %5$@ is the cloud audio buffered ahead, a time.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "读到《%2$@》%1$@，已听 %3$@，本章还剩约 %4$@。已缓冲 %5$@的云端音频。"
+            "value" : "读到《%2$@》%1$@，已听 %3$@，本章还剩约 %4$@。已缓冲 %5$@的服务器音频。"
           }
         }
       }

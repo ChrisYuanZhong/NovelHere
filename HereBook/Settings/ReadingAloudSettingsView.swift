@@ -30,9 +30,9 @@ struct ReadingAloudSettingsView: View {
                 gracePicker("When You Play or Jump", ListeningSettings.playStartGrace) { $0.playStartGrace }
                 gracePicker("When the Buffer Runs Out", ListeningSettings.localVoiceGrace) { $0.localVoiceGrace }
             } header: {
-                Text("Wait for Cloud Voice")
+                Text("Wait for Server Voice")
             } footer: {
-                Text("How long HereBook waits for the cloud voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice’s server can’t be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play.")
+                Text("How long HereBook waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice’s server can’t be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play.")
             }
             Section {
                 Toggle(

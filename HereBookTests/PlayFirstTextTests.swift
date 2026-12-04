@@ -119,7 +119,7 @@ struct PlayFirstTextTests {
 
     @Test func theFooterHasOneLinePerSourceAndTheRule() {
         #expect(english(PlayFirstText.footer(of: .current))
-            == "Current: your voice at its speed, from stored audio, a download made with them, or the cloud.")
+            == "Current: your voice at its speed, from stored audio, a download made with them, or the server.")
         #expect(english(PlayFirstText.footer(of: .buffer))
             == "Short-term Buffer: audio buffered earlier with another voice or speed.")
         #expect(english(PlayFirstText.footer(of: .downloads))
@@ -139,12 +139,12 @@ struct PlayFirstTextTests {
     /// design-6 §7's table.
     static let requests6Strings: [String: String] = [
         "Short-term Buffer": "短期缓冲",
-        "Current: your voice at its speed, from stored audio, a download made with them, or the cloud.":
-            "当前设置：当前声音及其语速，来自已存储的音频、用它们制作的离线下载或云端。",
+        "Current: your voice at its speed, from stored audio, a download made with them, or the server.":
+            "当前设置：当前声音及其语速，来自已存储的音频、用它们制作的离线下载或服务器。",
         "Short-term Buffer: audio buffered earlier with another voice or speed.": "短期缓冲：之前用其他声音或语速缓冲的音频。",
         "Downloads: downloads made with another voice or speed.": "离线下载：用其他声音或语速制作的离线下载。",
-        "For each sentence, the first source in this order that has it plays; when the cloud can't play, such as offline or out of free characters, the next one plays at once. The on-device voice reads what none of them has.":
-            "每一句由排在最前、且有该句音频的来源播放；无法在线播放时（例如离线或免费字数用完），立即改用下一个来源。以上都没有的内容由本地语音朗读。",
+        "For each sentence, the first source in this order that has it plays; when the server voice can't play, such as offline or out of free characters, the next one plays at once. The on-device voice reads what none of them has.":
+            "每一句由排在最前、且有该句音频的来源播放；服务器语音无法播放时（例如离线或免费字数用完），立即改用下一个来源。以上都没有的内容由本地语音朗读。",
         "Reset to Default": "恢复默认顺序",
         "Move Up": "上移",
         "Move Down": "下移",

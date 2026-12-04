@@ -186,25 +186,25 @@ struct DownloadSheet: View {
         case .noCloudVoice:
             ContentUnavailableView {
                 Label {
-                    Text("No Cloud Voice", comment: "Download sheet: no cloud voice is set up (design-3 §3.4).")
+                    Text("No Server Voice", comment: "Download sheet: no cloud voice is set up (design-3 §3.4).")
                 } icon: {
                     Image(systemName: "waveform")
                 }
             } description: {
-                Text("Downloading needs a cloud voice. Add one in Voice Configurations.", comment: "Download sheet: no cloud voice is set up (design-3 §3.4).")
+                Text("Downloading needs a server voice. Add one in Server Voices.", comment: "Download sheet: no cloud voice is set up (design-3 §3.4).")
             } actions: {
-                NavigationLink("Voice Configurations") { ConfigListView() }
+                NavigationLink("Server Voices") { ConfigListView() }
                     .buttonStyle(.borderedProminent)
             }
         case .noConsent:
             ContentUnavailableView {
                 Label {
-                    Text("Cloud Voices Are Off", comment: "Download sheet: cloud consent was not given (design-3 §3.4).")
+                    Text("Server Voices Are Off", comment: "Download sheet: cloud consent was not given (design-3 §3.4).")
                 } icon: {
                     Image(systemName: "icloud.slash")
                 }
             } description: {
-                Text("Turn on cloud voices in Privacy to download audio.", comment: "Download sheet: cloud consent was not given (design-3 §3.4).")
+                Text("Turn on server voices in Privacy to download audio.", comment: "Download sheet: cloud consent was not given (design-3 §3.4).")
             } actions: {
                 NavigationLink("Privacy") { PrivacySettingsView() }
                     .buttonStyle(.borderedProminent)

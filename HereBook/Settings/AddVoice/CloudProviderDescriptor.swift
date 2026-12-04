@@ -64,7 +64,7 @@ struct CloudProviderList: View {
     }
 }
 
-/// The Add Voice sheet of 语音配置's + and empty state: the provider list in a stack of its
+/// The Add Voice sheet of 服务器语音's + and empty state: the provider list in a stack of its
 /// own, with Cancel. Swiping it down is allowed except while a check or Add runs (the
 /// pages say so). However it closes, the setup's key is cleared.
 struct AddVoiceSheet: View {

@@ -14,7 +14,7 @@ extension StorageError {
         case .invalidChapters:
             String(localized: "The book's chapters couldn't be saved.")
         case .unredactedSecret:
-            String(localized: "The configuration still contains something that looks like a key.")
+            String(localized: "The voice's name or settings contain its key.")
         case .invalidKeyFingerprint, .invalidValue:
             String(localized: "This value can't be saved.")
         case .corruptRow:

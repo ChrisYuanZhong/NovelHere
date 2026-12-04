@@ -81,7 +81,7 @@ struct DownloadTextTests {
         (.quota, "This month's free characters may be used up. Trying again later."),
         (.rejected, "Xiaoxiao's key or region was rejected."),
         (.voiceRemoved, "Xiaoxiao was removed or turned off."),
-        (.consentWithdrawn, "Cloud voices are off."),
+        (.consentWithdrawn, "Server voices are off."),
         (.locked, "Waiting for the iPhone to be unlocked."),
         (.storage, "Not enough storage."),
         (.satellite, "Waiting for a better connection."),
@@ -139,14 +139,14 @@ struct DownloadTextTests {
         let current = Self.record(note: .whenSettingsMatchOrCloudCannotPlay)
         #expect(
             DownloadText.note(current, locale: Self.english)
-                == "Made with Xiaoxiao at 1.2×. Plays when your voice and speed match, and whenever the cloud can't play.")
+                == "Made with Xiaoxiao at 1.2×. Plays when your voice and speed match, and whenever the server voice can't play.")
         let first = Self.record(note: .playsFirst)
         #expect(DownloadText.note(first, locale: Self.english) == "Made with Xiaoxiao at 1.2×. Plays first, whatever voice and speed you use.")
         let failover = Self.record(
             voices: [Self.voice("Xiaoxiao"), Self.voice("Yunxi", reason: .quota)], note: .whenSettingsMatchOrCloudCannotPlay)
         #expect(
             DownloadText.note(failover, locale: Self.english)
-                == "Made with Xiaoxiao at 1.2× (Yunxi after the quota ran out). Plays when your voice and speed match, and whenever the cloud can't play.")
+                == "Made with Xiaoxiao at 1.2× (Yunxi after the quota ran out). Plays when your voice and speed match, and whenever the server voice can't play.")
     }
 
     /// No Playback Order, Earlier Audio or Short-term Buffer wording is left (C2).
@@ -164,7 +164,7 @@ struct DownloadTextTests {
     @Test func theVoiceFooterFollowsPlayFirst() {
         let current = DownloadText.voiceFooter(downloadsFirst: false, isOnDeviceVoiceChosen: true, voiceName: "Xiaoxiao", locale: Self.english)
         #expect(current.hasPrefix("Made with the voice and speed you use now."))
-        #expect(current.contains("It plays with this voice and speed, and whenever the cloud can't play."))
+        #expect(current.contains("It plays with this voice and speed, and whenever the server voice can't play."))
         #expect(current.hasSuffix("this download plays when you switch to Xiaoxiao."))
         let downloads = DownloadText.voiceFooter(downloadsFirst: true, isOnDeviceVoiceChosen: true, voiceName: "Xiaoxiao", locale: Self.english)
         #expect(downloads.hasSuffix("It plays first, whatever voice and speed you use."))

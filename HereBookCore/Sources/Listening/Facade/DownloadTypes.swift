@@ -18,9 +18,9 @@ import TTSPlanning
 
 /// Why the Download sheet has nothing to offer for a book.
 public enum DownloadUnavailable: Sendable, Hashable {
-    /// No cloud voice is set up: "No Cloud Voice", with a button to Voice Configurations.
+    /// No cloud voice is set up: "No Server Voice", with a button to Server Voices.
     case noCloudVoice
-    /// Cloud voices are off (no consent): "Cloud Voices Are Off", with a button to Privacy.
+    /// Cloud voices are off (no consent): "Server Voices Are Off", with a button to Privacy.
     case noConsent
     /// The start is at the end of the book: "Nothing Left to Download".
     case nothingLeft
@@ -395,7 +395,8 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
     /// it: "Made with Xiaoxiao at 1.2× (Yunxi after the quota ran out)."
     public enum PlaybackNote: String, Sendable, Hashable, CaseIterable {
         /// Current ranks above Downloads: "Plays when your voice and speed match, and
-        /// whenever the cloud can't play." / "声音和语速一致时播放；无法在线播放时也会播放。"
+        /// whenever the server voice can't play." /
+        /// "声音和语速一致时播放；服务器语音无法播放时也会播放。"
         case whenSettingsMatchOrCloudCannotPlay
         /// Downloads ranks above Current (`PlayFirstOrder.playsDownloadsFirst`): "Plays
         /// first, whatever voice and speed you use." / "无论当前声音和语速如何，都会优先播放。"

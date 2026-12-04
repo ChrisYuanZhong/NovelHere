@@ -26,18 +26,18 @@ struct RepliesTests {
         for reason in [CloudUnavailableReason.noConfig, .noUsableConfig, .audioStoreUnavailable] {
             for option in [VoiceOption.primaryCloud, .nextCloud, .automatic] {
                 #expect(english(option.reply(outlook: .unavailable(reason)))
-                    == "No cloud voice is available, so the on-device voice reads.")
+                    == "No server voice is available, so the on-device voice reads.")
             }
         }
         #expect(english(VoiceOption.onDevice.reply(outlook: .unavailable(.noConfig))) == "Using the on-device voice.")
     }
 
     @Test func voiceReplies() {
-        #expect(english(VoiceOption.primaryCloud.reply(outlook: .expected)) == "Using the primary cloud voice.")
-        #expect(english(VoiceOption.nextCloud.reply(outlook: .expected)) == "Using the next cloud voice.")
+        #expect(english(VoiceOption.primaryCloud.reply(outlook: .expected)) == "Using the primary server voice.")
+        #expect(english(VoiceOption.nextCloud.reply(outlook: .expected)) == "Using the next server voice.")
         #expect(english(VoiceOption.automatic.reply(outlook: .expected)) == "Choosing the voice automatically.")
         // Leaving the on-device voice the listener chose is a real switch.
         #expect(english(VoiceOption.primaryCloud.reply(outlook: .unavailable(.onDeviceVoiceChosen)))
-            == "Using the primary cloud voice.")
+            == "Using the primary server voice.")
     }
 }

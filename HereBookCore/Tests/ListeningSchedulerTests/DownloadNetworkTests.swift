@@ -182,7 +182,7 @@ import TTSPlanning
     }
 
     /// design-3 §6.6: consent withdrawn reaches the scheduler as an empty roster: nothing
-    /// is sent ("Cloud voices are off").
+    /// is sent ("Server voices are off").
     @Test func withConsentWithdrawnNothingIsSent() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }

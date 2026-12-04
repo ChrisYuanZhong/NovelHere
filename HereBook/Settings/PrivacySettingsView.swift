@@ -24,14 +24,14 @@ struct PrivacySettingsView: View {
             }
             Section {
                 if let date = model.cloudConsent {
-                    LabeledContent("Cloud Voice") {
+                    LabeledContent("Server Voice") {
                         Text("Allowed since \(date.formatted(date: .abbreviated, time: .omitted))")
                     }
                     Button("Withdraw Agreement", role: .destructive) {
                         change { () async throws(StorageError) in try await model.withdrawCloudConsent() }
                     }
                 } else {
-                    LabeledContent("Cloud Voice", value: String(localized: "Not allowed"))
+                    LabeledContent("Server Voice", value: String(localized: "Not allowed"))
                     Button("Agree") {
                         change { () async throws(StorageError) in try await model.giveCloudConsent() }
                     }

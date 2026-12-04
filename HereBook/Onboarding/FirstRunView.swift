@@ -23,7 +23,7 @@ struct FirstRunView: View {
                         .font(.largeTitle.bold())
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
-                    Text("HereBook reads your books aloud. With your own Microsoft Azure key, natural cloud voices read; without one, the voices on this device do.")
+                    Text("HereBook reads your books aloud. With your own Microsoft Azure key, natural server voices read; without one, the voices on this device do.")
                         .multilineTextAlignment(.center)
                 }
                 .padding()

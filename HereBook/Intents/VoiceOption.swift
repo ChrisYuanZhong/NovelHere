@@ -12,8 +12,8 @@ enum VoiceOption: String, AppEnum {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Voice"
 
     static let caseDisplayRepresentations: [VoiceOption: DisplayRepresentation] = [
-        .primaryCloud: "Primary Cloud Voice",
-        .nextCloud: "Next Cloud Voice",
+        .primaryCloud: "Primary Server Voice",
+        .nextCloud: "Next Server Voice",
         .onDevice: "On-device Voice",
         .automatic: "Automatic Voice",
     ]
@@ -38,11 +38,11 @@ enum VoiceOption: String, AppEnum {
     /// choice changes nothing audible, and Siri says so.
     func reply(outlook: CloudOutlook) -> LocalizedStringResource {
         if wantsCloud, case .unavailable(let reason) = outlook, reason != .onDeviceVoiceChosen {
-            return "No cloud voice is available, so the on-device voice reads."
+            return "No server voice is available, so the on-device voice reads."
         }
         switch self {
-        case .primaryCloud: return "Using the primary cloud voice."
-        case .nextCloud: return "Using the next cloud voice."
+        case .primaryCloud: return "Using the primary server voice."
+        case .nextCloud: return "Using the next server voice."
         case .onDevice: return "Using the on-device voice."
         case .automatic: return "Choosing the voice automatically."
         }

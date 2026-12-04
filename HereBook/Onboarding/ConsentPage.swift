@@ -23,7 +23,7 @@ struct ConsentPage: View {
                     .font(.largeTitle)
                     .foregroundStyle(.tint)
                     .accessibilityHidden(true)
-                Text("Cloud Voices and Your Privacy")
+                Text("Server Voices and Your Privacy")
                     .font(.title.bold())
                     .accessibilityAddTraits(.isHeader)
                 CloudPrivacyText()

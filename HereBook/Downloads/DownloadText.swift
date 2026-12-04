@@ -114,7 +114,7 @@ enum DownloadText {
         ]
         switch downloadsFirst {
         case false:
-            lines.append(string("It plays with this voice and speed, and whenever the cloud can't play.", locale, "Download sheet: added to the Voice footer when Play First ranks Current above Downloads (decision 51)."))
+            lines.append(string("It plays with this voice and speed, and whenever the server voice can't play.", locale, "Download sheet: added to the Voice footer when Play First ranks Current above Downloads (decision 51)."))
             if isOnDeviceVoiceChosen {
                 lines.append(string("You're using the on-device voice; this download plays when you switch to \(voiceName).", locale, "Download sheet: added to the Voice footer when the listener chose the on-device voice and Play First ranks Current above Downloads; the cloud voice's name (design-3 §3.4)."))
             }
@@ -252,7 +252,7 @@ enum DownloadText {
         case .voiceRemoved:
             string("\(voiceName) was removed or turned off.", locale, "A download's state: its voice's configuration was deleted or turned off; the voice's name (design-3 §6.6).")
         case .consentWithdrawn:
-            string("Cloud voices are off.", locale, "A download's state: cloud consent was withdrawn (design-3 §6.6).")
+            string("Server voices are off.", locale, "A download's state: cloud consent was withdrawn (design-3 §6.6).")
         case .locked:
             string("Waiting for the iPhone to be unlocked.", locale, "A download's state: the key can't be read before the iPhone is first unlocked (design-3 §6.6).")
         case .storage:
@@ -363,7 +363,7 @@ enum DownloadText {
     static func playbackNote(_ note: DownloadRecord.PlaybackNote, locale: Locale = .current) -> String {
         switch note {
         case .whenSettingsMatchOrCloudCannotPlay:
-            string("Plays when your voice and speed match, and whenever the cloud can't play.", locale, "A download's note when Play First ranks Current above Downloads: when its audio plays (decision 51).")
+            string("Plays when your voice and speed match, and whenever the server voice can't play.", locale, "A download's note when Play First ranks Current above Downloads: when its audio plays (decision 51).")
         case .playsFirst:
             string("Plays first, whatever voice and speed you use.", locale, "A download's note when Play First ranks Downloads above Current: its audio plays first (decision 51).")
         }

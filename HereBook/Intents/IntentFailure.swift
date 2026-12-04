@@ -51,7 +51,7 @@ nonisolated enum IntentFailure: Error, Equatable, CustomLocalizedStringResourceC
         case .renderer:
             "Audio couldn't start on this output."
         case .noVoiceAvailable:
-            "No voice is available. Set up a cloud voice, or install a voice in the Settings app."
+            "No voice is available. Set up a server voice, or install a voice in the Settings app."
         }
     }
 }

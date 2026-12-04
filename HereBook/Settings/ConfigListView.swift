@@ -2,7 +2,7 @@ import Listening
 import Storage
 import SwiftUI
 
-/// 语音配置 (PLAN 5.4): the cloud voices in the user's order, the top one first. Drag to
+/// 服务器语音 (PLAN 5.4): the server voices in the user's order, the top one first. Drag to
 /// reorder, swipe to remove (after a confirmation), a switch per voice, and Add Voice
 /// (design-2 §7.1, requests-4 decisions 25–26): a sheet that starts with the provider list.
 /// A voice opens its editor (design-2 §8), or, for a shape this build can't use, its
@@ -52,7 +52,7 @@ struct ConfigListView: View {
         .overlay {
             if shown.isEmpty {
                 ContentUnavailableView {
-                    Label("No Cloud Voices", systemImage: "cloud")
+                    Label("No Server Voices", systemImage: "cloud")
                 } description: {
                     Text("Add a Microsoft Azure voice with your own key. Until then, books are read with on-device voices.")
                 } actions: {
@@ -61,7 +61,7 @@ struct ConfigListView: View {
                 }
             }
         }
-        .navigationTitle("Voice Configurations")
+        .navigationTitle("Server Voices")
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if !shown.isEmpty {
@@ -87,7 +87,7 @@ struct ConfigListView: View {
     /// Voices are set up but the user has not agreed: nothing is sent until they do.
     private var consentSection: some View {
         Section {
-            Text("Cloud voices are off until you agree to send the text being read to Microsoft Azure.")
+            Text("Server voices are off until you agree to send the text being read to Microsoft Azure.")
             Button("Review and Agree…") { isShowingConsent = true }
                 .cloudConsentSheet(isPresented: $isShowingConsent)
         }

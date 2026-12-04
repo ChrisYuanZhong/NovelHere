@@ -72,7 +72,7 @@ struct SiriShortcutsView: View {
                     phrase: "“Hey Siri, Audiobook Where Am I”")
                 SiriActionRow(
                     name: "Audiobook Switch Voice", systemImage: "person.wave.2",
-                    detail: "Reads with the primary or the next cloud voice, the on-device voice, or chooses automatically.",
+                    detail: "Reads with the primary or the next server voice, the on-device voice, or chooses automatically.",
                     options: Self.options(VoiceOption.allCases, VoiceOption.caseDisplayRepresentations),
                     phrase: "“Hey Siri, Audiobook Use On-device Voice”")
             }

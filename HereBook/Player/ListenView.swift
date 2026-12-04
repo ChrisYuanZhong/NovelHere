@@ -6,7 +6,7 @@ import SwiftUI
 /// a book with no listening position, never listened to or stopped, shows none, decision 68), its
 /// buffer and Download for Offline…, the voice and the cloud's health, the Play First notice,
 /// the downloads (design-3 §8.2), and the usage meter of every key. The voice row, whichever
-/// voice it shows, opens 语音配置 in this tab's own stack: the cloud voice configurations
+/// voice it shows, opens 服务器语音 in this tab's own stack: the server voices
 /// 设置 links to (the owner's request of 2026-11-29).
 struct ListenView: View {
     @Environment(AppModel.self) private var model

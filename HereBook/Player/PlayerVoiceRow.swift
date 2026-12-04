@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The voice heard (PLAN 10 "current voice"), as a labeled row: a cloud voice with the name
 /// of its configuration, or an on-device voice. 听书 and the full player each make it the
-/// label of their way into 语音配置 (requests-4 decision 29).
+/// label of their way into 服务器语音 (requests-4 decision 29).
 ///
 /// While a download made with another voice or speed plays, the status line "From download ·
 /// Xiaoxiao 1.2×" goes under the voice (FINAL v4; design-3 §8.9). It is part of the row's

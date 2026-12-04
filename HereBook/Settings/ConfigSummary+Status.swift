@@ -23,7 +23,7 @@ extension ConfigSummary {
     func statusText(hasCloudConsent: Bool) -> String? {
         if warning != nil { return nil }
         if !isEnabled { return String(localized: "Off") }
-        if !hasCloudConsent { return String(localized: "Cloud voice off until you agree") }
+        if !hasCloudConsent { return String(localized: "Server voice off until you agree") }
         return link?.state.attentionText
     }
 }

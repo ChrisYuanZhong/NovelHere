@@ -115,7 +115,7 @@ public enum SleepTimerSetting: Sendable, Equatable {
 /// The settings that steer playback. The facade reads them from `Storage.ListeningSettings`
 /// and hands them over at launch and after every change (`PlaybackCoordinator.apply`).
 public struct ListeningPreferences: Sendable, Equatable {
-    /// "等待云端，多久后改用本地语音" (PLAN 6.7) when the buffer runs out (缓冲用尽时): a wait
+    /// "等待服务器语音，多久后改用本地语音" (PLAN 6.7) when the buffer runs out (缓冲用尽时): a wait
     /// while playing on (the buffer running out while listening, the next chapter, a resume
     /// at an interruption's end), not one after a command of the listener.
     public var localVoiceGrace: LocalVoiceGrace

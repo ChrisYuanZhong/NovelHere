@@ -78,14 +78,14 @@ struct StatusSummaryTests {
         #expect(cloud?.charactersUsed == 60_000)
         #expect(cloud?.monthlyAllowance == 500_000)
         #expect(english(summary.sentence(in: Locale(identifier: "en_US")))
-            == "You're at 第1章 开场 in 故乡, 3% through. About 12 minutes left in this chapter. 8 minutes of cloud audio is ready, and 12% of this month's allowance is used.")
+            == "You're at 第1章 开场 in 故乡, 3% through. About 12 minutes left in this chapter. 8 minutes of server audio is ready, and 12% of this month's allowance is used.")
     }
 
     @Test func withACloudVoiceButNoMeterOnlyTheBufferIsSaid() {
         let summary = StatusSummary(status(buffered: 120, activeConfigID: "c"))
         #expect(summary.cloud?.usedFraction == nil)
         #expect(english(summary.sentence(in: Locale(identifier: "en_US")))
-            == "You're at 第1章 开场 in 故乡, 3% through. About 12 minutes left in this chapter. 2 minutes of cloud audio is ready.")
+            == "You're at 第1章 开场 in 故乡, 3% through. About 12 minutes left in this chapter. 2 minutes of server audio is ready.")
     }
 
     @Test func theStatusEntityCarriesTheFigures() {

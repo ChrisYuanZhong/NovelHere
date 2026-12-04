@@ -8,7 +8,7 @@ import ListeningCoordinator
 /// asks: it never starts playback or buys audio.
 struct GetStatusIntent: AppIntent {
     static let title: LocalizedStringResource = "Audiobook Get Listening Status"
-    static let description = IntentDescription("Gives the book, chapter, progress, time left, speed, cloud buffer and usage, for use in a shortcut.")
+    static let description = IntentDescription("Gives the book, chapter, progress, time left, speed, buffered server audio and usage, for use in a shortcut.")
     static let supportedModes: IntentModes = .background
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 

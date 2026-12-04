@@ -11,7 +11,7 @@ import ListeningShared
 /// cloud consent.
 struct SwitchVoiceIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Audiobook Switch Voice"
-    static let description = IntentDescription("Reads with the primary or the next cloud voice, the on-device voice, or chooses automatically.")
+    static let description = IntentDescription("Reads with the primary or the next server voice, the on-device voice, or chooses automatically.")
     static let supportedModes: IntentModes = .background
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 

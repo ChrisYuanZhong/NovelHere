@@ -73,9 +73,9 @@ nonisolated struct StatusSummary: Equatable {
         }
         let buffered = Self.minutes(cloud.bufferedAhead, in: locale)
         guard let used = cloud.usedFraction.map({ Self.percent($0, in: locale) }) else {
-            return "You're at \(name) in \(bookTitle), \(progress) through. About \(left) left in this chapter. \(buffered) of cloud audio is ready."
+            return "You're at \(name) in \(bookTitle), \(progress) through. About \(left) left in this chapter. \(buffered) of server audio is ready."
         }
-        return "You're at \(name) in \(bookTitle), \(progress) through. About \(left) left in this chapter. \(buffered) of cloud audio is ready, and \(used) of this month's allowance is used."
+        return "You're at \(name) in \(bookTitle), \(progress) through. About \(left) left in this chapter. \(buffered) of server audio is ready, and \(used) of this month's allowance is used."
     }
 
     /// "3%", whole percent.

@@ -1,6 +1,6 @@
 # HereBook
 
-A native iOS e-book reader whose main feature is listening. It reads TXT, EPUB, MOBI, AZW3, PDF, FB2, DOCX, RTF, HTML and Markdown books aloud with Microsoft Azure neural text-to-speech, using a key the user supplies, and falls back to the voices installed on the device when cloud audio cannot be had. The interface is in English and Simplified Chinese.
+A native iOS e-book reader whose main feature is listening. It reads TXT, EPUB, MOBI, AZW3, PDF, FB2, DOCX, RTF, HTML and Markdown books aloud with Microsoft Azure neural text-to-speech, using a key the user supplies, and falls back to the voices installed on the device when the server's audio cannot be had. The interface is in English and Simplified Chinese.
 
 The product and technical plan is [PLAN.md](PLAN.md). It is the specification: read the relevant section before changing a module.
 

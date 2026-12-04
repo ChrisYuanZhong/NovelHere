@@ -49,7 +49,7 @@ import SystemAdapters
 ///   `needsCloudConsent`, `showFullPlayer()`;
 ///   writes `isFullPlayerPresented`, `selectedTab`. `FullPlayerView` closes itself with
 ///   `dismiss`, as it may be the reader's sheet. `ListenView`'s voice row pushes Settings'
-///   `ConfigListView` (语音配置) in its own stack.
+///   `ConfigListView` (服务器语音) in its own stack.
 /// - Settings (`SettingsView`, `FirstRunView`, `ConsentView`): `configs`, `usage`,
 ///   `cloudConsent`, `needsCloudConsent`, `giveCloudConsent()`, `declineCloudConsent()`,
 ///   `withdrawCloudConsent()`, `dismissFirstRun()`.

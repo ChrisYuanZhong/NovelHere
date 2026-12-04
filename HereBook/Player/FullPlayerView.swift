@@ -21,7 +21,7 @@ import SwiftUI
 ///   §1.10) and sleep timer, the voice and the cloud's health with the retry tap, the buffer
 ///   bar, the last failed command. The Play First notice shows under the transport controls
 ///   and the "From download" status line under the voice (FINAL v4; design-3 §8.9); both
-///   open Play First. The voice row opens 语音配置 in the sheet's own stack, as 听书's does
+///   open Play First. The voice row opens 服务器语音 in the sheet's own stack, as 听书's does
 ///   (requests-4 decision 29); Back returns to the player, and while it is pushed only the
 ///   large height is offered.
 ///
@@ -119,7 +119,7 @@ struct FullPlayerView: View {
 
     /// The pages the player pushes in its own stack.
     enum Page: Hashable {
-        /// 语音配置 (`ConfigListView`), from the voice row.
+        /// 服务器语音 (`ConfigListView`), from the voice row.
         case voices
     }
 
@@ -724,7 +724,7 @@ struct FullPlayerView: View {
         }
     }
 
-    /// The voice heard, as the way into 语音配置 (the configurations 听书's row and 设置
+    /// The voice heard, as the way into 服务器语音 (the list 听书's row and 设置
     /// open), with a chevron like a list's navigation row. The link carries the status
     /// line's "Play First" action (design-3 §8.9), as 听书's does.
     private func voiceLink(_ voice: VoiceInUse) -> some View {

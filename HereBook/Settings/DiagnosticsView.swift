@@ -12,7 +12,7 @@ struct DiagnosticsView: View {
     var body: some View {
         Form {
             Section {
-                Text("The log records how requests to the voice service went (outcome, status, timing) and playback events, so a problem can be traced. It contains no book text and no key.")
+                Text("The log records how server voice requests went (outcome, status, timing) and playback events, so a problem can be traced. It contains no book text and no key.")
             }
             Section {
                 if let file {

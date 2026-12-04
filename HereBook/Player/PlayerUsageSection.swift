@@ -45,7 +45,7 @@ struct PlayerUsageSection: View {
     /// The configs that use the key, by name, in the user's order.
     private var title: String {
         let names = meter.configIDs.compactMap { id in model.configs.first { $0.id == id }?.name }
-        return names.isEmpty ? String(localized: "Cloud voice") : names.formatted(.list(type: .and))
+        return names.isEmpty ? String(localized: "Server voice") : names.formatted(.list(type: .and))
     }
 
     /// The period starts at midnight UTC on its reset day; shown as that calendar date.

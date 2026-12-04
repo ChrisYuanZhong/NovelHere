@@ -83,7 +83,7 @@
       }
     },
     "${applicationName} use ${voice}" : {
-      "comment" : "Voice: ${voice} is 首选云端语音, 下一个云端语音, 本地语音 or 自动选择语音 (\"听书用本地语音\").",
+      "comment" : "Voice: ${voice} is 首选服务器语音, 下一个服务器语音, 本地语音 or 自动选择语音 (\"听书用本地语音\").",
       "localizations" : {
         "zh-Hans" : {
           "stringSet" : {

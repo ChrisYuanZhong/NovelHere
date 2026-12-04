@@ -110,7 +110,7 @@ final class ListeningRig {
         var speed = 1.0
         var aheadMinutes = 10
         var userSize = 700
-        /// "等待云端，多久后改用本地语音".
+        /// "等待服务器语音，多久后改用本地语音".
         var graceSeconds: TimeInterval = 4
         var step: TimeInterval = 0.25
         var sentenceCount = 1600
