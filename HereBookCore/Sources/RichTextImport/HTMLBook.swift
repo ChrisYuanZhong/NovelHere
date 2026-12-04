@@ -37,7 +37,8 @@ public final class HTMLBook: BookSource {
     /// - Parameter chapterRules: the rules that find chapter headings in a document without
     ///   headings of its own (`ChapterRule.defaults`, or the user's TXT rules).
     /// - Throws: `BookImportError.unreadable`; `.malformed` when the file is larger than
-    ///   `maxFileSize` or has no text; `.unsupportedFormat` when no parser makes a document of it.
+    ///   `maxFileSize`; `.noText` when it has no text; `.unsupportedFormat` when no parser
+    ///   makes a document of it.
     public init(url: URL, chapterRules: [ChapterRule] = ChapterRule.defaults) throws {
         let data = try SourceFile.read(url, limit: Self.maxFileSize)
         let embedded = EmbeddedResources()
@@ -46,7 +47,7 @@ public final class HTMLBook: BookSource {
         else { throw BookImportError.unsupportedFormat }
 
         let document = RichDocument(converted)
-        guard !document.text.isEmpty else { throw BookImportError.malformed("no text") }
+        guard !document.text.isEmpty else { throw BookImportError.noText }
         let split = ChapterSplitter.split(document, settings: ChapterSplitter.Settings(rules: chapterRules))
         chapters = split.chapters
         toc = split.toc

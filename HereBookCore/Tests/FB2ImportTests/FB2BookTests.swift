@@ -179,6 +179,37 @@ import Testing
         #expect(book.toc.map(\.title) == ["One", "Notes"])
     }
 
+    @Test func untitledNotesAreNamedInTheBooksLanguage() {
+        #expect(FB2Converter.notesTitle(language: "zh") == "注释")
+        #expect(FB2Converter.notesTitle(language: "zh-CN") == "注释")
+        #expect(FB2Converter.notesTitle(language: "ZH_tw") == "注释")
+        #expect(FB2Converter.notesTitle(language: "zh-Hant-TW") == "注释")
+        #expect(FB2Converter.notesTitle(language: "ja") == "注")
+        #expect(FB2Converter.notesTitle(language: "ja-JP") == "注")
+        #expect(FB2Converter.notesTitle(language: "en") == "Notes")
+        #expect(FB2Converter.notesTitle(language: "ru") == "Notes")
+        // Zhuang, not Chinese; no language at all.
+        #expect(FB2Converter.notesTitle(language: "zha") == "Notes")
+        #expect(FB2Converter.notesTitle(language: "") == "Notes")
+        #expect(FB2Converter.notesTitle(language: nil) == "Notes")
+    }
+
+    @Test func aChineseBooksUntitledNotesAreCalledZhushi() throws {
+        let description = """
+            <description><title-info><book-title>港口之路</book-title><lang>zh</lang></title-info></description>
+            """
+        let bodies = """
+            <body><section><title><p>第一章</p></title><p>正文<a l:href="#n1" type="note">1</a>。</p></section></body>
+            <body name="notes"><section id="n1"><title><p>1</p></title><p>注释内容。</p></section></body>
+            <body name="comments"><title><p>评论</p></title><section id="c1"><p>评论内容。</p></section></body>
+            """
+        let book = try FB2Fixture.open(FB2Fixture.document(description: description, bodies: bodies))
+        #expect(try book.chapter(at: 1).title == "注释")
+        // A notes body's own title stays.
+        #expect(try book.chapter(at: 2).title == "评论")
+        #expect(book.toc.map(\.title) == ["第一章", "注释", "评论"])
+    }
+
     @Test func singleWrapperSectionIsDescendedInto() throws {
         let bodies = """
             <body>
@@ -241,7 +272,7 @@ import Testing
 
     @Test func bookWithoutTextIsMalformed() {
         let document = FB2Fixture.document(bodies: "<body><section><empty-line/></section></body>")
-        #expect(throws: BookImportError.malformed("no text")) { try FB2Fixture.open(document) }
+        #expect(throws: BookImportError.noText) { try FB2Fixture.open(document) }
         let notesOnly = FB2Fixture.document(bodies: "<body name=\"notes\"><section><p>Note.</p></section></body>")
         #expect(throws: BookImportError.malformed("no body")) { try FB2Fixture.open(notesOnly) }
     }

@@ -8,9 +8,11 @@ import Foundation
 /// Offsets are not trusted: a record that starts past the end of the file, or before the
 /// record before it, is read as empty rather than refused, so one damaged entry costs at
 /// most that record.
-struct PalmDatabase: Sendable {
+public struct PalmDatabase: Sendable {
     static let headerSize = 78
-    static let typeCreatorOffset = 60
+    /// Where the eight bytes of type and creator start in the header (public for the
+    /// library's format sniffing, which refuses PalmDOC files by them).
+    public static let typeCreatorOffset = 60
     /// Type and creator of a MOBI or KF8 book.
     static let bookTypeCreator = "BOOKMOBI"
 

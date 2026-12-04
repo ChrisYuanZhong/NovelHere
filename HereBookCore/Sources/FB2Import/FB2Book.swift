@@ -45,8 +45,8 @@ public final class FB2Book: BookSource {
     public var chapterCount: Int { chapters.count }
 
     /// - Throws: `BookImportError.unreadable`, `.unsupportedFormat` (neither FB2 nor a ZIP
-    ///   holding one), `.tooLarge` (the document, or its markup, over `Limits`), or
-    ///   `.malformed` (a broken document, or one with no text).
+    ///   holding one), `.tooLarge` (the document, or its markup, over `Limits`),
+    ///   `.malformed` (a broken document), or `.noText` (one with no text).
     public convenience init(url: URL) throws {
         try self.init(url: url, limits: Limits())
     }
@@ -77,16 +77,16 @@ public final class FB2Book: BookSource {
         guard let mainIndex = bodies.firstIndex(where: { !Self.isNotesBody($0) }) else {
             throw BookImportError.malformed("no body")
         }
-        var converter = FB2Converter(binaryIDs: Set(binaries.keys))
+        let description = FB2Description(root: root)
+        var converter = FB2Converter(binaryIDs: Set(binaries.keys), language: description.language)
         converter.convertMainBody(bodies[mainIndex])
         for (index, body) in bodies.enumerated() where index != mainIndex {
             converter.convertNotesBody(body)
         }
         guard !converter.chapters.isEmpty else {
-            throw BookImportError.malformed("no text")
+            throw BookImportError.noText
         }
 
-        let description = FB2Description(root: root)
         metadata = BookMetadata(
             title: description.title ?? Self.fileTitle(url),
             author: description.author,

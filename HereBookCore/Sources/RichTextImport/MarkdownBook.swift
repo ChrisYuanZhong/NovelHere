@@ -42,8 +42,8 @@ public final class MarkdownBook: BookSource {
     /// - Parameter chapterRules: the rules that find chapter headings in a document without
     ///   headings of its own (`ChapterRule.defaults`, or the user's TXT rules).
     /// - Throws: `BookImportError.unreadable`; `.encodingUndetermined` when the bytes are no
-    ///   text; `.malformed` when the file is larger than `maxFileSize`, has more than
-    ///   `maxRuns` style runs, or has no text.
+    ///   text; `.malformed` when the file is larger than `maxFileSize` or has more than
+    ///   `maxRuns` style runs; `.noText` when it has no text.
     public convenience init(url: URL, chapterRules: [ChapterRule] = ChapterRule.defaults) throws {
         try self.init(url: url, chapterRules: chapterRules, maxRuns: Self.maxRuns)
     }
@@ -67,7 +67,7 @@ public final class MarkdownBook: BookSource {
             guard runs <= maxRuns else { throw BookImportError.malformed("more than \(maxRuns) runs of formatting") }
         }
         let document = converter.finish(notes: notes)
-        guard !document.text.isEmpty else { throw BookImportError.malformed("no text") }
+        guard !document.text.isEmpty else { throw BookImportError.noText }
         let split = ChapterSplitter.split(document, settings: ChapterSplitter.Settings(rules: chapterRules))
         chapters = split.chapters
         toc = split.toc

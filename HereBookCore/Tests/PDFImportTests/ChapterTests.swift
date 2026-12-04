@@ -208,14 +208,14 @@ import TXTImport
         typesetter.set(paragraphs.map { .paragraph($0) })
         try PDFFixtures.withBook(writer.finish()) { book in
             let total = paragraphs.joined(separator: "\n").utf16.count
-            #expect(total > HeadingChapters.maxChapterLength)
-            #expect(book.chapterCount >= total / HeadingChapters.splitLength)
+            #expect(total > ChapterCut.maxChapterLength)
+            #expect(book.chapterCount >= total / ChapterCut.splitLength)
             let chapters = try (0..<book.chapterCount).map { try book.chapter(at: $0) }
             #expect(chapters.map(\.text).joined(separator: "\n") == paragraphs.joined(separator: "\n"))
             #expect(chapters.allSatisfy { $0.title.isEmpty })
             // Whole paragraphs up to the part size; the last part may take a sliver.
-            #expect(chapters.dropLast().allSatisfy { $0.text.utf16.count <= HeadingChapters.splitLength })
-            #expect(chapters.allSatisfy { $0.text.utf16.count >= HeadingChapters.splitLength / 2 })
+            #expect(chapters.dropLast().allSatisfy { $0.text.utf16.count <= ChapterCut.splitLength })
+            #expect(chapters.allSatisfy { $0.text.utf16.count >= ChapterCut.splitLength / 2 })
             #expect(book.toc.count == book.chapterCount)
             #expect(book.toc.allSatisfy { $0.title.isEmpty })
             #expect(TXTBook.continuations(chapterCount: book.chapterCount, toc: book.toc).dropFirst().allSatisfy { $0 })

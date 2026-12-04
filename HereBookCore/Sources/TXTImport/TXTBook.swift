@@ -34,9 +34,9 @@ public struct TXTBook: BookSource {
             encoding: String.Encoding? = nil,
             title: String? = nil,
             rules: [ChapterRule] = ChapterRule.defaults,
-            maxTitleLength: Int = 60,
-            splitLength: Int = 6_000,
-            maxChapterLength: Int = 20_000
+            maxTitleLength: Int = ChapterCut.maxTitleLength,
+            splitLength: Int = ChapterCut.splitLength,
+            maxChapterLength: Int = ChapterCut.maxChapterLength
         ) {
             self.encoding = encoding
             self.title = title
@@ -66,9 +66,6 @@ public struct TXTBook: BookSource {
 
     public var chapterCount: Int { spans.count }
 
-    /// Front text of at most this many UTF-16 units (title, author, blurb) is flagged `isFrontMatter`.
-    static let frontMatterMaxLength = 1_000
-
     // MARK: Opening
 
     public init(url: URL, options: Options = Options()) throws {
@@ -92,7 +89,7 @@ public struct TXTBook: BookSource {
         scanner.scan(rawText: decoded.text)
         let spans = scanner.finish()
         guard !spans.isEmpty else {
-            throw BookImportError.malformed("no text")
+            throw BookImportError.noText
         }
         metadata = BookMetadata(
             title: options.title ?? url.deletingPathExtension().lastPathComponent,
@@ -137,7 +134,7 @@ public struct TXTBook: BookSource {
             styleRuns.append(.init(range: 0..<span.headingLength, kind: .heading(level: span.level + 1)))
         }
         let isFrontMatter = span.isContentsList || (span.title.isEmpty && span.partCount == 1 && spans.count > 1
-            && span.utf16Length <= Self.frontMatterMaxLength)
+            && span.utf16Length <= ChapterCut.frontMatterMaxLength)
         return ChapterContent(title: span.title, text: text, styleRuns: styleRuns, isFrontMatter: isFrontMatter)
     }
 

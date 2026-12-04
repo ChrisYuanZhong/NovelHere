@@ -16,22 +16,18 @@ import Foundation
 /// Word starts without the first-line indent.
 ///
 /// Footnotes and endnotes are appended to the first chapter that refers to them, after a
-/// short rule ("———"), in smaller type (`textScale` 0.85), each opening with its mark. They
-/// are kept rather than dropped because they are the author's text (a translator's notes,
-/// say), and placed at the chapter's end, as EPUB books place theirs, so listening reaches
-/// them after the chapter rather than in the middle of a sentence; a chapter cut into parts
-/// that run on has them after its last part (`DOCXChapterPlan.Chapter.endsStretch`). Word
+/// short rule (`ChapterContent.notesSeparator`), in smaller type
+/// (`ChapterContent.notesScale`), each opening with its mark. They are kept rather than
+/// dropped because they are the author's text (a translator's notes, say), and placed at
+/// the chapter's end, as EPUB books place theirs, so listening reaches them after the
+/// chapter rather than in the middle of a sentence; a chapter cut into parts that run on
+/// has them after its last part (`DOCXChapterPlan.Chapter.endsStretch`). Word
 /// ties a note to one reference; a note referred to again is not written again, so a file
 /// cannot multiply its notes by repeating their references. A reference is "[n]" set as superscript, numbered
 /// through the document, footnotes and endnotes in one series: the built-in TTS rules leave
 /// such a bracketed number out of the audio (`BuiltInTTSRules`).
 struct DOCXRenderer {
     typealias Kind = ChapterContent.StyleRun.Kind
-
-    /// The size of notes, relative to the body.
-    static let notesScale = 0.85
-    /// The rule between a chapter and its notes.
-    static let notesSeparator = "———"
 
     typealias Alignment = ChapterContent.StyleRun.ParagraphAlignment
 
@@ -169,7 +165,7 @@ struct DOCXRenderer {
         if !newNotes.isEmpty {
             builder.breakParagraph()
             let notesStart = builder.rawLength
-            builder.append(Self.notesSeparator)
+            builder.append(ChapterContent.notesSeparator)
             for key in newNotes {
                 guard let number = noteNumbers[key], let noteBlocks = notes[key] else { continue }
                 let marked = noteBlocks.contains { $0.inlines.contains { if case .noteMark = $0 { true } else { false } } }
@@ -182,7 +178,7 @@ struct DOCXRenderer {
                     write(inlines, into: &builder, baseline: baseline, isHeading: false, note: number, references: &none)
                 }
             }
-            builder.addRun(.textScale(Self.notesScale), from: notesStart)
+            builder.addRun(.textScale(ChapterContent.notesScale), from: notesStart)
             builder.addRun(.noIndent, from: notesStart)
             builder.breakParagraph()
         }

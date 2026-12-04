@@ -3,13 +3,14 @@ import Foundation
 import TXTImport
 
 /// Chapters of a PDF without an outline, found the way a TXT book's are (PLAN 4.2): a
-/// chapter starts at every paragraph that a TXT chapter rule matches (`ChapterRule.defaults`),
-/// a stretch longer than `maxChapterLength` is cut at paragraph ends into parts of about
-/// `splitLength`, untitled text (before the first heading, or a whole book without
-/// headings) gets untitled parts, and three or more headings in a row with nothing between
-/// them (a printed contents page) are one untitled front-matter stretch. The defaults are
-/// `TXTBook.Options`'s, so the integrator can treat the parts as it treats a TXT book's
-/// (`TXTBook.continuations(chapterCount:toc:)`).
+/// chapter starts at every paragraph of at most `ChapterCut.maxTitleLength` that a TXT
+/// chapter rule matches (`ChapterRule.defaults`), a stretch longer than
+/// `ChapterCut.maxChapterLength` is cut at paragraph ends into parts of about
+/// `ChapterCut.splitLength`, untitled text (before the first heading, or a whole book
+/// without headings) gets untitled parts, and `ChapterCut.contentsListMinimum` or more
+/// headings in a row with nothing between them (a printed contents page) are one untitled
+/// front-matter stretch. The sizes are TXT's, so the integrator can treat the parts as it
+/// treats a TXT book's (`TXTBook.continuations(chapterCount:toc:)`).
 struct HeadingChapters {
     struct Span: Sendable, Equatable {
         /// Paragraph indices, end exclusive.
@@ -39,11 +40,6 @@ struct HeadingChapters {
         var parts: [(start: Int, length: Int)] = []
     }
 
-    static let maxTitleLength = 60
-    static let splitLength = 6_000
-    static let maxChapterLength = 20_000
-    static let contentsListMinimum = 3
-
     private let matchers: [(expression: NSRegularExpression, kind: ChapterRule.Kind)]
 
     init(rules: [ChapterRule] = ChapterRule.defaults) {
@@ -54,7 +50,7 @@ struct HeadingChapters {
     }
 
     func kind(of paragraph: PDFParagraph) -> ChapterRule.Kind? {
-        guard paragraph.length <= Self.maxTitleLength else { return nil }
+        guard paragraph.length <= ChapterCut.maxTitleLength else { return nil }
         let range = NSRange(location: 0, length: paragraph.length)
         return matchers.first { $0.expression.firstMatch(in: paragraph.text, range: range) != nil }?.kind
     }
@@ -68,9 +64,9 @@ struct HeadingChapters {
             stretch = nil
             var parts = finished.parts
             let total = parts.reduce(0) { $0 + $1.length } + parts.count - 1
-            if total <= Self.maxChapterLength {
+            if total <= ChapterCut.maxChapterLength {
                 parts = [(finished.start, total)]
-            } else if parts.count > 1, let last = parts.last, last.length < Self.splitLength / 4 {
+            } else if parts.count > 1, let last = parts.last, last.length < ChapterCut.splitLength / 4 {
                 // No sliver at the end.
                 parts.removeLast()
                 parts[parts.count - 1].length += 1 + last.length
@@ -94,7 +90,7 @@ struct HeadingChapters {
                 }
             }
             var current = stretch ?? Stretch(title: "", kind: nil, headingParagraph: nil, start: index, end: index)
-            if let last = current.parts.indices.last, current.parts[last].length + 1 + paragraph.length <= Self.splitLength {
+            if let last = current.parts.indices.last, current.parts[last].length + 1 + paragraph.length <= ChapterCut.splitLength {
                 current.parts[last].length += 1 + paragraph.length
             } else {
                 current.parts.append((index, paragraph.length))
@@ -127,7 +123,7 @@ struct HeadingChapters {
         while index < spans.count {
             var end = index
             while end < spans.count, isBareHeading(spans[end]) { end += 1 }
-            guard end - index >= contentsListMinimum else {
+            guard end - index >= ChapterCut.contentsListMinimum else {
                 let stop = max(end, index + 1)
                 folded += spans[index..<stop]
                 index = stop

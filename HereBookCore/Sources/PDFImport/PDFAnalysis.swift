@@ -1,5 +1,6 @@
 import CoreModel
 import Foundation
+import TXTImport
 
 /// A PDF's text as the book's chapters: what `PDFAnalysis` makes of the pages, kept by
 /// `PDFBook` and turned into `ChapterContent` one chapter at a time.
@@ -154,7 +155,7 @@ enum PDFAnalysis {
                 title: span.title, paragraphs: span.start..<span.end,
                 ruleHeading: span.headingParagraph.map { PDFContents.RuleHeading(paragraph: $0, level: span.level + 1) },
                 isFrontMatter: span.isContentsList
-                    || (span.title.isEmpty && span.partCount == 1 && spans.count > 1 && span.length <= 1_000))
+                    || (span.title.isEmpty && span.partCount == 1 && spans.count > 1 && span.length <= ChapterCut.frontMatterMaxLength))
         }
         // One entry per heading, and one per untitled part so heading-less text stays
         // navigable; later parts of a long headed chapter get none (as TXT).

@@ -100,11 +100,9 @@ struct ChapterIndexBuilder {
         stretch = current
     }
 
-    /// This many headings in a row with no text between them are a contents list.
-    static let contentsListMinimum = 3
-
     /// Many files open with "目录" and every chapter title. Indexed as chapters, each title
-    /// would appear twice in the TOC and be read out as an empty chapter. Such a run becomes
+    /// would appear twice in the TOC and be read out as an empty chapter. Such a run
+    /// (`ChapterCut.contentsListMinimum` headings or more, with no text between them) becomes
     /// one untitled, flagged stretch, joined to the untitled front text when it follows it.
     private mutating func foldContentsLists() {
         var folded: [TXTChapterSpan] = []
@@ -116,7 +114,7 @@ struct ChapterIndexBuilder {
                   spans[end].utf16Length == spans[end].headingLength {
                 end += 1
             }
-            guard end - index >= Self.contentsListMinimum else {
+            guard end - index >= ChapterCut.contentsListMinimum else {
                 let stop = max(end, index + 1)
                 folded += spans[index..<stop]
                 foldedKinds += kinds[index..<stop]

@@ -40,7 +40,7 @@ private func isHeading(_ line: String) -> Bool {
         let book = try TXTBook(url: directory.write(listed.joined(separator: "\n") + "\n" + body.joined(separator: "\n")))
         #expect(book.chapterCount == 301)
         #expect(try book.chapter(at: 0).isFrontMatter)
-        #expect(try book.chapter(at: 0).text.utf16.count > TXTBook.frontMatterMaxLength)
+        #expect(try book.chapter(at: 0).text.utf16.count > ChapterCut.frontMatterMaxLength)
         #expect(book.toc.count == 301)
         #expect(try book.chapter(at: 1).text == "第1章 很长的章节标题1\n正文1。")
     }

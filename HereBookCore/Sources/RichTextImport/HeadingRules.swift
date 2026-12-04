@@ -6,16 +6,14 @@ import TXTImport
 /// of at most `maxTitleLength` UTF-16 units is a heading when an enabled rule matches it, the
 /// first such rule deciding its kind.
 struct HeadingRules {
-    /// TXT's longest heading line (`TXTBook.Options.maxTitleLength`).
-    static let defaultMaxTitleLength = 60
-
+    /// TXT's longest heading line (`ChapterCut.maxTitleLength`) unless the caller sets another.
     let maxTitleLength: Int
     private let matchers: [(expression: NSRegularExpression, kind: ChapterRule.Kind)]
     /// All patterns as one alternation: most short paragraphs are dialog, and one search rules
     /// them out (as in TXTImport).
     private let prefilter: NSRegularExpression?
 
-    init(rules: [ChapterRule] = ChapterRule.defaults, maxTitleLength: Int = HeadingRules.defaultMaxTitleLength) {
+    init(rules: [ChapterRule] = ChapterRule.defaults, maxTitleLength: Int = ChapterCut.maxTitleLength) {
         self.maxTitleLength = maxTitleLength
         let matchers = rules.compactMap { rule -> (NSRegularExpression, ChapterRule.Kind)? in
             guard rule.isEnabled, let expression = try? NSRegularExpression(pattern: rule.pattern) else { return nil }

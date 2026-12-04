@@ -64,6 +64,11 @@ public struct TOCEntry: Sendable, Codable, Equatable {
 public struct ChapterContent: Sendable, Equatable, Codable {
     /// Stands in for an attachment (image) inside `text`. One UTF-16 unit.
     public static let attachmentPlaceholder: Character = "\u{FFFC}"
+    /// The rule between a chapter and the notes an importer sets after it (a Word
+    /// document's footnotes and endnotes; the notes of RTF, HTML and Markdown).
+    public static let notesSeparator = "———"
+    /// The size of those notes, relative to the body (`StyleRun.Kind.textScale`).
+    public static let notesScale = 0.85
 
     public struct StyleRun: Sendable, Hashable, Codable {
         /// What a run marks.
@@ -208,6 +213,8 @@ public enum BookImportError: Error, Equatable, Sendable {
     case tooLarge(limitBytes: Int)
     /// The container was recognized but is broken; the payload is a diagnostic, not UI text.
     case malformed(String)
+    /// The file is read but holds no text at all (an empty or blank document): not broken.
+    case noText
     /// No text encoding could be determined (TXT).
     case encodingUndetermined
     case chapterOutOfRange(Int)

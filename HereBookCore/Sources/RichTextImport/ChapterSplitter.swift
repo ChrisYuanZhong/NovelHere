@@ -18,7 +18,7 @@ import TXTImport
 ///
 /// A chapter longer than `maxChapterLength` is cut further: at the next heading level it
 /// holds (or TXT's rules inside it), then into parts of about `splitLength` at paragraph
-/// boundaries, as TXT does. The table of contents follows TXT's convention, so
+/// boundaries, as TXT does (TXT's sizes, `ChapterCut`, unless the settings say others). The table of contents follows TXT's convention, so
 /// `TXTBook.continuations(chapterCount:toc:)` tells the parts apart: the first part of a
 /// headed stretch has a titled entry, its later parts none, and every part of untitled text
 /// an untitled one. A heading's title is its text in one line: a heading set on two lines
@@ -26,11 +26,12 @@ import TXTImport
 /// notes in it.
 ///
 /// The document's notes (`RichDocument.notes`) follow the chapter that holds their first
-/// reference, as DOCX's do (`DOCXRenderer`): after a short rule ("———"), each opening with
-/// its "[n]" raised, all in smaller type (`notesScale`) and unindented, in the order of
-/// their numbers. A chapter cut into parts has them after its last part: the scrolling
-/// reader joins the parts into one chapter, and the notes come at its end, as listening
-/// reaches them, rather than between two parts of the text. The chapters are cut before
+/// reference, as DOCX's do (`DOCXRenderer`): after a short rule
+/// (`ChapterContent.notesSeparator`), each opening with its "[n]" raised, all in smaller
+/// type (`ChapterContent.notesScale`) and unindented, in the order of their numbers. A
+/// chapter cut into parts has them after its last part: the scrolling reader joins the
+/// parts into one chapter, and the notes come at its end, as listening reaches them,
+/// rather than between two parts of the text. The chapters are cut before
 /// the notes are added, so notes never move a chapter's or a part's boundaries, and a
 /// chapter without notes has the text it would have without any. Notes longer than a
 /// chapter may be (`maxChapterLength`) are themselves cut into parts of about
@@ -41,11 +42,11 @@ struct ChapterSplitter {
     struct Settings: Sendable {
         var rules: [ChapterRule] = ChapterRule.defaults
         /// TXT's longest heading line.
-        var maxTitleLength = HeadingRules.defaultMaxTitleLength
-        /// TXT's part size (`TXTBook.Options.splitLength`).
-        var splitLength = 6_000
-        /// TXT's longest chapter before it is cut into parts (`TXTBook.Options.maxChapterLength`).
-        var maxChapterLength = 20_000
+        var maxTitleLength = ChapterCut.maxTitleLength
+        /// TXT's part size.
+        var splitLength = ChapterCut.splitLength
+        /// TXT's longest chapter before it is cut into parts.
+        var maxChapterLength = ChapterCut.maxChapterLength
     }
 
     struct Result: Sendable {
@@ -60,17 +61,8 @@ struct ChapterSplitter {
         var title: String?
     }
 
-    /// Untitled front text of at most this many UTF-16 units is flagged `isFrontMatter`, as
-    /// in TXTImport (`TXTBook.frontMatterMaxLength`).
-    static let frontMatterMaxLength = 1_000
-    /// This many headings in a row with no text between them are a contents list (TXT's rule).
-    static let contentsListMinimum = 3
     /// Most lines of a heading (its own, or stacked headings) its title is made of.
     static let maxTitleLines = 3
-    /// The size of a chapter's notes, relative to the body: DOCX's (`DOCXRenderer.notesScale`).
-    static let notesScale = 0.85
-    /// The rule between a chapter and its notes: DOCX's (`DOCXRenderer.notesSeparator`).
-    static let notesSeparator = "———"
 
     /// A stretch of the document that starts a chapter: under one heading, or untitled text.
     private struct Stretch {
@@ -261,10 +253,10 @@ struct ChapterSplitter {
 
     /// A chapter's number and its name are often set as two headings of the same level
     /// ("Chapter 1", then "Departure"); cut at each, the first would be a chapter of its
-    /// heading alone. Fewer than `contentsListMinimum` stretches in a row that are nothing
-    /// but their headings join the stretch after them when its heading is of the same level,
-    /// under one title. (More in a row are left as they are: a contents list, or empty
-    /// sections.)
+    /// heading alone. Fewer than `ChapterCut.contentsListMinimum` stretches in a row that
+    /// are nothing but their headings join the stretch after them when its heading is of the
+    /// same level, under one title. (More in a row are left as they are: a contents list, or
+    /// empty sections.)
     private func joiningStackedHeadings(_ stretches: [Stretch]) -> [Stretch] {
         var result: [Stretch] = []
         var index = 0
@@ -273,7 +265,7 @@ struct ChapterSplitter {
             var end = index
             while end < stretches.count, stretches[end].isHeadingOnly,
                   headingLevels[stretches[end].paragraphs.lowerBound] == level { end += 1 }
-            if level != nil, end > index, end - index < Self.contentsListMinimum, end < stretches.count,
+            if level != nil, end > index, end - index < ChapterCut.contentsListMinimum, end < stretches.count,
                stretches[end].isHeaded, headingLevels[stretches[end].paragraphs.lowerBound] == level {
                 let lines = stretches[index...end].reduce(0) { $0 + $1.headingLines }
                 result.append(headedStretch(
@@ -359,15 +351,16 @@ struct ChapterSplitter {
     }
 
     /// Many books open with "目录" and every chapter title. Cut at, each title would be a
-    /// chapter of its own heading alone: a run of such stretches becomes one untitled contents
-    /// list, joined to the untitled text before it (TXT's rule).
+    /// chapter of its own heading alone: a run of such stretches
+    /// (`ChapterCut.contentsListMinimum` or more) becomes one untitled contents list, joined
+    /// to the untitled text before it (TXT's rule).
     private func foldContentsLists(_ stretches: [Stretch]) -> [Stretch] {
         var folded: [Stretch] = []
         var index = 0
         while index < stretches.count {
             var end = index
             while end < stretches.count, stretches[end].isHeaded, stretches[end].paragraphs.count == 1 { end += 1 }
-            guard end - index >= Self.contentsListMinimum else {
+            guard end - index >= ChapterCut.contentsListMinimum else {
                 let stop = max(end, index + 1)
                 folded += stretches[index..<stop]
                 index = stop
@@ -509,7 +502,7 @@ struct ChapterSplitter {
             }
             let isFrontMatter = stretch.isContentsList
                 || (!stretch.isHeaded && piece.stretch == 0 && piece.partCount == 1 && pieces.count > 1
-                    && piece.range.count <= Self.frontMatterMaxLength)
+                    && piece.range.count <= ChapterCut.frontMatterMaxLength)
             chapters.append(Self.chapter(slice, title: stretch.title, isFrontMatter: isFrontMatter))
 
             if !stretch.title.isEmpty {
@@ -627,13 +620,13 @@ struct ChapterSplitter {
         return notes
     }
 
-    /// The notes as they follow a chapter: `notesSeparator`, then each note's text, its
-    /// first paragraph opening with its "[n]" raised; all at `notesScale`, unindented. Of a
-    /// note's own runs, headings (which would be taken for the chapter's) and sizes (the
-    /// notes have theirs) are left out.
+    /// The notes as they follow a chapter: `ChapterContent.notesSeparator`, then each note's
+    /// text, its first paragraph opening with its "[n]" raised; all at
+    /// `ChapterContent.notesScale`, unindented. Of a note's own runs, headings (which would
+    /// be taken for the chapter's) and sizes (the notes have theirs) are left out.
     private static func notesSection(_ notes: [RichDocument.Note]) -> Slice {
         var builder = ChapterTextBuilder()
-        builder.append(notesSeparator)
+        builder.append(ChapterContent.notesSeparator)
         for note in notes {
             builder.breakParagraph()
             let label = builder.rawLength
@@ -659,7 +652,7 @@ struct ChapterSplitter {
                 }
             }
         }
-        builder.addRun(.textScale(notesScale), range: 0..<builder.rawLength)
+        builder.addRun(.textScale(ChapterContent.notesScale), range: 0..<builder.rawLength)
         builder.addRun(.noIndent, range: 0..<builder.rawLength)
         let finished = builder.finish()
         return Slice(text: finished.text, runs: finished.styleRuns, attachments: finished.attachments)

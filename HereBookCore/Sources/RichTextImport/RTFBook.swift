@@ -52,8 +52,8 @@ public final class RTFBook: BookSource {
     ///   none by its size (`ChapterRule.defaults`, or the user's TXT rules).
     /// - Throws: `BookImportError.unreadable`; `.unsupportedFormat` when the file is no RTF;
     ///   `.malformed` when it is larger than `maxFileSize`, nests its groups deeper than
-    ///   `RTFInput.maxDepth`, the reader refuses it, its text is longer than `maxCharacters`
-    ///   or has more than `maxRuns` runs, or it has no text.
+    ///   `RTFInput.maxDepth`, the reader refuses it, or its text is longer than
+    ///   `maxCharacters` or has more than `maxRuns` runs; `.noText` when it has no text.
     public convenience init(url: URL, chapterRules: [ChapterRule] = ChapterRule.defaults) throws {
         try self.init(url: url, chapterRules: chapterRules, maxCharacters: Self.maxCharacters, maxRuns: Self.maxRuns)
     }
@@ -79,7 +79,7 @@ public final class RTFBook: BookSource {
         let document = try RTFConverter.convert(
             notes.body, rules: HeadingRules(rules: chapterRules), maxRuns: maxRuns, references: notes.references,
             notes: notes.notes)
-        guard !document.text.isEmpty else { throw BookImportError.malformed("no text") }
+        guard !document.text.isEmpty else { throw BookImportError.noText }
         let split = ChapterSplitter.split(document, settings: ChapterSplitter.Settings(rules: chapterRules))
         chapters = split.chapters
         toc = split.toc

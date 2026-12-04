@@ -256,8 +256,8 @@ private func expectRoundTrip(
     }
 
     @Test func emptyAndBlankFilesHaveNoText() throws {
-        try expectRejected(Data(), as: .malformed("no text"))
-        try expectRejected(Data(" \r\n\t\r\n　　\n".utf8), as: .malformed("no text"))
+        try expectRejected(Data(), as: .noText)
+        try expectRejected(Data(" \r\n\t\r\n　　\n".utf8), as: .noText)
     }
 
     @Test func missingFileIsUnreadable() throws {

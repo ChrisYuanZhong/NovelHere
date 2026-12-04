@@ -62,17 +62,16 @@ struct DOCXChapterPlan: Sendable {
 ///    (`TXTBook.continuations`), and the scrolling reader would no longer run it on. The
 ///    chapter's notes follow its last part (`Chapter.endsStretch`).
 enum DOCXChapterPlanner {
+    /// The sizes default to TXT's (`ChapterCut`).
     struct Options: Sendable {
         var rules = ChapterRule.defaults
-        var maxTitleLength = 60
-        var splitLength = 6_000
-        var maxChapterLength = 20_000
+        var maxTitleLength = ChapterCut.maxTitleLength
+        var splitLength = ChapterCut.splitLength
+        var maxChapterLength = ChapterCut.maxChapterLength
         /// Untitled text before the first heading no longer than this is front matter.
-        var frontMatterMaxLength = 1_000
+        var frontMatterMaxLength = ChapterCut.frontMatterMaxLength
     }
 
-    /// This many rule-found headings in a row, each with nothing under it, are a contents list.
-    static let contentsListMinimum = 3
     /// Rule-found headings a long stretch under a heading style needs before they are taken
     /// for its chapters: one alone is more likely a line of the text that looks like one.
     static let minimumTypedChapters = 2
@@ -432,8 +431,9 @@ enum DOCXChapterPlanner {
     }
 
     /// Many documents open with every chapter title in a row (a contents list typed out).
-    /// Taken for chapters, each title would be an empty chapter; such a run becomes one
-    /// untitled front-matter stretch, joined to the untitled text before it.
+    /// Taken for chapters, each title would be an empty chapter; such a run
+    /// (`ChapterCut.contentsListMinimum` rule-found headings or more, each with nothing under
+    /// it) becomes one untitled front-matter stretch, joined to the untitled text before it.
     private static func foldingContentsLists(_ stretches: [Stretch], blocks: [DOCXBlock]) -> [Stretch] {
         func isHeadingOnly(_ stretch: Stretch) -> Bool {
             guard let start = stretch.start, case .rule = start.kind else { return false }
@@ -444,7 +444,7 @@ enum DOCXChapterPlanner {
         while index < stretches.count {
             var end = index
             while end < stretches.count, isHeadingOnly(stretches[end]) { end += 1 }
-            guard end - index >= contentsListMinimum else {
+            guard end - index >= ChapterCut.contentsListMinimum else {
                 folded.append(stretches[index])
                 index += 1
                 continue

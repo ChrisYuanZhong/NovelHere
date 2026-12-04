@@ -236,7 +236,7 @@ import TXTImport
     }
 
     @Test func refusals() throws {
-        #expect(throws: BookImportError.malformed("no text")) { try open(page(body: "<p>   </p>")) }
+        #expect(throws: BookImportError.noText) { try open(page(body: "<p>   </p>")) }
         #expect(throws: BookImportError.unreadable) {
             try HTMLBook(url: FileManager.default.temporaryDirectory.appendingPathComponent("missing-\(UUID()).html"))
         }

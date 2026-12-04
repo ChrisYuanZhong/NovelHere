@@ -168,6 +168,7 @@ public enum BookImportFailure: Error, Equatable, Sendable {
         case .tooLarge(let limitBytes): .tooLarge(limitBytes: Int64(limitBytes))
         case .malformed, .chapterOutOfRange, .resourceNotFound: .corrupt
         case .encodingUndetermined: .encodingUndetermined
+        case .noText: .noText
         }
     }
 }

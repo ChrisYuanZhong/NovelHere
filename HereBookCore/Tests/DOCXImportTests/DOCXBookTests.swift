@@ -187,7 +187,7 @@ import Testing
     }
 
     @Test func documentWithoutTextIsMalformed() throws {
-        #expect(throws: BookImportError.malformed("no text")) {
+        #expect(throws: BookImportError.noText) {
             try DOCXBuilder(body: p("") + p(r("  "))).open()
         }
         var noBody = DOCXBuilder(body: "")

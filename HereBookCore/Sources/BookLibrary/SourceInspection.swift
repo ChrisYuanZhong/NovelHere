@@ -36,9 +36,8 @@ enum SourceInspection {
     static let zipMagic = Data([0x50, 0x4B, 0x03, 0x04])
     static let pdfMagic = Data("%PDF-".utf8)
     /// PalmDB type and creator of a PalmDOC text (PDB/PRC, declined in decision 72), at
-    /// byte 60 where MOBI books have "BOOKMOBI".
+    /// `PalmDatabase.typeCreatorOffset` (byte 60) where MOBI books have "BOOKMOBI".
     static let palmDOCMagic = Data("TEXtREAd".utf8)
-    static let palmTypeOffset = 60
     /// Bytes read to tell a format: what the FB2 and HTML sniffers look at, which covers
     /// the PDF header's 1,024 and the PalmDB type at 60.
     static let headLength = max(FB2Book.headSampleSize, HTMLBook.sniffLength, 1_024)
@@ -98,7 +97,7 @@ enum SourceInspection {
     /// short ASCII ("TPZ", "CONT"), so they count only in a binary head or in a file named
     /// as one: a TXT book may well start with "CONTENTS".
     private static func isRefusedPalmOrKindleFile(_ head: Data, named: BookFormat?) -> Bool {
-        if head.dropFirst(palmTypeOffset).starts(with: palmDOCMagic) { return true }
+        if head.dropFirst(PalmDatabase.typeCreatorOffset).starts(with: palmDOCMagic) { return true }
         guard MOBIBook.isUnsupportedKindleFormat(head: head) else { return false }
         return hasBinaryBytes(head) || named?.isMOBIFamily == true
     }

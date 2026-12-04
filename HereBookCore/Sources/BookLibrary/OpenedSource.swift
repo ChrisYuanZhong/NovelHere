@@ -125,15 +125,13 @@ struct OpenedSource: Sendable {
     /// which HereBook does not read (decision 71).
     static let scannedPDFRatio = 0.9
 
-    /// The failure an importer's refusal of `url` stands for:
-    /// - a document without a line of text (`malformed("no text")`, the importers' one
-    ///   malformed file that is not broken) is `.noText`;
-    /// - a file of another kind is damaged when its name says it is of this one (a ZIP
-    ///   that is no EPUB, named `.epub`), of another kind otherwise.
+    /// The failure an importer's refusal of `url` stands for (`failure(for:)`): a document
+    /// without a line of text (`BookImportError.noText`) is `.noText`, and a file of another
+    /// kind is damaged when its name says it is of this one (a ZIP that is no EPUB, named
+    /// `.epub`), of another kind otherwise.
     ///
     /// The importers tell a password (PDF, Word: `.passwordProtected`) from DRM themselves.
     static func refusal(_ error: any Error, of url: URL, as format: BookFormat) -> BookImportFailure {
-        if case BookImportError.malformed(let reason) = error, reason == "no text" { return .noText }
         let failure = failure(for: error)
         switch failure {
         case .unsupportedFormat where SourceInspection.isNamed(url, as: format):

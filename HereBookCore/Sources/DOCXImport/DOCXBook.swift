@@ -25,8 +25,8 @@ public final class DOCXBook: BookSource {
     public var chapterCount: Int { chapters.count }
 
     /// - Throws: `BookImportError.unreadable`, `.unsupportedFormat` (no Word document, or an
-    ///   old `.doc`), `.passwordProtected` (an encrypted document), or `.malformed` (a broken
-    ///   document, or one with no text).
+    ///   old `.doc`), `.passwordProtected` (an encrypted document), `.malformed` (a broken
+    ///   document), or `.noText` (one with no text).
     public init(url: URL) throws {
         guard FileManager.default.isReadableFile(atPath: url.path) else { throw BookImportError.unreadable }
         let head: Data
@@ -84,7 +84,7 @@ public final class DOCXBook: BookSource {
             }
             chapters.append(rendered.content)
         }
-        guard !chapters.isEmpty else { throw BookImportError.malformed("no text") }
+        guard !chapters.isEmpty else { throw BookImportError.noText }
 
         let core = package.coreProperties()
         let titleParagraph = blocks.first { $0.format.heading == .title }

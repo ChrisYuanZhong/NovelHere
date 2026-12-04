@@ -297,7 +297,7 @@ import TXTImport
 
     @Test func refusals() throws {
         #expect(throws: BookImportError.unsupportedFormat) { try open("Just some text, no RTF here.") }
-        #expect(throws: BookImportError.malformed("no text")) { try open(#"{\rtf1\ansi {\fonttbl{\f0 Helvetica;}}\par\par }"#) }
+        #expect(throws: BookImportError.noText) { try open(#"{\rtf1\ansi {\fonttbl{\f0 Helvetica;}}\par\par }"#) }
         #expect(throws: BookImportError.unreadable) {
             try RTFBook(url: FileManager.default.temporaryDirectory.appendingPathComponent("missing-\(UUID()).rtf"))
         }

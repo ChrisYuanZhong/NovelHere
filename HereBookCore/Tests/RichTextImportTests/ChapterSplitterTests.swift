@@ -230,7 +230,7 @@ import TXTImport
         for index in partsOfOne.dropLast() { #expect(result.chapters[index].text == without.chapters[index].text) }
         let endOfOne = result.chapters[last - 1]
         #expect(endOfOne.text == without.chapters[last - 1].text + "\n———\n[1] Note one.")
-        #expect(endOfOne.texts(of: .textScale(ChapterSplitter.notesScale)) == ["———\n[1] Note one."])
+        #expect(endOfOne.texts(of: .textScale(ChapterContent.notesScale)) == ["———\n[1] Note one."])
         #expect(endOfOne.texts(of: .noIndent) == ["———\n[1] Note one."])
         #expect(endOfOne.texts(of: .superscript) == ["[1]"])
         #expect(result.chapters[0].texts(of: .superscript) == ["[1]"])
@@ -268,7 +268,7 @@ import TXTImport
             #expect(result.chapters[1].text.hasPrefix("———\n[1] 1: "))
             for chapter in result.chapters.dropFirst() {
                 #expect(chapter.text.utf16.count <= 6_000)
-                #expect(chapter.texts(of: .textScale(ChapterSplitter.notesScale)) == [chapter.text])
+                #expect(chapter.texts(of: .textScale(ChapterContent.notesScale)) == [chapter.text])
                 #expect(chapter.title == (headings.isEmpty ? "" : "Chapter 1"))
             }
             // Every note once, in order.
@@ -296,7 +296,7 @@ import TXTImport
                 let result = ChapterSplitter.split(notedDocument(
                     (headings.isEmpty ? [] : ["Chapter 1"]) + references, headings: headings, notes: notes(texts)))
                 #expect(result.chapters.count >= 3)
-                #expect(!result.chapters.contains { $0.text == ChapterSplitter.notesSeparator })
+                #expect(!result.chapters.contains { $0.text == ChapterContent.notesSeparator })
                 #expect(result.chapters[1].text.hasPrefix("———\n[1] "))
                 #expect(result.chapters[1].text.utf16.count <= 6_004)
                 #expect(result.toc.count == (headings.isEmpty ? result.chapters.count : 1))

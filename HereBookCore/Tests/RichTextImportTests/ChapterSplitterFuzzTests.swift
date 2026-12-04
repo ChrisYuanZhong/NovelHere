@@ -129,7 +129,7 @@ import TXTImport
             #expect(count > 0)
             #expect(TextNormalizer.isNormalized(chapter.text))
             // The chapter's own text, before its notes; a part of notes alone has none.
-            let notes = chapter.styleRuns.first { $0.kind == .textScale(ChapterSplitter.notesScale) }
+            let notes = chapter.styleRuns.first { $0.kind == .textScale(ChapterContent.notesScale) }
             if notes?.range.lowerBound != 0 {
                 let end = notes.map { $0.range.lowerBound - 1 } ?? count
                 #expect(document.text.contains(String(decoding: Array(chapter.text.utf16)[..<max(end, 0)], as: UTF16.self)))

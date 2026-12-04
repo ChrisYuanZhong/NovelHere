@@ -355,7 +355,7 @@ import TXTImport
     }
 
     @Test func refusals() throws {
-        #expect(throws: BookImportError.malformed("no text")) { try open("<!-- nothing -->\n\n   \n") }
+        #expect(throws: BookImportError.noText) { try open("<!-- nothing -->\n\n   \n") }
         #expect(throws: BookImportError.encodingUndetermined) {
             try open(data: Data((0..<4096).map { UInt8(truncatingIfNeeded: $0 % 7) }))
         }

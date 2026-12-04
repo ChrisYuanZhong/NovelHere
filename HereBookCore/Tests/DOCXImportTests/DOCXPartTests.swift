@@ -290,9 +290,9 @@ import TXTImport
         let last = try #require(titles.lastIndex(of: "One"))
         #expect(last > 0)
         for index in 0..<last {
-            #expect(try !book.chapter(at: index).text.contains(DOCXRenderer.notesSeparator))
+            #expect(try !book.chapter(at: index).text.contains(ChapterContent.notesSeparator))
         }
-        #expect(try book.chapter(at: last).text.hasSuffix("\(DOCXRenderer.notesSeparator)\n[1] A note on the ferry."))
+        #expect(try book.chapter(at: last).text.hasSuffix("\(ChapterContent.notesSeparator)\n[1] A note on the ferry."))
         #expect(try book.chapter(at: 0).text.hasPrefix("One\nThe ferry was late.[1]"))
         #expect(try Self.runsOnWithinTitles(book))
     }

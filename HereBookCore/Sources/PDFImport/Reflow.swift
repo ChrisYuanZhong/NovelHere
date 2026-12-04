@@ -49,6 +49,12 @@ struct Reflow {
     static let dropCapRatio = 2.0
     /// A gap this share of a line's pitch beyond the usual one separates paragraphs.
     static let paragraphGapShare = 0.35
+    /// Points by which a gap must exceed the paragraph gap (`paragraphGapShare`) to count,
+    /// so the rounding of line boxes breaks no paragraph.
+    static let gapTolerance = 0.5
+    /// Points by which two edges (line starts, line ends, two insets) may differ and still
+    /// line up: line boxes are rounded and set a little apart.
+    static let edgeTolerance = 1.5
     /// A paragraph this long ends at the next line that ends a sentence; twice this long, at
     /// the next line. A file with no paragraph cues would otherwise be one paragraph.
     static let longParagraph = 20_000
@@ -193,7 +199,7 @@ struct Reflow {
         guard text.contains(where: { abs($0.size - profile.size) <= profile.size * PageLayout.bodySizeTolerance }),
               let notesTop = lines[start...].map(\.box.maxY).max(), let textBottom = text.map(\.box.minY).min()
         else { return nil }
-        return textBottom - notesTop > layout.lineGap + layout.pitch * Self.paragraphGapShare + 0.5 ? start : nil
+        return textBottom - notesTop > layout.lineGap + layout.pitch * Self.paragraphGapShare + Self.gapTolerance ? start : nil
     }
 
     static func opensWithNoteMark(_ line: PDFTextLine) -> Bool {
@@ -229,7 +235,7 @@ struct Reflow {
     func alignment(of box: PDFBox, in column: PageLayout.Column, em: Double) -> Alignment {
         let insetLeft = box.minX - column.left
         let insetRight = column.right - box.maxX
-        if insetLeft >= 2 * em, insetRight >= 2 * em, abs(insetLeft - insetRight) <= max(1.5, 0.25 * em) {
+        if insetLeft >= 2 * em, insetRight >= 2 * em, abs(insetLeft - insetRight) <= max(Self.edgeTolerance, 0.25 * em) {
             return .center
         }
         if insetLeft >= column.width * 0.3, abs(insetRight) <= 0.5 * em {
@@ -264,14 +270,14 @@ struct Reflow {
             // Left-aligned large text may be paragraphs set large (an introduction): an indent
             // starts the next one, as no heading's second line is indented.
             let indent = b.minX - next.column.left
-            return previous.alignment == .none && indent >= max(2, 0.6 * next.em) && abs(a.minX - b.minX) > 1.5
+            return previous.alignment == .none && indent >= max(2, 0.6 * next.em) && abs(a.minX - b.minX) > Self.edgeTolerance
         }
         if case .heading = next.kind { return true }
 
         if Self.continuesPrintedLine(previous, with: next) { return false }
 
         let gap = a.minY - b.maxY
-        let gapBreaks = below && gap > next.layout.lineGap + next.layout.pitch * Self.paragraphGapShare + 0.5
+        let gapBreaks = below && gap > next.layout.lineGap + next.layout.pitch * Self.paragraphGapShare + Self.gapTolerance
         let indent = b.minX - next.column.left
 
         // Lists: a marker opens an item; lines set in to where the item's text starts
@@ -281,7 +287,7 @@ struct Reflow {
             return true
         }
         if let list, let textInset = list.textInset, next.kind == .body, samePage ? below : true, !gapBreaks,
-           indent > list.markerInset + 1.5, abs(indent - textInset) <= 1.5 * next.em {
+           indent > list.markerInset + Self.edgeTolerance, abs(indent - textInset) <= 1.5 * next.em {
             return endsShort(previous, before: next, right: previous.column.right)
         }
 
@@ -289,12 +295,12 @@ struct Reflow {
         // quotation), not centered lines; so are its last line, at its left edge and ending
         // short, and its first line, indented further and ending at its right edge.
         if below, !gapBreaks, previous.kind == .body, next.kind == .body {
-            let sameLeft = abs(a.minX - b.minX) <= 1.5
-            let sameRight = abs(a.maxX - b.maxX) <= 1.5
+            let sameLeft = abs(a.minX - b.minX) <= Self.edgeTolerance
+            let sameRight = abs(a.maxX - b.maxX) <= Self.edgeTolerance
             switch (previous.alignment, next.alignment) {
             case (.center, .center) where sameLeft && sameRight: return false
             case (.center, .none) where sameLeft && b.maxX < a.maxX: return false
-            case (.none, .center) where sameRight && a.minX > b.minX + 1.5 && a.minX - b.minX <= next.column.width * 0.4:
+            case (.none, .center) where sameRight && a.minX > b.minX + Self.edgeTolerance && a.minX - b.minX <= next.column.width * 0.4:
                 return false
             default: break
             }
@@ -303,7 +309,7 @@ struct Reflow {
         if gapBreaks { return true }
 
         let indented = !indentExempt && indent >= max(2, 0.6 * next.em) && indent <= next.column.width * 0.4
-        if indented, abs(a.minX - b.minX) <= 1.5, previous.column == next.column {
+        if indented, abs(a.minX - b.minX) <= Self.edgeTolerance, previous.column == next.column {
             // Equally indented lines are a set-off block (a quotation) as long as each runs to
             // the block's right edge, taken as the column's brought in as far as the left;
             // one that ends short ended its paragraph (lines of dialogue, each indented).
@@ -429,11 +435,11 @@ private struct Draft {
         }
         guard printedLines > 1 else { return }
         if let blockLeft {
-            if abs(left - blockLeft) > 1.5 { isSetOff = false }
+            if abs(left - blockLeft) > Reflow.edgeTolerance { isSetOff = false }
         } else {
             blockLeft = left
             // The first line may be indented further than the rest, never less.
-            if firstLeft < left - 1.5 { isSetOff = false }
+            if firstLeft < left - Reflow.edgeTolerance { isSetOff = false }
         }
     }
 
