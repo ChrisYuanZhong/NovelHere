@@ -85,6 +85,9 @@ import TTSPlanning
         #expect(fromConfig.maxStartsPerWindow == 18)
         #expect(fromConfig.downloadMaxStartsPerWindow == 12)
         #expect(fromConfig.windowSeconds == 60)
+        // The Download sheet's estimate uses the limiter's share for downloads.
+        #expect(DownloadEstimate.maxStartsPerMinute == fromConfig.downloadMaxStartsPerWindow)
+        #expect(RetryDefaults.downloadMaxStartsPerMinute == 12)
 
         // An edited limit keeps the margin of 2 and never drops to zero.
         #expect(RateLimiterConfiguration(requestsPerMinute: 200).maxStartsPerWindow == 198)

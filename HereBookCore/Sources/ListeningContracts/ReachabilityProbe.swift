@@ -67,10 +67,14 @@ public struct ProbeResult: Sendable, Equatable {
     /// Security codes a refusal by policy, everything else (timeouts, DNS, connection
     /// failures, a canceled check) no answer.
     public static func failed(urlErrorCode: Int, unavailableReason: NetworkUnavailableReason? = nil) -> ProbeResult {
-        let check: CheckResult = switch urlErrorCode {
-        case -1009: .noPath
-        case -1206 ... -1200: .certificateFailure
-        case -1000, -1002, -1022: .refusedByPolicy
+        let check: CheckResult = switch URLError.Code(rawValue: urlErrorCode) {
+        case .notConnectedToInternet: .noPath
+        // TLS and certificates: -1206 ... -1200.
+        case .clientCertificateRequired, .clientCertificateRejected, .serverCertificateNotYetValid,
+             .serverCertificateHasUnknownRoot, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+             .secureConnectionFailed:
+            .certificateFailure
+        case .badURL, .unsupportedURL, .appTransportSecurityRequiresSecureConnection: .refusedByPolicy
         default: .noAnswer
         }
         return ProbeResult(check: check, urlErrorCode: urlErrorCode, unavailableReason: unavailableReason)

@@ -14,33 +14,46 @@ public struct DownloadPace: Sendable, Hashable {
     public enum Script: String, Sendable, Hashable, Codable, CaseIterable {
         /// Chinese or Japanese.
         case cjk
+        /// Korean. A Hangul syllable is spoken in about the time of a Han character, far
+        /// slower than a Latin letter, so the CJK seed is used; it was not measured on
+        /// Korean, and the measured pace, which comes from Chinese text, is not used.
+        case korean
         /// Anything else. The measured pace, which comes from Chinese text, is not used.
         case other
 
-        /// From the book's language tag ("zh-Hans", "zh-CN", "ja"): its primary subtag.
-        /// Nil when the book declares no language (a TXT book): use `detect(in:)` on a
-        /// sample of its text then.
+        /// From the book's language tag ("zh-Hans", "zh-CN", "ja", "ko"): its primary
+        /// subtag. Nil when the book declares no language (a TXT book): use `detect(in:)`
+        /// on a sample of its text then.
         public init?(bookLanguage: String?) {
             guard let language = bookLanguage?.trimmingCharacters(in: .whitespacesAndNewlines), !language.isEmpty,
                   let primary = language.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first else {
                 return nil
             }
-            self = ["zh", "ja"].contains(String(primary)) ? .cjk : .other
+            switch primary {
+            case "zh", "ja": self = .cjk
+            case "ko": self = .korean
+            default: self = .other
+            }
         }
 
         /// `.cjk` when Han characters and kana are at least half of the letters in
-        /// `sample`; `.other` otherwise (also for a sample with no letters).
+        /// `sample`; else `.korean` when Hangul (syllables and jamo), with any Han and kana,
+        /// is; `.other` otherwise (also for a sample with no letters).
         public static func detect(in sample: String) -> Script {
             var cjk = 0
+            var hangul = 0
             var letters = 0
             for scalar in sample.unicodeScalars where scalar.properties.isAlphabetic {
                 letters += 1
                 switch scalar.value {
                 case 0x3040...0x30FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0x20000...0x3134F: cjk += 1
+                case 0xAC00...0xD7A3, 0x1100...0x11FF, 0x3130...0x318F: hangul += 1
                 default: break
                 }
             }
-            return letters > 0 && cjk * 2 >= letters ? .cjk : .other
+            guard letters > 0 else { return .other }
+            if cjk * 2 >= letters { return .cjk }
+            return hangul > 0 && (cjk + hangul) * 2 >= letters ? .korean : .other
         }
     }
 
@@ -50,11 +63,17 @@ public struct DownloadPace: Sendable, Hashable {
         case measured
         /// `SynthesisSeeds.audioSecondsPerCharacter` (0.200), for Chinese and Japanese.
         case cjkSeed
+        /// The same seed for Korean, which it was not measured on: the sheet says
+        /// "(estimated)".
+        case koreanSeed
         /// `latinSecondsPerCharacter` (0.065, unmeasured): the sheet says "(estimated)".
         case otherSeed
+
+        /// A seed never measured on the book's script: the sheet says "(estimated)".
+        public var isEstimated: Bool { self == .koreanSeed || self == .otherSeed }
     }
 
-    /// The seed for scripts other than Chinese and Japanese, in audio seconds per
+    /// The seed for scripts other than Chinese, Japanese and Korean, in audio seconds per
     /// character at 1x. Not measured yet.
     public static let latinSecondsPerCharacter: TimeInterval = 0.065
     /// A measured pace is used only after this many characters were measured.
@@ -76,7 +95,8 @@ public struct DownloadPace: Sendable, Hashable {
     }
 
     /// The pace by design-3 §3.5's order: the voice's measured 1x pace (rate-less family)
-    /// for Chinese and Japanese when enough was measured; else the seed of the script.
+    /// for Chinese and Japanese when enough was measured; else the seed of the script
+    /// (Korean's is the CJK seed, reported as an estimate).
     public static func choose(
         measuredSecondsPerCharacter: TimeInterval?, measuredCharacters: Int, script: Script, speed: Double
     ) -> DownloadPace {
@@ -87,6 +107,8 @@ public struct DownloadPace: Sendable, Hashable {
                 return DownloadPace(secondsPerCharacter: measured, source: .measured, speed: speed)
             }
             return DownloadPace(secondsPerCharacter: SynthesisSeeds.audioSecondsPerCharacter, source: .cjkSeed, speed: speed)
+        case .korean:
+            return DownloadPace(secondsPerCharacter: SynthesisSeeds.audioSecondsPerCharacter, source: .koreanSeed, speed: speed)
         case .other:
             return DownloadPace(secondsPerCharacter: latinSecondsPerCharacter, source: .otherSeed, speed: speed)
         }

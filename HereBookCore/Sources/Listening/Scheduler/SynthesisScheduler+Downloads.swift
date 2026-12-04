@@ -7,7 +7,7 @@ import TTSControl
 import TTSPlanning
 
 /// Numbers of the download pass (design-3 §6).
-enum DownloadTuning {
+public enum DownloadTuning {
     /// Text requests one round may start for the download (design-3 §6.1).
     static let textsPerRound = 2
     /// Chapters one step looks at past the first one that still has a request on its way.
@@ -18,8 +18,10 @@ enum DownloadTuning {
     static let freeSpaceRecheckSeconds: TimeInterval = 60
     /// The background soft limit (design-3 §5.4): in the background with a task attached
     /// and nothing playing, a 429 whose wait ends later than this moves the download to a
-    /// voice with another key (`.busy`, owner question 6).
-    static let backgroundSoftLimitSeconds: TimeInterval = 20
+    /// voice with another key (`.busy`, owner question 6). Defined once here: the runner
+    /// ends the task of a download with no progress for as long and nothing in flight
+    /// (`DownloadRunner.Limits.soft`).
+    public static let backgroundSoftLimitSeconds: TimeInterval = 20
 }
 
 // Downloads (design-3 §6, §7; FINAL v4): the pass after playback's, its chapters, its

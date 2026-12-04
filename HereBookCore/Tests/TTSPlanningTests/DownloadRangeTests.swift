@@ -52,6 +52,22 @@ import Testing
         #expect(DownloadPace.Script.detect(in: "123 …") == .other)
     }
 
+    /// Korean is read at the CJK seed, not the Latin one, and still called an estimate.
+    @Test func koreanGetsTheCJKSeedAsAnEstimate() {
+        #expect(DownloadPace.Script(bookLanguage: "ko") == .korean)
+        #expect(DownloadPace.Script(bookLanguage: "ko-KR") == .korean)
+        #expect(DownloadPace.Script.detect(in: "제1장 천재 클럽의 시작 Chapter 1") == .korean)
+        #expect(DownloadPace.Script.detect(in: "ㄱㄴㄷ 한국어") == .korean)
+        #expect(DownloadPace.Script.detect(in: "第一章 天才 클럽") == .cjk)
+        #expect(DownloadPace.Script.detect(in: "천재 Chapter One") == .other)
+        let korean = DownloadPace.choose(measuredSecondsPerCharacter: 0.21, measuredCharacters: 5_000, script: .korean, speed: 1)
+        #expect(korean.source == .koreanSeed)
+        #expect(korean.secondsPerCharacter == SynthesisSeeds.audioSecondsPerCharacter)
+        #expect(korean.source.isEstimated)
+        #expect(DownloadPace.Source.otherSeed.isEstimated)
+        #expect(!DownloadPace.Source.cjkSeed.isEstimated && !DownloadPace.Source.measured.isEstimated)
+    }
+
     @Test func aFixedSpeedVoiceIsMadeAtOneX() {
         #expect(DownloadPace.speed(setting: 1.5, isFixedSpeed: true) == 1)
         #expect(DownloadPace.speed(setting: 1.333, isFixedSpeed: false) == 1.35)

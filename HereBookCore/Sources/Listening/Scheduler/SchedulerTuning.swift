@@ -9,6 +9,12 @@ enum SchedulerTuning {
     /// Chapters a pass loads, the playhead's included: the next is loaded while the ones
     /// before are covered to their end and the ahead target lies beyond them.
     static let chaptersAhead = 3
+    /// A pass loads those chapters at most this many times. Loading waits on the store, and
+    /// stored audio that changes meanwhile (a response settles, audio is deleted:
+    /// `audioRevision`) leaves what was loaded stale, so it is loaded again before anything
+    /// is decided on it. Changes that keep coming would keep it loading: after this many
+    /// tries the pass decides nothing, and the pass that follows the change looks again.
+    static let chainLoadAttempts = 3
     /// While the store is held (a sink could not be opened, written or ended), it is
     /// checked this often, and at once after a play command or the retry tap
     /// (`SynthesisScheduler.checkHeldStore`).

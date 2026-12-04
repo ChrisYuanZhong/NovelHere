@@ -3,6 +3,7 @@ import CoreModel
 import Foundation
 import ListeningContracts
 import ListeningCoordinator
+import ListeningScheduler
 import ListeningShared
 import OSLog
 import Storage
@@ -66,8 +67,9 @@ actor DownloadRunner {
     enum Limits {
         /// The pending task's grace after leaving the app (§5.2).
         static let pendingGrace: TimeInterval = 15
-        /// Background, task attached, nothing playing, nothing in flight.
-        static let soft: TimeInterval = 20
+        /// Background, task attached, nothing playing, nothing in flight: the scheduler's
+        /// soft limit, after which a rate-limited download moves to another key.
+        static let soft = DownloadTuning.backgroundSoftLimitSeconds
         /// Background, task attached, nothing playing, even with a request in flight.
         static let hard: TimeInterval = 27
         /// Background, task attached, audio playing: end the task as "Downloading while you
@@ -76,6 +78,9 @@ actor DownloadRunner {
         /// How long the tail of an ordered stop waits for responses in flight: the UIKit
         /// task's ~30 s less 3 s.
         static let settle: TimeInterval = 27
+        /// While the tail waits, how often it asks the scheduler whether responses are still
+        /// in flight (`waitForResponses(until:)`).
+        static let settlePoll: TimeInterval = 0.25
         /// Progress while bytes arrive, and the title at most this often otherwise.
         static let progressTick: TimeInterval = 2
         static let titleTick: TimeInterval = 10
@@ -570,7 +575,7 @@ actor DownloadRunner {
             let now = clock.now()
             guard now < deadline else { return }
             do {
-                try await clock.sleep(until: min(now + 0.25, deadline))
+                try await clock.sleep(until: min(now + Limits.settlePoll, deadline))
             } catch {
                 return
             }

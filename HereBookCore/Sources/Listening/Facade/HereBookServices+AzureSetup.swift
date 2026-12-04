@@ -505,7 +505,7 @@ extension HereBookServices {
 
         func regionCheck() -> OneOffResponse {
             switch self {
-            case .offline: OneOffResponse(outcome: .neverSent(.noPath), urlErrorCode: -1009)
+            case .offline: OneOffResponse(outcome: .neverSent(.noPath), urlErrorCode: URLError.Code.notConnectedToInternet.rawValue)
             case .ok, .unauthorized, .busy, .dns, .nonJSON: OneOffResponse(outcome: .httpStatus(401), status: 401)
             }
         }
@@ -513,9 +513,9 @@ extension HereBookServices {
         private var keyedFailure: OneOffResponse {
             switch self {
             case .unauthorized: OneOffResponse(outcome: .httpStatus(401), status: 401)
-            case .offline: OneOffResponse(outcome: .neverSent(.noPath), urlErrorCode: -1009)
+            case .offline: OneOffResponse(outcome: .neverSent(.noPath), urlErrorCode: URLError.Code.notConnectedToInternet.rawValue)
             case .busy: OneOffResponse(outcome: .httpStatus(429), status: 429, retryAfterSeconds: 60)
-            case .dns: OneOffResponse(outcome: .neverSent(.dns), urlErrorCode: -1003)
+            case .dns: OneOffResponse(outcome: .neverSent(.dns), urlErrorCode: URLError.Code.cannotFindHost.rawValue)
             case .ok, .nonJSON: OneOffResponse(outcome: .complete, status: 200)
             }
         }

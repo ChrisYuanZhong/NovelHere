@@ -1,3 +1,4 @@
+import AudioToolbox
 import Foundation
 import ListeningContracts
 
@@ -52,8 +53,8 @@ public actor EngineAudioRenderer: AudioRenderer {
     /// once per hardware render cycle (about 10 ms), so the pass then sees the sample
     /// rendered.
     package static let dueSlack = Duration.milliseconds(10)
-    /// `kAudioUnitErr_CannotDoInCurrentContext`: the engine started and the player did not.
-    private static let playerStartFailedCode = -10_863
+    /// The engine started and the player did not.
+    private static let playerStartFailedCode = Int(kAudioUnitErr_CannotDoInCurrentContext)
 
     private let output: GraphOutput
     private var graph: AudioGraph?

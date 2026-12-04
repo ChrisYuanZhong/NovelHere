@@ -129,12 +129,15 @@ public struct AttemptCost: Sendable, Equatable {
 /// Pure classification of a finished text request (PLAN 6.7 "What an attempt costs").
 public enum AttemptClassifier {
     /// Error codes after which nothing can have been sent, whatever else is known.
-    static let neverSentCauses: [Int: NeverSentCause] = [
-        -1009: .noPath,
-        -1003: .dns, -1006: .dns,
-        -1004: .connection, -1018: .connection, -1019: .connection, -1020: .connection,
-        -1200: .tls, -1201: .tls, -1202: .tls, -1203: .tls, -1204: .tls, -1205: .tls, -1206: .tls,
-        -1000: .policy, -1002: .policy, -1022: .policy,
+    static let neverSentCauses: [URLError.Code: NeverSentCause] = [
+        .notConnectedToInternet: .noPath,
+        .cannotFindHost: .dns, .dnsLookupFailed: .dns,
+        .cannotConnectToHost: .connection, .internationalRoamingOff: .connection, .callIsActive: .connection,
+        .dataNotAllowed: .connection,
+        .secureConnectionFailed: .tls, .serverCertificateHasBadDate: .tls, .serverCertificateUntrusted: .tls,
+        .serverCertificateHasUnknownRoot: .tls, .serverCertificateNotYetValid: .tls,
+        .clientCertificateRejected: .tls, .clientCertificateRequired: .tls,
+        .badURL: .policy, .unsupportedURL: .policy, .appTransportSecurityRequiresSecureConnection: .policy,
     ]
 
     /// The metrics decide first, the code second:
@@ -153,11 +156,12 @@ public enum AttemptClassifier {
             return report.audioIsInvalid ? .invalidAudio : .complete
         }
         if report.bodyFullySent { return .possiblySent }
-        if let code = report.urlErrorCode, let cause = neverSentCauses[code] {
+        if let code = report.urlErrorCode, let cause = neverSentCauses[URLError.Code(rawValue: code)] {
             return .neverSent(cause)
         }
         if !report.requestStarted {
-            return .neverSent(report.canceledByUs || report.urlErrorCode == -999 ? .canceled : .connection)
+            let isCanceled = report.canceledByUs || report.urlErrorCode == URLError.Code.cancelled.rawValue
+            return .neverSent(isCanceled ? .canceled : .connection)
         }
         return .notFullySent
     }

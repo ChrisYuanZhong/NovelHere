@@ -44,10 +44,10 @@
             isPrepared = true
             let spendGuard = AzureSpendGuard(store: UserDefaultsSpendGuardStore()) { event in log(event) }
             AzureSpendGuard.install(spendGuard)
-            if defaults.bool(forKey: "HBAzureBudgetReset") {
+            if defaults.bool(forKey: AzureSpendGuard.resetArgumentKey) {
                 spendGuard.reset()
             }
-            if let text = defaults.string(forKey: "HBAzureBudget") {
+            if let text = defaults.string(forKey: AzureSpendGuard.budgetArgumentKey) {
                 if let budget = AzureSpendGuard.Budget(argument: text) {
                     spendGuard.armIfUnarmed(budget)
                 } else {

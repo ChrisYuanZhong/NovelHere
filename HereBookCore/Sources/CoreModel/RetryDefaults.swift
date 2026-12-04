@@ -156,4 +156,17 @@ public enum RetryDefaults {
     public static let downloadMaxInFlight = 2
     /// ... and while audio is playing.
     public static let downloadMaxInFlightWhilePlaying = 1
+
+    /// The request starts downloads may use of `starts`, the starts a key's limiter allows
+    /// per rolling minute: two thirds, at least one, or downloads would never run on a
+    /// small limit (they still yield to any waiting playback request).
+    public static func downloadMaxStarts(ofStarts starts: Int) -> Int {
+        max(1, starts * 2 / 3)
+    }
+
+    /// Download starts per rolling minute at the default limit: 12 of the limiter's 18
+    /// (PLAN 6.5). A key with its own requests per minute gets its own share
+    /// (`downloadMaxStarts(ofStarts:)`).
+    public static let downloadMaxStartsPerMinute = downloadMaxStarts(
+        ofStarts: ProviderLimitDefaults.requestsPerMinute - ProviderLimitDefaults.rateLimitSafetyMargin)
 }

@@ -81,6 +81,16 @@ struct SentenceAligner {
     /// the longest silence of the spike responses that is no long pause the text announces
     /// and the shortest one that is (`SpikeAudioAlignmentReport`: 0.30 s and 0.58 s).
     static let minimumSureEndSecondsWhenNotWhole: TimeInterval = 0.45
+    /// A silence left over (no sentence end is assigned to it) costs nothing up to this
+    /// share of the piece's long pause ...
+    private static let unusedCostStartShare = 0.45
+    /// ... and its cost grows over this further share of the long pause to the full
+    /// `unusedPenalty`, reached at 85%.
+    private static let unusedCostRampShare = 0.4
+    /// In audio that is not whole, the silences taken for the text's long pauses when its
+    /// rate is measured (`rate(of:from:longPause:sentences:characters:hint:)`): those of at
+    /// least this share of the long pause.
+    private static let rateLongPauseShare = 0.6
 
     /// Sentence ends in a row that may stay unassigned between two assigned ones.
     private static let maximumSkip = 8
@@ -222,7 +232,8 @@ private extension SentenceAligner {
             // A silence left over costs from 45% of the long pause on, in full from 85%.
             var unused = [0.0]
             for candidate in candidates {
-                let excess = (candidate.duration - 0.45 * referencePause) / (0.4 * referencePause)
+                let excess = (candidate.duration - SentenceAligner.unusedCostStartShare * referencePause)
+                    / (SentenceAligner.unusedCostRampShare * referencePause)
                 unused.append(unused[unused.count - 1] + SentenceAligner.unusedPenalty * min(max(excess, 0), 1))
             }
 
@@ -288,7 +299,7 @@ private extension SentenceAligner {
             of candidates: [SilenceRun], from speechStart: TimeInterval, longPause: TimeInterval,
             sentences: [AlignmentSentence], characters: [Int], hint: Double
         ) -> Double {
-            let long = candidates.filter { $0.duration >= 0.6 * longPause }
+            let long = candidates.filter { $0.duration >= SentenceAligner.rateLongPauseShare * longPause }
             guard let last = long.last, !sentences.isEmpty else { return hint }
             // The characters in front of the text's `long.count`-th place for a long pause.
             var remaining = long.count

@@ -41,7 +41,7 @@ public struct RateLimiterConfiguration: Sendable, Equatable {
     public var maxStartsPerWindow = ProviderLimitDefaults.requestsPerMinute - ProviderLimitDefaults.rateLimitSafetyMargin
     public var minSpacingSeconds: TimeInterval = 1
     /// Downloads may use two thirds of the starts: 12 of 18.
-    public var downloadMaxStartsPerWindow = 12
+    public var downloadMaxStartsPerWindow = RetryDefaults.downloadMaxStartsPerMinute
 
     public var maxInFlightPlaybackSteady = InFlightDefaults.playbackSteady
     public var maxInFlightPlaybackRefilling = InFlightDefaults.playbackRefilling
@@ -75,9 +75,7 @@ public struct RateLimiterConfiguration: Sendable, Equatable {
     /// and downloads get two thirds of the rest, so the default 20 gives 18 and 12.
     public init(requestsPerMinute: Int) {
         maxStartsPerWindow = max(1, requestsPerMinute - ProviderLimitDefaults.rateLimitSafetyMargin)
-        // At least one, or downloads would never run on a small limit; they still yield to
-        // any waiting playback request.
-        downloadMaxStartsPerWindow = max(1, maxStartsPerWindow * 2 / 3)
+        downloadMaxStartsPerWindow = RetryDefaults.downloadMaxStarts(ofStarts: maxStartsPerWindow)
     }
 
     /// §6.3: one playback request at steady state, two when below low water or when the

@@ -1,3 +1,4 @@
+import AudioToolbox
 import AVFAudio
 import Foundation
 import ListeningContracts
@@ -88,8 +89,8 @@ final class AudioGraph {
         if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
     }
 
-    /// `kAudioUnitErr_FormatNotSupported`: reported when the output has no usable format.
-    private static let unusableFormatCode = -10_868
+    /// Reported when the output has no usable format.
+    private static let unusableFormatCode = Int(kAudioUnitErr_FormatNotSupported)
 
     // MARK: Engine
 

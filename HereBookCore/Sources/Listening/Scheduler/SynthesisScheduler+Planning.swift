@@ -464,7 +464,7 @@ extension SynthesisScheduler {
     /// is not reached, the chapters playback goes on with. Loaded again when something
     /// changed stored audio while it loaded.
     private func loadChain(bookID: String) async -> [LoadedChapter]? {
-        for _ in 0..<3 {
+        for _ in 0..<SchedulerTuning.chainLoadAttempts {
             let revision = audioRevision
             var chain: [LoadedChapter] = []
             var key = ChapterKey(bookID: bookID, chapterIndex: demand.playhead.chapterIndex)

@@ -115,11 +115,15 @@ public enum CloudCallFailure: Error, Equatable, Sendable {
             }
         }
         if let code = response.urlErrorCode {
-            switch code {
-            case -1009, -1020, -1018: return .offline
-            case -1003, -1006:
+            switch URLError.Code(rawValue: code) {
+            case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: return .offline
+            case .cannotFindHost, .dnsLookupFailed:
                 return otherRegionAnswered == true ? .noSuchRegion(regionID: regionID) : .cannotReach
-            case -1206 ... -1200: return .blockedNetwork
+            // TLS and certificates: -1206 ... -1200.
+            case .clientCertificateRequired, .clientCertificateRejected, .serverCertificateNotYetValid,
+                 .serverCertificateHasUnknownRoot, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+                 .secureConnectionFailed:
+                return .blockedNetwork
             default: return .cannotReach
             }
         }
@@ -129,8 +133,8 @@ public enum CloudCallFailure: Error, Equatable, Sendable {
     /// Whether a DNS failure of a typed region needs the keyless check of a listed region
     /// to tell "no such region" from a network problem.
     static func isNameResolutionFailure(_ response: OneOffResponse) -> Bool {
-        response.status == nil && response.localFailure == nil
-            && (response.urlErrorCode == -1003 || response.urlErrorCode == -1006)
+        guard response.status == nil, response.localFailure == nil, let code = response.urlErrorCode else { return false }
+        return [URLError.Code.cannotFindHost, .dnsLookupFailed].contains(URLError.Code(rawValue: code))
     }
 
     /// The failure of a 2xx voice list by its body: not JSON (`blockedNetwork`, a portal

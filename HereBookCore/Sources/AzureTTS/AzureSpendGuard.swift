@@ -25,6 +25,13 @@ import Synchronization
 /// `targetEnvironment(simulator)`, so it cannot be armed on a device. Every provider that
 /// was not given a guard of its own asks the installed one.
 public final class AzureSpendGuard: RequestBudget {
+    /// The UserDefaults key of the launch argument that arms the guard
+    /// (`-HBAzureBudget requests:characters`, `armIfUnarmed`).
+    public static let budgetArgumentKey = "HBAzureBudget"
+    /// The UserDefaults key of the launch argument that removes the remainder
+    /// (`-HBAzureBudgetReset 1`, `reset()`).
+    public static let resetArgumentKey = "HBAzureBudgetReset"
+
     /// Keyed requests and billed characters, as Azure bills them (`BillableCounter`).
     public struct Budget: Sendable, Equatable, Codable, CustomStringConvertible {
         public var requests: Int

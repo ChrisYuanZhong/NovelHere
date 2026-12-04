@@ -1,3 +1,4 @@
+import AudioToolbox
 import Foundation
 import ListeningContracts
 
@@ -122,8 +123,8 @@ extension PlaybackCoordinator {
     }
 
     /// The code of a start the renderer reported as done while its engine was not running:
-    /// `kAudioUnitErr_CannotDoInCurrentContext`, which `Playback` uses for the same case.
-    static let engineNotRunningCode = -10863
+    /// the one `Playback` uses for the same case.
+    static let engineNotRunningCode = Int(kAudioUnitErr_CannotDoInCurrentContext)
 
     static func rendererError(_ error: any Error) -> RendererError {
         error as? RendererError ?? .engineStartFailed(code: (error as NSError).code)

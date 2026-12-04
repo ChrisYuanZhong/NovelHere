@@ -46,8 +46,9 @@ public struct BufferSettings: Sendable, Codable, Hashable {
 /// else the seed ÷ speed); `synthesisSpeed` only sizes the ramp's second piece and the
 /// retune step.
 public struct BufferPolicy: Sendable, Hashable {
-    /// About 280 汉字 per minute at 1x; replaced by the value calibrated for the voice.
-    public static let defaultSecondsPerCharacter = 0.214
+    /// About 300 汉字 per minute at 1x, the measured seed
+    /// (`SynthesisSeeds.audioSecondsPerCharacter`); replaced by the value calibrated for the voice.
+    public static let defaultSecondsPerCharacter = SynthesisSeeds.audioSecondsPerCharacter
     /// The part of the ahead buffer fetched at playback priority: the first 5 minutes.
     public static let nearSeconds: TimeInterval = SeekBuyingDefaults.rampTargetSeconds
     public static let lowWater = BufferThresholds.lowWaterSeconds
@@ -122,7 +123,7 @@ public struct BufferPolicy: Sendable, Hashable {
     ///
     /// `playbackRunSeconds` is the listening time played since the last start of audio at a
     /// new place (a jump, a cold start) or a voice or speed change.
-    /// - Under 3 s: the first piece only (`firstPieceCharacters`, about 21 s at 1x).
+    /// - Under 3 s: the first piece only (`firstPieceCharacters`, about 20 s at 1x).
     /// - From 3 s: 4 × the time stayed, never less than the first piece, until that
     ///   reaches the first-five-minutes figure (at about 75 s, so the rest of PLAN 6.3's
     ///   ahead buffer is never wanted before playback has run for 60 s).
@@ -212,7 +213,7 @@ public struct BufferPolicy: Sendable, Hashable {
     public var firstPieceCharacters: Int { firstRequestCharacters }
 
     /// Upper limit of the second piece: 150 characters at 1x, growing with the synthesis
-    /// speed to 300 at 2x (about 32 s of listening from 1x to 2x).
+    /// speed to 300 at 2x (about 30 s of listening from 1x to 2x).
     public var secondPieceMaxCharacters: Int {
         let range = SeekBuyingDefaults.secondPieceCharacters
         let scaled = (Double(range.lowerBound) * synthesisSpeed).rounded()

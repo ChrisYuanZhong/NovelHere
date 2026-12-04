@@ -23,8 +23,9 @@ public struct DownloadEstimate: Sendable, Hashable {
     /// `slowRequestSize`, suggests a larger request size.
     public static let slowDownloadSeconds: TimeInterval = 45 * 60
     public static let slowRequestSize = 700
-    /// Download starts per minute never exceed this (12 of the limiter's 18).
-    public static let maxStartsPerMinute = 12.0
+    /// Download starts per minute never exceed the limiter's share for downloads: this at
+    /// the default limit (12 of the limiter's 18), else `Inputs.maxStartsPerMinute`.
+    public static let maxStartsPerMinute = RetryDefaults.downloadMaxStartsPerMinute
 
     public struct Inputs: Sendable, Hashable {
         /// The listening seconds asked for; nil is "Rest of Book".
@@ -55,6 +56,10 @@ public struct DownloadEstimate: Sendable, Hashable {
         public var freeBytes: Int64?
         /// Audio plays now: downloads keep 1 request in flight instead of 2.
         public var isAudioPlaying: Bool
+        /// The download starts the key's limiter allows per minute
+        /// (`RateLimiterConfiguration.downloadMaxStartsPerWindow`), where the caller knows
+        /// them; `DownloadEstimate.maxStartsPerMinute`, the default limit's, otherwise.
+        public var maxStartsPerMinute: Int
         /// Another download is unfinished: this one starts after it.
         public var hasUnfinishedDownload: Bool
         /// A voice the download may fail over to has no monthly allowance: its name.
@@ -69,6 +74,7 @@ public struct DownloadEstimate: Sendable, Hashable {
             alreadyDownloadedSeconds: TimeInterval = 0, pace: DownloadPace, countedRatio: Double,
             markupPerRequest: Int = 0, requestSize: Int, monthlyAllowance: Int? = ProviderLimitDefaults.monthlyAllowance,
             usedThisMonth: Int = 0, bytesPerSecond: Int = 6_000, freeBytes: Int64? = nil, isAudioPlaying: Bool = false,
+            maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute,
             hasUnfinishedDownload: Bool = false, billedFailoverVoice: String? = nil, startingVoiceMayBeOut: String? = nil,
             canFailOver: Bool = false
         ) {
@@ -85,6 +91,7 @@ public struct DownloadEstimate: Sendable, Hashable {
             self.bytesPerSecond = bytesPerSecond
             self.freeBytes = freeBytes
             self.isAudioPlaying = isAudioPlaying
+            self.maxStartsPerMinute = maxStartsPerMinute
             self.hasUnfinishedDownload = hasUnfinishedDownload
             self.billedFailoverVoice = billedFailoverVoice
             self.startingVoiceMayBeOut = startingVoiceMayBeOut
@@ -129,7 +136,8 @@ public struct DownloadEstimate: Sendable, Hashable {
     public var freeBytes: Int64?
     /// Time to download the holes.
     public var downloadSeconds: TimeInterval
-    /// The pace is the unmeasured seed of a non-CJK book: the sheet adds "(estimated)".
+    /// The pace is a seed never measured on the book's script (a Korean or a non-CJK
+    /// book): the sheet adds "(estimated)".
     public var isPaceEstimated: Bool
     public var warnings: [Warning]
 
@@ -160,8 +168,10 @@ public struct DownloadEstimate: Sendable, Hashable {
             + Double(requests) * SynthesisSeeds.audioSecondsPerRequest / pace.speed
         downloadBytes = Int64((audioSeconds * Double(max(inputs.bytesPerSecond, 0))).rounded())
         freeBytes = inputs.freeBytes
-        downloadSeconds = Self.downloadSeconds(requests: requests, requestSize: size, isAudioPlaying: inputs.isAudioPlaying)
-        isPaceEstimated = pace.source == .otherSeed
+        downloadSeconds = Self.downloadSeconds(
+            requests: requests, requestSize: size, isAudioPlaying: inputs.isAudioPlaying,
+            maxStartsPerMinute: inputs.maxStartsPerMinute)
+        isPaceEstimated = pace.source.isEstimated
 
         var warnings: [Warning] = []
         if let share = allowanceShare, share >= Self.largeShareWarning { warnings.append(.largeShare(share)) }
@@ -179,16 +189,22 @@ public struct DownloadEstimate: Sendable, Hashable {
     }
 
     /// Download starts per minute: min(12, 60 × in flight ÷ (0.5 + 0.010 × size)), with 2
-    /// in flight, or 1 while audio plays (design-3 §3.5).
-    public static func startsPerMinute(requestSize: Int, isAudioPlaying: Bool) -> Double {
+    /// in flight, or 1 while audio plays (design-3 §3.5). 12 is `maxStartsPerMinute`, the
+    /// limiter's share for downloads at the default limit.
+    public static func startsPerMinute(
+        requestSize: Int, isAudioPlaying: Bool, maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute
+    ) -> Double {
         let inFlight = Double(isAudioPlaying ? RetryDefaults.downloadMaxInFlightWhilePlaying : RetryDefaults.downloadMaxInFlight)
         let latency = SynthesisSeeds.latencyFixedSeconds + SynthesisSeeds.latencyPerCharacterSeconds * Double(max(requestSize, 1))
-        return min(maxStartsPerMinute, 60 * inFlight / latency)
+        return min(Double(max(maxStartsPerMinute, 1)), 60 * inFlight / latency)
     }
 
-    public static func downloadSeconds(requests: Int, requestSize: Int, isAudioPlaying: Bool) -> TimeInterval {
+    public static func downloadSeconds(
+        requests: Int, requestSize: Int, isAudioPlaying: Bool, maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute
+    ) -> TimeInterval {
         guard requests > 0 else { return 0 }
-        return Double(requests) / startsPerMinute(requestSize: requestSize, isAudioPlaying: isAudioPlaying) * 60
+        return Double(requests)
+            / startsPerMinute(requestSize: requestSize, isAudioPlaying: isAudioPlaying, maxStartsPerMinute: maxStartsPerMinute) * 60
     }
 
     /// The markup of one request at `speed` with no other wrapper: the prosody rate at any

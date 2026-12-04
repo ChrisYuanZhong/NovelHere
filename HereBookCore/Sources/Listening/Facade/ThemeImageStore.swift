@@ -3,6 +3,7 @@ import CoreModel
 import Foundation
 import ImageIO
 import Synchronization
+import UniformTypeIdentifiers
 
 /// Why a theme picture could not be taken. Typed; the app localizes.
 public enum ThemeImageFailure: Error, Equatable, Sendable {
@@ -22,9 +23,9 @@ public enum ThemeImageFailure: Error, Equatable, Sendable {
 /// the appearance. A picture taken for a theme the app was killed before saving is held by
 /// no one at the next launch, and goes then.
 struct ThemeImageStore: Sendable {
-    /// The longer side of the largest iPad screen, in pixels: no picture is kept larger
-    /// than a page can show.
-    static let maxPixels = 2_732
+    /// The longer side of the largest iPad screen, in pixels (the 13-inch iPad Pro (M4),
+    /// 2064 × 2752): no picture is kept larger than a page can show.
+    static let maxPixels = 2_752
     /// Pixels per side the average color is measured on.
     static let sampleSide = 16
 
@@ -91,7 +92,7 @@ struct ThemeImageStore: Sendable {
     }
 
     private static func writeJPEG(_ image: CGImage, to url: URL) -> Bool {
-        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil) else {
+        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else {
             return false
         }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)

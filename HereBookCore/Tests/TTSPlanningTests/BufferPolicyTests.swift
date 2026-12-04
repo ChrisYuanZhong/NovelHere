@@ -19,7 +19,7 @@ import Testing
         #expect(settings.sizeCapBytes == 500_000_000)
         #expect(BufferSettings.aheadMinuteOptions == [2, 5, 10, 20, 30, 60])
         #expect(BufferSettings.behindMinuteOptions == [0, 5, 15, 30])
-        #expect(BufferPolicy().secondsPerCharacter == 0.214)
+        #expect(BufferPolicy().secondsPerCharacter == SynthesisSeeds.audioSecondsPerCharacter)    // 0.200, measured
         #expect(BufferPolicy.lowWater == 60)
     }
 
@@ -238,7 +238,7 @@ import Testing
     @Test func invalidInputsFallBackToDefaults() {
         let policy = BufferPolicy(synthesisSpeed: 0, secondsPerCharacter: -1)
         #expect(policy.synthesisSpeed == 1)
-        #expect(policy.secondsPerCharacter == 0.214)
+        #expect(policy.secondsPerCharacter == 0.200)
         #expect(BufferPolicy(synthesisSpeed: .nan).synthesisSpeed == 1)
     }
 }

@@ -106,6 +106,8 @@ import Testing
         #expect(abs(DownloadEstimate.startsPerMinute(requestSize: 1_000, isAudioPlaying: false) - 120 / 10.5) < 1e-9)
         #expect(DownloadEstimate.startsPerMinute(requestSize: 300, isAudioPlaying: false) == 12)
         #expect(abs(DownloadEstimate.startsPerMinute(requestSize: 1_000, isAudioPlaying: true) - 60 / 10.5) < 1e-9)
+        // A key with a lower limit of its own: its limiter's share for downloads.
+        #expect(DownloadEstimate.startsPerMinute(requestSize: 300, isAudioPlaying: false, maxStartsPerMinute: 8) == 8)
         let idle = DownloadEstimate(inputs(hours: 15))
         let playing = DownloadEstimate(inputs(hours: 15, playing: true))
         #expect(abs(playing.downloadSeconds - 2 * idle.downloadSeconds) < 1)
@@ -173,11 +175,13 @@ import Testing
         #expect(latin.source == .otherSeed)
         #expect(DownloadEstimate(inputs(hours: 1, pace: latin)).isPaceEstimated)
         #expect(!DownloadEstimate(inputs(hours: 1)).isPaceEstimated)
+        let korean = DownloadPace.choose(measuredSecondsPerCharacter: 0.21, measuredCharacters: 5_000, script: .korean, speed: 1)
+        #expect(DownloadEstimate(inputs(hours: 1, pace: korean)).isPaceEstimated)
     }
 
     /// Build 1's `BufferEstimate` figures, carried over: the PLAN 6.1 table holds for the new
-    /// estimate at the coordinator's 0.214 pace (about 21.6 MB per hour of Chinese, and
-    /// 250,000 汉字 is the whole month at about 14.9 h).
+    /// estimate at the table's pace, the plan's first assumption of 0.214 (about 21.6 MB per
+    /// hour of Chinese, and 250,000 汉字 is the whole month at about 14.9 h).
     @Test func thePlanTableOfBuildOne() {
         let pace = DownloadPace(secondsPerCharacter: 0.214, source: .measured, speed: 1)
         let hour = DownloadEstimate(inputs(hours: nil, pace: pace, holes: 16_822))

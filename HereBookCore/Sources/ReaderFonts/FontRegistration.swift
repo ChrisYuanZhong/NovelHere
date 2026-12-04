@@ -17,11 +17,10 @@ struct FontRegistrar: Sendable {
 /// registered here is found by name (`UIFont(name:size:)`, CoreText matching) until the
 /// process ends or it is unregistered, and no other app sees it.
 enum FontRegistration {
-    /// CoreText's "already registered" (`kCTFontManagerErrorAlreadyRegistered`): the font
-    /// is available, which is what was asked.
-    static let alreadyRegistered = 105
-    /// "Not registered" (`kCTFontManagerErrorNotRegistered`): nothing to take back.
-    static let notRegistered = 201
+    /// CoreText's "already registered": the font is available, which is what was asked.
+    static let alreadyRegistered = CTFontManagerError.alreadyRegistered.rawValue
+    /// "Not registered": nothing to take back.
+    static let notRegistered = CTFontManagerError.notRegistered.rawValue
 
     /// Registers the files; returns those CoreText refused.
     static func register(_ urls: [URL]) async -> Set<URL> {

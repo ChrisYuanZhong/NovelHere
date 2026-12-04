@@ -16,7 +16,9 @@ import TTSConfig
 /// Every call goes straight to the Keychain (no cache): a key stored now is used by the next
 /// request.
 public struct KeychainSecretStore: SecretStore {
-    /// The service every item of the app is filed under.
+    /// The service every item of the app is filed under. Stored with every item: never
+    /// rename it, or the keys already saved under it are lost (the app would look under the
+    /// new name and find none).
     public static let appService = "com.chriszhong.HereBook.config-secrets"
 
     let service: String
