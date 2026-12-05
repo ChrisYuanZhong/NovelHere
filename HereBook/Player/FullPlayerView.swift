@@ -101,15 +101,14 @@ struct FullPlayerView: View {
     @State private var motion = PlayerSheetMotion()
     /// The floating sheet's frame, learned once it has stayed put (`sheetFrameChanged`).
     @State private var floatingLearning: Task<Void, Never>?
-    /// The reader bar's pull's preview of the player, drawn in the pull's panel, not a sheet
-    /// (decision 82, `PlayerPullPanel`): nothing in it is touched, and it does nothing of its
-    /// own (no warming of the connection).
-    private let isPreview: Bool
-    /// The preview's large layout share, set by the panel from its height as drawn: the
-    /// preview keeps one layout height, as the sheet keeps its own while its drawn height
-    /// moves (a layout height changed at every frame moved the scroll view's content for a
-    /// frame as the panel settled, seen).
+    /// Set for the pull's preview of the player, drawn in the pull's panel, not a sheet
+    /// (decision 82, `PlayerPullPanel`): its large layout share, set by the panel from its
+    /// height as drawn. The preview keeps one layout height, as the sheet keeps its own while
+    /// its drawn height moves (a layout height changed at every frame moved the scroll view's
+    /// content for a frame as the panel settled, seen). Nothing in it is touched, and it does
+    /// nothing of its own (no warming of the connection).
     private let previewTravel: CGFloat?
+    private var isPreview: Bool { previewTravel != nil }
 
     private var travel: CGFloat { previewTravel ?? follow.travel }
 
@@ -125,17 +124,16 @@ struct FullPlayerView: View {
 
     init(
         opening: PlayerDetent = .large, screenHeight: CGFloat = 0, isNonmodalAtCompact: Bool = false,
-        isPreview: Bool = false, previewTravel: CGFloat? = nil, drawsOwnDimming: Bool = false,
+        previewTravel: CGFloat? = nil, drawsOwnDimming: Bool = false,
         onSheetFrame: ((CGRect?) -> Void)? = nil, onDetentChange: ((PlayerDetent) -> Void)? = nil,
         onTravelChange: ((CGFloat) -> Void)? = nil, reveal: PlayerSheetReveal? = nil,
         onClose: ((_ openingReaderFor: String?) -> Bool)? = nil
     ) {
-        self.reveal = isPreview ? nil : reveal
-        self.onClose = isPreview ? nil : onClose
+        self.reveal = previewTravel == nil ? reveal : nil
+        self.onClose = previewTravel == nil ? onClose : nil
         self.drawsOwnDimming = drawsOwnDimming
         self.onTravelChange = onTravelChange
-        self.isPreview = isPreview
-        self.previewTravel = isPreview ? previewTravel : nil
+        self.previewTravel = previewTravel
         _detent = State(initialValue: opening)
         _follow = State(initialValue: PlayerSheetFollow(travel: opening == .compact ? 0 : 1))
         _largeHeight = State(initialValue: PlayerSheetHeight.rememberedLarge[screenHeight])
@@ -231,9 +229,7 @@ struct FullPlayerView: View {
         // A drag the pull's panel took over settles at a height: the hidden sheet goes there.
         .onAppear {
             reveal?.setDetent = { next in
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { detent = next }
+                withoutAnimation { detent = next }
             }
         }
         .onChange(of: followsDrag) {
@@ -303,7 +299,7 @@ struct FullPlayerView: View {
             set: { detent = PlayerDetent($0) })
     }
 
-    // MARK: - The reader bar's pull (decision 82)
+    // MARK: - The pull's panel (decision 82)
 
     /// The sheet's frame as it comes and moves. The frame at rest at compact teaches the
     /// pull's panel where the floating sheet is drawn (`FloatingSheet`): one that stayed put
@@ -398,7 +394,7 @@ struct FullPlayerView: View {
             return
         }
         sheetHeight = height
-        if !isPreview, !showsCompactLayout, height > (largeHeight ?? 0), screenHeight == 0 || height < screenHeight {
+        if !showsCompactLayout, height > (largeHeight ?? 0), screenHeight == 0 || height < screenHeight {
             largeHeight = height
             PlayerSheetHeight.rememberedLarge[screenHeight] = height
         }
@@ -407,11 +403,8 @@ struct FullPlayerView: View {
 
     /// The sheet's travel at a layout height, while the layout follows it.
     private func followedTravel(atHeight height: CGFloat) -> CGFloat? {
-        // The preview lives as long as the reader: it reads the height the sheet learned last,
-        // as the pull's panel does.
-        let measured = isPreview ? PlayerSheetHeight.rememberedLarge[screenHeight] : largeHeight
         guard let large = PlayerSheetTravel.largeHeight(
-            measured: measured, screenHeight: screenHeight, inset: PlayerSheetTravel.largeInset)
+            measured: largeHeight, screenHeight: screenHeight, inset: PlayerSheetTravel.largeInset)
         else {
             return nil
         }
@@ -469,12 +462,6 @@ struct FullPlayerView: View {
         log(travel, settling: false)
         // The large sheet reports its frame as its settle begins, never at rest after it.
         learnLargeIfResting()
-    }
-
-    private func withoutAnimation(_ change: () -> Void) {
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction, change)
     }
 
     private func log(_ next: CGFloat, settling: Bool) {
@@ -791,8 +778,8 @@ struct FullPlayerView: View {
     }
 }
 
-/// Outside a sheet the navigation stack paints the system background; the reader bar's pull
-/// panel (decision 82) shows the preview over its own glass, as the sheet shows the player.
+/// Outside a sheet the navigation stack paints the system background; the pull's panel
+/// (decision 82) shows the preview over its own glass, as the sheet shows the player.
 private struct PreviewBackground: ViewModifier {
     let isPreview: Bool
 

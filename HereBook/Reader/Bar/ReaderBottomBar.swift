@@ -90,9 +90,6 @@ struct ReaderBottomBar: View {
     static let pushGap: CGFloat = 8
 
     private static let hapticsLogger = Logger(subsystem: "com.chriszhong.HereBook", category: "Haptics")
-    #if DEBUG
-    private static let pullLogger = Logger(subsystem: "com.chriszhong.HereBook", category: "Reader")
-    #endif
 
     var body: some View {
         let scrubbing = reader.isScrubbing
@@ -161,7 +158,6 @@ struct ReaderBottomBar: View {
                 .accessibilityHidden(scrubbing)
         }
     }
-
 
     // MARK: - Center
 
@@ -459,16 +455,9 @@ struct ReaderBottomBar: View {
             return
         }
         isPulling = false
-        #if DEBUG
-        Self.pullLogger.debug(
-            "Pull end: lifted \(lifted), top \(pull.top ?? -1, format: .fixed(precision: 1)), velocity \(releaseVelocity, format: .fixed(precision: 0))")
-        #endif
         letsPullGo(lifted ? releaseVelocity : 0)
         releaseTaps()
     }
-
-    /// How far the pull's panel has widened (0 to 1): the chapter buttons are pushed out by
-    /// as much (decision 82).
 
     private func scrubEnded() {
         reader.endScrub()

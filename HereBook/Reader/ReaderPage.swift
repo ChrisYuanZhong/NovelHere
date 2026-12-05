@@ -700,9 +700,7 @@ struct ReaderPage: View {
     /// the sheet as it last reported itself, and what came while the finger held the panel
     /// comes once the sheet shows.
     private func sheetUncovered(_ detent: PlayerDetent) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
+        withoutAnimation {
             if playerDetent == nil {
                 playerDetent = detent
                 playerTravel = detent == .large ? 1 : 0

@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// The reader bar's pull (decision 82): the capsule's glass grown into the player's panel
-/// under the finger, over the whole reader (`PlayerPullGeometry`). It holds the compact
-/// player laid out ahead of time, at the size the real sheet lays it out at and scaled as
-/// the floating sheet is drawn, so the pull's first frame has nothing to build and the sheet
-/// can take the panel's place where it comes to rest without a jump. Nothing in it acts on
-/// a touch, and VoiceOver does not reach it (the bar's swipe is off with VoiceOver).
+/// The player's pull (decision 82): the source's glass (the reader bar's capsule, the mini
+/// player) grown into the player's panel, under the finger or on a tap, over the whole screen
+/// (`PlayerPullGeometry`). It holds the player laid out ahead of time, at the size the real
+/// sheet lays it out at and scaled as the floating sheet is drawn, so the pull's first frame
+/// has nothing to build and the sheet can take the panel's place where it comes to rest
+/// without a jump. Nothing in it acts on a touch, and VoiceOver does not reach it (the bar's
+/// swipe is off with VoiceOver).
 ///
-/// Kept in the reader, outside its navigation stack (the player has a stack of its own),
-/// while the bars have shown: hidden, and laid out at the compact height, while no pull
+/// Kept by its presenter (in the reader, outside its navigation stack: the player has a
+/// stack of its own; over the tab view at the root): hidden, and laid out, while no pull
 /// shows.
 struct PlayerPullPanel<CapsuleContent: View>: View {
     let pull: PlayerPull
@@ -123,7 +124,7 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
     /// height, the large one, top-aligned: the panel's shape cuts it where the sheet's edge
     /// would (`travel` makes the layout, not the height).
     private func preview(width: CGFloat, travel: CGFloat) -> some View {
-        FullPlayerView(opening: .compact, screenHeight: screen.height, isPreview: true, previewTravel: travel)
+        FullPlayerView(opening: .compact, screenHeight: screen.height, previewTravel: travel)
             .frame(width: width, height: previewHeight, alignment: .top)
             // The sheet's content is drawn this far below its top.
             .offset(y: PlayerPullLook.contentTop)

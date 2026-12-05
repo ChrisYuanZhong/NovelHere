@@ -97,11 +97,7 @@ struct MainTabView: View {
                 // One sheet at a time: with the first-run or consent screen up the player
                 // waits, as the system's presentation would.
                 canPresent: { !model.isFullPlayerPresented && model.onboarding == nil && model.playing.book != nil },
-                present: { _ in
-                    var transaction = Transaction()
-                    transaction.disablesAnimations = true
-                    withTransaction(transaction) { model.showFullPlayer() }
-                },
+                present: { _ in withoutAnimation { model.showFullPlayer() } },
                 isPresented: { model.isFullPlayerPresented },
                 dismiss: { model.isFullPlayerPresented = false },
                 ended: { miniPlayer.hidesContent = false })
