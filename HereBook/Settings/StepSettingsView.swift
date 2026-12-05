@@ -41,6 +41,7 @@ struct StepSettingsView: View {
             } footer: {
                 Text("When you say “Audiobook Go Back” or “Audiobook Jump Forward”, Siri moves this far, so you never say a number. The same actions in the Shortcuts app do too.", comment: "Skip Steps, footer of the Siri Only section. The phrases are registered App Shortcut phrases (听书后退, 听书跳过).")
             }
+            ShortSentencesSection()
         }
         .navigationTitle("Skip Steps")
     }
@@ -154,5 +155,43 @@ struct StepSummaryRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(spokenTitle ?? slot.spokenTitle))
         .accessibilityValue(Text(distance))
+    }
+}
+
+/// Short Sentences (decision 92): sentence and paragraph steps, and Repeat Sentence, pass
+/// over sentences and paragraphs shorter than a number of seconds, up to a limit in a row
+/// (`ShortUnitSkipping`). Both are seconds at 1×.
+private struct ShortSentencesSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var pending = PendingChanges()
+
+    var body: some View {
+        let shorter = pending.setting(ListeningSettings.shortUnitSeconds, in: model) { $0.shortUnitSeconds }
+        let limit = pending.setting(ListeningSettings.shortUnitLimitSeconds, in: model) { $0.shortUnitLimitSeconds }
+        Section {
+            StepperRow(
+                title: Text("Shorter Than", comment: "Skip Steps → Short Sentences: sentences and paragraphs shorter than this many seconds are passed over (decision 92)."),
+                value: shorter, in: ShortUnitSkipping.shorterThanRange, step: ShortUnitSkipping.shorterThanStep,
+                shown: shorter.wrappedValue > 0
+                    ? Self.seconds(shorter.wrappedValue)
+                    : String(localized: "Off"))
+            if shorter.wrappedValue > 0 {
+                StepperRow(
+                    title: Text("At Most", comment: "Skip Steps → Short Sentences: how many seconds of short sentences in a row may be passed over (decision 92)."),
+                    value: limit, in: ShortUnitSkipping.limitRange, step: ShortUnitSkipping.limitStep,
+                    shown: Self.seconds(limit.wrappedValue))
+            }
+        } header: {
+            Text("Short Sentences", comment: "Skip Steps section header: sentence and paragraph steps pass over short ones (decision 92).")
+        } footer: {
+            Text("Sentence and paragraph steps, and Repeat Sentence, skip sentences and paragraphs shorter than this, up to the limit in a row. Times are at 1× speed.", comment: "Skip Steps, footer of the Short Sentences section (decision 92).")
+        }
+        .saveFailureAlert($pending.failure)
+    }
+
+    /// "2 s", "1.5 s".
+    private static func seconds(_ value: Double) -> String {
+        let number = value.formatted(.number.precision(.fractionLength(0...1)))
+        return String(localized: "\(number) s", comment: "Skip Steps → Short Sentences: a number of seconds, abbreviated (秒).")
     }
 }

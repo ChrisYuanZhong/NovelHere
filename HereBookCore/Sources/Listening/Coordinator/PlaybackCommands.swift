@@ -139,6 +139,8 @@ public struct ListeningPreferences: Sendable, Equatable {
     public var skipsFrontMatter: Bool
     /// 跳转步长 (PLAN 8): the buttons' and Siri's 后退 / 前进 and 跳回 / 跳过 (requests-9).
     public var steps: StepSettings
+    /// Short Sentences (decision 92): the sentences and paragraphs steps pass over.
+    public var shortUnits: ShortUnitSkipping
     /// "向后保留": with `.keepAll` what was heard is pinned (`PieceAudioSource.markPlayed`).
     public var behind: BufferSettings.Behind
     /// "暂停后保持就绪" (PLAN 7, default 20 s): the grace window after a pause.
@@ -162,6 +164,7 @@ public struct ListeningPreferences: Sendable, Equatable {
         localVoiceGrace: LocalVoiceGrace = .default, playStartGrace: LocalVoiceGrace = .playStartDefault,
         speeds: VoiceSpeeds = VoiceSpeeds(), localVoiceID: String? = nil,
         speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true, steps: StepSettings = StepSettings(),
+        shortUnits: ShortUnitSkipping = .default,
         behind: BufferSettings.Behind = .audioMinutes(15), keepReadySeconds: TimeInterval = 20,
         playFirstOrder: PlayFirstOrder = .default, resumesAfterBriefInterruptions: Bool = false,
         showsSentenceLyrics: Bool = true, lyricLineWidth: Int = LyricLines.defaultWidth
@@ -173,6 +176,7 @@ public struct ListeningPreferences: Sendable, Equatable {
         self.speaksChapterTitles = speaksChapterTitles
         self.skipsFrontMatter = skipsFrontMatter
         self.steps = steps
+        self.shortUnits = shortUnits
         self.behind = behind
         self.keepReadySeconds = keepReadySeconds
         self.playFirstOrder = playFirstOrder

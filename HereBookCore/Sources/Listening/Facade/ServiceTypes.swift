@@ -200,6 +200,9 @@ public struct ListeningSettingsValues: Sendable, Equatable {
     /// Button Style (requests-10 decision 66, arrows by default): read by the full player
     /// only.
     public var stepButtonStyle: StepButtonStyle
+    /// Short Sentences (decision 92): `ShortUnitSkipping.shorterThan` and `limit`.
+    public var shortUnitSeconds: Double
+    public var shortUnitLimitSeconds: Double
     /// Show Sentence as Lyrics (decision 75, default on): read by the full player and, as
     /// `ListeningPreferences.showsSentenceLyrics`, by Now Playing.
     public var showsSentenceLyrics: Bool
@@ -221,6 +224,8 @@ public struct ListeningSettingsValues: Sendable, Equatable {
         downloadNotifications: Bool = ListeningSettings.downloadNotifications.defaultValue,
         resumesAfterBriefInterruptions: Bool = ListeningSettings.resumesAfterBriefInterruptions.defaultValue,
         stepButtonStyle: StepButtonStyle = ListeningSettings.stepButtonStyle.defaultValue,
+        shortUnitSeconds: Double = ListeningSettings.shortUnitSeconds.defaultValue,
+        shortUnitLimitSeconds: Double = ListeningSettings.shortUnitLimitSeconds.defaultValue,
         showsSentenceLyrics: Bool = ListeningSettings.showsSentenceLyrics.defaultValue,
         lyricLineWidth: Int = ListeningSettings.lyricLineWidth.defaultValue
     ) {
@@ -237,6 +242,8 @@ public struct ListeningSettingsValues: Sendable, Equatable {
         self.downloadNotifications = downloadNotifications
         self.resumesAfterBriefInterruptions = resumesAfterBriefInterruptions
         self.stepButtonStyle = stepButtonStyle
+        self.shortUnitSeconds = shortUnitSeconds
+        self.shortUnitLimitSeconds = shortUnitLimitSeconds
         self.showsSentenceLyrics = showsSentenceLyrics
         self.lyricLineWidth = lyricLineWidth
     }

@@ -54,6 +54,8 @@ extension ListeningSettingsValues {
         Field(ListeningSettings.downloadNotifications, \.downloadNotifications),
         Field(ListeningSettings.resumesAfterBriefInterruptions, \.resumesAfterBriefInterruptions),
         Field(ListeningSettings.stepButtonStyle, \.stepButtonStyle),
+        Field(ListeningSettings.shortUnitSeconds, \.shortUnitSeconds),
+        Field(ListeningSettings.shortUnitLimitSeconds, \.shortUnitLimitSeconds),
         Field(ListeningSettings.showsSentenceLyrics, \.showsSentenceLyrics),
         Field(ListeningSettings.lyricLineWidth, \.lyricLineWidth),
     ]
@@ -89,7 +91,9 @@ extension ListeningSettingsValues {
             localVoiceGrace: localVoiceGrace, playStartGrace: playStartGrace,
             speeds: VoiceSpeeds.of(configs, onDevice: onDeviceSpeed),
             localVoiceID: localVoiceID, speaksChapterTitles: speaksChapterTitles, skipsFrontMatter: skipsFrontMatter,
-            steps: steps, behind: buffer.behind, playFirstOrder: playFirstOrder,
+            steps: steps,
+            shortUnits: ShortUnitSkipping(shorterThan: shortUnitSeconds, limit: shortUnitLimitSeconds),
+            behind: buffer.behind, playFirstOrder: playFirstOrder,
             resumesAfterBriefInterruptions: resumesAfterBriefInterruptions, showsSentenceLyrics: showsSentenceLyrics,
             lyricLineWidth: lyricLineWidth)
     }

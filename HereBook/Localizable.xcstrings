@@ -169,6 +169,17 @@
         }
       }
     },
+    "%@ s" : {
+      "comment" : "Skip Steps → Short Sentences: a number of seconds, abbreviated (秒).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 秒"
+          }
+        }
+      }
+    },
     "%@ times" : {
       "comment" : "VoiceOver value of the speed slider and button: a speed other than normal, such as “1.35 times” (design-2 §1.10).",
       "localizations" : {
@@ -1032,6 +1043,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "助理"
+          }
+        }
+      }
+    },
+    "At Most" : {
+      "comment" : "Skip Steps → Short Sentences: how many seconds of short sentences in a row may be passed over (decision 92).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连续最多"
           }
         }
       }
@@ -8283,6 +8305,17 @@
         }
       }
     },
+    "Sentence and paragraph steps, and Repeat Sentence, skip sentences and paragraphs shorter than this, up to the limit in a row. Times are at 1× speed." : {
+      "comment" : "Skip Steps, footer of the Short Sentences section (decision 92).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按句、按段跳转和“重听本句”会跳过短于此时长的句子和段落，连续跳过不超过上限。时长按 1× 速度计算。"
+          }
+        }
+      }
+    },
     "Sentences" : {
       "comment" : "The unit of a skip step: N sentences (句). PLAN 8 wording.",
       "localizations" : {
@@ -8533,6 +8566,17 @@
         }
       }
     },
+    "Short Sentences" : {
+      "comment" : "Skip Steps section header: sentence and paragraph steps pass over short ones (decision 92).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短句"
+          }
+        }
+      }
+    },
     "Short-term Buffer" : {
       "comment" : "Play First source (requests-6 decision 51): audio buffered earlier with another voice or speed.",
       "localizations" : {
@@ -8551,6 +8595,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "短期缓冲：之前用其他声音或语速缓冲的音频。"
+          }
+        }
+      }
+    },
+    "Shorter Than" : {
+      "comment" : "Skip Steps → Short Sentences: sentences and paragraphs shorter than this many seconds are passed over (decision 92).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短于"
           }
         }
       }

@@ -216,3 +216,34 @@ public enum StepButtonStyle: String, Sendable, Hashable, Codable, CaseIterable {
 
     public static let `default` = StepButtonStyle.arrows
 }
+
+/// Short sentences and paragraphs (decision 92): a sentence or paragraph step, and Repeat
+/// Sentence, passes over one that lasts less than `shorterThan` seconds of 1× audio, as if it
+/// were part of the one before it ("嗯。" goes with what precedes it). Durations are stored
+/// audio where there is some, else estimated from the text, as for time steps; both are
+/// measured at 1× so the speed does not change which units are short.
+///
+/// A run of short units is passed over only while it adds up to `limit` seconds of 1× audio
+/// at most: the unit that would take it past the limit counts, so a long list of short lines
+/// can still be stepped through. The first sentence or paragraph of a chapter always counts.
+public struct ShortUnitSkipping: Sendable, Hashable {
+    /// Seconds of 1× audio; 0 turns skipping off.
+    public var shorterThan: TimeInterval
+    /// Seconds of 1× audio a run of short units passed over may add up to.
+    public var limit: TimeInterval
+
+    public init(shorterThan: TimeInterval, limit: TimeInterval) {
+        self.shorterThan = shorterThan.isFinite ? max(shorterThan, 0) : 0
+        self.limit = limit.isFinite ? max(limit, 0) : 0
+    }
+
+    public static let off = ShortUnitSkipping(shorterThan: 0, limit: 0)
+    public static let defaultShorterThan: TimeInterval = 2
+    public static let defaultLimit: TimeInterval = 10
+    public static let `default` = ShortUnitSkipping(shorterThan: defaultShorterThan, limit: defaultLimit)
+    /// The settings' choices: 0 (off) to 5 s by 0.5 s, and 0 to 60 s by 5 s.
+    public static let shorterThanRange: ClosedRange<Double> = 0...5
+    public static let shorterThanStep: Double = 0.5
+    public static let limitRange: ClosedRange<Double> = 0...60
+    public static let limitStep: Double = 5
+}

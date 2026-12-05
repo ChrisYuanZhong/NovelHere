@@ -22,8 +22,10 @@ extension PlaybackCoordinator {
             await follow()
         }
         // Time steps are listening time: stored audio is made at the speed, and text not
-        // stored is estimated at the pace at the speed (design-2 §1.7).
-        let units = SeekUnits(speed: currentSpeed, secondsPerCharacter: audioSecondsPerCharacter())
+        // stored is estimated at the pace at the speed (design-2 §1.7). Sentence and paragraph
+        // steps, and Repeat Sentence, pass over short ones (decision 92).
+        let units = SeekUnits(
+            speed: currentSpeed, secondsPerCharacter: audioSecondsPerCharacter(), shortUnits: preferences.shortUnits)
         let forward = Self.isForward(request)
         let isSentenceStep = request.unit == .sentence && request.amount != 0
         let steps = isSentenceStep ? Int(clamping: request.amount.magnitude) : 1

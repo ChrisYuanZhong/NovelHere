@@ -66,7 +66,9 @@ public struct SeekResult: Sendable, Hashable {
 /// Units:
 /// - `sentence`, `paragraph`, `chapter`: index arithmetic on the unit containing the position
 ///   (backward 1 = the previous sentence / paragraph / chapter start, wherever the position is
-///   inside the current one).
+///   inside the current one). Short sentences and paragraphs go with the one before them
+///   (`shortUnits`, decision 92): a step neither lands on nor counts them, and "the start of
+///   the current sentence" (amount 0) is the start of the sentence a short one goes with.
 /// - `character`: UTF-16 units of display text; lands on the start of the containing sentence.
 /// - `word`: each CJK character is a word, as is each whitespace-delimited run of other
 ///   characters; lands on the start of the sentence containing the n-th word.
@@ -81,9 +83,12 @@ public struct SeekUnits: Sendable, Hashable {
     /// Listening seconds per character of text with no stored audio: by default the 1x seed
     /// divided by the speed.
     public var secondsPerCharacter: Double
+    /// Which sentences and paragraphs are too short to count (decision 92); off by default.
+    public var shortUnits: ShortUnitSkipping
 
     /// `secondsPerCharacter` nil (or not positive): the default pace at `speed`.
-    public init(speed: Double = 1, secondsPerCharacter: Double? = nil) {
+    public init(speed: Double = 1, secondsPerCharacter: Double? = nil, shortUnits: ShortUnitSkipping = .off) {
+        self.shortUnits = shortUnits
         let speed = speed.isFinite && speed > 0 ? speed : 1
         self.speed = speed
         let pace = BufferPolicy.defaultSecondsPerCharacter / speed
@@ -132,10 +137,19 @@ public struct SeekUnits: Sendable, Hashable {
         }
         let current = here.cursor
         let origin = TextPosition(chapterIndex: current.chapter, utf16Offset: here.offset)
-        guard amount > 0 else { return SeekResult(position: walker.position(current)) }
+        guard amount > 0 else {
+            let start = request.unit == .sentence ? countedStart(current, grain: .sentence, walker: &walker) : current
+            return SeekResult(position: walker.position(start))
+        }
 
         switch request.unit {
-        case .sentence, .chapter:
+        case .sentence:
+            return countedTarget(amount: amount, forward: forward, current: current, grain: .sentence, walker: &walker)
+
+        case .paragraph:
+            return countedTarget(amount: amount, forward: forward, current: current, grain: .paragraph, walker: &walker)
+
+        case .chapter:
             var cursor = current
             for _ in 0..<amount {
                 guard let next = forward ? walker.next(cursor) : walker.previous(cursor) else {
@@ -144,9 +158,6 @@ public struct SeekUnits: Sendable, Hashable {
                 cursor = next
             }
             return SeekResult(position: walker.position(cursor))
-
-        case .paragraph:
-            return paragraphTarget(amount: amount, forward: forward, current: current, walker: &walker)
 
         case .character:
             let landing = forward
@@ -168,34 +179,89 @@ public struct SeekUnits: Sendable, Hashable {
         }
     }
 
-    // MARK: - Paragraphs
+    // MARK: - Sentences and paragraphs
 
-    private func paragraphTarget<Source>(
-        amount: Int, forward: Bool, current: Cursor, walker: inout Walker<Source>
+    private enum Grain { case sentence, paragraph }
+
+    /// `amount` sentences or paragraphs from `current`, passing over short ones.
+    private func countedTarget<Source>(
+        amount: Int, forward: Bool, current: Cursor, grain: Grain, walker: inout Walker<Source>
     ) -> SeekResult {
-        var cursor = current
-        if forward {
-            for _ in 0..<amount {
-                let paragraph = walker.sentence(cursor).paragraphIndex
-                var probe = cursor
-                repeat {
-                    guard let next = walker.next(probe) else {
-                        return SeekResult(position: walker.position(cursor), boundary: .bookEnd)
-                    }
-                    probe = next
-                } while probe.chapter == cursor.chapter && walker.sentence(probe).paragraphIndex == paragraph
-                cursor = probe
-            }
-            return SeekResult(position: walker.position(cursor))
-        }
-        cursor = walker.paragraphStart(cursor)
+        var cursor = forward ? current : countedStart(unitStart(current, grain, &walker), grain: grain, walker: &walker)
         for _ in 0..<amount {
-            guard let previous = walker.previous(cursor) else {
-                return SeekResult(position: walker.position(cursor), boundary: .bookStart)
+            if forward {
+                guard var next = nextUnit(cursor, grain, &walker) else {
+                    return SeekResult(position: walker.position(cursor), boundary: .bookEnd)
+                }
+                // Short units after it go with the unit just passed.
+                var passed: TimeInterval = 0
+                while next.index > 0, let length = shortLength(next, grain, &walker), passed + length <= shortUnits.limit,
+                      let after = nextUnit(next, grain, &walker) {
+                    passed += length
+                    next = after
+                }
+                cursor = next
+            } else {
+                guard let previous = walker.previous(cursor) else {
+                    return SeekResult(position: walker.position(cursor), boundary: .bookStart)
+                }
+                cursor = countedStart(unitStart(previous, grain, &walker), grain: grain, walker: &walker)
             }
-            cursor = walker.paragraphStart(previous)
         }
         return SeekResult(position: walker.position(cursor))
+    }
+
+    /// The start of the unit that counts for the unit starting at `start`: the unit itself,
+    /// or for a short one the unit before it that a run of short units goes with, as far as
+    /// `shortUnits.limit` allows and never before the chapter's first unit.
+    private func countedStart<Source>(_ start: Cursor, grain: Grain, walker: inout Walker<Source>) -> Cursor {
+        var cursor = start
+        var passed: TimeInterval = 0
+        while cursor.index > 0, let length = shortLength(cursor, grain, &walker), passed + length <= shortUnits.limit {
+            passed += length
+            cursor = unitStart(Cursor(chapter: cursor.chapter, index: cursor.index - 1), grain, &walker)
+        }
+        return cursor
+    }
+
+    private func unitStart<Source>(_ cursor: Cursor, _ grain: Grain, _ walker: inout Walker<Source>) -> Cursor {
+        grain == .sentence ? cursor : walker.paragraphStart(cursor)
+    }
+
+    /// The start of the unit after the one holding `cursor`; nil at the book's end. A new
+    /// chapter starts a new paragraph.
+    private func nextUnit<Source>(_ cursor: Cursor, _ grain: Grain, _ walker: inout Walker<Source>) -> Cursor? {
+        guard grain == .paragraph else { return walker.next(cursor) }
+        let paragraph = walker.sentence(cursor).paragraphIndex
+        var probe = cursor
+        repeat {
+            guard let next = walker.next(probe) else { return nil }
+            probe = next
+        } while probe.chapter == cursor.chapter && walker.sentence(probe).paragraphIndex == paragraph
+        return probe
+    }
+
+    /// The 1× seconds of the unit starting at `start` when it is short; nil when it counts.
+    private func shortLength<Source>(_ start: Cursor, _ grain: Grain, _ walker: inout Walker<Source>) -> TimeInterval? {
+        guard shortUnits.shorterThan > 0 else { return nil }
+        var length = duration(start, &walker) * speed
+        if grain == .paragraph {
+            let paragraph = walker.sentence(start).paragraphIndex
+            var index = start.index + 1
+            while index < walker.sentences(start.chapter).count,
+                  walker.sentences(start.chapter)[index].paragraphIndex == paragraph,
+                  length < shortUnits.shorterThan {
+                length += duration(Cursor(chapter: start.chapter, index: index), &walker) * speed
+                index += 1
+            }
+        }
+        return length < shortUnits.shorterThan ? length : nil
+    }
+
+    /// Listening seconds of a sentence at the speed: stored audio, else estimated from its length.
+    private func duration<Source>(_ cursor: Cursor, _ walker: inout Walker<Source>) -> TimeInterval {
+        let known = walker.source.audioDuration(ofSentence: cursor.index, inChapter: cursor.chapter)
+        return max(known ?? Double(walker.sentence(cursor).range.count) * secondsPerCharacter, 0)
     }
 
     // MARK: - Characters and words
@@ -308,10 +374,6 @@ public struct SeekUnits: Sendable, Hashable {
     private func timeTarget<Source>(
         audioSeconds: TimeInterval, forward: Bool, current: Cursor, origin: TextPosition, walker: inout Walker<Source>
     ) -> SeekResult {
-        func duration(_ cursor: Cursor, _ walker: inout Walker<Source>) -> TimeInterval {
-            let known = walker.source.audioDuration(ofSentence: cursor.index, inChapter: cursor.chapter)
-            return max(known ?? Double(walker.sentence(cursor).range.count) * secondsPerCharacter, 0)
-        }
         let range = walker.sentence(current).range
         let played = range.isEmpty ? 0 : min(max(Double(origin.utf16Offset - range.lowerBound) / Double(range.count), 0), 1)
         let currentDuration = duration(current, &walker)

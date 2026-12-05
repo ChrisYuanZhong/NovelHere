@@ -91,6 +91,16 @@ public enum ListeningSettings {
     /// and one this version does not know reads as the default.
     public static let stepButtonStyle = SettingKey("player.stepButtonStyle", default: StepButtonStyle.default)
 
+    /// Short Sentences (decision 92): a sentence or paragraph shorter than this many seconds
+    /// of 1× audio is passed over by sentence and paragraph steps (`ShortUnitSkipping`); 0 is
+    /// off.
+    public static let shortUnitSeconds = SettingKey(
+        "listening.shortUnitSeconds", default: ShortUnitSkipping.defaultShorterThan)
+    /// Short Sentences (decision 92): how many seconds of 1× audio a run of short sentences
+    /// passed over may add up to.
+    public static let shortUnitLimitSeconds = SettingKey(
+        "listening.shortUnitLimitSeconds", default: ShortUnitSkipping.defaultLimit)
+
     /// Show Sentence as Lyrics / 以歌词形式显示句子 (decision 75), on by default: the full
     /// player and Now Playing show the chapter over the sentence read aloud, like a song's
     /// title over its lyric; off, the book and its author as before.
