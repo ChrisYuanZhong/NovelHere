@@ -201,6 +201,15 @@ extension ScrollReaderController: ReaderSurface {
         keepsAnchor ? anchor : (livePlace ?? anchor)
     }
 
+    var playPlace: TextPosition? {
+        let offset = scrollView.contentOffset.y
+        guard !keepsAnchor, offset > ScrollGeometry.placeSlack, let geometry,
+            let line = geometry.place(
+                in: strip, columns: blockColumns, offset: offset, followLine: FollowLine.line(in: readableBand))
+        else { return place }
+        return line
+    }
+
     /// The scrolling text shows no pages.
     var showsPages: Bool { false }
 

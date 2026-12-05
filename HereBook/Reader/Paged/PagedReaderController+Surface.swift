@@ -101,6 +101,8 @@ extension PagedReaderController: ReaderSurface {
     var showsPages: Bool { true }
 
     var place: TextPosition? { anchor }
+
+    var playPlace: TextPosition? { anchor }
 }
 
 /// When read-along may turn the pages (requests-6 decision 48), once no finger turns a page

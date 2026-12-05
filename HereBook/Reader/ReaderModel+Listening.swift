@@ -77,12 +77,13 @@ extension ReaderModel {
         }
     }
 
-    /// Where the reader's Play starts with no listening progress: the scrolling text's top
-    /// line (`currentPosition`); in the pages the first sentence that starts on the page
-    /// shown (`ReaderPlayStart`, C6), so the reveal turns no page back. The page's own first
+    /// Where the reader's Play starts with no listening progress: the scrolling text's line
+    /// on the follow line (`ReaderSurface.playPlace`, decision 93), so the reveal leaves the
+    /// text where it is; in the pages the first sentence that starts on the page shown
+    /// (`ReaderPlayStart`, C6), so the reveal turns no page back. The page's own first
     /// character decides, not the reader's place, which a jump or a new layout keeps mid-page.
     private func playStart() async -> TextPosition {
-        let position = currentPosition
+        let position = surface?.playPlace ?? currentPosition
         let page = surface?.showsPages == true && chapterIndex == position.chapterIndex ? visibleOffsets : nil
         let texts = texts
         return await ReaderPlayStart.start(place: position, page: page) { offset in

@@ -57,7 +57,21 @@ struct ScrollGeometry: Equatable {
     /// line or tail the next chapter's offset 0 when that chapter is in the strip, else the
     /// last line. A chapter without text (an empty page of an EPUB) is its offset 0.
     func place(in strip: ScrollStrip, columns: [Int: ChapterColumn], offset: CGFloat) -> TextPosition? {
-        let y = offset + readingTop - Self.placeSlack
+        place(in: strip, columns: columns, offset: offset, screenY: readingTop)
+    }
+
+    /// The line on the follow line (`FollowLine.line`, screen y `followLine`): where the
+    /// reader's Play starts with no listening progress (decision 93), the first line whose
+    /// top is at or below it, as `place` finds the reading top's.
+    func place(in strip: ScrollStrip, columns: [Int: ChapterColumn], offset: CGFloat, followLine: CGFloat) -> TextPosition? {
+        place(in: strip, columns: columns, offset: offset, screenY: max(followLine, readingTop))
+    }
+
+    /// The place found at screen y `screenY` (`place(in:columns:offset:)` at the reading top).
+    private func place(
+        in strip: ScrollStrip, columns: [Int: ChapterColumn], offset: CGFloat, screenY: CGFloat
+    ) -> TextPosition? {
+        let y = offset + screenY - Self.placeSlack
         guard let block = strip.block(at: y) ?? (y < 0 ? strip.blocks.first : strip.blocks.last),
             let column = columns[block.chapter]
         else { return nil }
