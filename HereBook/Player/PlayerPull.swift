@@ -376,6 +376,9 @@ struct PlayerPullGeometry: Equatable {
     /// The dimming's color: the reader's own black, or the system's as this device draws it
     /// over the tab view (`SheetDimming`).
     var dimColor: Color = .black
+    /// The sheet is modal here (over the tab view): the system dims under it at both heights,
+    /// and its glass, drawn over that dimming, is matched there (`PlayerPullLook.glassWash`).
+    var sheetIsModal = false
     /// The large sheet's top corners in its own points, when they have been read; else the
     /// floating sheet's (the same on the iPhone 18 Pro, iOS 27.2).
     var largeCornerRadius: CGFloat?
@@ -405,7 +408,7 @@ struct PlayerPullGeometry: Equatable {
             sheet: FloatingSheet.current(screen: screen), symbols: symbols, itemWidth: itemWidth,
             bottomInset: bottomInset, dimAtLarge: systemDimming.map { CGFloat($0.opacity) } ?? largeDim,
             dimAtCompact: systemDimming.map { CGFloat($0.opacity) } ?? 0,
-            dimColor: systemDimming?.color ?? .black,
+            dimColor: systemDimming?.color ?? .black, sheetIsModal: systemDimming != nil,
             largeCornerRadius: FloatingSheet.learnedLargeCornerRadius[screen.height],
             capsuleGlassStays: capsuleGlassStays)
     }
@@ -648,6 +651,8 @@ struct PlayerCloseEnvironment: Equatable {
     var verticalSizeClass: UserInterfaceSizeClass?
     var dynamicTypeSize: DynamicTypeSize
     var isVoiceOverOn = false
+    /// The appearance the panel's dimming is matched to (over the tab view).
+    var dimmingAppearance: SheetDimming.Appearance?
 }
 
 /// Where a tap's expansion (or a pull) comes out of: the bar's capsule as it stands, with its
@@ -697,16 +702,21 @@ private final class DisplayFrameTick: NSObject {
 }
 
 /// The system's dimming under a modal sheet, as this device draws it: read from its dimming
-/// view while the player sheet is up over the tab view (`PlayerSheetReveal.presenterDimming`)
-/// and kept for each appearance across launches, the panel dimming the tab view with it. The
-/// system sets it per appearance (iOS 27.2: black at 0.48 in the dark and 0.2 in the light);
-/// nothing in the SDK gives it, so until it has been seen the player opens as the system
-/// presents it.
+/// view while the player sheet rests over the tab view (`PlayerSheetReveal`) and kept for each
+/// appearance across launches, the panel dimming the tab view with it. Nothing in the SDK
+/// gives it: until this device's has been seen, the panel takes the one measured
+/// (`PlayerPullLook.systemDimming`).
 struct SheetDimming: Equatable, Codable {
     var red: Double
     var green: Double
     var blue: Double
     var opacity: Double
+
+    /// What the system sets a dimming for: each appearance and contrast has its own.
+    struct Appearance: Equatable {
+        var isDark: Bool
+        var isHighContrast = false
+    }
 
     init(red: Double, green: Double, blue: Double, opacity: Double) {
         self.red = red
@@ -727,19 +737,25 @@ struct SheetDimming: Equatable, Codable {
         Color(.sRGB, red: red, green: green, blue: blue)
     }
 
-    static func remembered(isDark: Bool, in defaults: UserDefaults) -> SheetDimming? {
-        guard let data = defaults.data(forKey: key(isDark: isDark)) else { return nil }
+    /// This device's dimming for `appearance` as last seen, else the one measured.
+    static func current(for appearance: Appearance, in defaults: UserDefaults) -> SheetDimming {
+        remembered(for: appearance, in: defaults) ?? PlayerPullLook.systemDimming(isDark: appearance.isDark)
+    }
+
+    static func remembered(for appearance: Appearance, in defaults: UserDefaults) -> SheetDimming? {
+        guard let data = defaults.data(forKey: key(for: appearance)) else { return nil }
         return try? JSONDecoder().decode(SheetDimming.self, from: data)
     }
 
-    func remember(isDark: Bool, in defaults: UserDefaults) {
-        guard Self.remembered(isDark: isDark, in: defaults) != self,
+    func remember(for appearance: Appearance, in defaults: UserDefaults) {
+        guard opacity > 0, Self.remembered(for: appearance, in: defaults) != self,
               let data = try? JSONEncoder().encode(self)
         else { return }
-        defaults.set(data, forKey: Self.key(isDark: isDark))
+        defaults.set(data, forKey: Self.key(for: appearance))
     }
 
-    private static func key(isDark: Bool) -> String {
-        "playerSheet.systemDimming." + (isDark ? "dark" : "light")
+    private static func key(for appearance: Appearance) -> String {
+        "playerSheet.systemDimming." + (appearance.isDark ? "dark" : "light")
+            + (appearance.isHighContrast ? ".highContrast" : "")
     }
 }

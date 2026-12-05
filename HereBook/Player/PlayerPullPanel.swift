@@ -19,6 +19,7 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
     /// capsule's own is hidden while the panel shows).
     @ViewBuilder var capsule: CapsuleContent
 
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
@@ -82,6 +83,10 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
                 shape.fill(.clear)
                     .glassEffect(.regular, in: shape)
                     .opacity(geometry.glassOpacity(top: top))
+                    // The sheet's glass, lighter, as the panel widens to it.
+                    .overlay(shape.fill(.white.opacity(
+                        PlayerPullLook.glassWash(sheetIsModal: geometry.sheetIsModal, isDark: colorScheme == .dark)
+                            * geometry.widening(top: top))))
                     // The player's own background, as the real sheet paints it, coming in as the
                     // layout goes large (`PlayerSheetBackground`).
                     .overlay(shape.fill(PlayerSheetBackground.color.opacity(travel)))
@@ -221,4 +226,23 @@ enum PlayerPullLook {
     static let grabberColor = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.38) : UIColor(white: 0, alpha: 0.2)
     })
+
+    /// The sheet's glass is a private material, lighter than the public glass the panel
+    /// draws, and no API gives it or the difference: a white wash this strong over the panel's
+    /// glass, coming in as the panel widens, matches it. Over the reader's page a little; over
+    /// the tab view, where the sheet's glass sits over the system's dimming, more (measured,
+    /// iPhone 18 Pro simulator, iOS 27.2: within a level or two of 255 of the sheet with these;
+    /// without, the panel's glass was 5 levels darker over the reader, 15 over the tab view in
+    /// the dark and 10 in the light, a step at every hand-off).
+    static func glassWash(sheetIsModal: Bool, isDark: Bool) -> Double {
+        if sheetIsModal { return isDark ? 0.045 : 0.23 }
+        return isDark ? 0.02 : 0
+    }
+
+    /// The system's dimming under a modal sheet, black at its dimming view's opacity (read,
+    /// iOS 27.2: 0.48 in the dark, 0.2 in the light): the panel's over the tab view until this
+    /// device's own has been seen (`SheetDimming`), so the first open is matched too.
+    static func systemDimming(isDark: Bool) -> SheetDimming {
+        SheetDimming(red: 0, green: 0, blue: 0, opacity: isDark ? 0.48 : 0.2)
+    }
 }

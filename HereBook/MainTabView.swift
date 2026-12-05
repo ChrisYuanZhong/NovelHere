@@ -12,6 +12,7 @@ struct MainTabView: View {
     @Environment(AppModel.self) private var model
     /// The system's scheme, read here outside the reader's cover, which sets its own.
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     /// The screen's height, safe area included: the full player's compact height stops at
     /// 55% of it (requests-10 decision 65).
     @State private var screenHeight: CGFloat = 0
@@ -87,7 +88,7 @@ struct MainTabView: View {
                 miniPlayer.hidesContent = isDismissing
             }
             playerReveal.onDragBegan = { frame, rest in sheetDragBegan(frame, rest: rest) }
-            playerReveal.onDimmingSeen = { dimming, isDark in dimming.remember(isDark: isDark, in: model.defaults) }
+            playerReveal.onDimmingSeen = { dimming, appearance in dimming.remember(for: appearance, in: model.defaults) }
             playerReveal.onDragMoved = { dy in pull.move(to: playerSheet.dragStart + dy) }
             playerReveal.onDragEnded = { velocity, cancelled in sheetDragEnded(velocity: velocity, cancelled: cancelled) }
         }
@@ -137,12 +138,12 @@ struct MainTabView: View {
         // One sheet at a time: with the first-run or consent screen up the player waits, as
         // the system's presentation would.
         guard canExpandPlayer, let frame = miniPlayer.frame, model.playing.book != nil,
-              !model.isFullPlayerPresented, model.onboarding == nil, !pull.isActive,
-              let geometry = geometry(miniPlayer: frame)
+              !model.isFullPlayerPresented, model.onboarding == nil, !pull.isActive
         else {
             model.showFullPlayer()
             return
         }
+        let geometry = geometry(miniPlayer: frame)
         pull.expand(geometry, to: .large)
         Task {
             await DisplayFrame.next()
@@ -165,22 +166,23 @@ struct MainTabView: View {
     }
 
     /// The panel's shapes out of the mini player at `frame`, dimming the tab view as the
-    /// system does under the sheet, at both heights: with the system's dimming as drawn under
-    /// the sheet now, else as last seen in this appearance; nil until it has been seen, where
-    /// the system presents and dismisses the player itself (`SheetDimming`).
-    private func geometry(miniPlayer frame: CGRect) -> PlayerPullGeometry? {
-        let isDark = colorScheme == .dark
-        let shown = playerReveal.presenterDimming.flatMap { $0.isDark == isDark ? $0.dimming : nil }
-        guard let dimming = shown ?? SheetDimming.remembered(isDark: isDark, in: model.defaults) else { return nil }
-        return PlayerPullGeometry.forPlayerSheet(
+    /// system does under the sheet, at both heights, with this device's dimming for the
+    /// appearance (`SheetDimming`).
+    private func geometry(miniPlayer frame: CGRect) -> PlayerPullGeometry {
+        PlayerPullGeometry.forPlayerSheet(
             capsule: frame, screen: screen, dynamicTypeSize: dynamicTypeSize, bottomInset: bottomSafeArea,
-            systemDimming: dimming, capsuleGlassStays: true)
+            systemDimming: SheetDimming.current(for: dimmingAppearance, in: model.defaults), capsuleGlassStays: true)
+    }
+
+    private var dimmingAppearance: SheetDimming.Appearance {
+        SheetDimming.Appearance(isDark: colorScheme == .dark, isHighContrast: colorSchemeContrast == .increased)
     }
 
     private var closeEnvironment: PlayerCloseEnvironment {
         PlayerCloseEnvironment(
             reduceMotion: reduceMotion, horizontalSizeClass: horizontalSizeClass,
-            verticalSizeClass: verticalSizeClass, dynamicTypeSize: dynamicTypeSize)
+            verticalSizeClass: verticalSizeClass, dynamicTypeSize: dynamicTypeSize,
+            dimmingAppearance: dimmingAppearance)
     }
 
     /// The player closes (its close button, a swipe down that let it go drawn at `swiped`)
@@ -193,9 +195,9 @@ struct MainTabView: View {
         // A swipe's dismissal has been reported already (`playerDismissed`): the sheet is
         // still on screen, sliding away.
         guard canExpandPlayer, swiped != nil || model.isFullPlayerPresented, model.playing.isListened,
-              playerReveal.canCollapse, !pull.isActive, let frame = miniPlayer.frame,
-              let geometry = geometry(miniPlayer: frame)
+              playerReveal.canCollapse, !pull.isActive, let frame = miniPlayer.frame
         else { return false }
+        let geometry = geometry(miniPlayer: frame)
         guard let start = swiped.map(geometry.swipeStart) ?? playerSheet.top.map({ (top: $0, drop: 0) }) else { return false }
         let isSwipe = swiped != nil
         pull.collapse(geometry, from: start.top, drop: start.drop)
@@ -231,8 +233,9 @@ struct MainTabView: View {
     /// else (false) the system drags the sheet. At large a drag up only stretches the sheet.
     private func sheetDragBegan(_ frame: CGRect, rest: CGRect) -> Bool {
         guard canExpandPlayer, model.isFullPlayerPresented, model.playing.isListened, !pull.isActive,
-              let miniFrame = miniPlayer.frame, let geometry = geometry(miniPlayer: miniFrame)
+              let miniFrame = miniPlayer.frame
         else { return false }
+        let geometry = geometry(miniPlayer: miniFrame)
         let isLarge = rest.minY < (geometry.compactTop + geometry.largeTop) / 2
         guard !(isLarge && frame.minY < rest.minY) else { return false }
         pull.begin(geometry, top: frame.minY)

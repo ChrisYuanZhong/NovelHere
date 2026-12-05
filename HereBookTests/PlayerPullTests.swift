@@ -17,9 +17,8 @@ struct PlayerPullTests {
             scale: 0.96, bottom: 833.4, glassBottom: 866.7, cornerRadius: 38 * 0.96, bottomCornerRadius: 54 * 0.96),
         bottomInset: 34)
 
-    /// The system's dimming under a sheet over the tab view in the dark, as read on the
-    /// iPhone 18 Pro (iOS 27.2).
-    private static let tabViewDim: CGFloat = 0.48
+    /// The system's dimming under a sheet over the tab view in the dark, as measured.
+    private static let tabViewDim = CGFloat(PlayerPullLook.systemDimming(isDark: true).opacity)
 
     private func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 0.01 }
 
@@ -27,15 +26,22 @@ struct PlayerPullTests {
         let suite = "PlayerPullTests.dimming.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        #expect(SheetDimming.remembered(isDark: true, in: defaults) == nil)
-        let dark = try #require(SheetDimming(UIColor(white: 0, alpha: Self.tabViewDim)))
-        #expect(near(dark.opacity, Self.tabViewDim) && dark.red == 0 && dark.green == 0 && dark.blue == 0)
-        dark.remember(isDark: true, in: defaults)
-        #expect(SheetDimming.remembered(isDark: true, in: defaults) == dark)
-        // The light appearance's is its own, unseen yet.
-        #expect(SheetDimming.remembered(isDark: false, in: defaults) == nil)
-        // A clear dimming view (a nonmodal sheet's) dims nothing: no dimming to keep.
+        let darkAppearance = SheetDimming.Appearance(isDark: true)
+        // Before this device's has been seen, the measured one: the first open is dimmed too.
+        #expect(SheetDimming.remembered(for: darkAppearance, in: defaults) == nil)
+        #expect(SheetDimming.current(for: darkAppearance, in: defaults) == PlayerPullLook.systemDimming(isDark: true))
+        let seen = try #require(SheetDimming(UIColor(red: 0.01, green: 0, blue: 0, alpha: 0.5)))
+        #expect(near(seen.opacity, 0.5) && near(seen.red, 0.01) && seen.green == 0 && seen.blue == 0)
+        seen.remember(for: darkAppearance, in: defaults)
+        #expect(SheetDimming.current(for: darkAppearance, in: defaults) == seen)
+        // Each appearance and contrast has its own, unseen yet.
+        #expect(SheetDimming.remembered(for: .init(isDark: false), in: defaults) == nil)
+        #expect(SheetDimming.remembered(for: .init(isDark: true, isHighContrast: true), in: defaults) == nil)
+        // A clear dimming view (a nonmodal sheet's) dims nothing, and a dimming caught at 0
+        // (faded out) is not kept.
         #expect(SheetDimming(.clear) == nil)
+        SheetDimming(red: 0, green: 0, blue: 0, opacity: 0).remember(for: darkAppearance, in: defaults)
+        #expect(SheetDimming.current(for: darkAppearance, in: defaults) == seen)
     }
 
     @Test func thePanelGrowsFromTheCapsuleToTheFloatingSheet() {

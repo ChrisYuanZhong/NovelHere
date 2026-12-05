@@ -33,7 +33,6 @@ struct MiniPlayerView: View {
         HStack(spacing: 12) {
             Button {
                 if let expansion {
-                    expansion.isInline = isInline
                     expansion.requests += 1
                 } else {
                     model.showFullPlayer()
@@ -76,6 +75,11 @@ struct MiniPlayerView: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
             if picture == nil { expansion?.frame = frame }
         }
+        // As it is placed now, for a close's picture of it too (the player opens from the
+        // Listen tab's card and the Home Screen as well as from here).
+        .onChange(of: placement, initial: true) {
+            if picture == nil { expansion?.isInline = placement == .inline }
+        }
     }
 }
 
@@ -87,6 +91,7 @@ struct MiniPlayerView: View {
 final class MiniPlayerExpansion {
     /// The accessory's content in global coordinates; nil until laid out.
     var frame: CGRect?
+    /// The accessory is inline, beside the minimized tab bar.
     var isInline = false
     /// Counts the taps: each asks for the player.
     var requests = 0

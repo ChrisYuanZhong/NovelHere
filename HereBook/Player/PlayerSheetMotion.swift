@@ -273,9 +273,9 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     var onDragEnded: ((_ velocity: CGFloat, _ cancelled: Bool) -> Void)?
     /// Moves the sheet to a height while it is hidden (the player sets it).
     var setDetent: ((PlayerDetent) -> Void)?
-    /// The system's dimming beside the presenter, once each sheet is on screen
-    /// (`presenterDimming`), with whether it is the dark appearance's.
-    var onDimmingSeen: ((SheetDimming, _ isDark: Bool) -> Void)?
+    /// The system's dimming beside the presenter as it rests under each sheet, with the
+    /// appearance it is drawn for (`restingDimming`).
+    var onDimmingSeen: ((SheetDimming, SheetDimming.Appearance) -> Void)?
     private var hidden: [(view: UIView, mask: CALayer?)] = []
     /// The presenter, its tint undimmed while the sheet is hidden, and the tab view it
     /// hosts, kept dimmed meanwhile.
@@ -312,9 +312,8 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         watchDrags(controller)
         Task { [weak self] in
             // The dimming as the system leaves it once the sheet is on screen.
-            await self?.sheetSettled()
-            guard let self, let seen = presenterDimming else { return }
-            onDimmingSeen?(seen.dimming, seen.isDark)
+            guard let self, await sheetSettled(), let seen = restingDimming else { return }
+            onDimmingSeen?(seen.dimming, seen.appearance)
         }
         guard isPending else { return }
         isPending = false
@@ -342,18 +341,22 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         CATransaction.commit()
     }
 
-    /// The system's dimming beside the presenter as drawn now, a modal sheet's, and whether it
-    /// is the dark appearance's; nil with none (a nonmodal sheet's is clear).
-    var presenterDimming: (dimming: SheetDimming, isDark: Bool)? {
-        guard let presenter = controller?.presentingViewController?.view, let parent = presenter.superview else {
-            return nil
-        }
+    /// The system's dimming beside the presenter as it rests under the sheet, a modal sheet's
+    /// (a nonmodal sheet's is clear), with the appearance it is drawn for; nil while anything
+    /// moves it (a presentation, a dismissal, a fade), so no passing value is kept.
+    private var restingDimming: (dimming: SheetDimming, appearance: SheetDimming.Appearance)? {
+        guard let controller, controller.transitionCoordinator == nil, !controller.isBeingDismissed,
+              let presenter = controller.presentingViewController?.view, let parent = presenter.superview
+        else { return nil }
         for view in parent.subviews where view !== presenter && String(describing: type(of: view)).contains("Dimming") {
-            guard let color = view.backgroundColor?.resolvedColor(with: view.traitCollection),
+            guard view.layer.animationKeys()?.isEmpty ?? true,
+                  let color = view.backgroundColor?.resolvedColor(with: view.traitCollection),
                   var dimming = SheetDimming(color)
             else { continue }
             dimming.opacity *= view.alpha
-            return (dimming, view.traitCollection.userInterfaceStyle == .dark)
+            let traits = view.traitCollection
+            return (dimming, SheetDimming.Appearance(
+                isDark: traits.userInterfaceStyle == .dark, isHighContrast: traits.accessibilityContrast == .high))
         }
         return nil
     }
@@ -581,16 +584,19 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     /// dismissal begun under a finger and cancelled as the panel took over), and it drawn
     /// where the system has put it, back at a height after a drag let it go. A hidden sheet
     /// shows only then: shown mid-way, its glass once stayed unseen until it moved again.
-    func sheetSettled() async {
+    /// Whether it settled (not gone, not still moving at the deadline).
+    @discardableResult
+    func sheetSettled() async -> Bool {
         let deadline = CACurrentMediaTime() + 1
         while CACurrentMediaTime() < deadline {
-            guard let controller, let model = sheetFrame, let drawn = drawnSheetFrame else { return }
+            guard let controller, let model = sheetFrame, let drawn = drawnSheetFrame else { return false }
             if controller.transitionCoordinator == nil,
                abs(model.minY - drawn.minY) < 0.5, abs(model.height - drawn.height) < 0.5 {
-                return
+                return true
             }
             await DisplayFrame.next()
         }
+        return false
     }
 
     /// The sheet's frame as drawn now, in window points.
