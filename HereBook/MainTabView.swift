@@ -20,18 +20,22 @@ struct MainTabView: View {
     @State private var bottomSafeArea: CGFloat = 0
     /// The mini player's tap grows the player's panel out of the accessory to the large
     /// height, where the sheet takes its place (decision 82, as the reader bar's pull).
-    @State private var miniPlayer = MiniPlayerExpansion()
-    private var pull: PlayerPull { miniPlayer.pull }
-    @State private var playerReveal = PlayerSheetReveal()
-    @State private var pullEnding: Task<Void, Never>?
-    /// The sheet's top as drawn, in window points: where a close's panel starts. Kept out of
-    /// SwiftUI's state: nothing drawn reads it, and the sheet reports it at every frame it
-    /// moves.
-    @State private var playerSheet = PlayerSheetPlace()
+    @State private var miniPlayer: MiniPlayerExpansion
+    /// The hand-offs between the panel and the sheet (`PlayerSheetHandOff`), the panel's pull
+    /// the mini player's.
+    @State private var handOff: PlayerSheetHandOff
+    private var pull: PlayerPull { handOff.pull }
+    private var playerReveal: PlayerSheetReveal { handOff.reveal }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    init() {
+        let miniPlayer = MiniPlayerExpansion()
+        _miniPlayer = State(initialValue: miniPlayer)
+        _handOff = State(initialValue: PlayerSheetHandOff(pull: miniPlayer.pull))
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -89,8 +93,18 @@ struct MainTabView: View {
             }
             playerReveal.onDragBegan = { frame, rest in sheetDragBegan(frame, rest: rest) }
             playerReveal.onDimmingSeen = { dimming, appearance in dimming.remember(for: appearance, in: model.defaults) }
-            playerReveal.onDragMoved = { dy in pull.move(to: playerSheet.dragStart + dy) }
-            playerReveal.onDragEnded = { velocity, cancelled in sheetDragEnded(velocity: velocity, cancelled: cancelled) }
+            handOff.host = PlayerSheetHandOff.Host(
+                // One sheet at a time: with the first-run or consent screen up the player
+                // waits, as the system's presentation would.
+                canPresent: { !model.isFullPlayerPresented && model.onboarding == nil && model.playing.book != nil },
+                present: { _ in
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { model.showFullPlayer() }
+                },
+                isPresented: { model.isFullPlayerPresented },
+                dismiss: { model.isFullPlayerPresented = false },
+                ended: { miniPlayer.hidesContent = false })
         }
         .fullScreenCover(item: $model.reader) { route in
             // Another book while the cover is up (Open in Reader from the full player over
@@ -103,10 +117,10 @@ struct MainTabView: View {
             FullPlayerView(
                 opening: .large, screenHeight: screenHeight,
                 onSheetFrame: { frame in
-                    playerSheet.top = frame?.minY
+                    handOff.sheetFrame(frame)
                     // Under a drag the panel took over, its end shows the sheet (after the
                     // hidden sheet has come to rest), not the sheet's own moves.
-                    if frame != nil, !playerSheet.followsDrag { pullSheetShown() }
+                    if frame != nil, !handOff.followsDrag { handOff.sheetShown() }
                 },
                 reveal: playerReveal,
                 // Open in Reader slides the sheet away, then the reader comes up.
@@ -132,8 +146,7 @@ struct MainTabView: View {
     }
 
     /// The mini player was tapped: the panel comes out of the accessory, drawn there first,
-    /// and goes up to the large height, where the sheet is presented with no animation; the
-    /// panel goes once the sheet is on screen (`pullSheetShown`).
+    /// and goes up to the large height, where the sheet takes its place (`PlayerSheetHandOff`).
     private func expandPlayer() {
         // One sheet at a time: with the first-run or consent screen up the player waits, as
         // the system's presentation would.
@@ -143,26 +156,7 @@ struct MainTabView: View {
             model.showFullPlayer()
             return
         }
-        let geometry = geometry(miniPlayer: frame)
-        pull.expand(geometry, to: .large)
-        Task {
-            await DisplayFrame.next()
-            guard pull.settling == .large, pull.geometry == geometry else { return }
-            withAnimation(PlayerPullLook.expand, completionCriteria: .logicallyComplete) {
-                pull.top = geometry.top(for: .large)
-            } completion: {
-                guard pull.settling == .large else { return }
-                guard !model.isFullPlayerPresented, model.onboarding == nil, model.playing.book != nil else {
-                    endPull()
-                    return
-                }
-                playerReveal.isPending = true
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { model.showFullPlayer() }
-                pull.limitHandOff { recoverPull() }
-            }
-        }
+        handOff.expand(geometry(miniPlayer: frame), to: .large)
     }
 
     /// The panel's shapes out of the mini player at `frame`, dimming the tab view as the
@@ -187,43 +181,16 @@ struct MainTabView: View {
 
     /// The player closes (its close button, a swipe down that let it go drawn at `swiped`)
     /// back into the mini player, the tap's expansion backward (the owner's request): the
-    /// panel shows where the sheet is drawn, the sheet goes hidden in the same update and is
-    /// dismissed unseen (a swipe's dismissal goes on as the system runs it), and the panel
-    /// shrinks into the accessory, whose content shows again as it lands. Only where the tap
-    /// expands it; else (false) the sheet slides away.
+    /// panel shows where the sheet is drawn and shrinks into the accessory, whose content
+    /// shows again as it lands (`PlayerSheetHandOff.close`). Only where the tap expands it;
+    /// else (false) the sheet slides away.
     private func closePlayerIntoMiniPlayer(swiped: CGRect? = nil) -> Bool {
         // A swipe's dismissal has been reported already (`playerDismissed`): the sheet is
         // still on screen, sliding away.
         guard canExpandPlayer, swiped != nil || model.isFullPlayerPresented, model.playing.isListened,
               playerReveal.canCollapse, !pull.isActive, let frame = miniPlayer.frame
         else { return false }
-        let geometry = geometry(miniPlayer: frame)
-        guard let start = swiped.map(geometry.swipeStart) ?? playerSheet.top.map({ (top: $0, drop: 0) }) else { return false }
-        let isSwipe = swiped != nil
-        pull.collapse(geometry, from: start.top, drop: start.drop)
-        pull.limitHandOff { recoverPull() }
-        playerReveal.closeIntoPanel()
-        Task {
-            // The panel has been drawn where the sheet was, where its way starts.
-            await DisplayFrame.next()
-            guard pull.settling == .dismiss, pull.geometry == geometry else { return }
-            if !isSwipe {
-                playerReveal.afterTransition {
-                    var transaction = Transaction()
-                    transaction.disablesAnimations = true
-                    withTransaction(transaction) { model.isFullPlayerPresented = false }
-                }
-            }
-            // A swipe's speed carries on as a release's does; a tap's way starts at rest.
-            withAnimation(isSwipe ? PlayerPullLook.settle : PlayerPullLook.expand, completionCriteria: .logicallyComplete) {
-                pull.top = geometry.top(for: .dismiss)
-                pull.drop = 0
-            } completion: {
-                guard pull.settling == .dismiss, pull.geometry == geometry else { return }
-                endPull()
-            }
-        }
-        return true
+        return handOff.close(geometry(miniPlayer: frame), swiped: swiped, sheetTop: handOff.lastFrame?.minY)
     }
 
     /// A finger began moving the open sheet (from `rest` to `frame`, window points): the
@@ -238,111 +205,13 @@ struct MainTabView: View {
         let geometry = geometry(miniPlayer: miniFrame)
         let isLarge = rest.minY < (geometry.compactTop + geometry.largeTop) / 2
         guard !(isLarge && frame.minY < rest.minY) else { return false }
-        pull.begin(geometry, top: frame.minY)
-        playerSheet.dragStart = pull.top ?? frame.minY
-        playerSheet.followsDrag = true
-        playerReveal.followIntoPanel()
+        handOff.dragBegan(geometry, frame: frame)
         return true
     }
 
-    /// The finger let the sheet's panel go: back into the mini player, the sheet dismissed
-    /// unseen, as a close; or to a height, where the hidden sheet goes too and shows again
-    /// once the panel and it are there.
-    private func sheetDragEnded(velocity: CGFloat, cancelled: Bool) {
-        guard let (target, top) = pull.release(velocity: velocity, closes: !cancelled),
-              let geometry = pull.geometry
-        else { return }
-        pull.limitHandOff { recoverPull() }
-        if target == .dismiss {
-            playerReveal.closeIntoPanel()
-            playerReveal.afterTransition {
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { model.isFullPlayerPresented = false }
-            }
-        } else {
-            playerReveal.setDetent?(target == .large ? .large : .compact)
-        }
-        withAnimation(PlayerPullLook.settle, completionCriteria: .logicallyComplete) {
-            pull.top = top
-        } completion: {
-            guard pull.settling == target, pull.geometry == geometry else { return }
-            guard target != .dismiss else {
-                endPull()
-                return
-            }
-            Task {
-                await playerReveal.sheetSettled()
-                guard pull.settling == target, model.isFullPlayerPresented else { return }
-                endPull()
-            }
-        }
-    }
-
-    /// The sheet's first frame after the panel presented it, hidden (`PlayerSheetReveal`): a
-    /// frame on, the panel goes and the sheet shows in the same update.
-    private func pullSheetShown() {
-        // Closing into the mini player: the sheet stays hidden until it is gone.
-        guard pull.settling != .dismiss else { return }
-        guard pull.settling != nil else {
-            playerReveal.show()
-            return
-        }
-        guard pullEnding == nil else { return }
-        let target = pull.settling
-        pullEnding = Task {
-            await DisplayFrame.next()
-            // Not while the system still presents it: its glass shown mid-way could stay
-            // unseen until the sheet moved again (owner, seen once over the reader).
-            await playerReveal.sheetSettled()
-            guard pull.settling == target else {
-                pullEnding = nil
-                return
-            }
-            endPull()
-            await DisplayFrame.next()
-            playerReveal.show()
-            pullEnding = nil
-        }
-    }
-
-    private func endPull() {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            pull.end()
-            miniPlayer.hidesContent = false
-        }
-        playerSheet.followsDrag = false
-    }
-
-    /// A hand-off that never finished (`PlayerPull.limitHandOff`): the panel goes, and a sheet
-    /// still presented shows where it is; one that never came won't come hidden later.
-    private func recoverPull() {
-        pullEnding?.cancel()
-        pullEnding = nil
-        playerReveal.isPending = false
-        let closes = pull.settling == .dismiss
-        endPull()
-        if model.isFullPlayerPresented, !closes { playerReveal.show() }
-    }
-
     private func playerDismissed() {
-        playerSheet.top = nil
-        playerSheet.followsDrag = false
-        playerReveal.sheetGone()
-        // A close's panel goes on into the mini player.
-        if pull.isActive, pull.settling != .dismiss { endPull() }
+        handOff.sheetGone()
     }
-}
-
-/// Where the player sheet is, as it reports it: not observed.
-private final class PlayerSheetPlace {
-    var top: CGFloat?
-    /// The panel's top as it took the sheet's place under a finger (`sheetDragBegan`).
-    var dragStart: CGFloat = 0
-    /// The panel holds the sheet's place under a drag, from its start until the pull ends.
-    var followsDrag = false
 }
 
 /// The screen's size and bottom safe area, measured together.

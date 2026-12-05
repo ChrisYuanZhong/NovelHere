@@ -54,6 +54,14 @@ final class PlayerPull {
 
     var isActive: Bool { geometry != nil }
 
+    /// This pull, for what runs later to tell it from a later one (`isCurrent`): every
+    /// `begin`, `expand`, `collapse` and `end` makes a new one.
+    var token: Int { generation }
+
+    func isCurrent(_ token: Int) -> Bool {
+        generation == token
+    }
+
     func begin(_ geometry: PlayerPullGeometry, top: CGFloat) {
         generation += 1
         self.geometry = geometry

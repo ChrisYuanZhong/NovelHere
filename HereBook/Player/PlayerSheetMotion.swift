@@ -276,7 +276,9 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     /// The system's dimming beside the presenter as it rests under each sheet, with the
     /// appearance it is drawn for (`restingDimming`).
     var onDimmingSeen: ((SheetDimming, SheetDimming.Appearance) -> Void)?
-    private var hidden: [(view: UIView, mask: CALayer?)] = []
+    /// The views hidden, with their masks, and whether their touches were stopped here (a
+    /// hidden sheet takes none: an empty mask, unlike opacity 0, would leave it touchable).
+    private var hidden: [HiddenView] = []
     /// The presenter, its tint undimmed while the sheet is hidden, and the tab view it
     /// hosts, kept dimmed meanwhile.
     private weak var undimmedPresenter: UIView?
@@ -330,7 +332,7 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
                 $0 !== presenter && String(describing: type(of: $0)).contains("Dimming")
             }
         }
-        hidden = views.map { ($0, $0.layer.mask) }
+        hidden = views.map { HiddenView(view: $0, mask: $0.layer.mask) }
         undimPresenter()
         #if DEBUG
         Self.logger.debug("Sheet hidden: \(views.map { String(describing: type(of: $0)) }.joined(separator: ", "), privacy: .public)")
@@ -339,6 +341,18 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         CATransaction.setDisableActions(true)
         for view in views { view.layer.mask = CALayer() }
         CATransaction.commit()
+        // A finger on the sheet keeps its touch until it lifts (`sheetDragged`).
+        if dragStart == nil { stopTouches() }
+    }
+
+    /// The hidden sheet and its dimming take no touches: they reach the panel's shield and the
+    /// presenter under it. Only what this stops is given back (`restore`): a view the system
+    /// had made untouchable stays the system's.
+    private func stopTouches() {
+        for index in hidden.indices where hidden[index].view?.isUserInteractionEnabled == true {
+            hidden[index].view?.isUserInteractionEnabled = false
+            hidden[index].stoppedTouches = true
+        }
     }
 
     /// The system's dimming beside the presenter as it rests under the sheet, a modal sheet's
@@ -371,7 +385,10 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         guard !hidden.isEmpty else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for (view, mask) in hidden { view.layer.mask = mask }
+        for entry in hidden {
+            entry.view?.layer.mask = entry.mask
+            if entry.stoppedTouches { entry.view?.isUserInteractionEnabled = true }
+        }
         CATransaction.commit()
         hidden = []
         redimPresenter()
@@ -415,6 +432,13 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         guard hidesWithPanel else { return }
         hidesWithPanel = false
         hide()
+    }
+
+    /// A close's panel has landed in its source: the presenter's tint is the system's again
+    /// (the sheet is gone or going). A swipe's dismissal is reported before the sheet hides
+    /// (`sheetGone` then finds nothing to restore), so the close's own end restores it.
+    func closeEnded() {
+        redimPresenter(sheetStays: false)
     }
 
     /// The sheet's dismissal is over (as SwiftUI reports it: for a swipe, as the finger lets
@@ -539,6 +563,8 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
             let velocity = cancelled
                 ? 0 : dragVelocity.velocity(liftedAt: gesture.translation(in: nil).y, time: CACurrentMediaTime())
             onDragEnded?(velocity, cancelled)
+            // The finger is off the hidden sheet: it takes no touches until it shows.
+            stopTouches()
         }
     }
 
@@ -574,9 +600,38 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
             action()
             return
         }
-        coordinator.animate(alongsideTransition: nil) { _ in
-            MainActor.assumeIsolated { action() }
+        let once = RunOnce(action)
+        // A coordinator that can't queue the completion may run it all the same, or not: the
+        // action then waits for the transition to end, and runs once either way.
+        if !coordinator.animate(alongsideTransition: nil, completion: { _ in MainActor.assumeIsolated { once.run() } }) {
+            Task {
+                await transitionsEnded()
+                once.run()
+            }
         }
+    }
+
+    /// Waits (a second at most, at any frame rate) until no presentation or dismissal of the
+    /// sheet runs.
+    func transitionsEnded() async {
+        let deadline = CACurrentMediaTime() + 1
+        while CACurrentMediaTime() < deadline, controller?.transitionCoordinator != nil {
+            await DisplayFrame.next()
+        }
+    }
+
+    /// The sheet now, to tell it from a later one (`isPresenting`).
+    var sheet: AnyObject? { controller }
+
+    /// Whether `sheet` is still the sheet, presented and not on its way out.
+    func isPresenting(_ sheet: AnyObject) -> Bool {
+        guard let controller, controller === sheet else { return false }
+        return controller.presentingViewController != nil && !controller.isBeingDismissed
+    }
+
+    /// Dismisses the sheet with no animation, past SwiftUI (whose presentation is off already).
+    func dismissSheet() {
+        controller?.presentingViewController?.dismiss(animated: false)
     }
 
     /// Waits (a second at most, at any frame rate) until the system is done with the sheet:
@@ -615,5 +670,29 @@ extension PlayerSheetReveal {
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
         true
+    }
+}
+
+/// A view the sheet's hiding covered, and what it had (held weakly: a dismissed sheet's views
+/// go with it).
+private struct HiddenView {
+    weak var view: UIView?
+    var mask: CALayer?
+    var stoppedTouches = false
+}
+
+/// An action run at most once, whichever of its callers comes first.
+@MainActor
+private final class RunOnce {
+    private var action: (@MainActor () -> Void)?
+
+    init(_ action: @escaping @MainActor () -> Void) {
+        self.action = action
+    }
+
+    func run() {
+        let action = action
+        self.action = nil
+        action?()
     }
 }
