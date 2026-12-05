@@ -139,7 +139,7 @@ public struct ListeningPreferences: Sendable, Equatable {
     public var skipsFrontMatter: Bool
     /// 跳转步长 (PLAN 8): the buttons' and Siri's 后退 / 前进 and 跳回 / 跳过 (requests-9).
     public var steps: StepSettings
-    /// Short Sentences (decision 92): the sentences and paragraphs steps pass over.
+    /// Short Sentences (decision 92): the sentences and paragraphs steps back pass over.
     public var shortUnits: ShortUnitSkipping
     /// "向后保留": with `.keepAll` what was heard is pinned (`PieceAudioSource.markPlayed`).
     public var behind: BufferSettings.Behind

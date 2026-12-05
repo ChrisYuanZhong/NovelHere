@@ -217,9 +217,9 @@ public enum StepButtonStyle: String, Sendable, Hashable, Codable, CaseIterable {
     public static let `default` = StepButtonStyle.arrows
 }
 
-/// Short sentences and paragraphs (decision 92): a sentence or paragraph step, and Repeat
-/// Sentence, passes over one that lasts less than `shorterThan` seconds of 1× audio, as if it
-/// were part of the one before it ("嗯。" goes with what precedes it). Durations are stored
+/// Short sentences and paragraphs (decision 92): a backward sentence or paragraph step, and
+/// Repeat Sentence, passes over one that lasts less than `shorterThan` seconds of 1× audio, as
+/// if it were part of the one before it; forward steps count every unit ("嗯。" goes with what precedes it). Durations are stored
 /// audio where there is some, else estimated from the text, as for time steps; both are
 /// measured at 1× so the speed does not change which units are short.
 ///

@@ -66,9 +66,10 @@ public struct SeekResult: Sendable, Hashable {
 /// Units:
 /// - `sentence`, `paragraph`, `chapter`: index arithmetic on the unit containing the position
 ///   (backward 1 = the previous sentence / paragraph / chapter start, wherever the position is
-///   inside the current one). Short sentences and paragraphs go with the one before them
-///   (`shortUnits`, decision 92): a step neither lands on nor counts them, and "the start of
-///   the current sentence" (amount 0) is the start of the sentence a short one goes with.
+///   inside the current one). Going back, short sentences and paragraphs go with the one
+///   before them (`shortUnits`, decision 92): a backward step neither lands on nor counts
+///   them, and "the start of the current sentence" (amount 0) is the start of the sentence a
+///   short one goes with. Forward steps count every unit.
 /// - `character`: UTF-16 units of display text; lands on the start of the containing sentence.
 /// - `word`: each CJK character is a word, as is each whitespace-delimited run of other
 ///   characters; lands on the start of the sentence containing the n-th word.
@@ -183,22 +184,16 @@ public struct SeekUnits: Sendable, Hashable {
 
     private enum Grain { case sentence, paragraph }
 
-    /// `amount` sentences or paragraphs from `current`, passing over short ones.
+    /// `amount` sentences or paragraphs from `current`; going back passes over short ones.
     private func countedTarget<Source>(
         amount: Int, forward: Bool, current: Cursor, grain: Grain, walker: inout Walker<Source>
     ) -> SeekResult {
         var cursor = forward ? current : countedStart(unitStart(current, grain, &walker), grain: grain, walker: &walker)
         for _ in 0..<amount {
             if forward {
-                guard var next = nextUnit(cursor, grain, &walker) else {
+                // Forward counts every unit, short ones too (decision 92: going back only).
+                guard let next = nextUnit(cursor, grain, &walker) else {
                     return SeekResult(position: walker.position(cursor), boundary: .bookEnd)
-                }
-                // Short units after it go with the unit just passed.
-                var passed: TimeInterval = 0
-                while next.index > 0, let length = shortLength(next, grain, &walker), passed + length <= shortUnits.limit,
-                      let after = nextUnit(next, grain, &walker) {
-                    passed += length
-                    next = after
                 }
                 cursor = next
             } else {

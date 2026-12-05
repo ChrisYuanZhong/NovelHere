@@ -92,7 +92,7 @@ public enum ListeningSettings {
     public static let stepButtonStyle = SettingKey("player.stepButtonStyle", default: StepButtonStyle.default)
 
     /// Short Sentences (decision 92): a sentence or paragraph shorter than this many seconds
-    /// of 1× audio is passed over by sentence and paragraph steps (`ShortUnitSkipping`); 0 is
+    /// of 1× audio is passed over by sentence and paragraph steps back (`ShortUnitSkipping`); 0 is
     /// off.
     public static let shortUnitSeconds = SettingKey(
         "listening.shortUnitSeconds", default: ShortUnitSkipping.defaultShorterThan)

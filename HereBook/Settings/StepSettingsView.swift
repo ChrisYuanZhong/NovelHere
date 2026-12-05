@@ -158,9 +158,9 @@ struct StepSummaryRow: View {
     }
 }
 
-/// Short Sentences (decision 92): sentence and paragraph steps, and Repeat Sentence, pass
-/// over sentences and paragraphs shorter than a number of seconds, up to a limit in a row
-/// (`ShortUnitSkipping`). Both are seconds at 1×.
+/// Short Sentences (decision 92): going back by sentence or paragraph, and Repeat Sentence,
+/// skip sentences and paragraphs shorter than a number of seconds, up to a limit in a row
+/// (`ShortUnitSkipping`); going forward skips nothing. Both are seconds at 1×.
 private struct ShortSentencesSection: View {
     @Environment(AppModel.self) private var model
     @State private var pending = PendingChanges()
@@ -170,21 +170,21 @@ private struct ShortSentencesSection: View {
         let limit = pending.setting(ListeningSettings.shortUnitLimitSeconds, in: model) { $0.shortUnitLimitSeconds }
         Section {
             StepperRow(
-                title: Text("Shorter Than", comment: "Skip Steps → Short Sentences: sentences and paragraphs shorter than this many seconds are passed over (decision 92)."),
+                title: Text("Shorter Than", comment: "Skip Steps → Short Sentences: going back, sentences and paragraphs shorter than this many seconds are skipped (decision 92)."),
                 value: shorter, in: ShortUnitSkipping.shorterThanRange, step: ShortUnitSkipping.shorterThanStep,
                 shown: shorter.wrappedValue > 0
                     ? Self.seconds(shorter.wrappedValue)
                     : String(localized: "Off"))
             if shorter.wrappedValue > 0 {
                 StepperRow(
-                    title: Text("At Most", comment: "Skip Steps → Short Sentences: how many seconds of short sentences in a row may be passed over (decision 92)."),
+                    title: Text("At Most", comment: "Skip Steps → Short Sentences: how many seconds of short sentences in a row going back may skip (decision 92)."),
                     value: limit, in: ShortUnitSkipping.limitRange, step: ShortUnitSkipping.limitStep,
                     shown: Self.seconds(limit.wrappedValue))
             }
         } header: {
-            Text("Short Sentences", comment: "Skip Steps section header: sentence and paragraph steps pass over short ones (decision 92).")
+            Text("Short Sentences", comment: "Skip Steps section header: going back by sentence or paragraph skips short ones (decision 92).")
         } footer: {
-            Text("Sentence and paragraph steps, and Repeat Sentence, skip sentences and paragraphs shorter than this, up to the limit in a row. Times are at 1× speed.", comment: "Skip Steps, footer of the Short Sentences section (decision 92).")
+            Text("Going back a sentence or paragraph, or repeating a sentence, skips sentences and paragraphs shorter than this, up to At Most in a row. Going forward skips nothing. Times are at 1× speed.", comment: "Skip Steps, footer of the Short Sentences section (decision 92).")
         }
         .saveFailureAlert($pending.failure)
     }
