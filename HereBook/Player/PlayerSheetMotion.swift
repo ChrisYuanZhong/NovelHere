@@ -52,10 +52,8 @@ final class PlayerSheetMotion {
     func follow(_ onFrame: @escaping (CGFloat?) -> Void) {
         self.onFrame = onFrame
         guard link == nil else { return }
-        let link = CADisplayLink(target: DisplayLinkTarget(self), selector: #selector(DisplayLinkTarget.fire))
-        link.preferredFrameRateRange = FrameRate.range
-        link.add(to: .main, forMode: .common)
-        self.link = link
+        link = FrameRate.displayLink(
+            target: DisplayLinkTarget(self), selector: #selector(DisplayLinkTarget.fire), in: marker?.window?.windowScene)
     }
 
     func stop() {
@@ -87,7 +85,7 @@ final class PlayerSheetMotion {
             let to = Self.height(animation.toValue, component) ?? (animation.isAdditive ? 0 : layer.bounds.height)
             let value: CGFloat
             if let spring = animation as? CASpringAnimation, let from {
-                let remaining = SheetSpring(spring).remaining(after: max(elapsed, 0))
+                let remaining = Spring(spring).remaining(after: max(elapsed, 0), initialVelocity: spring.initialVelocity)
                 value = to + (from - to) * remaining
             } else if let presented = layer.presentation()?.bounds.height {
                 // Not a spring: as drawn now.
@@ -120,50 +118,21 @@ final class PlayerSheetMotion {
     }
 }
 
-/// A spring's share of its way still to go after a time (1 at the start, 0 at rest), as
-/// Core Animation runs a `CASpringAnimation`: a damped oscillator of its mass, stiffness and
-/// damping, starting with its initial velocity toward its end (in lengths of the way a
-/// second).
-struct SheetSpring: Equatable {
-    var mass: CGFloat
-    var stiffness: CGFloat
-    var damping: CGFloat
-    var initialVelocity: CGFloat
-
-    init(mass: CGFloat, stiffness: CGFloat, damping: CGFloat, initialVelocity: CGFloat) {
-        self.mass = mass
-        self.stiffness = stiffness
-        self.damping = damping
-        self.initialVelocity = initialVelocity
-    }
-
+/// The spring Core Animation runs for a `CASpringAnimation`: SwiftUI's spring of its mass,
+/// stiffness and damping, overdamped only where the animation allows it (Core Animation
+/// otherwise damps it critically, as SwiftUI does).
+extension Spring {
     init(_ animation: CASpringAnimation) {
         self.init(
             mass: animation.mass, stiffness: animation.stiffness, damping: animation.damping,
-            initialVelocity: animation.initialVelocity)
+            allowOverDamping: animation.allowsOverdamping)
     }
 
-    func remaining(after time: CGFloat) -> CGFloat {
-        guard mass > 0, stiffness > 0, time > 0 else { return 1 }
-        let omega = (stiffness / mass).squareRoot()
-        let zeta = damping / (2 * (stiffness * mass).squareRoot())
-        // x(0) = 1, x'(0) = -v0.
-        let v0 = initialVelocity
-        if abs(zeta - 1) < 1e-6 {
-            return exp(-omega * time) * (1 + (omega - v0) * time)
-        } else if zeta < 1 {
-            let omegaD = omega * (1 - zeta * zeta).squareRoot()
-            let b = (zeta * omega - v0) / omegaD
-            return exp(-zeta * omega * time) * (cos(omegaD * time) + b * sin(omegaD * time))
-        } else {
-            let root = omega * (zeta * zeta - 1).squareRoot()
-            let r1 = -zeta * omega + root
-            let r2 = -zeta * omega - root
-            // x = c1 e^(r1 t) + c2 e^(r2 t), c1 + c2 = 1, r1 c1 + r2 c2 = -v0.
-            let c1 = (-v0 - r2) / (r1 - r2)
-            let c2 = 1 - c1
-            return c1 * exp(r1 * time) + c2 * exp(r2 * time)
-        }
+    /// The share of its way still to go after `time` (1 at the start, 0 at rest), begun with
+    /// `initialVelocity` toward its end, in lengths of the way a second (a
+    /// `CASpringAnimation`'s).
+    func remaining(after time: TimeInterval, initialVelocity: Double) -> Double {
+        1 - value(target: 1.0, initialVelocity: initialVelocity, time: max(time, 0))
     }
 }
 

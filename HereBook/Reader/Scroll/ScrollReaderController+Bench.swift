@@ -151,10 +151,7 @@
                 "Bench start: \(controller.isContinuous ? "infiniteScroll" : "scroll", privacy: .public), chapter \(place.chapterIndex), footprint \(Self.megabytes(self.footprintStart)) MB"
             )
             beginPhase(.down, controller)
-            let link = CADisplayLink(target: self, selector: #selector(tick))
-            link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-            link.add(to: .main, forMode: .common)
-            self.link = link
+            self.link = FrameRate.displayLink(target: self, selector: #selector(tick), in: nil)
         }
 
         @objc private func tick(_ link: CADisplayLink) {

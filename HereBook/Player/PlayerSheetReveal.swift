@@ -173,7 +173,9 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     /// and the panel's player drew its blues gray where the sheet's are blue (measured,
     /// iOS 27.2). Undimmed while the sheet is hidden; the tab view the presenter hosts, under
     /// the panel, stays dimmed, as under the sheet (its blue tab icon, blurred under the
-    /// panel's glass, went gray as the sheet took the panel's place).
+    /// panel's glass, went gray as the sheet took the panel's place). An explicit tint on the
+    /// panel's player does not keep its blues (they went gray for the two frames the sheet
+    /// was presented hidden, measured, iOS 27.2): the presenter's own mode has to change.
     private func undimPresenter() {
         guard let presenter = controller?.presentingViewController?.view, presenter.tintAdjustmentMode == .dimmed,
               presenter.superview?.tintAdjustmentMode != .dimmed

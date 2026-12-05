@@ -56,12 +56,8 @@ struct PlayerPullGeometry: Equatable {
         symbols: [String] = [], itemWidth: CGFloat = 0, systemDimming: SheetDimming? = nil,
         capsuleGlassStays: Bool = false
     ) -> PlayerPullGeometry {
-        let compact = PlayerSheetHeight.compact(
-            column: PlayerSheetHeight.remembered[dynamicTypeSize] ?? PlayerSheetHeight.estimatedColumn,
-            bar: PlayerSheetHeight.bar, screenHeight: screen.height)
-        let large = PlayerSheetTravel.largeHeight(
-            measured: PlayerSheetHeight.rememberedLarge[screen.height], screenHeight: screen.height,
-            inset: PlayerSheetTravel.largeInset) ?? compact
+        let compact = PlayerSheetHeight.currentCompact(dynamicTypeSize: dynamicTypeSize, screenHeight: screen.height)
+        let large = PlayerSheetTravel.currentLarge(screenHeight: screen.height) ?? compact
         return PlayerPullGeometry(
             capsule: capsule, screen: screen, compactHeight: compact, largeHeight: large,
             sheet: FloatingSheet.current(screen: screen), symbols: symbols, itemWidth: itemWidth,
@@ -86,9 +82,9 @@ struct PlayerPullGeometry: Equatable {
     nonisolated static let iconFade: CGFloat = 0.25
     nonisolated static let contentFade: ClosedRange<CGFloat> = 0.15...0.6
     /// The reader's dimming at the large height, under the panel and under the real sheet
-    /// alike (the reader's `playerDim`): the system's took the dark page's 37 of 255 down to
-    /// about 15 (measured, iOS 27.2), tinted green over the reader's cover, which is why the
-    /// reader draws its own.
+    /// alike (the reader's `ReaderPlayerDimming`): the system's took the dark page's 37 of
+    /// 255 down to about 15 (measured, iOS 27.2), tinted green over the reader's cover, which
+    /// is why the reader draws its own.
     nonisolated static let largeDim: CGFloat = 0.6
 
     /// The panel's drawn top at compact (the floating sheet's).
@@ -115,7 +111,7 @@ struct PlayerPullGeometry: Equatable {
 
     /// The share of the way from the compact top to the large top that `top` has come (0 at
     /// compact and below, 1 at large): the panel's `fullness`, and the dimming's share under
-    /// the real sheet at the same top (the reader's `playerDim`). Pure.
+    /// the real sheet at the same top (the reader's `ReaderPlayerDimming`). Pure.
     nonisolated static func sheetShare(top: CGFloat, compactTop: CGFloat, largeTop: CGFloat) -> CGFloat {
         guard compactTop - largeTop > 0.5 else { return top <= largeTop ? 1 : 0 }
         return clamp((compactTop - top) / (compactTop - largeTop))
@@ -228,9 +224,9 @@ struct PlayerPullGeometry: Equatable {
 
     /// The dimming under the panel drawn `drop` below its place at `top` (a swiped sheet's,
     /// `PlayerPull.drop`), as under the sheet drawn there: the reader's goes with the sheet's
-    /// top (its `playerDim`); the system's, where it dims at compact (the tab view's), with
-    /// the share of the sheet's height still on the screen (measured, iOS 27.2: 0.22 with
-    /// the compact sheet's top 137 of its 254 points down).
+    /// top (its `ReaderPlayerDimming`); the system's, where it dims at compact (the tab
+    /// view's), with the share of the sheet's height still on the screen (measured, iOS 27.2:
+    /// 0.22 with the compact sheet's top 137 of its 254 points down).
     func dim(top: CGFloat, drop: CGFloat) -> CGFloat {
         guard dimAtCompact > 0 else { return dim(top: top + drop) }
         let room = screen.height - top

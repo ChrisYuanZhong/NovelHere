@@ -112,10 +112,7 @@
             lastFrame = nil
             restedAfter = nil
             tapped = CACurrentMediaTime()
-            let link = CADisplayLink(target: self, selector: #selector(frame))
-            link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-            link.add(to: .main, forMode: .common)
-            self.link = link
+            self.link = FrameRate.displayLink(target: self, selector: #selector(frame), in: nil)
         }
 
         @objc private func frame(_ link: CADisplayLink) {

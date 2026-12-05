@@ -55,6 +55,13 @@ enum PlayerSheetHeight {
     /// open's layout follows a drag up from compact by the measured way (decision 76).
     static var rememberedLarge: [CGFloat: CGFloat] = [:]
 
+    /// The compact detent as it would be now at `dynamicTypeSize`: with the column `measured`
+    /// (the sheet's own, as laid out), else as last measured at this text size in this
+    /// process, else the estimate. The sheet's detents and the pull's panel both take it here.
+    static func currentCompact(column measured: CGFloat? = nil, dynamicTypeSize: DynamicTypeSize, screenHeight: CGFloat) -> CGFloat {
+        compact(column: measured ?? remembered[dynamicTypeSize] ?? estimatedColumn, bar: bar, screenHeight: screenHeight)
+    }
+
     static func accepts(width: CGFloat) -> Bool {
         width >= minimumMeasuredWidth
     }

@@ -24,10 +24,7 @@ private final class DisplayFrameTick: NSObject {
 
     func start() {
         // The link keeps its target (this) until it is invalidated at the tick.
-        let link = CADisplayLink(target: self, selector: #selector(tick))
-        link.preferredFrameRateRange = FrameRate.range
-        link.add(to: .main, forMode: .common)
-        self.link = link
+        link = FrameRate.displayLink(target: self, selector: #selector(tick), in: nil)
     }
 
     @objc private func tick() {

@@ -60,12 +60,20 @@ enum PlayerOverReader {
     }
 }
 
-/// The player sheet's top on screen while it is up over the reader, for 回到朗读位置 above it.
-/// It changes with every frame the sheet moves, so only the button's own line reads it: the
-/// reader's page is not drawn again per report (as decision 65 keeps the reader's copy of
-/// the frame out of what the page observes).
+/// Where the player sheet is while it is up over the reader: its top for 回到朗读位置 above
+/// it, and its drawn top and layout's travel for the dimming the reader draws under it. They
+/// change with every frame the sheet moves, so only the button's own line and the dimming
+/// read them: the reader's page is not drawn again per report (as decision 65 keeps the
+/// reader's copy of the frame out of what the page observes).
 @Observable
 final class PlayerSheetPlacement {
     /// `PlayerOverReader.sheetTop`: nil with no player sheet, or none at the bottom.
     var top: CGFloat?
+    /// The sheet's drawn top (window points) and its layout's share of the large height, for
+    /// the reader's dimming; nil and 0 with no sheet.
+    var drawnTop: CGFloat?
+    var travel: CGFloat = 0
+    /// The reader is dimmed under the sheet (above compact), covered as under a modal sheet:
+    /// changes only as the dimming comes and goes.
+    var coversReader = false
 }

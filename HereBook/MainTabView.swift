@@ -98,6 +98,7 @@ struct MainTabView: View {
                 // waits, as the system's presentation would.
                 canPresent: { !model.isFullPlayerPresented && model.onboarding == nil && model.playing.book != nil },
                 present: { _ in withoutAnimation { model.showFullPlayer() } },
+                presentSliding: { _ in model.showFullPlayer() },
                 isPresented: { model.isFullPlayerPresented },
                 dismiss: { model.isFullPlayerPresented = false },
                 ended: { miniPlayer.hidesContent = false })

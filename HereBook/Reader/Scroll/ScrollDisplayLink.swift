@@ -1,5 +1,6 @@
 import OSLog
 import QuartzCore
+import UIKit
 
 /// The target of a display link that moves the scrolling text frame by frame (the scrub,
 /// `+Scrub`; Back to Listening Position's glide, `+Scrolling`), holding the reader weakly: a
@@ -13,16 +14,14 @@ final class ScrollDisplayLink: NSObject {
         private static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Reader")
     #endif
 
-    /// A link added to the main run loop's common modes (it runs while a finger is down), at
-    /// up to 120 Hz (`FrameRate`); `name` is for the DEBUG log of its target's life.
+    /// A link on the reader's scene's display, added to the main run loop's common modes (it
+    /// runs while a finger is down), at up to 120 Hz (`FrameRate.displayLink`); `name` is for
+    /// the DEBUG log of its target's life.
     static func make(
         for controller: ScrollReaderController, name: String, tick: @escaping (ScrollReaderController, CADisplayLink) -> Void
     ) -> CADisplayLink {
         let target = ScrollDisplayLink(controller: controller, name: name, tick: tick)
-        let link = CADisplayLink(target: target, selector: #selector(fire))
-        link.preferredFrameRateRange = FrameRate.range
-        link.add(to: .main, forMode: .common)
-        return link
+        return FrameRate.displayLink(target: target, selector: #selector(fire), in: controller.view.window?.windowScene)
     }
 
     private init(controller: ScrollReaderController, name: String, tick: @escaping (ScrollReaderController, CADisplayLink) -> Void) {

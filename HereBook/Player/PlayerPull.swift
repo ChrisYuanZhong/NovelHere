@@ -119,16 +119,19 @@ final class PlayerPull {
         isDragging = false
     }
 
-    /// The panel waits on the system now (a sheet presented, dismissed or moved under it): if
-    /// this pull still shows `limit` later, `recover` runs, to end it. Each hand-off counts on
-    /// a step the system owes (a presentation, a dismissal, a frame report, a completion that
-    /// finds the state it left); one that never came would leave the panel over the page, a
-    /// picture taking its touches, and the sheet hidden under it, with nothing to end them.
-    func limitHandOff(to limit: Duration = handOffLimit, recover: @escaping @MainActor () -> Void) {
+    /// The panel waits now (on the system: a sheet presented, dismissed or moved under it; or
+    /// on the book opening for listening): if this pull still shows `limit` later, `recover`
+    /// runs, to end it, unless the returned task is cancelled first (the wait is over). Each
+    /// hand-off counts on a step the system owes (a presentation, a dismissal, a frame report,
+    /// a completion that finds the state it left); one that never came would leave the panel
+    /// over the page, a picture taking its touches, and the sheet hidden under it, with
+    /// nothing to end them.
+    @discardableResult
+    func limitHandOff(to limit: Duration = handOffLimit, recover: @escaping @MainActor () -> Void) -> Task<Void, Never> {
         let pull = generation
-        Task { [weak self] in
+        return Task { [weak self] in
             try? await Task.sleep(for: limit)
-            guard let self, generation == pull, isActive else { return }
+            guard !Task.isCancelled, let self, generation == pull, isActive else { return }
             recover()
         }
     }

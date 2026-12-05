@@ -107,15 +107,11 @@ final class MiniPlayerExpansion {
 /// panel's glass and then the sheet's show the same content behind them (a compact sheet
 /// shows the mini player through its glass: with the content hidden under the panel, it
 /// appeared as the sheet took the panel's place). Without a panel, shown unless `hides`.
-private struct UnderPanelOpacity: ViewModifier, Animatable {
+@Animatable
+private struct UnderPanelOpacity: ViewModifier {
     var top: CGFloat
     let geometry: PlayerPullGeometry?
     let hides: Bool
-
-    nonisolated var animatableData: CGFloat {
-        get { top }
-        set { top = newValue }
-    }
 
     func body(content: Content) -> some View {
         content.opacity(opacity)

@@ -589,17 +589,13 @@ enum CapsuleHit: Equatable {
 /// far as the pull's panel has widened while it shows, read from the panel's top as it is
 /// drawn, so the buttons keep to its edges through a release's animation too. Under Reduce
 /// Motion they stay and fade instead.
-private struct ChapterPush: ViewModifier, Animatable {
+@Animatable
+private struct ChapterPush: ViewModifier {
     let push: CGFloat
     let isScrubbing: Bool
     let reduceMotion: Bool
     var top: CGFloat
     let geometry: PlayerPullGeometry?
-
-    nonisolated var animatableData: CGFloat {
-        get { top }
-        set { top = newValue }
-    }
 
     func body(content: Content) -> some View {
         let widening = geometry?.widening(top: top) ?? 0

@@ -1,4 +1,5 @@
 import CoreGraphics
+import QuartzCore
 import SwiftUI
 import Testing
 @testable import HereBook
@@ -282,29 +283,42 @@ struct PlayerCollapseTests {
     /// 333.33, damping 29.21 and initial velocity 6.187, its drawn height read at each frame.
     /// The spring as evaluated matches every frame within a quarter point.
     @Test func theSpringIsTheSystems() {
-        let spring = SheetSpring(mass: 1, stiffness: 333.3333332805039, damping: 29.21186973129399, initialVelocity: 6.187)
-        let frames: [(time: CGFloat, offset: CGFloat)] = [
+        let spring = Spring(mass: 1, stiffness: 333.3333332805039, damping: 29.21186973129399)
+        let velocity = 6.187
+        let frames: [(time: Double, offset: Double)] = [
             (0.0275, 288.17), (0.0465, 230.40), (0.0612, 187.74), (0.0939, 108.37), (0.1106, 77.48),
             (0.1273, 52.87), (0.1439, 33.91), (0.1606, 19.78), (0.1772, 9.66), (0.1939, 2.73),
             (0.2106, -1.72), (0.2439, -5.62), (0.2606, -6.00),
         ]
         for frame in frames {
-            #expect(abs(364 * spring.remaining(after: frame.time) - frame.offset) < 0.25, "at \(frame.time)")
+            #expect(abs(364 * spring.remaining(after: frame.time, initialVelocity: velocity) - frame.offset) < 0.25, "at \(frame.time)")
         }
-        #expect(spring.remaining(after: 0) == 1)
-        #expect(spring.remaining(after: -1) == 1)
-        #expect(abs(spring.remaining(after: 0.515)) < 0.02)
+        #expect(spring.remaining(after: 0, initialVelocity: velocity) == 1)
+        #expect(spring.remaining(after: -1, initialVelocity: velocity) == 1)
+        #expect(abs(spring.remaining(after: 0.515, initialVelocity: velocity)) < 0.02)
     }
 
     /// Critically damped and overdamped springs start at their whole way and go to rest.
     @Test func everySpringStartsWholeAndComesToRest() {
-        for damping: CGFloat in [20, 36.514837, 60] {
-            let spring = SheetSpring(mass: 1, stiffness: 333.3333, damping: damping, initialVelocity: 4)
-            #expect(abs(spring.remaining(after: 0.0001) - 1) < 0.01, "damping \(damping)")
-            #expect(abs(spring.remaining(after: 3)) < 0.01, "damping \(damping)")
+        for damping in [20, 36.514837, 60] {
+            let spring = Spring(mass: 1, stiffness: 333.3333, damping: damping, allowOverDamping: true)
+            #expect(abs(spring.remaining(after: 0.0001, initialVelocity: 4) - 1) < 0.01, "damping \(damping)")
+            #expect(abs(spring.remaining(after: 3, initialVelocity: 4)) < 0.01, "damping \(damping)")
         }
-        let critical = SheetSpring(mass: 1, stiffness: 400, damping: 40, initialVelocity: 0)
-        #expect(abs(critical.remaining(after: 0.1) - 3 * exp(-2)) < 1e-9)
+        let critical = Spring(mass: 1, stiffness: 400, damping: 40)
+        #expect(abs(critical.remaining(after: 0.1, initialVelocity: 0) - 3 * exp(-2)) < 1e-9)
+    }
+
+    /// The spring read off a system animation is that animation's, overdamped only where it
+    /// allows it, as Core Animation runs it.
+    @Test func theSpringFollowsItsAnimation() {
+        let animation = CASpringAnimation()
+        animation.mass = 1
+        animation.stiffness = 333.3333
+        animation.damping = 60
+        #expect(Spring(animation) == Spring(mass: 1, stiffness: 333.3333, damping: 60))
+        animation.allowsOverdamping = true
+        #expect(Spring(animation) == Spring(mass: 1, stiffness: 333.3333, damping: 60, allowOverDamping: true))
     }
 
     // MARK: - The state's word

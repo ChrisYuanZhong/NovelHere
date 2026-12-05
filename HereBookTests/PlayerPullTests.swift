@@ -211,6 +211,19 @@ struct PlayerPullTests {
         #expect(recovered == 1)
     }
 
+    /// A wait that is over (the book opened in time) recovers nothing.
+    @MainActor
+    @Test func aHandOffsLimitCancelledEndsNothing() async {
+        let pull = PlayerPull()
+        var recovered = 0
+        pull.expand(geometry, to: .compact)
+        let limit = pull.limitHandOff(to: .milliseconds(20)) { recovered += 1 }
+        limit.cancel()
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(recovered == 0)
+        #expect(pull.isActive)
+    }
+
     @Test func thePanelWidensFirstAsTheScrubbersTrackDoes() {
         let span = 800 - geometry.compactTop
         // A fifth of the way up: half widened; 40% up and on: wholly.

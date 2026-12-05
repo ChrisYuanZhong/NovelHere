@@ -70,10 +70,7 @@
             startX = width / 2
             Self.logger.info("Paged bench start: \(String(describing: controller.turn), privacy: .public), width \(Int(width))")
             observeRunLoop()
-            let link = CADisplayLink(target: self, selector: #selector(tick))
-            link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-            link.add(to: .main, forMode: .common)
-            self.link = link
+            self.link = FrameRate.displayLink(target: self, selector: #selector(tick), in: nil)
             begin(fast: true, at: CACurrentMediaTime())
         }
 

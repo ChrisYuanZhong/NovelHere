@@ -26,6 +26,11 @@ final class PlayerSheetHandOff {
         /// Presents the sheet at `detent` with no animation (it comes hidden under the panel),
         /// what follows it in the presenter animating as it would.
         var present: @MainActor (PlayerDetent) -> Void = { _ in }
+        /// Presents the sheet at `detent` the system's way, sliding up: the panel gave up
+        /// waiting for the book to open for listening and went back into the source, and the
+        /// book is open now, nothing asked of the source since (a presenter whose source a
+        /// finger holds presents nothing).
+        var presentSliding: @MainActor (PlayerDetent) -> Void = { _ in }
         /// Whether the sheet's presentation is on (its binding).
         var isPresented: @MainActor () -> Bool = { false }
         /// Turns the sheet's presentation off.
@@ -49,12 +54,20 @@ final class PlayerSheetHandOff {
     private(set) var followsDrag = false
     /// The panel's top as it took the sheet's place under a finger.
     private var dragStart: CGFloat = 0
-    /// What the sheet waits for before it may come (the book opening for listening).
+    /// What the sheet waits for before it may come (the book opening for listening, begun
+    /// with a finger's pull).
     private var opening: Task<Void, Never>?
     /// The panel's last frames before the sheet shows in its place (`sheetShown`).
     private var ending: Task<Void, Never>?
     /// The sheet a close is taking away (`finishClose`).
     private weak var closingSheet: AnyObject?
+    /// How many times the source was asked for something (a tap's expansion, a pull, a close,
+    /// a drag of the sheet): a sheet waited for past the panel's way back answers only the
+    /// last.
+    private var requests = 0
+    /// The sheet a pull let go at a height asked for, its book open while the panel was still
+    /// going back into the source (it gave up waiting): it slides up once the panel is there.
+    private var lateSheet: (detent: PlayerDetent, request: Int)?
 
     init(pull: PlayerPull = PlayerPull()) {
         self.pull = pull
@@ -65,14 +78,15 @@ final class PlayerSheetHandOff {
     // MARK: Out of the source
 
     /// A tap's expansion out of the source to `target` (the headphones, the mini player): the
-    /// panel is drawn on the source first, then goes up, once `opening` is done, where the
-    /// sheet takes its place.
-    func expand(_ geometry: PlayerPullGeometry, to target: PlayerPull.Target, opening: Task<Void, Never>? = nil) {
+    /// panel is drawn on the source first, then goes up, where the sheet takes its place. (A
+    /// tap that opens the book for listening does so first, the source itself and touchable
+    /// meanwhile, not under the panel.)
+    func expand(_ geometry: PlayerPullGeometry, to target: PlayerPull.Target) {
+        asked()
         pull.expand(geometry, to: target)
-        self.opening = opening
+        opening = nil
         let token = pull.token
         Task {
-            await opening?.value
             await DisplayFrame.next()
             guard pull.isCurrent(token) else { return }
             settle(target, top: geometry.top(for: target), animation: PlayerPullLook.expand)
@@ -81,6 +95,7 @@ final class PlayerSheetHandOff {
 
     /// A finger began pulling the panel out of the source.
     func begin(_ geometry: PlayerPullGeometry, top: CGFloat, opening: Task<Void, Never>? = nil) {
+        asked()
         pull.begin(geometry, top: top)
         self.opening = opening
     }
@@ -108,28 +123,58 @@ final class PlayerSheetHandOff {
         }
     }
 
-    /// The panel is at rest at a height: the sheet is presented there, hidden; the panel goes
-    /// once the sheet is on screen (`sheetShown`).
+    /// The panel is at rest at a height: the sheet is presented there, hidden, once the book
+    /// a finger's pull opened for listening is open; the panel goes once the sheet is on
+    /// screen (`sheetShown`). The book is waited for a hand-off's time at most
+    /// (`PlayerPull.limitHandOff`), the panel taking touches meanwhile: past it the panel goes
+    /// back into the source, and the sheet slides up the system's way once the book is open
+    /// and the panel is back, unless the source was asked for something since.
     private func presentAtRest(_ target: PlayerPull.Target, token: Int) {
-        let present = { [self] in
-            guard pull.isCurrent(token) else { return }
-            // Another sheet came up meanwhile, or the book went: no sheet can come.
-            guard host.canPresent() else {
-                end()
-                return
-            }
-            reveal.isPending = true
-            host.present(target == .large ? .large : .compact)
-            pull.limitHandOff { [weak self] in self?.recover() }
+        let detent: PlayerDetent = target == .large ? .large : .compact
+        guard let opening else {
+            present(detent, token: token)
+            return
         }
-        if let opening {
-            Task {
-                await opening.value
-                present()
+        let limit = pull.limitHandOff { [weak self] in self?.recover() }
+        let request = requests
+        Task {
+            await opening.value
+            limit.cancel()
+            if pull.isCurrent(token) {
+                present(detent, token: token)
+            } else if requests == request {
+                lateSheet = (detent, request)
+                // Still going back into the source: the sheet comes as the panel lands.
+                if !pull.isActive { presentLateSheet() }
             }
-        } else {
-            present()
         }
+    }
+
+    /// The source was asked for something: a sheet waited for until now no longer answers it.
+    private func asked() {
+        requests += 1
+        lateSheet = nil
+    }
+
+    /// The sheet a pull past its wait asked for slides up, the panel back in the source and
+    /// nothing asked of it since.
+    private func presentLateSheet() {
+        guard let late = lateSheet else { return }
+        lateSheet = nil
+        guard late.request == requests, !pull.isActive, host.canPresent() else { return }
+        host.presentSliding(late.detent)
+    }
+
+    private func present(_ detent: PlayerDetent, token: Int) {
+        guard pull.isCurrent(token) else { return }
+        // Another sheet came up meanwhile, or the book went: no sheet can come.
+        guard host.canPresent() else {
+            abandon()
+            return
+        }
+        reveal.isPending = true
+        host.present(detent)
+        pull.limitHandOff { [weak self] in self?.recover() }
     }
 
     /// The sheet reported its frame (window points; nil once it has gone).
@@ -175,6 +220,7 @@ final class PlayerSheetHandOff {
         guard let start = swiped.map(geometry.swipeStart) ?? sheetTop.map({ (top: $0, drop: CGFloat(0)) }) else {
             return false
         }
+        asked()
         let isSwipe = swiped != nil
         pull.collapse(geometry, from: start.top, drop: start.drop)
         pull.limitHandOff { [weak self] in self?.recover() }
@@ -202,11 +248,13 @@ final class PlayerSheetHandOff {
         }
     }
 
-    /// A close's panel is back in the source: the pull ends, and the sheet is made sure gone.
+    /// A close's panel is back in the source: the pull ends, and the sheet is made sure gone
+    /// (or, for a pull that gave up waiting for its book, the sheet it asked for comes).
     private func closeLanded() {
         end()
         reveal.closeEnded()
         finishClose()
+        presentLateSheet()
     }
 
     /// A close leaves no sheet behind: once no transition of it runs and SwiftUI has updated
@@ -235,6 +283,7 @@ final class PlayerSheetHandOff {
     /// A finger moving the open sheet (drawn at `frame`) is the panel's from here: it takes the
     /// sheet's place under the finger, the sheet going hidden in its update.
     func dragBegan(_ geometry: PlayerPullGeometry, frame: CGRect) {
+        asked()
         pull.begin(geometry, top: frame.minY)
         dragStart = pull.top ?? frame.minY
         followsDrag = true
@@ -280,6 +329,23 @@ final class PlayerSheetHandOff {
 
     // MARK: Ends
 
+    /// A hand-off that can't go on (no sheet may come, or the sheet went, or it never came):
+    /// the panel goes back into the source, as a close's does, not gone in a frame. With the
+    /// player's sheet itself up or coming, the panel goes at once (it would shrink under the
+    /// sheet as it slid up).
+    private func abandon() {
+        ending?.cancel()
+        ending = nil
+        guard let geometry = pull.geometry, let top = pull.top, !host.isPresented() else {
+            end()
+            return
+        }
+        followsDrag = false
+        pull.collapse(geometry, from: top)
+        pull.limitHandOff { [weak self] in self?.recover() }
+        settle(.dismiss, top: geometry.top(for: .dismiss), animation: PlayerPullLook.expand)
+    }
+
     /// The pull is over: the panel goes in an update with no animation.
     private func end() {
         withoutAnimation {
@@ -290,37 +356,43 @@ final class PlayerSheetHandOff {
         opening = nil
     }
 
-    /// A hand-off that never finished (`PlayerPull.limitHandOff`): the panel goes; a sheet
-    /// still presented is the presenter's again, shown where it is, or, closing, made sure
-    /// gone; one that never came won't come hidden later.
+    /// A hand-off that never finished (`PlayerPull.limitHandOff`): a sheet still presented is
+    /// the presenter's again, shown where it is, the panel gone; with none (it never came; one
+    /// that does won't come hidden), the panel goes back into the source; closing, the panel
+    /// goes and the sheet is made sure gone.
     func recover() {
         ending?.cancel()
         ending = nil
         reveal.isPending = false
-        let closes = pull.settling == .dismiss
-        end()
-        if closes {
-            reveal.closeEnded()
-            finishClose()
+        if pull.settling == .dismiss {
+            closeLanded()
             return
         }
-        guard host.isPresented() else { return }
+        guard host.isPresented() else {
+            abandon()
+            return
+        }
+        end()
         reveal.show()
         host.uncovered(lastDetent ?? .compact)
     }
 
     /// The sheet's dismissal has finished (as SwiftUI reports it: for a swipe, as the finger
-    /// lets it go). A pull waiting to hand over to it (a drag's at a height, one presented
-    /// hidden) has no sheet now: it ends. A close's goes on into the source.
+    /// lets it go). A pull waiting to hand over to it (a drag's let go at a height, one
+    /// presented hidden) has no sheet now: its panel goes back into the source; under a
+    /// finger still, it goes. A close's goes on into the source.
     func sheetGone() {
         lastFrame = nil
         let wasFollowing = followsDrag
         followsDrag = false
         reveal.sheetGone()
-        if pull.isActive, pull.settling != .dismiss, wasFollowing || pull.settling != nil {
+        guard pull.isActive, pull.settling != .dismiss, wasFollowing || pull.settling != nil else { return }
+        if pull.isDragging {
             ending?.cancel()
             ending = nil
             end()
+        } else {
+            abandon()
         }
     }
 }

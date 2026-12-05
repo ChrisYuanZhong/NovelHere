@@ -54,11 +54,7 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
     /// The preview's one layout height: the large sheet's, as the reader computes it for the
     /// pull, so the tallest layout fits.
     private var previewHeight: CGFloat {
-        pull.geometry?.largeHeight
-            ?? PlayerSheetTravel.largeHeight(
-                measured: PlayerSheetHeight.rememberedLarge[screen.height], screenHeight: screen.height,
-                inset: PlayerSheetTravel.largeInset)
-            ?? screen.height
+        pull.geometry?.largeHeight ?? PlayerSheetTravel.currentLarge(screenHeight: screen.height) ?? screen.height
     }
 
     /// The dimming, the panel's glass, the player in it and the capsule's icons; with no
@@ -179,18 +175,11 @@ private struct SheetCue: UIViewRepresentable {
 
 /// Lays the panel out again at every frame while its top (and a close's drop) animates (a
 /// release settling), so every part of it follows the one top all the way.
-private struct PullFrame<Content: View>: View, Animatable {
+@Animatable
+private struct PullFrame<Content: View>: View {
     var top: CGFloat
     var drop: CGFloat
     let content: (CGFloat, CGFloat) -> Content
-
-    nonisolated var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(top, drop) }
-        set {
-            top = newValue.first
-            drop = newValue.second
-        }
-    }
 
     var body: some View {
         content(top, drop)

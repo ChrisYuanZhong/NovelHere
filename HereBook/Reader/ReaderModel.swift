@@ -115,6 +115,12 @@ final class ReaderModel {
     /// A finger is scrubbing the chapter: changes twice per scrub (`ReaderPage`,
     /// `ReaderBottomBar`).
     var isScrubbing = false
+    /// A finger is pulling the player out of the bar, or moving the open player in the
+    /// pull's panel (decision 82): changes twice per pull (`ReaderPage`).
+    var isPullingPlayer = false
+    /// A finger holds the bar or the player (scrubbing, pulling): a second finger's tap
+    /// opens nothing and shows or hides no bar.
+    var isBarHeld: Bool { isScrubbing || isPullingPlayer }
     /// The scrubber's haptics trigger (`ReaderBottomBar` only).
     var scrubFeedback = ScrubFeedback()
     /// The dot, the label and their accessibility value (`ScrubTrackView` only).

@@ -60,9 +60,9 @@ struct FullPlayerView: View {
     /// The height whose layout shows, now and as it changes (compact only while the compact
     /// layout shows: not in iPhone landscape).
     private let onDetentChange: ((PlayerDetent) -> Void)?
-    /// The view under the sheet draws the dimming itself (the reader's `playerDim`), where
-    /// the sheet has both heights (portrait, compact width): the system dims it at no height
-    /// then.
+    /// The view under the sheet draws the dimming itself (the reader's
+    /// `ReaderPlayerDimming`), where the sheet has both heights (portrait, compact width):
+    /// the system dims it at no height then.
     private let drawsOwnDimming: Bool
     /// The layout's share of the large height (`travel`) as it changes, for the dimming.
     private let onTravelChange: ((CGFloat) -> Void)?
@@ -267,9 +267,7 @@ struct FullPlayerView: View {
     /// The compact detent: the column as measured, else as last measured at this text size
     /// in this process, else the estimate, under the top bar.
     private var compactHeight: CGFloat {
-        PlayerSheetHeight.compact(
-            column: columnHeight ?? PlayerSheetHeight.remembered[dynamicTypeSize] ?? PlayerSheetHeight.estimatedColumn,
-            bar: PlayerSheetHeight.bar, screenHeight: screenHeight)
+        PlayerSheetHeight.currentCompact(column: columnHeight, dynamicTypeSize: dynamicTypeSize, screenHeight: screenHeight)
     }
 
     /// Over the reader: no dimming and the reader's touches at the compact height (the same
@@ -403,9 +401,7 @@ struct FullPlayerView: View {
 
     /// The sheet's travel at a layout height, while the layout follows it.
     private func followedTravel(atHeight height: CGFloat) -> CGFloat? {
-        guard let large = PlayerSheetTravel.largeHeight(
-            measured: largeHeight, screenHeight: screenHeight, inset: PlayerSheetTravel.largeInset)
-        else {
+        guard let large = PlayerSheetTravel.currentLarge(measured: largeHeight, screenHeight: screenHeight) else {
             return nil
         }
         return PlayerCollapse.travel(height: height, compact: compactHeight, large: large)

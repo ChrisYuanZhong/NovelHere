@@ -64,6 +64,10 @@ struct ReaderPage: View {
     @State private var isShowingAppearance = false
     /// The full player, presented here: the root's sheet cannot come up over this cover.
     @State private var isShowingPlayer = false
+    /// The headphones' tap is opening the book for listening before the panel comes out of
+    /// the capsule (`showPlayer`): another tap meanwhile does nothing (a pull meanwhile, or a
+    /// scrub still held as the book opens, supersedes the tap).
+    @State private var isOpeningForPlayer = false
     /// The bottom bar's swipe up (decision 82): the panel it pulls and its hand-offs to the
     /// sheet and back (`PlayerSheetHandOff`).
     @State private var handOff = PlayerSheetHandOff()
@@ -76,13 +80,9 @@ struct ReaderPage: View {
     /// The player's height while it is up, from its opening until its dismissal has
     /// finished; nil otherwise. At compact the reader stays usable under it (addendum A5).
     @State private var playerDetent: PlayerDetent?
-    /// The player sheet's top on screen, in whole points, for 回到朗读位置 above it: read only by
-    /// the button's line, so the sheet's moves do not draw the page again.
+    /// Where the player sheet is: read only by 回到朗读位置's line and the dimming drawn here
+    /// (`ReaderPlayerDimming`), so the sheet's moves do not draw the page again.
     @State private var playerSheet = PlayerSheetPlacement()
-    /// The player sheet's drawn top and its layout's share of the large height, for the
-    /// dimming drawn here (`playerDim`); nil and 0 with no sheet.
-    @State private var playerSheetTop: CGFloat?
-    @State private var playerTravel: CGFloat = 0
     /// What a reader action asked for while the player was up: it comes once the player's
     /// dismissal has finished (one sheet at a time).
     @State private var afterPlayer: AfterPlayer?
@@ -139,22 +139,17 @@ struct ReaderPage: View {
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         }
         // Under the player above compact the reader is covered, as under a modal sheet.
-        .accessibilityHidden(playerDim > 0)
+        .accessibilityHidden(playerSheet.coversReader)
         // The cover reads in the page's light or dark: the status bar (which an environment
         // value never reached), the bars, and the sheets presented from here.
         .preferredColorScheme(palette.isDark ? .dark : .light)
-        // The reader dims itself under the player above compact (`playerDim`): the system's
-        // dimming came out green over this cover. It takes the reader's touches there, as the
-        // system's did; a tap on it does nothing, as on the system's at large.
+        // The reader dims itself under the player above compact (`ReaderPlayerDimming`): the
+        // system's dimming came out green over this cover.
         .overlay {
-            if canPullPlayer {
-                let dim = playerDim
-                Color.black
-                    .opacity(dim)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(dim > 0)
-                    .accessibilityHidden(true)
-            }
+            ReaderPlayerDimming(
+                sheet: playerSheet, pull: pull, isPlayerUp: playerDetent != nil, isDrawn: canPullPlayer,
+                screen: CGSize(width: usableWidth, height: screenHeight), dynamicTypeSize: dynamicTypeSize,
+                bottomInset: bottomSafeArea)
         }
         // The bar's pull (decision 82): its panel, with the player laid out ahead of time,
         // outside the navigation stack, as the player has one of its own.
@@ -181,6 +176,9 @@ struct ReaderPage: View {
         .onChange(of: wantsControls, initial: true) { _, wants in
             if wants { hasShownControls = true }
         }
+        .onChange(of: pull.isDragging) { _, isDragging in
+            reader.isPullingPlayer = isDragging
+        }
         // A swipe down that lets the player go closes it into the bar, as its close button
         // does (a closure made with what decides it as it is now).
         .onChange(of: closeEnvironment, initial: true) {
@@ -193,10 +191,12 @@ struct ReaderPage: View {
                 present: { detent in
                     // The dimming is the reader's from the frame the panel goes: where the
                     // sheet comes, at its height's share.
-                    playerSheetTop = pull.top
-                    playerTravel = detent == .large ? 1 : 0
+                    playerSheet.drawnTop = pull.top
+                    playerSheet.travel = detent == .large ? 1 : 0
                     presentPlayer(detent, animated: false)
                 },
+                // Not under a finger on the bar (a scrub): it has the bar now.
+                presentSliding: { detent in if !reader.isBarHeld { presentPlayer(detent) } },
                 isPresented: { isShowingPlayer },
                 dismiss: { isShowingPlayer = false },
                 // The bar is back under the panel at once, its capsule the panel's while it shows.
@@ -208,7 +208,7 @@ struct ReaderPage: View {
         .task(id: hasShownControls) {
             guard hasShownControls, !areBarsMade else { return }
             try? await Task.sleep(for: .milliseconds(50))
-            withAnimation(.easeInOut(duration: 0.2)) { areBarsMade = true }
+            withAnimation(.readerBars) { areBarsMade = true }
         }
         // The bars are made a second after the text first shows, while they are hidden, so
         // that the first tap shows them at once.
@@ -303,7 +303,7 @@ struct ReaderPage: View {
                     if playerDetent != nil { playerDetent = detent }
                 },
                 onTravelChange: { travel in
-                    if playerDetent != nil { playerTravel = travel }
+                    if playerDetent != nil { playerSheet.travel = travel }
                 },
                 reveal: playerReveal,
                 onClose: { bookID in
@@ -386,7 +386,7 @@ struct ReaderPage: View {
                     .allowsHitTesting(showsBar || pull.isDragging)
                     .accessibilityHidden(!showsBar)
                     // At once when a pull's sheet takes the panel's place over it.
-                    .animation(pull.isActive ? nil : .easeInOut(duration: 0.2), value: playerDetent == nil)
+                    .animation(pull.isActive ? nil : .readerBars, value: playerDetent == nil)
             }
             // 8 points between the button's capsule and the bar: the button is drawn 5
             // points past its 18-point band on either side. Over the compact player, just above
@@ -438,20 +438,21 @@ struct ReaderPage: View {
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .fixedSize()
                 .frame(height: PageGeometry.footerHeight)
-                .allowsHitTesting(!reader.isScrubbing)
+                .allowsHitTesting(!reader.isBarHeld)
         }
     }
 
     /// The Play First notice (design-3 §8.9; decision 51, PLAN 6.11): opaque, for its few seconds (until
     /// dismissed under VoiceOver or Switch Control), in the footer band; 回到朗读位置 wins
-    /// that place, and neither shows while a sheet is up. Not while a finger scrubs.
+    /// that place, and neither shows while a sheet is up. Not while a finger scrubs or pulls
+    /// the player.
     @ViewBuilder
     private var playbackNotice: some View {
         if let notice = shownNotice {
             PlaybackNoticeBanner(
                 notice: notice, onPlayFirst: { isShowingPlayFirst = true }, onDismiss: { PlaybackNotices.shared.dismiss() }
             )
-            .allowsHitTesting(!reader.isScrubbing)
+            .allowsHitTesting(!reader.isBarHeld)
         }
     }
 
@@ -461,13 +462,13 @@ struct ReaderPage: View {
         return PlaybackNotices.shared.shown
     }
 
-    /// The top bar. While a finger scrubs, none of its items takes a touch, so a second
-    /// finger opens nothing.
+    /// The top bar. While a finger scrubs or pulls the player, none of its items takes a
+    /// touch, so a second finger opens nothing.
     @ToolbarContentBuilder
     private var controls: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             Button("Close", systemImage: "xmark") { present(.close) }
-                .allowsHitTesting(!reader.isScrubbing)
+                .allowsHitTesting(!reader.isBarHeld)
         }
         // The chapter's title in a glass capsule (as Photos shows its date): with no bar
         // background, a bare title would sit on the text. The bar's own shared background
@@ -503,7 +504,7 @@ struct ReaderPage: View {
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: .capsule)
             .disabled(!isReading)
-            .allowsHitTesting(!reader.isScrubbing)
+            .allowsHitTesting(!reader.isBarHeld)
             .accessibilityLabel(Text("Contents"))
             .accessibilityValue(Text(capsuleTitle))
             .accessibilityHint(Text("Shows the contents"))
@@ -512,9 +513,9 @@ struct ReaderPage: View {
         .sharedBackgroundVisibility(.hidden)
         ToolbarItemGroup(placement: .topBarTrailing) {
             bookmarkButton
-                .allowsHitTesting(!reader.isScrubbing)
+                .allowsHitTesting(!reader.isBarHeld)
             Button("Appearance", systemImage: "textformat.size") { present(.appearance) }
-                .allowsHitTesting(!reader.isScrubbing)
+                .allowsHitTesting(!reader.isBarHeld)
         }
     }
 
@@ -595,17 +596,41 @@ struct ReaderPage: View {
     }
 
     /// The headphones: the player comes out of the capsule as a pull's would, to compact
-    /// (`expandPlayer`), where the panel can show; else (no panel here, Reduce Motion,
-    /// VoiceOver's longer capsule) the sheet slides up as before.
+    /// (`PlayerSheetHandOff.expand`), where the panel can show; else (no panel here, Reduce
+    /// Motion, VoiceOver's longer capsule) the sheet slides up as before. The book is opened
+    /// for listening first, so the panel's player shows it from its first frame; the bar
+    /// stays itself meanwhile, and the panel comes out of the capsule as it stands then (a
+    /// tap may have hidden the bars, another sheet may have come). A pull since the tap, or a
+    /// finger on the bar as the book opens (a scrub), wins: the tap then opens nothing.
     private func showPlayer(from source: PlayerPullSource?) {
-        guard let source, canPullPlayer, !reduceMotion, hasShownControls, isReading, !isShowingPlayer,
-              !pull.isActive, let geometry = pullGeometry(source) else {
+        guard let source, canExpandFromBar, pullGeometry(source) != nil else {
             openPlayer()
             return
         }
+        guard !isOpeningForPlayer else { return }
+        isOpeningForPlayer = true
         let bookID = reader.bookID
-        // The book is the one the preview shows before the panel opens.
-        handOff.expand(geometry, to: .compact, opening: Task { await reader.app.openForReader(bookID: bookID) })
+        let pullAtTap = pull.token
+        Task {
+            await reader.app.openForReader(bookID: bookID)
+            isOpeningForPlayer = false
+            // The playback error's alert, or another sheet, came up meanwhile: no sheet can
+            // come over it. A pull since the tap (even one gone back into the capsule) or a
+            // finger on the bar now had the last word.
+            guard !isShowingPlayer, !isShowingSheet, reader.playbackError == nil,
+                  pull.isCurrent(pullAtTap), !pull.isActive, !reader.isBarHeld
+            else { return }
+            guard canExpandFromBar, showsControls, let source = barCapsule, let geometry = pullGeometry(source) else {
+                presentPlayer(nil)
+                return
+            }
+            handOff.expand(geometry, to: .compact)
+        }
+    }
+
+    /// Whether the headphones may grow the panel out of the capsule now.
+    private var canExpandFromBar: Bool {
+        canPullPlayer && !reduceMotion && hasShownControls && isReading && !isShowingPlayer && !pull.isActive
     }
 
     /// The pull's shapes for the heights the sheet would have now, out of `source`.
@@ -617,17 +642,6 @@ struct ReaderPage: View {
             screen: CGSize(width: usableWidth, height: screenHeight),
             dynamicTypeSize: dynamicTypeSize, bottomInset: bottomSafeArea,
             symbols: source.symbols, itemWidth: source.itemWidth)
-    }
-
-    /// The dimming under the player sheet: the panel's at the same top (`PlayerPullGeometry
-    /// .dim`), so the two meet with no step: none at compact, `largeDim` at large, and as the
-    /// sheet leaves (its layout stays large as it slides away), with its top.
-    private var playerDim: CGFloat {
-        guard !pull.isActive, playerDetent != nil, let top = playerSheetTop,
-              let geometry = pullGeometry(PlayerPullSource(frame: CGRect(x: 0, y: screenHeight, width: 0, height: 0)))
-        else { return 0 }
-        let share = PlayerPullGeometry.sheetShare(top: top, compactTop: geometry.compactTop, largeTop: geometry.largeTop)
-        return PlayerPullGeometry.largeDim * min(share, playerTravel)
     }
 
     /// A swipe up began on the capsule: the panel comes out of it, laid out for the heights
@@ -666,7 +680,7 @@ struct ReaderPage: View {
               swiped != nil || (isShowingPlayer && playerDetent != nil), playerReveal.canCollapse,
               !pull.isActive, let source = barCapsule, let geometry = pullGeometry(source)
         else { return false }
-        return handOff.close(geometry, swiped: swiped, sheetTop: playerSheetTop)
+        return handOff.close(geometry, swiped: swiped, sheetTop: playerSheet.drawnTop)
     }
 
     /// The sheet reported where it is: the text keeps clear of it, and the dimming follows
@@ -675,7 +689,7 @@ struct ReaderPage: View {
     private func sheetFrameReported(_ frame: CGRect?) {
         guard playerDetent != nil else { return }
         reader.setPlayerSheet(frame)
-        playerSheetTop = frame?.minY
+        playerSheet.drawnTop = frame?.minY
         handOff.sheetShown()
         let top = PlayerOverReader.sheetTop(of: frame, screenHeight: screenHeight)
         if top != playerSheet.top { playerSheet.top = top }
@@ -703,7 +717,7 @@ struct ReaderPage: View {
         withoutAnimation {
             if playerDetent == nil {
                 playerDetent = detent
-                playerTravel = detent == .large ? 1 : 0
+                playerSheet.travel = detent == .large ? 1 : 0
             }
         }
         sheetFrameReported(handOff.lastFrame)
@@ -721,8 +735,8 @@ struct ReaderPage: View {
         reader.setPlayerSheet(nil)
         playerDetent = nil
         playerSheet.top = nil
-        playerSheetTop = nil
-        playerTravel = 0
+        playerSheet.drawnTop = nil
+        playerSheet.travel = 0
         let action = afterPlayer
         afterPlayer = nil
         if let action { perform(action) }
@@ -885,6 +899,49 @@ nonisolated private struct ScreenMetrics: Equatable, Sendable {
     var bottomSafeArea: CGFloat
     /// The width inside the side safe areas.
     var usableWidth: CGFloat
+}
+
+/// The dimming the reader draws under the player sheet: the panel's at the same top
+/// (`PlayerPullGeometry.dim`), so the two meet with no step: none at compact, `largeDim` at
+/// large, and as the sheet leaves (its layout stays large as it slides away), with its top.
+/// It reads the sheet's place itself (`PlayerSheetPlacement`), so a frame report per frame
+/// while the sheet moves draws this, not the reader's page. It takes the reader's touches
+/// where it dims, as the system's did; a tap on it does nothing, as on the system's at large.
+/// Drawn only where the pull's panel is (`isDrawn`); the reader is covered for VoiceOver
+/// under it wherever the sheet is above compact (`coversReader`).
+private struct ReaderPlayerDimming: View {
+    let sheet: PlayerSheetPlacement
+    let pull: PlayerPull
+    let isPlayerUp: Bool
+    let isDrawn: Bool
+    let screen: CGSize
+    let dynamicTypeSize: DynamicTypeSize
+    let bottomInset: CGFloat
+
+    var body: some View {
+        let dim = self.dim
+        ZStack {
+            if isDrawn {
+                Color.black
+                    .opacity(dim)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(dim > 0)
+                    .accessibilityHidden(true)
+            }
+        }
+        .onChange(of: dim > 0, initial: true) { _, covers in
+            if sheet.coversReader != covers { sheet.coversReader = covers }
+        }
+    }
+
+    private var dim: CGFloat {
+        guard !pull.isActive, isPlayerUp, let top = sheet.drawnTop, screen.width > 0, screen.height > 0 else { return 0 }
+        let geometry = PlayerPullGeometry.forPlayerSheet(
+            capsule: CGRect(x: 0, y: screen.height, width: 0, height: 0), screen: screen,
+            dynamicTypeSize: dynamicTypeSize, bottomInset: bottomInset)
+        let share = PlayerPullGeometry.sheetShare(top: top, compactTop: geometry.compactTop, largeTop: geometry.largeTop)
+        return PlayerPullGeometry.largeDim * min(share, sheet.travel)
+    }
 }
 
 /// 回到朗读位置's line: just above the compact player's sheet while it is up (addendum A5),

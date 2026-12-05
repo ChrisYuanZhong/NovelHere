@@ -8,11 +8,12 @@ import UIKit
 // moves, what is on screen, selections and the sentence menu's actions (PLAN 4.5 selection).
 extension ReaderModel {
     /// A tap that turned no page and closed no menu shows or hides the controls; not while
-    /// a finger scrubs (a second finger's tap must not hide the bar it holds).
+    /// a finger scrubs or pulls the player (a second finger's tap must not hide the bar it
+    /// holds).
     func surfaceTapped() {
-        guard !isScrubbing else { return }
+        guard !isBarHeld else { return }
         if !isChromeVisible { controlsWillShow() }
-        withAnimation(.easeInOut(duration: 0.2)) { isChromeVisible.toggle() }
+        withAnimation(.readerBars) { isChromeVisible.toggle() }
     }
 
     /// Fingers came down on the reading surface, or lifted (`SurfaceTouchRecognizer`):
@@ -82,4 +83,10 @@ extension ReaderModel {
             if let text = selection.text(in: chapter) { lookUpTerm = LookUpTerm(text: text) }
         }
     }
+}
+
+extension Animation {
+    /// The reader's bars showing or hiding, in the time the system's own bars take
+    /// (`UINavigationController.hideShowBarDuration`).
+    static var readerBars: Animation { .easeInOut(duration: UINavigationController.hideShowBarDuration) }
 }

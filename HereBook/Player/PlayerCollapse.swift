@@ -152,13 +152,23 @@ enum PlayerSheetTravel {
         return insets.top + insets.bottom
     }
 
-    /// The sheet's large layout height: as measured (the tallest report, the system never
-    /// stretching the sheet past it), else the screen less `inset`; nil when neither is known.
+    /// The sheet's large layout height: as measured, else the screen less `inset`; nil when
+    /// neither is known.
     static func largeHeight(
         measured: CGFloat?, screenHeight: CGFloat, inset: CGFloat = estimatedLargeInset
     ) -> CGFloat? {
         if let measured { return measured }
         return screenHeight > inset ? screenHeight - inset : nil
+    }
+
+    /// The large layout height as it would be now on a screen `screenHeight` tall: `measured`
+    /// (the sheet's own), else as last measured for that screen in this process, else the
+    /// screen less this device's inset. The sheet's layout and the pull's panel both take it
+    /// here.
+    @MainActor static func currentLarge(measured: CGFloat? = nil, screenHeight: CGFloat) -> CGFloat? {
+        largeHeight(
+            measured: measured ?? PlayerSheetHeight.rememberedLarge[screenHeight], screenHeight: screenHeight,
+            inset: largeInset)
     }
 }
 
@@ -238,18 +248,14 @@ struct PlayerSheetFollow: Equatable {
 /// progress (rooms, scales, opacities, paddings) follows one function of it all the way,
 /// rather than each value going straight to its end (a row would then fade in before its room
 /// had opened).
-struct PlayerTravelReader<Content: View>: View, Animatable {
+@Animatable
+struct PlayerTravelReader<Content: View>: View {
     var travel: CGFloat
     let content: (CGFloat) -> Content
 
     init(travel: CGFloat, @ViewBuilder content: @escaping (CGFloat) -> Content) {
         self.travel = travel
         self.content = content
-    }
-
-    nonisolated var animatableData: CGFloat {
-        get { travel }
-        set { travel = newValue }
     }
 
     var body: some View {
@@ -271,13 +277,9 @@ struct PlayerTravelReader<Content: View>: View, Animatable {
 /// asked of a row measured 40.333333 tall, at the xLarge and xxxLarge text sizes), and lay
 /// out its fallback instead, cut short by the reveal: Previous Chapter showed and Next
 /// Chapter, on the fallback's second line, did not.
+@Animatable
 struct RevealedHeight: Layout {
     var fraction: CGFloat
-
-    var animatableData: CGFloat {
-        get { fraction }
-        set { fraction = newValue }
-    }
 
     /// What the content is offered, measured and placed alike.
     static func contentProposal(width: CGFloat?) -> ProposedViewSize {
