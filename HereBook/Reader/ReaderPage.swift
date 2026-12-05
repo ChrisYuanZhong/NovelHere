@@ -371,7 +371,9 @@ struct ReaderPage: View {
             if hasShownControls {
                 let showsBar = showsControls && playerDetent == nil
                 ReaderBottomBar(reader: reader, pull: pull, canPullPlayer: canPullPlayer) { source in
-                    showPlayer(from: source)
+                    // One rule for both presenters (`PlayerSheetHandOff.playerAsked`; the capsule
+                    // takes no touch while a pull shows).
+                    handOff.playerAsked { showPlayer(from: source) }
                 } pullsPlayer: { source, top in
                     pullBegan(source, top: top)
                 } letsPullGo: { velocity in

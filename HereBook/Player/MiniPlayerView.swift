@@ -95,6 +95,10 @@ final class MiniPlayerExpansion {
     var isInline = false
     /// Counts the taps: each asks for the player.
     var requests = 0
+    /// Counts the Listen tab's card's taps: each asks for the player the system's way, through
+    /// the root's hand-off (`PlayerSheetHandOff.playerAsked`), so one made while the panel
+    /// shows never slides a sheet over it.
+    var cardRequests = 0
     /// The player's panel, over the accessory: its content fades under the panel's glass as
     /// the panel's picture of it fades above (`UnderPanelOpacity`).
     let pull = PlayerPull()

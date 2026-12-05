@@ -12,8 +12,9 @@ import SwiftUI
 ///   two times, go back, play/pause and Stop (decision 68: while the book has a listening
 ///   position; its room kept), go forward, then Speed and Sleep Timer. The Play First notice
 ///   and the last failed command show there too, and the sheet grows while they do. Its
-///   height is the top bar's plus the column's, both measured as laid out
-///   (`PlayerSheetHeight`), at most 55% of the screen; the rest is a swipe up away.
+///   height is the top bar's plus the column's as laid out (the column as this sheet lays
+///   it out; the top bar as an earlier sheet at this text size laid it out,
+///   `PlayerSheetHeight`), at most 55% of the screen; the rest is a swipe up away.
 /// - **Large**, the whole player: cover, the chapter, the sentence read aloud and the author
 ///   (decision 75; with Show Sentence as Lyrics off, the book, its author, and the chapter
 ///   after the play state's word), the time in the chapter, the moves (go back,
@@ -49,6 +50,7 @@ struct FullPlayerView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
 
     /// The screen's height, for the compact height's cap; 0 while unknown (no cap).
     private let screenHeight: CGFloat
@@ -95,8 +97,16 @@ struct FullPlayerView: View {
     @State private var hasHeight = false
     /// The large height as measured in this sheet: the tallest report.
     @State private var largeHeight: CGFloat?
-    /// The column's size as last laid out, measured once a settle is over.
-    @State private var lastColumnSize: CGSize?
+    /// The column's size as last laid out, and the travel it was laid out at: measured once a
+    /// settle is over if it was laid out there (the settle's last frame may not have been).
+    @State private var lastColumnSize: (size: CGSize, travel: CGFloat)?
+    /// The scroll view's container's height as last laid out (`barRested`).
+    @State private var lastContainerHeight: CGFloat?
+    /// The wait for the sheet and its scroll view to stay put before the top bar is read.
+    @State private var barLearning: Task<Void, Never>?
+    /// The top bar measured in this sheet at rest at compact, by text size: the next sheet's
+    /// and the pull's panels' once this one has gone (`PlayerSheetHeight.rememberedBar`).
+    @State private var measuredBars: [DynamicTypeSize: CGFloat] = [:]
     /// The sheet's height as drawn while the system settles it (`PlayerSheetMotion`).
     @State private var motion = PlayerSheetMotion()
     /// The floating sheet's frame, learned once it has stayed put (`sheetFrameChanged`).
@@ -246,6 +256,10 @@ struct FullPlayerView: View {
         .onDisappear {
             motion.stop()
             floatingLearning?.cancel()
+            barLearning?.cancel()
+            // Never this sheet's own: its detent, and the panels that close it or take it
+            // under a finger, are shaped for the bar it opened with.
+            if !isPreview { PlayerSheetHeight.rememberedBar.merge(measuredBars) { _, measured in measured } }
             onSheetFrame?(nil)
             guard let bookID = readerBookID else { return }
             readerBookID = nil
@@ -265,7 +279,8 @@ struct FullPlayerView: View {
     }
 
     /// The compact detent: the column as measured, else as last measured at this text size
-    /// in this process, else the estimate, under the top bar.
+    /// in this process, else the estimate, under the top bar an earlier sheet measured at
+    /// this text size, else its estimate.
     private var compactHeight: CGFloat {
         PlayerSheetHeight.currentCompact(column: columnHeight, dynamicTypeSize: dynamicTypeSize, screenHeight: screenHeight)
     }
@@ -307,6 +322,7 @@ struct FullPlayerView: View {
     private func sheetFrameChanged(_ frame: CGRect) {
         guard !isPreview else { return }
         onSheetFrame?(frame)
+        learnBarAtRest()
         floatingLearning?.cancel()
         floatingLearning = nil
         guard showsCompactLayout, travel == 0, !follow.isSettling, !motion.isAnimatingHeight,
@@ -350,6 +366,40 @@ struct FullPlayerView: View {
 
     private static let learningDelay = Duration.milliseconds(300)
 
+    /// The scroll view's container as laid out: the top bar is read from the last such
+    /// layout once it and the sheet have stayed put (`learnBarAtRest`).
+    private func containerLaidOut(height: CGFloat) {
+        guard !isPreview else { return }
+        lastContainerHeight = height
+        learnBarAtRest()
+    }
+
+    /// The top bar is read once nothing has moved for `learningDelay`: not the sheet's frame,
+    /// not the scroll view's container, and no settle is under way. Every change starts the
+    /// wait again, so no layout of the sheet coming or moving is the one read.
+    private func learnBarAtRest() {
+        barLearning?.cancel()
+        barLearning = nil
+        guard !isPreview else { return }
+        barLearning = Task {
+            try? await Task.sleep(for: Self.learningDelay)
+            guard !Task.isCancelled else { return }
+            barRested()
+        }
+    }
+
+    /// The top bar as this sheet lays it out at rest at compact, kept for the next sheet and
+    /// the pull's panels (not applied to this one: the panels that close it or take it under
+    /// a finger are shaped for its height as it is).
+    private func barRested() {
+        guard showsCompactLayout, travel == 0, !follow.isSettling, !motion.isAnimatingHeight,
+              let container = lastContainerHeight,
+              let bar = PlayerSheetHeight.measuredBar(
+                container: container, compactHeight: compactHeight, displayScale: displayScale)
+        else { return }
+        measuredBars[dynamicTypeSize] = bar
+    }
+
     /// The compact column laid out in the scroll view (`size` is `.zero` for the sheet's
     /// first pass, which has no viewport yet): a measurement while the compact layout shows
     /// whole, at rest (not while a drag or a settle has part of the large layout in it). Kept
@@ -359,7 +409,7 @@ struct FullPlayerView: View {
     /// height fell short of the sheet's while either showed, and every arrival at compact
     /// jumped as the sheet took the panel's place.)
     private func columnLaidOut(_ size: CGSize) {
-        lastColumnSize = size
+        lastColumnSize = (size, travel)
         guard showsCompactLayout, travel == 0, !follow.isSettling,
               PlayerSheetHeight.accepts(width: size.width) else {
             return
@@ -454,7 +504,8 @@ struct FullPlayerView: View {
         }
         motion.stop()
         withoutAnimation { follow.settled() }
-        if let lastColumnSize { columnLaidOut(lastColumnSize) }
+        if let lastColumnSize, lastColumnSize.travel == travel { columnLaidOut(lastColumnSize.size) }
+        learnBarAtRest()
         log(travel, settling: false)
         // The large sheet reports its frame as its settle begins, never at rest after it.
         learnLargeIfResting()
@@ -473,7 +524,7 @@ struct FullPlayerView: View {
         let column = columnHeight.map { String(format: "%.1f", $0) } ?? "–"
         let cap = screenHeight > 0 ? String(format: "%.0f", (PlayerSheetHeight.maximumShare * screenHeight).rounded(.down)) : "none"
         Self.logger.info(
-            "Compact height: column \(column, privacy: .public), bar \(PlayerSheetHeight.bar, format: .fixed(precision: 0)), cap \(cap, privacy: .public) → \(height, format: .fixed(precision: 0)) (\(String(describing: dynamicTypeSize), privacy: .public))")
+            "Compact height: column \(column, privacy: .public), bar \(PlayerSheetHeight.bar(measured: PlayerSheetHeight.rememberedBar, at: dynamicTypeSize), format: .fixed(precision: 2)), cap \(cap, privacy: .public) → \(height, format: .fixed(precision: 0)) (\(String(describing: dynamicTypeSize), privacy: .public))")
     }
     #endif
 
@@ -514,7 +565,7 @@ struct FullPlayerView: View {
     /// sentence shown a line at a time as it is read, `LyricLines`); the book's
     /// title stands in for an untitled chapter and its author for a sentence not known yet.
     /// A new sentence fades in. With Show Sentence as Lyrics off, the book's title over its
-    /// author. Its type stops growing at xxxLarge (the top bar's height is fixed); held, it
+    /// author. Its type stops growing at xxxLarge (the toolbar does not grow); held, it
     /// shows the first line in the Large Content Viewer.
     private func header(_ book: OpenBook, playing: NowPlayingParts) -> some View {
         let lyrics = model.settings.showsSentenceLyrics
@@ -589,6 +640,12 @@ struct FullPlayerView: View {
             geometry.containerSize.height > 0 ? geometry.contentSize : .zero
         } action: { _, size in
             columnLaidOut(size)
+        }
+        // The height the column is given: the sheet's less its top bar.
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.containerSize.height
+        } action: { _, height in
+            containerLaidOut(height: height)
         }
     }
 

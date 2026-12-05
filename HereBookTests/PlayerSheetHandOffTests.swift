@@ -20,12 +20,19 @@ struct PlayerSheetHandOffTests {
         var uncovered: [PlayerDetent] = []
         var slid: [PlayerDetent] = []
         var ended = 0
+        /// Another sheet is up, or the book has gone: no sheet may come.
+        var blocksSheet = false
+    }
+
+    /// What the player's requests did.
+    private final class Opened {
+        var log: [String] = []
     }
 
     private func handOff(_ presenter: Presenter) -> PlayerSheetHandOff {
         let handOff = PlayerSheetHandOff()
         handOff.host = PlayerSheetHandOff.Host(
-            canPresent: { !presenter.isPresented },
+            canPresent: { !presenter.isPresented && !presenter.blocksSheet },
             presentSliding: { presenter.slid.append($0) },
             isPresented: { presenter.isPresented },
             uncovered: { presenter.uncovered.append($0) },
@@ -150,5 +157,187 @@ struct PlayerSheetHandOffTests {
         try? await Task.sleep(for: .milliseconds(100))
         #expect(!handOff.pull.isActive)
         #expect(handOff.pull.top == nil)
+    }
+
+    // MARK: The player asked for
+
+    /// The close button's close from the large height: its panel is on its way back into the
+    /// source (with no view drawing it, it lands a frame on).
+    private func close(_ handOff: PlayerSheetHandOff) {
+        #expect(handOff.close(geometry, swiped: nil, sheetTop: geometry.top(for: .large)))
+        #expect(handOff.pull.settling == .dismiss)
+    }
+
+    @Test func thePlayerAskedForWithNoPullComesAtOnce() {
+        let handOff = handOff(Presenter())
+        let opened = Opened()
+        handOff.playerAsked { opened.log.append("opened") }
+        #expect(opened.log == ["opened"])
+    }
+
+    @Test func thePlayerAskedForWhileItComesAsksForNothingMore() async {
+        let handOff = handOff(Presenter())
+        let opened = Opened()
+        handOff.expand(geometry, to: .large)
+        handOff.playerAsked { opened.log.append("expanding") }
+        handOff.begin(geometry, top: geometry.compactTop)
+        handOff.playerAsked { opened.log.append("under a finger") }
+        handOff.release(velocity: 0)
+        #expect(handOff.pull.settling == .compact)
+        handOff.playerAsked { opened.log.append("waiting for its sheet") }
+        handOff.recover()
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(!handOff.pull.isActive)
+        #expect(opened.log.isEmpty)
+    }
+
+    /// Asked for twice while a close's panel goes back: once, with the panel back.
+    @Test func thePlayerAskedForDuringACloseComesOnceThePanelIsBack() async {
+        let handOff = handOff(Presenter())
+        let opened = Opened()
+        close(handOff)
+        for _ in 0..<2 {
+            handOff.playerAsked { opened.log.append(handOff.pull.isActive ? "over the panel" : "after it") }
+        }
+        #expect(opened.log.isEmpty)
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(opened.log == ["after it"])
+    }
+
+    @Test func thePlayerAskedForDuringACloseGivesWayToTheSourceAskedAgain() async {
+        let handOff = handOff(Presenter())
+        let opened = Opened()
+        close(handOff)
+        handOff.playerAsked { opened.log.append("opened") }
+        handOff.begin(geometry, top: geometry.capsule.minY)
+        handOff.release(velocity: 0)
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(opened.log.isEmpty)
+        #expect(!handOff.pull.isActive)
+    }
+
+    @Test func thePlayerAskedForDuringACloseGivesWayToASheetThatCame() async {
+        let presenter = Presenter()
+        let handOff = handOff(presenter)
+        let opened = Opened()
+        close(handOff)
+        handOff.playerAsked { opened.log.append("opened") }
+        presenter.isPresented = true
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(opened.log.isEmpty)
+    }
+
+    @Test func thePlayerAskedForDuringACloseGivesWayToThePresenterGoing() async {
+        let handOff = handOff(Presenter())
+        let opened = Opened()
+        close(handOff)
+        handOff.playerAsked { opened.log.append("opened") }
+        handOff.host = PlayerSheetHandOff.Host()
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(opened.log.isEmpty)
+    }
+
+    /// The close lands before its request's turn comes, and the player is asked for again,
+    /// with no pull: that one comes now, and the one asked for during the close never.
+    @Test func thePlayerAskedForDuringACloseGivesWayToOneAskedForAfterTheLanding() async {
+        let handOff = handOff(Presenter())
+        let opened = Opened()
+        close(handOff)
+        handOff.playerAsked { opened.log.append("during") }
+        handOff.recover()
+        #expect(!handOff.pull.isActive)
+        handOff.playerAsked {
+            opened.log.append("after")
+            handOff.expand(geometry, to: .large)
+        }
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(opened.log == ["after"])
+    }
+
+    /// The player asked for during a close expands once the panel is back; its sheet can't
+    /// come, and the panel goes back into the source again, asking for nothing more.
+    @Test func thePlayerAskedForDuringACloseComesOnceIfItsSheetCantCome() async {
+        let presenter = Presenter()
+        let handOff = handOff(presenter)
+        let opened = Opened()
+        close(handOff)
+        handOff.playerAsked {
+            opened.log.append("opened")
+            handOff.expand(geometry, to: .large)
+            presenter.blocksSheet = true
+        }
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(opened.log == ["opened"])
+        #expect(!handOff.pull.isActive)
+    }
+
+    // MARK: The sheet settling
+
+    /// With no sheet on screen (here, none at all), the wait for it says so at once.
+    @Test func aSheetThatIsNotThereHasNotSettled() async {
+        #expect(await PlayerSheetReveal().sheetSettled() == false)
+    }
+
+    /// A pull let go at compact whose hidden sheet reported itself on screen (no sheet here:
+    /// the wait finds none, as for one gone).
+    private func pullAwaitingItsSheet(_ handOff: PlayerSheetHandOff) -> Int {
+        handOff.pull.begin(geometry, top: geometry.top(for: .compact))
+        _ = handOff.pull.release(velocity: 0)
+        handOff.sheetShown()
+        return handOff.pull.token
+    }
+
+    @Test func aSheetTurnedOffBeforeItShowedIsLeftToItsDismissal() async {
+        let presenter = Presenter()
+        let handOff = handOff(presenter)
+        let token = pullAwaitingItsSheet(handOff)
+        try? await Task.sleep(for: .milliseconds(100))
+        // The panel keeps its place, not ended in a frame...
+        #expect(handOff.pull.isCurrent(token) && handOff.pull.settling == .compact)
+        #expect(presenter.ended == 0)
+        // ...until the dismissal's report sends it back into the source.
+        handOff.sheetGone()
+        #expect(wentBackIntoTheSource(handOff.pull, from: token))
+        #expect(presenter.ended == 1)
+    }
+
+    /// Also shows that the wait runs here (the frames tick), so the test above can't pass
+    /// for nothing.
+    @Test func aSheetWhosePresentationIsOnTakesThePanelsPlaceSettledOrNot() async {
+        let presenter = Presenter()
+        presenter.isPresented = true
+        let handOff = handOff(presenter)
+        let token = pullAwaitingItsSheet(handOff)
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(!handOff.pull.isActive && handOff.pull.token == token + 1)
+        #expect(presenter.ended == 1 && presenter.uncovered.isEmpty)
+    }
+
+    @Test func aDraggedSheetIsHandedBackWhileItsPresentationIsOn() async {
+        let presenter = Presenter()
+        presenter.isPresented = true
+        let handOff = handOff(presenter)
+        handOff.dragBegan(geometry, frame: CGRect(x: 8, y: 620, width: 386, height: 246))
+        handOff.reveal.onDragEnded?(0, false)
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(presenter.uncovered == [.compact])
+        #expect(!handOff.pull.isActive && !handOff.followsDrag && presenter.ended == 1)
+    }
+
+    @Test func aDraggedSheetTurnedOffMeanwhileIsLeftToItsDismissal() async {
+        let presenter = Presenter()
+        presenter.isPresented = true
+        let handOff = handOff(presenter)
+        handOff.dragBegan(geometry, frame: CGRect(x: 8, y: 620, width: 386, height: 246))
+        handOff.reveal.onDragEnded?(0, false)
+        // Turned off before the wait's task runs (it runs once this test suspends).
+        presenter.isPresented = false
+        let token = handOff.pull.token
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(presenter.uncovered.isEmpty && presenter.ended == 0)
+        #expect(handOff.followsDrag && handOff.pull.isCurrent(token))
+        handOff.sheetGone()
+        #expect(wentBackIntoTheSource(handOff.pull, from: token))
+        #expect(presenter.ended == 1)
     }
 }

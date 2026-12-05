@@ -24,8 +24,8 @@ struct PlayerTransportControls: View {
     @Environment(AppModel.self) private var model
     /// The large layout's share of the player (`PlayerCollapse.progress`): Previous / Next
     /// Chapter show under the row at 1 (large) and are gone at 0 (compact); between, as the
-    /// sheet goes from one height to the other, their room opens under the row and then they
-    /// fade in, or fade out and then their room closes (`PlayerCollapse`).
+    /// sheet goes from one height to the other, their room opens under the row and they grow
+    /// into it, fading in near large, or fade out and shrink as it closes (`PlayerCollapse`).
     var progress: CGFloat = 1
 
     /// Between each step button and the play/pause–Stop pair: they sit together in the
@@ -56,12 +56,15 @@ struct PlayerTransportControls: View {
             .buttonStyle(.plain)
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
 
-            // Always there, its room going with the player's height (as the cover's above,
-            // `FullPlayerView.collapsingHeader`), so the rows below slide with its bottom
-            // edge; it shows only while its room is whole, so it is never cut by the edge.
-            RevealedHeight(fraction: PlayerCollapse.chapterRoom(progress)) {
+            // Always there, its room going with the player's height, so the rows below slide
+            // with its bottom edge, and drawn at the room's share from its top, so it always
+            // fits the room whole, never cut by its edge (as the cover above,
+            // `FullPlayerView.collapsingHeader`).
+            let room = PlayerCollapse.chapterRoom(progress)
+            RevealedHeight(fraction: room) {
                 chapterRow
                     .padding(.top, 20)
+                    .scaleEffect(max(room, 0.001), anchor: .top)
             }
             .clipped()
             .opacity(PlayerCollapse.chapterOpacity(progress))

@@ -52,13 +52,10 @@ struct PlayerCollapseTests {
         #expect(PlayerCollapse.progress(travel: 1) == 1)
         #expect(PlayerCollapse.progress(travel: -0.2) == 0)
         #expect(PlayerCollapse.progress(travel: 1.3) == 1)
-        // The travel squared: something changes from the first point, the most near large.
-        #expect(PlayerCollapse.progress(travel: 0.05) > 0)
-        #expect(PlayerCollapse.progress(travel: 0.5) == 0.25)
-        #expect(PlayerCollapse.progress(travel: 0.75) == 0.5625)
-        let nearCompact = PlayerCollapse.progress(travel: 0.1) - PlayerCollapse.progress(travel: 0)
-        let nearLarge = PlayerCollapse.progress(travel: 1) - PlayerCollapse.progress(travel: 0.9)
-        #expect(nearLarge > 15 * nearCompact)
+        // The travel itself: something changes from the first point, at a steady rate.
+        #expect(PlayerCollapse.progress(travel: 0.05) == 0.05)
+        #expect(PlayerCollapse.progress(travel: 0.5) == 0.5)
+        #expect(PlayerCollapse.progress(travel: 0.75) == 0.75)
     }
 
     @Test func everyPartMovesOneWayOnly() {
@@ -110,10 +107,9 @@ struct PlayerCollapseTests {
         #expect(abs(PlayerCollapse.barOpacity(0.1) - 0.5) < 1e-9)
         #expect(PlayerCollapse.showsBarHeader(0.19))
         #expect(!PlayerCollapse.showsBarHeader(0.2))
-        // Previous / Next Chapter: the room from 40% to 80%, then the row fades in.
-        #expect(PlayerCollapse.chapterRoom(0.4) == 0)
-        #expect(abs(PlayerCollapse.chapterRoom(0.6) - 0.5) < 1e-9)
-        #expect(PlayerCollapse.chapterRoom(0.8) == 1)
+        // Previous / Next Chapter: the room and the row's scale in step, the row fading in
+        // over the last fifth.
+        #expect(PlayerCollapse.chapterRoom(0.4) == 0.4)
         #expect(PlayerCollapse.chapterOpacity(0.8) == 0)
         #expect(abs(PlayerCollapse.chapterOpacity(0.9) - 0.5) < 1e-9)
         #expect(PlayerCollapse.chapterOpacity(1) == 1)
@@ -127,12 +123,13 @@ struct PlayerCollapseTests {
         #expect(PlayerCollapse.length(PlayerCollapse.spacing, at: -1) == 16)
     }
 
-    /// No frame shows the chapter buttons cut by their room's edge, or the top bar's header
-    /// together with a cover too faint to read as its replacement.
+    /// No frame shows the chapter buttons much smaller than their size (drawn at their room's
+    /// share, they are never cut by its edge), or the top bar's header together with a cover
+    /// too faint to read as its replacement.
     @Test func nothingShowsCutOrDoubled() {
         for progress in Self.steps {
             if PlayerCollapse.chapterOpacity(progress) > 0 {
-                #expect(PlayerCollapse.chapterRoom(progress) == 1, "progress \(progress)")
+                #expect(PlayerCollapse.chapterRoom(progress) >= PlayerCollapse.chapterFadeStart, "progress \(progress)")
             }
             if !PlayerCollapse.showsBarHeader(progress) {
                 #expect(PlayerCollapse.barOpacity(progress) == 0, "progress \(progress)")
@@ -141,46 +138,130 @@ struct PlayerCollapseTests {
         }
     }
 
-    /// With the default text size's measured parts (the cover and title block's room 387
-    /// points with the fake lyric's three lines, from this build's frames: Stop 118.7 points
-    /// under the grabber at compact, 530 at large; the chapter row 40; the top bar 70; the
-    /// sheet's bottom edge 34 above the screen's): as a finger drags the sheet up, the moves
-    /// rise with it, slower than the finger, as the room opens above them, then come down
-    /// into their large places over the last third of the way, as the expand the owner liked
-    /// brought them down (measured: Play rose 195 points and came back down 50); and the
-    /// room under Speed and Sleep Timer stays at least 100 points over the upper half of the
-    /// way, where a flick down is let go, for the sheet to come down into while the layout's
-    /// next frame is drawn.
-    @Test func theMovesRiseThenSettleAndKeepRoomUnderThem() {
-        let room: CGFloat = 387, chapterRow: CGFloat = 40, bar: CGFloat = 70
-        let progressRow: CGFloat = 24, moves: CGFloat = 44, speed: CGFloat = 35
-        func layout(travel: CGFloat) -> (playTop: CGFloat, underSpeed: CGFloat) {
-            let height = Self.compact + (Self.large - Self.compact) * travel
-            let sheetTop = 840 - height
-            let p = PlayerCollapse.progress(travel: travel)
+    /// The player's column between the heights, from its parts as measured on the iPhone 18
+    /// Pro simulator at the default text size (iOS 27.2), in points down the sheet's layout:
+    /// the top bar (70), the cover and title block's room (220 + 24 + the title block + 24:
+    /// 382.33 with a one-line chapter title, the sentence's three lines and the author), the
+    /// chapter's progress (22.33, and the state's word's line under the times where it has
+    /// one), the moves (44), Previous / Next Chapter's room (20 + 18), the Play First notice,
+    /// Speed and Sleep Timer (35.67), the last error, and the voice, cloud status and buffer
+    /// bar under them at large.
+    private struct Column {
+        var header: CGFloat = 382.33
+        var word: CGFloat = 0
+        var notice: CGFloat = 0
+        var error: CGFloat = 0
+
+        /// Each part's top (and Speed and Sleep Timer's bottom) at `p`, with its opacity.
+        func parts(at p: CGFloat) -> [(name: String, y: CGFloat, opacity: Double)] {
             let spacing = PlayerCollapse.length(PlayerCollapse.spacing, at: p)
-            let movesTop = bar + PlayerCollapse.length(PlayerCollapse.topPadding, at: p)
-                + room * PlayerCollapse.headerShare(p) + progressRow + spacing
-            let speedBottom = movesTop + moves + chapterRow * PlayerCollapse.chapterRoom(p) + spacing + speed
-            return (sheetTop + movesTop, height - speedBottom)
+            let top = 70 + PlayerCollapse.length(PlayerCollapse.topPadding, at: p)
+            let progress = top + header * PlayerCollapse.headerShare(p)
+            let wordRoom = word > 0 ? (word + 2) * PlayerCollapse.barRoom(p) : 0
+            let moves = progress + 8 + wordRoom + 14.33 + spacing
+            let notice = moves + 44 + 38 * PlayerCollapse.chapterRoom(p) + spacing
+            let speed = notice + (self.notice > 0 ? self.notice + spacing : 0)
+            let error = speed + 35.67 + spacing
+            let lower = error + (self.error > 0 ? self.error + spacing : 0)
+            var parts: [(name: String, y: CGFloat, opacity: Double)] = [
+                ("title block's bottom", top + p * (header - 24), PlayerCollapse.headerOpacity(p)),
+                ("progress", progress, 1),
+                ("Play", moves + 22, 1),
+                ("chapter row", moves + 44 + 20 * PlayerCollapse.chapterRoom(p), PlayerCollapse.chapterOpacity(p)),
+                ("Speed and Sleep Timer", speed, 1),
+                ("Speed and Sleep Timer's bottom", speed + 35.67, 1),
+                ("lower section", lower, p > 0 ? PlayerCollapse.lowerOpacity(p) : 0),
+            ]
+            if self.notice > 0 { parts.append(("notice", notice, 1)) }
+            if self.error > 0 { parts.append(("error", error, 1)) }
+            return parts
         }
-        #expect(abs(layout(travel: 0).underSpeed - 11) < 1)
-        #expect(abs(layout(travel: 1).underSpeed - 106) < 1)
-        // Rising with the finger up to two thirds of the way...
-        let turn: CGFloat = 0.675
-        for (a, b) in zip(Self.steps, Self.steps.dropFirst()) where b <= turn {
-            #expect(layout(travel: b).playTop < layout(travel: a).playTop, "travel \(b)")
+
+        /// The compact detent: the column's last row, and its bottom padding (12) under it.
+        var compactHeight: CGFloat {
+            let parts = parts(at: 0)
+            let last = error > 0
+                ? parts.first { $0.name == "error" }!.y + error
+                : parts.first { $0.name == "Speed and Sleep Timer's bottom" }!.y
+            return (last + 12).rounded(.up)
         }
-        let highest = layout(travel: turn).playTop
-        #expect(abs(layout(travel: 0).playTop - highest - 187) < 5)
-        // ...then down into place, as the expand brought them.
-        for (a, b) in zip(Self.steps, Self.steps.dropFirst()) where a >= turn {
-            #expect(layout(travel: b).playTop >= layout(travel: a).playTop, "travel \(b)")
+    }
+
+    /// The floating sheet as drawn (measured on the iPhone 18 Pro simulator): at compact at
+    /// 0.9602 of its size, its content's bottom 833.4 points down the screen; whole at
+    /// large, its bottom at 840; both in proportion between.
+    private struct Sheet {
+        var large: CGFloat = 778
+        var compactScale: CGFloat = 0.9602
+        var compactBottom: CGFloat = 833.4
+        var largeBottom: CGFloat = 840
+
+        /// A point `y` down the layout, on the screen, with the sheet `travel` of the way.
+        func screenY(_ y: CGFloat, travel: CGFloat, compact: CGFloat) -> CGFloat {
+            let scale = compactScale + (1 - compactScale) * travel
+            let bottom = compactBottom + (largeBottom - compactBottom) * travel
+            let height = compact + (large - compact) * travel
+            return bottom - scale * height + scale * y
         }
-        #expect(abs(layout(travel: 1).playTop - highest - 44) < 5)
-        for travel in Self.steps where travel >= 0.5 {
-            #expect(layout(travel: travel).underSpeed >= 100, "travel \(travel)")
+    }
+
+    /// As the sheet goes down, every part that shows goes down with it, never back up; as it
+    /// goes up, up (the owner's request: with the progress the travel squared, going down,
+    /// Play first rose about 50 points). Only a part the large layout puts lower on the screen
+    /// than the compact one does (Speed and Sleep Timer under the Play First notice on a
+    /// shorter screen) goes the other way, and then all the way, never turning back; on the
+    /// iPhone 18 Pro, none. Checked with a one- and a two-line chapter title, Show Sentence as Lyrics off
+    /// with the state's word on a line of its own, the Play First notice, the last error,
+    /// and on a shorter and a taller screen (their large heights estimated, the sheet drawn
+    /// as on the iPhone 18 Pro).
+    @Test func everyPartGoesOnlyTheWayTheSheetGoes() {
+        let columns: [(String, Column)] = [
+            ("default", Column()),
+            ("two-line chapter title", Column(header: 406.33)),
+            ("lyrics off, the word on its own line", Column(header: 340.67, word: 20)),
+            ("Play First notice", Column(notice: 53)),
+            ("last error", Column(error: 15.67)),
+        ]
+        let sheets: [(String, Sheet)] = [
+            ("iPhone 18 Pro", Sheet()),
+            ("shorter screen", Sheet(large: 728, compactBottom: 771.4, largeBottom: 778)),
+            ("taller screen", Sheet(large: 860, compactBottom: 915.4, largeBottom: 922)),
+        ]
+        for (sheetName, sheet) in sheets {
+            for (columnName, column) in columns {
+                let compact = column.compactHeight
+                let atCompact = column.parts(at: 0), atLarge = column.parts(at: 1)
+                for index in atCompact.indices {
+                    let name = atCompact[index].name
+                    let lowerAtLarge = sheet.screenY(atLarge[index].y, travel: 1, compact: compact)
+                        > sheet.screenY(atCompact[index].y, travel: 0, compact: compact)
+                    var down: CGFloat = 0, up: CGFloat = 0
+                    for (a, b) in zip(Self.steps, Self.steps.dropFirst()) {
+                        // Going down, from `b` of the way to `a`, where the part shows at both.
+                        let from = column.parts(at: PlayerCollapse.progress(travel: b))[index]
+                        let to = column.parts(at: PlayerCollapse.progress(travel: a))[index]
+                        guard from.opacity > 0, to.opacity > 0 else { continue }
+                        let move = sheet.screenY(to.y, travel: a, compact: compact)
+                            - sheet.screenY(from.y, travel: b, compact: compact)
+                        if move > 0 { down += move } else { up -= move }
+                    }
+                    #expect(up < 1e-6 || (lowerAtLarge && down < 1e-6), "\(name), \(columnName), \(sheetName): \(down) down, \(up) up")
+                    if sheetName == "iPhone 18 Pro" {
+                        #expect(up < 1e-6, "\(name), \(columnName): \(up) up")
+                    }
+                }
+            }
         }
+        // The default layout's ends, as measured: Play 751 points down the screen at compact,
+        // 607 at large.
+        let play = { (travel: CGFloat) in
+            Sheet().screenY(
+                Column().parts(at: PlayerCollapse.progress(travel: travel)).first { $0.name == "Play" }!.y,
+                travel: travel, compact: Column().compactHeight)
+        }
+        #expect(Column().compactHeight == 224)
+        #expect(abs(play(0) - 751.1) < 0.5)
+        #expect(abs(play(1) - 606.7) < 0.5)
     }
 
     // MARK: - Following the sheet

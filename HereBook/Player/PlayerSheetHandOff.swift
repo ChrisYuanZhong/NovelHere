@@ -6,7 +6,9 @@ import SwiftUI
 /// hidden where the panel came to rest, takes its place (`expand`, `begin` and `release`,
 /// `sheetShown`); the sheet closing goes hidden as the panel takes its place and shrinks back
 /// into the source (`close`); a drag of the open sheet hands it to the panel under the finger
-/// and back (`dragBegan`, `dragEnded`). What differs between the presenters (whether the
+/// and back (`dragBegan`, `dragEnded`). The player asked for while a pull shows (the
+/// source's tap, the Listen tab's card) is answered here too (`playerAsked`), so it never
+/// slides a second sheet over the panel. What differs between the presenters (whether the
 /// sheet may come, how it is presented, what follows it) is the `host`'s.
 ///
 /// Every continuation acts only on the pull it began with (`PlayerPull.token`), and every
@@ -68,11 +70,35 @@ final class PlayerSheetHandOff {
     /// The sheet a pull let go at a height asked for, its book open while the panel was still
     /// going back into the source (it gave up waiting): it slides up once the panel is there.
     private var lateSheet: (detent: PlayerDetent, request: Int)?
+    /// The player asked for while a close's panel was going back into the source
+    /// (`playerAsked`), and the request it was: the close that lands takes it (`finishClose`).
+    private var askedDuringClose: (open: @MainActor () -> Void, request: Int)?
 
     init(pull: PlayerPull = PlayerPull()) {
         self.pull = pull
         reveal.onDragMoved = { [weak self] dy in self?.dragMoved(dy) }
         reveal.onDragEnded = { [weak self] velocity, cancelled in self?.dragEnded(velocity: velocity, cancelled: cancelled) }
+    }
+
+    // MARK: The player asked for
+
+    /// The player was asked for (the source's tap, the Listen tab's card): `open` is what the
+    /// presenter does with no pull showing. With no pull it runs now. While a close's panel
+    /// goes back into the source it runs once the panel is there and the sheet that closed is
+    /// gone, as the system presents a sheet asked for during a dismissal once that has
+    /// finished; a later request replaces it. While the player is coming (the panel going up,
+    /// waiting at a height for its sheet, under a finger) it asks for nothing more, as a sheet
+    /// already presented takes none. (Touches stop at the panel, and the reader's capsule is
+    /// transparent while a pull shows: an assistive technology's activation, such as
+    /// VoiceOver's double tap, is what reaches the mini player or the card then.)
+    func playerAsked(_ open: @escaping @MainActor () -> Void) {
+        guard pull.isActive else {
+            open()
+            return
+        }
+        guard pull.settling == .dismiss else { return }
+        asked()
+        askedDuringClose = (open, requests)
     }
 
     // MARK: Out of the source
@@ -154,6 +180,7 @@ final class PlayerSheetHandOff {
     private func asked() {
         requests += 1
         lateSheet = nil
+        askedDuringClose = nil
     }
 
     /// The sheet a pull past its wait asked for slides up, the panel back in the source and
@@ -185,7 +212,8 @@ final class PlayerSheetHandOff {
     /// The sheet reported itself on screen where the panel is: a frame on, once the system is
     /// done with it (its glass shown mid-way could stay unseen until it moved again), the
     /// panel goes and the sheet shows in the same update (`PlayerPullPanel`'s cue; a frame on
-    /// all the same with no panel to update). With no pull, a hidden sheet just shows.
+    /// all the same with no panel to update), unless the presenter turned it off meanwhile and
+    /// it went or is going (`takesPanelsPlace`). With no pull, a hidden sheet just shows.
     func sheetShown() {
         // Closing: the sheet stays hidden until it is gone.
         guard pull.settling != .dismiss else { return }
@@ -197,10 +225,10 @@ final class PlayerSheetHandOff {
         let token = pull.token
         ending = Task {
             await DisplayFrame.next()
-            await reveal.sheetSettled()
-            // Cancelled by `recover`, which has let this task go.
+            let settled = await reveal.sheetSettled()
+            // Cancelled by `recover` or `abandon`, which have let this task go.
             guard !Task.isCancelled else { return }
-            if pull.isCurrent(token) {
+            if pull.isCurrent(token), takesPanelsPlace(settled: settled) {
                 end()
                 await DisplayFrame.next()
                 reveal.show()
@@ -249,7 +277,8 @@ final class PlayerSheetHandOff {
     }
 
     /// A close's panel is back in the source: the pull ends, and the sheet is made sure gone
-    /// (or, for a pull that gave up waiting for its book, the sheet it asked for comes).
+    /// (or, for a pull that gave up waiting for its book, the sheet it asked for comes); the
+    /// player asked for during the close comes once the sheet is gone (`finishClose`).
     private func closeLanded() {
         end()
         reveal.closeEnded()
@@ -262,19 +291,31 @@ final class PlayerSheetHandOff {
     /// (its dismissal never asked for, or dropped), is dismissed with no animation, unseen as
     /// it has been since the close began. Left presented it would stay hidden, with the
     /// player's own controls unreachable until the presenter went. A sheet opened since, and
-    /// a new pull's, are left alone.
+    /// a new pull's, are left alone. The player asked for during the close is then asked for
+    /// (`playerAsked`), unless anything was asked of the source since, a pull shows, or no
+    /// sheet may come.
     private func finishClose() {
         let sheet = closingSheet
         closingSheet = nil
+        // This close's own: a close still finishing never acts on a later one's.
+        let waiting = askedDuringClose
+        askedDuringClose = nil
         Task { [weak sheet] in
             await reveal.transitionsEnded()
             await DisplayFrame.next()
-            guard !pull.isActive, let sheet, reveal.isPresenting(sheet) else { return }
-            if host.isPresented() {
-                withoutAnimation { host.dismiss() }
-            } else {
-                reveal.dismissSheet()
+            // A pull since: the source was asked for again (`asked`), and the sheet is its.
+            guard !pull.isActive else { return }
+            if let sheet, reveal.isPresenting(sheet) {
+                if host.isPresented() {
+                    withoutAnimation { host.dismiss() }
+                } else {
+                    reveal.dismissSheet()
+                }
+                // The player asked for comes in a later update than this dismissal.
+                await DisplayFrame.next()
             }
+            guard let waiting, waiting.request == requests, !pull.isActive, host.canPresent() else { return }
+            waiting.open()
         }
     }
 
@@ -317,7 +358,12 @@ final class PlayerSheetHandOff {
         } completion: { [self] in
             guard pull.isCurrent(token) else { return }
             Task {
-                await reveal.sheetSettled()
+                // Settled or not, the sheet is the presenter's again while its presentation is
+                // on: one still moving at the wait's limit is handed back as it is (over the
+                // reader, its report waits on it once more), and one gone past SwiftUI is never
+                // reported (`takesPanelsPlace`). One SwiftUI dismissed meanwhile is left to its
+                // report (`sheetGone`), which sends the panel back into the source.
+                _ = await reveal.sheetSettled()
                 guard pull.isCurrent(token), host.isPresented() else { return }
                 followsDrag = false
                 host.uncovered(detent)
@@ -325,6 +371,20 @@ final class PlayerSheetHandOff {
                 if ending == nil { end() }
             }
         }
+    }
+
+    /// Whether the sheet a hand-off waited on (`PlayerSheetReveal.sheetSettled`) takes the
+    /// panel's place now: it came to rest, or it is still the presenter's. One still presented
+    /// but moving at the wait's limit (a height changed again on the way, its rest not the
+    /// panel's anyway) shows as it moves, its glass kept by the mask; one gone past SwiftUI,
+    /// its presentation still on, is never reported, so it is handed over now rather than at
+    /// the hand-off's limit for the same end (`recover`). Only one the presenter turned off
+    /// (the playback error's alert, a route elsewhere) that UIKit has taken or is taking away
+    /// is left to its dismissal's report (`sheetGone`), which sends the panel back into the
+    /// source rather than end it in a frame; one whose dismissal UIKit dropped, still
+    /// presented, shows (hidden, its controls would be out of reach: `finishClose`).
+    private func takesPanelsPlace(settled: Bool) -> Bool {
+        settled || host.isPresented() || reveal.sheet.map { reveal.isPresenting($0) } ?? false
     }
 
     // MARK: Ends

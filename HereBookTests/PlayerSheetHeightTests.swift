@@ -13,9 +13,47 @@ struct PlayerSheetHeightTests {
         #expect(PlayerSheetHeight.compact(column: 154, bar: 70, screenHeight: 874) == 224)
         #expect(PlayerSheetHeight.compact(column: 154.3, bar: 70, screenHeight: 874) == 225)
         #expect(PlayerSheetHeight.compact(
-            column: PlayerSheetHeight.estimatedColumn, bar: PlayerSheetHeight.bar, screenHeight: 874) == 224)
+            column: PlayerSheetHeight.estimatedColumn, bar: PlayerSheetHeight.estimatedBar, screenHeight: 874) == 224)
         // At AX5 the column measured 388.3: under the cap.
         #expect(PlayerSheetHeight.compact(column: 388.3, bar: 70, screenHeight: 874) == 459)
+    }
+
+    @Test func theBarIsTheEstimateUntilMeasuredAtThatTextSize() {
+        #expect(PlayerSheetHeight.bar(measured: [:], at: .large) == PlayerSheetHeight.estimatedBar)
+        #expect(PlayerSheetHeight.bar(measured: [.large: 66], at: .large) == 66)
+        #expect(PlayerSheetHeight.bar(measured: [.large: 66], at: .accessibility5) == PlayerSheetHeight.estimatedBar)
+    }
+
+    /// Read at rest at a 224-point detent (laid out 224.06, its container 154.06): on the
+    /// pixel grid, so a reading a hair off it never rounds the next detent up a point, and a
+    /// real pixel more does.
+    @Test func aRestingCompactLayoutGivesTheBarOnThePixelGrid() throws {
+        #expect(PlayerSheetHeight.measuredBar(container: 154.06, compactHeight: 224, displayScale: 3) == 70)
+        #expect(PlayerSheetHeight.measuredBar(container: 154, compactHeight: 224, displayScale: 3) == 70)
+        let noisy = try #require(PlayerSheetHeight.measuredBar(container: 153.9999999, compactHeight: 224, displayScale: 3))
+        #expect(PlayerSheetHeight.compact(column: 154, bar: noisy, screenHeight: 874) == 224)
+        let third = try #require(PlayerSheetHeight.measuredBar(container: 154 - 1.0 / 3, compactHeight: 224, displayScale: 3))
+        #expect(PlayerSheetHeight.compact(column: 154, bar: third, screenHeight: 874) == 225)
+        #expect(PlayerSheetHeight.measuredBar(container: 154.2, compactHeight: 224, displayScale: 2) == 70)
+        // Under a detent made with an estimate 10 points short (seen on the simulator).
+        #expect(PlayerSheetHeight.measuredBar(container: 144, compactHeight: 214, displayScale: 3) == 70)
+    }
+
+    /// A container with no height (the sheet's first pass) or one that takes the whole
+    /// sheet or more gives no bar, nor does a display scale not known.
+    @Test func onlyAContainerUnderTheBarGivesIt() {
+        #expect(PlayerSheetHeight.measuredBar(container: 0, compactHeight: 224, displayScale: 3) == nil)
+        #expect(PlayerSheetHeight.measuredBar(container: 224, compactHeight: 224, displayScale: 3) == nil)
+        #expect(PlayerSheetHeight.measuredBar(container: 230, compactHeight: 224, displayScale: 3) == nil)
+        #expect(PlayerSheetHeight.measuredBar(container: 154, compactHeight: 224, displayScale: 0) == nil)
+    }
+
+    @Test func theDetentAndThePanelTakeTheRememberedBar() {
+        let saved = PlayerSheetHeight.rememberedBar
+        defer { PlayerSheetHeight.rememberedBar = saved }
+        PlayerSheetHeight.rememberedBar = [.xxxLarge: 66]
+        #expect(PlayerSheetHeight.currentCompact(column: 154, dynamicTypeSize: .xxxLarge, screenHeight: 874) == 220)
+        #expect(PlayerSheetHeight.currentCompact(column: 154, dynamicTypeSize: .large, screenHeight: 874) == 224)
     }
 
     @Test func theCompactDetentStopsAtFiftyFivePercent() {

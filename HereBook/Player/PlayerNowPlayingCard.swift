@@ -8,6 +8,8 @@ import SwiftUI
 /// failed is said under it.
 struct PlayerNowPlayingCard: View {
     @Environment(AppModel.self) private var model
+    /// The root's: the card's tap goes through its hand-off (`MiniPlayerExpansion.cardRequests`).
+    @Environment(MiniPlayerExpansion.self) private var expansion: MiniPlayerExpansion?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let book: OpenBook
 
@@ -17,7 +19,7 @@ struct PlayerNowPlayingCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Button {
-                    model.showFullPlayer()
+                    if let expansion { expansion.cardRequests += 1 } else { model.showFullPlayer() }
                 } label: {
                     HStack(spacing: 12) {
                         BookCoverView(bookID: book.bookID, side: 64)

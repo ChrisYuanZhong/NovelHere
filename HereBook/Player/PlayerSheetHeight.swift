@@ -24,7 +24,9 @@ enum PlayerDetent: Equatable {
 }
 
 /// How tall the compact detent is: the sheet's top bar (grabber and the header row) plus
-/// the compact column, at most 55% of the screen. The column is measured as laid out at
+/// the compact column, at most 55% of the screen. The top bar is the sheet's own, as an
+/// earlier sheet measured it at rest at compact at this text size in this launch
+/// (`rememberedBar`), else `estimatedBar`. The column is measured as laid out at
 /// rest at compact (not while a drag or a settle has part of the large layout in it,
 /// decision 76). A `.height` detent's sheet floats, drawn smaller than its layout (0.96 on an
 /// iPhone 18 Pro, iOS 27.1), so the column is measured as a local size, never as a global
@@ -35,12 +37,14 @@ enum PlayerSheetHeight {
     /// their two 16-point gaps and the column's 8 + 12 points of padding; measured 154 on
     /// the iPhone 18 Pro simulator (iOS 27.1), so the first open rises straight to 224.
     static let estimatedColumn: CGFloat = 154
-    /// The top bar over the column: the grabber's band and the toolbar with the header row,
-    /// 70 at the default text size and at the largest (measured, iOS 27.1: the toolbar does
-    /// not grow, and the header stops at xxxLarge). Not measured per open: while the sheet
-    /// is presented its first layouts give the toolbar the status bar's height too (122,
-    /// 143 at AX5), and a detent changed by such a pass left the sheet at that height.
-    static let bar: CGFloat = 70
+    /// The top bar over the column (the grabber's band and the toolbar with the header row)
+    /// at a text size no sheet has measured it at yet in this process (`rememberedBar`): 70
+    /// on the iPhone 18 Pro simulator (iOS 27.1), at the default text size and at the largest
+    /// (the toolbar does not grow; the header stops at xxxLarge). No API gives a sheet's
+    /// toolbar before a sheet has been laid out (`UISheetPresentationController` and
+    /// `PresentationDetent.Context` give no bar metric), so this stays the one calibration,
+    /// for the first compact open at each text size in a launch, as `estimatedColumn` is.
+    static let estimatedBar: CGFloat = 70
     /// The compact detent stops here; the rest of the column is a swipe up away.
     static let maximumShare: CGFloat = 0.55
     /// SwiftUI's first layout of a sheet's content is a bogus 48 points wide in the probe
@@ -54,12 +58,41 @@ enum PlayerSheetHeight {
     /// The large height last measured in this process for each screen height, so the next
     /// open's layout follows a drag up from compact by the measured way (decision 76).
     static var rememberedLarge: [CGFloat: CGFloat] = [:]
+    /// The top bar as a sheet measured it at rest at compact in this process, by text size
+    /// (`FullPlayerView.barRested`), kept once that sheet has gone: a sheet keeps the bar it
+    /// opened with, and so do the pull's panels that close it or take it under a finger,
+    /// shaped from this too. (Measured and applied in the same sheet, a passing layout's
+    /// bar, 122 or 143 points while the sheet came, once moved its detent and left it there.)
+    static var rememberedBar: [DynamicTypeSize: CGFloat] = [:]
 
     /// The compact detent as it would be now at `dynamicTypeSize`: with the column `measured`
     /// (the sheet's own, as laid out), else as last measured at this text size in this
-    /// process, else the estimate. The sheet's detents and the pull's panel both take it here.
+    /// process, else the estimate; under the top bar an earlier sheet measured at this text
+    /// size, else its estimate. The sheet's detents and the pull's panel both take it here.
     static func currentCompact(column measured: CGFloat? = nil, dynamicTypeSize: DynamicTypeSize, screenHeight: CGFloat) -> CGFloat {
-        compact(column: measured ?? remembered[dynamicTypeSize] ?? estimatedColumn, bar: bar, screenHeight: screenHeight)
+        compact(
+            column: measured ?? remembered[dynamicTypeSize] ?? estimatedColumn,
+            bar: bar(measured: rememberedBar, at: dynamicTypeSize), screenHeight: screenHeight)
+    }
+
+    /// The top bar at `dynamicTypeSize`: as a sheet measured it there, else the estimate.
+    static func bar(measured: [DynamicTypeSize: CGFloat], at dynamicTypeSize: DynamicTypeSize) -> CGFloat {
+        measured[dynamicTypeSize] ?? estimatedBar
+    }
+
+    /// The top bar as the player's scroll view is laid out at rest at compact: what of the
+    /// sheet's height (the detent, `compactHeight`) its container (`container`) does not get,
+    /// on the display's pixel grid (measured on the iPhone 18 Pro simulator: 144 points under
+    /// a 214-point detent, 708 under the 778-point large sheet, and 708 still in the passing
+    /// layout that gives the toolbar the status bar's height too; the scroll view's insets,
+    /// the home indicator's 34 points included, say nothing of it). Nil unless the container
+    /// and the bar both have some height. On the pixel grid because the floating sheet lays
+    /// itself out off it (224.06 at a 224-point detent) and `compact` rounds up: a reading a
+    /// hair past 70 would make every later sheet a point taller.
+    static func measuredBar(container: CGFloat, compactHeight: CGFloat, displayScale: CGFloat) -> CGFloat? {
+        let bar = compactHeight - container
+        guard displayScale > 0, container > 0, bar > 0 else { return nil }
+        return (bar * displayScale).rounded() / displayScale
     }
 
     static func accepts(width: CGFloat) -> Bool {

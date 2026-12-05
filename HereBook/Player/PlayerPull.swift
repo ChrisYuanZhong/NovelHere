@@ -136,9 +136,11 @@ final class PlayerPull {
         }
     }
 
-    /// Longer than any hand-off takes: the panel's way (half a second at most), the sheet
-    /// coming to rest under it (a second at most, `PlayerSheetReveal.sheetSettled`) and a few
-    /// frames.
+    /// Longer than any hand-off takes: the panel's way (half a second at most), the sheet's
+    /// waits under it (`PlayerSheetReveal.settleLimit` each: one, or over the reader after a
+    /// drag let go at a height two, the sheet's move and then its report's, should it still be
+    /// moving at the first; a dismissal the presenter began meanwhile ends within one) and a
+    /// few frames.
     nonisolated static let handOffLimit: Duration = .seconds(3)
 
     /// How far ahead a release's speed carries it, in seconds: chosen by feel, as no API gives

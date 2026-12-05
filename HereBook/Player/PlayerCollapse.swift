@@ -8,42 +8,43 @@ import UIKit
 ///
 /// The sheet's `travel` is how far it is from its compact height (0) to its large one (1),
 /// measured from its layout height as it changes (`PlayerSheetTravel`). The large layout's
-/// share of the column, `progress`, is the travel squared: the controls move from the drag's
-/// first point, rising with the sheet, slower than the finger, as the cover and title
-/// block's room opens above them, and the room opens fastest over the upper part of the way,
-/// as the expand the owner liked opened it while the sheet rose its last points; so nearer
-/// large the controls stop and settle down into their large places as the cover grows to
-/// its size (measured on the iPhone 18 Pro simulator at the default text size: Play rises
-/// about 195 points over the first two thirds of the way and comes back down about 50 over
-/// the rest). Down from large it runs backwards: the controls first rise toward the top bar
-/// as the cover shrinks, then ride the sheet down, gathering under it.
+/// share of the column, `progress`, is the travel itself, and the column's rooms open in step
+/// with it, so each row's place in the sheet changes at a steady rate: the difference between
+/// its places at the two heights, less than the sheet's own change of height. Every element
+/// so moves only the way the sheet does, down with it as it goes down and up with it as it
+/// goes up, never back against it (the owner's request: with the progress the travel
+/// squared, the rooms opened up to 1.6 times as fast as the sheet moved near large, and going
+/// down Play first rose about 50 points, then followed the sheet). A row the large layout
+/// puts lower on the screen than the compact one does (Speed and Sleep Timer under a Play
+/// First notice on a small screen, or at the largest text sizes, where the large column
+/// runs past the screen) has to rise going down; it rises steadily, by about that much.
 ///
 /// At each progress (0 compact, 1 large):
 /// - the cover and title block's room opens from nothing in step with it, and the cover and
 ///   title block grow into it from its top, scaled to fit it whole, so they never pass its
 ///   edge or show over the controls; they fade in over the first fifth (`headerOpacity`);
 /// - the paddings and the spacing widen (`length`);
-/// - Previous / Next Chapter's room opens under the moves from 40% to 80%, then the row
-///   fades in, so no part of it is ever cut by its room's edge (`chapterRoom`,
+/// - Previous / Next Chapter's room opens under the moves in step with it, and the row grows
+///   into it from its top, scaled to fit it whole, as the cover does, fading in over the
+///   last fifth, so no part of it is ever cut by its room's edge (`chapterRoom`,
 ///   `chapterOpacity`);
 /// - the voice, cloud status and buffer bar fade in over the last 40% (`lowerOpacity`);
 /// - the compact header in the top bar (and, with Show Sentence as Lyrics off, the state's
 ///   word between the times, its room closing with it) fades out over the first fifth
 ///   (`barOpacity`).
 ///
-/// Let go, the system moves the sheet on to its height in a spring of its own while the app's
-/// layout sees only the final height; the layout then goes with the sheet as drawn, frame by
-/// frame, through the same function: each frame is laid out for the height the sheet will
-/// be drawn at when the frame shows, read from the system's own spring
-/// (`PlayerSheetMotion`), so the layout is where the sheet is however late the spring began
-/// or a frame comes. The app draws nothing while the update that reported the release runs
-/// (over the reader about 100 ms in the simulator), but the sheet waits for it too: its
-/// spring begins once that update is committed, from the height let go at, where the layout
-/// already is. What the app drew last before a late frame rides on with the sheet meanwhile;
-/// going down, the progress being the travel squared, and the chapter buttons' room opening
-/// late, keep 100 points or more under Speed and Sleep Timer over the upper half of the way,
-/// where a flick down is let go, for the sheet to come down into. Under Reduce Motion
-/// nothing follows the drag: the layout changes once, at the change of height.
+/// The pull's panel, which takes the sheet's place while it moves (decision 82), lays the
+/// player out for its own height in the frame it draws it in. Where the system moves the
+/// sheet (a drag the panel declines), let go, the system moves the sheet on to its height in
+/// a spring of its own while the app's layout sees only the final height; the layout then
+/// goes with the sheet as drawn, frame by frame, through the same function: each frame is
+/// laid out for the height the sheet will be drawn at when the frame shows, read from the
+/// system's own spring (`PlayerSheetMotion`), so the layout is where the sheet is however
+/// late the spring began or a frame comes. The app draws nothing while the update that
+/// reported the release runs (over the reader about 100 ms in the simulator), but the sheet
+/// waits for it too: its spring begins once that update is committed, from the height let go
+/// at, where the layout already is. Under Reduce Motion nothing follows the drag: the layout
+/// changes once, at the change of height.
 enum PlayerCollapse {
     /// A change of height the layout does not follow (iPhone landscape, where the sheet shows
     /// full height whatever its detent, and regular width): decision 65's expand timing.
@@ -57,11 +58,9 @@ enum PlayerCollapse {
     /// Over the first fifth of the progress the cover and title block fade in and the top
     /// bar's compact header fades out.
     static let headerFade: CGFloat = 0.2
-    /// The chapter buttons' room opens from 40% to 80% of the progress; the row fades in once
-    /// it is open, over the last 20%. Late, so the room under Speed and Sleep Timer is not
-    /// taken while a flick down is let go (`PlayerCollapse`).
-    static let chapterRoomStart: CGFloat = 0.4
-    static let chapterRoomEnd: CGFloat = 0.8
+    /// The chapter buttons fade in over the last 20% of the progress, drawn at 80% of their
+    /// size and more (`chapterRoom`).
+    static let chapterFadeStart: CGFloat = 0.8
     /// The voice, cloud status and buffer bar fade in over the last 40%.
     static let lowerFadeStart: CGFloat = 0.6
 
@@ -78,10 +77,10 @@ enum PlayerCollapse {
     /// How near a height a report counts as the sheet at it.
     static let restSlack: CGFloat = 0.5
 
-    /// The large layout's share of the column at a travel: the travel squared.
+    /// The large layout's share of the column at a travel: the travel itself, so no room in
+    /// the column opens faster than the sheet moves (`PlayerCollapse`).
     static func progress(travel: CGFloat) -> CGFloat {
-        let travel = clamp(travel)
-        return travel * travel
+        clamp(travel)
     }
 
     /// The cover and title block's room, as a share of their height, and the scale they are
@@ -114,13 +113,14 @@ enum PlayerCollapse {
         progress < headerFade
     }
 
-    /// The chapter buttons' room, as a share of their row's height.
+    /// The chapter buttons' room, as a share of their row's height, and the scale the row is
+    /// drawn at in it.
     static func chapterRoom(_ progress: CGFloat) -> CGFloat {
-        clamp((progress - chapterRoomStart) / (chapterRoomEnd - chapterRoomStart))
+        clamp(progress)
     }
 
     static func chapterOpacity(_ progress: CGFloat) -> Double {
-        Double(clamp((progress - chapterRoomEnd) / (1 - chapterRoomEnd)))
+        Double(clamp((progress - chapterFadeStart) / (1 - chapterFadeStart)))
     }
 
     static func lowerOpacity(_ progress: CGFloat) -> Double {

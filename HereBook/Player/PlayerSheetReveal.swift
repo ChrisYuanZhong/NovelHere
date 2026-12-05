@@ -380,10 +380,17 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    /// Waits (a second at most, at any frame rate) until no presentation or dismissal of the
-    /// sheet runs.
+    /// How long a wait on the system's sheet lasts at most (`transitionsEnded`,
+    /// `sheetSettled`): longer than any move the system makes of it (its spring between the
+    /// heights settles within about half a second, `PlayerSheetMotion`; a presentation with no
+    /// animation takes a frame or two, an animated dismissal well under a second), so only a
+    /// sheet moved again on the way, or a transition that never ends, reaches it.
+    nonisolated static let settleLimit: CFTimeInterval = 1
+
+    /// Waits (`settleLimit` at most, at any frame rate) until no presentation or dismissal of
+    /// the sheet runs.
     func transitionsEnded() async {
-        let deadline = CACurrentMediaTime() + 1
+        let deadline = CACurrentMediaTime() + Self.settleLimit
         while CACurrentMediaTime() < deadline, controller?.transitionCoordinator != nil {
             await DisplayFrame.next()
         }
@@ -403,24 +410,26 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         controller?.presentingViewController?.dismiss(animated: false)
     }
 
-    /// Waits (a second at most, at any frame rate) until the system is done with the sheet:
-    /// no presentation or dismissal of it running (a pull's presentation with no animation, a
-    /// dismissal begun under a finger and cancelled as the panel took over), and it drawn
-    /// where the system has put it, back at a height after a drag let it go. A hidden sheet
-    /// shows only then: shown mid-way, its glass once stayed unseen until it moved again.
-    /// Whether it settled (not gone, not still moving at the deadline).
-    @discardableResult
+    /// Waits (`settleLimit` at most, at any frame rate) until the system is done with the
+    /// sheet: no presentation or dismissal of it running (a pull's presentation with no
+    /// animation, a dismissal begun under a finger and cancelled as the panel took over), and
+    /// it drawn where the system has put it, back at a height after a drag let it go. A hidden
+    /// sheet shows then, not mid-way (its glass once stayed unseen until it moved again).
+    /// Whether it settled: false at once for a sheet gone (out of the window, or none), and
+    /// for one still moving or being dismissed at the limit; a frame that comes past the limit
+    /// (the app held up, or away) is looked at all the same. What a false means is the
+    /// caller's (`PlayerSheetHandOff.takesPanelsPlace`).
     func sheetSettled() async -> Bool {
-        let deadline = CACurrentMediaTime() + 1
-        while CACurrentMediaTime() < deadline {
+        let deadline = CACurrentMediaTime() + Self.settleLimit
+        while true {
             guard let controller, let model = sheetFrame, let drawn = drawnSheetFrame else { return false }
             if controller.transitionCoordinator == nil,
                abs(model.minY - drawn.minY) < 0.5, abs(model.height - drawn.height) < 0.5 {
                 return true
             }
+            guard CACurrentMediaTime() < deadline else { return false }
             await DisplayFrame.next()
         }
-        return false
     }
 
     /// The sheet's frame as drawn now, in window points.

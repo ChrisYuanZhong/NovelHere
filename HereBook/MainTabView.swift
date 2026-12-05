@@ -78,8 +78,12 @@ struct MainTabView: View {
             }
         }
         .environment(miniPlayer)
+        // While a pull shows, the hand-off answers (`PlayerSheetHandOff.playerAsked`).
         .onChange(of: miniPlayer.requests) {
-            expandPlayer()
+            handOff.playerAsked { expandPlayer() }
+        }
+        .onChange(of: miniPlayer.cardRequests) {
+            handOff.playerAsked { model.showFullPlayer() }
         }
         // A swipe down that lets the player go closes it into the mini player, as its close
         // button does (a closure made with what decides it as it is now).
@@ -142,13 +146,17 @@ struct MainTabView: View {
             && screenWidth > 0 && screenHeight > 0
     }
 
-    /// The mini player was tapped: the panel comes out of the accessory, drawn there first,
-    /// and goes up to the large height, where the sheet takes its place (`PlayerSheetHandOff`).
+    /// The mini player was tapped, with no pull showing (`PlayerSheetHandOff.playerAsked`): the
+    /// panel comes out of the accessory, drawn there first, and goes up to the large height,
+    /// where the sheet takes its place. One that waited for a close asks nothing once the mini
+    /// player has gone (a Stop meanwhile).
     private func expandPlayer() {
+        // A pull showing is the hand-off's to answer, never with a second sheet over it.
+        guard model.playing.isListened, !pull.isActive else { return }
         // One sheet at a time: with the first-run or consent screen up the player waits, as
         // the system's presentation would.
         guard canExpandPlayer, let frame = miniPlayer.frame, model.playing.book != nil,
-              !model.isFullPlayerPresented, model.onboarding == nil, !pull.isActive
+              !model.isFullPlayerPresented, model.onboarding == nil
         else {
             model.showFullPlayer()
             return
