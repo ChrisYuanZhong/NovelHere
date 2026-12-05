@@ -20,7 +20,7 @@ struct MainTabView: View {
     /// The mini player's tap grows the player's panel out of the accessory to the large
     /// height, where the sheet takes its place (decision 82, as the reader bar's pull).
     @State private var miniPlayer = MiniPlayerExpansion()
-    @State private var pull = PlayerPull()
+    private var pull: PlayerPull { miniPlayer.pull }
     @State private var playerReveal = PlayerSheetReveal()
     @State private var pullEnding: Task<Void, Never>?
     /// The sheet's top as drawn, in window points: where a close's panel starts. Kept out of
@@ -143,7 +143,6 @@ struct MainTabView: View {
         }
         let geometry = geometry(miniPlayer: frame)
         pull.expand(geometry, to: .large)
-        miniPlayer.hidesContent = true
         Task {
             await DisplayFrame.next()
             guard pull.settling == .large, pull.geometry == geometry else { return }
@@ -169,7 +168,8 @@ struct MainTabView: View {
     private func geometry(miniPlayer frame: CGRect) -> PlayerPullGeometry {
         PlayerPullGeometry.forPlayerSheet(
             capsule: frame, screen: screen, dynamicTypeSize: dynamicTypeSize, bottomInset: bottomSafeArea,
-            dimAtLarge: PlayerPullGeometry.systemLargeDim, dimAtCompact: PlayerPullGeometry.systemLargeDim)
+            dimAtLarge: PlayerPullGeometry.systemDim(isDark: colorScheme == .dark),
+            dimAtCompact: PlayerPullGeometry.systemDim(isDark: colorScheme == .dark))
     }
 
     private var closeEnvironment: PlayerCloseEnvironment {
@@ -196,7 +196,6 @@ struct MainTabView: View {
         pull.collapse(geometry, from: start.top, drop: start.drop)
         pull.limitHandOff { recoverPull() }
         playerReveal.closeIntoPanel()
-        miniPlayer.hidesContent = true
         Task {
             // The panel has been drawn where the sheet was, where its way starts.
             await DisplayFrame.next()
@@ -236,7 +235,6 @@ struct MainTabView: View {
         playerSheet.dragStart = pull.top ?? frame.minY
         playerSheet.followsDrag = true
         playerReveal.followIntoPanel()
-        miniPlayer.hidesContent = true
         return true
     }
 

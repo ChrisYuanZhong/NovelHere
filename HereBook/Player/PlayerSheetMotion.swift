@@ -228,7 +228,11 @@ private final class PlayerSheetMarkerView: UIView {
 /// levels of 255 for a frame, where the panel and the sheet each show 57); a frame drawing
 /// neither shows the bare reader. Hidden as it is added, the sheet is shown in the update
 /// that removes the panel. It is the presentation's container that is hidden: the system
-/// sets the sheet's own view back to opaque as a presentation with no animation ends.
+/// sets the sheet's own view back to opaque as a presentation with no animation ends. It is
+/// hidden by an empty mask, not by its opacity: at opacity 0 the system skipped the sheet's
+/// glass when the sheet changed height while hidden, and the sheet showed at its new height
+/// with no glass, see-through until it moved again (iOS 27.2: every drag of the large sheet
+/// over the tab view down to compact).
 ///
 /// The dimming goes with it. Over the tab view the system dims the presenter from a view of
 /// its own beside it, over everything the presenter draws, the panel included: shown with the
@@ -269,7 +273,11 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     var onDragEnded: ((_ velocity: CGFloat, _ cancelled: Bool) -> Void)?
     /// Moves the sheet to a height while it is hidden (the player sets it).
     var setDetent: ((PlayerDetent) -> Void)?
-    private var hidden: [(view: UIView, opacity: Float)] = []
+    private var hidden: [(view: UIView, mask: CALayer?)] = []
+    /// The presenter, its tint undimmed while the sheet is hidden, and the tab view it
+    /// hosts, kept dimmed meanwhile.
+    private weak var undimmedPresenter: UIView?
+    private var keptDimmed: [UIView] = []
     private weak var controller: UIViewController?
     /// The sheet hides in the panel's next update (`panelShown`).
     private var hidesWithPanel = false
@@ -314,13 +322,14 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
                 $0 !== presenter && String(describing: type(of: $0)).contains("Dimming")
             }
         }
-        hidden = views.map { ($0, $0.layer.opacity) }
+        hidden = views.map { ($0, $0.layer.mask) }
+        undimPresenter()
         #if DEBUG
         Self.logger.debug("Sheet hidden: \(views.map { String(describing: type(of: $0)) }.joined(separator: ", "), privacy: .public)")
         #endif
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for view in views { view.layer.opacity = 0 }
+        for view in views { view.layer.mask = CALayer() }
         CATransaction.commit()
     }
 
@@ -334,9 +343,37 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         guard !hidden.isEmpty else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for (view, opacity) in hidden { view.layer.opacity = opacity }
+        for (view, mask) in hidden { view.layer.mask = mask }
         CATransaction.commit()
         hidden = []
+        redimPresenter()
+    }
+
+    /// The panel takes the app's tint, as the sheet does: over the tab view the system dims
+    /// the tint of the presenter while the sheet is modal, the panel drawn in it included,
+    /// and the panel's player drew its blues gray where the sheet's are blue (measured,
+    /// iOS 27.2). Undimmed while the sheet is hidden; the tab view the presenter hosts, under
+    /// the panel, stays dimmed, as under the sheet (its blue tab icon, blurred under the
+    /// panel's glass, went gray as the sheet took the panel's place).
+    private func undimPresenter() {
+        guard let presenter = controller?.presentingViewController?.view, presenter.tintAdjustmentMode == .dimmed,
+              presenter.superview?.tintAdjustmentMode != .dimmed
+        else { return }
+        keptDimmed = presenter.subviews.filter { String(describing: type(of: $0)).contains("TabView") }
+        for view in keptDimmed { view.tintAdjustmentMode = .dimmed }
+        presenter.tintAdjustmentMode = .normal
+        undimmedPresenter = presenter
+    }
+
+    /// The presenter's tint as the system had it, the sheet showing again: dimmed while the
+    /// sheet stays, as the system leaves it once the sheet is gone.
+    private func redimPresenter(sheetStays: Bool? = nil) {
+        guard let presenter = undimmedPresenter else { return }
+        undimmedPresenter = nil
+        let stays = sheetStays ?? controller.map { $0.presentingViewController != nil && !$0.isBeingDismissed } ?? false
+        presenter.tintAdjustmentMode = stays ? .dimmed : .automatic
+        for view in keptDimmed { view.tintAdjustmentMode = .automatic }
+        keptDimmed = []
     }
 
     /// The sheet closes into its source: it goes hidden in the update that shows the panel.
@@ -359,7 +396,12 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     func sheetGone() {
         isPending = false
         watchesDismissal = false
-        if !isClosing { restore() }
+        if isClosing {
+            // The presenter's tint goes back to the system's (the tab view's stayed gray).
+            redimPresenter(sheetStays: false)
+        } else {
+            restore()
+        }
     }
 
     // MARK: Swipe down

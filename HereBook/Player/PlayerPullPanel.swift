@@ -82,7 +82,7 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
                 Color.black.opacity(geometry.dim(top: top, drop: drop))
                 shape.fill(.clear)
                     .glassEffect(.regular, in: shape)
-                    .overlay(shape.fill(.white.opacity(sheetWash * geometry.widening(top: top))))
+                    .overlay(shape.fill(.white.opacity(sheetWash(geometry) * geometry.widening(top: top))))
                     // The player's own background, as the real sheet paints it, coming in as the
                     // layout goes large (`PlayerSheetBackground`).
                     .overlay(shape.fill(PlayerSheetBackground.color.opacity(travel)))
@@ -126,10 +126,17 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
             .ignoresSafeArea()
     }
 
-    /// The sheet's glass is a little lighter than the capsule's in the dark (over the reader's
-    /// dark page, measured, iOS 27.2: with this wash the panel at compact is within a level
-    /// or two of 255 of the sheet): the panel's glass lightens to it as it widens.
-    private var sheetWash: Double { colorScheme == .dark ? 0.02 : 0 }
+    /// The sheet's glass is lighter than the capsule's: the panel's glass lightens to it as it
+    /// widens. Over the reader's dark page a little (measured, iOS 27.2: with this wash the
+    /// panel at compact is within a level or two of 255 of the sheet). Over the tab view,
+    /// where the system dims under the sheet at compact, more: the sheet's glass showed 8
+    /// levels lighter than the panel's in the dark and 10 in the light (measured, iOS 27.2,
+    /// with the reader's wash), within a level or two with these.
+    private func sheetWash(_ geometry: PlayerPullGeometry) -> Double {
+        let isDark = colorScheme == .dark
+        if geometry.dimAtCompact > 0 { return isDark ? 0.045 : 0.23 }
+        return isDark ? 0.02 : 0
+    }
 
     private var grabber: some View {
         Capsule()

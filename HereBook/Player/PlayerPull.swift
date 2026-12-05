@@ -415,9 +415,13 @@ struct PlayerPullGeometry: Equatable {
     /// about 15 (measured, iOS 27.2), tinted green over the reader's cover, which is why the
     /// reader draws its own.
     nonisolated static let largeDim: CGFloat = 0.6
-    /// The system's own dimming under a sheet over the tab view: black at this opacity
-    /// (its dimming view's, iOS 27.2), which the panel's matches there.
-    nonisolated static let systemLargeDim: CGFloat = 0.48
+    /// The system's own dimming under a sheet over the tab view, which the panel's matches
+    /// there: black at its dimming view's opacity, 0.48 in the dark and 0.2 in the light
+    /// (read, iOS 27.2; the dark one over the light page dimmed the panel's last frame far
+    /// below the sheet's first).
+    nonisolated static func systemDim(isDark: Bool) -> CGFloat {
+        isDark ? 0.48 : 0.2
+    }
 
     /// The panel's drawn top at compact (the floating sheet's).
     var compactTop: CGFloat { sheet.bottom - compactHeight * sheet.scale }

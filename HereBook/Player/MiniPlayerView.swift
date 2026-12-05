@@ -21,6 +21,12 @@ struct MiniPlayerView: View {
     @Environment(MiniPlayerExpansion.self) private var expansion: MiniPlayerExpansion?
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
+    /// The player's panel over the accessory's own content (not over the panel's picture).
+    private var underPanel: PlayerPull? {
+        guard picture == nil, let pull = expansion?.pull, pull.isActive else { return nil }
+        return pull
+    }
+
     var body: some View {
         let playing = model.playing
         let isInline = picture?.isInline ?? (placement == .inline)
@@ -64,7 +70,9 @@ struct MiniPlayerView: View {
         // The accessory has the system's fixed height: past this size the two lines no
         // longer fit in it (the full player has the text at any size).
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .opacity(picture == nil && expansion?.hidesContent == true ? 0 : 1)
+        .modifier(UnderPanelOpacity(
+            top: underPanel?.top ?? 0, geometry: underPanel?.geometry,
+            hides: picture == nil && expansion?.hidesContent == true))
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
             if picture == nil { expansion?.frame = frame }
         }
@@ -72,8 +80,8 @@ struct MiniPlayerView: View {
 }
 
 /// The mini player's tap, for the root to grow the player's panel out of the accessory
-/// (decision 82): where the accessory's content is, how it is placed, and whether it is
-/// hidden while the panel draws a picture of it.
+/// (decision 82): where the accessory's content is, how it is placed, the panel grown out of
+/// it, and whether its content is hidden while a sheet swiped down uncovers it.
 @MainActor
 @Observable
 final class MiniPlayerExpansion {
@@ -82,5 +90,34 @@ final class MiniPlayerExpansion {
     var isInline = false
     /// Counts the taps: each asks for the player.
     var requests = 0
+    /// The player's panel, over the accessory: its content fades under the panel's glass as
+    /// the panel's picture of it fades above (`UnderPanelOpacity`).
+    let pull = PlayerPull()
+    /// A sheet swiped down uncovers the accessory: its content waits for the panel to land.
     var hidesContent = false
+}
+
+/// The accessory's content under the player's panel: it comes in under the panel's glass as
+/// the panel's picture of it fades out above, at every frame of the panel's top, so the
+/// panel's glass and then the sheet's show the same content behind them (a compact sheet
+/// shows the mini player through its glass: with the content hidden under the panel, it
+/// appeared as the sheet took the panel's place). Without a panel, shown unless `hides`.
+private struct UnderPanelOpacity: ViewModifier, Animatable {
+    var top: CGFloat
+    let geometry: PlayerPullGeometry?
+    let hides: Bool
+
+    nonisolated var animatableData: CGFloat {
+        get { top }
+        set { top = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.opacity(opacity)
+    }
+
+    private var opacity: Double {
+        if let geometry { return Double(1 - geometry.iconOpacity(top: top)) }
+        return hides ? 0 : 1
+    }
 }

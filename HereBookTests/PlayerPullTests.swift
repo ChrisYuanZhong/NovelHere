@@ -64,11 +64,11 @@ struct PlayerPullTests {
     @Test func theDimmingUnderThePanelIsTheSheetsThere() {
         #expect(near(geometry.dim(top: geometry.largeTop), PlayerPullGeometry.largeDim))
         var overTabs = geometry
-        overTabs.dimAtLarge = PlayerPullGeometry.systemLargeDim
+        overTabs.dimAtLarge = PlayerPullGeometry.systemDim(isDark: true)
         #expect(near(overTabs.dim(top: geometry.largeTop), 0.48))
         // Over the tab view the system dims at compact too: the panel's dimming comes in as
         // it grows out of the mini player and is the compact sheet's there.
-        overTabs.dimAtCompact = PlayerPullGeometry.systemLargeDim
+        overTabs.dimAtCompact = PlayerPullGeometry.systemDim(isDark: true)
         #expect(overTabs.dim(top: geometry.capsule.minY) == 0)
         #expect(near(overTabs.dim(top: geometry.compactTop), 0.48))
         #expect(near(overTabs.dim(top: geometry.largeTop), 0.48))
@@ -305,8 +305,8 @@ struct PlayerPullTests {
         #expect(near(geometry.dim(top: geometry.largeTop, drop: 100), geometry.dim(top: geometry.largeTop + 100)))
         // The system's, over the tab view, with the share of the sheet still on the screen.
         var overTabs = geometry
-        overTabs.dimAtLarge = PlayerPullGeometry.systemLargeDim
-        overTabs.dimAtCompact = PlayerPullGeometry.systemLargeDim
+        overTabs.dimAtLarge = PlayerPullGeometry.systemDim(isDark: true)
+        overTabs.dimAtCompact = PlayerPullGeometry.systemDim(isDark: true)
         let room = geometry.screen.height - geometry.compactTop
         #expect(near(overTabs.dim(top: geometry.compactTop, drop: room / 2), 0.24))
         #expect(overTabs.dim(top: geometry.compactTop, drop: room) == 0)
