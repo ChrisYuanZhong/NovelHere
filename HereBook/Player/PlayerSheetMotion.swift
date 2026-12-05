@@ -509,13 +509,19 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    /// Waits (a second at most, at any frame rate) until the sheet is drawn where the system
-    /// has put it: back at a height after a drag let it go, before it shows again.
+    /// Waits (a second at most, at any frame rate) until the system is done with the sheet:
+    /// no presentation or dismissal of it running (a pull's presentation with no animation, a
+    /// dismissal begun under a finger and cancelled as the panel took over), and it drawn
+    /// where the system has put it, back at a height after a drag let it go. A hidden sheet
+    /// shows only then: shown mid-way, its glass once stayed unseen until it moved again.
     func sheetSettled() async {
         let deadline = CACurrentMediaTime() + 1
         while CACurrentMediaTime() < deadline {
-            guard let model = sheetFrame, let drawn = drawnSheetFrame else { return }
-            if abs(model.minY - drawn.minY) < 0.5, abs(model.height - drawn.height) < 0.5 { return }
+            guard let controller, let model = sheetFrame, let drawn = drawnSheetFrame else { return }
+            if controller.transitionCoordinator == nil,
+               abs(model.minY - drawn.minY) < 0.5, abs(model.height - drawn.height) < 0.5 {
+                return
+            }
             await DisplayFrame.next()
         }
     }

@@ -292,6 +292,7 @@ struct ReaderPage: View {
                     sheetFrameReported(frame)
                 },
                 onDetentChange: { detent in
+                    sheetDrag.detent = detent
                     if playerDetent != nil { playerDetent = detent }
                 },
                 onTravelChange: { travel in
@@ -675,7 +676,8 @@ struct ReaderPage: View {
         Task {
             await opening?.value
             guard pull.settling == target else { return }
-            guard !isShowingPlayer, !isShowingSheet else {
+            // The playback error's alert came up meanwhile: no sheet can come over it.
+            guard !isShowingPlayer, !isShowingSheet, reader.playbackError == nil else {
                 pull.end()
                 return
             }
@@ -685,6 +687,7 @@ struct ReaderPage: View {
             playerTravel = target == .large ? 1 : 0
             playerReveal.isPending = true
             presentPlayer(target == .large ? .large : .compact, animated: false)
+            pull.limitHandOff { recoverPull() }
         }
     }
 
@@ -699,8 +702,16 @@ struct ReaderPage: View {
             return
         }
         guard pullEnding == nil else { return }
+        let target = pull.settling
         pullEnding = Task {
             await DisplayFrame.next()
+            // Not while the system still presents it, or moves it into place: its glass shown
+            // mid-way could stay unseen until the sheet moved again (owner, seen once).
+            await playerReveal.sheetSettled()
+            guard pull.settling == target else {
+                pullEnding = nil
+                return
+            }
             // The panel's update that takes it away shows the sheet (`PlayerPullPanel`); with
             // no panel in the reader to update, the sheet shows a frame on all the same.
             pull.end()
@@ -738,6 +749,7 @@ struct ReaderPage: View {
             "Close into bar: top \(start.top, format: .fixed(precision: 1)), drop \(start.drop, format: .fixed(precision: 1)), swipe \(isSwipe)")
         #endif
         pull.collapse(geometry, from: start.top, drop: start.drop)
+        pull.limitHandOff { recoverPull() }
         playerReveal.closeIntoPanel()
         // The bar is back under the panel at once, its capsule the panel's while it shows.
         playerDetent = nil
@@ -746,9 +758,11 @@ struct ReaderPage: View {
             await DisplayFrame.next()
             guard pull.settling == .dismiss, pull.geometry == geometry else { return }
             if !isSwipe {
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { isShowingPlayer = false }
+                playerReveal.afterTransition {
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { isShowingPlayer = false }
+                }
             }
             // A swipe's speed carries on as a release's does; a tap's way starts at rest.
             settlePull(.dismiss, top: geometry.top(for: .dismiss), animation: isSwipe ? PlayerPullLook.settle : PlayerPullLook.expand)
@@ -794,6 +808,7 @@ struct ReaderPage: View {
         guard let (target, top) = pull.release(velocity: velocity, closes: !cancelled),
               let geometry = pull.geometry
         else { return }
+        pull.limitHandOff { recoverPull() }
         switch target {
         case .dismiss:
             sheetDrag.follows = false
@@ -832,6 +847,30 @@ struct ReaderPage: View {
                 }
             }
         }
+    }
+
+    /// A hand-off that never finished (`PlayerPull.limitHandOff`): the panel goes, and a sheet
+    /// still presented is the reader's again, shown where it is; one that never came won't
+    /// come hidden later.
+    private func recoverPull() {
+        pullEnding?.cancel()
+        pullEnding = nil
+        sheetDrag.follows = false
+        playerReveal.isPending = false
+        let closes = pull.settling == .dismiss
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            if isShowingPlayer, !closes, playerDetent == nil {
+                let detent = sheetDrag.detent ?? .compact
+                playerDetent = detent
+                playerTravel = detent == .large ? 1 : 0
+            }
+            pull.end()
+        }
+        guard isShowingPlayer, !closes else { return }
+        playerReveal.show()
+        sheetFrameReported(sheetDrag.lastFrame)
     }
 
     /// The player's dismissal has finished: the text has its whole band again, and what a
@@ -1039,6 +1078,8 @@ private struct ReturnButtonLine<Content: View>: View {
 /// while the panel holds its place). Not observed.
 private final class PlayerSheetDrag {
     var start: CGFloat = 0
+    /// The sheet's height as it last reported it, whether or not the reader follows it now.
+    var detent: PlayerDetent?
     /// From the panel's takeover until the sheet is the reader's again or goes.
     var follows = false
     var lastFrame: CGRect?

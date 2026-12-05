@@ -113,8 +113,8 @@ struct PlayerPullTests {
     @Test func aSheetLearnedWithoutItsGlassUsesItsOwnInset() {
         let screen: CGFloat = 1003
         FloatingSheet.learned[screen] = nil
-        FloatingSheet.learn(frame: CGRect(x: 10, y: 700, width: 382, height: 250), outline: nil, screenHeight: screen)
-        #expect(FloatingSheet.learned[screen]?.glassBottom == 993)
+        FloatingSheet.learn(frame: CGRect(x: 9, y: 712.4, width: 384, height: 250), outline: nil, screenHeight: screen)
+        #expect(FloatingSheet.learned[screen]?.glassBottom == 994)
         FloatingSheet.learned[screen] = nil
     }
 
@@ -135,7 +135,7 @@ struct PlayerPullTests {
         let outline = SheetOutline(
             frame: CGRect(x: 8, y: 700, width: 386, height: 293), scale: 386.0 / 402, cornerRadius: 38,
             bottomCornerRadius: 47)
-        FloatingSheet.learn(frame: CGRect(x: 8, y: 700, width: 386, height: 215), outline: outline, screenHeight: screen)
+        FloatingSheet.learn(frame: CGRect(x: 8, y: 745.4, width: 386, height: 215), outline: outline, screenHeight: screen)
         let learned = FloatingSheet.learned[screen]
         #expect(learned.map { near($0.layoutBottomCornerRadius, 47) } == true)
         #expect(learned.map { near($0.cornerRadius, 38 * 386 / 402) } == true)
@@ -144,15 +144,45 @@ struct PlayerPullTests {
     }
 
     @MainActor
-    @Test func aSheetSwipedDownTeachesNoLowerBottom() {
+    @Test func aSheetFarFromItsRestTeachesNothingAndANewRestReplacesTheOld() {
         let screen: CGFloat = 1000
         FloatingSheet.learned[screen] = nil
-        FloatingSheet.learn(frame: CGRect(x: 8, y: 700, width: 386, height: 215), screenHeight: screen)
-        #expect(FloatingSheet.learned[screen]?.bottom == 915)
-        // A frame of the sheet on its way down is no resting place.
-        FloatingSheet.learn(frame: CGRect(x: 8, y: 760, width: 386, height: 215), screenHeight: screen)
-        #expect(FloatingSheet.learned[screen]?.bottom == 915)
+        FloatingSheet.learn(frame: CGRect(x: 8, y: 744.4, width: 386, height: 215), screenHeight: screen)
+        #expect(FloatingSheet.learned[screen]?.bottom == 959.4)
+        // On its way down, or pushed back under another sheet (drawn smaller): no rest.
+        FloatingSheet.learn(frame: CGRect(x: 8, y: 790, width: 386, height: 215), screenHeight: screen)
+        FloatingSheet.learn(frame: CGRect(x: 20, y: 700, width: 362, height: 215), screenHeight: screen)
+        #expect(FloatingSheet.learned[screen]?.bottom == 959.4)
+        // A rest a little off the last one replaces it: a learned bottom no longer only rises.
+        FloatingSheet.learn(frame: CGRect(x: 8, y: 748.4, width: 386, height: 215), screenHeight: screen)
+        #expect(FloatingSheet.learned[screen]?.bottom == 963.4)
         FloatingSheet.learned[screen] = nil
+    }
+
+    @Test func aRestIsLearnedOnlyNearWhereTheDeviceDrawsIt() {
+        let expected = FloatingSheet.estimate(
+            screen: CGSize(width: 402, height: 874), displayCornerRadius: 62, bottomSafeArea: 34)
+        #expect(FloatingSheet.isPlausible(bottom: expected.bottom - 3, scale: expected.scale, expected: expected))
+        #expect(!FloatingSheet.isPlausible(bottom: expected.bottom - 30, scale: expected.scale, expected: expected))
+        #expect(!FloatingSheet.isPlausible(bottom: expected.bottom, scale: 0.9, expected: expected))
+    }
+
+    @MainActor
+    @Test func aHandOffPastItsTimeIsEndedOnce() async {
+        let pull = PlayerPull()
+        var recovered = 0
+        pull.expand(geometry, to: .compact)
+        pull.limitHandOff(to: .milliseconds(20)) { recovered += 1 }
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(recovered == 1)
+        // A pull that ended in time, or gave way to the next, is left alone.
+        pull.end()
+        pull.expand(geometry, to: .compact)
+        pull.limitHandOff(to: .milliseconds(20)) { recovered += 1 }
+        pull.end()
+        pull.expand(geometry, to: .large)
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(recovered == 1)
     }
 
     @Test func thePanelWidensFirstAsTheScrubbersTrackDoes() {

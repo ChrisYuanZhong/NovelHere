@@ -359,7 +359,11 @@ struct FullPlayerView: View {
     /// The compact column laid out in the scroll view (`size` is `.zero` for the sheet's
     /// first pass, which has no viewport yet): a measurement while the compact layout shows
     /// whole, at rest (not while a drag or a settle has part of the large layout in it). Kept
-    /// for the next open at this text size, unless the notice or an error grows it now.
+    /// for the panel and the next open at this text size as it is now, the notice and an
+    /// error included: the panel's preview, laid out at rest in the reader and over the tab
+    /// view, measures it again as they come and go. (Kept without them, the panel's compact
+    /// height fell short of the sheet's while either showed, and every arrival at compact
+    /// jumped as the sheet took the panel's place.)
     private func columnLaidOut(_ size: CGSize) {
         lastColumnSize = size
         guard showsCompactLayout, travel == 0, !follow.isSettling,
@@ -367,9 +371,7 @@ struct FullPlayerView: View {
             return
         }
         columnHeight = size.height
-        if PlaybackNotices.shared.shown == nil, model.playing.lastError == nil {
-            PlayerSheetHeight.remembered[dynamicTypeSize] = size.height
-        }
+        PlayerSheetHeight.remembered[dynamicTypeSize] = size.height
     }
 
     /// Whether the layout follows the sheet's height between the two: the sheet has both

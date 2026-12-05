@@ -159,6 +159,7 @@ struct MainTabView: View {
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) { model.showFullPlayer() }
+                pull.limitHandOff { recoverPull() }
             }
         }
     }
@@ -193,6 +194,7 @@ struct MainTabView: View {
         guard let start = swiped.map(geometry.swipeStart) ?? playerSheet.top.map({ (top: $0, drop: 0) }) else { return false }
         let isSwipe = swiped != nil
         pull.collapse(geometry, from: start.top, drop: start.drop)
+        pull.limitHandOff { recoverPull() }
         playerReveal.closeIntoPanel()
         miniPlayer.hidesContent = true
         Task {
@@ -200,9 +202,11 @@ struct MainTabView: View {
             await DisplayFrame.next()
             guard pull.settling == .dismiss, pull.geometry == geometry else { return }
             if !isSwipe {
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { model.isFullPlayerPresented = false }
+                playerReveal.afterTransition {
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { model.isFullPlayerPresented = false }
+                }
             }
             // A swipe's speed carries on as a release's does; a tap's way starts at rest.
             withAnimation(isSwipe ? PlayerPullLook.settle : PlayerPullLook.expand, completionCriteria: .logicallyComplete) {
@@ -243,6 +247,7 @@ struct MainTabView: View {
         guard let (target, top) = pull.release(velocity: velocity, closes: !cancelled),
               let geometry = pull.geometry
         else { return }
+        pull.limitHandOff { recoverPull() }
         if target == .dismiss {
             playerReveal.closeIntoPanel()
             playerReveal.afterTransition {
@@ -279,8 +284,16 @@ struct MainTabView: View {
             return
         }
         guard pullEnding == nil else { return }
+        let target = pull.settling
         pullEnding = Task {
             await DisplayFrame.next()
+            // Not while the system still presents it: its glass shown mid-way could stay
+            // unseen until the sheet moved again (owner, seen once over the reader).
+            await playerReveal.sheetSettled()
+            guard pull.settling == target else {
+                pullEnding = nil
+                return
+            }
             endPull()
             await DisplayFrame.next()
             playerReveal.show()
@@ -296,6 +309,17 @@ struct MainTabView: View {
             miniPlayer.hidesContent = false
         }
         playerSheet.followsDrag = false
+    }
+
+    /// A hand-off that never finished (`PlayerPull.limitHandOff`): the panel goes, and a sheet
+    /// still presented shows where it is; one that never came won't come hidden later.
+    private func recoverPull() {
+        pullEnding?.cancel()
+        pullEnding = nil
+        playerReveal.isPending = false
+        let closes = pull.settling == .dismiss
+        endPull()
+        if model.isFullPlayerPresented, !closes { playerReveal.show() }
     }
 
     private func playerDismissed() {

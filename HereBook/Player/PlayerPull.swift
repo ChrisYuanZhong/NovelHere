@@ -42,6 +42,8 @@ final class PlayerPull {
     /// A finger is pulling now: changed only as a pull begins and ends, so what reads it is
     /// not drawn again at every move.
     private(set) var isDragging = false
+    /// Counts the pulls shown, so a time limit set for one never ends the next.
+    @ObservationIgnored private var generation = 0
 
     /// Where a pull let go settles.
     enum Target: Equatable {
@@ -53,6 +55,7 @@ final class PlayerPull {
     var isActive: Bool { geometry != nil }
 
     func begin(_ geometry: PlayerPullGeometry, top: CGFloat) {
+        generation += 1
         self.geometry = geometry
         drop = 0
         settling = nil
@@ -63,6 +66,7 @@ final class PlayerPull {
     /// A tap's expansion: the panel stands where the source is, on its way to `target`'s
     /// top, which the caller animates it to (`top(for:)`). Touches stop at it meanwhile.
     func expand(_ geometry: PlayerPullGeometry, to target: Target) {
+        generation += 1
         self.geometry = geometry
         drop = 0
         settling = target
@@ -75,6 +79,7 @@ final class PlayerPull {
     /// (`top(for: .dismiss)`); the sheet goes hidden as the panel shows (`PlayerSheetReveal`).
     /// Touches stop at it meanwhile.
     func collapse(_ geometry: PlayerPullGeometry, from top: CGFloat, drop: CGFloat = 0) {
+        generation += 1
         self.geometry = geometry
         settling = .dismiss
         isDragging = false
@@ -102,12 +107,32 @@ final class PlayerPull {
 
     /// The pull is over: the bar is itself again, or the sheet has taken the panel's place.
     func end() {
+        generation += 1
         top = nil
         drop = 0
         geometry = nil
         settling = nil
         isDragging = false
     }
+
+    /// The panel waits on the system now (a sheet presented, dismissed or moved under it): if
+    /// this pull still shows `limit` later, `recover` runs, to end it. Each hand-off counts on
+    /// a step the system owes (a presentation, a dismissal, a frame report, a completion that
+    /// finds the state it left); one that never came would leave the panel over the page, a
+    /// picture taking its touches, and the sheet hidden under it, with nothing to end them.
+    func limitHandOff(to limit: Duration = handOffLimit, recover: @escaping @MainActor () -> Void) {
+        let pull = generation
+        Task { [weak self] in
+            try? await Task.sleep(for: limit)
+            guard let self, generation == pull, isActive else { return }
+            recover()
+        }
+    }
+
+    /// Longer than any hand-off takes: the panel's way (half a second at most), the sheet
+    /// coming to rest under it (a second at most, `PlayerSheetReveal.sheetSettled`) and a few
+    /// frames.
+    nonisolated static let handOffLimit: Duration = .seconds(3)
 
     /// How far ahead a release's speed carries it, in seconds: the system sheet's own
     /// projection is close to a scroll view's normal deceleration over about this long.
@@ -205,11 +230,12 @@ struct FloatingSheet: Equatable {
     /// the glass, its inset is the content's own, measured from the sides.
     @MainActor static func learn(frame: CGRect, outline: SheetOutline? = nil, screenHeight: CGFloat) {
         guard frame.minX > 0.5, frame.width > 0, screenHeight > 0 else { return }
-        // At compact the sheet is only ever lower than at rest while a swipe moves it down
-        // (a swipe up resizes it, its bottom staying): a learned bottom never moves down.
-        if let known = learned[screenHeight], frame.maxY > known.bottom + 0.5 { return }
         let inset = frame.minX
         let scale = frame.width / (frame.width + 2 * inset)
+        let screen = CGSize(width: frame.width + 2 * inset, height: screenHeight)
+        let expected = estimate(
+            screen: screen, displayCornerRadius: DisplayCorner.radius, bottomSafeArea: WindowSafeArea.insets?.bottom)
+        guard isPlausible(bottom: frame.maxY, scale: scale, expected: expected) else { return }
         let display = DisplayCorner.radius ?? estimatedDisplayCornerRadius
         learned[screenHeight] = FloatingSheet(
             scale: scale, bottom: frame.maxY,
@@ -217,6 +243,21 @@ struct FloatingSheet: Equatable {
             cornerRadius: outline.map { $0.cornerRadius * $0.scale } ?? estimatedCornerRadius * scale,
             bottomCornerRadius: outline.map { $0.bottomCornerRadius * $0.scale } ?? max(display - inset, 0) * scale)
     }
+
+    /// Whether a sheet seen at rest at compact is one to learn: close to where this device
+    /// would draw it (`expected`). Each new one replaces the last: a learned bottom used to
+    /// only ever move up, so one frame seen above the real rest (the sheet pushed back under
+    /// another, scaled) would have shaped every later panel until the app quit; a frame that
+    /// far off is not learned at all now. Pure.
+    nonisolated static func isPlausible(bottom: CGFloat, scale: CGFloat, expected: FloatingSheet) -> Bool {
+        abs(bottom - expected.bottom) <= learningTolerance && abs(scale - expected.scale) <= scaleTolerance
+    }
+
+    /// How far a resting sheet's bottom may be from the estimate's (the estimate matches the
+    /// iPhone 18 Pro simulator's to a tenth of a point, iOS 27.2) and its scale from the
+    /// estimate's (the sheet pushed back under another is drawn about 0.9).
+    nonisolated static let learningTolerance: CGFloat = 12
+    nonisolated static let scaleTolerance: CGFloat = 0.01
 
     /// The large sheet's glass at rest: its top corners, which the panel's become as it
     /// reaches the large height (`PlayerPullGeometry.cornerRadius`).
