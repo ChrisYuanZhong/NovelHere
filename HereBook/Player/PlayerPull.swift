@@ -376,13 +376,18 @@ struct PlayerPullGeometry: Equatable {
     /// The large sheet's top corners in its own points, when they have been read; else the
     /// floating sheet's (the same on the iPhone 18 Pro, iOS 27.2).
     var largeCornerRadius: CGFloat?
+    /// The capsule's own glass stays drawn under the panel (the tab view's accessory, whose
+    /// glass the system draws: only its content can be hidden), where the reader's bar hides
+    /// its capsule whole.
+    var capsuleGlassStays = false
 
     /// The shapes for the player sheet's heights as they would be now, the compact one for
     /// `dynamicTypeSize` (as `FullPlayerView` computes them), out of the capsule at `capsule`.
     @MainActor
     static func forPlayerSheet(
         capsule: CGRect, screen: CGSize, dynamicTypeSize: DynamicTypeSize, bottomInset: CGFloat,
-        symbols: [String] = [], itemWidth: CGFloat = 0, dimAtLarge: CGFloat = largeDim, dimAtCompact: CGFloat = 0
+        symbols: [String] = [], itemWidth: CGFloat = 0, dimAtLarge: CGFloat = largeDim, dimAtCompact: CGFloat = 0,
+        capsuleGlassStays: Bool = false
     ) -> PlayerPullGeometry {
         let compact = PlayerSheetHeight.compact(
             column: PlayerSheetHeight.remembered[dynamicTypeSize] ?? PlayerSheetHeight.estimatedColumn,
@@ -394,7 +399,8 @@ struct PlayerPullGeometry: Equatable {
             capsule: capsule, screen: screen, compactHeight: compact, largeHeight: large,
             sheet: FloatingSheet.current(screen: screen), symbols: symbols, itemWidth: itemWidth,
             bottomInset: bottomInset, dimAtLarge: dimAtLarge, dimAtCompact: dimAtCompact,
-            largeCornerRadius: FloatingSheet.learnedLargeCornerRadius[screen.height])
+            largeCornerRadius: FloatingSheet.learnedLargeCornerRadius[screen.height],
+            capsuleGlassStays: capsuleGlassStays)
     }
 
     /// Where the panel stands in for the sheet: an iPhone in portrait (where the sheet has
@@ -537,6 +543,14 @@ struct PlayerPullGeometry: Equatable {
 
     func iconOpacity(top: CGFloat) -> CGFloat {
         1 - Self.clamp(progress(top: top) / Self.iconFade)
+    }
+
+    /// The panel's own glass: where the capsule's glass stays drawn under it, the panel's
+    /// comes in as it leaves the capsule, as the capsule's picture goes (glass over the
+    /// capsule's glass drew it about 30 of 255 lighter than the capsule, so the panel's first
+    /// frame and a close's last stepped, measured, iOS 27.2); else drawn throughout.
+    func glassOpacity(top: CGFloat) -> CGFloat {
+        capsuleGlassStays ? 1 - iconOpacity(top: top) : 1
     }
 
     func contentOpacity(top: CGFloat) -> CGFloat {

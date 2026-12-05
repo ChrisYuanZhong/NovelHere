@@ -82,6 +82,7 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
                 Color.black.opacity(geometry.dim(top: top, drop: drop))
                 shape.fill(.clear)
                     .glassEffect(.regular, in: shape)
+                    .opacity(geometry.glassOpacity(top: top))
                     .overlay(shape.fill(.white.opacity(sheetWash(geometry) * geometry.widening(top: top))))
                     // The player's own background, as the real sheet paints it, coming in as the
                     // layout goes large (`PlayerSheetBackground`).

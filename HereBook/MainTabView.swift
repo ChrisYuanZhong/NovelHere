@@ -169,7 +169,7 @@ struct MainTabView: View {
         PlayerPullGeometry.forPlayerSheet(
             capsule: frame, screen: screen, dynamicTypeSize: dynamicTypeSize, bottomInset: bottomSafeArea,
             dimAtLarge: PlayerPullGeometry.systemDim(isDark: colorScheme == .dark),
-            dimAtCompact: PlayerPullGeometry.systemDim(isDark: colorScheme == .dark))
+            dimAtCompact: PlayerPullGeometry.systemDim(isDark: colorScheme == .dark), capsuleGlassStays: true)
     }
 
     private var closeEnvironment: PlayerCloseEnvironment {
