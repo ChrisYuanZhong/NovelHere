@@ -87,6 +87,7 @@ struct MainTabView: View {
                 miniPlayer.hidesContent = isDismissing
             }
             playerReveal.onDragBegan = { frame, rest in sheetDragBegan(frame, rest: rest) }
+            playerReveal.onDimmingSeen = { dimming, isDark in dimming.remember(isDark: isDark, in: model.defaults) }
             playerReveal.onDragMoved = { dy in pull.move(to: playerSheet.dragStart + dy) }
             playerReveal.onDragEnded = { velocity, cancelled in sheetDragEnded(velocity: velocity, cancelled: cancelled) }
         }
@@ -136,12 +137,12 @@ struct MainTabView: View {
         // One sheet at a time: with the first-run or consent screen up the player waits, as
         // the system's presentation would.
         guard canExpandPlayer, let frame = miniPlayer.frame, model.playing.book != nil,
-              !model.isFullPlayerPresented, model.onboarding == nil, !pull.isActive
+              !model.isFullPlayerPresented, model.onboarding == nil, !pull.isActive,
+              let geometry = geometry(miniPlayer: frame)
         else {
             model.showFullPlayer()
             return
         }
-        let geometry = geometry(miniPlayer: frame)
         pull.expand(geometry, to: .large)
         Task {
             await DisplayFrame.next()
@@ -164,12 +165,16 @@ struct MainTabView: View {
     }
 
     /// The panel's shapes out of the mini player at `frame`, dimming the tab view as the
-    /// system does under the sheet, at both heights.
-    private func geometry(miniPlayer frame: CGRect) -> PlayerPullGeometry {
-        PlayerPullGeometry.forPlayerSheet(
+    /// system does under the sheet, at both heights: with the system's dimming as drawn under
+    /// the sheet now, else as last seen in this appearance; nil until it has been seen, where
+    /// the system presents and dismisses the player itself (`SheetDimming`).
+    private func geometry(miniPlayer frame: CGRect) -> PlayerPullGeometry? {
+        let isDark = colorScheme == .dark
+        let shown = playerReveal.presenterDimming.flatMap { $0.isDark == isDark ? $0.dimming : nil }
+        guard let dimming = shown ?? SheetDimming.remembered(isDark: isDark, in: model.defaults) else { return nil }
+        return PlayerPullGeometry.forPlayerSheet(
             capsule: frame, screen: screen, dynamicTypeSize: dynamicTypeSize, bottomInset: bottomSafeArea,
-            dimAtLarge: PlayerPullGeometry.systemDim(isDark: colorScheme == .dark),
-            dimAtCompact: PlayerPullGeometry.systemDim(isDark: colorScheme == .dark), capsuleGlassStays: true)
+            systemDimming: dimming, capsuleGlassStays: true)
     }
 
     private var closeEnvironment: PlayerCloseEnvironment {
@@ -188,9 +193,9 @@ struct MainTabView: View {
         // A swipe's dismissal has been reported already (`playerDismissed`): the sheet is
         // still on screen, sliding away.
         guard canExpandPlayer, swiped != nil || model.isFullPlayerPresented, model.playing.isListened,
-              playerReveal.canCollapse, !pull.isActive, let frame = miniPlayer.frame
+              playerReveal.canCollapse, !pull.isActive, let frame = miniPlayer.frame,
+              let geometry = geometry(miniPlayer: frame)
         else { return false }
-        let geometry = geometry(miniPlayer: frame)
         guard let start = swiped.map(geometry.swipeStart) ?? playerSheet.top.map({ (top: $0, drop: 0) }) else { return false }
         let isSwipe = swiped != nil
         pull.collapse(geometry, from: start.top, drop: start.drop)
@@ -226,9 +231,8 @@ struct MainTabView: View {
     /// else (false) the system drags the sheet. At large a drag up only stretches the sheet.
     private func sheetDragBegan(_ frame: CGRect, rest: CGRect) -> Bool {
         guard canExpandPlayer, model.isFullPlayerPresented, model.playing.isListened, !pull.isActive,
-              let miniFrame = miniPlayer.frame
+              let miniFrame = miniPlayer.frame, let geometry = geometry(miniPlayer: miniFrame)
         else { return false }
-        let geometry = geometry(miniPlayer: miniFrame)
         let isLarge = rest.minY < (geometry.compactTop + geometry.largeTop) / 2
         guard !(isLarge && frame.minY < rest.minY) else { return false }
         pull.begin(geometry, top: frame.minY)

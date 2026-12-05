@@ -19,7 +19,6 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
     /// capsule's own is hidden while the panel shows).
     @ViewBuilder var capsule: CapsuleContent
 
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
@@ -79,11 +78,10 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
         let travel = geometry?.travel(top: top) ?? 0
         return ZStack(alignment: .topLeading) {
             if let geometry {
-                Color.black.opacity(geometry.dim(top: top, drop: drop))
+                geometry.dimColor.opacity(geometry.dim(top: top, drop: drop))
                 shape.fill(.clear)
                     .glassEffect(.regular, in: shape)
                     .opacity(geometry.glassOpacity(top: top))
-                    .overlay(shape.fill(.white.opacity(sheetWash(geometry) * geometry.widening(top: top))))
                     // The player's own background, as the real sheet paints it, coming in as the
                     // layout goes large (`PlayerSheetBackground`).
                     .overlay(shape.fill(PlayerSheetBackground.color.opacity(travel)))
@@ -125,18 +123,6 @@ struct PlayerPullPanel<CapsuleContent: View>: View {
             // The sheet's content is drawn this far below its top.
             .offset(y: PlayerPullLook.contentTop)
             .ignoresSafeArea()
-    }
-
-    /// The sheet's glass is lighter than the capsule's: the panel's glass lightens to it as it
-    /// widens. Over the reader's dark page a little (measured, iOS 27.2: with this wash the
-    /// panel at compact is within a level or two of 255 of the sheet). Over the tab view,
-    /// where the system dims under the sheet at compact, more: the sheet's glass showed 8
-    /// levels lighter than the panel's in the dark and 10 in the light (measured, iOS 27.2,
-    /// with the reader's wash), within a level or two with these.
-    private func sheetWash(_ geometry: PlayerPullGeometry) -> Double {
-        let isDark = colorScheme == .dark
-        if geometry.dimAtCompact > 0 { return isDark ? 0.045 : 0.23 }
-        return isDark ? 0.02 : 0
     }
 
     private var grabber: some View {

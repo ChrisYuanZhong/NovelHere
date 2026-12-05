@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Testing
+import UIKit
 @testable import HereBook
 
 /// The reader bar's swipe up (decision 82): the panel's shapes under the finger, the
@@ -16,7 +17,26 @@ struct PlayerPullTests {
             scale: 0.96, bottom: 833.4, glassBottom: 866.7, cornerRadius: 38 * 0.96, bottomCornerRadius: 54 * 0.96),
         bottomInset: 34)
 
+    /// The system's dimming under a sheet over the tab view in the dark, as read on the
+    /// iPhone 18 Pro (iOS 27.2).
+    private static let tabViewDim: CGFloat = 0.48
+
     private func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 0.01 }
+
+    @Test func theSystemsDimmingIsKeptForEachAppearance() throws {
+        let suite = "PlayerPullTests.dimming.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(SheetDimming.remembered(isDark: true, in: defaults) == nil)
+        let dark = try #require(SheetDimming(UIColor(white: 0, alpha: Self.tabViewDim)))
+        #expect(near(dark.opacity, Self.tabViewDim) && dark.red == 0 && dark.green == 0 && dark.blue == 0)
+        dark.remember(isDark: true, in: defaults)
+        #expect(SheetDimming.remembered(isDark: true, in: defaults) == dark)
+        // The light appearance's is its own, unseen yet.
+        #expect(SheetDimming.remembered(isDark: false, in: defaults) == nil)
+        // A clear dimming view (a nonmodal sheet's) dims nothing: no dimming to keep.
+        #expect(SheetDimming(.clear) == nil)
+    }
 
     @Test func thePanelGrowsFromTheCapsuleToTheFloatingSheet() {
         #expect(near(geometry.compactTop, 618.36))
@@ -64,11 +84,11 @@ struct PlayerPullTests {
     @Test func theDimmingUnderThePanelIsTheSheetsThere() {
         #expect(near(geometry.dim(top: geometry.largeTop), PlayerPullGeometry.largeDim))
         var overTabs = geometry
-        overTabs.dimAtLarge = PlayerPullGeometry.systemDim(isDark: true)
+        overTabs.dimAtLarge = Self.tabViewDim
         #expect(near(overTabs.dim(top: geometry.largeTop), 0.48))
         // Over the tab view the system dims at compact too: the panel's dimming comes in as
         // it grows out of the mini player and is the compact sheet's there.
-        overTabs.dimAtCompact = PlayerPullGeometry.systemDim(isDark: true)
+        overTabs.dimAtCompact = Self.tabViewDim
         #expect(overTabs.dim(top: geometry.capsule.minY) == 0)
         #expect(near(overTabs.dim(top: geometry.compactTop), 0.48))
         #expect(near(overTabs.dim(top: geometry.largeTop), 0.48))
@@ -305,8 +325,8 @@ struct PlayerPullTests {
         #expect(near(geometry.dim(top: geometry.largeTop, drop: 100), geometry.dim(top: geometry.largeTop + 100)))
         // The system's, over the tab view, with the share of the sheet still on the screen.
         var overTabs = geometry
-        overTabs.dimAtLarge = PlayerPullGeometry.systemDim(isDark: true)
-        overTabs.dimAtCompact = PlayerPullGeometry.systemDim(isDark: true)
+        overTabs.dimAtLarge = Self.tabViewDim
+        overTabs.dimAtCompact = Self.tabViewDim
         let room = geometry.screen.height - geometry.compactTop
         #expect(near(overTabs.dim(top: geometry.compactTop, drop: room / 2), 0.24))
         #expect(overTabs.dim(top: geometry.compactTop, drop: room) == 0)

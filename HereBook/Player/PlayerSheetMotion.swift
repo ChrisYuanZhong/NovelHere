@@ -273,6 +273,9 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     var onDragEnded: ((_ velocity: CGFloat, _ cancelled: Bool) -> Void)?
     /// Moves the sheet to a height while it is hidden (the player sets it).
     var setDetent: ((PlayerDetent) -> Void)?
+    /// The system's dimming beside the presenter, once each sheet is on screen
+    /// (`presenterDimming`), with whether it is the dark appearance's.
+    var onDimmingSeen: ((SheetDimming, _ isDark: Bool) -> Void)?
     private var hidden: [(view: UIView, mask: CALayer?)] = []
     /// The presenter, its tint undimmed while the sheet is hidden, and the tab view it
     /// hosts, kept dimmed meanwhile.
@@ -307,6 +310,12 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         self.controller = controller
         watchSwipes(controller)
         watchDrags(controller)
+        Task { [weak self] in
+            // The dimming as the system leaves it once the sheet is on screen.
+            await self?.sheetSettled()
+            guard let self, let seen = presenterDimming else { return }
+            onDimmingSeen?(seen.dimming, seen.isDark)
+        }
         guard isPending else { return }
         isPending = false
         hide()
@@ -331,6 +340,22 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
         CATransaction.setDisableActions(true)
         for view in views { view.layer.mask = CALayer() }
         CATransaction.commit()
+    }
+
+    /// The system's dimming beside the presenter as drawn now, a modal sheet's, and whether it
+    /// is the dark appearance's; nil with none (a nonmodal sheet's is clear).
+    var presenterDimming: (dimming: SheetDimming, isDark: Bool)? {
+        guard let presenter = controller?.presentingViewController?.view, let parent = presenter.superview else {
+            return nil
+        }
+        for view in parent.subviews where view !== presenter && String(describing: type(of: view)).contains("Dimming") {
+            guard let color = view.backgroundColor?.resolvedColor(with: view.traitCollection),
+                  var dimming = SheetDimming(color)
+            else { continue }
+            dimming.opacity *= view.alpha
+            return (dimming, view.traitCollection.userInterfaceStyle == .dark)
+        }
+        return nil
     }
 
     /// Shows the sheet and its dimming, if they are hidden (not while the sheet closes).

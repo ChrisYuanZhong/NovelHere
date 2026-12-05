@@ -373,6 +373,9 @@ struct PlayerPullGeometry: Equatable {
     /// The dimming under the panel at the compact height: none over the reader (its sheet is
     /// nonmodal there); the system's over the tab view, whose sheet dims at both heights.
     var dimAtCompact: CGFloat = 0
+    /// The dimming's color: the reader's own black, or the system's as this device draws it
+    /// over the tab view (`SheetDimming`).
+    var dimColor: Color = .black
     /// The large sheet's top corners in its own points, when they have been read; else the
     /// floating sheet's (the same on the iPhone 18 Pro, iOS 27.2).
     var largeCornerRadius: CGFloat?
@@ -383,10 +386,12 @@ struct PlayerPullGeometry: Equatable {
 
     /// The shapes for the player sheet's heights as they would be now, the compact one for
     /// `dynamicTypeSize` (as `FullPlayerView` computes them), out of the capsule at `capsule`.
+    /// With `systemDimming` the panel dims as the system does under a modal sheet, at both
+    /// heights (over the tab view); without, as the reader dims itself.
     @MainActor
     static func forPlayerSheet(
         capsule: CGRect, screen: CGSize, dynamicTypeSize: DynamicTypeSize, bottomInset: CGFloat,
-        symbols: [String] = [], itemWidth: CGFloat = 0, dimAtLarge: CGFloat = largeDim, dimAtCompact: CGFloat = 0,
+        symbols: [String] = [], itemWidth: CGFloat = 0, systemDimming: SheetDimming? = nil,
         capsuleGlassStays: Bool = false
     ) -> PlayerPullGeometry {
         let compact = PlayerSheetHeight.compact(
@@ -398,7 +403,9 @@ struct PlayerPullGeometry: Equatable {
         return PlayerPullGeometry(
             capsule: capsule, screen: screen, compactHeight: compact, largeHeight: large,
             sheet: FloatingSheet.current(screen: screen), symbols: symbols, itemWidth: itemWidth,
-            bottomInset: bottomInset, dimAtLarge: dimAtLarge, dimAtCompact: dimAtCompact,
+            bottomInset: bottomInset, dimAtLarge: systemDimming.map { CGFloat($0.opacity) } ?? largeDim,
+            dimAtCompact: systemDimming.map { CGFloat($0.opacity) } ?? 0,
+            dimColor: systemDimming?.color ?? .black,
             largeCornerRadius: FloatingSheet.learnedLargeCornerRadius[screen.height],
             capsuleGlassStays: capsuleGlassStays)
     }
@@ -421,13 +428,6 @@ struct PlayerPullGeometry: Equatable {
     /// about 15 (measured, iOS 27.2), tinted green over the reader's cover, which is why the
     /// reader draws its own.
     nonisolated static let largeDim: CGFloat = 0.6
-    /// The system's own dimming under a sheet over the tab view, which the panel's matches
-    /// there: black at its dimming view's opacity, 0.48 in the dark and 0.2 in the light
-    /// (read, iOS 27.2; the dark one over the light page dimmed the panel's last frame far
-    /// below the sheet's first).
-    nonisolated static func systemDim(isDark: Bool) -> CGFloat {
-        isDark ? 0.48 : 0.2
-    }
 
     /// The panel's drawn top at compact (the floating sheet's).
     var compactTop: CGFloat { sheet.bottom - compactHeight * sheet.scale }
@@ -693,5 +693,53 @@ private final class DisplayFrameTick: NSObject {
         link = nil
         continuation?.resume()
         continuation = nil
+    }
+}
+
+/// The system's dimming under a modal sheet, as this device draws it: read from its dimming
+/// view while the player sheet is up over the tab view (`PlayerSheetReveal.presenterDimming`)
+/// and kept for each appearance across launches, the panel dimming the tab view with it. The
+/// system sets it per appearance (iOS 27.2: black at 0.48 in the dark and 0.2 in the light);
+/// nothing in the SDK gives it, so until it has been seen the player opens as the system
+/// presents it.
+struct SheetDimming: Equatable, Codable {
+    var red: Double
+    var green: Double
+    var blue: Double
+    var opacity: Double
+
+    init(red: Double, green: Double, blue: Double, opacity: Double) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+        self.opacity = opacity
+    }
+
+    /// A dimming view's color, resolved; nil for a clear one (a nonmodal sheet's).
+    init?(_ color: UIColor) {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        guard color.getRed(&red, green: &green, blue: &blue, alpha: &alpha), alpha > 0 else { return nil }
+        self.init(red: red, green: green, blue: blue, opacity: alpha)
+    }
+
+    /// Its color at full strength: the panel's dimming sets the opacity as the sheet's top goes.
+    var color: Color {
+        Color(.sRGB, red: red, green: green, blue: blue)
+    }
+
+    static func remembered(isDark: Bool, in defaults: UserDefaults) -> SheetDimming? {
+        guard let data = defaults.data(forKey: key(isDark: isDark)) else { return nil }
+        return try? JSONDecoder().decode(SheetDimming.self, from: data)
+    }
+
+    func remember(isDark: Bool, in defaults: UserDefaults) {
+        guard Self.remembered(isDark: isDark, in: defaults) != self,
+              let data = try? JSONEncoder().encode(self)
+        else { return }
+        defaults.set(data, forKey: Self.key(isDark: isDark))
+    }
+
+    private static func key(isDark: Bool) -> String {
+        "playerSheet.systemDimming." + (isDark ? "dark" : "light")
     }
 }
