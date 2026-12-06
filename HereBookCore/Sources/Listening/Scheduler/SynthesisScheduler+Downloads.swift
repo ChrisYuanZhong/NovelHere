@@ -79,13 +79,16 @@ extension SynthesisScheduler {
     }
 
     public func downloadInFlightProgress() async -> [DownloadInFlight] {
-        flights.values.compactMap { flight in
+        let now = now
+        return flights.values.compactMap { flight in
             guard let id = flight.downloadID else { return nil }
             let characters = flight.piece.characterCount
-            let expected = Double(characters) * flight.secondsPerCharacter * Double(flight.bytesPerSecond)
+            let seconds = Double(characters) * flight.secondsPerCharacter
+            let expected = seconds * Double(flight.bytesPerSecond)
             return DownloadInFlight(
                 downloadID: id, characters: characters, receivedBytes: flight.bytesReceived,
-                expectedBytes: expected.isFinite ? Int(expected) : 0)
+                expectedBytes: expected.isFinite ? Int(expected) : 0, elapsedSeconds: now - flight.sentAt,
+                audioSeconds: seconds.isFinite ? seconds : 0)
         }
     }
 

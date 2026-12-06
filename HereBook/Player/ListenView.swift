@@ -1,11 +1,13 @@
 import Listening
 import ListeningCoordinator
+import ListeningShared
 import SwiftUI
 
 /// 听书 (PLAN 10): the book being heard (or a way to the library when none is listened to:
 /// a book with no listening position, never listened to or stopped, shows none, decision 68), its
 /// buffer and Download for Offline…, the voice and the cloud's health, the Play First notice,
-/// the downloads (design-3 §8.2), and the usage meter of every key. The voice row, whichever
+/// the downloads (design-3 §8.2), and the usage of the server voice in use (decision 97:
+/// every voice's own is on its page). The voice row, whichever
 /// voice it shows, opens 服务器语音 in this tab's own stack: the server voices
 /// 设置 links to (the owner's request of 2026-11-29).
 struct ListenView: View {
@@ -79,7 +81,7 @@ struct ListenView: View {
 
                 PlayerDownloadsSection()
 
-                ForEach(model.usage) { meter in
+                if let meter = usageInUse {
                     PlayerUsageSection(meter: meter)
                 }
             }
@@ -99,6 +101,18 @@ struct ListenView: View {
             guard let bookID = playing.book?.bookID else { return }
             await model.prepareToPlay(bookID: bookID, from: "Listen")
         }
+    }
+}
+
+extension ListenView {
+    /// The usage of the server voice playback uses (the one it would buy from next, even
+    /// while the on-device voice stands in); nil with none (decision 97).
+    private var usageInUse: UsageMeter? {
+        let playing = model.playing
+        var configID = playing.link.activeConfigID
+        if configID == nil, case .cloud(let id, _) = playing.voice { configID = id }
+        guard let configID else { return nil }
+        return model.usage.first { $0.configIDs.contains(configID) }
     }
 }
 

@@ -517,16 +517,6 @@ enum DownloadText {
         return value
     }
 
-    // MARK: - The signing line (design-3 §5.8, C11)
-
-    static func signingLine(expiry: Date, isWarning: Bool, locale: Locale = .current) -> String {
-        let date = expiry.formatted(.dateTime.month(.abbreviated).day().locale(locale))
-        if isWarning {
-            return string("This build stops opening on \(date). Refresh or reinstall it before your trip. Your downloads stay.", locale, "The signing line in the last 3 days before the build's 7-day profile ends (design-3 §5.8, plan C11); the date.")
-        }
-        return string("This build can be opened until \(date).", locale, "The signing line: when the build's 7-day profile ends (design-3 §5.8, plan C11); the date.")
-    }
-
     // MARK: - Lookup
 
     /// Sentences one after another: a space after a Latin full stop, none after a Chinese

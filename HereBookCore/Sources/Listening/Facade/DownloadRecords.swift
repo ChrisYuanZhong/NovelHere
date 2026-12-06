@@ -81,7 +81,6 @@ enum DownloadRecords {
                 isConfigAvailable: config?.isAvailable ?? false)
         }
         let matches = row.voices.first.map { $0.fingerprint == current.fingerprint } ?? false
-        let isActive = row.state == .active
         return DownloadRecord(
             id: row.id, bookID: row.bookID, bookTitle: bookTitle, state: row.state, pauseReason: row.pauseReason,
             pauseDetail: row.pauseDetail.flatMap(DownloadWait.init(rawValue:)) ?? machine.entry(row.id)?.pauseDetail,
@@ -95,7 +94,6 @@ enum DownloadRecords {
                 state: row.state, doneCharacters: row.doneCharacters, totalCharacters: row.totalCharacters,
                 startTextHash: row.startTextHash, startChapterHash: startChapterHash),
             matchesCurrentSettings: matches, createdAt: row.createdAt, finishedAt: row.finishedAt, taskState: machine.task,
-            offersKeepDownloadingInBackground: isActive && machine.offersKeepDownloadingInBackground,
             continueCandidate: row.state == .finished ? nil : continueCandidate,
             playbackNote: playbackNote(matchesCurrentSettings: matches, order: current.playFirstOrder))
     }

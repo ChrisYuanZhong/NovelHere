@@ -92,8 +92,8 @@ public struct BackgroundAvailability: Sendable, Hashable {
     public var isLowPowerModeEnabled: Bool
     /// The current path is constrained (Low Data Mode).
     public var isLowDataMode: Bool
-    /// A submission returned `unavailable` in this process for another reason (the
-    /// simulator): "Keeps going while HereBook is open."
+    /// The last request for background time was refused (the simulator, or iOS said no):
+    /// "Keeps going while HereBook is open."
     public var isTaskUnavailable: Bool
 
     public init(

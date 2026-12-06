@@ -15,10 +15,11 @@ import TTSPlanning
 /// - "Active" means running in this process: a launch turns every active download into
 ///   `paused(appClosed)`. Coming to the foreground continues `appClosed` and
 ///   `stoppedInBackground` downloads (the hybrid run rule), never `user`, `storage` or
-///   `failed` ones, and submits no background task (only a tap may).
-/// - One background task serves the queue; it is submitted only from the task state
-///   `none`, and only for a tap (Download, Resume, Download Missing Parts, Keep Downloading
-///   in Background).
+///   `failed` ones.
+/// - One background task serves the queue, so downloads always go on in the background
+///   (decision 97): it is submitted from the task state `none` whenever a download runs
+///   while HereBook is open (Download, Resume, Download Missing Parts, coming to the
+///   foreground, an expiry there). iOS takes a submission only while the app is open.
 /// - Every stop is the ordered stop: begin a UIKit background task, raise the stop flag,
 ///   write the checkpoint and state, complete the attached task (or cancel a pending one)
 ///   when that applies, let responses in flight settle, end the UIKit task.
@@ -38,9 +39,6 @@ public struct DownloadMachine: Sendable, Equatable {
         public var pauseDetail: DownloadWait?
         /// Queue order (`download.sortOrder`).
         public var sortOrder: Int
-        /// Live: the person asked for background time for it in this process. Cleared when
-        /// it pauses; decides the paused notification.
-        public var wantsBackground: Bool
         /// Live: paused at the background grace end only because its pending task had not
         /// attached yet; a late attach continues it.
         public var awaitingTask: Bool
@@ -49,8 +47,7 @@ public struct DownloadMachine: Sendable, Equatable {
 
         public init(
             id: DownloadID, bookID: String, state: DownloadState, pauseReason: DownloadPauseReason? = nil,
-            pauseDetail: DownloadWait? = nil, sortOrder: Int, wantsBackground: Bool = false, awaitingTask: Bool = false,
-            wait: DownloadWait? = nil
+            pauseDetail: DownloadWait? = nil, sortOrder: Int, awaitingTask: Bool = false, wait: DownloadWait? = nil
         ) {
             self.id = id
             self.bookID = bookID
@@ -58,7 +55,6 @@ public struct DownloadMachine: Sendable, Equatable {
             self.pauseReason = state == .paused ? (pauseReason ?? .user) : nil
             self.pauseDetail = state == .paused ? pauseDetail : nil
             self.sortOrder = sortOrder
-            self.wantsBackground = wantsBackground
             self.awaitingTask = awaitingTask
             self.wait = wait
         }
@@ -96,7 +92,7 @@ public struct DownloadMachine: Sendable, Equatable {
     /// What `submitTask` came to (`ContinuedRequestResult` in the adapter's words).
     public enum Submission: Sendable, Hashable {
         case pending(String)
-        /// The simulator, or Background App Refresh off: remembered for the process.
+        /// The simulator, or Background App Refresh off.
         case unavailable
         case failed
     }
@@ -108,8 +104,6 @@ public struct DownloadMachine: Sendable, Equatable {
         case pause(DownloadID)
         /// Resume (tap).
         case resume(DownloadID)
-        /// Keep Downloading in Background (tap).
-        case keepDownloadingInBackground
         /// Download Next (tap).
         case downloadNext(DownloadID)
         /// Download Missing Parts (tap), on a finished download.
@@ -204,7 +198,8 @@ public struct DownloadMachine: Sendable, Equatable {
     public private(set) var task: TaskState
     public private(set) var isForeground: Bool
     public private(set) var isAudioPlaying: Bool
-    /// A submission returned `unavailable` in this process.
+    /// The last submission in this process returned `unavailable` or failed: downloads
+    /// keep going only while HereBook is open ("Keeps going while HereBook is open.").
     public private(set) var backgroundUnavailable: Bool
     private var isSubmitting = false
 
@@ -239,12 +234,6 @@ public struct DownloadMachine: Sendable, Equatable {
         return entry.wait.map(Activity.waiting) ?? .running
     }
 
-    /// Keep Downloading in Background shows: HereBook is open, a download runs with no
-    /// task attached or pending, and background time isn't known to be unavailable.
-    public var offersKeepDownloadingInBackground: Bool {
-        isForeground && running != nil && task == .none && !isSubmitting && !backgroundUnavailable
-    }
-
     /// The end a download kept on cancel gets: the end of the furthest stored piece of its
     /// fingerprints within `start..<end`, not the cursor, so nothing paid for loses its
     /// hold (C10). `start` when nothing is stored.
@@ -260,8 +249,7 @@ public struct DownloadMachine: Sendable, Equatable {
         case .download(let id, let bookID):
             guard entry(id) == nil else { return [] }
             let wasRunning = running
-            entries.append(Entry(
-                id: id, bookID: bookID, state: .active, sortOrder: nextSortOrder, wantsBackground: true))
+            entries.append(Entry(id: id, bookID: bookID, state: .active, sortOrder: nextSortOrder))
             return start(wasRunning: wasRunning) + submitIfNeeded()
 
         case .pause(let id):
@@ -276,16 +264,10 @@ public struct DownloadMachine: Sendable, Equatable {
                 $0.pauseReason = nil
                 $0.pauseDetail = nil
                 $0.awaitingTask = false
-                $0.wantsBackground = true
             }
             let back = nextSortOrder
             update(id) { $0.sortOrder = back }
             return [.write([id]), .removePausedNotification] + start(wasRunning: wasRunning) + submitIfNeeded()
-
-        case .keepDownloadingInBackground:
-            guard running != nil else { return [] }
-            for entry in queue { update(entry.id) { $0.wantsBackground = true } }
-            return submitIfNeeded()
 
         case .downloadNext(let id):
             guard let running, running != id, let entry = entry(id), entry.state == .active,
@@ -304,7 +286,6 @@ public struct DownloadMachine: Sendable, Equatable {
             let back = nextSortOrder
             update(id) {
                 $0.state = .active
-                $0.wantsBackground = true
                 $0.sortOrder = back
             }
             return [.write([id])] + start(wasRunning: wasRunning) + submitIfNeeded()
@@ -342,7 +323,6 @@ public struct DownloadMachine: Sendable, Equatable {
                     $0.state = .paused
                     $0.pauseReason = .appClosed
                     $0.pauseDetail = nil
-                    $0.wantsBackground = false
                     $0.awaitingTask = false
                     $0.wait = nil
                 }
@@ -355,17 +335,22 @@ public struct DownloadMachine: Sendable, Equatable {
                 .filter { $0.state == .paused && $0.pauseReason?.continuesOnOpen == true }
                 .sorted { ($0.sortOrder, $0.id) < ($1.sortOrder, $1.id) }
                 .map(\.id)
-            guard !continuing.isEmpty else { return [] }
-            let wasRunning = running
-            for id in continuing {
-                update(id) {
-                    $0.state = .active
-                    $0.pauseReason = nil
-                    $0.pauseDetail = nil
-                    $0.awaitingTask = false
+            var effects: [Effect] = []
+            if !continuing.isEmpty {
+                let wasRunning = running
+                for id in continuing {
+                    update(id) {
+                        $0.state = .active
+                        $0.pauseReason = nil
+                        $0.pauseDetail = nil
+                        $0.awaitingTask = false
+                    }
                 }
+                effects = [.write(continuing), .removePausedNotification] + start(wasRunning: wasRunning)
             }
-            return [.write(continuing), .removePausedNotification] + start(wasRunning: wasRunning)
+            // A download runs with no task (continued here, or its task ended): ask for
+            // background time now, while iOS takes the request (decision 97).
+            return running == nil ? effects : effects + submitIfNeeded()
 
         case .enteredBackground:
             isForeground = false
@@ -390,15 +375,15 @@ public struct DownloadMachine: Sendable, Equatable {
             isSubmitting = false
             switch result {
             case .pending(let identifier):
+                backgroundUnavailable = false
                 guard running != nil || entries.contains(where: \.awaitingTask) else {
                     return [.cancelPendingTask(identifier)]
                 }
                 task = .pending(identifier)
                 return []
-            case .unavailable:
+            case .unavailable, .failed:
+                // Asked again the next time HereBook comes to the foreground.
                 backgroundUnavailable = true
-                return []
-            case .failed:
                 return []
             }
 
@@ -420,7 +405,6 @@ public struct DownloadMachine: Sendable, Equatable {
                     $0.pauseReason = nil
                     $0.pauseDetail = nil
                     $0.awaitingTask = false
-                    $0.wantsBackground = true
                 }
             }
             // `start` pushes and sets the title, the task being attached now.
@@ -434,9 +418,11 @@ public struct DownloadMachine: Sendable, Equatable {
             }
             if isForeground || isAudioPlaying {
                 // The process stays alive: only detach. The adapter raised the stop flag and
-                // took a UIKit task in the expiration handler; both are given back.
+                // took a UIKit task in the expiration handler; both are given back. While
+                // HereBook is open a new task is asked for at once (decision 97).
                 task = .none
-                return [.completeTask(success: false, title: nil), .clearStopFlag, .endUIKitTask]
+                let effects: [Effect] = [.completeTask(success: false, title: nil), .clearStopFlag, .endUIKitTask]
+                return isForeground ? effects + submitIfNeeded() : effects
             }
             return stopAll(detail: nil, endingTask: .always(success: false, title: nil), awaitingTask: false)
 
@@ -464,7 +450,6 @@ public struct DownloadMachine: Sendable, Equatable {
                 update(id) {
                     $0.state = .finished
                     $0.wait = nil
-                    $0.wantsBackground = false
                 }
                 var effects: [Effect] = [.write([id])]
                 if let next = running {
@@ -598,7 +583,6 @@ public struct DownloadMachine: Sendable, Equatable {
                 $0.state = .paused
                 $0.pauseReason = reason
                 $0.pauseDetail = detail
-                $0.wantsBackground = false
                 $0.awaitingTask = false
                 $0.wait = nil
             }
@@ -610,19 +594,18 @@ public struct DownloadMachine: Sendable, Equatable {
     }
 
     /// Every active download pauses as stopped in the background (expiry, the card's
-    /// Cancel, a background limit, the grace end), with the paused notification when one
-    /// of them had asked for background time.
+    /// Cancel, a background limit, the grace end, leaving with no task), with the paused
+    /// notification while HereBook isn't open.
     private mutating func stopAll(detail: DownloadWait?, endingTask: TaskEnding, awaitingTask: Bool) -> [Effect] {
         let stopping = queue
         guard let first = stopping.first else { return [] }
-        let notify = stopping.contains(where: \.wantsBackground) && !isForeground
+        let notify = !isForeground
         let ending = taskEnding(endingTask, stopping: stopping.map(\.id))
         for entry in stopping {
             update(entry.id) {
                 $0.state = .paused
                 $0.pauseReason = .stoppedInBackground
                 $0.pauseDetail = detail
-                $0.wantsBackground = false
                 $0.awaitingTask = awaitingTask
                 $0.wait = nil
             }

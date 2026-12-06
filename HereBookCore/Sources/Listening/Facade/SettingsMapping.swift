@@ -44,6 +44,7 @@ extension ListeningSettingsValues {
         Field(ListeningSettings.buffer, \.buffer),
         Field(ListeningSettings.localVoiceGrace, \.localVoiceGrace),
         Field(ListeningSettings.playStartGrace, \.playStartGrace),
+        Field(ListeningSettings.fallsBackToOnDeviceVoice, \.fallsBackToOnDeviceVoice),
         Field(ListeningSettings.onDeviceSpeed, \.onDeviceSpeed),
         Field(ListeningSettings.localVoiceID, \.localVoiceID),
         Field(ListeningSettings.downloadsOnWiFiOnly, \.downloadsOnWiFiOnly),
@@ -89,7 +90,7 @@ extension ListeningSettingsValues {
     func preferences(configs: [StoredCloudConfig]) -> ListeningPreferences {
         ListeningPreferences(
             localVoiceGrace: localVoiceGrace, playStartGrace: playStartGrace,
-            speeds: VoiceSpeeds.of(configs, onDevice: onDeviceSpeed),
+            fallsBackToOnDeviceVoice: fallsBackToOnDeviceVoice, speeds: VoiceSpeeds.of(configs, onDevice: onDeviceSpeed),
             localVoiceID: localVoiceID, speaksChapterTitles: speaksChapterTitles, skipsFrontMatter: skipsFrontMatter,
             steps: steps,
             shortUnits: ShortUnitSkipping(shorterThan: shortUnitSeconds, limit: shortUnitLimitSeconds),

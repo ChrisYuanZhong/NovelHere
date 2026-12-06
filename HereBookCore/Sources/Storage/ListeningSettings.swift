@@ -66,6 +66,11 @@ public enum ListeningSettings {
     /// notifications, on by default.
     public static let downloadNotifications = SettingKey("downloads.notifications", default: true)
 
+    /// Fall Back to On-Device Voice / 改用本地语音 (decision 97), default on. Off: while a
+    /// server voice plays, HereBook waits for its audio however long it takes, as with both
+    /// waits at Never, and the on-device voice reads only when no server voice can be used.
+    public static let fallsBackToOnDeviceVoice = SettingKey("listening.fallsBackToOnDeviceVoice", default: true)
+
     /// Chapter titles are spoken, "default on" (PLAN 6.11).
     public static let speaksChapterTitles = SettingKey("listening.speaksChapterTitles", default: true)
 

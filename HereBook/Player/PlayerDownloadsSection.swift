@@ -5,8 +5,7 @@ import SwiftUI
 import TTSPlanning
 
 /// 听书's Downloads section (design-3 §8.2): shown whenever any download exists, with or
-/// without an open book. Keep Downloading in Background at the top while it applies; up to
-/// three unfinished downloads in queue order, each with its book, state line, progress and a
+/// without an open book. Up to three unfinished downloads in queue order, each with its book, state line, progress and a
 /// Pause or Resume button (Download Next and Cancel Download… in its context menu); then All
 /// Downloads with the total size.
 struct PlayerDownloadsSection: View {
@@ -21,8 +20,6 @@ struct PlayerDownloadsSection: View {
         let downloads = model.downloads
         if !downloads.records.isEmpty {
             Section {
-                // Shows itself only while it applies, with its own line under it.
-                KeepInBackgroundButton()
                 ForEach(downloads.unfinished.prefix(Self.rowLimit)) { record in
                     row(record)
                 }

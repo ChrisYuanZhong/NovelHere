@@ -26,6 +26,9 @@ struct RequestFlight: Sendable {
     let sentences: [TTSSentence]
     /// Audio seconds per character of the voice when the piece was planned.
     let secondsPerCharacter: Double
+    /// When it was sent (the scheduler's clock): a download's background progress counts
+    /// the time a slow server takes (`DownloadInFlight.elapsedSeconds`).
+    let sentAt: TimeInterval
     let handoff: HandoffPlanner.Target?
     let receiver: FlightReceiver
     /// The transport hint the request runs with now (`SynthesisScheduler.rankFlights`).

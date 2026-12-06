@@ -4,9 +4,10 @@ import Storage
 import SwiftUI
 import TTSControl
 
-/// 朗读: chapter titles and front matter (PLAN 6.11), how long to wait for the cloud voice
-/// before the on-device voice reads, after the listener's command and when the buffer runs
-/// out ("播放或跳转时", "缓冲用尽时", PLAN 6.7, decision 84), Resume After Short
+/// 朗读: chapter titles and front matter (PLAN 6.11), whether the on-device voice stands in
+/// for the server voice at all (Fall Back to On-Device Voice, decision 97) and how long to
+/// wait for the server voice before it does, after the listener's command and when the
+/// buffer runs out ("播放或跳转时", "缓冲用尽时", PLAN 6.7, decision 84), Resume After Short
 /// Interruptions (requests-8 decision 60), Show Sentence as Lyrics and its Line Length
 /// (decision 75), and the way to 跳转步长 (PLAN 8). PLAN 6.6's usage reminder has no setting here until something
 /// shows the reminder.
@@ -27,12 +28,23 @@ struct ReadingAloudSettingsView: View {
                 Text("Front matter, such as the cover and the copyright page, is skipped when you listen from the start of a book.")
             }
             Section {
-                gracePicker("When You Play or Jump", ListeningSettings.playStartGrace) { $0.playStartGrace }
-                gracePicker("When the Buffer Runs Out", ListeningSettings.localVoiceGrace) { $0.localVoiceGrace }
+                Toggle(
+                    "Fall Back to On-Device Voice",
+                    isOn: pending.setting(ListeningSettings.fallsBackToOnDeviceVoice, in: model) { $0.fallsBackToOnDeviceVoice })
+                // Without the fall-back the waits don't apply: hidden rather than dimmed (a
+                // disabled menu picker still opens on iOS 26, and its label doesn't dim).
+                if model.settings.fallsBackToOnDeviceVoice {
+                    gracePicker("When You Play or Jump", ListeningSettings.playStartGrace) { $0.playStartGrace }
+                    gracePicker("When the Buffer Runs Out", ListeningSettings.localVoiceGrace) { $0.localVoiceGrace }
+                }
             } header: {
                 Text("Wait for Server Voice")
             } footer: {
-                Text("How long HereBook waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice’s server can’t be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play.")
+                if model.settings.fallsBackToOnDeviceVoice {
+                    Text("How long HereBook waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice’s server can’t be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play.")
+                } else {
+                    Text("HereBook waits for the server voice however long it takes, even when the network or the voice’s server can’t be reached. An on-device voice reads only when no server voice can be used. Playback in the background pauses after a minute of silence until you press play.")
+                }
             }
             Section {
                 Toggle(

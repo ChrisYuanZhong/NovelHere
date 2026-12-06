@@ -67,7 +67,16 @@ extension PlaybackCoordinator {
         if old.playFirstOrder != newPreferences.playFirstOrder {
             await playFirstChanged()
         }
-        if old.localVoiceGrace != newPreferences.localVoiceGrace || old.playStartGrace != newPreferences.playStartGrace,
+        if old.fallsBackToOnDeviceVoice, !newPreferences.fallsBackToOnDeviceVoice, isHandedOff,
+           case .expected = link.outlook {
+            // Turned off while the on-device voice stands in: what it queued plays out, then
+            // HereBook waits for the server voice (decision 97).
+            isHandedOff = false
+            await fillQueue()
+            await afterFill()
+        }
+        if old.localVoiceGrace != newPreferences.localVoiceGrace || old.playStartGrace != newPreferences.playStartGrace
+            || old.fallsBackToOnDeviceVoice != newPreferences.fallsBackToOnDeviceVoice,
            waitingSince != nil {
             await evaluateWaiting()
         }

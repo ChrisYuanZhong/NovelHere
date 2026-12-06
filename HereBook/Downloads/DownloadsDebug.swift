@@ -11,8 +11,7 @@
     ///
     /// | Argument | Effect |
     /// |---|---|
-    /// | `-HBDownloadStates 1` | The Downloads list, 听书's Downloads section, the library rings, the book's Details row and Settings → Storage show fake downloads of the newest book in every state and wait; nothing is stored or sent, and their actions only change the fakes. With `-HBFakeContinuedTask 0` as well, background time counts as unavailable (Keep Downloading in Background hides). |
-    /// | `-HBFakeProvisioningExpiry <days>` | The signing line shows as if the build's profile expired that many days from now (2 shows the warning). |
+    /// | `-HBDownloadStates 1` | The Downloads list, 听书's Downloads section, the library rings, the book's Details row and Settings → Storage show fake downloads of the newest book in every state and wait; nothing is stored or sent, and their actions only change the fakes. With `-HBFakeContinuedTask 0` as well, background time counts as unavailable ("Keeps going while HereBook is open." shows). |
     enum DownloadsDebug {
         static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "DebugDownloads")
 
@@ -22,21 +21,10 @@
         }
 
         /// `-HBFakeContinuedTask 0` given explicitly: with the fakes, background time counts as
-        /// unavailable (Keep Downloading in Background hides; "Keeps going while HereBook is
-        /// open." shows), as in the Simulator. Without it the button shows (RQ-P2).
+        /// unavailable ("Keeps going while HereBook is open." shows), as in the Simulator.
         static var backgroundTaskUnavailable: Bool {
             let defaults = UserDefaults.standard
             return defaults.object(forKey: "HBFakeContinuedTask") != nil && !defaults.bool(forKey: "HBFakeContinuedTask")
-        }
-
-        /// `-HBFakeProvisioningExpiry <days>`: the profile's end that many days from now.
-        static var fakeProvisioningExpiry: Date? {
-            guard let raw = UserDefaults.standard.string(forKey: "HBFakeProvisioningExpiry") else { return nil }
-            guard let days = Double(raw), days.isFinite else {
-                logger.error("-HBFakeProvisioningExpiry wants a number of days; ignored")
-                return nil
-            }
-            return Date.now.addingTimeInterval(days * 86_400)
         }
 
         // MARK: - Fake records
@@ -51,7 +39,7 @@
                 _ state: DownloadState, activity: DownloadMachine.Activity? = nil, pause: DownloadPauseReason? = nil,
                 detail: DownloadWait? = nil, done: Double, voices: [DownloadRecord.Voice]? = nil, speed: Double = 1.2,
                 holes: DownloadRecord.Holes? = nil, matches: Bool = true, note: DownloadRecord.PlaybackNote? = nil,
-                onDevice: Bool = false, continueWith: DownloadFailover.Candidate? = nil, offersKeep: Bool = false,
+                onDevice: Bool = false, continueWith: DownloadFailover.Candidate? = nil,
                 requested: TimeInterval? = 15 * 3600, age: TimeInterval = 3600
             ) -> DownloadRecord {
                 order += 1
@@ -68,13 +56,13 @@
                     listeningSeconds: seconds, byteCount: Int64(seconds * 6_000), holes: holes,
                     usesOnDeviceVoiceForSome: onDevice, matchesCurrentSettings: matches,
                     createdAt: now.addingTimeInterval(-age), finishedAt: state == .finished ? now.addingTimeInterval(-age / 2) : nil,
-                    taskState: .none, offersKeepDownloadingInBackground: offersKeep, continueCandidate: continueWith,
+                    taskState: .none, continueCandidate: continueWith,
                     playbackNote: matches ? nil : note)
             }
             let candidate = DownloadFailover.Candidate(
                 configID: "c2", keyFingerprint: "k2", voiceName: "zh-CN-YunxiNeural", displayName: "Yunxi")
             var records: [DownloadRecord] = [
-                make(.active, activity: .running, done: 0.21, voices: [xiaoxiao, yunxi], offersKeep: true),
+                make(.active, activity: .running, done: 0.21, voices: [xiaoxiao, yunxi]),
                 make(.active, activity: .queued, done: 0),
             ]
             for wait in DownloadWait.allCases {

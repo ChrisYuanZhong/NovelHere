@@ -41,7 +41,6 @@ import TTSPlanning
         var machine = DownloadMachine(isForeground: true)
         #expect(machine.handle(.download(a, bookID: "x")) == [.clearStopFlag, .pushDemand, .submitTask])
         #expect(machine.entry(a)?.state == .active)
-        #expect(machine.entry(a)?.wantsBackground == true)
         #expect(machine.running == a)
         // A second download while the first submission is out: queued, no second submission.
         #expect(machine.handle(.download(b, bookID: "y")) == [])
@@ -62,7 +61,6 @@ import TTSPlanning
         ])
         #expect(machine.entry(a)?.state == .paused)
         #expect(machine.entry(a)?.pauseReason == .user)
-        #expect(machine.entry(a)?.wantsBackground == false)
         #expect(machine.running == b)
         #expect(machine.task == .attached)
         // The last one: the attached task ends with success.
@@ -95,7 +93,6 @@ import TTSPlanning
         #expect(machine.running == b)
         #expect(machine.activity(of: a) == .queued)
         #expect(machine.entry(a)!.sortOrder > machine.entry(b)!.sortOrder)
-        #expect(machine.entry(a)?.wantsBackground == true)
         // Resume while active: nothing.
         #expect(machine.handle(.resume(a)) == [])
     }
@@ -122,27 +119,23 @@ import TTSPlanning
         #expect(machine.handle(.downloadNext(a)) == [])
     }
 
-    @Test func keepDownloadingInBackgroundSubmitsFromNone() {
-        var machine = running([a, b])
-        #expect(machine.offersKeepDownloadingInBackground)
-        _ = machine.handle(.pause(a))
-        _ = machine.handle(.resume(a))
-        _ = machine.handle(.submission(.failed))
-        #expect(machine.handle(.keepDownloadingInBackground) == [.submitTask])
-        #expect(!machine.offersKeepDownloadingInBackground)
-        #expect(machine.handle(.keepDownloadingInBackground) == [])
-        _ = machine.handle(.submission(.pending("t")))
-        #expect(!machine.offersKeepDownloadingInBackground)
-        #expect(machine.queue.allSatisfy { $0.wantsBackground })
-    }
-
-    @Test func unavailableIsRememberedAndHidesTheButton() {
-        var machine = DownloadMachine(isForeground: true)
-        _ = machine.handle(.download(a, bookID: "x"))
-        _ = machine.handle(.submission(.unavailable))
-        #expect(machine.backgroundUnavailable)
-        #expect(machine.task == .none)
-        #expect(!machine.offersKeepDownloadingInBackground)
+    @Test func aRefusedRequestIsAskedAgainOnTheNextOpen() {
+        // Decision 97: no button; a refused request is asked again when HereBook comes to
+        // the foreground, and a later one that goes through clears the line.
+        for refusal in [DownloadMachine.Submission.unavailable, .failed] {
+            var machine = DownloadMachine(isForeground: true)
+            _ = machine.handle(.download(a, bookID: "x"))
+            _ = machine.handle(.submission(refusal))
+            #expect(machine.backgroundUnavailable)
+            #expect(machine.task == .none)
+            #expect(machine.handle(.foregroundEntered) == [.submitTask])
+            // While the request is out, nothing more is asked.
+            #expect(machine.handle(.foregroundEntered) == [])
+            #expect(machine.handle(.submission(.pending("t"))) == [])
+            #expect(!machine.backgroundUnavailable)
+            #expect(machine.task == .pending("t"))
+            #expect(machine.handle(.foregroundEntered) == [])
+        }
     }
 
     // MARK: Launch and the hybrid run rule
@@ -169,13 +162,12 @@ import TTSPlanning
             .init(id: DownloadID(rawValue: "e"), bookID: "y", state: .paused, pauseReason: .failed, sortOrder: 4),
         ])
         let effects = machine.handle(.foregroundEntered)
-        // No submission: only a tap asks for background time.
-        #expect(effects == [.write([a, b]), .removePausedNotification, .clearStopFlag, .pushDemand])
+        // Background time is asked for at once (decision 97).
+        #expect(effects == [.write([a, b]), .removePausedNotification, .clearStopFlag, .pushDemand, .submitTask])
         #expect(machine.queue.map(\.id) == [a, b])
         #expect(machine.entry(b)?.pauseDetail == nil)
         #expect(machine.entry(c)?.state == .paused)
-        #expect(machine.offersKeepDownloadingInBackground)
-        // Again: nothing more.
+        // Again, with the request out: nothing more.
         #expect(machine.handle(.foregroundEntered) == [])
     }
 
@@ -192,12 +184,14 @@ import TTSPlanning
         #expect(machine.running == a)
     }
 
-    @Test func aQuietPauseSendsNoNotification() {
-        // Continued on open with no tap: no background time was asked for.
+    @Test func aDownloadContinuedOnOpenNotifiesWhenItStops() {
+        // Continued on open, its request for background time refused: leaving stops it, and
+        // the paused notification says so (decision 97: every download wants the background).
         var machine = DownloadMachine(entries: [.init(id: a, bookID: "x", state: .paused, pauseReason: .appClosed, sortOrder: 0)])
         _ = machine.handle(.foregroundEntered)
+        _ = machine.handle(.submission(.failed))
         let effects = machine.handle(.enteredBackground)
-        #expect(!effects.contains { if case .notifyPaused = $0 { true } else { false } })
+        #expect(effects.contains(.notifyPaused(running: a, othersWaiting: 0)))
         #expect(machine.entry(a)?.pauseReason == .stoppedInBackground)
     }
 
@@ -222,7 +216,7 @@ import TTSPlanning
         #expect(machine.entry(a)?.awaitingTask == true)
         #expect(machine.task == .pending("t1"))
         #expect(stop.contains(.notifyPaused(running: a, othersWaiting: 0)))
-        // iOS attaches it later, in the background: the person's tap asked for it.
+        // iOS attaches it later, in the background.
         let attach = machine.handle(.taskAttached)
         #expect(attach == [.write([a]), .removePausedNotification, .clearStopFlag, .pushDemand,
                            .updateTaskTitle(.downloading(a)), .reportProgress])
@@ -259,11 +253,12 @@ import TTSPlanning
     }
 
     @Test func expiryInTheForegroundOrWhilePlayingOnlyDetaches() {
+        // In the foreground a new task is asked for at once (decision 97).
         var foreground = running(task: .attached)
-        #expect(foreground.handle(.taskExpired) == [.completeTask(success: false, title: nil), .clearStopFlag, .endUIKitTask])
+        #expect(foreground.handle(.taskExpired)
+            == [.completeTask(success: false, title: nil), .clearStopFlag, .endUIKitTask, .submitTask])
         #expect(foreground.running == a)
         #expect(foreground.task == .none)
-        #expect(foreground.offersKeepDownloadingInBackground)
 
         var playing = running(task: .attached)
         _ = playing.handle(.audioPlaying(true))

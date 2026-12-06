@@ -29,7 +29,7 @@ final class DownloadsModel {
     /// Settings → Storage's figures and the list header's total (a piece two downloads share
     /// counts once).
     private(set) var storage = StorageSummary()
-    /// A background task request returned `unavailable` in this process (the simulator):
+    /// The last request for background time was refused (the simulator, or iOS said no):
     /// "Keeps going while HereBook is open."
     private(set) var isBackgroundUnavailable = false
     /// The first records arrived.
@@ -69,8 +69,8 @@ final class DownloadsModel {
         #if DEBUG
             if DownloadsDebug.showsStates {
                 // The fakes belong to the newest book, once there is one, so its ring shows.
-                // Background time counts as available, so Keep Downloading in Background shows;
-                // `-HBFakeContinuedTask 0` makes it unavailable, as in the Simulator (RQ-P2).
+                // `-HBFakeContinuedTask 0` makes background time unavailable, as in the
+                // Simulator (RQ-P2).
                 isShowingFakes = true
                 isBackgroundUnavailable = DownloadsDebug.backgroundTaskUnavailable
                 tasks.append(
@@ -132,12 +132,6 @@ final class DownloadsModel {
         records.reduce(0) { $0 + $1.byteCount }
     }
 
-    /// Keep Downloading in Background shows (design-3 §8.2): HereBook is open, a download
-    /// runs with no task, and background time isn't known to be unavailable.
-    var offersKeepDownloadingInBackground: Bool {
-        !isBackgroundUnavailable && records.contains(where: \.offersKeepDownloadingInBackground)
-    }
-
     /// The book's mark for its row on the shelf.
     func mark(for bookID: String) -> ShelfMark {
         if let mark = marks[bookID] { return mark }
@@ -163,14 +157,6 @@ final class DownloadsModel {
 
     func downloadMissingParts(_ id: DownloadID) {
         act(id) { await $0.downloadMissingParts(id) }
-    }
-
-    func keepDownloadingInBackground() {
-        guard let services else { return }
-        #if DEBUG
-            if isShowingFakes { return }
-        #endif
-        Task { await services.keepDownloadingInBackground() }
     }
 
     /// Cancel Download…: Keep Downloaded Part (`keepingAudio`) or Delete Downloaded Part.

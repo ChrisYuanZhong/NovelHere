@@ -63,14 +63,21 @@ actor DownloadRunner {
         var hooks: Hooks
     }
 
-    /// The limits of design-3 §5.4, in seconds without reported progress.
+    /// The task's progress counts thousandths of a character, so a request in flight moves
+    /// it on every tick however slowly its server works (decision 97).
+    static let progressUnitsPerCharacter: Int64 = 1_000
+
+    /// The limits of design-3 §5.4, in seconds without reported progress. A request in flight
+    /// reports progress on every tick (`DownloadProgress`'s waited share), so a slow server
+    /// never runs into them (decision 97): they stop a download that sends nothing.
     enum Limits {
         /// The pending task's grace after leaving the app (§5.2).
         static let pendingGrace: TimeInterval = 15
         /// Background, task attached, nothing playing, nothing in flight: the scheduler's
         /// soft limit, after which a rate-limited download moves to another key.
         static let soft = DownloadTuning.backgroundSoftLimitSeconds
-        /// Background, task attached, nothing playing, even with a request in flight.
+        /// Background, task attached, nothing playing, even with a request in flight whose
+        /// progress could not be reported.
         static let hard: TimeInterval = 27
         /// Background, task attached, audio playing: end the task as "Downloading while you
         /// listen".
@@ -116,7 +123,7 @@ actor DownloadRunner {
     /// The UIKit task held through a pending task's grace.
     private var graceTask: BackgroundTaskID?
     private var graceDeadline: TimeInterval?
-    private var progress = DownloadProgress()
+    private var progress = DownloadProgress(unitsPerCharacter: DownloadRunner.progressUnitsPerCharacter)
     /// Characters the active downloads stored since the task's progress began.
     private var storedSinceJoin = 0
     private var lastProgressAt: TimeInterval = 0
@@ -800,7 +807,7 @@ actor DownloadRunner {
 
     private func submitTask() async {
         guard let running = machine.running, let row = row(running) else {
-            await perform(machine.handle(.submission(.failed)), for: .keepDownloadingInBackground)
+            await perform(machine.handle(.submission(.failed)), for: .submission(.failed))
             return
         }
         let words = await wording(of: .downloading(row.id))
@@ -829,7 +836,7 @@ actor DownloadRunner {
     private func taskAttached(_ attached: any ContinuedTask) async {
         await serially {
             task = attached
-            progress = DownloadProgress()
+            progress = DownloadProgress(unitsPerCharacter: Self.progressUnitsPerCharacter)
             storedSinceJoin = 0
             lastProgressAt = dependencies.clock.now()
             await endGraceTask()
@@ -855,13 +862,16 @@ actor DownloadRunner {
     }
 
     /// The ring (design-3 §5.4): stored since the task began plus the arriving share, over
-    /// that plus the holes; never backward.
+    /// that plus the holes; never backward. With a request of an active download in flight
+    /// it moves on each time (`keepsMoving`), which counts as progress for the limits.
     private func reportProgress(inFlight: [DownloadInFlight]) {
         let active = Set(machine.queue.map(\.id))
         let holes = rows.filter { active.contains($0.id) }.reduce(0) { $0 + max($1.totalCharacters - $1.doneCharacters, 0) }
+        let flying = inFlight.filter { active.contains($0.downloadID) }
+        let before = progress.reportedCompleted
         let reported = progress.update(
-            storedCharacters: storedSinceJoin, holeCharacters: holes,
-            inFlight: inFlight.filter { active.contains($0.downloadID) })
+            storedCharacters: storedSinceJoin, holeCharacters: holes, inFlight: flying, keepsMoving: !flying.isEmpty)
+        if reported.completed > before { lastProgressAt = dependencies.clock.now() }
         progressNow.value = reported
         task?.report(completed: reported.completed, total: reported.total)
         Self.logger.info("progress \(reported.completed, privacy: .public) of \(reported.total, privacy: .public)")

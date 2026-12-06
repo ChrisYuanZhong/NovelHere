@@ -74,7 +74,6 @@ import OSLog
 /// | Argument | Effect |
 /// |---|---|
 /// | `-HBDownloadStates 1` | The Downloads list, 听书's Downloads section, the library rings, the book's Details row and Settings → Storage show fake downloads in every state and wait (no network, nothing stored, nothing sent); their actions only change the fakes (`DownloadsDebug`). |
-/// | `-HBFakeProvisioningExpiry <days>` | The signing line (Downloads header, Settings → Storage) shows as if the build's profile expired that many days from now (2 shows the warning). |
 /// | `-HBShowNotice <kind>` | UI-only preview, no playback: the Play First notice shows in the full player, 听书 and the reader's footer band for 6 s each time one of them appears, and the voice row shows "From download · Xiaoxiao 1.2×" (for the buffer kinds "From short-term buffer · Xiaoxiao 1×"). Kinds: `startsAfterDownload`, `startsAfterDownloadVoice`, `downloadBypassed`, `downloadBypassedVoice`, `offline`, `outOfQuota`, `startsAfterBuffer`, `startsAfterBufferVoice`, `offlineBuffer`, `outOfQuotaBuffer` (log category NoticeDebug). |
 /// | `-HBShowClearQuestion bytes` | UI-only: when the speed popover closes on a cloud voice with a book open, the clear question (requests-6 decision 50) shows as if that many bytes were buffered at other speeds, whatever the speed; Clear still removes only what is really there. |
 /// | `-HBShowNoticeHold 1` | With `-HBShowNotice`: the notice stays until Dismiss, as under VoiceOver or Switch Control (which the simulator lacks). |

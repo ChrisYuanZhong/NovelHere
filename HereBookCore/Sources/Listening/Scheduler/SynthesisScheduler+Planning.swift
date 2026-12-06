@@ -362,7 +362,7 @@ extension SynthesisScheduler {
         flights[lastFlightID] = RequestFlight(
             id: lastFlightID, token: token, requestID: request.id, config: config, keys: resources, slot: slot,
             piece: piece, priority: start.priority, purpose: permit.purpose, chapter: start.chapter,
-            sentences: start.sentences, secondsPerCharacter: secondsPerCharacter(for: config.fingerprint),
+            sentences: start.sentences, secondsPerCharacter: secondsPerCharacter(for: config.fingerprint), sentAt: now,
             handoff: start.handoff, receiver: receiver, transportPriority: request.priority, downloadID: start.downloadID)
         return (lastFlightID, request, receiver)
     }

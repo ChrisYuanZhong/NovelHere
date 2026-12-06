@@ -2835,6 +2835,17 @@
         }
       }
     },
+    "Counted together with %@, which uses the same key and server." : {
+      "comment" : "A server voice's usage: other voices share the count; the names of those voices.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与使用同一密钥和服务器的 %@ 合并计算。"
+          }
+        }
+      }
+    },
     "Curl" : {
       "comment" : "Page turn style 仿真: the page curls like paper (PLAN 4.5).",
       "localizations" : {
@@ -3947,6 +3958,16 @@
         }
       }
     },
+    "Fall Back to On-Device Voice" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改用本地语音"
+          }
+        }
+      }
+    },
     "Faster" : {
       "localizations" : {
         "en" : {
@@ -4809,6 +4830,16 @@
         }
       }
     },
+    "HereBook waits for the server voice however long it takes, even when the network or the voice’s server can’t be reached. An on-device voice reads only when no server voice can be used. Playback in the background pauses after a minute of silence until you press play." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook 会一直等待服务器语音，即使无法连接网络或该声音的服务器。只有在没有可用的服务器语音时，本地语音才会朗读。后台播放在静音一分钟后会暂停，直到你再次按下播放。"
+          }
+        }
+      }
+    },
     "HereBook will stop at the end of this chapter." : {
       "localizations" : {
         "en" : {
@@ -5338,17 +5369,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保留已下载部分"
-          }
-        }
-      }
-    },
-    "Keep Downloading in Background" : {
-      "comment" : "Button: ask iOS for background time so the running download goes on after you leave HereBook (design-3 §5.1, §8.2).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在后台继续下载"
           }
         }
       }
@@ -9939,17 +9959,6 @@
         }
       }
     },
-    "Tap before you leave HereBook so the download keeps going." : {
-      "comment" : "The line under Keep Downloading in Background (design-3 §8.2).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "离开 HereBook 前轻点，下载才会在后台继续。"
-          }
-        }
-      }
-    },
     "Target %@" : {
       "comment" : "Buffer bar caption: how far ahead the app is filling now, m:ss.",
       "localizations" : {
@@ -11072,28 +11081,6 @@
         }
       }
     },
-    "This build can be opened until %@." : {
-      "comment" : "The signing line: when the build's 7-day profile ends (design-3 §5.8, plan C11); the date.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此版本可打开至 %@。"
-          }
-        }
-      }
-    },
-    "This build stops opening on %@. Refresh or reinstall it before your trip. Your downloads stay." : {
-      "comment" : "The signing line in the last 3 days before the build's 7-day profile ends (design-3 §5.8, plan C11); the date.",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此版本将于 %@ 后无法打开。出行前请刷新或重新安装，离线下载会保留。"
-          }
-        }
-      }
-    },
     "This download uses about %@ of a month's free characters." : {
       "comment" : "Download sheet warning: the download's share of the key's monthly free characters, 50% or more (design-3 §3.5).",
       "localizations" : {
@@ -11669,6 +11656,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在更新“%@”"
+          }
+        }
+      }
+    },
+    "Usage" : {
+      "comment" : "A server voice's page: the section with this month's characters.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用量"
           }
         }
       }

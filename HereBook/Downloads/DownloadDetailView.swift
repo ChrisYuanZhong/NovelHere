@@ -155,9 +155,6 @@ struct DownloadDetailView: View {
                 DownloadPauseResumeButton(record: record)
                     .labelStyle(.titleOnly)
             }
-            if record.offersKeepDownloadingInBackground {
-                KeepInBackgroundButton()
-            }
             if let candidate = record.continueCandidate {
                 Button {
                     model.downloads.continueDownload(record.id, with: candidate.configID)

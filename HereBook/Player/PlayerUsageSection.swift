@@ -2,12 +2,16 @@ import Listening
 import SwiftUI
 import TTSControl
 
-/// One subscription key's usage this month (PLAN 6.6, shown in 听书): counted characters
-/// used of the allowance, about how many listening hours are left, and what was sent but
-/// never came back as audio ("已发送未收到音频"). Information only; nothing is blocked by it.
+/// One subscription key's usage this month (PLAN 6.6): counted characters used of the
+/// allowance, about how many listening hours are left, and what was sent but never came back
+/// as audio ("已发送未收到音频"). Information only; nothing is blocked by it. 听书 shows the
+/// voice in use's only; each server voice's page shows its own (decision 97).
 struct PlayerUsageSection: View {
     @Environment(AppModel.self) private var model
     let meter: UsageMeter
+    /// On a voice's page: the voice. The header says Usage, and the footer names the other
+    /// voices that share the count. Nil in 听书, where the header names every voice on it.
+    var configID: String?
 
     var body: some View {
         let totals = meter.totals
@@ -41,20 +45,40 @@ struct PlayerUsageSection: View {
                     .monospacedDigit()
             }
         } header: {
-            Text(verbatim: title)
-        } footer: {
-            if meter.countsCharactersAsSent {
-                Text("Characters sent to the server. Counted since \(periodStart).")
+            if configID != nil {
+                Text("Usage", comment: "A server voice's page: the section with this month's characters.")
             } else {
-                Text("Characters as the service counts them: a Chinese character counts as two. Counted since \(periodStart).")
+                Text(verbatim: title)
+            }
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if meter.countsCharactersAsSent {
+                    Text("Characters sent to the server. Counted since \(periodStart).")
+                } else {
+                    Text("Characters as the service counts them: a Chinese character counts as two. Counted since \(periodStart).")
+                }
+                if let others = sharedWith {
+                    Text("Counted together with \(others), which uses the same key and server.", comment: "A server voice's usage: other voices share the count; the names of those voices.")
+                }
             }
         }
     }
 
     /// The configs that use the key, by name, in the user's order.
     private var title: String {
-        let names = meter.configIDs.compactMap { id in model.configs.first { $0.id == id }?.name }
+        let names = names(of: meter.configIDs)
         return names.isEmpty ? String(localized: "Server voice") : names.formatted(.list(type: .and))
+    }
+
+    /// On a voice's page: the other voices counted with it, by name; nil when none.
+    private var sharedWith: String? {
+        guard let configID else { return nil }
+        let names = names(of: meter.configIDs.filter { $0 != configID })
+        return names.isEmpty ? nil : names.formatted(.list(type: .and))
+    }
+
+    private func names(of ids: [String]) -> [String] {
+        ids.compactMap { id in model.configs.first { $0.id == id }?.name }
     }
 
     /// The period starts at midnight UTC on its reset day; shown as that calendar date.

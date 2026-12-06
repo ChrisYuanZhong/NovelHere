@@ -5,7 +5,7 @@ import TTSPlanning
 
 /// The Downloads list (design-3 §8.3), of every book or of one (`bookID`): unfinished
 /// downloads in queue order, then finished ones, newest first. The header has the count, the
-/// total size, the free space and the signing line. Swipe left to delete (confirmed), right
+/// total size and the free space. Swipe left to delete (confirmed), right
 /// to pause or resume; Download Next on a queued one. Tapping a row opens its detail.
 /// Shown inside a navigation stack (Settings → Storage, 听书, or the library's sheet).
 struct DownloadsView: View {
@@ -20,7 +20,6 @@ struct DownloadsView: View {
         List {
             if !records.isEmpty {
                 Section {
-                    KeepInBackgroundButton()
                     ForEach(records) { record in
                         row(record)
                     }
@@ -129,7 +128,6 @@ struct DownloadsView: View {
             if let free = model.downloads.storage.freeBytes {
                 Text(DownloadText.freeSpace(free))
             }
-            ProvisioningExpiryLine()
         }
         .textCase(nil)
     }

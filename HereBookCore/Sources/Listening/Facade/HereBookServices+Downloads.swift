@@ -108,11 +108,6 @@ extension HereBookServices {
         await downloadRunner.handle(.downloadMissingParts(id))
     }
 
-    /// Keep Downloading in Background (a tap, design-3 §5.1): submits the background task.
-    public func keepDownloadingInBackground() async {
-        await downloadRunner.handle(.keepDownloadingInBackground)
-    }
-
     /// Download Next: right behind the running download, which is not preempted.
     public func downloadNext(_ id: DownloadID) async {
         await downloadRunner.handle(.downloadNext(id))
@@ -181,8 +176,8 @@ extension HereBookServices {
         reader.availableForImportantUsage()
     }
 
-    /// Low Power Mode, Background App Refresh, Low Data Mode, and whether the background task
-    /// was found unavailable in this process.
+    /// Low Power Mode, Background App Refresh, Low Data Mode, and whether the last request
+    /// for background time was refused.
     public func backgroundAvailability() async -> BackgroundAvailability {
         var availability = await environment.backgroundAvailability.current()
         if await downloadRunner.current.backgroundUnavailable { availability.isTaskUnavailable = true }

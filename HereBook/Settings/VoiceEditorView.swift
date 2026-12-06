@@ -194,6 +194,10 @@ private struct VoiceEditorForm: View {
                 Text("The region and key can't be changed. To use another key, add a new voice.")
             }
 
+            if let meter = model.usage.first(where: { $0.configIDs.contains(configID) }) {
+                PlayerUsageSection(meter: meter, configID: configID)
+            }
+
             Section {
                 Toggle("Use This Voice", isOn: $editor.draft.isEnabled)
                 if let status = config.statusText(hasCloudConsent: model.cloudConsent != nil) {

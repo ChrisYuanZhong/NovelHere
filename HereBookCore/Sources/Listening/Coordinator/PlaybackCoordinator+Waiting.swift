@@ -208,8 +208,9 @@ extension PlaybackCoordinator {
     /// the background only, after 60 s of silence). Nothing to expect from the cloud: the
     /// on-device voice at once. The cloud can't play now (no path, a failed check, the
     /// server in trouble, every config out...): the on-device voice at once too, unless the
-    /// wait is "never". No on-device voice: the wait of "never". Run again when the app goes
-    /// to the background, when either wait changes, and when the cloud stops or starts
+    /// wait is "never". No on-device voice, or Fall Back to On-Device Voice off (decision 97):
+    /// the wait of "never". Run again when the app goes to the background, when either wait
+    /// or Fall Back to On-Device Voice changes, and when the cloud stops or starts
     /// being able to play (`receive(_:)`'s `.link`, through `playFirstChanged`).
     func evaluateWaiting() async {
         guard let since = waitingSince, lifecycle.phase == .playing else {
@@ -223,7 +224,8 @@ extension PlaybackCoordinator {
             return
         }
         let setting = commandAwaitsFirstAudio ? preferences.playStartGrace : preferences.localVoiceGrace
-        let grace = speech.isUnavailable ? .never : setting
+        // Fall Back to On-Device Voice off (decision 97): the wait of "never".
+        let grace = speech.isUnavailable || !preferences.fallsBackToOnDeviceVoice ? .never : setting
         switch LocalFallbackPolicy.decision(
             bufferedSeconds: 0, stalledFor: now - since, graceSetting: grace, cloudCanPlay: cloudCanPlay,
             isInBackground: isInBackground

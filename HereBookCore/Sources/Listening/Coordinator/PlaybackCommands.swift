@@ -130,6 +130,11 @@ public struct ListeningPreferences: Sendable, Equatable {
     /// chapter jump, Previous / Next) or a change of speed or voice, with nothing stored
     /// where it starts, until the command's first audio is heard.
     public var playStartGrace: LocalVoiceGrace
+    /// Fall Back to On-Device Voice (decision 97, default on). Off: while cloud audio is
+    /// expected, both waits count as `never` (the on-device voice never stands in, a server
+    /// that can't be reached is waited for); it still reads when no cloud voice can be used
+    /// (`CloudOutlook.unavailable`).
+    public var fallsBackToOnDeviceVoice: Bool
     /// Every voice's own speed (requests-6 decision 49), each `PlaybackRate.range` on its
     /// 0.05 grid (`PlaybackRate.normalized`).
     public var speeds: VoiceSpeeds
@@ -162,7 +167,7 @@ public struct ListeningPreferences: Sendable, Equatable {
 
     public init(
         localVoiceGrace: LocalVoiceGrace = .default, playStartGrace: LocalVoiceGrace = .playStartDefault,
-        speeds: VoiceSpeeds = VoiceSpeeds(), localVoiceID: String? = nil,
+        fallsBackToOnDeviceVoice: Bool = true, speeds: VoiceSpeeds = VoiceSpeeds(), localVoiceID: String? = nil,
         speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true, steps: StepSettings = StepSettings(),
         shortUnits: ShortUnitSkipping = .default,
         behind: BufferSettings.Behind = .audioMinutes(15), keepReadySeconds: TimeInterval = 20,
@@ -171,6 +176,7 @@ public struct ListeningPreferences: Sendable, Equatable {
     ) {
         self.localVoiceGrace = localVoiceGrace
         self.playStartGrace = playStartGrace
+        self.fallsBackToOnDeviceVoice = fallsBackToOnDeviceVoice
         self.speeds = speeds
         self.localVoiceID = localVoiceID
         self.speaksChapterTitles = speaksChapterTitles

@@ -202,6 +202,8 @@ public struct ListeningSettingsValues: Sendable, Equatable {
     /// When You Play or Jump / 播放或跳转时 (decision 84): the wait after a command of the
     /// listener (a Play, a move of the playhead, a change of speed or voice).
     public var playStartGrace: LocalVoiceGrace
+    /// Fall Back to On-Device Voice / 改用本地语音 (decision 97, default on).
+    public var fallsBackToOnDeviceVoice: Bool
     /// The on-device voice's own speed (requests-6 decision 49). Each cloud voice's speed is
     /// in its config (`ConfigSummary.speed`).
     public var onDeviceSpeed: Double
@@ -235,6 +237,7 @@ public struct ListeningSettingsValues: Sendable, Equatable {
         buffer: BufferSettings = ListeningSettings.buffer.defaultValue,
         localVoiceGrace: LocalVoiceGrace = ListeningSettings.localVoiceGrace.defaultValue,
         playStartGrace: LocalVoiceGrace = ListeningSettings.playStartGrace.defaultValue,
+        fallsBackToOnDeviceVoice: Bool = ListeningSettings.fallsBackToOnDeviceVoice.defaultValue,
         onDeviceSpeed: Double = ListeningSettings.onDeviceSpeed.defaultValue,
         localVoiceID: String? = ListeningSettings.localVoiceID.defaultValue,
         downloadsOnWiFiOnly: Bool = ListeningSettings.downloadsOnWiFiOnly.defaultValue,
@@ -253,6 +256,7 @@ public struct ListeningSettingsValues: Sendable, Equatable {
         self.buffer = buffer
         self.localVoiceGrace = localVoiceGrace
         self.playStartGrace = playStartGrace
+        self.fallsBackToOnDeviceVoice = fallsBackToOnDeviceVoice
         self.onDeviceSpeed = onDeviceSpeed
         self.localVoiceID = localVoiceID
         self.downloadsOnWiFiOnly = downloadsOnWiFiOnly

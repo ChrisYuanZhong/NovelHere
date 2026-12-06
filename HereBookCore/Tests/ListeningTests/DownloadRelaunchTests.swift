@@ -49,9 +49,9 @@ struct DownloadRelaunchTests {
         await next.services.sceneBecameActive()
         await next.settle()
         #expect(try await state(next, id).0 == .active)
-        // Continuing on open asks for no background time: only a tap does.
-        #expect(next.continued.requests == 0)
-        #expect(await next.services.downloadRunner.current.offersKeepDownloadingInBackground)
+        // Continuing on open asks for background time at once (decision 97).
+        #expect(next.continued.requests == 1)
+        #expect(await next.services.downloadRunner.current.task == .pending("com.chriszhong.HereBook.buffer.test-1"))
         #expect(await next.runUntilFinished(id, limit: 300))
         let after = Set(try await next.heldPieces(id).map(\.id))
         #expect(before.isSubset(of: after))
@@ -99,7 +99,6 @@ struct DownloadRelaunchTests {
         let (_, book) = try await ready(rig)
         let id = try await rig.startDownload(book)
         #expect(await rig.services.downloadRunner.current.backgroundUnavailable)
-        #expect(await rig.services.downloadRunner.current.offersKeepDownloadingInBackground == false)
 
         await rig.services.handle(.enteredBackground)
         await rig.settle()
@@ -156,9 +155,10 @@ struct DownloadRelaunchTests {
         await rig.settle()
         #expect(try await state(rig, id).0 == .active)
         #expect(task.finished == false)
+        // A new task is asked for at once (decision 97).
         let machine = await rig.services.downloadRunner.current
-        #expect(machine.task == .none)
-        #expect(machine.offersKeepDownloadingInBackground)
+        #expect(rig.continued.requests == 2)
+        #expect(machine.task == .pending("com.chriszhong.HereBook.buffer.test-2"))
         #expect(rig.stopFlag.isRaised == false)
         #expect(rig.backgroundTasks.openCount == 0)
         // It keeps buying.
@@ -191,7 +191,10 @@ struct DownloadRelaunchTests {
         #expect((log.firstIndex(of: "beginUIKitTask") ?? .max) < (log.firstIndex(of: "setTaskCompleted(false)") ?? -1), "\(log)")
     }
 
-    @Test func aRequestInFlightHoldsTheStopUntilTheHardLimit() async throws {
+    @Test func aSlowServerKeepsTheDownloadGoingInTheBackground() async throws {
+        // Decision 97: a server that answers only once the whole piece is made sends no byte
+        // for a long time. The request in flight moves the task's progress on every tick, so
+        // the background limits don't stop the download.
         let (rig, book) = try await ready()
         defer { rig.removeFiles() }
         let id = try await rig.startDownload(book)
@@ -201,12 +204,21 @@ struct DownloadRelaunchTests {
         await rig.run(until: { await !rig.services.scheduler.downloadInFlightProgress().isEmpty }, limit: 30)
         await rig.services.handle(.enteredBackground)
         await rig.settle()
+        let before = task.reports.count
 
-        await rig.run(for: 23, step: 1)
+        await rig.run(for: 90, step: 1)
         #expect(try await state(rig, id).0 == .active)
-        await rig.run(until: { (try? await state(rig, id).0) == .paused }, limit: 8, step: 0.5)
-        #expect(try await state(rig, id) == (.paused, .stoppedInBackground))
-        #expect(task.finished == false)
+        #expect(task.finished == nil)
+        let reports = Array(task.reports.dropFirst(before))
+        #expect(reports.count >= 40)
+        #expect(zip(reports, reports.dropFirst()).allSatisfy { $0.completed < $1.completed && $1.completed <= $1.total })
+
+        // The answers come: the download goes on storing.
+        let stored = try await rig.heldPieces(id).count
+        rig.cloud.holdAnswers(false)
+        await rig.run(until: { (try? await rig.heldPieces(id).count) ?? 0 > stored }, limit: 60)
+        #expect(try await rig.heldPieces(id).count > stored)
+        #expect(try await state(rig, id).0 == .active)
     }
 
     @Test func withAudioPlayingTheTaskEndsAsDownloadingWhileYouListen() async throws {
@@ -220,8 +232,13 @@ struct DownloadRelaunchTests {
         await rig.settle()
         await rig.services.handle(.enteredBackground)
         await rig.settle()
-        // Nothing arrives for the download for a while (held answers), audio keeps playing.
+        // A slow answer keeps the task (decision 97): its request moves the progress on.
         rig.cloud.holdAnswers(true)
+        await rig.run(for: 25, step: 1)
+        #expect(task.finished == nil)
+        // Nothing can be sent for the download for a while, audio keeps playing.
+        await rig.report(.noPath)
+        rig.cloud.holdAnswers(false)
         await rig.run(for: 25, step: 1)
         #expect(task.finished == true)
         #expect(task.titles.last == PlainDownloadWording().downloadingWhileListeningTitle())

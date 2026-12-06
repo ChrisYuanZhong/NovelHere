@@ -9,8 +9,7 @@ import TTSPlanning
 /// Settings → Storage / 存储 (design-3 §7.6, §8.6): all of HereBook's audio, so what iPhone
 /// Storage shows as HereBook's Documents & Data can be accounted for and reclaimed in the
 /// app. Downloads (opens the list, where each one is deleted), Kept Audio and Other Stored
-/// Audio with a confirmed Delete…, Download Notifications, and the signing line when the
-/// build has a development profile.
+/// Audio with a confirmed Delete…, and Download Notifications.
 ///
 /// Delete… always leaves what downloads hold, each book's resume reserve and the playing
 /// book's wanted ahead window (`HereBookServices.deleteStoredAudio`).
@@ -41,9 +40,6 @@ struct StorageSettingsSection: View {
             }
             Toggle(isOn: pending.setting(ListeningSettings.downloadNotifications, in: model) { $0.downloadNotifications }) {
                 Label("Download Notifications", systemImage: "bell")
-            }
-            if ProvisioningExpiry.current != nil {
-                ProvisioningExpiryLine()
             }
         } header: {
             Text("Storage")

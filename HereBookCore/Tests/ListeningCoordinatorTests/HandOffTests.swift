@@ -132,6 +132,44 @@ import TTSPlanning
         #expect(minutes3.tasks.begun.isEmpty)
     }
 
+    /// Decision 97: with Fall Back to On-Device Voice off the server voice is waited for
+    /// however long it takes, also when the cloud can't play; with no server voice to use
+    /// the on-device voice still reads.
+    @Test func withFallBackOffTheServerVoiceIsWaitedFor() async throws {
+        let off = ListeningPreferences(fallsBackToOnDeviceVoice: false)
+        let harness = try await Self.runOut(preferences: off)
+        #expect(harness.coordinator.graceDeadline == nil)
+        await harness.advance(to: 1_000)
+        #expect(harness.coordinator.snapshot.state == .waitingForNetwork)
+        await harness.setLink(Fixture.offline)
+        await harness.setLink(PlayFirstPlaybackTests.link(.degraded, failedCheck: true))
+        await harness.advance(to: 2_000)
+        #expect(harness.coordinator.snapshot.state == .waitingForNetwork)
+        #expect(harness.voices.renders.isEmpty)
+        #expect(harness.renderer.calls.last != .pause)
+        // No server voice can be used: the on-device voice reads.
+        await harness.setLink(LinkStatus(outlook: .unavailable(.noUsableConfig)))
+        #expect(harness.queue.first?.isLocal == true)
+
+        // Turned on during the wait: the wait's grace applies from the stall.
+        let waiting = try await Self.runOut(preferences: off)
+        await waiting.advance(to: 103)
+        await waiting.coordinator.apply(ListeningPreferences())
+        #expect(waiting.coordinator.graceDeadline == 104)
+        await waiting.advance(to: 104)
+        #expect(waiting.queue.first?.isLocal == true)
+
+        // Turned off while the on-device voice stands in: it gives way to a wait.
+        let standing = try await Self.runOut()
+        await standing.advance(to: 104)
+        #expect(standing.queue.first?.isLocal == true)
+        await standing.coordinator.apply(off)
+        await standing.play(item: 0)
+        await standing.deliver(.finished(standing.queue[0].id))
+        #expect(standing.queue.allSatisfy { !$0.isLocal })
+        #expect(standing.coordinator.snapshot.state == .waitingForNetwork)
+    }
+
     /// The minute counts from the stall: a foreground wait that has already lasted longer
     /// pauses as the app goes to the background; back in the foreground the grace goes on.
     @Test func goingToTheBackgroundAppliesTheMinuteFromTheStall() async throws {

@@ -335,8 +335,6 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
     public var finishedAt: Date?
     /// The queue's background task.
     public var taskState: DownloadMachine.TaskState
-    /// Keep Downloading in Background shows on its row and detail.
-    public var offersKeepDownloadingInBackground: Bool
     /// Its config was removed or turned off: "Continue with %@" names this voice.
     public var continueCandidate: DownloadFailover.Candidate?
 
@@ -347,8 +345,7 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
         startChapterTitle: String, endChapterTitle: String, voices: [Voice], totalCharacters: Int, doneCharacters: Int,
         countedCharacters: Int, listeningSeconds: TimeInterval, byteCount: Int64, holes: Holes? = nil,
         usesOnDeviceVoiceForSome: Bool = false, matchesCurrentSettings: Bool, createdAt: Date, finishedAt: Date? = nil,
-        taskState: DownloadMachine.TaskState = .none, offersKeepDownloadingInBackground: Bool = false,
-        continueCandidate: DownloadFailover.Candidate? = nil, playbackNote: PlaybackNote? = nil
+        taskState: DownloadMachine.TaskState = .none, continueCandidate: DownloadFailover.Candidate? = nil, playbackNote: PlaybackNote? = nil
     ) {
         self.id = id
         self.bookID = bookID
@@ -378,7 +375,6 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
         self.createdAt = createdAt
         self.finishedAt = finishedAt
         self.taskState = taskState
-        self.offersKeepDownloadingInBackground = offersKeepDownloadingInBackground
         self.continueCandidate = continueCandidate
     }
 

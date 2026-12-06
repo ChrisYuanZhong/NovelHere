@@ -9,8 +9,7 @@ import TTSPlanning
 @testable import HereBook
 
 /// The Downloads UI's words (design-3 §4.3, §6.6, §8, §10; the record's note by FINAL v4's
-/// Play First): every state and wait, the plural forms, VoiceOver's wide durations and the
-/// signing lines.
+/// Play First): every state and wait, the plural forms and VoiceOver's wide durations.
 ///
 /// The English cases read the source strings, which the code holds. The Chinese and plural
 /// cases read the string catalog, which gets this lane's entries at integration
@@ -297,18 +296,6 @@ struct DownloadTextTests {
                 == "If the free characters run out, the download may continue with Yunxi, which is billed.")
     }
 
-    // MARK: The signing line (C11)
-
-    @Test func theSigningLineWarnsInTheLastDays() {
-        var components = DateComponents()
-        (components.year, components.month, components.day, components.hour) = (2026, 12, 6, 12)
-        let date = Calendar.current.date(from: components)!
-        #expect(DownloadText.signingLine(expiry: date, isWarning: false, locale: Self.english) == "This build can be opened until Dec 6.")
-        #expect(
-            DownloadText.signingLine(expiry: date, isWarning: true, locale: Self.english)
-                == "This build stops opening on Dec 6. Refresh or reinstall it before your trip. Your downloads stay.")
-    }
-
     // MARK: After the catalog merge: Chinese and plurals
 
     @Test(.enabled(if: catalogHasLaneStrings))
@@ -331,9 +318,5 @@ struct DownloadTextTests {
                 == "使用 Xiaoxiao、1.2× 制作。无论当前声音和语速如何，都会优先播放。")
         let summary = DownloadShelfSummary([Self.record(done: 0.21)])!
         #expect(DownloadText.ring(summary, locale: Self.chinese) == "正在离线下载，21%")
-        var components = DateComponents()
-        (components.year, components.month, components.day, components.hour) = (2026, 12, 6, 12)
-        let date = Calendar.current.date(from: components)!
-        #expect(DownloadText.signingLine(expiry: date, isWarning: false, locale: Self.chinese) == "此版本可打开至 12月6日。")
     }
 }

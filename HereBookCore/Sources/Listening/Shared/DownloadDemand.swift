@@ -204,12 +204,22 @@ public struct DownloadInFlight: Sendable, Hashable {
     public var receivedBytes: Int
     /// What the request's audio should come to (its characters at the pace, in bytes).
     public var expectedBytes: Int
+    /// Since it was sent. A server that answers only when the whole piece is made (an
+    /// OpenAI-compatible one) sends no byte for a long time (decision 97).
+    public var elapsedSeconds: TimeInterval
+    /// The audio its characters should come to at the pace.
+    public var audioSeconds: TimeInterval
 
-    public init(downloadID: DownloadID, characters: Int, receivedBytes: Int, expectedBytes: Int) {
+    public init(
+        downloadID: DownloadID, characters: Int, receivedBytes: Int, expectedBytes: Int, elapsedSeconds: TimeInterval = 0,
+        audioSeconds: TimeInterval = 0
+    ) {
         self.downloadID = downloadID
         self.characters = max(characters, 0)
         self.receivedBytes = max(receivedBytes, 0)
         self.expectedBytes = max(expectedBytes, 0)
+        self.elapsedSeconds = elapsedSeconds.isFinite ? max(elapsedSeconds, 0) : 0
+        self.audioSeconds = audioSeconds.isFinite ? max(audioSeconds, 0) : 0
     }
 }
 
