@@ -45,7 +45,10 @@ extension HereBookServices {
     /// "每次请求字数" for one config (clamped to `RequestSize.range`); nil returns to the
     /// config's own default. Tests set it so; the editor saves it with its draft.
     func setConfigRequestSize(_ size: Int?, id: String) async throws(StorageError) {
-        try await editConfig(id) { $0.requestSize = size.map(RequestSize.clamped) }
+        try await editConfig(id) { row in
+            let range = StoredConfigShape(row).voice?.requestSizeRange ?? RequestSize.range
+            row.requestSize = size.map { RequestSize.clamped($0, to: range) }
+        }
     }
 
     /// "First Request" (首次请求, design-2 §2.1) for one config, clamped to
@@ -144,7 +147,7 @@ extension HereBookServices {
     /// (the reader's first open of it) warms the connection as well.
     public func prepareToPlay(bookID: String) async {
         guard hasCloudConsent, !bookID.isEmpty,
-              storedConfigs.contains(where: { $0.isEnabled && $0.keyFingerprint != nil && StoredConfigShape($0).azure != nil })
+              storedConfigs.contains(where: { $0.isEnabled && $0.keyFingerprint != nil && StoredConfigShape($0).voice != nil })
         else { return }
         await scheduler.trigger(.prepareToPlay)
     }

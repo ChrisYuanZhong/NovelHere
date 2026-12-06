@@ -41,7 +41,7 @@ public struct HandoffPlanner: Sendable, Hashable {
         latency: LatencyModel = .seed,
         maxCharacters: Int = PiecePlanner.smallPieceCharacters
     ) {
-        self.requestSize = RequestSize.clamped(requestSize)
+        self.requestSize = RequestSize.clamped(requestSize, to: RequestSize.largestRange)
         self.latency = latency
         self.maxCharacters = min(max(maxCharacters, 1), PiecePlanner.smallPieceCharacters)
     }

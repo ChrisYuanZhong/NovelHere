@@ -30,7 +30,7 @@ import TTSControl
     /// nothing waits on it.
     static func expectNoCost(_ harness: SchedulerHarness, sourceLocation: SourceLocation = #_sourceLocation) async throws {
         #expect(harness.requestDiagnostics().map(\.outcome) == [.complete], sourceLocation: sourceLocation)
-        let counted = BillableCounter.count(text: harness.requests[0].request.text, config: harness.requests[0].request.config)
+        let counted = harness.requests[0].request.config.countedCharacters(for: harness.requests[0].request.text)
         let totals = try #require(await harness.scheduler.ledger(forKey: "fp-a")?.totals(), sourceLocation: sourceLocation)
         #expect(totals == UsageTotals(committed: counted), "ledger \(totals)", sourceLocation: sourceLocation)
         let link = await harness.link()

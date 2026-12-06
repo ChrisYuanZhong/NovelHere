@@ -170,7 +170,7 @@ import Testing
         #expect(config.voice == "zh-CN-XiaoxiaoNeural")
         #expect(config.style == nil && config.pitch == nil)
         #expect(config.outputFormat == AzureVoiceConfig.defaultOutputFormat)
-        #expect(config.maxRequestCharacters == 1000)
+        #expect(config.maxRequestCharacters == 2000)
         #expect(AzureVoiceConfig(region: "westus", voice: "v", maxRequestCharacters: 1).maxRequestCharacters == 50)
         #expect(AzureVoiceConfig(region: "westus", voice: "v").maxRequestCharacters == RequestSize.defaultCharacters)
         #expect(config.limits.requestsPerMinute == 20 && config.limits.monthlyAllowance == 500_000)

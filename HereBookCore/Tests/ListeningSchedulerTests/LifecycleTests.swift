@@ -82,7 +82,7 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         let (harness, file) = try await Self.harnessWithABrokenStore()
         defer { try? FileManager.default.removeItem(at: file) }
         #expect(harness.requestDiagnostics().map(\.outcome) == [.complete])
-        let counted = BillableCounter.count(text: harness.requests[0].request.text, config: harness.requests[0].request.config)
+        let counted = harness.requests[0].request.config.countedCharacters(for: harness.requests[0].request.text)
         #expect(await harness.scheduler.ledger(forKey: "fp-a")?.totals() == UsageTotals(lost: counted))
         #expect(await harness.link().state == .healthy)
         #expect(await harness.link().lostInLastHour == 0)

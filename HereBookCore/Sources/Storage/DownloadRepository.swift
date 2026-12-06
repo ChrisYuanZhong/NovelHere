@@ -108,9 +108,10 @@ public struct StoredDownloadVoice: Sendable, Equatable {
     public var configID: String
     /// Shown even after the config is gone.
     public var displayName: String
-    /// The frozen settings, with `serverRate` set for the download's speed. No key: an
-    /// `AzureVoiceConfig` has none.
-    public var synthesis: AzureVoiceConfig
+    /// The frozen settings, with `serverRate` set for the download's speed. No key: a
+    /// `CloudVoiceConfig` has none. An Azure voice's JSON is the `AzureVoiceConfig` it
+    /// always was (`CloudVoiceConfig`'s coding).
+    public var synthesis: CloudVoiceConfig
     /// The fingerprint of `synthesis`, as `audioPiece` stores it.
     public var fingerprint: VoiceFingerprint
     /// Where it took over.
@@ -118,7 +119,7 @@ public struct StoredDownloadVoice: Sendable, Equatable {
     public var reason: DownloadVoiceReason
 
     public init(
-        position: Int = 0, configID: String, displayName: String, synthesis: AzureVoiceConfig,
+        position: Int = 0, configID: String, displayName: String, synthesis: CloudVoiceConfig,
         fingerprint: VoiceFingerprint? = nil, from: TextPosition, reason: DownloadVoiceReason
     ) {
         self.position = position
@@ -128,6 +129,16 @@ public struct StoredDownloadVoice: Sendable, Equatable {
         self.fingerprint = fingerprint ?? synthesis.fingerprint
         self.from = from
         self.reason = reason
+    }
+
+    /// A voice of an Azure config.
+    public init(
+        position: Int = 0, configID: String, displayName: String, synthesis: AzureVoiceConfig,
+        fingerprint: VoiceFingerprint? = nil, from: TextPosition, reason: DownloadVoiceReason
+    ) {
+        self.init(
+            position: position, configID: configID, displayName: displayName, synthesis: .azure(synthesis),
+            fingerprint: fingerprint, from: from, reason: reason)
     }
 }
 
@@ -421,7 +432,7 @@ public struct DownloadRepository: Sendable {
         guard let format else { throw StorageError.corruptRow }
         return StoredDownloadVoice(
             position: row["position"], configID: row["configID"], displayName: row["displayName"],
-            synthesis: try StoredJSON.value(AzureVoiceConfig.self, from: row["synthesis"]),
+            synthesis: try StoredJSON.value(CloudVoiceConfig.self, from: row["synthesis"]),
             fingerprint: VoiceFingerprint(
                 serviceFamily: row["voiceFamily"], voice: row["voiceName"], style: row["voiceStyle"],
                 pitch: row["voicePitch"], outputFormat: format, serverRate: row["voiceRate"]),

@@ -116,7 +116,8 @@ public struct SynthesisRequestID: Hashable, Sendable, CustomStringConvertible {
 
 /// One text request to a cloud voice: the text of one piece, the voice to speak it with,
 /// and where the key is. The provider builds the HTTP request from it at send time
-/// (`AzureRequestBuilder.makeRequest`), reading the key through its `SecretStore`.
+/// (`AzureRequestBuilder.makeRequest`, `OpenAICompatibleRequestBuilder.makeRequest`),
+/// reading the key through its `SecretStore` when the voice uses one.
 ///
 /// It can only be made from a `TextToken`, which only `CloudGate.beginText` creates: text
 /// cannot reach a provider without the gate's permission, a limiter slot and a ledger
@@ -129,23 +130,25 @@ public struct SynthesisRequest: Sendable {
     public let session: SessionKey
     /// `PlannedPiece.ttsText`: plain text, not escaped. The provider escapes it.
     public let text: String
-    public let config: AzureVoiceConfig
+    public let config: CloudVoiceConfig
     public let secret: SecretReference
     public let network: NetworkAllowance
-    /// Idle 10 s, no total timeout (rule 5).
+    /// No total timeout (rule 5); the idle timeout is the voice's
+    /// (`CloudVoiceConfig.idleTimeoutSeconds`: 10 s for Azure).
     public let timeouts: TextRequestTimeouts
     /// The hint for the transport (`TransportPriority`).
     public let priority: TransportPriority
 
     /// - Parameter config: its `host` must be the host the token was issued for; a
     ///   provider refuses a request where they differ (`LocalRequestFailure.configUnusable`).
+    /// - Parameter timeouts: nil takes the voice's (`CloudVoiceConfig.idleTimeoutSeconds`).
     public init<ConfigID>(
         token: TextToken<ConfigID>,
         text: String,
-        config: AzureVoiceConfig,
+        config: CloudVoiceConfig,
         secret: SecretReference,
         network: NetworkAllowance = .unrestricted,
-        timeouts: TextRequestTimeouts = TextRequestTimeouts(),
+        timeouts: TextRequestTimeouts? = nil,
         priority: TransportPriority = .ahead,
         id: SynthesisRequestID = SynthesisRequestID()
     ) {
@@ -155,8 +158,24 @@ public struct SynthesisRequest: Sendable {
         self.config = config
         self.secret = secret
         self.network = network
-        self.timeouts = timeouts
+        self.timeouts = timeouts ?? TextRequestTimeouts(idleSeconds: config.idleTimeoutSeconds)
         self.priority = priority
+    }
+
+    /// A request to an Azure voice.
+    public init<ConfigID>(
+        token: TextToken<ConfigID>,
+        text: String,
+        config: AzureVoiceConfig,
+        secret: SecretReference,
+        network: NetworkAllowance = .unrestricted,
+        timeouts: TextRequestTimeouts? = nil,
+        priority: TransportPriority = .ahead,
+        id: SynthesisRequestID = SynthesisRequestID()
+    ) {
+        self.init(
+            token: token, text: text, config: .azure(config), secret: secret, network: network, timeouts: timeouts,
+            priority: priority, id: id)
     }
 
     /// True when the config's host is the one the gate issued the token for.

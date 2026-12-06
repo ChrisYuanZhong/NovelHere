@@ -274,7 +274,7 @@ final class ListeningSimulation {
         let piece = await harness.piece(of: index)
         sent.append(SentRecord(
             index: index, time: sentRequest.at, configID: configID ?? "?", characters: request.text.count,
-            counted: BillableCounter.count(text: request.text, config: request.config), range: piece?.range,
+            counted: request.config.countedCharacters(for: request.text), range: piece?.range,
             chapter: piece?.chapter ?? playhead.chapterIndex))
     }
 

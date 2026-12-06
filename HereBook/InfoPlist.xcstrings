@@ -145,6 +145,24 @@
         }
       }
     },
+    "NSLocalNetworkUsageDescription" : {
+      "comment" : "Why HereBook asks for local network access (NSLocalNetworkUsageDescription): an OpenAI-compatible speech server the user runs on their network.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook connects to the speech server you add on your network, so it can read your books aloud with its voices."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook 会连接你在本地网络中添加的语音服务器，用它的声音为你朗读。"
+          }
+        }
+      }
+    },
     "PDF Book" : {
       "comment" : "Document type name of PDF books (CFBundleDocumentTypes in Info.plist).",
       "extractionState" : "manual",

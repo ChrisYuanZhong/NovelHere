@@ -16,7 +16,7 @@ public struct DownloadVoice: Sendable, Hashable, Codable {
     public var configID: String
     /// Shown even after the config is gone.
     public var displayName: String
-    /// The frozen `AzureVoiceConfig` as the JSON `downloadVoice.synthesis` stores (no key),
+    /// The frozen `CloudVoiceConfig` as the JSON `downloadVoice.synthesis` stores (no key),
     /// with `serverRate` set for the job speed. Every request of this voice uses it; the
     /// scheduler decodes it once (`SynthesisScheduler.frozenSettings(of:)`) and applies it to
     /// the config (`ConfigRoster.Usable.withFrozenVoice(_:)`).

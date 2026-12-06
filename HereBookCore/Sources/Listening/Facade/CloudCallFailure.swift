@@ -54,6 +54,21 @@ public enum CloudCallFailure: Error, Equatable, Sendable {
     case spendGuard
     /// The caller's task was canceled (the setup's Cancel). Nothing to show.
     case canceled
+    /// An OpenAI-compatible server's address as typed is not an http or https address
+    /// (decision 96). Nothing was sent.
+    case invalidAddress
+    /// The address answered, but not as an OpenAI-compatible server: its model list is a
+    /// web page or not JSON.
+    case notOpenAICompatible
+    /// An OpenAI-compatible server answered 401 or 403 to a call without a key: it wants
+    /// one.
+    case serverWantsKey
+    /// An OpenAI-compatible server answered 401 or 403 to a call with the key.
+    case serverKeyRejected
+    /// An OpenAI-compatible server refused the request (another 4xx: an unknown model or
+    /// voice, a field it doesn't take), with what it said, when it said something
+    /// readable.
+    case serverRefused(status: Int, message: String?)
 
     /// The field a message is shown under (design-2 §7.2, "Shown under").
     public enum Field: Sendable, Equatable {
@@ -128,6 +143,44 @@ public enum CloudCallFailure: Error, Equatable, Sendable {
             }
         }
         return response.isSuccess ? nil : .cannotReach
+    }
+
+    /// The failure an OpenAI-compatible server's answer means (decision 96): Azure's table
+    /// for the transport, with the server's own wording for 401, 403 and the other 4xx
+    /// (an unknown model or voice). Nil when the call succeeded as far as the transport and
+    /// the status say.
+    static func fromOpenAICompatible(_ response: OneOffResponse, keyIsUnsaved: Bool, sentKey: Bool = true) -> CloudCallFailure? {
+        if let status = response.status, response.localFailure == nil, response.unavailableReason == nil,
+           !response.canceledByCaller {
+            switch status {
+            case 401, 403: return sentKey ? .serverKeyRejected : .serverWantsKey
+            case 429, 500..<600, 300..<400, 200..<300: break
+            case 400..<500: return .serverRefused(status: status, message: serverMessage(response.errorBody))
+            default: break
+            }
+        }
+        return from(response, regionID: "", keyIsUnsaved: keyIsUnsaved)
+    }
+
+    /// What an error answer says: OpenAI's `{"error": {"message": …}}`, FastAPI's
+    /// `{"detail": "…"}` or `{"detail": [{"msg": …}]}`, `{"message": …}`, or short plain
+    /// text; at most 300 characters. Nil when there is nothing readable.
+    static func serverMessage(_ body: Data) -> String? {
+        let message: String?
+        if let json = try? JSONValue.parse(body) {
+            message = json["error"]?["message"]?.looseString
+                ?? json["error"]?.stringValue
+                ?? json["detail"]?.stringValue
+                ?? json["detail"]?.arrayValue?.compactMap { $0["msg"]?.looseString }.joined(separator: " ")
+                ?? json["message"]?.looseString
+        } else {
+            let text = String(decoding: body, as: UTF8.self)
+            message = text.contains("<") ? nil : text
+        }
+        guard let trimmed = message?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed.count > 300 ? String(trimmed.prefix(300)) + "…" : trimmed
     }
 
     /// Whether a DNS failure of a typed region needs the keyless check of a listed region

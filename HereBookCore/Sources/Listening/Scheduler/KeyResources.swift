@@ -21,7 +21,8 @@ final class KeyResources: Sendable {
         fingerprint: String, terms: KeyTerms, usageStore: any UsageStore, clock: any TimeSource, dates: any DateSource,
         diagnostics: any DiagnosticsSink
     ) {
-        limiter = KeyLimiter(requestsPerMinute: terms.requestsPerMinute, clock: clock)
+        limiter = KeyLimiter(
+            requestsPerMinute: terms.requestsPerMinute, maxInFlightTotal: terms.maxRequestsAtOnce, clock: clock)
         ledger = UsageLedger(
             keyFingerprint: fingerprint, resetDay: terms.resetDay ?? 1, store: usageStore, clock: clock,
             currentDate: { dates.now() },
@@ -33,7 +34,7 @@ final class KeyResources: Sendable {
     /// The key's configs changed: a new limit goes to the limiter (which keeps the starts
     /// of the last minute), a new reset day to the ledger.
     func apply(_ terms: KeyTerms) async {
-        limiter.setRequestsPerMinute(terms.requestsPerMinute)
+        limiter.setLimits(requestsPerMinute: terms.requestsPerMinute, maxInFlightTotal: terms.maxRequestsAtOnce)
         if let day = terms.resetDay, day != (await ledger.resetDay) {
             await ledger.setResetDay(day)
         }
@@ -48,10 +49,17 @@ public struct KeyTerms: Sendable, Equatable {
     public var requestsPerMinute: Int
     /// The reset day of the first config in the user's order that sets one.
     public var resetDay: Int?
+    /// The smallest "Requests at Once" among the key's configs (decision 96, an OpenAI-
+    /// compatible server's); nil when none sets one (Azure).
+    public var maxRequestsAtOnce: Int?
 
-    public init(requestsPerMinute: Int = ProviderLimitDefaults.requestsPerMinute, resetDay: Int? = nil) {
+    public init(
+        requestsPerMinute: Int = ProviderLimitDefaults.requestsPerMinute, resetDay: Int? = nil,
+        maxRequestsAtOnce: Int? = nil
+    ) {
         self.requestsPerMinute = max(1, requestsPerMinute)
         self.resetDay = resetDay
+        self.maxRequestsAtOnce = maxRequestsAtOnce.map { max(1, $0) }
     }
 
     /// Per key fingerprint, from the configs in the user's order. Configs without a key
@@ -63,6 +71,9 @@ public struct KeyTerms: Sendable, Equatable {
             var entry = terms[fingerprint] ?? KeyTerms(requestsPerMinute: config.requestsPerMinute, resetDay: nil)
             entry.requestsPerMinute = min(entry.requestsPerMinute, config.requestsPerMinute)
             if entry.resetDay == nil { entry.resetDay = config.usageResetDay }
+            if let cap = config.voice?.maxRequestsAtOnce {
+                entry.maxRequestsAtOnce = min(entry.maxRequestsAtOnce ?? cap, cap)
+            }
             terms[fingerprint] = entry
         }
         return terms

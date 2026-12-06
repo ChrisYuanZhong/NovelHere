@@ -29,12 +29,34 @@ import TTSControl
         ends.map { end in starts.count { $0 > end - 60 && $0 <= end } }.max() ?? 0
     }
 
+    /// "Requests at Once" (decision 96): a cap set by an edit counts the requests the
+    /// limiter before it still has in flight.
+    @Test func aRequestsAtOnceCapCountsTheRequestsBeforeTheEdit() {
+        let clock = ManualListeningClock(start: 0)
+        let limiter = KeyLimiter(requestsPerMinute: 20, clock: clock)
+        guard case .granted(let running) = limiter.tryAcquire(.playback, isPlaying: true) else {
+            Issue.record("not granted")
+            return
+        }
+        limiter.setLimits(requestsPerMinute: 20, maxInFlightTotal: 1)
+        clock.advance(by: 2)
+        guard case .refused(retryAt: nil) = limiter.tryAcquire(.interactive, isPlaying: true) else {
+            Issue.record("a second request was granted beside the one before the edit")
+            return
+        }
+        running.settle(refund: false)
+        guard case .granted = limiter.tryAcquire(.interactive, isPlaying: true) else {
+            Issue.record("not granted after the request ended")
+            return
+        }
+    }
+
     @Test func aLowerLimitCountsTheStartsBeforeTheEdit() {
         let clock = ManualListeningClock(start: 0)
         let limiter = KeyLimiter(requestsPerMinute: 20, clock: clock)
         let before = Self.ask(limiter, clock: clock, until: 10)
         #expect(before.count == 10)
-        limiter.setRequestsPerMinute(8)
+        limiter.setLimits(requestsPerMinute: 8)
         let after = Self.ask(limiter, clock: clock, until: 200)
         // 6 of 8 (2 kept free), the 10 starts before the edit among them.
         #expect(Self.mostInAMinute(before + after, endingAt: after) == 6)
@@ -46,7 +68,7 @@ import TTSControl
         let limiter = KeyLimiter(requestsPerMinute: 20, clock: clock)
         let before = Self.ask(limiter, clock: clock, until: 18)
         #expect(before.count == 18)
-        limiter.setRequestsPerMinute(30)
+        limiter.setLimits(requestsPerMinute: 30)
         let after = Self.ask(limiter, clock: clock, until: 200)
         #expect(Self.mostInAMinute(before + after, endingAt: after) == 28)
         let later = after.filter { $0 >= 80 }
@@ -58,7 +80,7 @@ import TTSControl
         let limiter = KeyLimiter(requestsPerMinute: 20, clock: clock)
         let before = Self.ask(limiter, clock: clock, until: 30, .download)
         #expect(before.count == 12)
-        limiter.setRequestsPerMinute(19)
+        limiter.setLimits(requestsPerMinute: 19)
         let after = Self.ask(limiter, clock: clock, until: 200, .download)
         // 17 starts, of which two thirds (11) may be downloads.
         #expect(Self.mostInAMinute(before + after, endingAt: after) == 11)
@@ -74,7 +96,7 @@ import TTSControl
             return
         }
         clock.advance(by: 0.5)
-        limiter.setRequestsPerMinute(19)
+        limiter.setLimits(requestsPerMinute: 19)
         guard case .refused(let waiting) = limiter.tryAcquire(.playback, isPlaying: true) else {
             Issue.record("granted next to the request in flight")
             return
@@ -135,7 +157,7 @@ import TTSControl
             Issue.record("no slot")
             return
         }
-        limiter.setRequestsPerMinute(19)
+        limiter.setLimits(requestsPerMinute: 19)
         clock.advance(by: 1)
         guard case .refused(nil) = limiter.tryAcquire(.interactive, isPlaying: true) else {
             Issue.record("the retired limiter's request in flight was not counted")

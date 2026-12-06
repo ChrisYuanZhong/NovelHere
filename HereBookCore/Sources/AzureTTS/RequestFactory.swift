@@ -72,7 +72,7 @@ enum RequestFactory {
         budget: (any RequestBudget)? = nil
     ) -> Text {
         guard request.hostMatchesSession else { return .failed(.configUnusable) }
-        return keyedText(
+        return speech(
             request.text, config: request.config, secret: request.secret, secrets: secrets,
             allowance: request.network, idleSeconds: request.timeouts.idleSeconds, endpoint: endpoint, budget: budget)
     }
@@ -80,12 +80,50 @@ enum RequestFactory {
     /// The POST of a sample (design-2 §7.5): a text request outside the scheduler, built
     /// and guarded exactly as a piece is.
     static func sample(
-        text: String, config: AzureVoiceConfig, secret: SecretReference, secrets: any SecretStore,
+        text: String, config: CloudVoiceConfig, secret: SecretReference, secrets: any SecretStore,
         timeoutSeconds: TimeInterval, endpoint: EndpointOverride?, budget: (any RequestBudget)?
     ) -> Text {
-        keyedText(
+        speech(
             text, config: config, secret: secret, secrets: secrets, allowance: .unrestricted,
             idleSeconds: timeoutSeconds, endpoint: endpoint, budget: budget)
+    }
+
+    /// A text request of either provider. The spend guard is Azure's (its budget is of
+    /// Azure's billed characters): an OpenAI-compatible request is not counted by it.
+    private static func speech(
+        _ text: String, config: CloudVoiceConfig, secret: SecretReference, secrets: any SecretStore,
+        allowance: NetworkAllowance, idleSeconds: TimeInterval, endpoint: EndpointOverride?,
+        budget: (any RequestBudget)?
+    ) -> Text {
+        switch config {
+        case .azure(let azure):
+            keyedText(
+                text, config: azure, secret: secret, secrets: secrets, allowance: allowance,
+                idleSeconds: idleSeconds, endpoint: endpoint, budget: budget)
+        case .openAICompatible(let server):
+            openAICompatibleText(
+                text, config: server, secret: secret, secrets: secrets, allowance: allowance,
+                idleSeconds: idleSeconds, endpoint: endpoint)
+        }
+    }
+
+    /// The GET of an OpenAI-compatible server's list (`/models`, `/audio/voices`;
+    /// decision 96), with the key of `secret` when `usesKey`.
+    static func openAICompatibleList(
+        url: URL, usesKey: Bool, secret: SecretReference, secrets: any SecretStore, timeoutSeconds: TimeInterval,
+        endpoint: EndpointOverride?
+    ) -> Text {
+        var key: String?
+        if usesKey {
+            switch readKey(secret, from: secrets) {
+            case .key(let stored): key = stored
+            case .failed(let failure): return .failed(failure)
+            }
+        }
+        guard let urlRequest = try? OpenAICompatibleRequestBuilder.listRequest(url: url, secret: key) else {
+            return .failed(.configUnusable)
+        }
+        return .ready(finished(urlRequest, allowance: .unrestricted, idleSeconds: timeoutSeconds, endpoint: endpoint))
     }
 
     /// The GET of the region's voice list with the key (design-2 §7.4: setup, Refresh,
@@ -112,20 +150,31 @@ enum RequestFactory {
 
     /// The GET of a reachability check: no key, no body. Nil when `host` is not a speech
     /// host of the service (the same test `AzureRequestBuilder` applies before it sends a key).
+    ///
+    /// The host of an OpenAI-compatible server is its origin ("http://192.168.1.10:8000",
+    /// decision 96): its check is a keyless GET of the origin's root. Any answer, a 404
+    /// included, says the server was reached; nothing of a voice is asked.
     static func check(
         host: HostKey, timeoutSeconds: TimeInterval, endpoint: EndpointOverride?, budget: (any RequestBudget)? = nil
     ) -> URLRequest? {
-        guard AzureVoiceConfig.region(fromHost: host.host) != nil else { return nil }
-        var components = URLComponents()
-        components.scheme = "https"
-        components.host = host.host
-        // PLAN 6.7 rule 2: the voice list, asked without a key.
-        components.path = AzureRequestBuilder.voicesListPath
-        guard let url = components.url else { return nil }
+        let url: URL
+        if OpenAICompatibleVoiceConfig.isOrigin(host.host) {
+            guard let origin = URL(string: host.host + "/"), origin.host != nil else { return nil }
+            url = origin
+        } else {
+            guard AzureVoiceConfig.region(fromHost: host.host) != nil else { return nil }
+            var components = URLComponents()
+            components.scheme = "https"
+            components.host = host.host
+            // PLAN 6.7 rule 2: the voice list, asked without a key.
+            components.path = AzureRequestBuilder.voicesListPath
+            guard let built = components.url else { return nil }
+            url = built
+            budget?.noteKeylessCheck()
+        }
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = "GET"
         urlRequest.setValue(AzureRequestBuilder.defaultUserAgent, forHTTPHeaderField: "User-Agent")
-        budget?.noteKeylessCheck()
         // A check carries no allowance. The timeout is a backstop only: the check's deadline
         // is `ProbeTransfer`'s own timer.
         return finished(urlRequest, allowance: .unrestricted, idleSeconds: timeoutSeconds, endpoint: endpoint)
@@ -161,6 +210,30 @@ enum RequestFactory {
             }
         }
         return .ready(finished(urlRequest, allowance: allowance, idleSeconds: idleSeconds, endpoint: endpoint))
+    }
+
+    /// The POST of a piece to an OpenAI-compatible server (decision 96). The key is read
+    /// only for a voice that `usesKey`; a server that takes none never gets one.
+    private static func openAICompatibleText(
+        _ text: String, config: OpenAICompatibleVoiceConfig, secret: SecretReference, secrets: any SecretStore,
+        allowance: NetworkAllowance, idleSeconds: TimeInterval, endpoint: EndpointOverride?
+    ) -> Text {
+        var key: String?
+        if config.usesKey {
+            switch readKey(secret, from: secrets) {
+            case .key(let stored): key = stored
+            case .failed(let failure): return .failed(failure)
+            }
+        }
+        do {
+            let urlRequest = try OpenAICompatibleRequestBuilder.makeRequest(text: text, config: config, secret: key)
+            return .ready(finished(urlRequest, allowance: allowance, idleSeconds: idleSeconds, endpoint: endpoint))
+        } catch {
+            switch error {
+            case .invalidURL, .invalidSecret: return .failed(.configUnusable)
+            case .noSpeakableContent: return .failed(.nothingToSay)
+            }
+        }
     }
 
     private enum KeyRead {

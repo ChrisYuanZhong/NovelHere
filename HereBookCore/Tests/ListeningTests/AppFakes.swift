@@ -308,6 +308,7 @@ final class ScriptedOneOff: OneOffCloudCalling {
         case voiceList(host: String)
         case sample(text: String, voice: String, serverRate: String?)
         case regionCheck(host: String)
+        case openAICompatibleList(url: String)
     }
 
     struct Sent: Sendable {
@@ -322,6 +323,9 @@ final class ScriptedOneOff: OneOffCloudCalling {
         var voiceList: OneOffListAnswer
         var sample: OneOffResponse
         var regionCheck = OneOffResponse(outcome: .httpStatus(401), status: 401)
+        /// The answers of an OpenAI-compatible server's lists by the URL's last path
+        /// component ("models", "voices"); 404 for any other.
+        var lists: [String: OneOffResponse] = [:]
     }
 
     private let state: Mutex<State>
@@ -347,6 +351,7 @@ final class ScriptedOneOff: OneOffCloudCalling {
     func answerVoiceList(_ answer: OneOffListAnswer) { state.withLock { $0.voiceList = answer } }
     func answerSample(_ answer: OneOffResponse) { state.withLock { $0.sample = answer } }
     func answerRegionCheck(_ answer: OneOffResponse) { state.withLock { $0.regionCheck = answer } }
+    func answerList(_ name: String, _ answer: OneOffResponse) { state.withLock { $0.lists[name] = answer } }
 
     func fetchVoiceList(host: String, secret: SecretReference) async -> OneOffListAnswer {
         guard let key = readKey(secret) else {
@@ -358,13 +363,35 @@ final class ScriptedOneOff: OneOffCloudCalling {
         }
     }
 
-    func fetchSample(text: String, config: AzureVoiceConfig, secret: SecretReference) async -> OneOffResponse {
-        guard let key = readKey(secret) else {
-            return OneOffResponse(outcome: .neverSent(.policy), localFailure: .configUnusable)
+    func fetchSample(text: String, config: CloudVoiceConfig, secret: SecretReference) async -> OneOffResponse {
+        let key: String?
+        if config.openAICompatible?.usesKey == false {
+            key = nil
+        } else {
+            guard let read = readKey(secret) else {
+                return OneOffResponse(outcome: .neverSent(.policy), localFailure: .configUnusable)
+            }
+            key = read
         }
         return state.withLock { state in
             state.sent.append(Sent(kind: .sample(text: text, voice: config.voice, serverRate: config.serverRate), key: key))
             return state.sample
+        }
+    }
+
+    func fetchOpenAICompatibleList(url: URL, usesKey: Bool, secret: SecretReference) async -> OneOffResponse {
+        let key: String?
+        if usesKey {
+            guard let read = readKey(secret) else {
+                return OneOffResponse(outcome: .neverSent(.policy), localFailure: .configUnusable)
+            }
+            key = read
+        } else {
+            key = nil
+        }
+        return state.withLock { state in
+            state.sent.append(Sent(kind: .openAICompatibleList(url: url.absoluteString), key: key))
+            return state.lists[url.lastPathComponent] ?? OneOffResponse(outcome: .httpStatus(404), status: 404)
         }
     }
 

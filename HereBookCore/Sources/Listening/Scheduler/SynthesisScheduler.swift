@@ -253,7 +253,7 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// Which of `fallbackCache` were used last: no more than `ChapterPlans.capacity` are kept.
     var fallbackUses = RecentlyUsed<FallbackKey>(capacity: ChapterPlans.capacity)
     /// The settings of the download voices, decoded once per voice (`frozenSettings(of:)`).
-    var frozenVoices: [String: AzureVoiceConfig] = [:]
+    var frozenVoices: [String: CloudVoiceConfig] = [:]
 
     public init(_ dependencies: Dependencies) {
         self.dependencies = dependencies

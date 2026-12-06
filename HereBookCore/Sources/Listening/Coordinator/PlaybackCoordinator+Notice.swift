@@ -74,7 +74,7 @@ extension PlaybackCoordinator {
             switch change {
             case .speed:
                 // The chapter's audio may not show the new speed yet: the speed decides.
-                let speaks = SpeedSupport.cloudVoice(named: current.voice).speaks(at: preferences.speeds.speed(of: speedVoice))
+                let speaks = SpeedSupport.cloudVoice(current).speaks(at: preferences.speeds.speed(of: speedVoice))
                 matchesNew = fallback.fingerprint.isSameVoice(as: current) && abs(fallback.speed - speaks) < 0.001
             case .voice:
                 matchesNew = fallback.fingerprint == current

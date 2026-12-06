@@ -60,9 +60,11 @@ final class KeyLimiter: Sendable {
     private let clock: any TimeSource
     private let state: Mutex<State>
 
-    init(requestsPerMinute: Int, clock: any TimeSource) {
+    init(requestsPerMinute: Int, maxInFlightTotal: Int? = nil, clock: any TimeSource) {
         self.clock = clock
-        state = Mutex(State(current: Self.limiter(requestsPerMinute: requestsPerMinute, clock: clock)))
+        state = Mutex(State(current: SlidingWindowRateLimiter(
+            configuration: RateLimiterConfiguration(requestsPerMinute: requestsPerMinute, maxInFlightTotal: maxInFlightTotal),
+            clock: clock)))
     }
 
     /// Playback wants nothing now: a playback or interactive request told to wait no longer
@@ -75,9 +77,9 @@ final class KeyLimiter: Sendable {
     }
 
     /// A new limit: the current limiter is retired with its log, and a new one takes the
-    /// starts from now on. The same limit changes nothing.
-    func setRequestsPerMinute(_ requestsPerMinute: Int) {
-        let next = RateLimiterConfiguration(requestsPerMinute: requestsPerMinute)
+    /// starts from now on. The same limits change nothing.
+    func setLimits(requestsPerMinute: Int, maxInFlightTotal: Int? = nil) {
+        let next = RateLimiterConfiguration(requestsPerMinute: requestsPerMinute, maxInFlightTotal: maxInFlightTotal)
         let clock = self.clock
         state.withLock { state in
             guard state.current.configuration != next else { return }
@@ -156,6 +158,10 @@ final class KeyLimiter: Sendable {
         case .voiceList: config.maxInFlightVoiceList
         }
         if inFlight >= inFlightLimit { return .refused(retryAt: nil) }
+        if let total = config.maxInFlightTotal,
+           usages.reduce(0, { $0 + $1.inFlight.values.reduce(0, +) + $1.yieldedInFlight }) >= total {
+            return .refused(retryAt: nil)
+        }
         if let last = lastGrantAt, now < last + config.minSpacingSeconds {
             return .refused(retryAt: last + config.minSpacingSeconds)
         }
@@ -168,10 +174,6 @@ final class KeyLimiter: Sendable {
             return .refused(retryAt: freesAt)
         }
         return nil
-    }
-
-    private static func limiter(requestsPerMinute: Int, clock: any TimeSource) -> SlidingWindowRateLimiter {
-        SlidingWindowRateLimiter(configuration: RateLimiterConfiguration(requestsPerMinute: requestsPerMinute), clock: clock)
     }
 }
 

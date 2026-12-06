@@ -11,9 +11,10 @@ import TTSControl
 /// speeds.
 ///
 /// **The speed is a synthesis setting** (design-2 §1.3), **per voice** (requests-6 decision
-/// 49). Each usable Azure config is asked at its own speed (`speeds`, else
-/// `synthesisRate`): its `serverRate` is `PlaybackRate.ssmlRate` of that speed for a voice
-/// that `supportsProsody`, and nil for a Fixed Speed voice (which speaks at 1×). A
+/// 49). Each usable config is asked at its own speed (`speeds`, else `synthesisRate`): its
+/// `serverRate` is `PlaybackRate.ssmlRate` of that speed for a voice that `supportsSpeed`
+/// (Azure's prosody, an OpenAI-compatible server's `speed`), and nil for a Fixed Speed
+/// voice (which speaks at 1×). A
 /// `serverRate` in a pushed config (an imported template, or the speed an older facade
 /// pushed) is replaced. Two configs with one voice and one speed have one fingerprint and
 /// share their audio (decision 52); at different speeds they are different voices for
@@ -22,28 +23,28 @@ import TTSControl
 struct ConfigRoster: Sendable {
     /// A config the gate knows: one that can send.
     struct Usable: Sendable, Equatable {
-        /// The config as pushed (its `azure.serverRate` is not what is sent).
+        /// The config as pushed (its voice's `serverRate` is not what is sent).
         let config: SchedulerConfig
         /// What is sent: the pushed voice at the roster's speed.
-        let azure: AzureVoiceConfig
+        let voice: CloudVoiceConfig
         let keyFingerprint: String
 
         var id: String { config.id }
-        var fingerprint: VoiceFingerprint { azure.fingerprint }
-        var host: HostKey { HostKey(azure.host) }
+        var fingerprint: VoiceFingerprint { voice.fingerprint }
+        var host: HostKey { HostKey(voice.host) }
+        /// The Azure settings of an Azure voice.
+        var azure: AzureVoiceConfig? { voice.azure }
 
         /// A download's voice on this config (design-3 §6.1): the config's key, host,
         /// health, limiter, ledger and live request size, with every audio-affecting field
         /// replaced by the frozen copy (`DownloadVoice.synthesis`, decoded), whose
         /// `serverRate` was set for the job speed. The roster's speed is not applied: it
-        /// follows playback. Region and host stay the config's: they can't be edited, so the
-        /// frozen voice is valid for its key.
-        func withFrozenVoice(_ frozen: AzureVoiceConfig) -> Usable {
-            var voice = frozen
-            voice.host = azure.host
-            voice.region = azure.region
-            voice.userAgent = azure.userAgent
-            return Usable(config: config, azure: voice, keyFingerprint: keyFingerprint)
+        /// follows playback. Where and how to ask stay the config's
+        /// (`CloudVoiceConfig.withFrozenVoice`): they can't be edited, so the frozen voice is
+        /// valid for its key. Nil for a frozen voice of another provider.
+        func withFrozenVoice(_ frozen: CloudVoiceConfig) -> Usable? {
+            guard let voice = voice.withFrozenVoice(frozen) else { return nil }
+            return Usable(config: config, voice: voice, keyFingerprint: keyFingerprint)
         }
     }
 
@@ -61,8 +62,8 @@ struct ConfigRoster: Sendable {
         self.synthesisRate = rate
         self.speeds = own
         usable = configs.compactMap { config in
-            guard config.isEnabled, let azure = config.azure, let key = config.keyFingerprint else { return nil }
-            return Usable(config: config, azure: Self.voice(azure, at: own[config.id] ?? rate), keyFingerprint: key)
+            guard config.isEnabled, let voice = config.voice, let key = config.keyFingerprint else { return nil }
+            return Usable(config: config, voice: Self.voice(voice, at: own[config.id] ?? rate), keyFingerprint: key)
         }
     }
 
@@ -76,12 +77,15 @@ struct ConfigRoster: Sendable {
         PlaybackRate.normalized(rate) == synthesisRate && other.mapValues(PlaybackRate.normalized) == speeds
     }
 
-    /// `azure` as it is sent at `rate`: the speed's multiplier for a voice that takes
-    /// prosody, nothing for a Fixed Speed voice or at 1×.
+    /// `voice` as it is sent at `rate`: the speed's multiplier for a voice that takes a
+    /// speed, nothing for a Fixed Speed voice or at 1×.
+    static func voice(_ voice: CloudVoiceConfig, at rate: Double) -> CloudVoiceConfig {
+        voice.withServerRate(PlaybackRate.ssmlRate(rate))
+    }
+
+    /// An Azure voice as it is sent at `rate`.
     static func voice(_ azure: AzureVoiceConfig, at rate: Double) -> AzureVoiceConfig {
-        var voice = azure
-        voice.serverRate = azure.supportsProsody ? PlaybackRate.ssmlRate(rate) : nil
-        return voice
+        voice(.azure(azure), at: rate).azure ?? azure
     }
 
     func usable(_ id: String) -> Usable? {
@@ -97,7 +101,7 @@ struct ConfigRoster: Sendable {
     /// Why a config the gate never sees is out: `.unusable` for a shape v1 cannot use or a
     /// disabled config, `.missingKey` for one without a stored key. Nil for a usable one.
     static func standingState(of config: SchedulerConfig) -> LinkState? {
-        if config.azure == nil || !config.isEnabled { return .unusable }
+        if config.voice == nil || !config.isEnabled { return .unusable }
         if config.keyFingerprint == nil { return .missingKey }
         return nil
     }

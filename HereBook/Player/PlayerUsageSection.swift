@@ -17,11 +17,16 @@ struct PlayerUsageSection: View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 LabeledContent("Used") {
-                    Text("\(PlayerFormat.count(used)) of \(PlayerFormat.count(meter.monthlyAllowance))")
-                        .monospacedDigit()
+                    if let allowance = meter.monthlyAllowance {
+                        Text("\(PlayerFormat.count(used)) of \(PlayerFormat.count(allowance))")
+                            .monospacedDigit()
+                    } else {
+                        Text(verbatim: PlayerFormat.count(used))
+                            .monospacedDigit()
+                    }
                 }
-                if meter.monthlyAllowance > 0 {
-                    ProgressView(value: Double(min(used, meter.monthlyAllowance)), total: Double(meter.monthlyAllowance))
+                if let allowance = meter.monthlyAllowance, allowance > 0 {
+                    ProgressView(value: Double(min(used, allowance)), total: Double(allowance))
                         .accessibilityHidden(true)
                 }
             }
@@ -38,7 +43,11 @@ struct PlayerUsageSection: View {
         } header: {
             Text(verbatim: title)
         } footer: {
-            Text("Characters as the service counts them: a Chinese character counts as two. Counted since \(periodStart).")
+            if meter.countsCharactersAsSent {
+                Text("Characters sent to the server. Counted since \(periodStart).")
+            } else {
+                Text("Characters as the service counts them: a Chinese character counts as two. Counted since \(periodStart).")
+            }
         }
     }
 

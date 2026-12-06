@@ -37,7 +37,7 @@ extension HereBookServices {
         guard !leaving.isEmpty, let configs = try? await database.cloudConfigs.all(),
               let downloads = try? await database.downloads.all() else { return }
         let holds = downloads.map(\.hold)
-        let kept = configs.compactMap { StoredConfigShape($0).azure?.fingerprint }
+        let kept = configs.compactMap { StoredConfigShape($0).voice?.fingerprint }
         var removed = false
         for voice in leaving where !kept.contains(where: { $0.isSameVoice(as: voice) }) {
             if let amount = try? await audioStore.removeVoice(voice, holds: holds), !amount.pieceIDs.isEmpty { removed = true }
@@ -64,7 +64,7 @@ extension HereBookServices {
         bookID: String, configID: String, newSpeed: Double
     ) async -> StoredAudioAmount {
         guard let scope = await speedScope(configID: configID) else { return .nothing }
-        let voice = scope.azure.atSpeed(newSpeed).fingerprint
+        let voice = scope.voice.atSpeed(newSpeed).fingerprint
         let queued = coordinator.queuedPieceIDs
         return (try? await audioStore.audioAtOtherSpeeds(
             bookID: bookID, voice: voice, keeping: scope.othersKept.union([voice]), holds: scope.holds,
@@ -98,8 +98,8 @@ extension HereBookServices {
         bookID: String, configID: String, triedSpeeds: Set<Double>, currentSpeed: Double, since: Date
     ) async -> StoredAudioAmount {
         guard !triedSpeeds.isEmpty, let scope = await speedScope(configID: configID) else { return .nothing }
-        let tried = Set(triedSpeeds.map { scope.azure.atSpeed($0).fingerprint })
-            .subtracting(scope.othersKept.union([scope.azure.atSpeed(currentSpeed).fingerprint]))
+        let tried = Set(triedSpeeds.map { scope.voice.atSpeed($0).fingerprint })
+            .subtracting(scope.othersKept.union([scope.voice.atSpeed(currentSpeed).fingerprint]))
         guard !tried.isEmpty, let pieces = try? await audioStore.retentionPieces(bookID: bookID) else { return .nothing }
         let queued = coordinator.queuedPieceIDs
         let found = pieces.filter { piece in
@@ -116,20 +116,20 @@ extension HereBookServices {
         return removed
     }
 
-    /// The config's Azure settings, the fingerprints of the other configs at their own
+    /// The config's voice settings, the fingerprints of the other configs at their own
     /// stored speeds (kept), and the downloads' holds; nil when the config is no cloud voice
     /// or the holds can't be read.
     private func speedScope(
         configID: String
-    ) async -> (azure: AzureVoiceConfig, othersKept: Set<VoiceFingerprint>, holds: [DownloadHold])? {
+    ) async -> (voice: CloudVoiceConfig, othersKept: Set<VoiceFingerprint>, holds: [DownloadHold])? {
         guard let configs = try? await database.cloudConfigs.all(),
-              let config = configs.first(where: { $0.id == configID }), let azure = StoredConfigShape(config).azure,
+              let config = configs.first(where: { $0.id == configID }), let voice = StoredConfigShape(config).voice,
               let downloads = try? await database.downloads.all() else { return nil }
         var othersKept: Set<VoiceFingerprint> = []
         for other in configs where other.id != configID {
-            guard let otherAzure = StoredConfigShape(other).azure else { continue }
-            othersKept.insert(otherAzure.atSpeed(other.speed ?? PlaybackRate.normal).fingerprint)
+            guard let otherVoice = StoredConfigShape(other).voice else { continue }
+            othersKept.insert(otherVoice.atSpeed(other.speed ?? PlaybackRate.normal).fingerprint)
         }
-        return (azure, othersKept, downloads.map(\.hold))
+        return (voice, othersKept, downloads.map(\.hold))
     }
 }

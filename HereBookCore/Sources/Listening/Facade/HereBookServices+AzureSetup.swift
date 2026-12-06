@@ -78,7 +78,7 @@ extension HereBookServices {
     /// What `request` would bill: its text in the voice's markup at the request's speed
     /// (`BillableCounter`), for the footnote "Uses about %lld characters…".
     public func sampleCountedCharacters(_ request: SampleRequest) -> Int {
-        BillableCounter.count(text: request.text, config: sampleConfig(request))
+        sampleConfig(request).countedCharacters(for: request.text)
     }
 
     /// One sample of the draft voice at the request's speed (the voice editor's draft speed,
@@ -93,16 +93,22 @@ extension HereBookServices {
         #if DEBUG
             if let stub = oneOffStub { return try await stubbedSample(request, config: config, stub: stub) }
         #endif
-        let counted = BillableCounter.count(text: request.text, config: config)
+        let counted = config.countedCharacters(for: request.text)
         var decoded: SampleAudio?
+        let regionID = config.azure?.region ?? ""
         let response = try await oneOffCloudCall(
-            .sample(text: request.text, config: config), key: request.key, regionID: config.region, billable: counted,
+            .sample(text: request.text, config: config), key: request.key, regionID: regionID, billable: counted,
             judge: { response in
                 guard response.isSuccess else { return true }
                 decoded = Self.decodeSample(response.body, counted: counted)
                 return decoded != nil
             }).response
-        if let failure = CloudCallFailure.from(response, regionID: config.region, keyIsUnsaved: request.key.isUnsaved) {
+        if let server = config.openAICompatible {
+            if let failure = CloudCallFailure.fromOpenAICompatible(
+                response, keyIsUnsaved: request.key.isUnsaved, sentKey: server.usesKey) {
+                throw failure
+            }
+        } else if let failure = CloudCallFailure.from(response, regionID: regionID, keyIsUnsaved: request.key.isUnsaved) {
             throw failure
         }
         guard let decoded else { throw .badAudio }
@@ -110,7 +116,7 @@ extension HereBookServices {
     }
 
     /// The draft as the sample sends it: at the request's speed (a Fixed Speed voice at 1×).
-    private func sampleConfig(_ request: SampleRequest) -> AzureVoiceConfig {
+    private func sampleConfig(_ request: SampleRequest) -> CloudVoiceConfig {
         request.config.atSpeed(request.speed)
     }
 
@@ -129,7 +135,21 @@ extension HereBookServices {
     /// What a keyed one-off call asks for.
     enum OneOffRequest: Sendable {
         case voiceList(host: String)
-        case sample(text: String, config: AzureVoiceConfig)
+        case sample(text: String, config: CloudVoiceConfig)
+        /// GET of an OpenAI-compatible server's list (`/models`, `/audio/voices`), on its
+        /// host's limiter like every call; bills nothing.
+        case openAICompatibleList(url: URL, baseURL: String, usesKey: Bool)
+
+        /// An OpenAI-compatible server that takes no key: the call reads none, and its
+        /// limiter and ledger are the server's (`OpenAICompatibleVoiceConfig.keylessFingerprint`).
+        var keylessServer: String? {
+            switch self {
+            case .voiceList: nil
+            case .sample(_, let config):
+                config.openAICompatible.flatMap { $0.usesKey ? nil : $0.baseURL }
+            case .openAICompatibleList(_, let baseURL, let usesKey): usesKey ? nil : baseURL
+            }
+        }
     }
 
     /// Steps 3 to 6 of the path for a keyed call; the caller has checked the consent (step
@@ -146,6 +166,7 @@ extension HereBookServices {
                 switch request {
                 case .voiceList: return stub.voiceList()
                 case .sample: return OneOffListAnswer(response: stub.sample())
+                case .openAICompatibleList: return OneOffListAnswer(response: stub.openAICompatibleList())
                 }
             }
         #endif
@@ -153,22 +174,39 @@ extension HereBookServices {
         let reference: SecretReference
         var terms = KeyTerms()
         var transient: SecretReference?
-        switch key {
-        case .unsaved(let typed):
-            let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard CloudCallKey.canBeAHeader(trimmed), let typedFingerprint = ConfigSecrets(primary: trimmed).keyFingerprint
-            else { throw .invalidKey }
-            fingerprint = typedFingerprint
-            reference = transientSecrets.hold(trimmed)
-            transient = reference
-        case .config(let id):
-            guard let stored = storedConfigs.first(where: { $0.id == id }), let storedFingerprint = stored.keyFingerprint
-            else { throw .missingKey }
-            fingerprint = storedFingerprint
-            reference = SecretReference(configID: id)
-            terms = KeyTerms(
-                requestsPerMinute: stored.requestsPerMinute ?? ProviderLimitDefaults.requestsPerMinute,
-                resetDay: stored.usageResetDay)
+        if let server = request.keylessServer {
+            // No key is read or sent: the server's own identity keeps its limiter and usage.
+            fingerprint = OpenAICompatibleVoiceConfig.keylessFingerprint(baseURL: server)
+            switch key {
+            case .unsaved: reference = SecretReference(configID: "keyless")
+            case .config(let id):
+                reference = SecretReference(configID: id)
+                if let stored = storedConfigs.first(where: { $0.id == id }) {
+                    terms = KeyTerms(
+                        requestsPerMinute: stored.requestsPerMinute ?? ProviderLimitDefaults.requestsPerMinute,
+                        resetDay: stored.usageResetDay,
+                        maxRequestsAtOnce: StoredConfigShape(stored).voice?.maxRequestsAtOnce)
+                }
+            }
+        } else {
+            switch key {
+            case .unsaved(let typed):
+                let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard CloudCallKey.canBeAHeader(trimmed), let typedFingerprint = ConfigSecrets(primary: trimmed).keyFingerprint
+                else { throw .invalidKey }
+                fingerprint = typedFingerprint
+                reference = transientSecrets.hold(trimmed)
+                transient = reference
+            case .config(let id):
+                guard let stored = storedConfigs.first(where: { $0.id == id }), let storedFingerprint = stored.keyFingerprint
+                else { throw .missingKey }
+                fingerprint = storedFingerprint
+                reference = SecretReference(configID: id)
+                terms = KeyTerms(
+                    requestsPerMinute: stored.requestsPerMinute ?? ProviderLimitDefaults.requestsPerMinute,
+                    resetDay: stored.usageResetDay,
+                    maxRequestsAtOnce: StoredConfigShape(stored).voice?.maxRequestsAtOnce)
+            }
         }
         defer { if let transient { transientSecrets.release(transient) } }
 
@@ -186,6 +224,10 @@ extension HereBookServices {
         case .sample(let text, let config):
             host = config.host
             list = OneOffListAnswer(response: await client.fetchSample(text: text, config: config, secret: reference))
+        case .openAICompatibleList(let url, let baseURL, let usesKey):
+            host = OpenAICompatibleVoiceConfig.origin(ofBaseURL: baseURL) ?? baseURL
+            list = OneOffListAnswer(
+                response: await client.fetchOpenAICompatibleList(url: url, usesKey: usesKey, secret: reference))
         }
         #if DEBUG
             if list.response.mayHaveBeenSent { oneOffSent += 1 }
@@ -245,10 +287,21 @@ extension HereBookServices {
 public protocol OneOffCloudCalling: Sendable {
     /// The keyed GET of `host`'s voice list, with the key of `secret`.
     func fetchVoiceList(host: String, secret: SecretReference) async -> OneOffListAnswer
-    /// A sample of `config`'s voice with the key of `secret`.
-    func fetchSample(text: String, config: AzureVoiceConfig, secret: SecretReference) async -> OneOffResponse
+    /// A sample of `config`'s voice with the key of `secret` (none for an OpenAI-compatible
+    /// voice that uses no key).
+    func fetchSample(text: String, config: CloudVoiceConfig, secret: SecretReference) async -> OneOffResponse
     /// The keyless GET of `host`'s voice list.
     func checkRegion(host: String) async -> OneOffResponse
+    /// GET of an OpenAI-compatible server's list (decision 96), with the key of `secret`
+    /// when `usesKey`.
+    func fetchOpenAICompatibleList(url: URL, usesKey: Bool, secret: SecretReference) async -> OneOffResponse
+}
+
+extension OneOffCloudCalling {
+    /// A fake without OpenAI-compatible servers: nothing is sent.
+    public func fetchOpenAICompatibleList(url: URL, usesKey: Bool, secret: SecretReference) async -> OneOffResponse {
+        OneOffResponse(outcome: .neverSent(.policy), localFailure: .configUnusable)
+    }
 }
 
 /// A voice list's answer: the response, and the voices of a 2xx answer that decoded.
@@ -275,12 +328,16 @@ public struct AzureOneOffCalls: OneOffCloudCalling {
         return OneOffListAnswer(response: list.response, voices: list.voices)
     }
 
-    public func fetchSample(text: String, config: AzureVoiceConfig, secret: SecretReference) async -> OneOffResponse {
+    public func fetchSample(text: String, config: CloudVoiceConfig, secret: SecretReference) async -> OneOffResponse {
         await client.sample(text: text, config: config, secret: secret)
     }
 
     public func checkRegion(host: String) async -> OneOffResponse {
         await client.regionCheck(host: host)
+    }
+
+    public func fetchOpenAICompatibleList(url: URL, usesKey: Bool, secret: SecretReference) async -> OneOffResponse {
+        await client.openAICompatibleList(url: url, usesKey: usesKey, secret: secret)
     }
 }
 
@@ -440,21 +497,22 @@ extension HereBookServices {
         /// A sample under the stub: its error, or the on-device voice speaking the text at
         /// the request's speed.
         fileprivate func stubbedSample(
-            _ request: SampleRequest, config: AzureVoiceConfig, stub: OneOffStub
+            _ request: SampleRequest, config: CloudVoiceConfig, stub: OneOffStub
         ) async throws(CloudCallFailure) -> SampleAudio {
             let answer = stub.sample()
-            if let failure = CloudCallFailure.from(answer, regionID: config.region, keyIsUnsaved: request.key.isUnsaved) {
+            if let failure = CloudCallFailure.from(
+                answer, regionID: config.azure?.region ?? "", keyIsUnsaved: request.key.isUnsaved) {
                 throw failure
             }
             let voices = await environment.localVoices.installedVoices()
-            let language = AzureVoiceConfig.language(fromVoice: config.voice) ?? config.effectiveLanguage
+            let language = config.azure.map { AzureVoiceConfig.language(fromVoice: $0.voice) ?? $0.effectiveLanguage }
+                ?? (request.text.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } ? "zh-CN" : "en-US")
             guard let voice = LocalVoiceSelection.candidates(installed: voices, preferredID: nil, language: language).first
             else { throw .badAudio }
             let rate = request.speed
             do {
                 let chunk = try await environment.localVoices.render(request.text, voiceID: voice.id, rate: rate)
-                return SampleAudio(
-                    samples: chunk.samples, countedCharacters: BillableCounter.count(text: request.text, config: config))
+                return SampleAudio(samples: chunk.samples, countedCharacters: config.countedCharacters(for: request.text))
             } catch {
                 throw .badAudio
             }
@@ -493,6 +551,22 @@ extension HereBookServices {
                     voices: nil)
             case .unauthorized, .offline, .busy, .dns:
                 OneOffListAnswer(response: keyedFailure)
+            }
+        }
+
+        /// An OpenAI-compatible server's list: a model list of one model, or the keyed
+        /// failures.
+        func openAICompatibleList() -> OneOffResponse {
+            switch self {
+            case .ok:
+                OneOffResponse(
+                    outcome: .complete, status: 200, contentType: "application/json",
+                    body: Data(#"{"object":"list","data":[{"id":"tts-1","object":"model"}]}"#.utf8))
+            case .nonJSON:
+                OneOffResponse(
+                    outcome: .complete, status: 200, contentType: "text/html",
+                    body: Data("<html><body>Sign in</body></html>".utf8))
+            case .unauthorized, .offline, .busy, .dns: keyedFailure
             }
         }
 

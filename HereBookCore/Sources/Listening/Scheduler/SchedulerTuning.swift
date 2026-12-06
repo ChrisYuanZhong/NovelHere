@@ -50,7 +50,14 @@ enum SchedulerTuning {
     /// Standard (48 kbit/s), 12,000 at High, 4,000 at Data Saver. Provisional offsets of an
     /// arriving response are refreshed after one second of it, and the store's check
     /// writes as many bytes as the largest piece takes.
+    /// An OpenAI-compatible server picks its own bit rate (decision 96): the Standard
+    /// figure stands in until the answer's frames say otherwise.
+    static func bytesPerSecond(of voice: CloudVoiceConfig) -> Int {
+        voice.azure.flatMap { MP3StreamFormat(azureOutputFormat: $0.outputFormat) }?.bytesPerSecond
+            ?? audioBytesPerSecond
+    }
+
     static func bytesPerSecond(of azure: AzureVoiceConfig) -> Int {
-        MP3StreamFormat(azureOutputFormat: azure.outputFormat)?.bytesPerSecond ?? audioBytesPerSecond
+        bytesPerSecond(of: .azure(azure))
     }
 }

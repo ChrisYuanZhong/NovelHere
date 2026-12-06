@@ -346,7 +346,7 @@ extension SynthesisScheduler {
             return nil
         }
         let piece = start.piece
-        let counted = BillableCounter.count(text: piece.ttsText, config: config.azure)
+        let counted = config.voice.countedCharacters(for: piece.ttsText)
         guard let token = gate.beginText(
             permit, characters: piece.characterCount, isSingleSentence: piece.sentences.count == 1, counted: counted,
             ticket: slot.ticket, now: now
@@ -356,7 +356,7 @@ extension SynthesisScheduler {
         }
         lastFlightID += 1
         let request = SynthesisRequest(
-            token: token, text: piece.ttsText, config: config.azure, secret: SecretReference(configID: config.id),
+            token: token, text: piece.ttsText, config: config.voice, secret: SecretReference(configID: config.id),
             network: start.network, priority: start.transportPriority)
         let receiver = FlightReceiver(work: work)
         flights[lastFlightID] = RequestFlight(
@@ -422,12 +422,23 @@ extension SynthesisScheduler {
             aheadTargetOverrideSeconds: aheadOverride)
     }
 
-    /// The config's later request size, under the DEBUG `-HBRequestSizeOverride`.
+    /// The config's later request size, under the DEBUG `-HBRequestSizeOverride`, and no
+    /// larger than the provider's audio per request allows at the voice's speed and pace
+    /// (`CloudVoiceConfig.maxAudioSecondsPerRequest`: Azure's 10 minutes). The pace is the
+    /// slower of the measured one and the seed's, so a voice measured on faster text still
+    /// stays under it.
     func requestSize(of config: ConfigRoster.Usable) -> Int {
+        var size = config.config.requestSize
         #if DEBUG
-        if let override = settings.requestSizeOverride { return min(config.config.requestSize, override) }
+        if let override = settings.requestSizeOverride { size = min(size, override) }
         #endif
-        return config.config.requestSize
+        if let budget = config.voice.maxAudioSecondsPerRequest {
+            let fingerprint = config.fingerprint
+            let pace = max(
+                secondsPerCharacter(for: fingerprint), AudioLengthModel.seed.perCharacter / Self.speed(of: fingerprint))
+            size = min(size, max(RequestSize.range.lowerBound, Int(budget / pace)))
+        }
+        return size
     }
 
     private func planner(for config: ConfigRoster.Usable) -> AheadPlanner {

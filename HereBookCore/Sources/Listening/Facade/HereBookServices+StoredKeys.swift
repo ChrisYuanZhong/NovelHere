@@ -39,18 +39,28 @@ extension HereBookServices {
         }
     }
 
+    /// A voice of an OpenAI-compatible server that takes no key (decision 96) has no
+    /// Keychain item: its row names the server's identity
+    /// (`OpenAICompatibleVoiceConfig.keylessFingerprint`), which is what it is matched with.
     private static func matchingStoredKey(
         _ config: StoredCloudConfig, secrets: any SecretStore, repository: CloudConfigRepository
     ) async -> StoredCloudConfig {
         let stored: ConfigSecrets?
-        do throws(SecretStoreError) {
-            stored = try secrets.secrets(for: SecretReference(configID: config.id))
-        } catch {
-            return config
+        let expected: String?
+        if let server = StoredConfigShape(config).openAICompatible, !server.usesKey {
+            stored = nil
+            expected = OpenAICompatibleVoiceConfig.keylessFingerprint(baseURL: server.baseURL)
+        } else {
+            do throws(SecretStoreError) {
+                stored = try secrets.secrets(for: SecretReference(configID: config.id))
+            } catch {
+                return config
+            }
+            expected = stored?.keyFingerprint
         }
-        guard stored?.keyFingerprint != config.keyFingerprint else { return config }
+        guard expected != config.keyFingerprint else { return config }
         var mended = config
-        mended.keyFingerprint = stored?.keyFingerprint
+        mended.keyFingerprint = expected
         do throws(StorageError) {
             try await repository.update(mended, knownSecrets: stored ?? ConfigSecrets())
         } catch {

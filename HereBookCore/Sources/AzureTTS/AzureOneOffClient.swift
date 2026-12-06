@@ -29,6 +29,10 @@ public struct OneOffResponse: Sendable, Equatable {
     /// The body of a 2xx answer (the voice list's JSON, the sample's audio); empty for any
     /// other answer, and for a body larger than `AzureOneOffClient.bodyLimit`.
     public var body: Data
+    /// The start of an error answer's body (at most `AzureOneOffClient.errorBodyLimit`
+    /// bytes): what an OpenAI-compatible server says went wrong ("Unknown voice…", decision
+    /// 96). Empty for a 2xx answer.
+    public var errorBody: Data
     /// The body was larger than `AzureOneOffClient.bodyLimit`; the task was canceled.
     public var bodyTooLarge: Bool
     /// The calling task was canceled (the setup's Cancel).
@@ -39,9 +43,10 @@ public struct OneOffResponse: Sendable, Equatable {
     public init(
         outcome: AttemptOutcome, status: Int? = nil, urlErrorCode: Int? = nil, localFailure: LocalRequestFailure? = nil,
         unavailableReason: NetworkUnavailableReason? = nil, contentType: String? = nil,
-        retryAfterSeconds: TimeInterval? = nil, body: Data = Data(), bodyTooLarge: Bool = false,
+        retryAfterSeconds: TimeInterval? = nil, body: Data = Data(), errorBody: Data = Data(), bodyTooLarge: Bool = false,
         canceledByCaller: Bool = false, seconds: TimeInterval = 0
     ) {
+        self.errorBody = errorBody
         self.outcome = outcome
         self.status = status
         self.urlErrorCode = urlErrorCode
@@ -93,6 +98,8 @@ public final class AzureOneOffClient: Sendable {
     public static let totalTimeoutSeconds: TimeInterval = 60
     /// The largest body kept (the voice list of a region is about 0.9 MB).
     public static let bodyLimit = 8 * 1_024 * 1_024
+    /// The most of an error answer's body kept.
+    public static let errorBodyLimit = 4_096
 
     private let secrets: any SecretStore
     private let endpoint: EndpointOverride?
@@ -154,10 +161,28 @@ public final class AzureOneOffClient: Sendable {
     /// piece of a book is, with the key of `secret`. Its body is the audio of a 2xx answer;
     /// whether it is audible MP3 is the caller's to decide (`AudioCodec`).
     public func sample(text: String, config: AzureVoiceConfig, secret: SecretReference) async -> OneOffResponse {
+        await sample(text: text, config: .azure(config), secret: secret)
+    }
+
+    /// A sample of either provider's voice. An OpenAI-compatible server that makes the
+    /// whole answer before sending it may take longer than the idle timeout: the voice's
+    /// own wait applies, within the call's total.
+    public func sample(text: String, config: CloudVoiceConfig, secret: SecretReference) async -> OneOffResponse {
         await send(
             RequestFactory.sample(
-                text: text, config: config, secret: secret, secrets: secrets, timeoutSeconds: timeoutSeconds,
+                text: text, config: config, secret: secret, secrets: secrets,
+                timeoutSeconds: max(timeoutSeconds, config.openAICompatible == nil ? 0 : config.idleTimeoutSeconds),
                 endpoint: endpoint, budget: budget))
+    }
+
+    /// GET of an OpenAI-compatible server's list (`/models`, `/audio/voices`; decision
+    /// 96), with the key of `secret` when `usesKey`. Bills nothing. Its body is the 2xx
+    /// answer's JSON; the caller reads it (`OpenAICompatibleLists`).
+    public func openAICompatibleList(url: URL, usesKey: Bool, secret: SecretReference) async -> OneOffResponse {
+        await send(
+            RequestFactory.openAICompatibleList(
+                url: url, usesKey: usesKey, secret: secret, secrets: secrets, timeoutSeconds: timeoutSeconds,
+                endpoint: endpoint))
     }
 
     /// The keyless GET of `host`'s voice list: no key, nothing billed. Any answer (the
@@ -203,6 +228,7 @@ private final class OneOffTransfer: TaskEvents {
         var challengeRefused = false
         var head: ResponseHead?
         var body = Data()
+        var errorBody = Data()
         var bytesReceived = 0
         var transactions: [TransactionFacts] = []
     }
@@ -248,6 +274,11 @@ private final class OneOffTransfer: TaskEvents {
     func dataArrived(_ data: Data) {
         let tooLarge: URLSessionTask? = state.withLock { state in
             state.bytesReceived += data.count
+            if let status = state.head?.status, !(200..<300).contains(status) {
+                let room = AzureOneOffClient.errorBodyLimit - state.errorBody.count
+                if room > 0 { state.errorBody.append(data.prefix(room)) }
+                return nil
+            }
             guard let status = state.head?.status, (200..<300).contains(status), !state.bodyTooLarge else { return nil }
             guard state.body.count + data.count <= AzureOneOffClient.bodyLimit else {
                 state.bodyTooLarge = true
@@ -280,12 +311,14 @@ private final class OneOffTransfer: TaskEvents {
                     outcome: outcome, status: status, urlErrorCode: code,
                     unavailableReason: TransportFailure.unavailableReason(of: error),
                     contentType: state.head?.contentType, retryAfterSeconds: state.head?.retryAfterSeconds,
-                    body: outcome == .complete ? state.body : Data(), bodyTooLarge: state.bodyTooLarge,
+                    body: outcome == .complete ? state.body : Data(), errorBody: state.errorBody,
+                    bodyTooLarge: state.bodyTooLarge,
                     canceledByCaller: state.canceledByCaller, seconds: max(0, Date().timeIntervalSince(state.startedAt)))
                 let continuation = state.continuation
                 state.continuation = nil
                 state.task = nil
                 state.body = Data()
+                state.errorBody = Data()
                 return (continuation, response)
             }
         continuation?.resume(returning: response)

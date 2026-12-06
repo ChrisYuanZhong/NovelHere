@@ -104,7 +104,7 @@ import TTSConfig
         // What the client sends: the key as the Keychain holds it, the file's User-Agent.
         let stored = try #require(rig.secrets.secrets(for: sent.request.secret)?.primary)
         let urlRequest = try AzureRequestBuilder.makeRequest(
-            text: sent.request.text, config: sent.request.config, secret: stored)
+            text: sent.request.text, config: try #require(sent.request.config.azure), secret: stored)
         #expect(urlRequest.value(forHTTPHeaderField: "Ocp-Apim-Subscription-Key") == Self.key)
         #expect(urlRequest.value(forHTTPHeaderField: "User-Agent") == "AiyueTTS")
         #expect(urlRequest.url?.host == "westus.tts.speech.microsoft.com")
@@ -200,6 +200,6 @@ import TTSConfig
         #expect(row.requestSize == 700)
         #expect(row.firstRequestSize == 120)
         #expect(row.storedJSON["maxWordCount"] == "700")
-        #expect(await rig.services.scheduler.roster.usable.first?.azure.fingerprint == Self.addedFingerprint)
+        #expect(await rig.services.scheduler.roster.usable.first?.fingerprint == Self.addedFingerprint)
     }
 }

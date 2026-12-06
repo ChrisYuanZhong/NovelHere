@@ -197,9 +197,12 @@ enum AzureSetupText {
             // DEBUG only (the live runs' spend guard): never in a Release build.
             "The test budget for Azure requests is used up."
         case .needsConsent:
-            String(localized: "Server voices are off until you agree to send the text being read to Microsoft Azure.")
+            String(localized: "Server voices are off until you agree to send the text being read to the voices' servers.")
         case .canceled:
             nil
+        case .invalidAddress, .notOpenAICompatible, .serverWantsKey, .serverKeyRejected, .serverRefused:
+            // An OpenAI-compatible server's own (decision 96).
+            OpenAICompatibleText.message(failure)
         }
     }
 

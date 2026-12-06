@@ -1,6 +1,7 @@
 import Listening
 import Storage
 import SwiftUI
+import TTSConfig
 
 /// 服务器语音 (PLAN 5.4): the server voices in the user's order, the top one first. Drag to
 /// reorder, swipe to remove (after a confirmation), a switch per voice, and Add Voice
@@ -30,6 +31,8 @@ struct ConfigListView: View {
                         NavigationLink {
                             if config.azure != nil, config.unsupportedReason == nil {
                                 VoiceEditorView(configID: config.id)
+                            } else if config.openAICompatible != nil, config.unsupportedReason == nil {
+                                OpenAICompatibleEditorView(configID: config.id)
                             } else {
                                 UnsupportedConfigView(configID: config.id)
                             }
@@ -54,7 +57,7 @@ struct ConfigListView: View {
                 ContentUnavailableView {
                     Label("No Server Voices", systemImage: "server.rack")
                 } description: {
-                    Text("Add a Microsoft Azure voice with your own key. Until then, books are read with on-device voices.")
+                    Text("Add a Microsoft Azure voice with your own key, or a voice of an OpenAI-compatible server. Until then, books are read with on-device voices.")
                 } actions: {
                     Button("Add Voice") { isAddingVoice = true }
                         .buttonStyle(.glassProminent)
@@ -72,14 +75,18 @@ struct ConfigListView: View {
         }
         .onChange(of: model.configs, initial: true) { _, configs in shown = configs }
         .sheet(isPresented: $isAddingVoice) {
-            AddVoiceSheet { isAddingVoice = false }
+            AddVoiceSheet(onCancel: { isAddingVoice = false }, onAdded: { isAddingVoice = false })
         }
         .confirmationDialog(
             removalTitle, isPresented: isConfirmingRemoval, titleVisibility: .visible, presenting: removal
         ) { config in
             Button("Remove", role: .destructive) { remove(config) }
-        } message: { _ in
-            Text("Its key is deleted from this device. Audio already stored stays.")
+        } message: { config in
+            if config.openAICompatible?.usesKey == false {
+                Text("Audio already stored stays.")
+            } else {
+                Text("Its key is deleted from this device. Audio already stored stays.")
+            }
         }
         .saveFailureAlert($pending.failure)
     }
@@ -87,7 +94,7 @@ struct ConfigListView: View {
     /// Voices are set up but the user has not agreed: nothing is sent until they do.
     private var consentSection: some View {
         Section {
-            Text("Server voices are off until you agree to send the text being read to Microsoft Azure.")
+            Text("Server voices are off until you agree to send the text being read to the voices' servers.")
             Button("Review and Agree…") { isShowingConsent = true }
                 .cloudConsentSheet(isPresented: $isShowingConsent)
         }

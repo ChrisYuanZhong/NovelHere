@@ -39,7 +39,7 @@ import TTSControl
         let link = await harness.link()
         #expect(link.state == .healthy, "state \(String(describing: link.state))", sourceLocation: sourceLocation)
         #expect(link.lostInLastHour == 0, "lost \(link.lostInLastHour)", sourceLocation: sourceLocation)
-        let counted = BillableCounter.count(text: harness.requests[0].request.text, config: harness.requests[0].request.config)
+        let counted = harness.requests[0].request.config.countedCharacters(for: harness.requests[0].request.text)
         let kept = try harness.database.audioPieces.summaries(bookID: TestBook.id).filter { $0.state == .complete }
         let totals = try #require(await harness.scheduler.ledger(forKey: "fp-a")?.totals(), sourceLocation: sourceLocation)
         #expect(totals.committed + totals.lost == counted, "ledger \(totals)", sourceLocation: sourceLocation)

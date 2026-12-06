@@ -117,7 +117,7 @@ import Testing
 
     @Test func requestSizeIsClamped() {
         #expect(PiecePlanner(sentences: [], requestSize: 10).requestSize == 50)
-        #expect(PiecePlanner(sentences: [], requestSize: 5000).requestSize == 1000)
+        #expect(PiecePlanner(sentences: [], requestSize: 5000).requestSize == 4_096)
         #expect(PiecePlanner(sentences: [], requestSize: 700).requestSize == 700)
         // design-2 §2.1: the default later size is 1,000 (build 1: 300).
         #expect(PiecePlanner(sentences: []).requestSize == 1000)

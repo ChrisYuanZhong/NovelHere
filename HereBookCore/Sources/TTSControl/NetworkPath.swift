@@ -139,4 +139,8 @@ public struct TextRequestTimeouts: Sendable, Equatable {
     public var idleSeconds: TimeInterval = RetryDefaults.idleTimeoutSeconds
 
     public init() {}
+
+    public init(idleSeconds: TimeInterval) {
+        self.idleSeconds = idleSeconds
+    }
 }

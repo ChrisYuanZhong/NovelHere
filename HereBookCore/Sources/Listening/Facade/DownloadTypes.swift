@@ -73,7 +73,7 @@ public struct DownloadPlan: Sendable, Equatable {
         public var configID: String
         public var displayName: String
         /// The config's audio settings (no key) with `serverRate` set for the job speed.
-        public var synthesis: AzureVoiceConfig
+        public var synthesis: CloudVoiceConfig
         /// The fingerprint every piece of this voice gets.
         public var fingerprint: VoiceFingerprint
         /// A Fixed Speed voice: made and estimated at 1x.
@@ -83,7 +83,7 @@ public struct DownloadPlan: Sendable, Equatable {
         public var mayBeOutOfFreeCharacters: Bool
 
         public init(
-            configID: String, displayName: String, synthesis: AzureVoiceConfig, fingerprint: VoiceFingerprint,
+            configID: String, displayName: String, synthesis: CloudVoiceConfig, fingerprint: VoiceFingerprint,
             isFixedSpeed: Bool, mayBeOutOfFreeCharacters: Bool = false
         ) {
             self.configID = configID

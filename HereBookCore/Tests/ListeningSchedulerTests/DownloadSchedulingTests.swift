@@ -234,7 +234,7 @@ import TTSPlanning
         await harness.scheduler.setConfigs([edited])
         await harness.answerDownloads(from: &first, until: harness.clock.now() + 900)
         #expect(harness.requests.allSatisfy { $0.request.config.fingerprint == demand.voice.fingerprint })
-        #expect(harness.requests.allSatisfy { $0.request.config.pitch == nil })
+        #expect(harness.requests.allSatisfy { $0.request.config.azure?.pitch == nil })
         #expect(try await Self.stored(harness, through: 40, fingerprint: demand.voice.fingerprint))
         let pieces = try harness.database.audioPieces.summaries(bookID: TestBook.id).filter { $0.state == .complete }
         #expect(pieces.allSatisfy { $0.fingerprint == demand.voice.fingerprint })

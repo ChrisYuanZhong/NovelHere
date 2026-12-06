@@ -33,7 +33,7 @@ struct DownloadSheetValueTests {
         return DownloadPlan(
             bookID: "b", bookTitle: "Book", starts: starts ?? [start(rest: hours)], defaultStart: defaultStart,
             voice: DownloadPlan.Voice(
-                configID: "c", displayName: "Xiaoxiao", synthesis: config,
+                configID: "c", displayName: "Xiaoxiao", synthesis: .azure(config),
                 fingerprint: VoiceFingerprint(serviceFamily: "azure", voice: config.voice, outputFormat: config.outputFormat, serverRate: "1.2"),
                 isFixedSpeed: false),
             failoverCandidates: [], speed: 1.2,

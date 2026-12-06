@@ -50,7 +50,7 @@ enum DownloadPlanner {
     struct VoiceCandidate: Sendable, Equatable {
         var configID: String
         var displayName: String
-        var azure: AzureVoiceConfig
+        var voice: CloudVoiceConfig
         /// The key's non-secret fingerprint.
         var keyFingerprint: String
         var tier: ConfigTier
@@ -60,7 +60,8 @@ enum DownloadPlanner {
         var requestSize: Int
         /// The config's state as the scheduler last told it; nil before.
         var state: LinkState?
-        /// Enabled, with a key and an Azure shape (consent is checked once, for all).
+        /// Enabled, with a key and a shape this build can use (consent is checked once, for
+        /// all).
         var isUsable: Bool
 
         /// A key with no monthly allowance (Standard S0) is billed.
@@ -89,11 +90,11 @@ enum DownloadPlanner {
     /// settings with `serverRate` for the job speed, which is 1 for a Fixed Speed voice and
     /// otherwise the setting on the 0.05 grid; the fingerprint every piece of it gets.
     static func frozenVoice(
-        configID: String, displayName: String, azure: AzureVoiceConfig, speedSetting: Double, mayBeOut: Bool = false
+        configID: String, displayName: String, voice: CloudVoiceConfig, speedSetting: Double, mayBeOut: Bool = false
     ) -> DownloadPlan.Voice {
-        let isFixedSpeed = !azure.supportsProsody
+        let isFixedSpeed = !voice.supportsSpeed
         let speed = DownloadPace.speed(setting: speedSetting, isFixedSpeed: isFixedSpeed)
-        let synthesis = azure.atSpeed(speed)
+        let synthesis = voice.atSpeed(speed)
         return DownloadPlan.Voice(
             configID: configID, displayName: displayName, synthesis: synthesis, fingerprint: synthesis.fingerprint,
             isFixedSpeed: isFixedSpeed, mayBeOutOfFreeCharacters: mayBeOut)
@@ -114,8 +115,8 @@ enum DownloadPlanner {
 
     static func failoverCandidate(_ config: VoiceCandidate) -> DownloadFailover.Candidate {
         DownloadFailover.Candidate(
-            configID: config.configID, keyFingerprint: config.keyFingerprint, voiceName: config.azure.voice,
-            displayName: config.displayName, isFixedSpeed: !config.azure.supportsProsody,
+            configID: config.configID, keyFingerprint: config.keyFingerprint, voiceName: config.voice.voice,
+            displayName: config.displayName, isFixedSpeed: !config.voice.supportsSpeed,
             hasMonthlyAllowance: config.hasMonthlyAllowance,
             isUsable: config.isUsable && config.state.map { !outStates.contains($0) } ?? config.isUsable)
     }
@@ -131,28 +132,31 @@ enum DownloadPlanner {
         return Double(tts) / Double(display)
     }
 
-    /// Counted characters per TTS character (about 1.97 for a Chinese book): what Azure
-    /// counts for the escaped text, Han characters twice, with no markup.
-    static func countedRatio(_ chapter: PreparedChapter) -> Double {
+    /// Counted characters per TTS character, with no markup (`CloudVoiceConfig.countedText`):
+    /// about 1.97 for a Chinese book on Azure, which counts the escaped text with Han
+    /// characters twice; about 1 on an OpenAI-compatible server, which counts what is sent.
+    static func countedRatio(_ chapter: PreparedChapter, voice: CloudVoiceConfig) -> Double {
         var tts = 0
         var counted = 0
         for sentence in chapter.sentences where !sentence.isSkipped {
             tts += sentence.characterCount
-            counted += BillableCounter.count(voiceContent: SSMLBuilder.escape(sentence.ttsText))
+            counted += voice.countedText(sentence.ttsText)
         }
         guard tts > 0, counted > 0 else { return 1 }
         return Double(counted) / Double(tts)
     }
 
     /// The counted markup of one request of `synthesis`: its wrappers on an empty text
-    /// (`<prosody rate>` is 31 at a speed other than 1x, express-as with a style, `<lang>`).
-    static func markupPerRequest(_ synthesis: AzureVoiceConfig) -> Int {
-        BillableCounter.count(text: "", config: synthesis)
+    /// (`<prosody rate>` is 31 at a speed other than 1x, express-as with a style, `<lang>`);
+    /// 0 for an OpenAI-compatible server.
+    static func markupPerRequest(_ synthesis: CloudVoiceConfig) -> Int {
+        synthesis.countedPerRequest
     }
 
-    /// The output format's bytes per second: 6,000 at 48 kbit/s, 12,000 at 96.
-    static func bytesPerSecond(_ synthesis: AzureVoiceConfig) -> Int {
-        (MP3StreamFormat(azureOutputFormat: synthesis.outputFormat) ?? .azureDefault).bitRate / 8
+    /// The output format's bytes per second: 6,000 at 48 kbit/s, 12,000 at 96. An
+    /// OpenAI-compatible server picks its own bit rate: Azure's default stands in.
+    static func bytesPerSecond(_ synthesis: CloudVoiceConfig) -> Int {
+        (synthesis.azure.flatMap { MP3StreamFormat(azureOutputFormat: $0.outputFormat) } ?? .azureDefault).bitRate / 8
     }
 
     // MARK: The exact end (design-3 §3.5)
@@ -234,7 +238,7 @@ extension HereBookServices {
             return .unavailable(.noCloudVoice)
         }
         let voice = DownloadPlanner.frozenVoice(
-            configID: chosen.configID, displayName: chosen.displayName, azure: chosen.azure,
+            configID: chosen.configID, displayName: chosen.displayName, voice: chosen.voice,
             speedSetting: configSpeed(chosen.configID), mayBeOut: mayBeOut)
         // The chosen voice's own speed (requests-6 decision 49).
         let speed = DownloadPace.speed(setting: configSpeed(chosen.configID), isFixedSpeed: voice.isFixedSpeed)
@@ -278,7 +282,7 @@ extension HereBookServices {
             ?? .detect(in: String(sample.text.prefix(2_000)))
         // The pace at the speed (design-2 §1.7, `UsageKey.pace`), as the 1× pace that
         // `DownloadPace` divides by the speed.
-        let measured = await UsageKey.pace(of: chosen.azure.atSpeed(1).fingerprint, rate: speed, scheduler: scheduler)
+        let measured = await UsageKey.pace(of: chosen.voice.atSpeed(1).fingerprint, rate: speed, scheduler: scheduler)
             .map { $0 * speed }
         let pace = DownloadPace.choose(
             measuredSecondsPerCharacter: measured,
@@ -304,7 +308,7 @@ extension HereBookServices {
         return .ready(DownloadPlan(
             bookID: bookID, bookTitle: outline.metadata.title, starts: starts, defaultStart: defaultStart, voice: voice,
             failoverCandidates: failover, speed: speed, book: book, pace: pace,
-            countedRatio: DownloadPlanner.countedRatio(sample), markupPerRequest: DownloadPlanner.markupPerRequest(voice.synthesis),
+            countedRatio: DownloadPlanner.countedRatio(sample, voice: voice.synthesis), markupPerRequest: DownloadPlanner.markupPerRequest(voice.synthesis),
             requestSize: chosen.requestSize, monthlyAllowance: chosen.hasMonthlyAllowance ? chosen.monthlyAllowance : nil,
             usedThisMonth: used, bytesPerSecond: DownloadPlanner.bytesPerSecond(voice.synthesis),
             background: background, downloadsAhead: max(downloadsAhead, 0),
@@ -438,14 +442,15 @@ extension HereBookServices {
     }
 
     /// `configID`'s voice frozen at a download's `speed`; nil when the config is gone, off,
-    /// has no key, is not Azure, or is a Fixed Speed voice and the speed is not 1x.
+    /// has no key, is of a shape this build can't use, or is a Fixed Speed voice and the
+    /// speed is not 1x.
     func frozenDownloadVoice(configID: String, speed: Double) async -> DownloadPlan.Voice? {
         guard let config = downloadVoiceCandidates().first(where: { $0.configID == configID }), config.isUsable else {
             return nil
         }
-        if !config.azure.supportsProsody, speed != 1 { return nil }
+        if !config.voice.supportsSpeed, speed != 1 { return nil }
         return DownloadPlanner.frozenVoice(
-            configID: config.configID, displayName: config.displayName, azure: config.azure, speedSetting: speed)
+            configID: config.configID, displayName: config.displayName, voice: config.voice, speedSetting: speed)
     }
 
     // MARK: - Reads
@@ -455,10 +460,10 @@ extension HereBookServices {
     func downloadVoiceCandidates() -> [DownloadPlanner.VoiceCandidate] {
         let link = coordinator.snapshot.link
         return storedConfigs.compactMap { stored -> DownloadPlanner.VoiceCandidate? in
-            guard let azure = StoredConfigShape(stored).azure else { return nil }
+            guard let voice = StoredConfigShape(stored).voice else { return nil }
             let state = link.configs.first { $0.configID == stored.id }?.state
             return DownloadPlanner.VoiceCandidate(
-                configID: stored.id, displayName: stored.name, azure: azure, keyFingerprint: stored.keyFingerprint ?? "",
+                configID: stored.id, displayName: stored.name, voice: voice, keyFingerprint: stored.keyFingerprint ?? "",
                 tier: stored.tier, monthlyAllowance: stored.monthlyAllowance ?? ProviderLimitDefaults.monthlyAllowance,
                 requestSize: SchedulerConfig(stored).requestSize, state: state,
                 isUsable: stored.isEnabled && stored.keyFingerprint != nil && state != .unusable && state != .missingKey)

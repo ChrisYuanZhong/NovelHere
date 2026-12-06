@@ -74,8 +74,8 @@ import Testing
         (JSONValue.string(""), RequestSize.defaultCharacters), (.null, RequestSize.defaultCharacters), (.string("abc"), RequestSize.defaultCharacters), (.int(0), RequestSize.defaultCharacters),
         (.string("-5"), RequestSize.defaultCharacters),
         (.string("700"), 700), (.int(700), 700), (.double(699.9), 699), (.string(" 250 "), 250),
-        (.string("10"), 50), (.int(49), 50), (.string("1000"), 1000), (.string("5000"), 1000),
-        (.double(1e30), 1000),
+        (.string("10"), 50), (.int(49), 50), (.string("1000"), 1000), (.string("5000"), 2000),
+        (.double(1e30), 2000),
     ])
     func maxWordCountBecomesTheRequestSize(value: JSONValue, expected: Int) throws {
         let azure = try #require(try readStored(Fixture.sample((["maxWordCount"], value))).azure)

@@ -9,17 +9,25 @@ import TTSPlanning
 /// agree on them.
 @Suite struct SharedConstantsTests {
     @Test func requestSizeIsThePlansEverywhere() {
-        #expect(RequestSize.range == 50...1000)
+        // Decision 96: Azure's setting goes up to 2,000; the planners take up to 4,096 (an
+        // OpenAI-compatible server's input limit).
+        #expect(RequestSize.range == 50...2000)
+        #expect(RequestSize.largestRange == 50...4096)
         #expect(RequestSize.step == 50)
         // design-2 §2.1: "Later Requests" defaults to 1,000 (build 1: 300).
         #expect(RequestSize.defaultCharacters == 1000)
-        #expect(PiecePlanner.requestSizeRange == RequestSize.range)
+        #expect(PiecePlanner.requestSizeRange == RequestSize.largestRange)
         #expect(PiecePlanner.defaultRequestSize == AzureVoiceConfig.defaultMaxRequestCharacters)
 
-        // A config's size and the planner's clamp are the same function.
-        for size in [-5, 0, 49, 50, 300, 700, 1000, 1001, 50_000] {
-            let config = AzureVoiceConfig(region: "westus", voice: "zh-CN-XiaoxiaoNeural", maxRequestCharacters: size)
-            #expect(PiecePlanner(sentences: [], requestSize: size).requestSize == config.maxRequestCharacters)
+        // The planner's clamp is an OpenAI-compatible config's; an Azure config's stops at
+        // its own ceiling and agrees below it.
+        for size in [-5, 0, 49, 50, 300, 700, 1000, 1001, 2000, 2001, 4096, 50_000] {
+            let azure = AzureVoiceConfig(region: "westus", voice: "zh-CN-XiaoxiaoNeural", maxRequestCharacters: size)
+            let server = OpenAICompatibleVoiceConfig(
+                baseURL: "http://h/v1", model: "m", voice: "v", maxRequestCharacters: size)
+            let planned = PiecePlanner(sentences: [], requestSize: size).requestSize
+            #expect(planned == server.maxRequestCharacters)
+            #expect(min(planned, RequestSize.range.upperBound) == azure.maxRequestCharacters)
         }
     }
 

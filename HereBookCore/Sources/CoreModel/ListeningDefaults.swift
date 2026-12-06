@@ -7,8 +7,10 @@ import Foundation
 /// design-2 §2.1 this is "Later Requests" (后续请求), the size of every request after the
 /// first ones (`FirstRequestSize`).
 public enum RequestSize {
-    /// Limits of the user setting.
-    public static let range = 50...1000
+    /// Limits of Azure's setting (decision 96: was 50…1,000). Azure limits a request by
+    /// its audio, 10 minutes, not by characters; `AzureRequestLimits` keeps a request
+    /// under that at slow speeds.
+    public static let range = 50...2_000
     /// The step of the setting's stepper.
     public static let step = 50
     /// Used when a config has neither a size the user set nor a `maxWordCount`
@@ -23,6 +25,14 @@ public enum RequestSize {
     public static let longestSentenceCharacters = 150
 
     public static func clamped(_ characters: Int) -> Int {
+        min(max(characters, range.lowerBound), range.upperBound)
+    }
+
+    /// The most any provider's setting allows (decision 96: the OpenAI speech API's
+    /// `input` limit); what the planners and the gate accept. `range` is Azure's setting.
+    public static let largestRange = 50...4_096
+
+    public static func clamped(_ characters: Int, to range: ClosedRange<Int>) -> Int {
         min(max(characters, range.lowerBound), range.upperBound)
     }
 }

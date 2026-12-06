@@ -20,7 +20,7 @@ import TTSControl
         await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0, rate: 1.5)
         await harness.advance(by: 0.6)
         try #require(harness.requests.count == 1)
-        let first = BillableCounter.count(text: harness.requests[0].request.text, config: harness.requests[0].request.config)
+        let first = harness.requests[0].request.config.countedCharacters(for: harness.requests[0].request.text)
 
         await harness.scheduler.setConfigs([])
         await harness.scheduler.setConfigs([Configs.a])
@@ -38,7 +38,7 @@ import TTSControl
         await harness.advance(by: 1)
         #expect(harness.requestDiagnostics().prefix(2).map(\.outcome) == [.complete, .complete])
 
-        let counted = harness.requests.prefix(2).map { BillableCounter.count(text: $0.request.text, config: $0.request.config) }
+        let counted = harness.requests.prefix(2).map { $0.request.config.countedCharacters(for: $0.request.text) }
         let totals = await ledger.totals()
         #expect(totals.lost == 0, "ledger \(totals), counted \(counted)")
         #expect(totals.committed == counted.reduce(0, +), "ledger \(totals), counted \(counted)")

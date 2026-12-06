@@ -40,9 +40,15 @@ struct ConfigRow: View {
         }
     }
 
-    /// The voice's name (as the setup saved it beside the voice) and the region; for a
+    /// Azure: the voice's name (as the setup saved it beside the voice) and the region.
+    /// OpenAI-compatible: "voice · model" unless that is the name, and the server. For a
     /// shape this build can't use, the voice and host as stored.
     private var details: [String] {
+        if let server = config.openAICompatible, config.unsupportedReason == nil {
+            // The default name is already "voice · model": not shown twice.
+            let voice = AzureSetupText.joined(server.voiceDisplayName, server.model)
+            return [voice == config.name ? nil : voice, OpenAICompatibleText.serverName(server.baseURL)].compactMap(\.self)
+        }
         guard let azure = config.azure else { return [config.voice, config.host].compactMap(\.self) }
         return [
             AzureSetupText.voiceName(of: azure, catalog: nil), AzureSetupText.regionNameAndID(id: azure.region),

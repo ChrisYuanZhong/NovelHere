@@ -111,18 +111,39 @@ public struct AzureVoiceCatalog: Sendable, Equatable, Codable {
 /// key. The facade sends it at the request's `speed` (the draft's own; 1× for a Fixed Speed
 /// voice).
 public struct SampleRequest: Sendable, Equatable {
-    public var config: AzureVoiceConfig
+    /// The voice of either provider (decision 96).
+    public var config: CloudVoiceConfig
     public var text: String
+    /// The key: typed in the setup or a saved config's. For an OpenAI-compatible voice
+    /// that uses no key, `.unsaved("")` or the config's.
     public var key: CloudCallKey
     /// The speed the sample is spoken at (requests-6 decision 49): the voice editor's draft
     /// speed; 1× in the setup, where a new voice starts at 1×.
     public var speed: Double
 
-    public init(config: AzureVoiceConfig, text: String, key: CloudCallKey, speed: Double = PlaybackRate.normal) {
+    public init(config: CloudVoiceConfig, text: String, key: CloudCallKey, speed: Double = PlaybackRate.normal) {
         self.config = config
         self.text = text
         self.key = key
         self.speed = PlaybackRate.normalized(speed)
+    }
+
+    /// A sample of an Azure voice.
+    public init(config: AzureVoiceConfig, text: String, key: CloudCallKey, speed: Double = PlaybackRate.normal) {
+        self.init(config: .azure(config), text: text, key: key, speed: speed)
+    }
+
+    /// A sample of an OpenAI-compatible server's voice.
+    public init(
+        config: OpenAICompatibleVoiceConfig, text: String, key: CloudCallKey, speed: Double = PlaybackRate.normal
+    ) {
+        self.init(config: .openAICompatible(config), text: text, key: key, speed: speed)
+    }
+
+    /// The sample text for a voice whose language isn't known (an OpenAI-compatible
+    /// server's): the app's language, Chinese or English.
+    public static func text(forLanguage language: String) -> String {
+        sampleTexts[language.lowercased().hasPrefix("zh") ? "zh" : "en"] ?? sampleTexts["en"] ?? ""
     }
 
     /// The fixed sample in the voice's language (design-2 §7.5): zh, en, ja, ko, fr, de

@@ -52,6 +52,10 @@ public struct RateLimiterConfiguration: Sendable, Equatable {
     /// ... and 1 while audio is playing.
     public var maxInFlightDownloadWhilePlaying = RetryDefaults.downloadMaxInFlightWhilePlaying
     public var maxInFlightVoiceList = 1
+    /// Requests in flight of every class together, yielded ones included; nil for no such
+    /// cap (Azure's). A server that makes one answer at a time (decision 96's "Requests at
+    /// Once") would only queue the others, and they would time out in its queue.
+    public var maxInFlightTotal: Int?
     public var lowWaterSeconds = BufferThresholds.lowWaterSeconds
     public var refillDeficitSeconds = BufferThresholds.refillDeficitSeconds
 
@@ -73,9 +77,10 @@ public struct RateLimiterConfiguration: Sendable, Equatable {
 
     /// For a config's editable "requests per minute" (§5.3): the margin of 2 is kept unused
     /// and downloads get two thirds of the rest, so the default 20 gives 18 and 12.
-    public init(requestsPerMinute: Int) {
+    public init(requestsPerMinute: Int, maxInFlightTotal: Int? = nil) {
         maxStartsPerWindow = max(1, requestsPerMinute - ProviderLimitDefaults.rateLimitSafetyMargin)
         downloadMaxStartsPerWindow = RetryDefaults.downloadMaxStarts(ofStarts: maxStartsPerWindow)
+        self.maxInFlightTotal = maxInFlightTotal.map { max(1, $0) }
     }
 
     /// §6.3: one playback request at steady state, two when below low water or when the
@@ -159,7 +164,8 @@ public final class SlidingWindowRateLimiter: Sendable {
             case .download: isPlaying ? config.maxInFlightDownloadWhilePlaying : config.maxInFlightDownload
             case .voiceList: config.maxInFlightVoiceList
             }
-            guard inFlight < inFlightLimit else {
+            let overTotal = config.maxInFlightTotal.map { state.inFlight.count + state.yielded.count >= $0 } ?? false
+            guard inFlight < inFlightLimit, !overTotal else {
                 if requestClass.isPlaybackPriority {
                     let since = state.waiters[requestClass]?.since ?? now
                     state.waiters[requestClass] = Waiter(since: since, retryAt: nil)
@@ -220,7 +226,8 @@ public final class SlidingWindowRateLimiter: Sendable {
     /// yielded already); the start still counts in the window.
     public func completed(_ ticket: RateLimitTicket) {
         let now = clock.now()
-        state.withLock { _ = $0.finish(ticket, now: now) }
+        let wakesAll = configuration.maxInFlightTotal != nil
+        state.withLock { _ = $0.finish(ticket, now: now, wakesAll: wakesAll) }
     }
 
     /// The request was never sent (`AttemptOutcome.neverSent`: no path, DNS, connection or
@@ -231,8 +238,9 @@ public final class SlidingWindowRateLimiter: Sendable {
     /// ignored: its start stays counted.
     public func refund(_ ticket: RateLimitTicket) {
         let now = clock.now()
+        let wakesAll = configuration.maxInFlightTotal != nil
         state.withLock { state in
-            guard state.finish(ticket, now: now) else { return }
+            guard state.finish(ticket, now: now, wakesAll: wakesAll) else { return }
             state.starts.removeAll { $0.id == ticket.id }
         }
     }
@@ -344,11 +352,22 @@ public final class SlidingWindowRateLimiter: Sendable {
 
         /// Frees the in-flight slot; a request of that class waiting for it may come back now.
         /// A yielded ticket has no slot left to free and is only forgotten. False when the
-        /// ticket was neither in flight nor yielded.
-        mutating func finish(_ ticket: RateLimitTicket, now: TimeInterval) -> Bool {
-            if yielded.removeValue(forKey: ticket.id) != nil { return true }
-            guard let requestClass = inFlight.removeValue(forKey: ticket.id) else { return false }
-            freedSlot(of: requestClass, now: now)
+        /// ticket was neither in flight nor yielded. `wakesAll` (a cap on requests of every
+        /// class, `maxInFlightTotal`): a request of any class waiting may come back now.
+        mutating func finish(_ ticket: RateLimitTicket, now: TimeInterval, wakesAll: Bool = false) -> Bool {
+            let requestClass: RequestClass
+            if let yieldedClass = yielded.removeValue(forKey: ticket.id) {
+                guard wakesAll else { return true }
+                requestClass = yieldedClass
+            } else {
+                guard let flying = inFlight.removeValue(forKey: ticket.id) else { return false }
+                requestClass = flying
+            }
+            if wakesAll {
+                for waiting in waiters.keys { freedSlot(of: waiting, now: now) }
+            } else {
+                freedSlot(of: requestClass, now: now)
+            }
             return true
         }
 

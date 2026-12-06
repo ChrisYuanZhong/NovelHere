@@ -65,8 +65,24 @@ public struct ConfigSummary: Sendable, Equatable, Identifiable {
     /// itself is never read for it. Nil without a key.
     public var keyID: String?
     /// The config's Azure settings (voice, options, region, voice choices), for the voice
-    /// editor; nil for a config v1 cannot use. Holds no key.
+    /// editor; nil for a config of another provider or one this build cannot use. Holds no
+    /// key.
     public var azure: AzureVoiceConfig?
+    /// The settings of an OpenAI-compatible server's voice (decision 96), for its editor;
+    /// nil for any other config. Holds no key.
+    public var openAICompatible: OpenAICompatibleVoiceConfig?
+    /// The voice's requests carry a key (every Azure voice; an OpenAI-compatible one whose
+    /// server wants one). False: `hasKey` names the server's keyless identity, not a key.
+    public var usesKey: Bool = true
+    /// The requests a minute the voice's limiter allows (`ProviderLimitDefaults`, 20 when
+    /// none was set), of which it keeps 2 unused.
+    public var requestsPerMinute: Int = ProviderLimitDefaults.requestsPerMinute
+    /// The monthly allowance the meters show; nil when the voice has none (a server without
+    /// a monthly quota: its row's tier is S0).
+    public var monthlyAllowance: Int? = ProviderLimitDefaults.monthlyAllowance
+
+    /// The voice is one the editor can show: Azure or OpenAI-compatible.
+    public var isEditable: Bool { unsupportedReason == nil && (azure != nil || openAICompatible != nil) }
     /// The voice's own speed (requests-6 decision 49), `PlaybackRate.range`: 1× when none
     /// was set. Shown and edited in the voice editor; the player sets it while this voice
     /// is current.
@@ -151,15 +167,19 @@ public struct UsageMeter: Sendable, Equatable, Identifiable {
     public var configIDs: [String]
     public var period: UsagePeriod
     public var totals: UsageTotals
-    /// The editable allowance of the first of those configs (PLAN 5.3, default 500,000).
-    public var monthlyAllowance: Int
+    /// The editable allowance of the first of those configs (PLAN 5.3, default 500,000);
+    /// nil for an OpenAI-compatible server set to have none (decision 96).
+    public var monthlyAllowance: Int?
     /// Listening hours the rest of the allowance buys at the voice's measured characters
-    /// per second; nil when nothing has been measured.
+    /// per second; nil when nothing has been measured or there is no allowance.
     public var hoursLeft: Double?
+    /// The figures are the characters sent (an OpenAI-compatible server), not Azure's
+    /// billing count, where a Chinese character counts twice.
+    public var countsCharactersAsSent: Bool
 
     public init(
-        id: String, configIDs: [String], period: UsagePeriod, totals: UsageTotals, monthlyAllowance: Int,
-        hoursLeft: Double?
+        id: String, configIDs: [String], period: UsagePeriod, totals: UsageTotals, monthlyAllowance: Int?,
+        hoursLeft: Double?, countsCharactersAsSent: Bool = false
     ) {
         self.id = id
         self.configIDs = configIDs
@@ -167,6 +187,7 @@ public struct UsageMeter: Sendable, Equatable, Identifiable {
         self.totals = totals
         self.monthlyAllowance = monthlyAllowance
         self.hoursLeft = hoursLeft
+        self.countsCharactersAsSent = countsCharactersAsSent
     }
 }
 

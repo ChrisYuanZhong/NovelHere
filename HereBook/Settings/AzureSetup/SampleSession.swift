@@ -25,17 +25,22 @@ final class SampleSession {
     /// The samples made here, by what they were made of (`key`).
     @ObservationIgnored private var kept: [String: SampleAudio] = [:]
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// How a failure is worded: Azure's, or an OpenAI-compatible server's (decision 96).
+    @ObservationIgnored private let wording: @MainActor (CloudCallFailure) -> String?
     #if DEBUG
         /// Where a played sample is logged (counted characters, sent or kept); nil: nowhere.
         @ObservationIgnored private let logger: Logger?
     #endif
 
     #if DEBUG
-        init(logger: Logger? = nil) {
+        init(logger: Logger? = nil, wording: @escaping @MainActor (CloudCallFailure) -> String? = AzureSetupText.message) {
             self.logger = logger
+            self.wording = wording
         }
     #else
-        init() {}
+        init(wording: @escaping @MainActor (CloudCallFailure) -> String? = AzureSetupText.message) {
+            self.wording = wording
+        }
     #endif
 
     var isLoading: Bool { state == .loading }
@@ -46,7 +51,20 @@ final class SampleSession {
     /// The last sample's failure, worded.
     var failure: String? {
         guard case .failed(let failure) = state else { return nil }
-        return AzureSetupText.message(failure)
+        return wording(failure)
+    }
+
+    /// A sample of `request` was made here: Play Sample replays it for free.
+    func hasSample(of request: SampleRequest) -> Bool {
+        kept[Self.key(request)] != nil
+    }
+
+    /// Makes a sample of `request` without playing it, kept for Play Sample: the OpenAI-
+    /// compatible setup's check that the server speaks with the voice (decision 96).
+    func prepare(_ request: SampleRequest, model: AppModel) async throws(CloudCallFailure) {
+        let key = Self.key(request)
+        guard kept[key] == nil else { return }
+        kept[key] = try await model.services.playSample(request)
     }
 
     /// Plays a sample of `request` (sent, or replayed when one of the same was made here);
@@ -68,7 +86,7 @@ final class SampleSession {
                 self.kept[key] = audio
                 state = .idle
                 #if DEBUG
-                    logger?.info("Play Sample: \(audio.countedCharacters, privacy: .public) counted characters, \(kept == nil ? "sent" : "kept", privacy: .public), voice \(request.config.voice, privacy: .public), pitch \(request.config.pitch ?? "none", privacy: .public)")
+                    logger?.info("Play Sample: \(audio.countedCharacters, privacy: .public) counted characters, \(kept == nil ? "sent" : "kept", privacy: .public), voice \(request.config.voice, privacy: .public), pitch \(request.config.azure?.pitch ?? "none", privacy: .public)")
                 #endif
                 try? await player.play(audio) { await model.pauseIfAudible() }
             } catch .needsConsent {

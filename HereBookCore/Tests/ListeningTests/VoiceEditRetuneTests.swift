@@ -43,7 +43,7 @@ import TTSConfig
 
     /// The requests sent after `index` made with pitch +10%.
     static func newVoiceRequests(_ rig: ServicesRig, after index: Int) -> [ScriptedCloud.Sent] {
-        rig.cloud.requests.dropFirst(index).filter { $0.request.config.pitch == "+10%" }
+        rig.cloud.requests.dropFirst(index).filter { $0.request.config.azure?.pitch == "+10%" }
     }
 
     /// The ladder: the first new request is the sentence that was playing at the edit, from
@@ -82,7 +82,7 @@ import TTSConfig
         let sent = Self.newVoiceRequests(rig, after: before)
         Self.expectLadder(sent, playing: playing)
         // Nothing of the old voice is started after the edit.
-        #expect(rig.cloud.requests.dropFirst(before).allSatisfy { $0.request.config.pitch == "+10%" })
+        #expect(rig.cloud.requests.dropFirst(before).allSatisfy { $0.request.config.azure?.pitch == "+10%" })
         #expect(try rig.storeProblems() == [])
     }
 
@@ -107,8 +107,8 @@ import TTSConfig
         await rig.run(for: 25)
         let sent = Self.newVoiceRequests(rig, after: before)
         Self.expectLadder(sent, playing: playing)
-        #expect(sent.allSatisfy { $0.request.config.outputFormat == "audio-24khz-96kbitrate-mono-mp3" })
-        #expect(rig.cloud.requests.dropFirst(before).allSatisfy { $0.request.config.pitch == "+10%" })
+        #expect(sent.allSatisfy { $0.request.config.azure?.outputFormat == "audio-24khz-96kbitrate-mono-mp3" })
+        #expect(rig.cloud.requests.dropFirst(before).allSatisfy { $0.request.config.azure?.pitch == "+10%" })
         #expect(try rig.storeProblems() == [])
     }
 
@@ -168,7 +168,7 @@ import TTSConfig
         await rig.run(for: 20)
         let after = rig.cloud.requests.dropFirst(held)
         #expect(!after.isEmpty, "planning goes on")
-        #expect(after.allSatisfy { $0.request.config.pitch == nil })
+        #expect(after.allSatisfy { $0.request.config.azure?.pitch == nil })
     }
 
     /// Another config's voice changed: the revision still meets, but nothing is retuned.
@@ -185,7 +185,7 @@ import TTSConfig
         #expect(await rig.services.scheduler.demand.configRevision == rig.services.scheduler.configsRevision)
         await rig.run(for: 20)
         let after = rig.cloud.requests.dropFirst(before)
-        #expect(after.allSatisfy { $0.request.config.voice == "zh-CN-XiaoxiaoNeural" && $0.request.config.pitch == nil })
+        #expect(after.allSatisfy { $0.request.config.voice == "zh-CN-XiaoxiaoNeural" && $0.request.config.azure?.pitch == nil })
         #expect(rig.snapshot.state == .playing)
     }
 

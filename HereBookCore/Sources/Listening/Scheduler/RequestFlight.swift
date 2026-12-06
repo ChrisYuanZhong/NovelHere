@@ -70,7 +70,7 @@ struct RequestFlight: Sendable {
 
     /// Bytes per second of the response's format (design-2 §7.6): its provisional offsets
     /// are refreshed after one second of audio.
-    var bytesPerSecond: Int { SchedulerTuning.bytesPerSecond(of: config.azure) }
+    var bytesPerSecond: Int { SchedulerTuning.bytesPerSecond(of: config.voice) }
 
     /// Whether the response has started to arrive as audio that playback may read.
     var isArriving: Bool { sink != nil && storeLoss == nil && !transferBroke }

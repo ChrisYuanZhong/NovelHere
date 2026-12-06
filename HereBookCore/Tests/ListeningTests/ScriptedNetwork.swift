@@ -59,7 +59,7 @@ final class ScriptedCloud: CloudSpeechProvider, ReachabilityProbing {
     func synthesize(_ request: SynthesisRequest, to receiver: any SynthesisReceiver) {
         let sent = Sent(
             request: request, receiver: receiver, at: clock.now(),
-            counted: BillableCounter.count(text: request.text, config: request.config))
+            counted: request.config.countedCharacters(for: request.text))
         state.withLock { $0.sent.append(sent) }
     }
 

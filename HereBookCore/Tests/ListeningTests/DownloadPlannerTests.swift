@@ -28,7 +28,7 @@ import TTSPlanning
         state: LinkState? = .healthy, usable: Bool = true
     ) -> DownloadPlanner.VoiceCandidate {
         DownloadPlanner.VoiceCandidate(
-            configID: id, displayName: id.capitalized, azure: AzureVoiceConfig(region: "westus", voice: voice),
+            configID: id, displayName: id.capitalized, voice: .azure(AzureVoiceConfig(region: "westus", voice: voice)),
             keyFingerprint: key, tier: tier, monthlyAllowance: 500_000, requestSize: 1_000, state: state, isUsable: usable)
     }
 
@@ -99,18 +99,18 @@ import TTSPlanning
 
     @Test func aFixedSpeedVoiceIsMadeAndEstimatedAtOneX() {
         let dragon = AzureVoiceConfig(region: "westus", voice: "zh-CN-Xiaoxiao:DragonHDLatestNeural")
-        let voice = DownloadPlanner.frozenVoice(configID: "d", displayName: "Dragon", azure: dragon, speedSetting: 1.5)
+        let voice = DownloadPlanner.frozenVoice(configID: "d", displayName: "Dragon", voice: .azure(dragon), speedSetting: 1.5)
         #expect(voice.isFixedSpeed)
         #expect(voice.synthesis.serverRate == nil)
         #expect(voice.fingerprint.serverRate == nil)
         #expect(DownloadPace.speed(setting: 1.5, isFixedSpeed: voice.isFixedSpeed) == 1)
         // Any other voice at the setting on the 0.05 grid, with its prosody rate.
         let neural = AzureVoiceConfig(region: "westus", voice: "zh-CN-XiaoxiaoNeural", serverRate: "0.80")
-        let frozen = DownloadPlanner.frozenVoice(configID: "x", displayName: "Xiaoxiao", azure: neural, speedSetting: 1.333)
+        let frozen = DownloadPlanner.frozenVoice(configID: "x", displayName: "Xiaoxiao", voice: .azure(neural), speedSetting: 1.333)
         #expect(!frozen.isFixedSpeed)
         #expect(frozen.synthesis.serverRate == "1.35")
         #expect(frozen.fingerprint == neural.atSpeed(1.35).fingerprint)
-        #expect(DownloadPlanner.frozenVoice(configID: "x", displayName: "X", azure: neural, speedSetting: 1).synthesis.serverRate
+        #expect(DownloadPlanner.frozenVoice(configID: "x", displayName: "X", voice: .azure(neural), speedSetting: 1).synthesis.serverRate
             == nil)
     }
 
@@ -316,7 +316,7 @@ import TTSPlanning
         let azure = AzureVoiceConfig(region: "westus", voice: "zh-CN-XiaoxiaoNeural")
         return DownloadPlan(
             bookID: "b", bookTitle: "书", starts: [], defaultStart: .beginning,
-            voice: DownloadPlanner.frozenVoice(configID: "start", displayName: "Start", azure: azure, speedSetting: 1),
+            voice: DownloadPlanner.frozenVoice(configID: "start", displayName: "Start", voice: .azure(azure), speedSetting: 1),
             failoverCandidates: failover, speed: 1,
             book: DownloadBook(chapters: [], speaksChapterTitles: true, skipsFrontMatter: true),
             pace: DownloadPace(secondsPerCharacter: 0.2, source: .cjkSeed, speed: 1), countedRatio: 2, markupPerRequest: 0,

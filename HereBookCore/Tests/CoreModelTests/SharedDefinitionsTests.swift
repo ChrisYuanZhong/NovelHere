@@ -31,8 +31,9 @@ import CoreModel
         #expect(RequestSize.clamped(49) == 50)
         #expect(RequestSize.clamped(50) == 50)
         #expect(RequestSize.clamped(700) == 700)
-        #expect(RequestSize.clamped(1000) == 1000)
-        #expect(RequestSize.clamped(1001) == 1000)
+        #expect(RequestSize.clamped(2000) == 2000)
+        #expect(RequestSize.clamped(2001) == 2000)
+        #expect(RequestSize.clamped(5000, to: RequestSize.largestRange) == 4096)
         #expect(RequestSize.range.contains(RequestSize.defaultCharacters))
         #expect(RequestSize.range.contains(RequestSize.smallPieceCharacters))
     }

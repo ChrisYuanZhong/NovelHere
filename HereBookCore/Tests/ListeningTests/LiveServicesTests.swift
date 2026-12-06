@@ -140,7 +140,7 @@ final class LiveAllowance: CloudSpeechProvider, ReachabilityProbing {
             }
             state.sent += 1
             state.characters += request.text.count
-            state.counted += BillableCounter.count(text: request.text, config: request.config)
+            state.counted += request.config.countedCharacters(for: request.text)
             return true
         }
         guard allowed else { return }

@@ -49,9 +49,9 @@ extension PlaybackCoordinator {
             return onDeviceSpeedSupport
         case .cloud:
             if let item = playingItem, case .cloud(let run) = item.content, !run.layout.isFallback {
-                return .cloudVoice(named: run.layout.voiceName)
+                return run.layout.fingerprint.map { .cloudVoice($0) } ?? .cloudVoice(named: run.layout.voiceName)
             }
-            if let voice = link.activeVoice { return .cloudVoice(named: voice.voice) }
+            if let voice = link.activeVoice { return .cloudVoice(voice) }
             return onDeviceSpeedSupport
         }
     }

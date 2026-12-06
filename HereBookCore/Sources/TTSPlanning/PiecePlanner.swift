@@ -101,8 +101,8 @@ public enum PlanningMode: Sendable, Hashable {
 /// least one spoken sentence. Skipped sentences ride along without counting: those at the start
 /// of the hole go with the first piece, the others with the piece before them.
 public struct PiecePlanner: Sendable {
-    /// Limits of the "每次请求字数" setting.
-    public static let requestSizeRange = RequestSize.range
+    /// The sizes a piece may be planned at: any provider's setting.
+    public static let requestSizeRange = RequestSize.largestRange
     public static let defaultRequestSize = RequestSize.defaultCharacters
     /// A piece that is at least this full ends at the last paragraph boundary it reached.
     public static let paragraphPreferenceFill = 0.4
@@ -124,7 +124,7 @@ public struct PiecePlanner: Sendable {
         secondsPerCharacter: Double = BufferPolicy.defaultSecondsPerCharacter
     ) {
         self.sentences = sentences
-        self.requestSize = RequestSize.clamped(requestSize)
+        self.requestSize = RequestSize.clamped(requestSize, to: RequestSize.largestRange)
         self.secondsPerCharacter = secondsPerCharacter > 0 ? secondsPerCharacter : BufferPolicy.defaultSecondsPerCharacter
     }
 

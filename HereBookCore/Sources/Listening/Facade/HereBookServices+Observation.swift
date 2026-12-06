@@ -144,7 +144,7 @@ struct UsageKey: Hashable, Sendable {
     /// measured 1× pace ÷ the speed (a Fixed Speed voice always speaks at 1×). Nil when
     /// nothing of the voice has been measured.
     static func pace(of voice: VoiceFingerprint, rate: Double, scheduler: SynthesisScheduler) async -> Double? {
-        let speed = AzureVoiceConfig.supportsProsody(voice: voice.voice) ? PlaybackRate.normalized(rate) : 1
+        let speed = voice.isFixedSpeed ? 1 : PlaybackRate.normalized(rate)
         let atSpeed = VoiceFingerprint(
             serviceFamily: voice.serviceFamily, voice: voice.voice, style: voice.style, pitch: voice.pitch,
             outputFormat: voice.outputFormat, serverRate: speed == PlaybackRate.normal ? nil : PlaybackRate.ssmlRate(speed))
@@ -176,7 +176,7 @@ struct UsageKey: Hashable, Sendable {
         }
         return order.map { fingerprint in
             let configs = members[fingerprint] ?? []
-            let voiced = configs.lazy.compactMap { config in StoredConfigShape(config).azure.map { (config, $0) } }.first
+            let voiced = configs.lazy.compactMap { config in StoredConfigShape(config).voice.map { (config, $0) } }.first
             return UsageKey(
                 fingerprint: fingerprint, resetDay: resetDay(of: fingerprint, in: configs),
                 voice: voiced?.1.fingerprint, speed: PlaybackRate.normalized(voiced?.0.speed ?? PlaybackRate.normal))
@@ -218,14 +218,22 @@ struct UsageFold: Sendable {
         for key in UsageKey.keys(of: configs) {
             guard let figures = figures[key] else { return nil }
             let members = configs.filter { $0.keyFingerprint == key.fingerprint }
-            let allowance = members.first?.monthlyAllowance ?? ProviderLimitDefaults.monthlyAllowance
+            // An OpenAI-compatible server counts the characters sent, and may have no
+            // monthly allowance at all (decision 96).
+            let countsAsSent = members.first.map { StoredConfigShape($0).openAICompatible != nil } ?? false
+            let allowance: Int? = countsAsSent
+                ? members.first?.monthlyAllowance
+                : members.first?.monthlyAllowance ?? ProviderLimitDefaults.monthlyAllowance
             let totals = figures.totals
-            let left = max(allowance - totals.committed - totals.lost - totals.pending, 0)
+            let perCharacter = countsAsSent ? 1 : Self.countedPerCharacter
+            let hoursLeft: Double? = allowance.flatMap { allowance in
+                let left = max(allowance - totals.committed - totals.lost - totals.pending, 0)
+                return figures.secondsPerCharacter.map { Double(left) / perCharacter * $0 / 3_600 }
+            }
             meters.append(UsageMeter(
                 id: key.fingerprint, configIDs: members.map(\.id),
                 period: UsagePeriod.containing(now, resetDay: key.resetDay), totals: totals,
-                monthlyAllowance: allowance,
-                hoursLeft: figures.secondsPerCharacter.map { Double(left) / Self.countedPerCharacter * $0 / 3_600 }))
+                monthlyAllowance: allowance, hoursLeft: hoursLeft, countsCharactersAsSent: countsAsSent))
         }
         return meters
     }

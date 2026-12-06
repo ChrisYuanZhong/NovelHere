@@ -113,3 +113,21 @@ public struct VoiceFingerprint: Hashable, Codable, Sendable, CustomStringConvert
         return String(decoding: bytes, as: UTF8.self)
     }
 }
+
+extension VoiceFingerprint {
+    /// The marker an OpenAI-compatible voice's `style` carries when its server doesn't
+    /// honor `speed` (decision 96): such a voice is a Fixed Speed voice.
+    public static let fixedSpeedMarker = "speed=fixed"
+
+    /// Audio of this voice is always made at 1× (a Fixed Speed voice, design-2 §1.1): an
+    /// Azure voice with a ":" in its name (MAI, Dragon), whose requests carry no prosody,
+    /// or an OpenAI-compatible voice whose server doesn't take `speed`. The rule the
+    /// coordinator and the meters read, which see the fingerprint and not the config.
+    public var isFixedSpeed: Bool {
+        switch serviceFamily {
+        case "azure": voice.contains(":")
+        case "openai-compatible": style?.split(separator: "|").contains { $0 == Self.fixedSpeedMarker } ?? false
+        default: false
+        }
+    }
+}

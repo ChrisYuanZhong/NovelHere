@@ -22,7 +22,7 @@ enum DownloadRecords {
         var fingerprint: VoiceFingerprint?
         var playFirstOrder: PlayFirstOrder
         /// Each config by id: its voice settings now, and whether it is there and on.
-        var configs: [String: (azure: AzureVoiceConfig, isAvailable: Bool)]
+        var configs: [String: (voice: CloudVoiceConfig, isAvailable: Bool)]
     }
 
     /// The record's note by Play First (design-3 §7.3's note; requests-6 decision 51): left
@@ -35,9 +35,9 @@ enum DownloadRecords {
 
     /// The config's settings changed since the voice was frozen at `speed`: its fingerprint
     /// at that speed is not the frozen one ("Made with earlier settings of this voice").
-    static func isEditedSince(_ voice: StoredDownloadVoice, now azure: AzureVoiceConfig?, speed: Double) -> Bool {
-        guard let azure else { return false }
-        return azure.atSpeed(speed).fingerprint != voice.fingerprint
+    static func isEditedSince(_ voice: StoredDownloadVoice, now current: CloudVoiceConfig?, speed: Double) -> Bool {
+        guard let current else { return false }
+        return current.atSpeed(speed).fingerprint != voice.fingerprint
     }
 
     /// Why a finished download has holes: the text of its start chapter changed since it was
@@ -77,7 +77,7 @@ enum DownloadRecords {
             return DownloadRecord.Voice(
                 configID: voice.configID, displayName: voice.displayName, fingerprint: voice.fingerprint, from: voice.from,
                 reason: voice.reason, listeningSeconds: secondsByFingerprint[voice.fingerprint] ?? 0,
-                isEditedSince: isEditedSince(voice, now: config?.azure, speed: row.speed),
+                isEditedSince: isEditedSince(voice, now: config?.voice, speed: row.speed),
                 isConfigAvailable: config?.isAvailable ?? false)
         }
         let matches = row.voices.first.map { $0.fingerprint == current.fingerprint } ?? false
@@ -166,13 +166,13 @@ extension HereBookServices {
         let candidates = downloadVoiceCandidates()
         let active = coordinator.snapshot.link.activeConfigID
         let playing = candidates.first { $0.configID == active && $0.isUsable } ?? candidates.first(where: \.isUsable)
-        var configs: [String: (azure: AzureVoiceConfig, isAvailable: Bool)] = [:]
+        var configs: [String: (voice: CloudVoiceConfig, isAvailable: Bool)] = [:]
         for candidate in candidates {
-            configs[candidate.configID] = (candidate.azure, candidate.isUsable)
+            configs[candidate.configID] = (candidate.voice, candidate.isUsable)
         }
         return DownloadRecords.Current(
             fingerprint: playing.map {
-                $0.azure.atSpeed(DownloadPace.speed(setting: configSpeed($0.configID), isFixedSpeed: !$0.azure.supportsProsody))
+                $0.voice.atSpeed(DownloadPace.speed(setting: configSpeed($0.configID), isFixedSpeed: !$0.voice.supportsSpeed))
                     .fingerprint
             },
             playFirstOrder: settings.playFirstOrder, configs: configs)

@@ -105,9 +105,9 @@ extension SynthesisScheduler {
     /// The settings a download voice was frozen with (`DownloadVoice.synthesis`), decoded
     /// once per voice; nil when they can't be read. The config supplies the rest
     /// (`ConfigRoster.Usable.withFrozenVoice`).
-    func frozenSettings(of voice: DownloadVoice) -> AzureVoiceConfig? {
+    func frozenSettings(of voice: DownloadVoice) -> CloudVoiceConfig? {
         if let decoded = frozenVoices[voice.synthesis] { return decoded }
-        guard let decoded = try? JSONDecoder().decode(AzureVoiceConfig.self, from: Data(voice.synthesis.utf8)) else {
+        guard let decoded = try? JSONDecoder().decode(CloudVoiceConfig.self, from: Data(voice.synthesis.utf8)) else {
             return nil
         }
         frozenVoices[voice.synthesis] = decoded
@@ -186,8 +186,9 @@ extension SynthesisScheduler {
         guard let live = roster.usable(job.voice.configID) else {
             return .waiting(roster.all.isEmpty ? .consentWithdrawn : .voiceRemoved, wakeAt: nil)
         }
-        guard let frozen = frozenSettings(of: job.voice) else { return .waiting(.voiceRemoved, wakeAt: nil) }
-        let config = live.withFrozenVoice(frozen)
+        guard let frozen = frozenSettings(of: job.voice), let config = live.withFrozenVoice(frozen) else {
+            return .waiting(.voiceRemoved, wakeAt: nil)
+        }
         if heldForSecrets.contains(config.id) { return .waiting(.locked, wakeAt: nil) }
         if awaitsPathReport { return .idle }
         if let wait = pathWait(for: job) { return .waiting(wait, wakeAt: nil) }

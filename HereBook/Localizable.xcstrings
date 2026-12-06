@@ -694,6 +694,16 @@
         }
       }
     },
+    "A JSON object added to every request, for what the server takes beyond the API, such as Qwen3-TTS's {\"language\": \"Chinese\"}. Changing it makes new audio." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加到每次请求中的 JSON 对象，用于服务器在接口之外支持的参数，例如 Qwen3-TTS 的 {\"language\": \"Chinese\"}。更改此项会生成新的音频。"
+          }
+        }
+      }
+    },
     "A few sentences use the on-device voice." : {
       "comment" : "Download detail: a few sentences could not be downloaded (silent or rejected) and are spoken by the on-device voice (design-3 §4.5).",
       "localizations" : {
@@ -701,6 +711,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "少数句子会使用本地语音。"
+          }
+        }
+      }
+    },
+    "A server you run yourself usually makes one answer at a time; more requests at once only wait in its queue. HereBook keeps 2 of the requests per minute unused." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你自己运行的服务器通常一次只生成一个回答；同时发送更多请求只会在它的队列中等待。HereBook 会留出每分钟请求数中的 2 次不用。"
+          }
+        }
+      }
+    },
+    "A speech server with OpenAI's API, such as one you run yourself." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 OpenAI 接口的语音服务器，例如你自己运行的服务器。"
+          }
+        }
+      }
+    },
+    "API Key" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API 密钥"
           }
         }
       }
@@ -816,6 +856,16 @@
         }
       }
     },
+    "Add OpenAI's Voices" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加 OpenAI 的声音"
+          }
+        }
+      }
+    },
     "Add Voice" : {
       "comment" : "The + button of 服务器语音, the empty state's button, and the title of the provider list (design-2 §7.1, requests-4 decision 26).",
       "localizations" : {
@@ -827,24 +877,52 @@
         }
       }
     },
-    "Add a Microsoft Azure voice with your own key. Until then, books are read with on-device voices." : {
-      "comment" : "服务器语音's empty state description.",
+    "Add Voice Name" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用你自己的密钥添加 Microsoft Azure 语音。在此之前，书籍由本地语音朗读。"
+            "value" : "添加声音名称"
           }
         }
       }
     },
-    "Add an Azure Voice" : {
-      "comment" : "First-run screen's prominent button; pushes the Azure setup (design-2 §7.1).",
+    "Add Voice Name…" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添加 Azure 语音"
+            "value" : "添加声音名称…"
+          }
+        }
+      }
+    },
+    "Add a Microsoft Azure voice with your own key, or a voice of an OpenAI-compatible server. Until then, books are read with on-device voices." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用你自己的密钥添加 Microsoft Azure 语音，或添加 OpenAI 兼容服务器的语音。在此之前，图书会用本地语音朗读。"
+          }
+        }
+      }
+    },
+    "Add a Server Voice" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加服务器语音"
+          }
+        }
+      }
+    },
+    "Address" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地址"
           }
         }
       }
@@ -1065,6 +1143,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "音质"
+          }
+        }
+      }
+    },
+    "Audio already stored stays." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已存储的音频会保留。"
           }
         }
       }
@@ -1877,6 +1965,16 @@
         }
       }
     },
+    "Changing the model, voice, speed or extra fields makes new audio. Audio made before is kept as the short-term buffer." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改模型、声音、语速或额外字段会生成新的音频。之前生成的音频会保留为短期缓冲。"
+          }
+        }
+      }
+    },
     "Changing the voice, speed, pitch, style, role, speaking language or quality makes new audio. Audio made before is kept as the short-term buffer." : {
       "comment" : "Voice editor: the footer under the Voice and Speed rows.",
       "localizations" : {
@@ -2048,6 +2146,16 @@
         }
       }
     },
+    "Characters sent to the server. Counted since %@." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送给服务器的字符数。自 %@ 起计。"
+          }
+        }
+      }
+    },
     "Characters to Download" : {
       "comment" : "Download sheet, Estimate: the text characters still to download (design-3 §3.5's \"Characters\"; that key is taken by the skip unit).",
       "localizations" : {
@@ -2081,6 +2189,16 @@
         }
       }
     },
+    "Checking that the server speaks with this voice…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在确认服务器能用此声音朗读…"
+          }
+        }
+      }
+    },
     "Checking the key sends it to Microsoft Azure." : {
       "comment" : "The consent page's extra line when it is pushed by the Azure setup's Next.",
       "localizations" : {
@@ -2099,6 +2217,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在用“%@”验证密钥…"
+          }
+        }
+      }
+    },
+    "Checking the server sends a request to it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查服务器时会向它发送请求。"
+          }
+        }
+      }
+    },
+    "Checking the server…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在检查服务器…"
           }
         }
       }
@@ -2666,6 +2804,16 @@
         }
       }
     },
+    "Couldn't connect to the server securely, or this network needs you to sign in." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法与服务器建立安全连接，或此网络需要你登录。"
+          }
+        }
+      }
+    },
     "Couldn't reach Azure. Check your connection and try again." : {
       "comment" : "Azure setup and editor: a failed key check, voice list or Play Sample (design-2 §7.2's table), shown under the field at fault.",
       "localizations" : {
@@ -2673,6 +2821,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法连接 Azure。请检查网络连接后重试。"
+          }
+        }
+      }
+    },
+    "Couldn't reach the server. Check the address, and that the server is running and this iPhone can reach it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法连接服务器。请检查地址，并确认服务器正在运行且此 iPhone 能访问它。"
           }
         }
       }
@@ -3573,6 +3731,26 @@
         }
       }
     },
+    "Edit" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑"
+          }
+        }
+      }
+    },
+    "Edit Voice Name" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑声音名称"
+          }
+        }
+      }
+    },
     "Empathetic" : {
       "comment" : "Azure speaking style (Advanced → Speaking Style).",
       "localizations" : {
@@ -3629,6 +3807,16 @@
         }
       }
     },
+    "Enter a JSON object, in braces." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入用花括号括起的 JSON 对象。"
+          }
+        }
+      }
+    },
     "Enter a name." : {
       "comment" : "Azure setup's Add or a voice editor change that couldn't be saved (ConfigSaveFailure).",
       "localizations" : {
@@ -3647,6 +3835,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请输入小时数。"
+          }
+        }
+      }
+    },
+    "Enter the server's address, such as http://192.168.1.10:8000/v1." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入服务器的地址，例如 http://192.168.1.10:8000/v1。"
           }
         }
       }
@@ -3718,6 +3916,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "导出日志"
+          }
+        }
+      }
+    },
+    "Extra Fields" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "额外字段"
           }
         }
       }
@@ -3887,6 +4095,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "中文推荐李牧、语舒，或其他中文声音的高音质版本，听起来最自然。回到这里后，新安装的声音会出现在列表中。"
+          }
+        }
+      }
+    },
+    "For a paid service with a monthly limit. Turn it off for a server you run yourself: usage is still counted, and nothing is ever blocked by it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适用于有每月限额的付费服务。对于你自己运行的服务器，请关闭此项：用量仍会统计，但不会因此阻止任何请求。"
           }
         }
       }
@@ -4448,18 +4666,12 @@
         }
       }
     },
-    "HereBook collects nothing and has no server of its own. Your keys stay in the Keychain on this device and are sent only to Azure." : {
+    "HereBook collects nothing and has no server of its own. Your keys stay in the Keychain on this device and are sent only to the server they belong to." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "HereBook collects nothing and has no server of its own. Your keys stay in the Keychain on this device and are sent only to Azure."
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook 不收集任何信息，也没有自己的服务器。你的密钥保存在本机的钥匙串中，只会发送给 Azure。"
+            "value" : "HereBook 不收集任何信息，也没有自己的服务器。你的密钥保存在本机的钥匙串中，只会发送给它所属的服务器。"
           }
         }
       }
@@ -4576,12 +4788,12 @@
         }
       }
     },
-    "HereBook reads your books aloud. With your own Microsoft Azure key, natural server voices read; without one, the voices on this device do." : {
+    "HereBook reads your books aloud. With a server voice, from Microsoft Azure with your own key or from an OpenAI-compatible server, natural voices read; without one, the voices on this device do." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook 为你朗读书籍。使用你自己的 Microsoft Azure 密钥时，由自然的服务器语音朗读；没有密钥时，由本地语音朗读。"
+            "value" : "HereBook 为你朗读图书。有服务器语音（用你自己的密钥的 Microsoft Azure，或 OpenAI 兼容服务器）时，由自然的语音朗读；没有时，由本机的语音朗读。"
           }
         }
       }
@@ -5382,6 +5594,16 @@
         }
       }
     },
+    "Leave it empty for a server that doesn't need one. The key is kept in the Keychain on this iPhone." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果服务器不需要密钥，请留空。密钥保存在此 iPhone 的钥匙串中。"
+          }
+        }
+      }
+    },
     "Length" : {
       "comment" : "Siri Shortcuts page: the label over the sleep-timer length slider; the value (“15 min”) is beside it.",
       "localizations" : {
@@ -5717,6 +5939,16 @@
         }
       }
     },
+    "Many servers make the whole answer before they send any of it, so a long request takes a while. A request with no answer by then is tried again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "许多服务器会先生成完整的回答再发送，所以较长的请求需要一些时间。超过此时间仍无回答的请求会重试。"
+          }
+        }
+      }
+    },
     "Margins" : {
       "comment" : "Space left and right of the reading text.",
       "localizations" : {
@@ -5780,6 +6012,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "分钟"
+          }
+        }
+      }
+    },
+    "Model" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型"
+          }
+        }
+      }
+    },
+    "Models on the Server" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器上的模型"
           }
         }
       }
@@ -6200,6 +6452,16 @@
         }
       }
     },
+    "No Limit" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不限"
+          }
+        }
+      }
+    },
     "No Role" : {
       "comment" : "Advanced: no role.",
       "localizations" : {
@@ -6419,6 +6681,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未下载"
+          }
+        }
+      }
+    },
+    "Not Needed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不需要"
           }
         }
       }
@@ -6738,6 +7010,16 @@
         }
       }
     },
+    "On: the speed is sent with each request and the server speaks at it. Off: the voice always speaks at 1×. Changing it makes new audio." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开：每次请求都会发送语速，由服务器按该语速朗读。关闭：此声音始终以 1× 朗读。更改此项会生成新的音频。"
+          }
+        }
+      }
+    },
     "Only Microsoft Azure speech services are supported for now." : {
       "localizations" : {
         "en" : {
@@ -6851,6 +7133,17 @@
         }
       }
     },
+    "OpenAI-Compatible" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI 兼容"
+          }
+        }
+      },
+      "comment" : "Add Voice: a speech server with OpenAI's API (OpenAI's own, or one you run, such as Qwen3-TTS or Kokoro); also the title of its setup's first page."
+    },
     "Opens a book in HereBook's reader." : {
       "localizations" : {
         "en" : {
@@ -6863,6 +7156,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在 HereBook 的阅读器中打开一本书。"
+          }
+        }
+      }
+    },
+    "Optional" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可选"
           }
         }
       }
@@ -7826,6 +8129,16 @@
         }
       }
     },
+    "Refresh the Server's Lists" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刷新服务器列表"
+          }
+        }
+      }
+    },
     "Region" : {
       "comment" : "Azure setup page 1 row, the region list's title, and the editor's Region row.",
       "localizations" : {
@@ -7964,6 +8277,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "用新文件替换“%@”？"
+          }
+        }
+      }
+    },
+    "Request Size" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请求大小"
+          }
+        }
+      }
+    },
+    "Requests at Once" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同时请求数"
+          }
+        }
+      }
+    },
+    "Requests per Minute" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每分钟请求数"
           }
         }
       }
@@ -8130,6 +8473,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保存主题"
+          }
+        }
+      }
+    },
+    "Saved in the Keychain" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存在钥匙串中"
           }
         }
       }
@@ -8344,6 +8697,16 @@
         }
       }
     },
+    "Server" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器"
+          }
+        }
+      }
+    },
     "Server Audio Ready" : {
       "localizations" : {
         "en" : {
@@ -8356,6 +8719,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已缓冲的服务器音频"
+          }
+        }
+      }
+    },
+    "Server Changes Speed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由服务器调整语速"
+          }
+        }
+      }
+    },
+    "Server Limits" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器限制"
           }
         }
       }
@@ -8453,18 +8836,12 @@
         }
       }
     },
-    "Server voices are off until you agree to send the text being read to Microsoft Azure." : {
+    "Server voices are off until you agree to send the text being read to the voices' servers." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Server voices are off until you agree to send the text being read to Microsoft Azure."
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在你同意将朗读的文字发送给 Microsoft Azure 之前，不会使用服务器语音。"
+            "value" : "在你同意将朗读的文字发送给语音的服务器之前，不会使用服务器语音。"
           }
         }
       }
@@ -8480,18 +8857,12 @@
         }
       }
     },
-    "Server voices are synthetic voices made by Microsoft Azure." : {
+    "Server voices are synthetic voices, made by Microsoft Azure or by the server you added." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Server voices are synthetic voices made by Microsoft Azure."
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务器语音是由 Microsoft Azure 合成的语音。"
+            "value" : "服务器语音是由 Microsoft Azure 或你添加的服务器合成的语音。"
           }
         }
       }
@@ -8650,6 +9021,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "以歌词形式显示句子"
+          }
+        }
+      }
+    },
+    "Shown As" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示为"
           }
         }
       }
@@ -9980,6 +10361,16 @@
         }
       }
     },
+    "The first request after you press play or jump somewhere is small, so audio starts soon. A server that makes the whole answer before sending it makes you wait for all of a request; smaller later requests start sooner, larger ones make fewer requests. Up to 4,096 characters." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按下播放或跳转后的第一次请求较小，以便尽快开始播放。先生成完整回答再发送的服务器会让你等完整个请求；较小的后续请求开始得更快，较大的请求次数更少。最多 4,096 个字符。"
+          }
+        }
+      }
+    },
     "The first request after you press play or jump somewhere is small, so you don't pay for much audio at a place you leave quickly, and a slow connection isn't kept busy with audio you won't hear." : {
       "comment" : "Advanced: the First Request footer.",
       "localizations" : {
@@ -10205,6 +10596,16 @@
         }
       }
     },
+    "The name the server takes, and the name HereBook shows (optional)." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器使用的名称，以及 HereBook 显示的名称（可选）。"
+          }
+        }
+      }
+    },
     "The number in the chapter's title, such as 3 for “第3章” or “Chapter 3”. Used when no chapter is picked." : {
       "comment" : "Shortcuts app: description of Go to Chapter's Chapter Number parameter.",
       "localizations" : {
@@ -10301,6 +10702,116 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "区域和密钥不能更改。要使用其他密钥，请添加新语音。"
+          }
+        }
+      }
+    },
+    "The server and key can't be changed. To use another, add a new voice." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器和密钥不能更改。要使用其他服务器或密钥，请添加新语音。"
+          }
+        }
+      }
+    },
+    "The server couldn't use this request. Check the model and the voice." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器无法处理此请求。请检查模型和声音。"
+          }
+        }
+      }
+    },
+    "The server didn't accept this API key." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器不接受此 API 密钥。"
+          }
+        }
+      }
+    },
+    "The server doesn't list its models. Enter the name its documentation gives." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此服务器不提供模型列表。请输入其文档中给出的名称。"
+          }
+        }
+      }
+    },
+    "The server had a problem. Try again later." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器出现问题。请稍后再试。"
+          }
+        }
+      }
+    },
+    "The server is busy. Try again in a minute." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器正忙。请一分钟后再试。"
+          }
+        }
+      }
+    },
+    "The server is sent the voice name; HereBook shows the name you give it. Add the names your server takes, such as Qwen3-TTS's vivian or aiden." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送给服务器的是声音名称；HereBook 显示你为它起的名字。请添加你的服务器支持的名称，例如 Qwen3-TTS 的 vivian 或 aiden。"
+          }
+        }
+      }
+    },
+    "The server refused the request (%lld). Check the model and the voice." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器拒绝了请求（%lld）。请检查模型和声音。"
+          }
+        }
+      }
+    },
+    "The server refused the request (%lld): %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器拒绝了请求（%lld）：%@"
+          }
+        }
+      }
+    },
+    "The server's OpenAI-compatible address, usually ending in /v1. HereBook asks it for speech at /audio/speech." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器的 OpenAI 兼容地址，通常以 /v1 结尾。HereBook 会向它的 /audio/speech 请求语音。"
+          }
+        }
+      }
+    },
+    "The server's answer isn't MP3 audio HereBook can play." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器的回答不是 HereBook 能播放的 MP3 音频。"
           }
         }
       }
@@ -10525,6 +11036,26 @@
         }
       }
     },
+    "This address answered, but not as an OpenAI-compatible server. Check the address; it usually ends in /v1." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此地址有回应，但不是 OpenAI 兼容服务器。请检查地址，它通常以 /v1 结尾。"
+          }
+        }
+      }
+    },
+    "This address isn't https, so the key is sent unencrypted. Use it only on a network you trust." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此地址不是 https，密钥会以未加密的方式发送。请只在你信任的网络中使用。"
+          }
+        }
+      }
+    },
     "This book is protected by DRM and can't be opened." : {
       "localizations" : {
         "en" : {
@@ -10638,6 +11169,16 @@
         }
       }
     },
+    "This isn't JSON yet. The last fields that were valid are kept." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这还不是有效的 JSON。将保留上次有效的字段。"
+          }
+        }
+      }
+    },
     "This item no longer exists." : {
       "localizations" : {
         "en" : {
@@ -10730,6 +11271,16 @@
         }
       }
     },
+    "This server needs an API key." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此服务器需要 API 密钥。"
+          }
+        }
+      }
+    },
     "This value can't be saved." : {
       "localizations" : {
         "en" : {
@@ -10753,6 +11304,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此声音始终以 1× 语速朗读。"
+          }
+        }
+      }
+    },
+    "This voice always speaks at 1×: Server Changes Speed is off in Advanced." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此声音始终以 1× 朗读：“高级”中的“由服务器调整语速”已关闭。"
           }
         }
       }
@@ -11189,6 +11750,16 @@
         }
       }
     },
+    "Use the Server's List" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用服务器的列表"
+          }
+        }
+      }
+    },
     "Used" : {
       "comment" : "Usage meter row: counted characters used this month (已用).",
       "localizations" : {
@@ -11316,6 +11887,16 @@
         }
       }
     },
+    "Voice Name" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "声音名称"
+          }
+        }
+      }
+    },
     "Voice settings error" : {
       "comment" : "Short status of a cloud voice config (PLAN 6.7 state configError).",
       "localizations" : {
@@ -11416,6 +11997,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "等待服务器语音"
+          }
+        }
+      }
+    },
+    "Wait for an Answer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待回答"
           }
         }
       }
@@ -11840,12 +12431,12 @@
         }
       }
     },
-    "When you listen with a server voice, the text being read is sent to Microsoft Azure, using your own key and the region you chose for the voice. Azure turns it into speech and sends the audio back." : {
+    "When you listen with a server voice, the text being read is sent to that voice's server: Microsoft Azure, with your own key and the region you chose, or the OpenAI-compatible server you added. The server turns it into speech and sends the audio back." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用服务器语音收听时，正在朗读的文字会用你自己的密钥，发送到你为该语音选择的区域的 Microsoft Azure。Azure 将文字转为语音，再把音频传回。"
+            "value" : "使用服务器语音收听时，正在朗读的文字会发送到该语音的服务器：用你自己的密钥发送到你选择的区域的 Microsoft Azure，或发送到你添加的 OpenAI 兼容服务器。服务器将文字转为语音，再把音频传回。"
           }
         }
       }
@@ -12544,6 +13135,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@”已导入。"
+          }
+        }
+      }
+    },
+    "“%@” is set by HereBook and can't be an extra field." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”由 HereBook 设置，不能作为额外字段。"
           }
         }
       }

@@ -89,7 +89,7 @@ public struct AheadPlanner: Sendable, Hashable {
         firstByteSeconds: TimeInterval = SynthesisSeeds.firstByteSeconds
     ) {
         self.policy = policy
-        self.requestSize = RequestSize.clamped(requestSize)
+        self.requestSize = RequestSize.clamped(requestSize, to: RequestSize.largestRange)
         self.latency = latency
         self.audio = audio ?? AudioLengthModel(perCharacter: policy.secondsPerCharacter, perRequest: 0)
         self.firstByteSeconds = firstByteSeconds.isFinite ? max(firstByteSeconds, 0) : SynthesisSeeds.firstByteSeconds

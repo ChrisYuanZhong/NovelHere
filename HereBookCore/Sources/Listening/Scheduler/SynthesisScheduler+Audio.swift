@@ -173,7 +173,9 @@ extension SynthesisScheduler {
             guard let coverage = audio[fingerprint]?.coverage else { continue }
             let free = coverage.pieces.filter { piece in !holds.contains { $0.holds(piece) } }
             guard let newest = free.map(\.createdAt).max() else { continue }
-            let config = roster.all.first { $0.azure?.voice == fingerprint.voice }
+            let config = roster.all.first {
+                $0.voice?.fingerprint.serviceFamily == fingerprint.serviceFamily && $0.voice?.voice == fingerprint.voice
+            }
             result.append(SourcedCoverage(
                 origin: .buffer, configID: config?.id ?? "", fingerprint: fingerprint, voiceName: fingerprint.voice,
                 speed: Self.speed(of: fingerprint), madeAt: newest,

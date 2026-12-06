@@ -58,7 +58,7 @@ struct AzureSpendGuardTests {
 
     static func sample(_ text: String, guard spendGuard: AzureSpendGuard) -> RequestFactory.Text {
         RequestFactory.sample(
-            text: text, config: Fake.config, secret: secret, secrets: Fake.secrets(), timeoutSeconds: 15,
+            text: text, config: .azure(Fake.config), secret: secret, secrets: Fake.secrets(), timeoutSeconds: 15,
             endpoint: nil, budget: spendGuard)
     }
 
@@ -176,7 +176,7 @@ struct AzureSpendGuardTests {
         fast.serverRate = "1.50"
         let plain = BillableCounter.count(text: "你好。", config: Fake.config)
         _ = RequestFactory.sample(
-            text: "你好。", config: fast, secret: Self.secret, secrets: Fake.secrets(), timeoutSeconds: 15, endpoint: nil,
+            text: "你好。", config: .azure(fast), secret: Self.secret, secrets: Fake.secrets(), timeoutSeconds: 15, endpoint: nil,
             budget: spendGuard)
         #expect(spendGuard.remainder == Budget(requests: 9, characters: 2_000 - plain - 31))
     }

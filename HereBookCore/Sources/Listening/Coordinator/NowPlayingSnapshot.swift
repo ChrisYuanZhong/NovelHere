@@ -50,6 +50,12 @@ public enum SpeedSupport: Sendable, Hashable {
         voice.contains(":") ? .fixed : .full
     }
 
+    /// A cloud voice by its fingerprint (`VoiceFingerprint.isFixedSpeed`): every provider's
+    /// rule, an OpenAI-compatible server that doesn't take `speed` included (decision 96).
+    public static func cloudVoice(_ fingerprint: VoiceFingerprint) -> SpeedSupport {
+        fingerprint.isFixedSpeed ? .fixed : .full
+    }
+
     /// The on-device voices, which reach `maximumRate` at most (`LocalVoiceProvider`).
     public static func onDevice(maximumRate: Double) -> SpeedSupport {
         let range = PlaybackRate.range

@@ -22,18 +22,18 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
     @Test func everyUsableConfigIsAskedAtTheDemandsSpeed() {
         let roster = ConfigRoster([Configs.a, Configs.b, Self.fixed], synthesisRate: 1.35)
         #expect(roster.synthesisRate == 1.35)
-        #expect(roster.usable.map(\.azure.serverRate) == ["1.35", "1.35", nil])
+        #expect(roster.usable.map(\.voice.serverRate) == ["1.35", "1.35", nil])
         #expect(roster.usable[0].fingerprint.serverRate == "1.35")
         #expect(roster.usable[0].fingerprint.ignoringRate == Configs.azureA.fingerprint)
         // A Fixed Speed voice speaks at 1×: no rate in its request nor its fingerprint.
         #expect(roster.usable[2].fingerprint.serverRate == nil)
         // At 1× nothing is sent, and the fingerprints are build 1's.
         let normal = roster.at(rate: 1)
-        #expect(normal.usable.allSatisfy { $0.azure.serverRate == nil })
+        #expect(normal.usable.allSatisfy { $0.voice.serverRate == nil })
         #expect(normal.usable[0].fingerprint == Configs.azureA.fingerprint)
         // The speed is normalized to the 0.05 grid.
-        #expect(ConfigRoster([Configs.a], synthesisRate: 1.333).usable[0].azure.serverRate == "1.35")
-        #expect(ConfigRoster([Configs.a], synthesisRate: 3).usable[0].azure.serverRate == "2.00")
+        #expect(ConfigRoster([Configs.a], synthesisRate: 1.333).usable[0].voice.serverRate == "1.35")
+        #expect(ConfigRoster([Configs.a], synthesisRate: 3).usable[0].voice.serverRate == "2.00")
         #expect(ConfigRoster([Configs.a], synthesisRate: .nan).synthesisRate == 1)
         // The fingerprints change with the speed, and only for the configs that take prosody.
         #expect(roster.fingerprints != normal.fingerprints)
@@ -44,12 +44,12 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
     /// at the demand's rate; a Fixed Speed voice at none.
     @Test func eachConfigIsAskedAtItsOwnSpeed() {
         let roster = ConfigRoster([Configs.a, Configs.b, Self.fixed], speeds: ["a": 1.25, "b": 0.8, "hd": 1.5])
-        #expect(roster.usable.map(\.azure.serverRate) == ["1.25", "0.80", nil])
+        #expect(roster.usable.map(\.voice.serverRate) == ["1.25", "0.80", nil])
         #expect(roster.speeds == ["a": 1.25, "b": 0.8, "hd": 1.5] && roster.synthesisRate == 1)
         #expect(roster.asks(at: 1, speeds: ["a": 1.25, "b": 0.8, "hd": 1.5]))
         #expect(!roster.asks(at: 1, speeds: ["a": 1.25]))
         let partly = ConfigRoster([Configs.a, Configs.b], synthesisRate: 1.5, speeds: ["a": 1])
-        #expect(partly.usable.map(\.azure.serverRate) == [nil, "1.50"])
+        #expect(partly.usable.map(\.voice.serverRate) == [nil, "1.50"])
         // Another speed for one config changes its fingerprint alone.
         let changed = roster.at(rate: 1, speeds: ["a": 1.5, "b": 0.8, "hd": 1.5])
         #expect(changed.usable[0].fingerprint != roster.usable[0].fingerprint)
@@ -82,8 +82,8 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         var template = Configs.azureA
         template.serverRate = "0.80"
         let pushed = SchedulerConfig(id: "a", azure: template, tier: .f0, keyFingerprint: "fp-a")
-        #expect(ConfigRoster([pushed]).usable[0].azure.serverRate == nil)
-        #expect(ConfigRoster([pushed], synthesisRate: 1.5).usable[0].azure.serverRate == "1.50")
+        #expect(ConfigRoster([pushed]).usable[0].voice.serverRate == nil)
+        #expect(ConfigRoster([pushed], synthesisRate: 1.5).usable[0].voice.serverRate == "1.50")
         // The pushed config stays as it was pushed.
         #expect(ConfigRoster([pushed], synthesisRate: 1.5).usable[0].config.azure?.serverRate == "0.80")
     }
@@ -216,7 +216,7 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         await harness.settle()
         try #require(harness.requests.count == 1)
         // Planned with the new settings, from the anchor.
-        #expect(harness.requests[0].request.config.pitch == "+10%")
+        #expect(harness.requests[0].request.config.azure?.pitch == "+10%")
         #expect(await harness.piece(of: 0)?.range.lowerBound == 10)
         // A later push without a revision keeps it: nothing is held.
         await harness.scheduler.setConfigs([edited])

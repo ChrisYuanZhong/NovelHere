@@ -12,17 +12,23 @@ import TTSPlanning
 public struct SchedulerConfig: Sendable, Equatable, Identifiable {
     /// `StoredCloudConfig.id`; also the `SecretReference.configID` of its key.
     public var id: String
-    /// The native Azure provider's view of the config; nil for a config of a shape v1
-    /// cannot use. Such a config is listed (`LinkState.unusable`) and never offered to the
-    /// gate.
-    public var azure: AzureVoiceConfig?
+    /// The provider's view of the config (Azure, or an OpenAI-compatible server, decision
+    /// 96); nil for a config of a shape this build cannot use. Such a config is listed
+    /// (`LinkState.unusable`) and never offered to the gate.
+    public var voice: CloudVoiceConfig?
+
+    /// The Azure settings of an Azure voice.
+    public var azure: AzureVoiceConfig? {
+        get { voice?.azure }
+        set { voice = newValue.map(CloudVoiceConfig.azure) }
+    }
     public var isEnabled: Bool
     public var tier: ConfigTier
     /// `StoredCloudConfig.hasSucceededBefore` (decides `configError` vs network trouble).
     public var hasSucceededBefore: Bool
     /// "每次请求字数" (PLAN 6.2), the later requests of design-2 §2.1: the user's value, else
-    /// the config's `maxWordCount` (`AzureVoiceConfig.maxRequestCharacters`), clamped to
-    /// `RequestSize.range`.
+    /// the config's `maxWordCount` (`CloudVoiceConfig.maxRequestCharacters`), clamped to
+    /// the provider's `CloudVoiceConfig.requestSizeRange`.
     public var requestSize: Int
     /// "首次请求" (design-2 §2.1): the first request after Play, a seek or a retune,
     /// clamped to `FirstRequestSize.range`; 100 for a config that never set one. In use it
@@ -38,22 +44,36 @@ public struct SchedulerConfig: Sendable, Equatable, Identifiable {
     public var usageResetDay: Int?
 
     public init(
-        id: String, azure: AzureVoiceConfig?, isEnabled: Bool = true, tier: ConfigTier = .unknown,
+        id: String, voice: CloudVoiceConfig?, isEnabled: Bool = true, tier: ConfigTier = .unknown,
         hasSucceededBefore: Bool = false, requestSize: Int? = nil,
         requestsPerMinute: Int = ProviderLimitDefaults.requestsPerMinute, keyFingerprint: String?,
         usageResetDay: Int? = nil, firstRequestSize: Int? = nil
     ) {
         self.id = id
-        self.azure = azure
+        self.voice = voice
         self.isEnabled = isEnabled
         self.tier = tier
         self.hasSucceededBefore = hasSucceededBefore
         self.requestSize = RequestSize.clamped(
-            requestSize ?? azure?.maxRequestCharacters ?? RequestSize.defaultCharacters)
+            requestSize ?? voice?.maxRequestCharacters ?? RequestSize.defaultCharacters,
+            to: voice?.requestSizeRange ?? RequestSize.range)
         self.firstRequestSize = FirstRequestSize.clamped(firstRequestSize ?? FirstRequestSize.defaultCharacters)
         self.requestsPerMinute = max(1, requestsPerMinute)
         self.keyFingerprint = keyFingerprint
         self.usageResetDay = usageResetDay
+    }
+
+    /// An Azure voice's config.
+    public init(
+        id: String, azure: AzureVoiceConfig?, isEnabled: Bool = true, tier: ConfigTier = .unknown,
+        hasSucceededBefore: Bool = false, requestSize: Int? = nil,
+        requestsPerMinute: Int = ProviderLimitDefaults.requestsPerMinute, keyFingerprint: String?,
+        usageResetDay: Int? = nil, firstRequestSize: Int? = nil
+    ) {
+        self.init(
+            id: id, voice: azure.map(CloudVoiceConfig.azure), isEnabled: isEnabled, tier: tier,
+            hasSucceededBefore: hasSucceededBefore, requestSize: requestSize, requestsPerMinute: requestsPerMinute,
+            keyFingerprint: keyFingerprint, usageResetDay: usageResetDay, firstRequestSize: firstRequestSize)
     }
 }
 

@@ -187,10 +187,10 @@ extension HereBookServices {
     /// requests, not what the stored audio is worth.
     static func currentFingerprints(_ configs: [StoredCloudConfig]) -> Set<VoiceFingerprint> {
         Set(configs.compactMap { config in
-            guard config.isEnabled, config.keyFingerprint != nil, let azure = StoredConfigShape(config).azure else {
+            guard config.isEnabled, config.keyFingerprint != nil, let voice = StoredConfigShape(config).voice else {
                 return nil
             }
-            return azure.atSpeed(config.speed ?? PlaybackRate.normal).fingerprint
+            return voice.atSpeed(config.speed ?? PlaybackRate.normal).fingerprint
         })
     }
 

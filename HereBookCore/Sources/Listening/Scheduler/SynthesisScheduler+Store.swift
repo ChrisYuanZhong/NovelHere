@@ -26,7 +26,7 @@ extension SynthesisScheduler {
     /// High, so the check is not half of what a piece needs).
     func storeProbeBytes(for config: ConfigRoster.Usable) -> Int {
         let seconds = Double(requestSize(of: config)) * secondsPerCharacter(for: config.fingerprint)
-        return Int(seconds * Double(SchedulerTuning.bytesPerSecond(of: config.azure)))
+        return Int(seconds * Double(SchedulerTuning.bytesPerSecond(of: config.voice)))
     }
 
     /// The store check for playback: its chapter and the config it would buy from.

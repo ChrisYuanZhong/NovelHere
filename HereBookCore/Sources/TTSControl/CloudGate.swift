@@ -417,7 +417,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             return .runReachabilityCheck(checkPermit(host: entry.host, link: link, isForced: false))
         }
 
-        let size = RequestSize.clamped(userSize)
+        let size = RequestSize.clamped(userSize, to: RequestSize.largestRange)
         var linkCap = size
         switch link.phase {
         case .trusted:

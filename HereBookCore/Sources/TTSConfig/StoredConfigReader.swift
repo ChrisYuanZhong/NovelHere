@@ -27,6 +27,8 @@ public enum StoredConfigReader {
     /// What a stored config is.
     public enum Kind: Sendable, Equatable {
         case azure(AzureVoiceConfig)
+        /// A voice of an OpenAI-compatible server (decision 96), in HereBook's own format.
+        case openAICompatible(OpenAICompatibleVoiceConfig)
         /// A config an earlier build imported that the native provider cannot use: listed
         /// ("暂不支持", PLAN 5.2) with Remove.
         case unsupported(UnsupportedReason)
@@ -34,6 +36,13 @@ public enum StoredConfigReader {
 
     /// Decides what a stored config is.
     public static func classify(_ json: JSONValue) -> Kind {
+        if json["_ClassName"]?.stringValue == OpenAICompatibleVoiceConfig.className {
+            do {
+                return .openAICompatible(try OpenAICompatibleVoiceConfig.read(from: json))
+            } catch {
+                return .unsupported(error)
+            }
+        }
         do {
             return .azure(try azureConfig(from: json))
         } catch {
