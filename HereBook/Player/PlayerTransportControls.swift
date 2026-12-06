@@ -7,9 +7,9 @@ import TTSPlanning
 /// 66: the sentence buttons gone; decision 68: Stop after Play, the two a pair 20 points
 /// apart, the step buttons 40 points from the pair), and at the large height previous / next
 /// chapter under them (the compact player has none, decision 65). Stop shows only while the
-/// open book has a listening position, and keeps its room while hidden, so Play never moves
-/// (it then sits about 32 points left of the row's center); after a Stop, VoiceOver's focus
-/// goes to Play. Every move goes to the
+/// open book has a listening position; as it comes or goes the row slides to its new layout,
+/// so with Stop gone Play sits in the row's center (the owner's request, decision 95: its
+/// empty room looked wrong); after a Stop, VoiceOver's focus goes to Play. Every move goes to the
 /// coordinator, which lands it on a sentence start (PLAN 6.11: seconds are listening time at
 /// the current speed) and keeps playing if it was; a move that fails shows as the snapshot's
 /// `lastError`.
@@ -46,12 +46,13 @@ struct PlayerTransportControls: View {
                 HStack(spacing: Self.pairSpacing) {
                     PlayerPlayPauseButton(font: .system(.largeTitle))
                         .accessibilityFocused($isPlayFocused)
-                    PlayerStopButton(place: .fullPlayer, font: .title2, keepsRoomWhenHidden: true) {
+                    PlayerStopButton(place: .fullPlayer, font: .title2) {
                         isPlayFocused = true
                     }
                 }
                 stepButton(.forward, go: steps.goStep(.buttons), jump: steps.jumpStep(.buttons), style: style)
             }
+            .animation(.smooth, value: PlayerStopButton.shows(for: model.playing))
             .font(.title2)
             .buttonStyle(.plain)
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)

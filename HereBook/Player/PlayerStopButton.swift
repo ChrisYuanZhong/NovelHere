@@ -4,22 +4,25 @@ import SwiftUI
 
 /// Stop Listening (requests-10b/10c, decision 68), after Play wherever the app has one: stops
 /// the open book and clears its listening position (`AppModel.stopOpenBook`), with no
-/// confirmation. Shown only while `model.playing.hasListeningPosition`; with
-/// `keepsRoomWhenHidden` (the full player) it keeps its room while hidden, so Play never moves.
+/// confirmation. Shown only while there is something to stop (`shows`), fading in or out as
+/// it comes and goes; the full player animates its row's layout with it, so Play slides to
+/// the row's center when Stop goes (the owner's request, decision 95).
 struct PlayerStopButton: View {
     @Environment(AppModel.self) private var model
     let place: ListeningStopPlace
     var font: Font = .title3
-    /// Keeps its room while hidden: the full player's row never moves.
-    var keepsRoomWhenHidden = false
     /// After the Stop has run (the full player moves VoiceOver's focus to Play).
     var onStopped: (() -> Void)?
 
+    /// Whether Stop shows for `playing`: while it has a listening position, and also for the
+    /// book that ended, which has none left (the end counts as a Stop, decision 91): its Stop
+    /// puts the finished players away.
+    static func shows(for playing: NowPlayingParts) -> Bool {
+        playing.hasListeningPosition || playing.state == .ended
+    }
+
     var body: some View {
-        // Also for the book that ended, which has no listening position left (the end counts
-        // as a Stop, decision 91): its Stop puts the finished players away.
-        let shows = model.playing.hasListeningPosition || model.playing.state == .ended
-        if shows || keepsRoomWhenHidden {
+        if Self.shows(for: model.playing) {
             Button {
                 Task {
                     await model.stopOpenBook(from: place)
@@ -34,10 +37,7 @@ struct PlayerStopButton: View {
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Stop Listening"))
             .accessibilityHint(Text("Clears this book's listening position."))
-            .opacity(shows ? 1 : 0)
-            .allowsHitTesting(shows)
-            .accessibilityHidden(!shows)
-            .animation(.easeInOut(duration: 0.2), value: shows)
+            .transition(.opacity)
         }
     }
 }
