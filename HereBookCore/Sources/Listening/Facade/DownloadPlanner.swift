@@ -133,8 +133,8 @@ enum DownloadPlanner {
     }
 
     /// Counted characters per TTS character, with no markup (`CloudVoiceConfig.countedText`):
-    /// about 1.97 for a Chinese book on Azure, which counts the escaped text with Han
-    /// characters twice; about 1 on an OpenAI-compatible server, which counts what is sent.
+    /// about 1 on either service, which count every character once (decision 98); Azure
+    /// counts the escaped text, so `&` and `<` count more.
     static func countedRatio(_ chapter: PreparedChapter, voice: CloudVoiceConfig) -> Double {
         var tts = 0
         var counted = 0

@@ -153,10 +153,10 @@ public struct BufferPolicy: Sendable, Hashable {
     }
 
     /// Share of a monthly allowance that filling the whole ahead buffer once uses
-    /// ("每次定位约使用 x% 月额度", PLAN 6.3; not shown yet). Chinese text is counted twice
-    /// per character.
+    /// ("每次定位约使用 x% 月额度", PLAN 6.3; not shown yet). Every character counts once
+    /// (decision 98).
     public func aheadAllowanceShare(
-        billablePerCharacter: Double = 2,
+        billablePerCharacter: Double = 1,
         monthlyAllowance: Int = ProviderLimitDefaults.monthlyAllowance
     ) -> Double {
         guard monthlyAllowance > 0 else { return 0 }

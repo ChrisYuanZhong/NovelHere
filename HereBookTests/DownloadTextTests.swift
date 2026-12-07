@@ -39,7 +39,7 @@ struct DownloadTextTests {
             pauseDetail: detail, activity: state == .active ? activity : nil, sortOrder: 1, requestedSeconds: requested,
             speed: 1.2, allowsCellular: false, start: TextPosition(chapterIndex: 11), end: TextPosition(chapterIndex: 62),
             startChapterTitle: "第十二章", endChapterTitle: "第六十三章", voices: voices ?? [voice("Xiaoxiao")],
-            totalCharacters: 100_000, doneCharacters: Int(100_000 * done), countedCharacters: Int(200_000 * done),
+            totalCharacters: 100_000, doneCharacters: Int(100_000 * done), countedCharacters: Int(100_000 * done),
             listeningSeconds: listened, byteCount: 324_000_000, holes: holes, matchesCurrentSettings: note == nil,
             createdAt: Date(timeIntervalSince1970: 0), finishedAt: finishedAt, playbackNote: note)
     }
@@ -238,8 +238,8 @@ struct DownloadTextTests {
                 == "15 hr · 324 MB. Downloading it again uses about 108% of a month's free characters.")
         #expect(DownloadText.deleteMessage(seconds: 15 * 3600, bytes: 324_000_000, share: nil, locale: Self.english) == "15 hr · 324 MB.")
         #expect(DownloadText.deleteMessage(seconds: 65, bytes: 390_000, share: 0.001, locale: Self.english) == "1 min · 390 KB.")
-        // 100,000 TTS characters at 2 counted each, of 500,000: 40%.
-        #expect(DownloadText.redownloadShare([record]) == 0.4)
+        // 100,000 TTS characters at 1 counted each (decision 98), of 500,000: 20%.
+        #expect(DownloadText.redownloadShare([record]) == 0.2)
         #expect(DownloadText.redownloadShare([record], allowance: nil) == nil)
     }
 

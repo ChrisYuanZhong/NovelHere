@@ -1,4 +1,6 @@
+import Foundation
 import GRDB
+import TTSConfig
 
 /// The schema, as a list of steps (PLAN 11).
 ///
@@ -39,7 +41,43 @@ enum Schema {
         migrator.registerMigration("v8") { db in
             try db.execute(sql: v8)
         }
+        migrator.registerMigration("v9") { db in
+            try countEachCharacterOnce(db)
+        }
         return migrator
+    }
+
+    /// Decision 98: every character counts once, Chinese characters included. What earlier
+    /// builds counted for an Azure key, each Chinese character twice (nearly all the text of
+    /// the books HereBook is made for), is halved: the usage of every period and the loss
+    /// record of each key an Azure voice uses, and the counted characters and ratio of each
+    /// download made only with Azure voices. A download keeps at least its characters
+    /// covered, which a count of each character once never falls below. What an
+    /// OpenAI-compatible server counted, always each character once, is left alone.
+    static func countEachCharacterOnce(_ db: Database) throws {
+        var azureKeys: Set<String> = []
+        let configs = try Row.fetchAll(db, sql: "SELECT json, keyFingerprint FROM ttsConfig WHERE keyFingerprint IS NOT NULL")
+        for row in configs {
+            let text: String = row["json"]
+            guard let json = try? JSONValue.parse(Data(text.utf8)), case .azure = StoredConfigReader.classify(json) else {
+                continue
+            }
+            azureKeys.insert(UsageRepository.storedName(of: row["keyFingerprint"]))
+        }
+        for name in azureKeys.sorted() {
+            try db.execute(
+                sql: "UPDATE usage SET committed = committed / 2, lost = lost / 2, pending = pending / 2 WHERE keyFingerprint = ?",
+                arguments: [name])
+            try db.execute(sql: "UPDATE usageLoss SET counted = counted / 2 WHERE keyFingerprint = ?", arguments: [name])
+        }
+        try db.execute(
+            sql: """
+                UPDATE download SET
+                    countedCharacters = min(countedCharacters, max(countedCharacters / 2, doneCharacters)),
+                    countedRatio = min(countedRatio, max(countedRatio / 2, 1.0))
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM downloadVoice WHERE downloadID = download.id AND voiceFamily != 'azure')
+                """)
     }
 
     /// The one active listening progress (decision 91): the book whose listening the

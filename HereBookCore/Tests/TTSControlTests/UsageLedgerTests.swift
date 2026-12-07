@@ -267,9 +267,9 @@ private func makeLedger(
         let reservation = await ledger.reserve(billable: started.token.counted)
         let settlement = try #require(h.finish(started.token, .dropped(deliveredCharacters: 80)))
         #expect(await ledger.settle(reservation, received: settlement.usage.received, lost: settlement.usage.lost) == settlement.usage)
-        #expect(await ledger.totals() == UsageTotals(committed: 0, lost: 1440, pending: 0))
+        #expect(await ledger.totals() == UsageTotals(committed: 0, lost: 720, pending: 0))
         // Rule 6 read the same loss.
-        #expect(h.gate.lostInWindow(now: h.now) == 1440)
+        #expect(h.gate.lostInWindow(now: h.now) == 720)
     }
 
     /// The loss record that rule 6 reads survives restarts, with wall-clock ages.
@@ -278,31 +278,31 @@ private func makeLedger(
         let date = ManualDate(utcDate(2026, 11, 28, 12))
         let firstClock = ManualTimeSource(start: 50_000)
         let first = makeLedger(store: store, clock: firstClock, date: date)
-        await first.markLost(await first.reserve(billable: 2500))
+        await first.markLost(await first.reserve(billable: 1250))
         firstClock.advance(by: 600)
         date.set(utcDate(2026, 11, 28, 12, 10))
-        await first.markLost(await first.reserve(billable: 1000))
+        await first.markLost(await first.reserve(billable: 500))
         #expect(store.loadLossRecord(keyFingerprint: "key-a") == [
-            RecordedLoss(date: utcDate(2026, 11, 28, 12), counted: 2500),
-            RecordedLoss(date: utcDate(2026, 11, 28, 12, 10), counted: 1000),
+            RecordedLoss(date: utcDate(2026, 11, 28, 12), counted: 1250),
+            RecordedLoss(date: utcDate(2026, 11, 28, 12, 10), counted: 500),
         ])
 
         // A new process, five minutes later, with a monotonic clock that started over.
         date.set(utcDate(2026, 11, 28, 12, 15))
         let secondClock = ManualTimeSource(start: 7)
         let second = makeLedger(store: store, clock: secondClock, date: date)
-        #expect(await second.lostInLast(seconds: 3600) == 3500)
-        #expect(await second.recentLosses() == [LossAge(secondsAgo: 900, counted: 2500), LossAge(secondsAgo: 300, counted: 1000)])
+        #expect(await second.lostInLast(seconds: 3600) == 1750)
+        #expect(await second.recentLosses() == [LossAge(secondsAgo: 900, counted: 1250), LossAge(secondsAgo: 300, counted: 500)])
 
         var gate = CloudGate<String>()
         gate.restoreLosses(await second.recentLosses(), now: 7)
-        #expect(gate.lostInWindow(now: 7) == 3500)
+        #expect(gate.lostInWindow(now: 7) == 1750)
         #expect(gate.governor.mode(now: 7) == .careful)
 
         // It ages on the new clock from there.
         secondClock.advance(by: 2701)
-        #expect(await second.lostInLast(seconds: 3600) == 1000)
-        #expect(await second.recentLosses() == [LossAge(secondsAgo: 3001, counted: 1000)])
+        #expect(await second.lostInLast(seconds: 3600) == 500)
+        #expect(await second.recentLosses() == [LossAge(secondsAgo: 3001, counted: 500)])
         // Other keys have their own record.
         let other = makeLedger(key: "key-b", store: store, date: date)
         #expect(await other.lostInLast(seconds: 3600) == 0)

@@ -204,10 +204,6 @@ struct UsageFold: Sendable {
         }
     }
 
-    /// Counted characters per character of text in the books HereBook is made for: a Han
-    /// ideograph counts twice (PLAN 6.6). Markup and punctuation are left out of the estimate.
-    static let countedPerCharacter = 2.0
-
     var configs: [StoredCloudConfig]?
     var figures: [UsageKey: Figures] = [:]
 
@@ -225,10 +221,11 @@ struct UsageFold: Sendable {
                 ? members.first?.monthlyAllowance
                 : members.first?.monthlyAllowance ?? ProviderLimitDefaults.monthlyAllowance
             let totals = figures.totals
-            let perCharacter = countsAsSent ? 1 : Self.countedPerCharacter
+            // Every character counts once (decision 98); Azure's markup is left out of the
+            // estimate.
             let hoursLeft: Double? = allowance.flatMap { allowance in
                 let left = max(allowance - totals.committed - totals.lost - totals.pending, 0)
-                return figures.secondsPerCharacter.map { Double(left) / perCharacter * $0 / 3_600 }
+                return figures.secondsPerCharacter.map { Double(left) * $0 / 3_600 }
             }
             meters.append(UsageMeter(
                 id: key.fingerprint, configIDs: members.map(\.id),

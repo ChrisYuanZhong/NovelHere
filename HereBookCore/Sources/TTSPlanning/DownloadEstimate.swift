@@ -37,8 +37,8 @@ public struct DownloadEstimate: Sendable, Hashable {
         /// Listening seconds of the starting fingerprint's pieces already stored in the range.
         public var alreadyDownloadedSeconds: TimeInterval
         public var pace: DownloadPace
-        /// Counted characters per TTS character (about 1.97 for a Chinese book), sampled
-        /// with `BillableCounter`.
+        /// Counted characters per TTS character (about 1: every character counts once,
+        /// decision 98), sampled with `BillableCounter`.
         public var countedRatio: Double
         /// Counted characters of markup per request: `prosodyRateMarkup` at a speed other
         /// than 1x, plus the express-as wrapper when a style is set; 0 at 1x with no style.

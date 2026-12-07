@@ -113,9 +113,10 @@ extension GateAction {
     }
 }
 
-/// Counted characters of a piece of `characters` Chinese characters: 2n plus 40 of markup
-/// (80 -> 200, 700 -> 1,440, 1,000 -> 2,040, as in PLAN 6.7).
-func counted(_ characters: Int) -> Int { 2 * characters + 40 }
+/// Counted characters of a piece of `characters` Chinese characters: n plus 20 of markup
+/// (80 -> 100, 700 -> 720, 1,000 -> 1,020): each character once (decision 98), half of
+/// PLAN 6.7's figures from before, when each Chinese character counted twice.
+func counted(_ characters: Int) -> Int { characters + 20 }
 
 /// A `CloudGate` with one clock and a limiter that never says no, for rule tests. Pieces
 /// are planned exactly at the permit's cap. A class, so that its calls can stand inside

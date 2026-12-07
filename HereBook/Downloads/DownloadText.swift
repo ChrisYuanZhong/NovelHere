@@ -440,9 +440,9 @@ enum DownloadText {
         return string("\(time) · \(size). Downloading it again uses about \(percent) of a month's free characters.", locale, "Delete This Download?: its listening time and size, and the share of a month's free characters downloading it again uses (design-3 §7.5).")
     }
 
-    /// Counted characters per TTS character for a download that has counted none yet: a Han
-    /// ideograph counts twice (PLAN 6.6), and HereBook is made for Chinese books.
-    static let fallbackCountedRatio = 2.0
+    /// Counted characters per TTS character for a download that has counted none yet: every
+    /// character counts once (decision 98).
+    static let fallbackCountedRatio = 1.0
 
     /// The share of a month's free characters downloading it again uses, from its range's
     /// counted characters and `allowance` (`redownloadAllowance`); nil when unknown.

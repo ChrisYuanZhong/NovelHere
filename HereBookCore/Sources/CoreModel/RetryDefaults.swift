@@ -98,10 +98,12 @@ public enum RetryDefaults {
     // MARK: Rule 6 - waste governor
 
     public static let wasteWindowSeconds: TimeInterval = 3600
-    /// Counted characters lost in the rolling hour above which careful mode starts.
-    public static let carefulAboveLostCounted = 3_000
-    /// ... and above which strict mode starts.
-    public static let strictAboveLostCounted = 6_000
+    /// Counted characters lost in the rolling hour above which careful mode starts: 1,500
+    /// Chinese characters, the same text as the 3,000 counted before every character counted
+    /// once (decision 98).
+    public static let carefulAboveLostCounted = 1_500
+    /// ... and above which strict mode starts (6,000 before decision 98).
+    public static let strictAboveLostCounted = 3_000
     public static let carefulPieceCharacters = 150
     public static let strictPieceCharacters = RequestSize.smallPieceCharacters
     /// Strict mode: wait after each loss before the next text request.

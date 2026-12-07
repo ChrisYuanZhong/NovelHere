@@ -121,7 +121,7 @@ extension GateHarness {
         let h = GateHarness()
         h.userSize = 1000
         h.warmUp()
-        h.gate.restoreLosses([LossAge(secondsAgo: 1000, counted: 2_990)], now: h.now)
+        h.gate.restoreLosses([LossAge(secondsAgo: 1000, counted: 1_495)], now: h.now)
         #expect(h.gate.governor.mode(now: h.now) == .normal)
         #expect(h.state() == .healthy)
         let a = try #require(h.begin())
@@ -403,18 +403,18 @@ extension GateHarness {
         h.check()
         let permit = try #require(h.action().textPermit)
         #expect(permit.maxCharacters == 80)
-        #expect(h.beginText(permit, characters: 700, counted: 1440) == nil)
-        #expect(h.beginText(permit, characters: 151, counted: 342) == nil)
+        #expect(h.beginText(permit, characters: 700, counted: 720) == nil)
+        #expect(h.beginText(permit, characters: 151, counted: 171) == nil)
         #expect(h.gate.textsInFlight.isEmpty)
         // The refusal changed nothing: the permit is still good for a piece that fits.
-        #expect(h.beginText(permit, characters: 150, counted: 340) != nil)
+        #expect(h.beginText(permit, characters: 150, counted: 170) != nil)
 
         // At the user's size the cap is the limit.
         let healthy = GateHarness()
         healthy.warmUp()
         let full = try #require(healthy.action().textPermit)
-        #expect(healthy.beginText(full, characters: 701, counted: 1442) == nil)
-        #expect(healthy.beginText(full, characters: 700, counted: 1440) != nil)
+        #expect(healthy.beginText(full, characters: 701, counted: 721) == nil)
+        #expect(healthy.beginText(full, characters: 700, counted: 720) != nil)
     }
 
     /// Rule 4: "a loss at the smallest size" is about the piece that was sent. A 60-character
@@ -546,7 +546,7 @@ extension GateHarness {
         kept.startDegraded()
         #expect(kept.loseSmallPieces(5).last == 1800)
         let memory = kept.gate.linkMemory(now: kept.now)
-        let losses = (0..<5).map { LossAge(secondsAgo: TimeInterval($0) * 60, counted: 200) }
+        let losses = (0..<5).map { LossAge(secondsAgo: TimeInterval($0) * 60, counted: 100) }
         #expect(lossesInTheNext(1500, kept).count == 0)
 
         // A new process 20 s later, with what the app persisted.
@@ -569,7 +569,7 @@ extension GateHarness {
         bare.finish(first.token, .complete())
         // Losses older than the ceiling's 10 minutes change nothing.
         let old = GateHarness()
-        old.gate.restoreLosses([LossAge(secondsAgo: 700, counted: 200)], now: old.now)
+        old.gate.restoreLosses([LossAge(secondsAgo: 700, counted: 100)], now: old.now)
         #expect(old.state() == .healthy)
     }
 }
@@ -614,7 +614,7 @@ extension GateHarness {
     @Test func restoredLossesStartOnlyUnheardHostsUnproven() throws {
         let h = GateHarness()
         h.warmUp()
-        h.gate.restoreLosses([LossAge(secondsAgo: 30, counted: 200)], now: h.now)
+        h.gate.restoreLosses([LossAge(secondsAgo: 30, counted: 100)], now: h.now)
         #expect(h.state() == .healthy)
         #expect(h.action().textPermit?.maxCharacters == 700)
         // A host registered afterward has not been heard from.
@@ -636,7 +636,7 @@ extension GateHarness {
     @Test func aBufferingHoldInCarefulModeCarriesTheTimeTheModeEnds() {
         let h = GateHarness()
         h.warmUp()
-        h.gate.restoreLosses([LossAge(secondsAgo: 700, counted: 3500)], now: h.now)
+        h.gate.restoreLosses([LossAge(secondsAgo: 700, counted: 1750)], now: h.now)
         #expect(h.gate.governor.mode(now: h.now) == .careful)
         h.demand = AudioDemand(isPlaying: true, bufferedSeconds: 3000, bufferAtTarget: true, hasUnfinishedBufferingJob: true)
         #expect(h.action("a", .buffering) == .sendNothing(.downloadsPaused, wakeAt: h.now + 2900))
@@ -651,7 +651,7 @@ extension GateHarness {
     @Test func aBufferingJobWaitsInCarefulModeWithNothingPlaying() {
         let h = GateHarness()
         h.warmUp()
-        h.gate.restoreLosses([LossAge(secondsAgo: 700, counted: 3_500)], now: h.now)
+        h.gate.restoreLosses([LossAge(secondsAgo: 700, counted: 1_750)], now: h.now)
         h.demand = AudioDemand(isPlaying: false, bufferedSeconds: 0, hasUnfinishedBufferingJob: true)
         h.purpose = .buffering
         #expect(h.action() == .sendNothing(.downloadsPaused, wakeAt: h.now + 2900))
@@ -667,15 +667,15 @@ extension GateHarness {
     @Test func theGovernorSaysWhenItsModeEndsByTheWindow() {
         var governor = WasteGovernor()
         #expect(governor.modeEndsByWindowAt(now: 0) == nil)
-        governor.recordLoss(counted: 2_000, now: 0)
-        governor.recordLoss(counted: 2_000, now: 100)      // 4,000: careful
-        governor.recordLoss(counted: 3_000, now: 200)      // 7,000: strict
+        governor.recordLoss(counted: 1_000, now: 0)
+        governor.recordLoss(counted: 1_000, now: 100)      // 2,000: careful
+        governor.recordLoss(counted: 1_500, now: 200)      // 3,500: strict
         #expect(governor.mode(now: 200) == .strict)
-        // Strict ends when the sum is 6,000 or less: the first loss leaves at 3,600.
+        // Strict ends when the sum is 3,000 or less: the first loss leaves at 3,600.
         #expect(governor.modeEndsByWindowAt(now: 200) == 3600)
         #expect(governor.mode(now: 3599) == .strict)
         #expect(governor.mode(now: 3600) == .careful)
-        // Careful ends when the sum is 3,000 or less: the second leaves at 3,700.
+        // Careful ends when the sum is 1,500 or less: the second leaves at 3,700.
         #expect(governor.modeEndsByWindowAt(now: 3600) == 3700)
         #expect(governor.mode(now: 3700) == .normal)
         #expect(governor.modeEndsByWindowAt(now: 3700) == nil)

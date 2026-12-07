@@ -13,7 +13,7 @@ import Testing
         h.warmUp()
         let first = try #require(h.begin())
         let settlement = try #require(h.finish(first.token, .http(503)))
-        #expect(settlement.usage == RequestUsage(reserved: 1440, received: 0, lost: 0))
+        #expect(settlement.usage == RequestUsage(reserved: 720, received: 0, lost: 0))
         #expect(!settlement.refundLimiterSlot)
         #expect(h.state() == .serverTrouble)
         #expect(h.gate.health(for: "a")?.state == .healthy)
@@ -356,7 +356,7 @@ import Testing
         let started = try #require(h.begin())
         let settlement = try #require(h.finish(started.token, .http(status)))
         #expect(settlement.followUp == .resanitizeThenHandOn)
-        #expect(settlement.usage == RequestUsage(reserved: 1440, received: 0, lost: 0))
+        #expect(settlement.usage == RequestUsage(reserved: 720, received: 0, lost: 0))
         #expect(!settlement.refundLimiterSlot)
         #expect(h.state() == .healthy)
         #expect(h.gate.lostInWindow(now: h.now) == 0)
@@ -373,10 +373,10 @@ import Testing
         h.warmUp()
         let started = try #require(h.begin())
         let settlement = try #require(h.finish(started.token, .invalidAudio))
-        #expect(settlement.usage == RequestUsage(reserved: 1440, received: 0, lost: 1440))
+        #expect(settlement.usage == RequestUsage(reserved: 720, received: 0, lost: 720))
         #expect(settlement.followUp == .resanitizeThenHandOn)
         #expect(!settlement.refundLimiterSlot)
-        #expect(h.gate.lostInWindow(now: h.now) == 1440)
+        #expect(h.gate.lostInWindow(now: h.now) == 720)
         #expect(h.state() == .healthy)
         #expect(h.action().textPermit?.maxCharacters == 700)   // no gap, no ceiling, no check
         // Three of them reach careful mode like any other waste (rule 6).
@@ -593,7 +593,7 @@ import Testing
     @Test func carefulModeCapsPiecesAndPausesDownloadsWhileAudioPlays() throws {
         let h = GateHarness()
         h.warmUp()
-        h.gate.restoreLosses([LossAge(secondsAgo: 100, counted: 3_500)], now: h.now)
+        h.gate.restoreLosses([LossAge(secondsAgo: 100, counted: 1_750)], now: h.now)
         #expect(h.gate.governor.mode(now: h.now) == .careful)
 
         let playback = try #require(h.action("a", .playback).textPermit)

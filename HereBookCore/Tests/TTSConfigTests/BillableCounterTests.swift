@@ -11,39 +11,19 @@ import Testing
         #expect(BillableCounter.count(text: "a b\nc", config: plain) == 5)
     }
 
-    @Test func chineseCountsTwo() {
-        // 你 好 = 4, ", world!" = 8
-        #expect(BillableCounter.count(text: "你好, world!", config: plain) == 12)
-        // 5 ideographs
-        #expect(BillableCounter.count(text: "天才俱乐部", config: plain) == 10)
+    /// Decision 98: Chinese characters, kana, hangul and full-width punctuation count once,
+    /// like every other character.
+    @Test func everyCharacterCountsOnce() {
+        #expect(BillableCounter.count(text: "你好, world!", config: plain) == 10)
+        #expect(BillableCounter.count(text: "天才俱乐部", config: plain) == 5)
         // Extension B ideograph (one scalar, two UTF-16 units) and 〇
-        #expect(BillableCounter.count(text: "𠀀〇", config: plain) == 4)
-    }
-
-    @Test func kanaAndHangulCountTwo() {
-        #expect(BillableCounter.count(text: "こんにちは", config: plain) == 10)
-        #expect(BillableCounter.count(text: "カタカナ", config: plain) == 8)
-        #expect(BillableCounter.count(text: "안녕", config: plain) == 4)
-        #expect(BillableCounter.count(text: "ㄅㄆ", config: plain) == 4)
-    }
-
-    @Test func fullWidthPunctuationIsAParameter() {
-        // 4 ideographs = 8, plus "，" and "。"
-        #expect(BillableCounter.count(text: "你好，世界。", config: plain) == 12)
-        #expect(BillableCounter.count(text: "你好，世界。", config: plain, fullWidthPunctuationCountsDouble: true) == 12)
-        #expect(BillableCounter.count(text: "你好，世界。", config: plain, fullWidthPunctuationCountsDouble: false) == 10)
-        // 《 》 、 ！ ？ ： ； （ ） and the ideographic space
-        #expect(BillableCounter.count(text: "《》、！？：；（）\u{3000}", config: plain) == 20)
-        #expect(BillableCounter.count(text: "《》、！？：；（）\u{3000}", config: plain, fullWidthPunctuationCountsDouble: false) == 10)
-        // Full-width letters and digits follow the same switch.
-        #expect(BillableCounter.count(text: "Ａ１", config: plain) == 4)
-        #expect(BillableCounter.count(text: "Ａ１", config: plain, fullWidthPunctuationCountsDouble: false) == 2)
-    }
-
-    @Test func sharedPunctuationCountsOnce() {
-        // Curly quotes, ellipsis and em dash are not full-width forms: 1 + 2 + 1 + 1 + 1 + 1
-        #expect(BillableCounter.count(text: "“你”…——", config: plain) == 7)
-        #expect(BillableCounter.count(text: "“你”…——", config: plain, fullWidthPunctuationCountsDouble: false) == 7)
+        #expect(BillableCounter.count(text: "𠀀〇", config: plain) == 2)
+        #expect(BillableCounter.count(text: "こんにちは", config: plain) == 5)
+        #expect(BillableCounter.count(text: "안녕", config: plain) == 2)
+        #expect(BillableCounter.count(text: "你好，世界。", config: plain) == 6)
+        #expect(BillableCounter.count(text: "《》、！？：；（）\u{3000}", config: plain) == 10)
+        #expect(BillableCounter.count(text: "Ａ１", config: plain) == 2)
+        #expect(BillableCounter.count(text: "“你”…——", config: plain) == 6)
         #expect(BillableCounter.count(text: "😀", config: plain) == 1)
     }
 
@@ -63,8 +43,8 @@ import Testing
         config.style = "cheerful"
         config.pitch = "+5%"
         // <mstts:express-as style="cheerful"> 35 + <prosody pitch="+5%"> 21
-        // + </prosody> 10 + </mstts:express-as> 19 = 85, text 你好 = 4
-        #expect(BillableCounter.count(text: "你好", config: config) == 89)
+        // + </prosody> 10 + </mstts:express-as> 19 = 85, text 你好 = 2
+        #expect(BillableCounter.count(text: "你好", config: config) == 87)
         #expect(BillableCounter.count(text: "", config: config) == 85)
 
         var rateOnly = plainConfig()
@@ -98,7 +78,7 @@ import Testing
         // A longer voice name or language changes the request but not the count.
         let long = AzureVoiceConfig(region: "westus", voice: "zh-CN-XiaoxiaoMultilingualNeural", language: "zh-CN")
         #expect(BillableCounter.count(text: "你好", config: long) == BillableCounter.count(text: "你好", config: plain))
-        #expect(BillableCounter.count(text: "你好", config: plain) == 4)
+        #expect(BillableCounter.count(text: "你好", config: plain) == 2)
     }
 
     @Test func countMatchesWhatTheBuilderPutsInsideVoice() throws {
@@ -115,6 +95,6 @@ import Testing
     @Test func aFullSizeRequest() {
         // 700 ideographs, the request size of the sample config.
         let text = String(repeating: "字", count: 700)
-        #expect(BillableCounter.count(text: text, config: plain) == 1400)
+        #expect(BillableCounter.count(text: text, config: plain) == 700)
     }
 }

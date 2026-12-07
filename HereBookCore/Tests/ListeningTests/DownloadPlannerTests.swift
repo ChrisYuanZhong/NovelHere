@@ -185,7 +185,7 @@ import TTSPlanning
         #expect(plan.starts.map(\.kind) == [.beginning])
         #expect(plan.speed == 1)
         #expect(plan.pace.source == .cjkSeed)
-        #expect(plan.countedRatio > 1.5)
+        #expect(abs(plan.countedRatio - 1) < 0.15)      // each character once (decision 98)
         #expect(plan.downloadsAhead == 1)
         #expect(plan.backgroundLines == [.lowPowerMode])
         #expect(plan.playFirstOrder == .default)

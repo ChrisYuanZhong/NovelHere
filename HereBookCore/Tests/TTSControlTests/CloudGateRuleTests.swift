@@ -54,7 +54,7 @@ private let needy: [(AudioDemand, TextPurpose)] = [
         #expect(h.gate.cancellationAdvice(for: started.token, now: h.now) == .recheck(at: 5))
         h.advance(to: 4)
         let settlement = try #require(h.finish(started.token, .complete()))
-        #expect(settlement.usage == RequestUsage(reserved: 1440, received: 1440, lost: 0))
+        #expect(settlement.usage == RequestUsage(reserved: 720, received: 720, lost: 0))
         #expect(h.state() == .offline)
     }
 
@@ -283,7 +283,7 @@ private let needy: [(AudioDemand, TextPurpose)] = [
         h.advance(to: 10.25)
         #expect(h.action().checkPermit != nil)
         // The old permit is refused after its time.
-        #expect(h.beginText(permit, characters: 80, counted: 200) == nil)
+        #expect(h.beginText(permit, characters: 80, counted: 100) == nil)
     }
 
     @Test func theChecksAnswerIsNeverAVerdictOnTheKeyOrTheConfig() {
@@ -539,10 +539,10 @@ private let needy: [(AudioDemand, TextPurpose)] = [
         // Text permits.
         let stale = try #require(h.action().textPermit)
         h.gate.hostAnswered(GateHarness.host, now: h.now)
-        #expect(h.beginText(stale, characters: 700, counted: 1440) == nil)
+        #expect(h.beginText(stale, characters: 700, counted: 720) == nil)
         let fresh = try #require(h.action().textPermit)
-        #expect(h.beginText(fresh, characters: 700, counted: 1440) != nil)
-        #expect(h.beginText(fresh, characters: 700, counted: 1440) == nil)
+        #expect(h.beginText(fresh, characters: 700, counted: 720) != nil)
+        #expect(h.beginText(fresh, characters: 700, counted: 720) == nil)
     }
 
     @Test func askingIsPure() {
@@ -586,7 +586,7 @@ private let needy: [(AudioDemand, TextPurpose)] = [
         let started = try #require(h.begin())
         let settlement = try #require(h.finish(started.token, .dropped(deliveredCharacters: 38)))
         // Counted in full and lost in full: nothing of a broken transfer is kept (decision 81).
-        #expect(settlement.usage == RequestUsage(reserved: 1440, received: 0, lost: 1440))
+        #expect(settlement.usage == RequestUsage(reserved: 720, received: 0, lost: 720))
         #expect(settlement.followUp == .requestAgainThroughGate)
         h.check()
         #expect(try #require(h.action().textPermit).maxCharacters == 38)
@@ -909,10 +909,10 @@ private let needy: [(AudioDemand, TextPurpose)] = [
             return h
         }
         let canceled = try afterLoss(networkWentAway: true)
-        #expect(canceled.gate.lostInWindow(now: canceled.now) == 200)
+        #expect(canceled.gate.lostInWindow(now: canceled.now) == 100)
         #expect(canceled.action().checkPermit != nil)   // no gap
         let plain = try afterLoss(networkWentAway: false)
-        #expect(plain.gate.lostInWindow(now: plain.now) == 200)
+        #expect(plain.gate.lostInWindow(now: plain.now) == 100)
         #expect(plain.action() == .sendNothing(.lossBackoff, wakeAt: plain.now + 15))
     }
 }
@@ -968,7 +968,7 @@ private let needy: [(AudioDemand, TextPurpose)] = [
     @Test func carefulModeCapsPiecesAt150AndPausesBuffering() throws {
         let h = GateHarness()
         h.warmUp()
-        h.gate.restoreLosses([LossAge(secondsAgo: 400, counted: 3001)], now: h.now)
+        h.gate.restoreLosses([LossAge(secondsAgo: 400, counted: 1501)], now: h.now)
         #expect(h.gate.governor.mode(now: h.now) == .careful)
         #expect(try #require(h.action().textPermit).maxCharacters == 150)
         // One request in flight while the governor is not normal.
@@ -983,7 +983,7 @@ private let needy: [(AudioDemand, TextPurpose)] = [
     @Test func strictModeCapsPiecesAtEightyAndWaitsFiveMinutesAfterALoss() throws {
         let h = GateHarness()
         h.warmUp()
-        h.gate.restoreLosses([LossAge(secondsAgo: 10, counted: 6001)], now: h.now)
+        h.gate.restoreLosses([LossAge(secondsAgo: 10, counted: 3001)], now: h.now)
         #expect(h.gate.governor.mode(now: h.now) == .strict)
         #expect(h.action() == .sendNothing(.governor, wakeAt: 290))
         h.advance(to: 289)
@@ -1002,7 +1002,7 @@ private let needy: [(AudioDemand, TextPurpose)] = [
     @Test func theGovernorNeverHoldsBackALinkThatHasBecomeClean() {
         let h = GateHarness()
         h.warmUp()
-        h.gate.restoreLosses([LossAge(secondsAgo: 10, counted: 6001)], now: h.now)
+        h.gate.restoreLosses([LossAge(secondsAgo: 10, counted: 3001)], now: h.now)
         h.advance(to: 290)
         // Size-capped pieces go back to back: no gap follows a clean success.
         #expect(h.send() == 80)
@@ -1018,7 +1018,7 @@ private let needy: [(AudioDemand, TextPurpose)] = [
         h.advance(to: 320)
         #expect(h.send() == 80)
         #expect(h.gate.governor.mode(now: h.now) == .normal)
-        #expect(h.gate.lostInWindow(now: h.now) == 6001)   // the hour is still over the threshold
+        #expect(h.gate.lostInWindow(now: h.now) == 3001)   // the hour is still over the threshold
 
         var sizes: [Int] = []
         for _ in 0..<13 { sizes.append(h.send() ?? -1) }
@@ -1036,9 +1036,9 @@ private let needy: [(AudioDemand, TextPurpose)] = [
         h.gate.register("b", host: HostKey("eastasia.tts.speech.microsoft.com"))
         h.warmUp("a")
         h.warmUp("b")
-        h.gate.restoreLosses([LossAge(secondsAgo: 1800, counted: 1000)], now: h.now)
-        #expect(h.send("a", .possiblySent()) == 1000)   // 2,040 more on host a
-        #expect(h.gate.lostInWindow(now: h.now) == 3040)
+        h.gate.restoreLosses([LossAge(secondsAgo: 1800, counted: 500)], now: h.now)
+        #expect(h.send("a", .possiblySent()) == 1000)   // 1,020 more on host a
+        #expect(h.gate.lostInWindow(now: h.now) == 1520)
         #expect(h.state("b") == .healthy)
         #expect(try #require(h.action("b").textPermit).maxCharacters == 150)
     }
@@ -1052,7 +1052,7 @@ private let needy: [(AudioDemand, TextPurpose)] = [
         h.demand = AudioDemand(isPlaying: false, bufferedSeconds: 0, hasUnfinishedBufferingJob: true)
         h.purpose = .buffering
         h.warmUp()
-        h.gate.restoreLosses([LossAge(secondsAgo: 400, counted: 3001)], now: h.now)
+        h.gate.restoreLosses([LossAge(secondsAgo: 400, counted: 1501)], now: h.now)
         #expect(h.gate.governor.mode(now: h.now) == .careful)
         let ends = h.now + 3200
         #expect(h.action() == .sendNothing(.downloadsPaused, wakeAt: ends))

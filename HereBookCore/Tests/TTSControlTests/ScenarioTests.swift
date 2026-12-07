@@ -568,7 +568,7 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
         #expect(sim.violations.isEmpty, "\(sim.violations)")
         #expect(sim.localVoiceSeconds > 3500)
         #expect(sim.texts.count <= 6)
-        #expect(sim.lostCounted <= 1200)
+        #expect(sim.lostCounted <= 600)
         // The free check runs inside the gaps while the on-device voice stands in (decision
         // 80), once a minute; on this link it always passes and grants nothing.
         #expect(sim.checks.allSatisfy { $0.passed })
@@ -588,7 +588,7 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
         #expect(sim.maxInFlightOutsideHealthy <= 1)
         #expect(sim.busiestMinute <= 18)
         // Lost per hour within a set figure, and cloud audio delivered above a set share.
-        #expect(sim.lostCounted <= 7500)
+        #expect(sim.lostCounted <= 3750)
         #expect(sim.receivedCounted >= 4 * sim.lostCounted)
         #expect(sim.localVoiceSeconds <= 60)
         // No piece is sent blind into a dead phase: text only ever follows a check that
@@ -636,7 +636,7 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
             #expect(sim.busiestMinute <= 18)
             // Only a request in flight at a flip can be lost, and such a loss does not open
             // a gap: the new network gets a check and goes on.
-            #expect(sim.lostCounted <= 4500)
+            #expect(sim.lostCounted <= 2250)
             #expect(sim.localVoiceSeconds <= 30)
             #expect(sim.receivedCounted >= 10 * max(1, sim.lostCounted))
             // A path change never produced a text request by itself: the first one on each
@@ -662,7 +662,7 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
         sim.report("weak link, every fifth response cut half way, 1 h")
         #expect(sim.violations.isEmpty, "\(sim.violations)")
         #expect(sim.localVoiceSeconds == 0)
-        #expect(sim.lostCounted <= 6000)
+        #expect(sim.lostCounted <= 3000)
         #expect(sim.receivedCounted >= 5 * sim.lostCounted)
     }
 
@@ -991,7 +991,7 @@ private func cutAbove50KB(_ config: String, _ start: TimeInterval, _ duration: T
                     #expect(permit.expiresAt >= h.now)
                     // A permit kept from earlier is refused once anything has changed.
                     if let old = kept, old.stamp != permit.stamp {
-                        #expect(h.beginText(old, characters: 80, counted: 200) == nil)
+                        #expect(h.beginText(old, characters: 80, counted: 100) == nil)
                     }
                     kept = permit
                     if Bool.random(using: &random), let started = h.begin(config) {

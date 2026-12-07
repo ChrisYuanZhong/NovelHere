@@ -164,10 +164,11 @@ import Testing
         #expect(BufferPolicy().aheadTargetSeconds == 600)
     }
 
-    /// PLAN 6.1: 10 minutes of ahead buffer = 1.1% of the month × playback speed.
+    /// PLAN 6.1: 10 minutes of ahead buffer = 0.56% of the month × playback speed (every
+    /// character counts once, decision 98).
     @Test func allowanceShareOfOneFill() {
-        #expect(abs(policy().aheadAllowanceShare() - 0.011216) < 1e-9)
-        #expect(abs(policy(speed: 2).aheadAllowanceShare() - 0.022428) < 1e-9)
+        #expect(abs(policy().aheadAllowanceShare() - 0.005608) < 1e-9)
+        #expect(abs(policy(speed: 2).aheadAllowanceShare() - 0.011214) < 1e-9)
         #expect(abs(policy().aheadAllowanceShare(billablePerCharacter: 1, monthlyAllowance: 1_000_000) - 0.002804) < 1e-9)
         #expect(policy().aheadAllowanceShare(monthlyAllowance: 0) == 0)
     }

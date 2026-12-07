@@ -176,7 +176,7 @@ import Testing
         h.advance(to: 30)
         #expect(h.send("a", .possiblySent()) == 80)
         #expect(h.state() == .rateLimited(until: 30, consecutive: 1))
-        #expect(h.gate.lostInWindow(now: h.now) == 200)
+        #expect(h.gate.lostInWindow(now: h.now) == 100)
         // The probe was at the smallest size: rule 4's gap applies before the next one.
         #expect(h.action() == .sendNothing(.lossBackoff, wakeAt: 45))
         h.advance(to: 45)

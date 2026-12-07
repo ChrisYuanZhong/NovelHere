@@ -52,7 +52,7 @@
                     requestedSeconds: requested, speed: speed, allowsCellular: order.isMultiple(of: 2),
                     start: TextPosition(chapterIndex: 11), end: TextPosition(chapterIndex: 62),
                     startChapterTitle: "第十二章", endChapterTitle: "第六十三章", voices: voices ?? [xiaoxiao],
-                    totalCharacters: total, doneCharacters: doneCharacters, countedCharacters: doneCharacters * 2,
+                    totalCharacters: total, doneCharacters: doneCharacters, countedCharacters: doneCharacters,
                     listeningSeconds: seconds, byteCount: Int64(seconds * 6_000), holes: holes,
                     usesOnDeviceVoiceForSome: onDevice, matchesCurrentSettings: matches,
                     createdAt: now.addingTimeInterval(-age), finishedAt: state == .finished ? now.addingTimeInterval(-age / 2) : nil,

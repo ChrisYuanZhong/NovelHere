@@ -210,9 +210,9 @@ import TXTImport
         #expect(oversized == 0)
         #expect(pieceCount > 3000)
         #expect(characters > 2_000_000)
-        // Chinese text: close to two counted characters per character.
-        #expect(Double(billable) / Double(characters) > 1.5)
-        #expect(Double(billable) / Double(characters) < 2.3)
+        // Chinese text: about one counted character per character (decision 98).
+        #expect(Double(billable) / Double(characters) > 0.95)
+        #expect(Double(billable) / Double(characters) < 1.15)
         print("real book: \(pieceCount) pieces of up to \(Self.config.maxRequestCharacters), \(characters) characters, \(billable) counted")
     }
 }

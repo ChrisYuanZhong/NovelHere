@@ -180,8 +180,8 @@ public struct LossAge: Sendable, Equatable {
 
 /// Usage accounting for one subscription key (§6.6). It reports; it never blocks a request.
 ///
-/// Counts are an input: the caller counts a request with `BillableCounter` (Han ideographs
-/// twice, everything else inside `<voice>` once) and passes the figure in.
+/// Counts are an input: the caller counts a request with `BillableCounter` (everything
+/// inside `<voice>` once, decision 98) and passes the figure in.
 ///
 /// Counted characters are reserved when a request is sent. Each request ends with three
 /// figures: reserved, received and lost (`settle`). A request that was never sent, or was

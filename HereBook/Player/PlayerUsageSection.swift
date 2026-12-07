@@ -55,7 +55,7 @@ struct PlayerUsageSection: View {
                 if meter.countsCharactersAsSent {
                     Text("Characters sent to the server. Counted since \(periodStart).")
                 } else {
-                    Text("Characters as the service counts them: a Chinese character counts as two. Counted since \(periodStart).")
+                    Text("Characters sent to Azure, including the voice settings each request carries. Counted since \(periodStart).", comment: "Footer of an Azure voice's usage meter; %@ is the first day of the accounting month.")
                 }
                 if let others = sharedWith {
                     Text("Counted together with \(others), which uses the same key and server.", comment: "A server voice's usage: other voices share the count; the names of those voices.")

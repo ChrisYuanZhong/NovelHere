@@ -107,17 +107,18 @@ import TTSPlanning
 
     /// PLAN 6.7 rule 6 (draft 6). Replaces `wasteGovernorThresholdUsesTheConfigsAllowanceAndTheCounter`,
     /// which pinned draft 5's "1% of the monthly allowance": the thresholds are absolute now,
-    /// 3,000 and 6,000 counted characters in a rolling hour, as the counter counts them.
+    /// 1,500 and 3,000 counted characters in a rolling hour, as the counter counts them (each
+    /// character once, decision 98: the same text as 3,000 and 6,000 counted twice before).
     @Test func wasteGovernorThresholdsAreAbsoluteCountedCharacters() {
         let config = AzureVoiceConfig(region: "westus", voice: "zh-CN-XiaoxiaoNeural")
         let lost = BillableCounter.count(text: String(repeating: "字", count: 1500), config: config)
-        #expect(lost == 3000)
-        #expect(RetryDefaults.carefulAboveLostCounted == 3000)
-        #expect(RetryDefaults.strictAboveLostCounted == 6000)
+        #expect(lost == 1500)
+        #expect(RetryDefaults.carefulAboveLostCounted == 1500)
+        #expect(RetryDefaults.strictAboveLostCounted == 3000)
 
         var governor = WasteGovernor()
         governor.recordLoss(counted: lost, now: 0)
-        #expect(governor.mode(now: 0) == .normal)                     // "above 3,000"
+        #expect(governor.mode(now: 0) == .normal)                     // "above 1,500"
         governor.recordLoss(counted: 2, now: 1)
         #expect(governor.mode(now: 1) == .careful)
         #expect(governor.maxPieceCharacters(config.maxRequestCharacters, now: 1) == 150)

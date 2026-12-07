@@ -173,8 +173,8 @@ public struct UsageMeter: Sendable, Equatable, Identifiable {
     /// Listening hours the rest of the allowance buys at the voice's measured characters
     /// per second; nil when nothing has been measured or there is no allowance.
     public var hoursLeft: Double?
-    /// The figures are the characters sent (an OpenAI-compatible server), not Azure's
-    /// billing count, where a Chinese character counts twice.
+    /// The figures are the characters sent (an OpenAI-compatible server), not Azure's count,
+    /// which also counts the voice settings each request carries.
     public var countsCharactersAsSent: Bool
 
     public init(

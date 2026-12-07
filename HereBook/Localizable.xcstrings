@@ -2135,13 +2135,13 @@
         }
       }
     },
-    "Characters as the service counts them: a Chinese character counts as two. Counted since %@." : {
-      "comment" : "Footer of a usage meter; %@ is the first day of the accounting month.",
+    "Characters sent to Azure, including the voice settings each request carries. Counted since %@." : {
+      "comment" : "Footer of an Azure voice's usage meter; %@ is the first day of the accounting month.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "字符数按服务的计数方式计算：一个汉字计为两个。自 %@ 起计。"
+            "value" : "发送给 Azure 的字符数，含每次请求附带的语音设置。自 %@ 起计。"
           }
         }
       }

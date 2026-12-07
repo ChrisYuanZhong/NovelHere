@@ -279,20 +279,20 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
 @Suite struct WasteGovernorTests {
     @Test func thresholdsAreAbsoluteCountedCharactersPerRollingHour() {
         var governor = WasteGovernor()
-        governor.recordLoss(counted: 3000, now: 0)
-        #expect(governor.mode(now: 0) == .normal)          // not above 3,000
+        governor.recordLoss(counted: 1500, now: 0)
+        #expect(governor.mode(now: 0) == .normal)          // not above 1,500
         governor.recordLoss(counted: 1, now: 1)
         #expect(governor.mode(now: 1) == .careful)
-        governor.recordLoss(counted: 2999, now: 2)
-        #expect(governor.mode(now: 2) == .careful)         // 6,000: not above
+        governor.recordLoss(counted: 1499, now: 2)
+        #expect(governor.mode(now: 2) == .careful)         // 3,000: not above
         governor.recordLoss(counted: 1, now: 3)
         #expect(governor.mode(now: 3) == .strict)
-        #expect(governor.lostInWindow(now: 3) == 6001)
-        #expect(WasteGovernor.Configuration().carefulAboveLostCounted == 3000)
-        #expect(WasteGovernor.Configuration().strictAboveLostCounted == 6000)
+        #expect(governor.lostInWindow(now: 3) == 3001)
+        #expect(WasteGovernor.Configuration().carefulAboveLostCounted == 1500)
+        #expect(WasteGovernor.Configuration().strictAboveLostCounted == 3000)
     }
 
-    /// One lost 1,000-character piece (2,040) is not enough; two are.
+    /// One lost 1,000-character piece (1,020) is not enough; two are.
     @Test func modesInPieces() {
         var governor = WasteGovernor()
         governor.recordLoss(counted: counted(1000), now: 0)
@@ -305,7 +305,7 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
 
     @Test func carefulCapsAt150AndPausesBufferingWithNoGap() {
         var governor = WasteGovernor()
-        governor.recordLoss(counted: 3001, now: 0)
+        governor.recordLoss(counted: 1501, now: 0)
         #expect(governor.maxPieceCharacters(700, now: 1) == 150)
         #expect(governor.maxPieceCharacters(80, now: 1) == 80)
         #expect(governor.mode(now: 1) == .careful)   // the gate pauses buffering outside normal
@@ -314,10 +314,10 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
 
     @Test func strictCapsAtEightyAndWaitsFiveMinutesAfterEachLoss() {
         var governor = WasteGovernor()
-        governor.recordLoss(counted: 6001, now: 100)
+        governor.recordLoss(counted: 3001, now: 100)
         #expect(governor.maxPieceCharacters(700, now: 101) == 80)
         #expect(governor.nextTextTime(now: 101) == 400)
-        governor.recordLoss(counted: 200, now: 400)
+        governor.recordLoss(counted: 100, now: 400)
         #expect(governor.nextTextTime(now: 401) == 700)
         #expect(governor.mode(now: 401) == .strict)
     }
@@ -325,7 +325,7 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
     /// After a clean success the next size-capped piece may go at once.
     @Test func gapsAttachToLossesOnly() {
         var governor = WasteGovernor()
-        governor.recordLoss(counted: 6001, now: 100)
+        governor.recordLoss(counted: 3001, now: 100)
         governor.recordCleanSuccess(now: 400)
         #expect(governor.mode(now: 400) == .strict)
         #expect(governor.nextTextTime(now: 400) == nil)
@@ -336,7 +336,7 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
         // The 30 s are seconds of clean flow: from the first clean success after the loss.
         // (From the loss itself they would mean nothing after strict mode's 5-minute gap.)
         var governor = WasteGovernor()
-        governor.recordLoss(counted: 6001, now: 0)
+        governor.recordLoss(counted: 3001, now: 0)
         #expect(governor.recordCleanSuccess(now: 300) == nil)
         #expect(governor.recordCleanSuccess(now: 301) == nil)
         #expect(governor.recordCleanSuccess(now: 302) == nil)       // three in a row, 2 s of clean flow
@@ -349,7 +349,7 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
 
         // Thirty clean seconds with fewer than three successes are not enough either.
         var careful = WasteGovernor()
-        careful.recordLoss(counted: 3001, now: 0)
+        careful.recordLoss(counted: 1501, now: 0)
         #expect(careful.recordCleanSuccess(now: 5) == nil)
         #expect(careful.recordCleanSuccess(now: 40) == nil)
         #expect(careful.mode(now: 40) == .careful)
@@ -357,7 +357,7 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
 
         // A response slower than playback restarts the count of successes ...
         var interrupted = WasteGovernor()
-        interrupted.recordLoss(counted: 3001, now: 0)
+        interrupted.recordLoss(counted: 1501, now: 0)
         interrupted.recordCleanSuccess(now: 40)
         interrupted.recordCleanSuccess(now: 41)
         interrupted.recordSlowSuccess()
@@ -367,32 +367,32 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
 
         // ... and a loss restarts both the count and the clean seconds.
         var lostAgain = WasteGovernor()
-        lostAgain.recordLoss(counted: 3001, now: 0)
+        lostAgain.recordLoss(counted: 1501, now: 0)
         lostAgain.recordCleanSuccess(now: 10)
         lostAgain.recordCleanSuccess(now: 20)
-        lostAgain.recordLoss(counted: 10, now: 30)
+        lostAgain.recordLoss(counted: 5, now: 30)
         for time in [35.0, 45, 55, 64] { #expect(lostAgain.recordCleanSuccess(now: time) == nil) }
         #expect(lostAgain.recordCleanSuccess(now: 65) == .careful)
     }
 
     @Test func afterAModeEndedTheNextLossTripsItAtOnceWhileTheHourIsStillOver() {
         var governor = WasteGovernor()
-        governor.recordLoss(counted: 6001, now: 0)
+        governor.recordLoss(counted: 3001, now: 0)
         for time in [300.0, 301, 330] { governor.recordCleanSuccess(now: time) }
         #expect(governor.mode(now: 330) == .normal)
-        governor.recordLoss(counted: 200, now: 400)
+        governor.recordLoss(counted: 100, now: 400)
         #expect(governor.mode(now: 400) == .strict)
         #expect(governor.nextTextTime(now: 400) == 700)
     }
 
     @Test func lossesLeaveTheHourAndTheModeWithThem() {
         var governor = WasteGovernor()
-        governor.recordLoss(counted: 3500, now: 0)
-        governor.recordLoss(counted: 3500, now: 1800)
+        governor.recordLoss(counted: 1750, now: 0)
+        governor.recordLoss(counted: 1750, now: 1800)
         #expect(governor.mode(now: 1800) == .strict)
         #expect(governor.mode(now: 3599) == .strict)
         #expect(governor.mode(now: 3600) == .careful)   // the first loss is an hour old
-        #expect(governor.lostInWindow(now: 3600) == 3500)
+        #expect(governor.lostInWindow(now: 3600) == 1750)
         #expect(governor.mode(now: 5400) == .normal)
         #expect(governor.nextTextTime(now: 5400) == nil)
     }
@@ -400,21 +400,21 @@ private func select(_ configs: [Entry], current: String?, now: TimeInterval = 10
     /// The loss record survives restarts (PLAN 6.6): the governor is seeded from it.
     @Test func restoredFromThePersistedLossRecord() {
         var governor = WasteGovernor()
-        governor.restore(losses: [(secondsAgo: 3000, counted: 2500), (secondsAgo: 60, counted: 4000), (secondsAgo: 4000, counted: 9000)], now: 10_000)
-        #expect(governor.lostInWindow(now: 10_000) == 6500)   // the one older than an hour is ignored
+        governor.restore(losses: [(secondsAgo: 3000, counted: 1250), (secondsAgo: 60, counted: 2000), (secondsAgo: 4000, counted: 4500)], now: 10_000)
+        #expect(governor.lostInWindow(now: 10_000) == 3250)   // the one older than an hour is ignored
         #expect(governor.mode(now: 10_000) == .strict)
         #expect(governor.nextTextTime(now: 10_000) == 10_240)   // five minutes after the loss of a minute ago
         #expect(governor.mode(now: 10_601) == .careful)
         // A wall clock that moved backward cannot make a loss disappear.
         var skewed = WasteGovernor()
-        skewed.restore(losses: [(secondsAgo: -500, counted: 3001)], now: 50)
+        skewed.restore(losses: [(secondsAgo: -500, counted: 1501)], now: 50)
         #expect(skewed.mode(now: 50) == .careful)
     }
 
     @Test func noAllowanceIsInvolved() {
-        // 1% of a 500,000 month used to be the threshold (5,000). It is 3,000 for every config.
+        // 1% of a 500,000 month used to be the threshold (5,000). It is 1,500 for every config (3,000 before decision 98).
         var governor = WasteGovernor()
-        governor.recordLoss(counted: 3001, now: 0)
+        governor.recordLoss(counted: 1501, now: 0)
         #expect(governor.mode(now: 0) != .normal)
         #expect(ProviderLimitDefaults.monthlyAllowance == 500_000)
     }

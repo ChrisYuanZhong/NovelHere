@@ -160,7 +160,7 @@ public struct OpenAICompatibleVoiceConfig: Codable, Sendable, Equatable {
     }
 
     /// What a request of `text` counts toward the usage meter: its characters as sent. No
-    /// markup and no double-counted characters: those are Azure's rules.
+    /// markup: that is Azure's rule.
     public static func countedCharacters(_ text: String) -> Int {
         text.unicodeScalars.count
     }
