@@ -107,3 +107,22 @@ struct FailureLabel: View {
         }
     }
 }
+
+/// A failure as a form row's value (`LabeledContent`): the warning sign and the message.
+///
+/// Not a `Label`: in a `Form` on iOS 26 and later, `LabeledContent` measures a `Label` value
+/// as if its text wrapped one character per line yet lays it out beside the title, so the
+/// row grows about two screens tall with the text at its top. Plain views take the usual
+/// path: when the message doesn't fit beside the title it goes under it.
+struct FailureValue: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text(verbatim: text)
+        }
+    }
+}

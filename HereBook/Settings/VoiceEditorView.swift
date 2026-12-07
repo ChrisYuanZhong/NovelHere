@@ -185,7 +185,7 @@ private struct VoiceEditorForm: View {
                     LabeledContent("Key", value: String(localized: "Saved · ID \(keyID)", comment: "Voice editor: the key is saved; the ID is a non-secret mark that tells two keys apart."))
                 } else {
                     LabeledContent("Key") {
-                        FailureLabel(text: AzureSetupText.noKey)
+                        FailureValue(text: AzureSetupText.noKey)
                     }
                 }
             } header: {
