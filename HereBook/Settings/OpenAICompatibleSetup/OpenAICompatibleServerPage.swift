@@ -41,10 +41,9 @@ struct OpenAICompatibleServerPage: View {
             }
 
             Section {
-                SecureField("API Key", text: $setup.key, prompt: Text("Optional"))
-                    // Not a password type, as with the Azure key: Passwords doesn't offer to
-                    // save it, which would sync it through iCloud Keychain.
-                    .textContentType(.oneTimeCode)
+                // Emptied while a page covers it, so iOS never offers to save the key in
+                // Passwords (`OpenAICompatibleSetupModel.keyFieldText`).
+                SecureField("API Key", text: $setup.keyFieldText, prompt: Text("Optional"))
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .focused($focusedField, equals: .key)
@@ -78,7 +77,7 @@ struct OpenAICompatibleServerPage: View {
                 }
             }
         }
-        .interactiveDismissDisabled(setup.isChecking)
+        .interactiveDismissDisabled(setup.isChecking || setup.keyFieldHoldsKey)
         .navigationDestination(isPresented: $setup.showsConsent) {
             ConsentPage(
                 agreeTitle: "Agree",

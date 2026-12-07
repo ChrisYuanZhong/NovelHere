@@ -39,6 +39,16 @@ final class OpenAICompatibleSetupModel {
     private(set) var check = CheckState.idle
     var showsConsent = false
     var showsVoicePage = false
+    /// The key field's text: the key, but empty while a page is pushed over page 1, as in
+    /// the Azure setup (`AzureSetupModel.keyFieldText` says why: Password AutoFill offers
+    /// to save a secure field's text when the field leaves the window).
+    var keyFieldText: String {
+        get { isPage1Covered ? "" : key }
+        set { if !isPage1Covered { key = newValue } }
+    }
+    /// The key field shows a key: swiping the sheet away would offer to save it.
+    var keyFieldHoldsKey: Bool { !keyFieldText.isEmpty }
+    private var isPage1Covered: Bool { showsConsent || showsVoicePage }
     @ObservationIgnored private var isChecked = false
     @ObservationIgnored private var checkTask: Task<Void, Never>?
     /// What the server said about itself on the last check.

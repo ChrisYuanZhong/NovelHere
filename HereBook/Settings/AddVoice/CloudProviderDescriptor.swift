@@ -64,8 +64,9 @@ struct CloudProviderList: View {
 /// The Add Voice sheet of 服务器语音's +, its empty state and the first-run screen
 /// (decision 96): a small sheet that asks which provider, then grows to full height with
 /// that provider's setup in its own stack, and shrinks again when the setup is left.
-/// Swiping it down is allowed except while a check or Add runs (the pages say so). However
-/// it closes, the setups' keys are cleared.
+/// Swiping it down is allowed except while a check or Add runs, or while a key page shows
+/// a typed key, which iOS would offer to save as a password (the pages say so). However it
+/// closes, the setups' keys are cleared.
 struct AddVoiceSheet: View {
     /// Cancel, or swiped away.
     let onCancel: () -> Void

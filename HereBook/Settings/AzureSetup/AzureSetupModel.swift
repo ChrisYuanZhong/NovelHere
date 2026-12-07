@@ -45,6 +45,22 @@ final class AzureSetupModel {
     var showsConsent = false
     var showsRegionList = false
     var showsVoicePage = false
+    /// The key field's text: the key, but empty while a page is pushed over page 1.
+    ///
+    /// Password AutoFill treats every secure field as a password, whatever its content type,
+    /// and when the field leaves the window (a page pushed over it, the sheet swiped away)
+    /// it reads the field's text and offers to save a non-empty one in Passwords, which
+    /// would sync the key through iCloud Keychain. An empty field offers nothing. So the
+    /// field is empty before a push takes it off the screen, shows the key again (masked)
+    /// when the user comes back, and the sheet can't be swiped away while it holds a key
+    /// (`keyFieldHoldsKey`). Back to the provider list clears the key first (`close()`).
+    var keyFieldText: String {
+        get { isPage1Covered ? "" : key }
+        set { if !isPage1Covered { key = newValue } }
+    }
+    /// The key field shows a key: swiping the sheet away would offer to save it.
+    var keyFieldHoldsKey: Bool { !keyFieldText.isEmpty }
+    private var isPage1Covered: Bool { showsConsent || showsRegionList || showsVoicePage }
     /// Region and key as they are now passed the check: Next goes on without asking again.
     @ObservationIgnored private var isChecked = false
     @ObservationIgnored private var checkTask: Task<Void, Never>?

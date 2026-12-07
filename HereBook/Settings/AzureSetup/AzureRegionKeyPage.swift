@@ -39,10 +39,9 @@ struct AzureRegionKeyPage: View {
             }
 
             Section {
-                SecureField("Key", text: $setup.key, prompt: Text("Key 1 or Key 2"))
-                    // Not a password type: Password AutoFill doesn't offer to save the key in
-                    // Passwords, which would sync it through iCloud Keychain (design-2 §7.2).
-                    .textContentType(.oneTimeCode)
+                // Emptied while a page covers it, so iOS never offers to save the key in
+                // Passwords (design-2 §7.2; `AzureSetupModel.keyFieldText`).
+                SecureField("Key", text: $setup.keyFieldText, prompt: Text("Key 1 or Key 2"))
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.next)
@@ -71,7 +70,7 @@ struct AzureRegionKeyPage: View {
                 }
             }
         }
-        .interactiveDismissDisabled(setup.isChecking)
+        .interactiveDismissDisabled(setup.isChecking || setup.keyFieldHoldsKey)
         .navigationDestination(isPresented: $setup.showsRegionList) {
             AzureRegionList(setup: setup)
         }
