@@ -9,7 +9,9 @@ import SwiftUI
 /// the downloads (design-3 §8.2), and the usage of the server voice in use (decision 97:
 /// every voice's own is on its page). The voice row, whichever
 /// voice it shows, opens 服务器语音 in this tab's own stack: the server voices
-/// 设置 links to (the owner's request of 2026-11-29).
+/// 设置 links to (the owner's request of 2026-11-29). The stack's path is the model's
+/// (`listenPath`): a tapped download notification opens the Downloads list in it
+/// (decision 99).
 struct ListenView: View {
     @Environment(AppModel.self) private var model
     /// The book whose Download for Offline sheet is up.
@@ -17,9 +19,10 @@ struct ListenView: View {
     @State private var showsPlayFirst = false
 
     var body: some View {
+        @Bindable var model = model
         let playing = model.playing
         let notices = PlaybackNotices.shared
-        NavigationStack {
+        NavigationStack(path: $model.listenPath) {
             List {
                 if let book = playing.book, playing.isListened {
                     Section {
@@ -52,9 +55,7 @@ struct ListenView: View {
                 if playing.book != nil || !model.configs.isEmpty {
                     Section {
                         if let voice = playing.voice {
-                            NavigationLink {
-                                ConfigListView()
-                            } label: {
+                            NavigationLink(value: ListenDestination.serverVoices) {
                                 PlayerVoiceRow(voice: voice)
                             }
                             // The status line's action (design-3 §8.9): the link is the
@@ -87,7 +88,14 @@ struct ListenView: View {
             }
             .animation(.default, value: notices.shown?.id)
             .navigationTitle("Listen")
+            .navigationDestination(for: ListenDestination.self) { destination in
+                switch destination {
+                case .downloads: DownloadsView()
+                case .serverVoices: ConfigListView()
+                }
+            }
         }
+        .id(model.listenStack)
         .playbackNoticeUpdates()
         .sheet(item: $downloadBook) { book in
             DownloadSheet(bookID: book.id)

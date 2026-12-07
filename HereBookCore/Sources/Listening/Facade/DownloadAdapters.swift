@@ -131,7 +131,7 @@ public enum NotificationAuthorization: String, Sendable, Hashable, CaseIterable 
 }
 
 /// A local notification of a download (design-3 §5.7), worded by the runner. Tapping it
-/// opens HereBook on 听书.
+/// opens HereBook on 听书's Downloads list (decision 99).
 public struct DownloadNotification: Sendable, Hashable {
     /// The one identifier of the paused notification: a newer one replaces it.
     public static let pausedIdentifier = "download.paused"

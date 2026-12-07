@@ -67,6 +67,7 @@ import OSLog
 /// | `-HBFakePath offline\|satellite\|online@s[,…]` | Before the launch: the path monitor reports no path or a satellite-only one from s seconds after the launch, and the real path again from `online` (C20: the Mac's network is never touched). |
 /// | `-HBPlayFirst current\|downloads\|buffer,current,downloads` | Before the automation's play: saves Play First's order (`current` the default, `downloads` Downloads first, or a comma list); logs each change of the playing source and notice. |
 /// | `-HBDownloadHours h` | Last in the launch automation: downloads h hours of the newest book (Wi-Fi only, no notifications). |
+/// | `-HBPostDownloadNotification downloaded\|paused[@s]` | Last in the launch automation: asks for notification permission if never asked, then schedules that download notification s seconds later (default 5), with the newest download's identifier, so a tap on it can be tried with the app in the background. |
 ///
 /// The downloads' and Play First's UI previews, read by their views (`DownloadsDebug`,
 /// `NoticeDebug`) from `UserDefaults` when they appear, not by the launch automation:

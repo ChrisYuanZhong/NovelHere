@@ -50,12 +50,19 @@ extension AppModel {
         isFullPlayerPresented = true
     }
 
-    /// 听书, in front of everything: a tapped download notification opens it (design-3 §5.7),
-    /// where the downloads show.
-    func showListen() {
+    /// 听书's Downloads list, in front of everything: a tapped download notification opens it
+    /// (design-3 §5.7, decision 99). The reader and the full player close. 听书's stack is made
+    /// anew with the list on it (`listenStack`), so what it showed goes, with any sheet
+    /// presented from inside it; but 服务器语音 stays as it was left, since a voice's unsaved
+    /// edits or the Add Voice sheet may be under way there (then only 听书 shows). Sheets 听书
+    /// itself or another tab presented stay over the list.
+    func showDownloads() {
         isFullPlayerPresented = false
         reader = nil
         selectedTab = .listen
+        guard listenPath.first != .serverVoices else { return }
+        listenPath = [.downloads]
+        listenStack &+= 1
     }
 
     /// Play or pause the open book. A failure shows in the snapshot (`lastError`, worded by

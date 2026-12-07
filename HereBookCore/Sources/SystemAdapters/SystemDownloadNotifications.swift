@@ -7,8 +7,8 @@
     /// "Download paused", through `UNUserNotificationCenter`: local only, at the default
     /// interruption level (a free personal team can sign them; Time Sensitive and push are
     /// paid capabilities). One identifier per kind replaces the earlier one. Tapping one
-    /// opens HereBook; the app's notification delegate takes it to 听书 (`userInfo` names the
-    /// notification).
+    /// opens HereBook; the app's notification delegate takes it to 听书's Downloads list
+    /// (`userInfo` names the notification; decision 99).
     public struct SystemDownloadNotifications: DownloadNotifying {
         /// `userInfo` key of the notification's identifier.
         public static let identifierKey = "HereBook.download.notification"
@@ -34,16 +34,23 @@
 
         public func post(_ notice: DownloadNotification) async {
             let center = UNUserNotificationCenter.current()
+            // A delivered one with the same identifier goes first, so the newer one shows.
+            center.removeDeliveredNotifications(withIdentifiers: [notice.identifier])
+            try? await center.add(
+                UNNotificationRequest(identifier: notice.identifier, content: Self.content(of: notice), trigger: nil))
+        }
+
+        /// What `post` shows: the notice's words, grouped in the downloads' thread, its
+        /// identifier in `userInfo` (the app's delegate routes a tap by it).
+        public static func content(of notice: DownloadNotification) -> UNMutableNotificationContent {
             let content = UNMutableNotificationContent()
             content.title = notice.title
             content.body = notice.body
             content.sound = .default
             content.interruptionLevel = .active
-            content.threadIdentifier = Self.threadIdentifier
-            content.userInfo = [Self.identifierKey: notice.identifier]
-            // A delivered one with the same identifier goes first, so the newer one shows.
-            center.removeDeliveredNotifications(withIdentifiers: [notice.identifier])
-            try? await center.add(UNNotificationRequest(identifier: notice.identifier, content: content, trigger: nil))
+            content.threadIdentifier = threadIdentifier
+            content.userInfo = [identifierKey: notice.identifier]
+            return content
         }
 
         public func remove(identifier: String) async {

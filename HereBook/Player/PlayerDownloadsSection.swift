@@ -23,9 +23,9 @@ struct PlayerDownloadsSection: View {
                 ForEach(downloads.unfinished.prefix(Self.rowLimit)) { record in
                     row(record)
                 }
-                NavigationLink {
-                    DownloadsView()
-                } label: {
+                // 听书's stack (`ListenDestination`), where a tapped notification opens the
+                // same list.
+                NavigationLink(value: ListenDestination.downloads) {
                     LabeledContent("All Downloads", value: ByteCountText.string(downloads.totalBytes))
                 }
             } header: {

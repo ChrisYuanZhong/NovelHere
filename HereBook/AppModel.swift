@@ -47,9 +47,10 @@ import SystemAdapters
 ///   ring): `downloads` (records, totals, per-book shelf marks, and the download actions).
 /// - Player (`MiniPlayerView`, `FullPlayerView`, `ListenView`): `playing`, `usage`, `configs`,
 ///   `needsCloudConsent`, `showFullPlayer()`;
-///   writes `isFullPlayerPresented`, `selectedTab`. `FullPlayerView` closes itself with
-///   `dismiss`, as it may be the reader's sheet. `ListenView`'s voice row pushes Settings'
-///   `ConfigListView` (服务器语音) in its own stack.
+///   writes `isFullPlayerPresented`, `selectedTab`, `listenPath`. `FullPlayerView` closes
+///   itself with `dismiss`, as it may be the reader's sheet. `ListenView`'s voice row pushes
+///   Settings' `ConfigListView` (服务器语音) in its own stack (`listenPath`), where a tapped
+///   download notification opens the Downloads list (`showDownloads()`, decision 99).
 /// - Settings (`SettingsView`, `FirstRunView`, `ConsentView`): `configs`, `usage`,
 ///   `cloudConsent`, `needsCloudConsent`, `giveCloudConsent()`, `declineCloudConsent()`,
 ///   `withdrawCloudConsent()`, `dismissFirstRun()`.
@@ -133,6 +134,11 @@ final class AppModel {
     // MARK: Where the UI is
 
     var selectedTab = AppTab.library
+    /// What 听书's navigation stack shows over its list (its links' and `showDownloads()`'s).
+    var listenPath: [ListenDestination] = []
+    /// 听书's stack's identity: `showDownloads()` makes a new one, so what its links pushed
+    /// by view (a download's detail), which the path does not hold, goes too.
+    var listenStack = 0
     /// The book open in the reader, a full-screen cover over everything. The coordinator is
     /// told which (`setReaderBook`): the end of that book writes the reader's place, as the
     /// players' Stop over the reader does (decision 91).
@@ -448,6 +454,15 @@ extension AppModel {
 /// The root's tabs (PLAN 10: 书架 / 听书 / 设置).
 enum AppTab: String, Hashable, CaseIterable {
     case library, listen, settings
+}
+
+/// A screen 听书's navigation stack pushes over its list (`AppModel.listenPath`).
+enum ListenDestination: Hashable {
+    /// Every download (design-3 §8.3): All Downloads, and a tapped download notification
+    /// (decision 99).
+    case downloads
+    /// 服务器语音, from the voice row.
+    case serverVoices
 }
 
 /// The book the reader shows.

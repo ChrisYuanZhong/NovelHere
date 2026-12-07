@@ -10,8 +10,10 @@
     import OSLog
     import Storage
     import Synchronization
+    import SystemAdapters
     import TTSControl
     import TTSPlanning
+    import UserNotifications
 
     /// The download engine's harnesses (plan 7.3, design-3 §5.3, §9, §13). Debug builds only:
     /// none of it exists in a Release build. Logged under the category DebugDownloads, the
@@ -43,6 +45,11 @@
     /// After the launch automation (`runDebugDownloads`):
     /// - `-HBDownloadHours h`: a download of the newest book, h hours, Wi-Fi only, no
     ///   notifications.
+    /// - `-HBPostDownloadNotification downloaded|paused[@s]`: asks for notification
+    ///   permission if it was never asked, then schedules that download notification as the
+    ///   runner words its shape (`SystemDownloadNotifications.content(of:)`, the newest
+    ///   download's identifier, else a made-up one) s seconds later (default 5), so it shows
+    ///   with the app in the background and a tap can be tried (nothing else changes).
     enum DebugDownloads {
         nonisolated static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "DebugDownloads")
         private static var isPrepared = false
@@ -154,8 +161,10 @@
             }
         }
 
-        /// `-HBDownloadHours h`, after the rest of the launch automation.
+        /// `-HBDownloadHours h` and `-HBPostDownloadNotification`, after the rest of the
+        /// launch automation.
         func runDebugDownloads(_ services: HereBookServices) async {
+            await postDebugDownloadNotification()
             guard let raw = defaults.string(forKey: "HBDownloadHours") else { return }
             guard let hours = Double(raw), hours > 0 else {
                 DebugDownloads.logger.error("-HBDownloadHours wants hours; ignored")
@@ -176,6 +185,43 @@
                 }
             case .unavailable(let reason):
                 DebugDownloads.logger.error("DownloadHours: unavailable: \(String(describing: reason), privacy: .public)")
+            }
+        }
+
+        /// `-HBPostDownloadNotification downloaded|paused[@s]`.
+        private func postDebugDownloadNotification() async {
+            guard let raw = defaults.string(forKey: "HBPostDownloadNotification") else { return }
+            let parts = raw.split(separator: "@", maxSplits: 1).map(String.init)
+            let delay = parts.count > 1 ? Double(parts[1]) : 5
+            guard let kind = parts.first, ["downloaded", "paused"].contains(kind), let delay, delay > 0 else {
+                DebugDownloads.logger.error("-HBPostDownloadNotification wants downloaded|paused[@seconds]; ignored")
+                return
+            }
+            let center = UNUserNotificationCenter.current()
+            if await center.notificationSettings().authorizationStatus == .notDetermined {
+                _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            }
+            let notice: DownloadNotification
+            if kind == "paused" {
+                notice = DownloadNotification(
+                    identifier: DownloadNotification.pausedIdentifier, title: "Download Paused",
+                    body: "Debug: a paused download's notification.")
+            } else {
+                let id = downloads.records.first?.id.rawValue ?? "debug"
+                notice = DownloadNotification(
+                    identifier: DownloadNotification.downloadedIdentifier(id), title: "Downloaded",
+                    body: "Debug: a finished download's notification.")
+            }
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
+            do {
+                try await center.add(
+                    UNNotificationRequest(
+                        identifier: notice.identifier, content: SystemDownloadNotifications.content(of: notice),
+                        trigger: trigger))
+                DebugDownloads.logger.info(
+                    "Notification \(kind, privacy: .public) scheduled in \(delay, privacy: .public) s")
+            } catch {
+                DebugDownloads.logger.error("Notification not scheduled: \(String(describing: error), privacy: .public)")
             }
         }
     }
