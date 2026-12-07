@@ -132,6 +132,24 @@ import TTSControl
         #expect((message(String(repeating: "a", count: 400))?.count ?? 0) == 301)
     }
 
+    /// OpenAI's refusals that aren't a wrong key or a busy server keep their words: a 403
+    /// that explains itself and a 429 about the quota. A plain 429 is still busy, and a 401
+    /// never shows its words (OpenAI's repeats part of the key).
+    @Test func openAIsRefusalsSayWhy() {
+        func failure(_ text: String, _ status: Int, sentKey: Bool = true) -> CloudCallFailure? {
+            CloudCallFailure.fromOpenAICompatible(Self.json(text, status: status), keyIsUnsaved: true, sentKey: sentKey)
+        }
+        let region = #"{"error":{"code":"unsupported_country_region_territory","message":"Country, region, or territory not supported","type":"request_forbidden"}}"#
+        #expect(failure(region, 403) == .serverRefused(status: 403, message: "Country, region, or territory not supported"))
+        #expect(failure(region, 403, sentKey: false) == .serverWantsKey)
+        #expect(failure("", 403) == .serverKeyRejected)
+        let quota = #"{"error":{"message":"You exceeded your current quota, please check your plan and billing details.","type":"insufficient_quota","code":"insufficient_quota"}}"#
+        #expect(failure(quota, 429) == .serverRefused(
+            status: 429, message: "You exceeded your current quota, please check your plan and billing details."))
+        #expect(failure(#"{"error":{"message":"Rate limit reached for tts-1. Please try again in 20s.","type":"requests"}}"#, 429) == .busy)
+        #expect(failure(#"{"error":{"message":"Incorrect API key provided: sk-****abcd."}}"#, 401) == .serverKeyRejected)
+    }
+
     // MARK: Play Sample
 
     @Test func aKeylessSampleSendsNoKeyAndARefusalSaysWhy() async throws {

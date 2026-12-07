@@ -3,8 +3,9 @@ import Foundation
 /// The speed control's grid, its 1× detent and its steps (design.md §2.3 over design-2
 /// §1.10's range), pure. Every value it gives is `k / 20` for a whole `k`, so 1.35 is the
 /// same `Double` as the literal 1.35 and the value stored (`PlaybackRate.normalized`) is the
-/// value shown. Every function takes the range, which comes from the voice in use
-/// (`SpeedSupport`): 0.5–2, or less for an on-device voice whose fastest rate is slower.
+/// value shown. Every function takes the range, which comes from the voice whose speed is
+/// set (`SpeedSupport`): 0.5–2, 0.25–4 for an OpenAI-compatible voice, or less for an
+/// on-device voice whose fastest rate is slower.
 enum PlayerSpeedStep {
     /// The grid: 0.05.
     static let step = 0.05

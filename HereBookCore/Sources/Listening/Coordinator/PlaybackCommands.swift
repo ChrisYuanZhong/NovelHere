@@ -135,8 +135,9 @@ public struct ListeningPreferences: Sendable, Equatable {
     /// that can't be reached is waited for); it still reads when no cloud voice can be used
     /// (`CloudOutlook.unavailable`).
     public var fallsBackToOnDeviceVoice: Bool
-    /// Every voice's own speed (requests-6 decision 49), each `PlaybackRate.range` on its
-    /// 0.05 grid (`PlaybackRate.normalized`).
+    /// Every voice's own speed (requests-6 decision 49), each on the 0.05 grid within the
+    /// voice's own range (`VoiceSpeeds.range(of:)`: 0.5–2, 0.25–4 for an OpenAI-compatible
+    /// voice).
     public var speeds: VoiceSpeeds
     /// The on-device voice the user picked; nil = chosen automatically (PLAN 6.8).
     public var localVoiceID: String?

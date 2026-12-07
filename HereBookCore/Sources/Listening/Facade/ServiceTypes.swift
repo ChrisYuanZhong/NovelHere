@@ -83,7 +83,8 @@ public struct ConfigSummary: Sendable, Equatable, Identifiable {
 
     /// The voice is one the editor can show: Azure or OpenAI-compatible.
     public var isEditable: Bool { unsupportedReason == nil && (azure != nil || openAICompatible != nil) }
-    /// The voice's own speed (requests-6 decision 49), `PlaybackRate.range`: 1× when none
+    /// The voice's own speed (requests-6 decision 49), within the voice's own range
+    /// (`VoiceSpeeds.range(of:)`: 0.5–2, 0.25–4 for an OpenAI-compatible voice): 1× when none
     /// was set. Shown and edited in the voice editor; the player sets it while this voice
     /// is current.
     public var speed: Double

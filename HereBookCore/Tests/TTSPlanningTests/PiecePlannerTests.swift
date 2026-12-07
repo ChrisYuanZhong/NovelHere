@@ -280,4 +280,20 @@ import Testing
             #expect(limit == characters)
         }
     }
+
+    /// OpenAI takes at most 4,096 characters of `input`. At a request size of 4,096, a
+    /// piece of short English sentences would pass it with the spaces between them; the
+    /// planner counts those (and Unicode scalars) and stops in time.
+    @Test func aPieceNeverSendsMoreThanTheLargestInput() {
+        let text = Array(repeating: "I ran far.", count: 600).joined(separator: " ")
+        let sentences = ttsSentences(for: text)
+        let planner = PiecePlanner(sentences: sentences, requestSize: 4_096)
+        let pieces = planner.plan(hole: 0..<sentences.count)
+        #expect(pieces.count > 1)
+        #expect(pieces.allSatisfy { $0.ttsText.unicodeScalars.count <= PiecePlanner.maxSentCharacters })
+        #expect(pieces.first.map { $0.ttsText.unicodeScalars.count > 4_000 } == true)
+        let first = planner.firstPiece(in: 0..<sentences.count, maxCharacters: 100, minimumCharacters: 4_096)
+        #expect(first.map { $0.ttsText.unicodeScalars.count <= PiecePlanner.maxSentCharacters } == true)
+        #expect(first.map { $0.ttsText.unicodeScalars.count > 4_000 } == true)
+    }
 }

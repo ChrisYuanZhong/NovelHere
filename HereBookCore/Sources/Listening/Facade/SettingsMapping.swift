@@ -4,6 +4,7 @@ import ListeningCoordinator
 import ListeningScheduler
 import ListeningShared
 import Storage
+import TTSConfig
 import TTSControl
 import TTSPlanning
 
@@ -107,12 +108,16 @@ extension ListeningSettingsValues {
 }
 
 extension VoiceSpeeds {
-    /// Every config at its own speed (nil = 1×), configs no row names at 1×, and the
-    /// on-device voice at `onDevice` (requests-6 decision 49).
+    /// Every config at its own speed (nil = 1×) within its voice's range
+    /// (`CloudVoiceConfig.speedRange`), configs no row names at 1×, and the on-device voice
+    /// at `onDevice` (requests-6 decision 49).
     static func of(_ configs: [StoredCloudConfig], onDevice: Double) -> VoiceSpeeds {
         VoiceSpeeds(
             cloud: Dictionary(configs.map { ($0.id, $0.speed ?? PlaybackRate.normal) }, uniquingKeysWith: { first, _ in first }),
-            fallback: PlaybackRate.normal, onDevice: onDevice)
+            fallback: PlaybackRate.normal, onDevice: onDevice,
+            ranges: Dictionary(
+                configs.compactMap { config in StoredConfigShape(config).voice.map { (config.id, $0.speedRange) } },
+                uniquingKeysWith: { first, _ in first }))
     }
 }
 

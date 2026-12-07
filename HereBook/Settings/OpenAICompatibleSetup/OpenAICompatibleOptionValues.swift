@@ -65,6 +65,16 @@ struct OpenAICompatibleOptionValues: Equatable {
         case fixedField(String)
     }
 
+    /// `text` with the curly double quotes the keyboard's Smart Punctuation types (“ ” „ ‟)
+    /// made straight ("), the only double quote JSON knows. Each is one character for one,
+    /// so the cursor keeps its place.
+    static func straightQuotes(_ text: String) -> String {
+        guard text.contains(where: curlyDoubleQuotes.contains) else { return text }
+        return String(text.map { curlyDoubleQuotes.contains($0) ? "\"" : $0 })
+    }
+
+    private static let curlyDoubleQuotes: Set<Character> = ["\u{201C}", "\u{201D}", "\u{201E}", "\u{201F}"]
+
     /// The typed extra fields: empty text is none; otherwise a JSON object without the
     /// members every request has.
     static func extraFields(from text: String) -> Result<[String: JSONValue], ExtraFieldsProblem> {

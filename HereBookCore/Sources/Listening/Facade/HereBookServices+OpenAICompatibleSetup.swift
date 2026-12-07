@@ -281,7 +281,7 @@ extension HereBookServices {
             row.tier = allowance.columns.tier
         }
         if let isEnabled = changes.isEnabled { row.isEnabled = isEnabled }
-        if let speed = changes.speed { row.speed = PlaybackRate.normalized(speed) }
+        if let speed = changes.speed { row.speed = PlaybackRate.normalized(speed, in: OpenAICompatibleVoiceConfig.speedRange) }
         let before = saved.atSpeed(stored.speed ?? PlaybackRate.normal).fingerprint
         let after = config.atSpeed(row.speed ?? PlaybackRate.normal).fingerprint
         let affectsAudio = before != after

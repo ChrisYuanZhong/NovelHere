@@ -47,7 +47,7 @@ struct OpenAICompatibleAdvancedView: View {
             } header: {
                 Text("Server Limits")
             } footer: {
-                Text("A server you run yourself usually makes one answer at a time; more requests at once only wait in its queue. HereBook keeps 2 of the requests per minute unused.")
+                Text("A self-hosted server usually makes one answer at a time; more requests at once only wait in its queue.")
             }
 
             allowanceSection
@@ -66,6 +66,12 @@ struct OpenAICompatibleAdvancedView: View {
         }
         .navigationTitle("Advanced")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { focusedField = nil }
+            }
+        }
         .onAppear {
             extraText = OpenAICompatibleOptionValues.text(of: values.extraFields)
             allowanceText = values.monthlyAllowance.characters.map { $0.formatted() } ?? ""
@@ -74,6 +80,17 @@ struct OpenAICompatibleAdvancedView: View {
             if old == .allowance { commitAllowance() }
         }
         .onDisappear { commitAllowance() }
+    }
+
+    /// Later Requests on the 50-character grid, and the API's 4,096 at the top: the stepper
+    /// would otherwise step down from 4,096 to 4,046.
+    private var laterRequestSize: Binding<Int> {
+        Binding(
+            get: { values.laterRequestSize },
+            set: { new in
+                let top = OpenAICompatibleVoiceConfig.requestSizeRange.upperBound
+                values.laterRequestSize = new >= top ? top : new / RequestSize.step * RequestSize.step
+            })
     }
 
     private var timeoutChoices: [TimeInterval] {
@@ -92,13 +109,13 @@ struct OpenAICompatibleAdvancedView: View {
                 in: FirstRequestSize.range.lowerBound...firstTop, step: FirstRequestSize.step,
                 shown: AzureAdvancedOptionsView.characters(min(values.firstRequestSize, firstTop)))
             StepperRow(
-                title: Text("Later Requests"), value: $values.laterRequestSize,
+                title: Text("Later Requests"), value: laterRequestSize,
                 in: OpenAICompatibleVoiceConfig.requestSizeRange, step: RequestSize.step,
                 shown: AzureAdvancedOptionsView.characters(later))
         } header: {
             Text("Request Size")
         } footer: {
-            Text("The first request after you press play or jump somewhere is small, so audio starts soon. A server that makes the whole answer before sending it makes you wait for all of a request; smaller later requests start sooner, larger ones make fewer requests. Up to 4,096 characters.")
+            Text("The first request after you press play or jump somewhere is small, so audio starts soon. Smaller later requests start sooner; larger ones make fewer requests.")
         }
     }
 
@@ -111,16 +128,26 @@ struct OpenAICompatibleAdvancedView: View {
                     allowanceText = values.monthlyAllowance.characters.map { $0.formatted() } ?? ""
                 }))
             if values.monthlyAllowance != .none {
-                LabeledContent("Characters") {
-                    TextField("Characters", text: $allowanceText)
-                        .keyboardType(.numberPad)
-                        .multilineTextAlignment(.trailing)
-                        .focused($focusedField, equals: .allowance)
-                        .onSubmit(commitAllowance)
+                // Not LabeledContent: it gives the field's width first and cuts the label
+                // short. The placeholder is the value an empty field goes back to.
+                HStack {
+                    Text("Characters per Month", comment: "OpenAI-compatible Advanced: the monthly allowance, a number of characters.")
+                        .layoutPriority(1)
+                        .accessibilityHidden(true)
+                    TextField(
+                        text: $allowanceText,
+                        prompt: Text(verbatim: values.monthlyAllowance.characters?.formatted() ?? "")
+                    ) {
+                        Text("Characters per Month", comment: "OpenAI-compatible Advanced: the monthly allowance, a number of characters.")
+                    }
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+                    .focused($focusedField, equals: .allowance)
+                    .onSubmit(commitAllowance)
                 }
             }
         } footer: {
-            Text("For a paid service with a monthly limit. Turn it off for a server you run yourself: usage is still counted, and nothing is ever blocked by it.")
+            Text("For a paid service with a monthly limit.")
         }
     }
 
@@ -134,6 +161,11 @@ struct OpenAICompatibleAdvancedView: View {
                 .focused($focusedField, equals: .extra)
                 .accessibilityLabel(Text("Extra Fields"))
                 .onChange(of: extraText) { _, text in
+                    let straight = OpenAICompatibleOptionValues.straightQuotes(text)
+                    guard straight == text else {
+                        extraText = straight
+                        return
+                    }
                     switch OpenAICompatibleOptionValues.extraFields(from: text) {
                     case .success(let fields):
                         extraProblem = nil
@@ -149,7 +181,7 @@ struct OpenAICompatibleAdvancedView: View {
                 if let extraProblem {
                     FailureLabel(text: Self.message(extraProblem))
                 }
-                Text(verbatim: String(localized: "A JSON object added to every request, for what the server takes beyond the API, such as Qwen3-TTS's {\"language\": \"Chinese\"}. Changing it makes new audio."))
+                Text(verbatim: String(localized: "A JSON object added to every request, for what the server takes beyond the standard API, such as {\"language\": \"English\"}. Changing it makes new audio.", comment: "OpenAI-compatible Advanced: the Extra Fields footer. Keep the JSON example as it is."))
             }
         }
     }

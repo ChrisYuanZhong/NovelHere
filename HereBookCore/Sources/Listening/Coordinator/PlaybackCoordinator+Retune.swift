@@ -21,11 +21,13 @@ extension PlaybackCoordinator {
 
     // MARK: - Commands
 
-    /// Sets `voice`'s speed (nil: the current voice). True when it changed.
+    /// Sets `voice`'s speed (nil: the current voice), on the grid within that voice's range
+    /// (`VoiceSpeeds.range(of:)`). True when it changed.
     @discardableResult
     func performSetRate(_ rate: Double, for voice: SpeedVoice? = nil) async -> Bool {
         let target = voice ?? speedVoice
-        let new = PlaybackRate.normalized(rate)
+        let speeds = preferences.speeds.setting(rate, for: target)
+        let new = speeds.speed(of: target)
         let old = preferences.speeds.speed(of: target)
         guard new != old else {
             await sendDemand(force: true)
@@ -33,7 +35,7 @@ extension PlaybackCoordinator {
         }
         let audible = target == speedVoice && playsCurrentVoice
             && speedSupport.speaks(at: old) != speedSupport.speaks(at: new)
-        preferences.speeds = preferences.speeds.setting(new, for: target)
+        preferences.speeds = speeds
         if await !speedsChanged([target], audible: audible) { await sendDemand(force: true) }
         await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
         return true

@@ -30,7 +30,7 @@ struct PlayerSpeedPopover: View {
 
     var body: some View {
         let display = PlayerSpeedDisplay(
-            support: model.playing.speed.support, state: model.playing.state,
+            support: editor.support(during: model.playing.speed), state: model.playing.state,
             cloudCannotPlay: Self.cloudCannotPlay(model))
         let range = display.range
         let shown = editor.pump.shown
@@ -149,8 +149,8 @@ struct PlayerSpeedPopover: View {
     }
 }
 
-/// What the popover shows for the voice in use (design-2 §1.1, §1.10), pure: the slider's
-/// range, where the thumb sits, and the footnotes.
+/// What the popover shows for the voice whose speed it sets (design-2 §1.1, §1.10), pure:
+/// the slider's range, where the thumb sits, and the footnotes.
 struct PlayerSpeedDisplay: Equatable {
     enum Footnote: Hashable {
         /// A Fixed Speed voice is in use: "This voice always speaks at 1×."
@@ -207,8 +207,8 @@ struct PlayerSpeedDisplay: Equatable {
 
 /// The popover's state, owned by the speed button so the button's label follows a drag:
 /// the commit pump, the detent haptic's trigger, and the session: the voice the popover
-/// opened on (requests-6 decision 49: its commits set that voice's speed), its speed then,
-/// and every speed committed while it is open (decision 57).
+/// opened on (requests-6 decision 49: its commits set that voice's speed), its speed and
+/// what it could make then, and every speed committed while it is open (decision 57).
 @Observable
 @MainActor
 final class PlayerSpeedEditor {
@@ -226,6 +226,8 @@ final class PlayerSpeedEditor {
     @MainActor
     final class Session {
         var voice: SpeedVoice?
+        /// What `voice` could make when the popover opened (`SpeedSupport`).
+        var support = SpeedSupport.full
         var rateAtOpen: Double?
         var openedAt = Date.distantPast
         /// Every speed committed while it is open.
@@ -266,10 +268,12 @@ final class PlayerSpeedEditor {
     /// The voice the popover sets the speed of: the one current when it opened.
     var voice: SpeedVoice? { session.voice }
 
-    /// The popover opens on `voice`, whose speed is `rate`, at `date`.
-    func opened(voice: SpeedVoice?, rate: Double, at date: Date = .now) {
+    /// The popover opens on `voice`, whose speed is `rate` and which makes `support`, at
+    /// `date`.
+    func opened(voice: SpeedVoice?, rate: Double, support: SpeedSupport, at date: Date = .now) {
         pump.adopt(rate)
         session.voice = voice
+        session.support = support
         session.rateAtOpen = pump.committed
         session.openedAt = date
         session.tried = []
@@ -294,6 +298,16 @@ final class PlayerSpeedEditor {
         } else {
             pump.adopt(speed.rate)
         }
+    }
+
+    /// What the slider offers while `speed` is the voice in use: that voice's support (it
+    /// follows an edit or a hand-off) while it is the voice the popover sets, or the popover
+    /// is closed; once another voice plays (a failover, Siri), the support of the voice it
+    /// opened on, as it was then, so a commit stays within that voice's range (an
+    /// OpenAI-compatible voice's 0.25×–4× while an Azure voice plays, and the reverse).
+    func support(during speed: NowPlayingParts.Speed) -> SpeedSupport {
+        guard session.rateAtOpen != nil, let voice = session.voice, voice != speed.voice else { return speed.support }
+        return session.support
     }
 
     func beginDrag() {

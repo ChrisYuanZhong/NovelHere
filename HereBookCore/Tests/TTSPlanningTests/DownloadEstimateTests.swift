@@ -161,7 +161,7 @@ import Testing
     }
 
     @Test func aFixedSpeedVoiceIsEstimatedAtOneX() {
-        let speed = DownloadPace.speed(setting: 1.5, isFixedSpeed: true)
+        let speed = DownloadPace.speed(setting: 1.5, isFixedSpeed: true, range: 0.5...2)
         #expect(speed == 1)
         let pace = DownloadPace(secondsPerCharacter: 0.2, source: .cjkSeed, speed: speed)
         let estimate = DownloadEstimate(inputs(hours: 1, pace: pace, markup: DownloadEstimate.rateMarkup(speed: speed)))

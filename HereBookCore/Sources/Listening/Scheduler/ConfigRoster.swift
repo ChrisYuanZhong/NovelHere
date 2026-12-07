@@ -12,9 +12,10 @@ import TTSControl
 ///
 /// **The speed is a synthesis setting** (design-2 §1.3), **per voice** (requests-6 decision
 /// 49). Each usable config is asked at its own speed (`speeds`, else `synthesisRate`): its
-/// `serverRate` is `PlaybackRate.ssmlRate` of that speed for a voice that `supportsSpeed`
-/// (Azure's prosody, an OpenAI-compatible server's `speed`), and nil for a Fixed Speed
-/// voice (which speaks at 1×). A
+/// `serverRate` is `PlaybackRate.ssmlRate` of that speed within the voice's own range
+/// (`CloudVoiceConfig.atSpeed`) for a voice that `supportsSpeed` (Azure's prosody, 0.5–2;
+/// an OpenAI-compatible server's `speed`, 0.25–4), and nil for a Fixed Speed voice (which
+/// speaks at 1×). A
 /// `serverRate` in a pushed config (an imported template, or the speed an older facade
 /// pushed) is replaced. Two configs with one voice and one speed have one fingerprint and
 /// share their audio (decision 52); at different speeds they are different voices for
@@ -77,10 +78,11 @@ struct ConfigRoster: Sendable {
         PlaybackRate.normalized(rate) == synthesisRate && other.mapValues(PlaybackRate.normalized) == speeds
     }
 
-    /// `voice` as it is sent at `rate`: the speed's multiplier for a voice that takes a
-    /// speed, nothing for a Fixed Speed voice or at 1×.
+    /// `voice` as it is sent at `rate` (`CloudVoiceConfig.atSpeed`): the speed's multiplier
+    /// within the voice's own range for a voice that takes a speed, nothing for a Fixed
+    /// Speed voice or at 1×.
     static func voice(_ voice: CloudVoiceConfig, at rate: Double) -> CloudVoiceConfig {
-        voice.withServerRate(PlaybackRate.ssmlRate(rate))
+        voice.atSpeed(rate)
     }
 
     /// An Azure voice as it is sent at `rate`.

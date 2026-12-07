@@ -60,21 +60,11 @@ extension StoredCloudConfig {
 
 extension AzureVoiceConfig {
     /// The config as the scheduler's roster makes it at the listening speed `rate`
-    /// (design-2 §1.3): the prosody rate of `PlaybackRate.ssmlRate`, for a voice that
-    /// `supportsProsody`; none for a Fixed Speed voice or at 1×. A rate of an imported
-    /// template is replaced.
+    /// (design-2 §1.3), `CloudVoiceConfig.atSpeed` of this voice: the prosody rate of the
+    /// speed within 0.5–2, for a voice that `supportsProsody`; none for a Fixed Speed voice
+    /// or at 1×. A rate of an imported template is replaced.
     func atSpeed(_ rate: Double) -> AzureVoiceConfig {
-        var config = self
-        config.serverRate = supportsProsody ? PlaybackRate.ssmlRate(rate) : nil
-        return config
-    }
-}
-
-extension CloudVoiceConfig {
-    /// The voice as the roster makes it at the listening speed `rate`: the speed's
-    /// multiplier for a voice that `supportsSpeed`, none for a Fixed Speed voice or at 1×.
-    func atSpeed(_ rate: Double) -> CloudVoiceConfig {
-        withServerRate(PlaybackRate.ssmlRate(rate))
+        CloudVoiceConfig.azure(self).atSpeed(rate).azure ?? self
     }
 }
 

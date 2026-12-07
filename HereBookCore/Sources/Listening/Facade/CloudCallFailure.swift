@@ -146,14 +146,23 @@ public enum CloudCallFailure: Error, Equatable, Sendable {
     }
 
     /// The failure an OpenAI-compatible server's answer means (decision 96): Azure's table
-    /// for the transport, with the server's own wording for 401, 403 and the other 4xx
-    /// (an unknown model or voice). Nil when the call succeeded as far as the transport and
-    /// the status say.
+    /// for the transport, with the server's own wording for a 403 that explains itself
+    /// (OpenAI's "Country, region, or territory not supported", a project without access to
+    /// the model), a 429 about the quota (OpenAI's `insufficient_quota`: waiting doesn't
+    /// help) and the other 4xx (an unknown model or voice). A 401 never shows its words:
+    /// OpenAI's repeats part of the key. Nil when the call succeeded as far as the
+    /// transport and the status say.
     static func fromOpenAICompatible(_ response: OneOffResponse, keyIsUnsaved: Bool, sentKey: Bool = true) -> CloudCallFailure? {
         if let status = response.status, response.localFailure == nil, response.unavailableReason == nil,
            !response.canceledByCaller {
             switch status {
-            case 401, 403: return sentKey ? .serverKeyRejected : .serverWantsKey
+            case 401: return sentKey ? .serverKeyRejected : .serverWantsKey
+            case 403:
+                guard sentKey else { return .serverWantsKey }
+                if let message = serverMessage(response.errorBody) { return .serverRefused(status: 403, message: message) }
+                return .serverKeyRejected
+            case 429 where String(decoding: response.errorBody, as: UTF8.self).lowercased().contains("quota"):
+                return .serverRefused(status: 429, message: serverMessage(response.errorBody))
             case 429, 500..<600, 300..<400, 200..<300: break
             case 400..<500: return .serverRefused(status: status, message: serverMessage(response.errorBody))
             default: break

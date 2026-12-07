@@ -10,17 +10,24 @@ import TTSConfig
 struct OpenAICompatibleServerPage: View {
     @Bindable var setup: OpenAICompatibleSetupModel
     @Environment(AppModel.self) private var model
+    @FocusState private var focusedField: Field?
+
+    private enum Field {
+        case address
+        case key
+    }
 
     var body: some View {
         Form {
             Section {
-                TextField("Address", text: $setup.address, prompt: Text(verbatim: "http://192.168.1.10:8000/v1"))
+                TextField("Address", text: $setup.address, prompt: Text(verbatim: "https://api.example.com/v1"))
                     .keyboardType(.URL)
                     .textContentType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .focused($focusedField, equals: .address)
                     .submitLabel(.next)
-                    .onSubmit { setup.goOn(model) }
+                    .onSubmit { focusedField = .key }
             } header: {
                 Text("Server")
             } footer: {
@@ -29,7 +36,7 @@ struct OpenAICompatibleServerPage: View {
                 } else if let failure = setup.failure(aboutTheKey: false) {
                     FailureLabel(text: failure)
                 } else {
-                    Text("The server's OpenAI-compatible address, usually ending in /v1. HereBook asks it for speech at /audio/speech.")
+                    Text("The API's base URL, usually ending in /v1.")
                 }
             }
 
@@ -40,6 +47,7 @@ struct OpenAICompatibleServerPage: View {
                     .textContentType(.oneTimeCode)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .focused($focusedField, equals: .key)
                     .submitLabel(.next)
                     .onSubmit { setup.goOn(model) }
             } header: {
@@ -52,7 +60,7 @@ struct OpenAICompatibleServerPage: View {
                     if setup.sendsKeyUnencrypted {
                         FailureLabel(text: String(localized: "This address isn't https, so the key is sent unencrypted. Use it only on a network you trust.", comment: "OpenAI-compatible setup: an http address with a key."))
                     }
-                    Text("Leave it empty for a server that doesn't need one. The key is kept in the Keychain on this iPhone.")
+                    Text("The key is kept in the Keychain on this iPhone.")
                 }
             }
         }
@@ -73,7 +81,9 @@ struct OpenAICompatibleServerPage: View {
         .interactiveDismissDisabled(setup.isChecking)
         .navigationDestination(isPresented: $setup.showsConsent) {
             ConsentPage(
-                agreeTitle: "Agree", context: "Checking the server sends a request to it.",
+                agreeTitle: "Agree",
+                context: setup.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? nil : "Checking the server sends your API key to it.",
                 onAgree: { () async throws(StorageError) in
                     try await model.giveCloudConsent()
                     setup.consentGiven(model)

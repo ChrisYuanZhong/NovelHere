@@ -30,17 +30,19 @@ public enum VoiceInUse: Sendable, Equatable {
 
 /// What speeds the voice in use can make (design-2 §1.1): the playing voice, or when
 /// nothing plays the one that would play next (the cloud voice in use, else the on-device
-/// voice). The speed control's range follows it, so an open popover follows a hand-off,
-/// an edit or a reorder.
+/// voice). The speed control's range follows it through a hand-off, an edit or a reorder;
+/// an open popover keeps the range of the voice it opened on while another voice plays
+/// (its commits set that voice's speed).
 public enum SpeedSupport: Sendable, Hashable {
-    /// The voice makes any speed in the range (`PlaybackRate.range`, or less for an
-    /// on-device voice whose fastest rate is slower).
+    /// The voice makes any speed in the range (`PlaybackRate.range(of:)`: 0.5–2, 0.25–4 for
+    /// an OpenAI-compatible voice, or less for an on-device voice whose fastest rate is
+    /// slower).
     case adjustable(ClosedRange<Double>)
     /// A Fixed Speed voice (an Azure voice with a `:` in its name: MAI, Dragon): it always
     /// speaks at 1x. The stored speed stays the speed of every other voice.
     case fixed
 
-    /// The whole range, which every voice that can change its speed covers.
+    /// 0.5–2 (`PlaybackRate.range`), which every voice that can change its speed covers.
     public static let full = SpeedSupport.adjustable(PlaybackRate.range)
 
     /// A cloud voice by its name (`VoiceFingerprint.voice`): Fixed Speed when the name has a
@@ -51,9 +53,10 @@ public enum SpeedSupport: Sendable, Hashable {
     }
 
     /// A cloud voice by its fingerprint (`VoiceFingerprint.isFixedSpeed`): every provider's
-    /// rule, an OpenAI-compatible server that doesn't take `speed` included (decision 96).
+    /// rule, an OpenAI-compatible server that doesn't take `speed` included (decision 96),
+    /// over the provider's own range (`PlaybackRate.range(of:)`).
     public static func cloudVoice(_ fingerprint: VoiceFingerprint) -> SpeedSupport {
-        fingerprint.isFixedSpeed ? .fixed : .full
+        fingerprint.isFixedSpeed ? .fixed : .adjustable(PlaybackRate.range(of: fingerprint))
     }
 
     /// The on-device voices, which reach `maximumRate` at most (`LocalVoiceProvider`).
@@ -68,7 +71,7 @@ public enum SpeedSupport: Sendable, Hashable {
     public func speaks(at rate: Double) -> Double {
         switch self {
         case .fixed: PlaybackRate.normal
-        case .adjustable(let range): min(max(PlaybackRate.normalized(rate), range.lowerBound), range.upperBound)
+        case .adjustable(let range): PlaybackRate.normalized(rate, in: range)
         }
     }
 }
@@ -239,8 +242,9 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
     public var state: PlayState
     public var voice: VoiceInUse?
     /// The speed the user set for the voice playing now, or the current voice while paused
-    /// (`speedVoice`; requests-6 decision 49), `PlaybackRate.range`, whatever that voice can
-    /// make (`speedSupport`).
+    /// (`speedVoice`; requests-6 decision 49), within the voice's own range
+    /// (`VoiceSpeeds.range(of:)`: 0.5–2, 0.25–4 for an OpenAI-compatible voice), whatever
+    /// that voice can make (`speedSupport`).
     public var rate: Double
     /// Whose speed `rate` is: what the player's speed control shows and sets. Nil while no
     /// book is open and no voice is known.

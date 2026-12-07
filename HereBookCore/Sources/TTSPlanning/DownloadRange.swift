@@ -83,7 +83,7 @@ public struct DownloadPace: Sendable, Hashable {
     public var secondsPerCharacter: TimeInterval
     public var source: Source
     /// The job speed: the quantized synthesis speed, or 1 for a Fixed Speed voice
-    /// (`speed(setting:isFixedSpeed:)`). Audio is made at it, so a listening second holds
+    /// (`speed(setting:isFixedSpeed:range:)`). Audio is made at it, so a listening second holds
     /// `speed / secondsPerCharacter` characters.
     public var speed: Double
 
@@ -115,10 +115,12 @@ public struct DownloadPace: Sendable, Hashable {
     }
 
     /// The speed a download is made and estimated at: 1 for a Fixed Speed voice (design-2
-    /// §1.1, design-3 §3.4), else the setting on the 0.05 grid within 0.5...2.
-    public static func speed(setting: Double, isFixedSpeed: Bool) -> Double {
+    /// §1.1, design-3 §3.4), else the setting on the 0.05 grid within `range`, the speeds
+    /// the voice makes (`CloudVoiceConfig.speedRange`: 0.5...2, 0.25...4 for an
+    /// OpenAI-compatible voice).
+    public static func speed(setting: Double, isFixedSpeed: Bool, range: ClosedRange<Double>) -> Double {
         guard !isFixedSpeed, setting.isFinite else { return 1 }
-        return (min(max(setting, 0.5), 2) * 20).rounded() / 20
+        return (min(max(setting, range.lowerBound), range.upperBound) * 20).rounded() / 20
     }
 
     /// TTS characters heard in `seconds` of listening, in `Double` (may be infinite).

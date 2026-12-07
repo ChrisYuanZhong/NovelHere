@@ -21,9 +21,6 @@ struct OpenAICompatibleNamePage: View {
                 }
                 LabeledContent("Model", value: setup.modelName)
                 LabeledContent("Voice", value: setup.voiceDisplayName)
-                LabeledContent("API Key", value: setup.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    ? String(localized: "Not Needed", comment: "OpenAI-compatible voice: the server takes no API key.")
-                    : String(localized: "Saved in the Keychain", comment: "OpenAI-compatible setup: the key will be kept in the Keychain."))
             }
         }
         .disabled(setup.isAdding)

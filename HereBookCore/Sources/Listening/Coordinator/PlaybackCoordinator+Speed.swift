@@ -28,7 +28,8 @@ extension PlaybackCoordinator {
         return link.activeConfigID.map { .cloud(configID: $0) } ?? .onDevice
     }
 
-    /// The speed the user set for `speedVoice` (`PlaybackRate.range`).
+    /// The speed the user set for `speedVoice`, within the voice's own range
+    /// (`VoiceSpeeds.range(of:)`: 0.5–2, 0.25–4 for an OpenAI-compatible voice).
     var currentRate: Double {
         preferences.speeds.speed(of: speedVoice)
     }
@@ -39,7 +40,10 @@ extension PlaybackCoordinator {
     }
 
     /// What speeds `speedVoice` can make (design-2 §1.1): the on-device voice's, or the
-    /// cloud voice's (of the item of current audio playing, else of the config in use).
+    /// cloud voice's: of the item of current audio playing when it is that config's, else
+    /// of the config in use. Always the same config as `currentRate`, whose range differs by
+    /// provider: an item of another config still playing out after a failover, or paused on
+    /// after a reorder, doesn't lend it its range.
     var speedSupport: SpeedSupport {
         #if DEBUG
         if let speedSupportOverride { return speedSupportOverride }
@@ -47,12 +51,13 @@ extension PlaybackCoordinator {
         switch speedVoice {
         case .onDevice:
             return onDeviceSpeedSupport
-        case .cloud:
-            if let item = playingItem, case .cloud(let run) = item.content, !run.layout.isFallback {
+        case .cloud(let configID):
+            if let item = playingItem, case .cloud(let run) = item.content, !run.layout.isFallback,
+               run.layout.configID == configID {
                 return run.layout.fingerprint.map { .cloudVoice($0) } ?? .cloudVoice(named: run.layout.voiceName)
             }
-            if let voice = link.activeVoice { return .cloudVoice(voice) }
-            return onDeviceSpeedSupport
+            if link.activeConfigID == configID, let voice = link.activeVoice { return .cloudVoice(voice) }
+            return .adjustable(preferences.speeds.range(of: speedVoice))
         }
     }
 

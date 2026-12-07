@@ -1,3 +1,4 @@
+import CoreModel
 import Foundation
 import ListeningContracts
 import Testing
@@ -42,14 +43,29 @@ import TTSConfig
         #expect(chunk.clipped(to: 12..<12) == nil)
     }
 
-    /// 0.5x to 2x: the speed is synthesized, and Azure's SSML prosody rate goes to 2x.
+    /// The speed is synthesized: 0.5x to 2x is what every voice that changes speed makes
+    /// (Azure's SSML prosody rate), 0.25x to 4x the widest a voice makes (the OpenAI API's
+    /// `speed`), which a stored speed is held to.
     @Test func rateIsHeldToThePlansRange() {
         #expect(PlaybackRate.range == 0.5...2.0)
+        #expect(PlaybackRate.widestRange == 0.25...4.0)
         #expect(PlaybackRate.clamped(1.25) == 1.25)
-        #expect(PlaybackRate.clamped(0.1) == 0.5)
-        #expect(PlaybackRate.clamped(9) == 2)
+        #expect(PlaybackRate.clamped(0.1) == 0.25)
+        #expect(PlaybackRate.clamped(9) == 4)
         #expect(PlaybackRate.clamped(.nan) == 1)
         #expect(PlaybackRate.clamped(.infinity) == 1)
+    }
+
+    /// Each provider's range, by the fingerprint's family: Azure's prosody rate 0.5-2, the
+    /// OpenAI API's speed 0.25-4, any other family 0.5-2.
+    @Test func eachVoiceHasItsProvidersRange() {
+        let azure = VoiceFingerprint(
+            serviceFamily: "azure", voice: "zh-CN-XiaoxiaoNeural", outputFormat: "audio-24khz-48kbitrate-mono-mp3")
+        let openAI = VoiceFingerprint(serviceFamily: "openai-compatible", voice: "alloy", outputFormat: "mp3")
+        let system = VoiceFingerprint(serviceFamily: "system", voice: "com.apple.voice.Tingting", outputFormat: "pcm")
+        #expect(PlaybackRate.range(of: azure) == 0.5...2)
+        #expect(PlaybackRate.range(of: openAI) == 0.25...4)
+        #expect(PlaybackRate.range(of: system) == 0.5...2)
     }
 }
 

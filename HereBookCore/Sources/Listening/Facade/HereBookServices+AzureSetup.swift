@@ -441,7 +441,7 @@ extension HereBookServices {
         if let size = changes.firstRequestSize { row.firstRequestSize = FirstRequestSize.clamped(size) }
         if let tier = changes.tier { row.tier = tier }
         if let isEnabled = changes.isEnabled { row.isEnabled = isEnabled }
-        if let speed = changes.speed { row.speed = PlaybackRate.normalized(speed) }
+        if let speed = changes.speed { row.speed = PlaybackRate.normalized(speed, in: AzureVoiceConfig.prosodyRateRange) }
         // The fingerprints as playback asks for them: each at the config's own speed.
         let before = azure.atSpeed(stored.speed ?? PlaybackRate.normal).fingerprint
         let after = change.config.atSpeed(row.speed ?? PlaybackRate.normal).fingerprint

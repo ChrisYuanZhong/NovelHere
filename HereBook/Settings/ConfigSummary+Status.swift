@@ -1,6 +1,7 @@
 import Foundation
 import Listening
 import ListeningShared
+import TTSConfig
 
 // How a config stands, in plain words, for its row and its detail (PLAN 5.4: each config
 // is shown with its state; PLAN 6.7 for the states themselves, worded in Shared).
@@ -24,6 +25,11 @@ extension ConfigSummary {
         if warning != nil { return nil }
         if !isEnabled { return String(localized: "Off") }
         if !hasCloudConsent { return String(localized: "Server voice off until you agree") }
+        // A server added without a key that now refuses as if it needs one: there is no
+        // key to reject.
+        if link?.state == .authFailed, openAICompatible?.usesKey == false {
+            return String(localized: "Server needs an API key", comment: "A voice's status: an OpenAI-compatible server added without an API key now refuses requests without one.")
+        }
         return link?.state.attentionText
     }
 }

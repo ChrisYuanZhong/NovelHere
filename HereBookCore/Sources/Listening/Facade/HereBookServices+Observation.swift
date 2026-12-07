@@ -141,10 +141,11 @@ struct UsageKey: Hashable, Sendable {
     /// Seconds of listening per character of `voice` at the listening speed `rate`
     /// (design-2 §1.7), as the meters, "Where am I" and the Download sheet count it: the
     /// measured pace of the audio made at that speed when there is one, else the voice's
-    /// measured 1× pace ÷ the speed (a Fixed Speed voice always speaks at 1×). Nil when
-    /// nothing of the voice has been measured.
+    /// measured 1× pace ÷ the speed (a Fixed Speed voice always speaks at 1×). The speed is
+    /// held to the voice's own range (`PlaybackRate.range(of:)`), so the fingerprint is the
+    /// one the roster asks for. Nil when nothing of the voice has been measured.
     static func pace(of voice: VoiceFingerprint, rate: Double, scheduler: SynthesisScheduler) async -> Double? {
-        let speed = voice.isFixedSpeed ? 1 : PlaybackRate.normalized(rate)
+        let speed = voice.isFixedSpeed ? 1 : PlaybackRate.normalized(rate, in: PlaybackRate.range(of: voice))
         let atSpeed = VoiceFingerprint(
             serviceFamily: voice.serviceFamily, voice: voice.voice, style: voice.style, pitch: voice.pitch,
             outputFormat: voice.outputFormat, serverRate: speed == PlaybackRate.normal ? nil : PlaybackRate.ssmlRate(speed))

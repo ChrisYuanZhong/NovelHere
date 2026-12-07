@@ -28,6 +28,33 @@ import TTSConfig
         #expect(SpeedSupport.onDevice(maximumRate: 0.2) == .adjustable(0.5...0.5))
     }
 
+    /// An OpenAI-compatible voice makes the API's `speed`, 0.25x-4x; an Azure voice its
+    /// prosody rate, 0.5x-2x; a server that doesn't take `speed` is Fixed Speed.
+    @Test func eachCloudVoiceMakesItsProvidersRange() {
+        let server = OpenAICompatibleVoiceConfig(baseURL: "http://tts.example:8000/v1", model: "tts-1", voice: "alloy")
+        let support = SpeedSupport.cloudVoice(server.fingerprint)
+        #expect(support == .adjustable(0.25...4))
+        #expect(support.speaks(at: 3) == 3)
+        #expect(support.speaks(at: 9) == 4)
+        #expect(support.speaks(at: 0.1) == 0.25)
+        let azure = AzureVoiceConfig(region: "westus", voice: "zh-CN-XiaoxiaoNeural")
+        #expect(SpeedSupport.cloudVoice(azure.fingerprint) == .full)
+        #expect(SpeedSupport.cloudVoice(azure.fingerprint).speaks(at: 3) == 2)
+        var fixed = server
+        fixed.sendsSpeed = false
+        #expect(SpeedSupport.cloudVoice(fixed.fingerprint) == .fixed)
+    }
+
+    @Test func anOpenAICompatibleVoiceInUseOffersItsRange() async throws {
+        let server = OpenAICompatibleVoiceConfig(baseURL: "http://tts.example:8000/v1", model: "tts-1", voice: "alloy")
+        let harness = Harness()
+        await harness.start(link: LinkStatus(
+            activeConfigID: Fixture.configID, activeVoice: server.fingerprint, state: .healthy, outlook: .expected))
+        try await harness.coordinator.open(bookID: Fixture.bookID)
+        await harness.settle()
+        #expect(harness.coordinator.snapshot.speedSupport == .adjustable(0.25...4))
+    }
+
     @Test func thePlayingCloudVoiceDecides() async throws {
         let harness = Harness()
         let chapter = await harness.chapter(0)

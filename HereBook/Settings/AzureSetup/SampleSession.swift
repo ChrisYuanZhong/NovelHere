@@ -100,6 +100,12 @@ final class SampleSession {
         }
     }
 
+    /// Forgets the samples made here, so the next is sent: the key changed, and a sample
+    /// proves only that the key it was made with works.
+    func forgetSamples() {
+        kept = [:]
+    }
+
     func stop() {
         task?.cancel()
         task = nil

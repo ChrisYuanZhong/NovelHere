@@ -70,6 +70,14 @@ import TTSControl
         let minutes = Data("Too many requests, retry after 2 minutes".utf8)
         #expect(ServerHintParser.hints(retryAfterSeconds: nil, body: minutes) == ServerHints(retryAfter: 120))
 
+        // OpenAI's short forms.
+        #expect(ServerHintParser.statedWait(in: "rate limit reached for tts-1. please try again in 20s.") == 20)
+        #expect(ServerHintParser.statedWait(in: "please try again in 1.5s") == 1.5)
+        #expect(ServerHintParser.statedWait(in: "please try again in 120ms.") == 0.12)
+        #expect(ServerHintParser.statedWait(in: "try again in 2m") == 120)
+        #expect(ServerHintParser.statedWait(in: "try again in 5 more minutes") == nil)
+        #expect(ServerHintParser.statedWait(in: "try again in 1m30s") == nil)
+
         let quota = Data("Out of call volume QUOTA. Quota will be replenished in 03:04:05.".utf8)
         #expect(ServerHintParser.hints(retryAfterSeconds: nil, body: quota)
             == ServerHints(bodyMentionsQuota: true, replenishAfter: 11_045))

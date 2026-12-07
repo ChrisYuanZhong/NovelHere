@@ -65,7 +65,10 @@ struct OpenAICompatibleVoicePage: View {
         .navigationDestination(isPresented: $setup.showsNamePage) {
             OpenAICompatibleNamePage(setup: setup)
         }
-        .onDisappear { setup.sample.stop() }
+        .onDisappear {
+            setup.sample.stop()
+            if !setup.showsNamePage { setup.cancelVoiceCheck() }
+        }
     }
 }
 
@@ -160,7 +163,7 @@ struct OpenAICompatibleVoiceListPage: View {
                 }
                 .onMove { choices.move(fromOffsets: $0, toOffset: $1) }
             } footer: {
-                Text("The server is sent the voice name; HereBook shows the name you give it. Add the names your server takes, such as Qwen3-TTS's vivian or aiden.")
+                Text("The server is sent the voice name; HereBook shows the name you give it. Add the names your server takes.")
             }
 
             Section {
@@ -169,14 +172,6 @@ struct OpenAICompatibleVoiceListPage: View {
                     Button("Use the Server's List") {
                         choices = serverVoices
                         if !choices.contains(where: { $0.name == selected }) { selected = choices.first?.name ?? "" }
-                    }
-                }
-                if choices.map(\.name) != OpenAICompatibleText.openAIVoices {
-                    Button("Add OpenAI's Voices") {
-                        let missing = OpenAICompatibleText.openAIVoiceChoices.filter { new in
-                            !choices.contains { $0.name == new.name }
-                        }
-                        choices.append(contentsOf: missing)
                     }
                 }
             }
@@ -190,7 +185,7 @@ struct OpenAICompatibleVoiceListPage: View {
                 .autocorrectionDisabled()
             TextField("Shown As", text: $displayField)
             Button("Save", action: saveEditing)
-                .disabled(nameField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(nameField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || nameIsTaken)
             Button("Cancel", role: .cancel) { editing = nil }
         } message: {
             Text("The name the server takes, and the name HereBook shows (optional).")
@@ -199,6 +194,12 @@ struct OpenAICompatibleVoiceListPage: View {
 
     private var alertTitle: Text {
         editing == .new ? Text("Add Voice Name") : Text("Edit Voice Name")
+    }
+
+    /// Another row already has the typed name: Save is off rather than replacing that row.
+    private var nameIsTaken: Bool {
+        let name = nameField.trimmingCharacters(in: .whitespacesAndNewlines)
+        return choices.contains { $0.name == name && editing != .existing($0.name) }
     }
 
     private var isEditing: Binding<Bool> {
@@ -219,19 +220,13 @@ struct OpenAICompatibleVoiceListPage: View {
 
     private func saveEditing() {
         let entry = OpenAICompatibleVoiceConfig.VoiceChoice(name: nameField, display: displayField)
-        guard !entry.name.isEmpty else { return }
+        guard !entry.name.isEmpty, !nameIsTaken else { return }
         switch editing {
         case .existing(let old):
-            // Another entry with the new name gives way to this one.
-            if entry.name != old { choices.removeAll { $0.name == entry.name } }
             if let index = choices.firstIndex(where: { $0.name == old }) { choices[index] = entry }
             if selected == old { selected = entry.name }
         case .new:
-            if let index = choices.firstIndex(where: { $0.name == entry.name }) {
-                choices[index] = entry
-            } else {
-                choices.append(entry)
-            }
+            choices.append(entry)
             selected = entry.name
         case nil:
             break

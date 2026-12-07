@@ -28,9 +28,10 @@ enum SchedulerTuning {
     /// many characters; the seed before.
     static let measuredCharactersBeforeUse = 200
     /// The measured pace is kept inside this range (design-2 §1.7): seconds of audio per
-    /// character at the speed the audio was made, so 2× speech (about 0.1) and 0.5× speech
-    /// (about 0.4) both fit; at 2× the 1× seed of 0.2 is exactly build 1's floor.
-    static let secondsPerCharacterRange = 0.05...0.8
+    /// character at the speed the audio was made, so English at 4× (about 0.016) and slow
+    /// Chinese at 0.25× (about 1.0) both fit, the ends of an OpenAI-compatible voice's
+    /// 0.25×–4×.
+    static let secondsPerCharacterRange = 0.0125...1.6
     /// The first-byte fit's estimate is the p90 of a config's last this many 2xx answers ...
     static let firstByteSamples = 20
     /// ... once it has this many; the seed before.

@@ -79,7 +79,7 @@ struct DownloadTextTests {
         (.rateLimited, "The service is busy. Trying again soon."),
         (.listeningFirst, "Waiting: listening comes first."),
         (.quota, "This month's free characters may be used up. Trying again later."),
-        (.rejected, "Xiaoxiao's key or region was rejected."),
+        (.rejected, "Xiaoxiao's key or settings were rejected."),
         (.voiceRemoved, "Xiaoxiao was removed or turned off."),
         (.consentWithdrawn, "Server voices are off."),
         (.locked, "Waiting for the iPhone to be unlocked."),

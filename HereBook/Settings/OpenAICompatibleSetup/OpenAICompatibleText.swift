@@ -26,16 +26,18 @@ enum OpenAICompatibleText {
         model.isEmpty ? voice : AzureSetupText.joined(voice, model)
     }
 
-    /// The models a server lists, speech models first (a server such as OpenAI's lists its
-    /// text models too).
+    /// The models a server lists, text-to-speech models first: names with "tts", then with
+    /// "speech" or "voice", then with "audio", then the rest, each group in the server's
+    /// order. OpenAI's list has chat and audio-chat models too (gpt-4o-audio-preview), which
+    /// its speech endpoint doesn't take.
     static func sortedModels(_ models: [String]) -> [String] {
-        let speech = models.filter(isSpeechModel)
-        return speech + models.filter { !isSpeechModel($0) }
-    }
-
-    static func isSpeechModel(_ id: String) -> Bool {
-        let lowered = id.lowercased()
-        return ["tts", "speech", "voice", "audio"].contains { lowered.contains($0) }
+        func rank(_ id: String) -> Int {
+            let lowered = id.lowercased()
+            if lowered.contains("tts") { return 0 }
+            if lowered.contains("speech") || lowered.contains("voice") { return 1 }
+            return lowered.contains("audio") ? 2 : 3
+        }
+        return models.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
 
     /// "5 minutes", "30 seconds".
@@ -53,7 +55,7 @@ enum OpenAICompatibleText {
     static func message(_ failure: CloudCallFailure) -> String? {
         switch failure {
         case .invalidAddress:
-            String(localized: "Enter the server's address, such as http://192.168.1.10:8000/v1.", comment: "OpenAI-compatible setup: the address typed isn't an http or https address.")
+            String(localized: "Enter the server's address, such as https://api.example.com/v1.", comment: "OpenAI-compatible setup: the address typed isn't an http or https address. Keep the address as it is.")
         case .notOpenAICompatible:
             String(localized: "This address answered, but not as an OpenAI-compatible server. Check the address; it usually ends in /v1.", comment: "OpenAI-compatible setup: the model list is a web page or not JSON.")
         case .serverWantsKey:
@@ -69,7 +71,7 @@ enum OpenAICompatibleText {
         case .offline:
             String(localized: "No internet connection.")
         case .cannotReach, .noSuchRegion:
-            String(localized: "Couldn't reach the server. Check the address, and that the server is running and this iPhone can reach it.", comment: "OpenAI-compatible setup: no answer from the server.")
+            String(localized: "Couldn't reach the server. Check the address and your connection.", comment: "OpenAI-compatible setup: no answer from the server.")
         case .blockedNetwork:
             String(localized: "Couldn't connect to the server securely, or this network needs you to sign in.", comment: "OpenAI-compatible setup: a TLS failure, a redirect or a portal page.")
         case .keyRejected, .resourceRefused:

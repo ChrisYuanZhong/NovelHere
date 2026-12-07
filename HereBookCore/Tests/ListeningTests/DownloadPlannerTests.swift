@@ -103,7 +103,7 @@ import TTSPlanning
         #expect(voice.isFixedSpeed)
         #expect(voice.synthesis.serverRate == nil)
         #expect(voice.fingerprint.serverRate == nil)
-        #expect(DownloadPace.speed(setting: 1.5, isFixedSpeed: voice.isFixedSpeed) == 1)
+        #expect(DownloadPace.speed(setting: 1.5, isFixedSpeed: voice.isFixedSpeed, range: voice.synthesis.speedRange) == 1)
         // Any other voice at the setting on the 0.05 grid, with its prosody rate.
         let neural = AzureVoiceConfig(region: "westus", voice: "zh-CN-XiaoxiaoNeural", serverRate: "0.80")
         let frozen = DownloadPlanner.frozenVoice(configID: "x", displayName: "Xiaoxiao", voice: .azure(neural), speedSetting: 1.333)
@@ -114,7 +114,77 @@ import TTSPlanning
             == nil)
     }
 
+    /// A download is made within its voice's range: an OpenAI-compatible voice up to 4x,
+    /// an Azure voice up to 2x (its prosody rate).
+    @Test func eachVoiceIsFrozenWithinItsRange() {
+        let server = CloudVoiceConfig.openAICompatible(Self.server)
+        let fast = DownloadPlanner.frozenVoice(configID: "o", displayName: "Alloy", voice: server, speedSetting: 3)
+        #expect(!fast.isFixedSpeed)
+        #expect(fast.synthesis.serverRate == "3.00")
+        #expect(fast.fingerprint.serverRate == "3.00")
+        #expect(DownloadPlanner.frozenVoice(configID: "o", displayName: "Alloy", voice: server, speedSetting: 9)
+            .fingerprint.serverRate == "4.00")
+        #expect(DownloadPlanner.frozenVoice(configID: "o", displayName: "Alloy", voice: server, speedSetting: 0.1)
+            .fingerprint.serverRate == "0.25")
+        let azure = CloudVoiceConfig.azure(AzureVoiceConfig(region: "westus", voice: "zh-CN-XiaoxiaoNeural"))
+        #expect(DownloadPlanner.frozenVoice(configID: "a", displayName: "A", voice: azure, speedSetting: 3)
+            .fingerprint.serverRate == "2.00")
+    }
+
     // MARK: - Failover and the billing warning (design-3 §3.4, §6.5)
+
+    static let server = OpenAICompatibleVoiceConfig(baseURL: "http://tts.example:8000/v1", model: "tts-1", voice: "alloy")
+
+    /// An OpenAI-compatible config as a candidate: its server takes a key or not.
+    static func serverCandidate(
+        _ id: String, usesKey: Bool = true, key: String = "key-o", tier: ConfigTier = .f0
+    ) -> DownloadPlanner.VoiceCandidate {
+        var server = Self.server
+        server.usesKey = usesKey
+        return DownloadPlanner.VoiceCandidate(
+            configID: id, displayName: id.capitalized, voice: .openAICompatible(server), keyFingerprint: key, tier: tier,
+            monthlyAllowance: 500_000, requestSize: 500, state: .healthy, isUsable: true)
+    }
+
+    /// A download at 3x moves only to a voice that makes 3x: an OpenAI-compatible one,
+    /// not an Azure one (0.5x-2x).
+    @Test func aFailoverPastTwoXGoesOnlyToAVoiceThatMakesIt() {
+        let configs = [
+            Self.serverCandidate("start", key: "key-start"), Self.candidate("azure", key: "key-b"),
+            Self.serverCandidate("other", key: "key-other"),
+        ]
+        let failover = DownloadPlanner.failoverCandidates(
+            configs, jobSpeed: 3, failedConfigIDs: ["start"], tried: ["start"], bookLanguage: "zh-Hans")
+        #expect(failover.map(\.configID) == ["other"])
+        #expect(failover.first?.speedRange == 0.25...4)
+        #expect(DownloadPlanner.failoverCandidates(
+            configs, jobSpeed: 2, failedConfigIDs: ["start"], tried: ["start"], bookLanguage: "zh-Hans").map(\.configID)
+            == ["azure", "other"])
+    }
+
+    /// A server that takes no key bills no one, allowance or not: no billing warning. One
+    /// on a key with the allowance off is billed.
+    @Test func aServerWithoutAKeyIsNotBilled() {
+        func warnings(_ candidate: DownloadPlanner.VoiceCandidate) -> (DownloadPlan, [DownloadEstimate.Warning]) {
+            let failover = DownloadPlanner.failoverCandidates(
+                [Self.candidate("start"), candidate], jobSpeed: 1, failedConfigIDs: ["start"], tried: ["start"],
+                bookLanguage: "zh-Hans")
+            let plan = Self.plan(failover: failover)
+            let estimate = DownloadEstimate(DownloadEstimate.Inputs(
+                requestedSeconds: 3600, restOfBookCharacters: 100_000, holeCharacters: 18_000, pace: plan.pace,
+                countedRatio: 2, requestSize: 1_000, billedFailoverVoice: plan.billedFailoverVoice?.displayName,
+                canFailOver: true))
+            return (plan, estimate.warnings)
+        }
+        let (local, localWarnings) = warnings(Self.serverCandidate("local", usesKey: false, key: "key-local", tier: .s0))
+        #expect(local.failoverCandidates.map(\.configID) == ["local"])
+        #expect(local.failoverCandidates.first?.hasMonthlyAllowance == false)
+        #expect(local.billedFailoverVoice == nil)
+        #expect(!localWarnings.contains(.failoverBilled(voice: "Local")))
+        let (paid, paidWarnings) = warnings(Self.serverCandidate("paid", usesKey: true, key: "key-paid", tier: .s0))
+        #expect(paid.billedFailoverVoice?.configID == "paid")
+        #expect(paidWarnings.contains(.failoverBilled(voice: "Paid")))
+    }
 
     @Test func aBilledFailoverVoiceIsWarnedAboutUpFront() {
         let configs = [
@@ -269,6 +339,20 @@ import TTSPlanning
         #expect(plan.speed == 2)
         #expect(plan.pace.source == .measured)
         #expect(abs(plan.pace.secondsPerCharacter - atDouble * 2) < 1e-9)
+    }
+
+    /// "Continue with" and a failover freeze a voice only at a speed it makes: not an Azure
+    /// voice at 3x.
+    @Test func aVoiceIsFrozenOnlyAtASpeedItMakes() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        try await rig.importConfig()
+        await rig.settle()
+        #expect(await rig.services.frozenDownloadVoice(configID: TestContent.configID, speed: 3) == nil)
+        #expect(await rig.services.frozenDownloadVoice(configID: TestContent.configID, speed: 0.25) == nil)
+        let voice = try #require(await rig.services.frozenDownloadVoice(configID: TestContent.configID, speed: 2))
+        #expect(voice.fingerprint.serverRate == "2.00")
     }
 
     /// The sheet's "used this month" counts the period the usage meter counts: a key's reset

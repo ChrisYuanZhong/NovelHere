@@ -249,7 +249,7 @@ enum DownloadText {
         case .quota:
             string("This month's free characters may be used up. Trying again later.", locale, "A download's state: its voices are out of free characters and no other voice can take over (design-3 §6.6).")
         case .rejected:
-            string("\(voiceName)'s key or region was rejected.", locale, "A download's state: the voice's key or region was rejected and no other voice can take over; the voice's name (design-3 §6.6).")
+            string("\(voiceName)'s key or settings were rejected.", locale, "A download's state: the voice's key or settings (an Azure region, a server's model or voice) were rejected and no other voice can take over; the voice's name (design-3 §6.6).")
         case .voiceRemoved:
             string("\(voiceName) was removed or turned off.", locale, "A download's state: its voice's configuration was deleted or turned off; the voice's name (design-3 §6.6).")
         case .consentWithdrawn:

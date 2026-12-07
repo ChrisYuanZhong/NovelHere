@@ -61,7 +61,7 @@ struct PlayerSpeedButton: View {
         let speed = model.playing.speed
         let shown = editor?.pump.shown ?? speed.rate
         Button {
-            editor?.opened(voice: speed.voice, rate: speed.rate)
+            editor?.opened(voice: speed.voice, rate: speed.rate, support: speed.support)
             isPresented = true
         } label: {
             Label {

@@ -111,6 +111,11 @@ public struct PiecePlanner: Sendable {
     public static let arrivalMargin: TimeInterval = SeekBuyingDefaults.arrivalMarginSeconds
     /// PLAN 6.7 rule 3: the largest first piece after trouble.
     public static let smallPieceCharacters = RequestSize.smallPieceCharacters
+    /// The most text a piece ever sends, counted as OpenAI counts `input` (Unicode scalars,
+    /// with the "\n" or " " between sentences): the largest request size any provider
+    /// takes, OpenAI's 4,096-character input limit. The request size counts characters
+    /// without the joints, so a piece near 4,096 of short sentences would go over it.
+    public static let maxSentCharacters = RequestSize.largestRange.upperBound
 
     public let sentences: [TTSSentence]
     public let requestSize: Int
@@ -186,11 +191,15 @@ public struct PiecePlanner: Sendable {
         else { return nil }
         if minimumCharacters > 0 {
             let ceiling = min(hardLimit ?? requestSize, requestSize)
-            var count = sentences[hole.lowerBound..<end].reduce(0) { $0 + $1.characterCount }
+            let taken = sentences[hole.lowerBound..<end].filter { !$0.isSkipped }
+            var count = taken.reduce(0) { $0 + $1.characterCount }
+            var sent = taken.reduce(0) { $0 + $1.sentCharacters } + max(0, taken.count - 1)
             while count < minimumCharacters,
                   let next = (end..<hole.upperBound).first(where: { !sentences[$0].isSkipped }),
-                  count + sentences[next].characterCount <= ceiling {
+                  count + sentences[next].characterCount <= ceiling,
+                  sent + 1 + sentences[next].sentCharacters <= Self.maxSentCharacters {
                 count += sentences[next].characterCount
+                sent += 1 + sentences[next].sentCharacters
                 end = next + 1
                 while end < hole.upperBound, sentences[end].isSkipped { end += 1 }
             }
@@ -204,6 +213,7 @@ public struct PiecePlanner: Sendable {
     /// sentence is left in the hole.
     func pieceEnd(from start: Int, in hole: Range<Int>, limit: Int, prefersParagraphEnd: Bool = true) -> Int? {
         var count = 0
+        var sent = 0                // the text makePiece will send, joints included (`maxSentCharacters`)
         var end: Int?               // just past the last spoken sentence taken
         var paragraphCut: Int?      // `end` at the last paragraph boundary reached when full enough
         var paragraph = 0
@@ -214,7 +224,8 @@ public struct PiecePlanner: Sendable {
             if !sentence.isSkipped {
                 if let taken = end {
                     let startsParagraph = sentence.sentence.paragraphIndex != paragraph
-                    if count + sentence.characterCount > limit {
+                    if count + sentence.characterCount > limit
+                        || sent + 1 + sentence.sentCharacters > Self.maxSentCharacters {
                         cutsParagraph = !startsParagraph
                         break
                     }
@@ -222,6 +233,7 @@ public struct PiecePlanner: Sendable {
                         paragraphCut = taken
                     }
                 }
+                sent += (end == nil ? 0 : 1) + sentence.sentCharacters
                 count += sentence.characterCount
                 paragraph = sentence.sentence.paragraphIndex
                 end = cursor + 1
@@ -275,4 +287,9 @@ public struct PiecePlanner: Sendable {
         if isWide(last) || isWide(next) { return false }
         return !(isNeutral(last) && isNeutral(next))
     }
+}
+
+extension TTSSentence {
+    /// The sentence's text as a request counts it: Unicode scalars (`PiecePlanner.maxSentCharacters`).
+    var sentCharacters: Int { ttsText.unicodeScalars.count }
 }

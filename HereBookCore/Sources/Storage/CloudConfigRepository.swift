@@ -40,7 +40,8 @@ public struct StoredCloudConfig: Sendable, Equatable, Identifiable {
     /// `ConfigSecrets.keyFingerprint` of the config's key, computed by the caller when it
     /// stores the key; nil without a key. Never the key.
     public var keyFingerprint: String?
-    /// The voice's own speed (requests-6 decision 49), `PlaybackRate.range`; nil = 1×. Set
+    /// The voice's own speed (requests-6 decision 49), within the voice's own range
+    /// (`VoiceSpeeds.range(of:)`: 0.5–2, 0.25–4 for an OpenAI-compatible voice); nil = 1×. Set
     /// in the voice editor and by the player's speed control while this voice is current.
     public var speed: Double?
 

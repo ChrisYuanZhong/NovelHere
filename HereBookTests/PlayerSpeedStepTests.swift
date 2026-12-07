@@ -72,4 +72,22 @@ struct PlayerSpeedStepTests {
         #expect(PlayerSpeedStep.stepped(2.0, up: false, in: narrow) == 1.85)
         #expect(PlayerSpeedStep.dragged(1.06, from: 1, in: narrow) == 1)
     }
+
+    /// An OpenAI-compatible voice's 0.25-4: the same grid and detent, held at its ends.
+    @Test func theWidestRangeKeepsToItsGrid() {
+        let wide = 0.25...4.0
+        #expect(PlayerSpeedStep.quantized(0.1, in: wide) == 0.25)
+        #expect(PlayerSpeedStep.quantized(4.2, in: wide) == 4)
+        #expect(PlayerSpeedStep.quantized(3.333, in: wide) == 3.35)
+        #expect(PlayerSpeedStep.stepped(4, up: true, in: wide) == 4)
+        #expect(PlayerSpeedStep.stepped(4, up: false, in: wide) == 3.95)
+        #expect(PlayerSpeedStep.stepped(0.25, up: false, in: wide) == 0.25)
+        #expect(PlayerSpeedStep.stepped(2, up: true, in: wide) == 2.05)
+        #expect(PlayerSpeedStep.dragged(1.06, from: 1, in: wide) == 1)
+        #expect(PlayerSpeedStep.dragged(1.08, from: 1, in: wide) == 1.1)
+        for k in 5...80 {
+            let value = Double(k) / 20
+            #expect(PlayerSpeedStep.quantized(value, in: wide) == PlaybackRate.normalized(value))
+        }
+    }
 }

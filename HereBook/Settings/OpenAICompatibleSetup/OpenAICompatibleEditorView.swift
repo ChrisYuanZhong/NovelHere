@@ -121,11 +121,14 @@ private struct OpenAICompatibleEditorForm: View {
                 }
                 VoiceSpeedRow(
                     shown: editor.draft.speed, isFixedSpeed: !editor.draft.options.sendsSpeed,
+                    range: OpenAICompatibleVoiceConfig.speedRange,
                     drag: { raw in
-                        editor.draft.speed = PlayerSpeedStep.dragged(raw, from: editor.draft.speed, in: PlaybackRate.range)
+                        editor.draft.speed = PlayerSpeedStep.dragged(
+                            raw, from: editor.draft.speed, in: OpenAICompatibleVoiceConfig.speedRange)
                     },
                     step: { up in
-                        editor.draft.speed = PlayerSpeedStep.stepped(editor.draft.speed, up: up, in: PlaybackRate.range)
+                        editor.draft.speed = PlayerSpeedStep.stepped(
+                            editor.draft.speed, up: up, in: OpenAICompatibleVoiceConfig.speedRange)
                     })
                 Button {
                     Task { await editor.refresh(model) }

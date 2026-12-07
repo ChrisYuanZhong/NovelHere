@@ -30,6 +30,9 @@ public struct AzureVoiceConfig: Codable, Sendable, Equatable {
 
     public static let defaultOutputFormat = "audio-24khz-48kbitrate-mono-mp3"
     public static let defaultMaxRequestCharacters = RequestSize.defaultCharacters
+    /// The speeds `<prosody rate>` takes: Microsoft documents the multiplier "within 0.5 to
+    /// 2 times" the voice's own rate.
+    public static let prosodyRateRange = 0.5...2.0
 
     /// `{region}.tts.speech.microsoft.com` or `{region}.tts.speech.azure.cn`, lowercased.
     public var host: String

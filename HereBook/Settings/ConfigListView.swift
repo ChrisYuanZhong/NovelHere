@@ -48,7 +48,7 @@ struct ConfigListView: View {
                     }
                     .onMove(perform: move)
                 } footer: {
-                    Text("The first voice is used first. The next one takes over only while one can't be used: its rate limit or monthly allowance is reached, or its key is rejected.")
+                    Text("The first voice is used first. The next one takes over only while one can't be used: its rate limit or quota is reached, or its key is rejected.")
                 }
             }
         }

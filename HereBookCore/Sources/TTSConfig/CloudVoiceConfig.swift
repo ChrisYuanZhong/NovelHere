@@ -49,6 +49,11 @@ public enum CloudVoiceConfig: Sendable, Equatable {
         }
     }
 
+    /// The speeds the voice makes when it `supportsSpeed` (`speedRange(ofFamily:)`).
+    public var speedRange: ClosedRange<Double> {
+        Self.speedRange(ofFamily: fingerprint.serviceFamily)
+    }
+
     /// The speed made into the audio, the multiplier form ("1.35"); nil at 1×.
     public var serverRate: String? {
         switch self {
@@ -163,6 +168,20 @@ public enum CloudVoiceConfig: Sendable, Equatable {
     /// alone.
     public static func takesSpeed(_ fingerprint: VoiceFingerprint) -> Bool {
         !fingerprint.isFixedSpeed
+    }
+
+    /// The speeds a voice of the service family `family` (`VoiceFingerprint.serviceFamily`)
+    /// makes: Azure's prosody rate (`AzureVoiceConfig.prosodyRateRange`, 0.5–2), the OpenAI
+    /// API's `speed` (`OpenAICompatibleVoiceConfig.speedRange`, 0.25–4). Any other family
+    /// (the on-device voices, a provider added later) gets 0.5–2 on purpose, the range every
+    /// voice that changes speed makes, until its own is written here. The one place the
+    /// rule lives: `speedRange` and `PlaybackRate.range(of:)` both ask it.
+    public static func speedRange(ofFamily family: String) -> ClosedRange<Double> {
+        switch family {
+        case "azure": AzureVoiceConfig.prosodyRateRange
+        case OpenAICompatibleVoiceConfig.serviceFamily: OpenAICompatibleVoiceConfig.speedRange
+        default: 0.5...2.0
+        }
     }
 }
 

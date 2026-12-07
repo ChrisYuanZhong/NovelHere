@@ -40,8 +40,9 @@ struct OptionMappingTests {
         #expect(Set(all) == Set(IntentDiagnostic.Option.allCases))
     }
 
-    // The steps end at 2x, the end of `PlaybackRate.range` (they went to 3x). Free values
-    // (1.1, or 1.35 and 1.85 from "Set Speed") go to the nearer step in that direction.
+    // Within `PlaybackRate.range` (an Azure voice, the default) the steps end at 2x. Free
+    // values (1.1, or 1.35 and 1.85 from "Set Speed") go to the nearer step in that
+    // direction.
     @Test(arguments: [
         (1.0, 1.25), (1.25, 1.5), (1.75, 2.0), (2.0, 2.0), (1.1, 1.25), (0.5, 0.75), (1.35, 1.5), (1.85, 2.0),
         (0.55, 0.75), (0.3, 0.5),
@@ -71,11 +72,35 @@ struct OptionMappingTests {
         #expect(SpeedOption(rawValue: "x2_5") == nil)
         #expect(SpeedOption(rawValue: "x3") == nil)
         #expect(SpeedOption.allCases.allSatisfy { (0.5...2).contains($0.rate(from: 1)) })
-        #expect(SpeedOption.steps == [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2])
+        #expect(SpeedOption.steps(in: PlaybackRate.range) == [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2])
+        #expect(SpeedOption.steps(in: PlaybackRate.range) == RemoteCommandConfiguration().supportedRates)
+        #expect(SpeedOption.steps(in: 0.25...4) == [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4])
     }
 
-    /// "Set Speed" takes 0.5 to 2 and lands on the 0.05 grid (design-2 §1.2).
-    @Test(arguments: [(1.333, 1.35), (1.0, 1.0), (0.5, 0.5), (2.0, 2.0), (3.0, 2.0), (0.1, 0.5), (1.27, 1.25)])
+    /// An OpenAI-compatible voice (0.25x-4x): Faster and Slower step on past 2x and below
+    /// 0.5x, and stay put at the ends.
+    @Test(arguments: [(2.0, 2.5), (2.5, 3.0), (3.0, 3.5), (3.5, 4.0), (4.0, 4.0), (2.2, 2.5), (0.25, 0.5)])
+    func fasterStepsOnWithinTheVoicesRange(current: Double, expected: Double) {
+        #expect(SpeedOption.faster.rate(from: current, in: 0.25...4) == expected)
+    }
+
+    @Test(arguments: [(0.5, 0.25), (0.25, 0.25), (4.0, 3.5), (3.0, 2.5), (2.5, 2.0), (0.4, 0.25)])
+    func slowerStepsOnWithinTheVoicesRange(current: Double, expected: Double) {
+        #expect(SpeedOption.slower.rate(from: current, in: 0.25...4) == expected)
+    }
+
+    /// Past the end of the range, Faster and Slower stay put: never the other way.
+    @Test func fasterAndSlowerNeverMoveTheWrongWay() {
+        #expect(SpeedOption.faster.rate(from: 3, in: PlaybackRate.range) == 3)
+        #expect(SpeedOption.slower.rate(from: 0.25, in: PlaybackRate.range) == 0.25)
+        #expect(SpeedOption.faster.rate(from: 1.8, in: 0.5...1.8) == 1.8)
+    }
+
+    /// "Set Speed" takes 0.25 to 4 and lands on the 0.05 grid (design-2 §1.2); the
+    /// coordinator holds it to the voice's own range.
+    @Test(arguments: [
+        (1.333, 1.35), (1.0, 1.0), (0.5, 0.5), (2.0, 2.0), (3.0, 3.0), (0.1, 0.25), (1.27, 1.25), (5.0, 4.0),
+    ])
     func setSpeedValuesAreOnTheGrid(speed: Double, expected: Double) {
         #expect(SetRateValueIntent.rate(for: speed) == expected)
     }

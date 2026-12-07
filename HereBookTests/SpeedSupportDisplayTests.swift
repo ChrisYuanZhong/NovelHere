@@ -89,7 +89,7 @@ struct SpeedSupportDisplayTests {
     @Test @MainActor func theEditorCommitsForTheVoiceItOpenedOn() {
         var commits: [(Double, SpeedVoice?)] = []
         let editor = PlayerSpeedEditor(rate: 1) { rate, voice in commits.append((rate, voice)) }
-        editor.opened(voice: .cloud(configID: "a"), rate: 1.25)
+        editor.opened(voice: .cloud(configID: "a"), rate: 1.25, support: .full)
         #expect(editor.voice == .cloud(configID: "a"))
         #expect(editor.pump.shown == 1.25)
         editor.normal()
@@ -105,7 +105,7 @@ struct SpeedSupportDisplayTests {
         let editor = PlayerSpeedEditor(rate: 1) { _, _ in }
         editor.pump.commitNow(1.25)
         let opened = Date(timeIntervalSince1970: 500)
-        editor.opened(voice: .cloud(configID: "a"), rate: 1, at: opened)
+        editor.opened(voice: .cloud(configID: "a"), rate: 1, support: .full, at: opened)
         editor.beginDrag()
         editor.drag(1.5, in: PlaybackRate.range)
         editor.endDrag()
@@ -117,7 +117,7 @@ struct SpeedSupportDisplayTests {
         #expect(closed.committed == 1 && closed.rateAtOpen == 1)
         #expect(closed.openedAt == opened)
         // The next session starts with nothing tried.
-        editor.opened(voice: .cloud(configID: "a"), rate: 1)
+        editor.opened(voice: .cloud(configID: "a"), rate: 1, support: .full)
         #expect(editor.closed()?.tried == [])
     }
 
@@ -129,7 +129,7 @@ struct SpeedSupportDisplayTests {
         let xiaoxiao = SpeedVoice.cloud(configID: "xiaoxiao")
         let yunxi = SpeedVoice.cloud(configID: "yunxi")
         let speeds = VoiceSpeeds(cloud: ["xiaoxiao": 1.2, "yunxi": 1])
-        editor.opened(voice: xiaoxiao, rate: 1.2)
+        editor.opened(voice: xiaoxiao, rate: 1.2, support: .full)
         editor.follow(NowPlayingParts.Speed(rate: 1, voice: yunxi, speeds: speeds))
         #expect(editor.pump.shown == 1.2)
         editor.follow(NowPlayingParts.Speed(rate: 1.3, voice: xiaoxiao, speeds: speeds))
@@ -137,6 +137,34 @@ struct SpeedSupportDisplayTests {
         _ = editor.closed()
         editor.follow(NowPlayingParts.Speed(rate: 1, voice: yunxi, speeds: speeds))
         #expect(editor.pump.shown == 1)
+    }
+
+    /// An open popover sets the speed of the voice it opened on: while another voice plays
+    /// (a failover from an OpenAI-compatible voice to an Azure one), the slider keeps the
+    /// range of the voice it opened on, as it was then; while that voice plays, or once the
+    /// popover is closed, the range of the voice in use.
+    @Test @MainActor func anOpenPopoverKeepsItsVoicesRangeThroughAVoiceSwitch() {
+        let editor = PlayerSpeedEditor(rate: 3) { _, _ in }
+        let server = SpeedVoice.cloud(configID: "server")
+        let azure = SpeedVoice.cloud(configID: "azure")
+        let speeds = VoiceSpeeds(cloud: ["server": 3, "azure": 1], ranges: ["server": 0.25...4])
+        let wide = SpeedSupport.adjustable(0.25...4)
+        let onServer = NowPlayingParts.Speed(rate: 3, voice: server, speeds: speeds, support: wide)
+        let onAzure = NowPlayingParts.Speed(rate: 1, voice: azure, speeds: speeds, support: .full)
+        editor.opened(voice: server, rate: 3, support: wide)
+        #expect(editor.support(during: onServer) == wide)
+        #expect(editor.support(during: onAzure) == wide)
+        let display = PlayerSpeedDisplay(support: editor.support(during: onAzure), state: .playing, cloudCannotPlay: false)
+        #expect(display.range == 0.25...4)
+        #expect(display.sliderValue(3) == 3)
+        // The voice it opened on plays again: its support as it is now (an edit may change it).
+        let fixedNow = NowPlayingParts.Speed(rate: 3, voice: server, speeds: speeds, support: .fixed)
+        #expect(editor.support(during: fixedNow) == .fixed)
+        _ = editor.closed()
+        #expect(editor.support(during: onAzure) == .full)
+        // The reverse: opened on an Azure voice, a commit never reaches past 2x.
+        editor.opened(voice: azure, rate: 1, support: .full)
+        #expect(editor.support(during: onServer) == .full)
     }
 
     @Test(arguments: [PlayState.paused, .idle, .ended])

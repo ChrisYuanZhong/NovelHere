@@ -56,6 +56,24 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         #expect(changed.usable[1].fingerprint == roster.usable[1].fingerprint)
     }
 
+    /// Each voice is asked within its provider's range (`CloudVoiceConfig.atSpeed`): at 3x
+    /// an Azure voice is asked 2x, the most its prosody rate takes, and an OpenAI-compatible
+    /// voice 3x (`speed` 3.0 in the body); at 0.1x, 0.5x and 0.25x.
+    @Test func eachVoiceIsAskedWithinItsProvidersRange() throws {
+        let server = OpenAICompatibleVoiceConfig(baseURL: "http://tts.example:8000/v1", model: "tts-1", voice: "alloy")
+        let openAI = SchedulerConfig(id: "o", voice: .openAICompatible(server), tier: .f0, keyFingerprint: "fp-o")
+        let roster = ConfigRoster([Configs.a, openAI], speeds: ["a": 3, "o": 3])
+        #expect(roster.speeds == ["a": 3, "o": 3])
+        #expect(roster.usable.map(\.voice.serverRate) == ["2.00", "3.00"])
+        #expect(roster.usable.map(\.fingerprint.serverRate) == ["2.00", "3.00"])
+        let body = try #require(roster.usable[1].voice.openAICompatible?.body(for: "你好。"))
+        #expect(body["speed"]?.looseDouble == 3)
+        #expect(roster.at(rate: 1, speeds: ["a": 0.1, "o": 0.1]).usable.map(\.voice.serverRate) == ["0.50", "0.25"])
+        #expect(roster.at(rate: 1, speeds: ["a": 9, "o": 9]).usable.map(\.voice.serverRate) == ["2.00", "4.00"])
+        #expect(CloudVoiceConfig.azure(Configs.azureA).atSpeed(0.1).serverRate == "0.50")
+        #expect(CloudVoiceConfig.openAICompatible(server).atSpeed(0.1).serverRate == "0.25")
+    }
+
     /// Two configs at different speeds send different rates in their requests.
     @Test func theRequestsCarryEachConfigsSpeed() async throws {
         let harness = try SchedulerHarness()
@@ -147,7 +165,7 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
 
 /// design-2 §1.7: the pace at the speed. The rate-aware fingerprint's measured pace, else the
 /// same voice's measured 1× pace ÷ the speed, else the seed ÷ the speed, kept within
-/// 0.05–0.8 s per character.
+/// 0.0125–1.6 s per character.
 @Suite struct PaceAtTheSpeedTests {
     @Test func thePaceFallsBackThroughTheChain() async throws {
         let harness = try SchedulerHarness()
@@ -169,10 +187,13 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         // Measured at the speed itself: that wins.
         await scheduler.setMeasured(fast, seconds: 400 * 0.11 + 0.84, characters: 400, pieces: 1)
         #expect(abs(await scheduler.secondsPerCharacter(for: fast) - 0.11) < 1e-9)
-        // The clamp: 0.05-0.8.
+        // The clamp: 0.0125-1.6, which English at 4x and slow Chinese at 0.25x fit.
         let fastest = ConfigRoster.voice(Configs.azureB, at: 2).fingerprint
-        await scheduler.setMeasured(Configs.azureB.fingerprint, seconds: 300 * 0.06 + 0.84, characters: 300, pieces: 1)
-        #expect(await scheduler.secondsPerCharacter(for: fastest) == 0.05)
+        let slowest = ConfigRoster.voice(Configs.azureB, at: 0.5).fingerprint
+        await scheduler.setMeasured(Configs.azureB.fingerprint, seconds: 300 * 0.02 + 0.84, characters: 300, pieces: 1)
+        #expect(await scheduler.secondsPerCharacter(for: fastest) == 0.0125)
+        await scheduler.setMeasured(Configs.azureB.fingerprint, seconds: 300 * 0.9 + 0.84, characters: 300, pieces: 1)
+        #expect(await scheduler.secondsPerCharacter(for: slowest) == 1.6)
         // The planning policy has that pace (the audio is already at the speed); the speed
         // itself only sizes the second piece after a seek (PLAN 6.2: 300 at 2x).
         let policy = await scheduler.policy(for: fast)

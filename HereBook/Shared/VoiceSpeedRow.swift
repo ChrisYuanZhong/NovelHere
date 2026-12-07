@@ -8,6 +8,8 @@ import SwiftUI
 struct VoiceSpeedRow: View {
     let shown: Double
     var isFixedSpeed = false
+    /// The speeds the voice makes: 0.5–2, 0.25–4 for an OpenAI-compatible voice.
+    var range: ClosedRange<Double> = PlaybackRate.range
     /// The slider's raw value, while dragged.
     let drag: @MainActor (Double) -> Void
     /// VoiceOver's adjustable action: one grid step up (true) or down.
@@ -18,7 +20,6 @@ struct VoiceSpeedRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let range = PlaybackRate.range
         let value = isFixedSpeed ? PlaybackRate.normal : shown
         VStack(alignment: .leading, spacing: 8) {
             LabeledContent {

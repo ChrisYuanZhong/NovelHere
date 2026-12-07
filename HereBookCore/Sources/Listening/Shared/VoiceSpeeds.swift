@@ -9,10 +9,11 @@ public enum SpeedVoice: Sendable, Hashable {
     case onDevice
 }
 
-/// Every voice's own speed (requests-6 decision 49), each `PlaybackRate.normalized`. The
-/// facade builds it from the config rows (`StoredCloudConfig.speed`, nil = 1×) and the
-/// on-device speed setting; the coordinator plays and asks for audio with it, and the
-/// scheduler asks each config at its own speed (`ListeningDemand.speeds`).
+/// Every voice's own speed (requests-6 decision 49), on the 0.05 grid within that voice's
+/// range (`range(of:)`). The facade builds it from the config rows (`StoredCloudConfig.speed`,
+/// nil = 1×), each config's range and the on-device speed setting; the coordinator plays
+/// and asks for audio with it, and the scheduler asks each config at its own speed
+/// (`ListeningDemand.speeds`).
 public struct VoiceSpeeds: Sendable, Hashable {
     /// Config id → speed, for the configs that have one.
     public private(set) var cloud: [String: Double]
@@ -20,11 +21,22 @@ public struct VoiceSpeeds: Sendable, Hashable {
     public private(set) var fallback: Double
     /// The on-device voice's speed.
     public private(set) var onDevice: Double
+    /// Config id → the speeds its voice makes (`CloudVoiceConfig.speedRange`); a config it
+    /// doesn't name makes `PlaybackRate.range`.
+    public private(set) var ranges: [String: ClosedRange<Double>]
 
-    public init(cloud: [String: Double] = [:], fallback: Double = PlaybackRate.normal, onDevice: Double = PlaybackRate.normal) {
-        self.cloud = cloud.mapValues(PlaybackRate.normalized)
-        self.fallback = PlaybackRate.normalized(fallback)
-        self.onDevice = PlaybackRate.normalized(onDevice)
+    /// Each speed `PlaybackRate.normalized` within its voice's range (`range(of:)`).
+    public init(
+        cloud: [String: Double] = [:], fallback: Double = PlaybackRate.normal, onDevice: Double = PlaybackRate.normal,
+        ranges: [String: ClosedRange<Double>] = [:]
+    ) {
+        self.ranges = ranges
+        self.cloud = [:]
+        self.fallback = PlaybackRate.normalized(fallback, in: PlaybackRate.range)
+        self.onDevice = PlaybackRate.normalized(onDevice, in: PlaybackRate.range)
+        for (id, speed) in cloud {
+            self.cloud[id] = PlaybackRate.normalized(speed, in: range(of: .cloud(configID: id)))
+        }
     }
 
     /// Every voice at `rate`: what one global speed was before decision 49 (tests).
@@ -45,12 +57,22 @@ public struct VoiceSpeeds: Sendable, Hashable {
         cloud[id] ?? fallback
     }
 
-    /// The same table with `voice` at `rate` (normalized).
+    /// The speeds `voice` makes: a config's range (`ranges`, `PlaybackRate.range` when it
+    /// has none), `PlaybackRate.range` for the on-device voice.
+    public func range(of voice: SpeedVoice) -> ClosedRange<Double> {
+        switch voice {
+        case .cloud(let id): ranges[id] ?? PlaybackRate.range
+        case .onDevice: PlaybackRate.range
+        }
+    }
+
+    /// The same table with `voice` at `rate` (normalized, within the voice's range).
     public func setting(_ rate: Double, for voice: SpeedVoice) -> VoiceSpeeds {
         var copy = self
+        let speed = PlaybackRate.normalized(rate, in: range(of: voice))
         switch voice {
-        case .cloud(let id): copy.cloud[id] = PlaybackRate.normalized(rate)
-        case .onDevice: copy.onDevice = PlaybackRate.normalized(rate)
+        case .cloud(let id): copy.cloud[id] = speed
+        case .onDevice: copy.onDevice = speed
         }
         return copy
     }

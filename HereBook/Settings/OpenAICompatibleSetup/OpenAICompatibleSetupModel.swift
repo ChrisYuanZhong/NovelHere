@@ -30,7 +30,11 @@ final class OpenAICompatibleSetupModel {
     }
     /// Optional: many servers take none.
     var key = "" {
-        didSet { if key != oldValue { isChecked = false } }
+        didSet {
+            guard key != oldValue else { return }
+            isChecked = false
+            sample.forgetSamples()
+        }
     }
     private(set) var check = CheckState.idle
     var showsConsent = false
@@ -159,25 +163,35 @@ final class OpenAICompatibleSetupModel {
         checkTask?.cancel()
         checkTask = nil
         if isChecking { check = .idle }
+        cancelVoiceCheck()
+    }
+
+    /// Page 2's check stops: Back from page 2, or the setup closes.
+    func cancelVoiceCheck() {
         voiceCheckTask?.cancel()
         voiceCheckTask = nil
         if voiceCheck == .checking { voiceCheck = .idle }
     }
 
     /// The server answered: its models and voices fill page 2, keeping what was chosen when
-    /// the server still has it.
+    /// the server still has it. After a change of server, a model or voice list that only
+    /// came from the previous server's lists is replaced; one the user typed or edited is
+    /// kept.
     private func checked(_ info: OpenAICompatibleServerInfo) {
-        let sameServer = self.info?.baseURL == info.baseURL
+        let previous = self.info
+        let sameServer = previous?.baseURL == info.baseURL
         self.info = info
         check = .idle
         isChecked = true
         let models = OpenAICompatibleText.sortedModels(info.models ?? [])
         if modelName.isEmpty || (!models.isEmpty && !models.contains(modelName) && !sameServer) {
             modelName = models.first ?? modelName
+        } else if models.isEmpty, !sameServer, previous?.models?.contains(modelName) == true {
+            modelName = ""
         }
         if let listed = info.voices, !listed.isEmpty {
             if !sameServer || voiceChoices.isEmpty { voiceChoices = listed }
-        } else if voiceChoices.isEmpty {
+        } else if voiceChoices.isEmpty || (!sameServer && previous?.voices == voiceChoices) {
             voiceChoices = OpenAICompatibleText.openAIVoiceChoices
         }
         if voice.isEmpty || !voiceChoices.contains(where: { $0.name == voice }) {

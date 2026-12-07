@@ -64,8 +64,12 @@ enum DownloadPlanner {
         /// all).
         var isUsable: Bool
 
-        /// A key with no monthly allowance (Standard S0) is billed.
+        /// The key has a monthly allowance: false for Standard S0, and for a voice with the
+        /// allowance off.
         var hasMonthlyAllowance: Bool { tier != .s0 }
+        /// Its requests are billed: no monthly allowance, on a key. A server that takes no
+        /// key has no account to bill.
+        var isBilled: Bool { tier == .s0 && voice.openAICompatible?.usesKey != false }
     }
 
     /// The states a download does not start on when another voice can (design-3 §3.4): it
@@ -88,12 +92,13 @@ enum DownloadPlanner {
 
     /// The voice frozen for a download at `speedSetting` (design-3 §3.4): the config's audio
     /// settings with `serverRate` for the job speed, which is 1 for a Fixed Speed voice and
-    /// otherwise the setting on the 0.05 grid; the fingerprint every piece of it gets.
+    /// otherwise the setting on the 0.05 grid within the voice's range; the fingerprint
+    /// every piece of it gets.
     static func frozenVoice(
         configID: String, displayName: String, voice: CloudVoiceConfig, speedSetting: Double, mayBeOut: Bool = false
     ) -> DownloadPlan.Voice {
         let isFixedSpeed = !voice.supportsSpeed
-        let speed = DownloadPace.speed(setting: speedSetting, isFixedSpeed: isFixedSpeed)
+        let speed = DownloadPace.speed(setting: speedSetting, isFixedSpeed: isFixedSpeed, range: voice.speedRange)
         let synthesis = voice.atSpeed(speed)
         return DownloadPlan.Voice(
             configID: configID, displayName: displayName, synthesis: synthesis, fingerprint: synthesis.fingerprint,
@@ -117,7 +122,7 @@ enum DownloadPlanner {
         DownloadFailover.Candidate(
             configID: config.configID, keyFingerprint: config.keyFingerprint, voiceName: config.voice.voice,
             displayName: config.displayName, isFixedSpeed: !config.voice.supportsSpeed,
-            hasMonthlyAllowance: config.hasMonthlyAllowance,
+            speedRange: config.voice.speedRange, hasMonthlyAllowance: config.hasMonthlyAllowance, isBilled: config.isBilled,
             isUsable: config.isUsable && config.state.map { !outStates.contains($0) } ?? config.isUsable)
     }
 
@@ -241,7 +246,8 @@ extension HereBookServices {
             configID: chosen.configID, displayName: chosen.displayName, voice: chosen.voice,
             speedSetting: configSpeed(chosen.configID), mayBeOut: mayBeOut)
         // The chosen voice's own speed (requests-6 decision 49).
-        let speed = DownloadPace.speed(setting: configSpeed(chosen.configID), isFixedSpeed: voice.isFixedSpeed)
+        let speed = DownloadPace.speed(
+            setting: configSpeed(chosen.configID), isFixedSpeed: voice.isFixedSpeed, range: chosen.voice.speedRange)
 
         // The starts, each mapped to its sentence's first character.
         let first = outline.firstChapterToListen(skippingFrontMatter: settings.skipsFrontMatter) ?? outline.chapters[0].index
@@ -442,13 +448,13 @@ extension HereBookServices {
     }
 
     /// `configID`'s voice frozen at a download's `speed`; nil when the config is gone, off,
-    /// has no key, is of a shape this build can't use, or is a Fixed Speed voice and the
-    /// speed is not 1x.
+    /// has no key, is of a shape this build can't use, or can't make the speed (a Fixed
+    /// Speed voice makes only 1x, an Azure voice 0.5x–2x).
     func frozenDownloadVoice(configID: String, speed: Double) async -> DownloadPlan.Voice? {
         guard let config = downloadVoiceCandidates().first(where: { $0.configID == configID }), config.isUsable else {
             return nil
         }
-        if !config.voice.supportsSpeed, speed != 1 { return nil }
+        if config.voice.supportsSpeed ? !config.voice.speedRange.contains(speed) : speed != 1 { return nil }
         return DownloadPlanner.frozenVoice(
             configID: config.configID, displayName: config.displayName, voice: config.voice, speedSetting: speed)
     }

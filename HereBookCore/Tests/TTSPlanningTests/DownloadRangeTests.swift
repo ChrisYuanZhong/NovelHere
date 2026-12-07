@@ -69,13 +69,25 @@ import Testing
     }
 
     @Test func aFixedSpeedVoiceIsMadeAtOneX() {
-        #expect(DownloadPace.speed(setting: 1.5, isFixedSpeed: true) == 1)
-        #expect(DownloadPace.speed(setting: 1.333, isFixedSpeed: false) == 1.35)
-        #expect(DownloadPace.speed(setting: 3, isFixedSpeed: false) == 2)
-        #expect(DownloadPace.speed(setting: .nan, isFixedSpeed: false) == 1)
-        let fixed = DownloadPace(secondsPerCharacter: 0.2, source: .cjkSeed, speed: DownloadPace.speed(setting: 1.5, isFixedSpeed: true))
+        let azure = 0.5...2.0
+        #expect(DownloadPace.speed(setting: 1.5, isFixedSpeed: true, range: azure) == 1)
+        #expect(DownloadPace.speed(setting: 1.333, isFixedSpeed: false, range: azure) == 1.35)
+        #expect(DownloadPace.speed(setting: 3, isFixedSpeed: false, range: azure) == 2)
+        #expect(DownloadPace.speed(setting: .nan, isFixedSpeed: false, range: azure) == 1)
+        let fixed = DownloadPace(
+            secondsPerCharacter: 0.2, source: .cjkSeed, speed: DownloadPace.speed(setting: 1.5, isFixedSpeed: true, range: azure))
         let range = DownloadRange.walk(from: at(1, 0), hours: 1, book: book(), pace: fixed)
         #expect(range?.ttsCharacters == 18_000)
+    }
+
+    /// A download is made within its voice's range: an OpenAI-compatible voice's 0.25x-4x.
+    @Test func theSpeedIsHeldToTheVoicesRange() {
+        let openAI = 0.25...4.0
+        #expect(DownloadPace.speed(setting: 3, isFixedSpeed: false, range: openAI) == 3)
+        #expect(DownloadPace.speed(setting: 3.333, isFixedSpeed: false, range: openAI) == 3.35)
+        #expect(DownloadPace.speed(setting: 5, isFixedSpeed: false, range: openAI) == 4)
+        #expect(DownloadPace.speed(setting: 0.1, isFixedSpeed: false, range: openAI) == 0.25)
+        #expect(DownloadPace.speed(setting: 3, isFixedSpeed: true, range: openAI) == 1)
     }
 
     @Test func theWalkGoesThroughChaptersInListeningOrder() throws {

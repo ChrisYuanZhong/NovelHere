@@ -123,7 +123,8 @@ public enum RemoteCommandKind: String, Sendable, Hashable, CaseIterable {
 public struct RemoteCommandConfiguration: Sendable, Equatable {
     public var enabled: Set<RemoteCommandKind>
     /// The speeds offered on the lock screen; by default the app's own steps, from the
-    /// slowest to the fastest of `PlaybackRate.range` (0.5x–2x).
+    /// slowest to the fastest of `PlaybackRate.range` (0.5x–2x, which every voice that
+    /// changes speed makes). A pick is held to the voice's own range by the coordinator.
     public var supportedRates: [Double]
 
     public init(

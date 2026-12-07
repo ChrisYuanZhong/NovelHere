@@ -235,13 +235,13 @@
         }
       }
     },
-    "%@'s key or region was rejected." : {
-      "comment" : "A download's state: the voice's key or region was rejected and no other voice can take over; the voice's name (design-3 §6.6).",
+    "%@'s key or settings were rejected." : {
+      "comment" : "A download's state: the voice's key or settings (an Azure region, a server's model or voice) were rejected and no other voice can take over; the voice's name (design-3 §6.6).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 的密钥或区域无效。"
+            "value" : "%@ 的密钥或设置无效。"
           }
         }
       }
@@ -694,12 +694,13 @@
         }
       }
     },
-    "A JSON object added to every request, for what the server takes beyond the API, such as Qwen3-TTS's {\"language\": \"Chinese\"}. Changing it makes new audio." : {
+    "A JSON object added to every request, for what the server takes beyond the standard API, such as {\"language\": \"English\"}. Changing it makes new audio." : {
+      "comment" : "OpenAI-compatible Advanced: the Extra Fields footer. Keep the JSON example as it is.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添加到每次请求中的 JSON 对象，用于服务器在接口之外支持的参数，例如 Qwen3-TTS 的 {\"language\": \"Chinese\"}。更改此项会生成新的音频。"
+            "value" : "添加到每次请求中的 JSON 对象，用于服务器在标准接口之外支持的参数，例如 {\"language\": \"English\"}。更改此项会生成新的音频。"
           }
         }
       }
@@ -715,22 +716,12 @@
         }
       }
     },
-    "A server you run yourself usually makes one answer at a time; more requests at once only wait in its queue. HereBook keeps 2 of the requests per minute unused." : {
+    "A self-hosted server usually makes one answer at a time; more requests at once only wait in its queue." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你自己运行的服务器通常一次只生成一个回答；同时发送更多请求只会在它的队列中等待。HereBook 会留出每分钟请求数中的 2 次不用。"
-          }
-        }
-      }
-    },
-    "A speech server with OpenAI's API, such as one you run yourself." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用 OpenAI 接口的语音服务器，例如你自己运行的服务器。"
+            "value" : "自托管服务器通常一次只生成一个回答；同时发送更多请求只会在它的队列中等待。"
           }
         }
       }
@@ -852,16 +843,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加书签"
-          }
-        }
-      }
-    },
-    "Add OpenAI's Voices" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加 OpenAI 的声音"
           }
         }
       }
@@ -2135,6 +2116,17 @@
         }
       }
     },
+    "Characters per Month" : {
+      "comment" : "OpenAI-compatible Advanced: the monthly allowance, a number of characters.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每月字数"
+          }
+        }
+      }
+    },
     "Characters sent to Azure, including the voice settings each request carries. Counted since %@." : {
       "comment" : "Footer of an Azure voice's usage meter; %@ is the first day of the accounting month.",
       "localizations" : {
@@ -2221,12 +2213,12 @@
         }
       }
     },
-    "Checking the server sends a request to it." : {
+    "Checking the server sends your API key to it." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "检查服务器时会向它发送请求。"
+            "value" : "检查服务器时会将你的 API 密钥发送给它。"
           }
         }
       }
@@ -2825,12 +2817,13 @@
         }
       }
     },
-    "Couldn't reach the server. Check the address, and that the server is running and this iPhone can reach it." : {
+    "Couldn't reach the server. Check the address and your connection." : {
+      "comment" : "OpenAI-compatible setup: no answer from the server.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法连接服务器。请检查地址，并确认服务器正在运行且此 iPhone 能访问它。"
+            "value" : "无法连接服务器。请检查地址和网络连接。"
           }
         }
       }
@@ -3850,12 +3843,13 @@
         }
       }
     },
-    "Enter the server's address, such as http://192.168.1.10:8000/v1." : {
+    "Enter the server's address, such as https://api.example.com/v1." : {
+      "comment" : "OpenAI-compatible setup: the address typed isn't an http or https address. Keep the address as it is.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请输入服务器的地址，例如 http://192.168.1.10:8000/v1。"
+            "value" : "请输入服务器的地址，例如 https://api.example.com/v1。"
           }
         }
       }
@@ -4120,12 +4114,12 @@
         }
       }
     },
-    "For a paid service with a monthly limit. Turn it off for a server you run yourself: usage is still counted, and nothing is ever blocked by it." : {
+    "For a paid service with a monthly limit." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "适用于有每月限额的付费服务。对于你自己运行的服务器，请关闭此项：用量仍会统计，但不会因此阻止任何请求。"
+            "value" : "适用于有每月限额的付费服务。"
           }
         }
       }
@@ -5610,16 +5604,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "留空则使用 HereBook“Siri 快捷指令”页面中设定的时长。"
-          }
-        }
-      }
-    },
-    "Leave it empty for a server that doesn't need one. The key is kept in the Keychain on this iPhone." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "如果服务器不需要密钥，请留空。密钥保存在此 iPhone 的钥匙串中。"
           }
         }
       }
@@ -7153,7 +7137,19 @@
         }
       }
     },
+    "OpenAI's speech API, or any server compatible with it." : {
+      "comment" : "Add Voice: the line under “OpenAI-Compatible” in the provider list.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI 的语音接口，或任何与之兼容的服务器。"
+          }
+        }
+      }
+    },
     "OpenAI-Compatible" : {
+      "comment" : "Add Voice: a speech server with OpenAI's speech API (OpenAI's own, or any server compatible with it); also the title of its setup's first page.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -7161,8 +7157,7 @@
             "value" : "OpenAI 兼容"
           }
         }
-      },
-      "comment" : "Add Voice: a speech server with OpenAI's API (OpenAI's own, or one you run, such as Qwen3-TTS or Kokoro); also the title of its setup's first page."
+      }
     },
     "Opens a book in HereBook's reader." : {
       "localizations" : {
@@ -8497,16 +8492,6 @@
         }
       }
     },
-    "Saved in the Keychain" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "保存在钥匙串中"
-          }
-        }
-      }
-    },
     "Saved · ID %@" : {
       "comment" : "Voice editor: the Key row; the ID is four hex digits of the key's fingerprint, not part of the key.",
       "localizations" : {
@@ -8822,6 +8807,17 @@
         }
       }
     },
+    "Server needs an API key" : {
+      "comment" : "A voice's status: an OpenAI-compatible server added without an API key now refuses requests without one.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器需要 API 密钥"
+          }
+        }
+      }
+    },
     "Server voice" : {
       "comment" : "Usage meter title when no config name is known for the key.",
       "localizations" : {
@@ -8930,13 +8926,13 @@
         }
       }
     },
-    "Sets the reading speed to a number from 0.5 to 2." : {
+    "Sets the reading speed to a number from 0.25 to 4, within the voice's range." : {
       "comment" : "Description of Audiobook Set Speed.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将朗读语速设为 0.5 到 2 之间的数值。"
+            "value" : "将朗读语速设为 0.25 到 4 之间的数值，不超出该声音的范围。"
           }
         }
       }
@@ -10073,6 +10069,16 @@
         }
       }
     },
+    "The API's base URL, usually ending in /v1." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接口的基础 URL，通常以 /v1 结尾。"
+          }
+        }
+      }
+    },
     "The book already on the shelf takes the new file and keeps your reading and listening positions and its stored audio. The new copy is removed." : {
       "localizations" : {
         "en" : {
@@ -10370,12 +10376,12 @@
         }
       }
     },
-    "The first request after you press play or jump somewhere is small, so audio starts soon. A server that makes the whole answer before sending it makes you wait for all of a request; smaller later requests start sooner, larger ones make fewer requests. Up to 4,096 characters." : {
+    "The first request after you press play or jump somewhere is small, so audio starts soon. Smaller later requests start sooner; larger ones make fewer requests." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按下播放或跳转后的第一次请求较小，以便尽快开始播放。先生成完整回答再发送的服务器会让你等完整个请求；较小的后续请求开始得更快，较大的请求次数更少。最多 4,096 个字符。"
+            "value" : "按下播放或跳转后的第一次请求较小，以便尽快开始播放。较小的后续请求开始得更快，较大的请求次数更少。"
           }
         }
       }
@@ -10391,12 +10397,12 @@
         }
       }
     },
-    "The first voice is used first. The next one takes over only while one can't be used: its rate limit or monthly allowance is reached, or its key is rejected." : {
+    "The first voice is used first. The next one takes over only while one can't be used: its rate limit or quota is reached, or its key is rejected." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "优先使用第一个语音。只有在它无法使用时（达到速率限制或月度额度，或密钥被拒绝），才由下一个语音接替。"
+            "value" : "优先使用第一个语音。只有在它无法使用时（达到速率限制或额度用完，或密钥被拒绝），才由下一个语音接替。"
           }
         }
       }
@@ -10520,6 +10526,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法将密钥存入钥匙串。请再试一次。"
+          }
+        }
+      }
+    },
+    "The key is kept in the Keychain on this iPhone." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "密钥保存在此 iPhone 的钥匙串中。"
           }
         }
       }
@@ -10775,12 +10791,12 @@
         }
       }
     },
-    "The server is sent the voice name; HereBook shows the name you give it. Add the names your server takes, such as Qwen3-TTS's vivian or aiden." : {
+    "The server is sent the voice name; HereBook shows the name you give it. Add the names your server takes." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "发送给服务器的是声音名称；HereBook 显示你为它起的名字。请添加你的服务器支持的名称，例如 Qwen3-TTS 的 vivian 或 aiden。"
+            "value" : "发送给服务器的是声音名称；HereBook 显示你为它起的名字。请添加你的服务器支持的名称。"
           }
         }
       }
@@ -10801,16 +10817,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务器拒绝了请求（%lld）：%@"
-          }
-        }
-      }
-    },
-    "The server's OpenAI-compatible address, usually ending in /v1. HereBook asks it for speech at /audio/speech." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "服务器的 OpenAI 兼容地址，通常以 /v1 结尾。HereBook 会向它的 /audio/speech 请求语音。"
           }
         }
       }

@@ -170,7 +170,8 @@ extension HereBookServices {
         }
         return DownloadRecords.Current(
             fingerprint: playing.map {
-                $0.voice.atSpeed(DownloadPace.speed(setting: configSpeed($0.configID), isFixedSpeed: !$0.voice.supportsSpeed))
+                $0.voice.atSpeed(DownloadPace.speed(
+                    setting: configSpeed($0.configID), isFixedSpeed: !$0.voice.supportsSpeed, range: $0.voice.speedRange))
                     .fingerprint
             },
             playFirstOrder: settings.playFirstOrder, configs: configs)

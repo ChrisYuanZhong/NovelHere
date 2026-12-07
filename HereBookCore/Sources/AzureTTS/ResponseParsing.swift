@@ -66,13 +66,15 @@ enum ServerHintParser {
             replenishAfter: replenishTime(in: text))
     }
 
-    /// "try again in 26 seconds", "retry after 2 minutes".
+    /// "try again in 26 seconds", "retry after 2 minutes", and OpenAI's short forms "try
+    /// again in 20s", "1.5s" and "120ms".
     static func statedWait(in text: String) -> TimeInterval? {
-        let pattern = /(?:try again|retry)\s+(?:in|after)\s+(\d{1,9})\s*(second|sec|minute|min|hour)/
+        let pattern = /(?:try again|retry)\s+(?:in|after)\s+(\d{1,9}(?:\.\d+)?)\s*(milliseconds?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|h)\b/
         guard let match = text.firstMatch(of: pattern), let amount = Double(match.1) else { return nil }
         switch match.2 {
-        case "minute", "min": return amount * 60
-        case "hour": return amount * 3_600
+        case "millisecond", "milliseconds", "ms": return amount / 1_000
+        case "minute", "minutes", "min", "mins", "m": return amount * 60
+        case "hour", "hours", "h": return amount * 3_600
         default: return amount
         }
     }
