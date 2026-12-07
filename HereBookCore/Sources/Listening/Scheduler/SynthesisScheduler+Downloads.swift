@@ -365,8 +365,8 @@ extension SynthesisScheduler {
 
     // MARK: - Failover
 
-    /// The download's voice can't go on (design-3 §6.5): its config is out of free
-    /// characters (`.quota`) or rejected (`.rejected`), or, in the background under a task
+    /// The download's voice can't go on (design-3 §6.5): its config is out of
+    /// quota (`.quota`) or rejected (`.rejected`), or, in the background under a task
     /// with nothing playing, busy for longer than the soft limit (`.busy`). Told to the
     /// runner once per config and reason (`.busy` once per wait); the runner moves the
     /// download to the next voice, or, with none left, the download goes on waiting on its

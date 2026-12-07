@@ -4,7 +4,7 @@ import TTSPlanning
 
 // The Downloads confirmations (design-3 §7.5): Cancel Download… with Keep Downloaded Part
 // first, and Delete with the size and what downloading it again costs. Delete is always
-// confirmed, because the audio cost free characters. Each acts through `model.downloads`.
+// confirmed, because the audio counted against the monthly allowance. Each acts through `model.downloads`.
 
 extension View {
     /// "Cancel This Download?": Keep Downloaded Part, Delete Downloaded Part, Don't Cancel.

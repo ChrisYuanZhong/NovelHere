@@ -94,7 +94,7 @@ extension PlaybackCoordinator {
     }
 
     /// Why the cloud can't play, as a notice says it: no path (or only a satellite one),
-    /// else every config out of free characters; nil for other reasons.
+    /// else every config out of quota; nil for other reasons.
     var cannotPlayReason: SourceNotice.CannotPlayReason? {
         switch link.path {
         case .offline, .satelliteOnly: return .offline

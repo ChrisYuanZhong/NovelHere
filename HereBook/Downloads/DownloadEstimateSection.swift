@@ -59,14 +59,14 @@ struct DownloadEstimateSection: View {
             LabeledContent {
                 Text(DownloadText.approximately(DownloadText.percent(share)))
             } label: {
-                Text("Monthly Allowance", comment: "Download sheet, Estimate: the download's share of the key's monthly free characters (design-3 §3.5).")
+                Text("Monthly Allowance", comment: "Download sheet, Estimate: the download's share of the key's monthly allowance (design-3 §3.5).")
                 Text(DownloadText.allowanceDetail(counted: figures.countedCharacters, allowance: allowance, used: figures.usedThisMonth))
             }
         } else {
             LabeledContent {
                 Text(DownloadText.approximately(DownloadText.count(figures.countedCharacters)))
             } label: {
-                Text("Characters Billed", comment: "Download sheet, Estimate: the counted characters of a key with no monthly free characters (Standard S0), which are billed (design-3 §3.5).")
+                Text("Characters Billed", comment: "Download sheet, Estimate: the counted characters of a key with no monthly allowance (Standard S0), which are billed (design-3 §3.5).")
             }
         }
         LabeledContent {

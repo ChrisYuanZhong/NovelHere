@@ -23,20 +23,13 @@ public enum DownloadFailover {
         public var speedRange: ClosedRange<Double>
         /// The cached voice list names secondary locales for it.
         public var hasSecondaryLocales: Bool
-        /// The key has a monthly allowance (F0); false for Standard S0 and for a voice with
-        /// the allowance off.
-        public var hasMonthlyAllowance: Bool
-        /// Its requests are billed: no monthly allowance, on a key (a server that takes no
-        /// key has no account to bill).
-        public var isBilled: Bool
         /// Enabled, with a key and consent, and not in a quota, key or config state.
         public var isUsable: Bool
 
         public init(
             configID: String, keyFingerprint: String, voiceName: String, displayName: String? = nil,
             isFixedSpeed: Bool = false, speedRange: ClosedRange<Double> = PlaybackRate.range,
-            hasSecondaryLocales: Bool = false, hasMonthlyAllowance: Bool = true, isBilled: Bool = false,
-            isUsable: Bool = true
+            hasSecondaryLocales: Bool = false, isUsable: Bool = true
         ) {
             self.configID = configID
             self.keyFingerprint = keyFingerprint
@@ -45,8 +38,6 @@ public enum DownloadFailover {
             self.isFixedSpeed = isFixedSpeed
             self.speedRange = speedRange
             self.hasSecondaryLocales = hasSecondaryLocales
-            self.hasMonthlyAllowance = hasMonthlyAllowance
-            self.isBilled = isBilled
             self.isUsable = isUsable
         }
 
@@ -100,11 +91,5 @@ public enum DownloadFailover {
                 && !tried.contains(candidate.configID)
                 && candidate.speaks(bookLanguage: bookLanguage)
         }
-    }
-
-    /// The first candidate a failover could reach that is billed (`isBilled`): the sheet
-    /// warns "…may continue with %@, which is billed" before the download starts.
-    public static func firstBilled(in candidates: [Candidate]) -> Candidate? {
-        candidates.first(where: \.isBilled)
     }
 }

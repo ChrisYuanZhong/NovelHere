@@ -107,8 +107,8 @@ enum PlaybackNoticeText {
                 comment: "Notice when the cloud can't play for lack of internet and a download plays: the download's voice and speed, such as “Xiaoxiao 1.2×”.")
         case .playingDownload(.outOfQuota):
             return LocalizedStringResource(
-                "Out of free characters: playing your download (\(voice) \(speed)).",
-                comment: "Notice when every cloud voice is out of free characters and a download plays: the download's voice and speed, such as “Xiaoxiao 1.2×”.")
+                "Out of quota: playing your download (\(voice) \(speed)).",
+                comment: "Notice when every cloud voice is out of quota and a download plays: the download's voice and speed, such as “Xiaoxiao 1.2×”.")
         case .startsAfterBuffer(.speed):
             return LocalizedStringResource(
                 "Your new speed starts after the short-term buffer.",
@@ -123,8 +123,8 @@ enum PlaybackNoticeText {
                 comment: "Notice when the cloud can't play for lack of internet and audio buffered earlier with another voice or speed plays: its voice and speed, such as “Xiaoxiao 1×”.")
         case .playingBuffer(.outOfQuota):
             return LocalizedStringResource(
-                "Out of free characters: playing the short-term buffer (\(voice) \(speed)).",
-                comment: "Notice when every cloud voice is out of free characters and audio buffered earlier with another voice or speed plays: its voice and speed, such as “Xiaoxiao 1×”.")
+                "Out of quota: playing the short-term buffer (\(voice) \(speed)).",
+                comment: "Notice when every cloud voice is out of quota and audio buffered earlier with another voice or speed plays: its voice and speed, such as “Xiaoxiao 1×”.")
         }
     }
 

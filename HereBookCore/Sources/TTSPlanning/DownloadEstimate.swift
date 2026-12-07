@@ -15,7 +15,7 @@ public struct DownloadEstimate: Sendable, Hashable {
     /// `SSMLBuilder` and passes them as `markupPerRequest`; this is the default for the
     /// rate alone.
     public static let prosodyRateMarkup = 31
-    /// The share of a month's free characters at which the sheet warns.
+    /// The share of the monthly allowance at which the sheet warns.
     public static let largeShareWarning = 0.5
     /// Free space kept clear of the estimate: a smaller margin warns.
     public static let freeSpaceMarginBytes: Int64 = 500_000_000
@@ -46,7 +46,7 @@ public struct DownloadEstimate: Sendable, Hashable {
         /// The voice's (later) request size; a download uses no ramp.
         public var requestSize: Int
         /// The key's monthly allowance in counted characters; nil for a key with none
-        /// (Standard S0), which is billed.
+        /// (Standard S0, or the allowance off).
         public var monthlyAllowance: Int?
         /// Counted characters used this month on the key: committed + lost + pending.
         public var usedThisMonth: Int
@@ -62,11 +62,9 @@ public struct DownloadEstimate: Sendable, Hashable {
         public var maxStartsPerMinute: Int
         /// Another download is unfinished: this one starts after it.
         public var hasUnfinishedDownload: Bool
-        /// A voice the download may fail over to has no monthly allowance: its name.
-        public var billedFailoverVoice: String?
         /// The starting voice is in a quota state (every config was): its name.
         public var startingVoiceMayBeOut: String?
-        /// Another voice can take over when the free characters run out.
+        /// Another voice can take over when the quota runs out.
         public var canFailOver: Bool
 
         public init(
@@ -75,7 +73,7 @@ public struct DownloadEstimate: Sendable, Hashable {
             markupPerRequest: Int = 0, requestSize: Int, monthlyAllowance: Int? = ProviderLimitDefaults.monthlyAllowance,
             usedThisMonth: Int = 0, bytesPerSecond: Int = 6_000, freeBytes: Int64? = nil, isAudioPlaying: Bool = false,
             maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute,
-            hasUnfinishedDownload: Bool = false, billedFailoverVoice: String? = nil, startingVoiceMayBeOut: String? = nil,
+            hasUnfinishedDownload: Bool = false, startingVoiceMayBeOut: String? = nil,
             canFailOver: Bool = false
         ) {
             self.requestedSeconds = requestedSeconds
@@ -93,7 +91,6 @@ public struct DownloadEstimate: Sendable, Hashable {
             self.isAudioPlaying = isAudioPlaying
             self.maxStartsPerMinute = maxStartsPerMinute
             self.hasUnfinishedDownload = hasUnfinishedDownload
-            self.billedFailoverVoice = billedFailoverVoice
             self.startingVoiceMayBeOut = startingVoiceMayBeOut
             self.canFailOver = canFailOver
         }
@@ -101,10 +98,10 @@ public struct DownloadEstimate: Sendable, Hashable {
 
     /// Plain sentences in the Estimate footer, each with an icon; never color alone.
     public enum Warning: Sendable, Hashable {
-        /// "This download uses about 108% of a month's free characters." (share ≥ 50%).
+        /// "This download uses about 108% of the monthly allowance." (share ≥ 50%).
         case largeShare(Double)
         /// More than this month has left. `canFailOver`: "…goes on with the next voice in
-        /// your list, or waits until they're back"; otherwise "…waits until they're back".
+        /// your list, or waits for next month"; otherwise "…waits for next month".
         case moreThanLeftThisMonth(canFailOver: Bool)
         /// The size is more than the free space less 500 MB.
         case lowSpace
@@ -112,9 +109,7 @@ public struct DownloadEstimate: Sendable, Hashable {
         case slowRequestSize
         /// Starts after the downloads before it finish.
         case queued
-        /// A failover voice with no monthly allowance may bill.
-        case failoverBilled(voice: String)
-        /// The starting voice may be out of free characters.
+        /// The starting voice may be out of quota.
         case startingVoiceMayBeOut(voice: String)
     }
 
@@ -184,7 +179,6 @@ public struct DownloadEstimate: Sendable, Hashable {
         }
         if inputs.hasUnfinishedDownload { warnings.append(.queued) }
         if let voice = inputs.startingVoiceMayBeOut { warnings.append(.startingVoiceMayBeOut(voice: voice)) }
-        if let voice = inputs.billedFailoverVoice { warnings.append(.failoverBilled(voice: voice)) }
         self.warnings = warnings
     }
 

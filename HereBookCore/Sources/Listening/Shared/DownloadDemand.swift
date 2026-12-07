@@ -133,7 +133,7 @@ public enum DownloadWait: String, Sendable, Hashable, Codable, CaseIterable {
     case rateLimited
     /// Playback needs the link outside `healthy` on the same config.
     case listeningFirst
-    /// Quota states and no voice left: "This month's free characters may be used up."
+    /// Quota states and no voice left: "The quota may be used up."
     case quota
     /// `authFailed` / `configError` and no voice left: "The key or region was rejected."
     case rejected
@@ -156,7 +156,7 @@ public enum DownloadWait: String, Sendable, Hashable, Codable, CaseIterable {
         case .wifi, .cellularDenied: .waitingForWiFi
         case .rateLimited: .serviceBusy
         case .unreliable, .listeningFirst: .connectionUnreliable
-        case .quota: .freeCharactersUsedUp
+        case .quota: .quotaUsedUp
         case .rejected, .voiceRemoved, .consentWithdrawn: .voiceUnavailable
         case .locked: .waitingForUnlock
         case .storage: .notEnoughStorage
@@ -169,7 +169,7 @@ public enum DownloadWait: String, Sendable, Hashable, Codable, CaseIterable {
 /// `voiceUnavailable` and `waitingForUnlock` are added for the waits design-3 gives no
 /// short form.
 public enum DownloadShortReason: String, Sendable, Hashable, Codable, CaseIterable {
-    case noInternet, waitingForWiFi, serviceBusy, connectionUnreliable, freeCharactersUsedUp, notEnoughStorage
+    case noInternet, waitingForWiFi, serviceBusy, connectionUnreliable, quotaUsedUp, notEnoughStorage
     case weakConnection, voiceUnavailable, waitingForUnlock
 }
 

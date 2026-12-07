@@ -62,7 +62,7 @@ public struct PlainDownloadWording: DownloadWording {
         case .waitingForWiFi: "Waiting for Wi-Fi"
         case .serviceBusy: "Service busy"
         case .connectionUnreliable: "Connection unreliable"
-        case .freeCharactersUsedUp: "Free characters used up"
+        case .quotaUsedUp: "Quota used up"
         case .notEnoughStorage: "Not enough storage"
         case .weakConnection: "Weak connection"
         case .voiceUnavailable: "Voice unavailable"

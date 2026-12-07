@@ -32,11 +32,11 @@ struct PlayFirstTextTests {
             (.downloadBypassed(.speed), "Your download (Xiaoxiao 1.2×) plays only offline now. Online uses your new speed."),
             (.downloadBypassed(.voice), "Your download (Xiaoxiao 1.2×) plays only offline now. Online uses your new voice."),
             (.playingDownload(.offline), "Offline: playing your download (Xiaoxiao 1.2×)."),
-            (.playingDownload(.outOfQuota), "Out of free characters: playing your download (Xiaoxiao 1.2×)."),
+            (.playingDownload(.outOfQuota), "Out of quota: playing your download (Xiaoxiao 1.2×)."),
             (.startsAfterBuffer(.speed), "Your new speed starts after the short-term buffer."),
             (.startsAfterBuffer(.voice), "Your new voice starts after the short-term buffer."),
             (.playingBuffer(.offline), "Offline: playing the short-term buffer (Xiaoxiao 1.2×)."),
-            (.playingBuffer(.outOfQuota), "Out of free characters: playing the short-term buffer (Xiaoxiao 1.2×)."),
+            (.playingBuffer(.outOfQuota), "Out of quota: playing the short-term buffer (Xiaoxiao 1.2×)."),
         ]
         for (kind, text) in expected {
             #expect(english(PlaybackNoticeText.text(for: notice(kind))) == text)
@@ -143,8 +143,8 @@ struct PlayFirstTextTests {
             "当前设置：当前声音及其语速，来自已存储的音频、用它们制作的离线下载或服务器。",
         "Short-term Buffer: audio buffered earlier with another voice or speed.": "短期缓冲：之前用其他声音或语速缓冲的音频。",
         "Downloads: downloads made with another voice or speed.": "离线下载：用其他声音或语速制作的离线下载。",
-        "For each sentence, the first source in this order that has it plays; when the server voice can't play, such as offline or out of free characters, the next one plays at once. The on-device voice reads what none of them has.":
-            "每一句由排在最前、且有该句音频的来源播放；服务器语音无法播放时（例如离线或免费字数用完），立即改用下一个来源。以上都没有的内容由本地语音朗读。",
+        "For each sentence, the first source in this order that has it plays; when the server voice can't play, such as offline or out of quota, the next one plays at once. The on-device voice reads what none of them has.":
+            "每一句由排在最前、且有该句音频的来源播放；服务器语音无法播放时（例如离线或额度用完），立即改用下一个来源。以上都没有的内容由本地语音朗读。",
         "Reset to Default": "恢复默认顺序",
         "Move Up": "上移",
         "Move Down": "下移",
@@ -152,7 +152,7 @@ struct PlayFirstTextTests {
         "Your new speed starts after the short-term buffer.": "短期缓冲播完后，新语速才生效。",
         "Your new voice starts after the short-term buffer.": "短期缓冲播完后，新声音才生效。",
         "Offline: playing the short-term buffer (%@ %@).": "离线：正在播放短期缓冲（%1$@ %2$@）。",
-        "Out of free characters: playing the short-term buffer (%@ %@).": "免费字数已用完：正在播放短期缓冲（%1$@ %2$@）。",
+        "Out of quota: playing the short-term buffer (%@ %@).": "额度已用完：正在播放短期缓冲（%1$@ %2$@）。",
         "When you let go, the current sentence starts again at the new speed.": "松手后，当前句子会以新语速重新开始。",
         "Offline, downloads and buffered audio play at the speed they were made.": "离线时，离线下载和缓冲的音频按制作时的语速播放。",
         "Clear audio buffered at other speeds?": "清除以其他语速缓冲的音频？",

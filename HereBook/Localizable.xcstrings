@@ -125,13 +125,13 @@
         }
       }
     },
-    "%@ may be out of free characters. The download waits, or moves to the next voice." : {
+    "%@ may be out of quota. The download waits, or moves to the next voice." : {
       "comment" : "Download sheet warning: every voice is in a quota, key or config state, so this one was taken anyway; the voice's name (design-3 §3.4).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 的免费字数可能已用完。下载会等待，或改用下一个声音。"
+            "value" : "%@ 的额度可能已用完。下载会等待，或改用下一个声音。"
           }
         }
       }
@@ -224,13 +224,13 @@
         }
       }
     },
-    "%@ · %@. Downloading it again uses about %@ of a month's free characters." : {
-      "comment" : "Delete This Download?: its listening time and size, and the share of a month's free characters downloading it again uses (design-3 §7.5).",
+    "%@ · %@. Downloading it again uses about %@ of the monthly allowance." : {
+      "comment" : "Delete This Download?: its listening time and size, and the share of the monthly allowance downloading it again uses (design-3 §7.5).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ · %2$@。重新下载约占每月免费字数的 %3$@。"
+            "value" : "%1$@ · %2$@。重新下载约占每月额度的 %3$@。"
           }
         }
       }
@@ -2079,7 +2079,7 @@
       }
     },
     "Characters Billed" : {
-      "comment" : "Download sheet, Estimate: the counted characters of a key with no monthly free characters (Standard S0), which are billed (design-3 §3.5).",
+      "comment" : "Download sheet, Estimate: the counted characters of a key with no monthly allowance (Standard S0), which are billed (design-3 §3.5).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4124,13 +4124,13 @@
         }
       }
     },
-    "For each sentence, the first source in this order that has it plays; when the server voice can't play, such as offline or out of free characters, the next one plays at once. The on-device voice reads what none of them has." : {
+    "For each sentence, the first source in this order that has it plays; when the server voice can't play, such as offline or out of quota, the next one plays at once. The on-device voice reads what none of them has." : {
       "comment" : "Play First footer: how the order is used.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每一句由排在最前、且有该句音频的来源播放；服务器语音无法播放时（例如离线或免费字数用完），立即改用下一个来源。以上都没有的内容由本地语音朗读。"
+            "value" : "每一句由排在最前、且有该句音频的来源播放；服务器语音无法播放时（例如离线或额度用完），立即改用下一个来源。以上都没有的内容由本地语音朗读。"
           }
         }
       }
@@ -4174,17 +4174,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "免费 (F0)"
-          }
-        }
-      }
-    },
-    "Free characters used up" : {
-      "comment" : "Short reason a download paused, the background task card's subtitle (design-3 §5.4, §6.6).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "免费字数已用完"
           }
         }
       }
@@ -4956,17 +4945,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "风格的强烈程度。"
-          }
-        }
-      }
-    },
-    "If the free characters run out, the download may continue with %@, which is billed." : {
-      "comment" : "Download sheet warning: a voice the download may move to has no monthly free characters (Standard S0); the voice's name (design-3 §3.4).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "免费字数用完后，下载可能改用 %@ 继续，这会产生费用。"
           }
         }
       }
@@ -5878,12 +5856,12 @@
       }
     },
     "Made with %@ at %@ (%@ after the quota ran out)." : {
-      "comment" : "A download's note: its starting voice and speed, and the voices it moved to when the free characters ran out; followed by when it plays (design-3 §7.3).",
+      "comment" : "A download's note: its starting voice and speed, and the voices it moved to when the quota ran out; followed by when it plays (design-3 §7.3).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用 %1$@、%2$@ 制作（配额用完后改用 %3$@）。"
+            "value" : "使用 %1$@、%2$@ 制作（额度用完后改用 %3$@）。"
           }
         }
       }
@@ -6106,13 +6084,13 @@
         }
       }
     },
-    "Moved on to %@: %@'s free characters ran out." : {
-      "comment" : "A download's second line after it moved to the next voice when the previous one's free characters ran out; the new voice, then the previous one (design-3 §6.6).",
+    "Moved on to %@: %@'s quota ran out." : {
+      "comment" : "A download's second line after it moved to the next voice when the previous one's quota ran out; the new voice, then the previous one (design-3 §6.6).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%2$@ 的免费字数已用完，已改用 %1$@。"
+            "value" : "%2$@ 的额度已用完，已改用 %1$@。"
           }
         }
       }
@@ -7246,24 +7224,24 @@
         }
       }
     },
-    "Out of free characters: playing the short-term buffer (%@ %@)." : {
-      "comment" : "Notice when every cloud voice is out of free characters and audio buffered earlier with another voice or speed plays: its voice and speed, such as “Xiaoxiao 1×”.",
+    "Out of quota: playing the short-term buffer (%@ %@)." : {
+      "comment" : "Notice when every cloud voice is out of quota and audio buffered earlier with another voice or speed plays: its voice and speed, such as “Xiaoxiao 1×”.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "免费字数已用完：正在播放短期缓冲（%1$@ %2$@）。"
+            "value" : "额度已用完：正在播放短期缓冲（%1$@ %2$@）。"
           }
         }
       }
     },
-    "Out of free characters: playing your download (%@ %@)." : {
-      "comment" : "Notice when every cloud voice is out of free characters and a download plays: the download's voice and speed, such as “Xiaoxiao 1.2×”.",
+    "Out of quota: playing your download (%@ %@)." : {
+      "comment" : "Notice when every cloud voice is out of quota and a download plays: the download's voice and speed, such as “Xiaoxiao 1.2×”.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "免费字数已用完：正在播放离线下载（%1$@ %2$@）。"
+            "value" : "额度已用完：正在播放离线下载（%1$@ %2$@）。"
           }
         }
       }
@@ -10047,24 +10025,24 @@
         }
       }
     },
-    "That's more than this month has left. When the free characters run out, the download goes on with the next voice in your list, or waits until they're back." : {
-      "comment" : "Download sheet warning: more characters than the month has left, and another voice can take over (design-3 §3.5).",
+    "That's more than this month has left. When it runs out, the download goes on with the next voice in your list, or waits for next month." : {
+      "comment" : "Download sheet warning: more characters than the monthly allowance has left (\"it\" is the allowance), and another voice can take over (design-3 §3.5).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这超过了本月剩余额度。免费字数用完后，会改用列表中的下一个声音继续下载，或等到额度恢复。"
+            "value" : "这超过了本月剩余额度。额度用完后，会改用列表中的下一个声音继续下载，或等到下个月。"
           }
         }
       }
     },
-    "That's more than this month has left. When the free characters run out, the download waits until they're back." : {
-      "comment" : "Download sheet warning: more characters than the month has left, and no other voice can take over (design-3 §3.5).",
+    "That's more than this month has left. When it runs out, the download waits for next month." : {
+      "comment" : "Download sheet warning: more characters than the monthly allowance has left (\"it\" is the allowance), and no other voice can take over (design-3 §3.5).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这超过了本月剩余额度。免费字数用完后，下载会等到额度恢复。"
+            "value" : "这超过了本月剩余额度。额度用完后，下载会等到下个月。"
           }
         }
       }
@@ -10720,6 +10698,17 @@
         }
       }
     },
+    "The quota may be used up. Trying again later." : {
+      "comment" : "A download's state: its voices are out of quota and no other voice can take over (design-3 §6.6).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "额度可能已用完，稍后重试。"
+          }
+        }
+      }
+    },
     "The region and key can't be changed. To use another key, add a new voice." : {
       "comment" : "Voice editor: the Account footer.",
       "localizations" : {
@@ -11087,13 +11076,13 @@
         }
       }
     },
-    "This download uses about %@ of a month's free characters." : {
-      "comment" : "Download sheet warning: the download's share of the key's monthly free characters, 50% or more (design-3 §3.5).",
+    "This download uses about %@ of the monthly allowance." : {
+      "comment" : "Download sheet warning: the download's share of the key's monthly allowance, 50% or more (design-3 §3.5).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此次下载约占每月免费字数的 %@。"
+            "value" : "此次下载约占每月额度的 %@。"
           }
         }
       }
@@ -11227,17 +11216,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此书库由更新版本的 HereBook 保存。请更新应用后再打开。"
-          }
-        }
-      }
-    },
-    "This month's free characters may be used up. Trying again later." : {
-      "comment" : "A download's state: its voices are out of free characters and no other voice can take over (design-3 §6.6).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "本月免费字数可能已用完，稍后重试。"
           }
         }
       }
@@ -12850,17 +12828,6 @@
         }
       }
     },
-    "after %@'s free characters ran out" : {
-      "comment" : "Download detail, a voice the download moved to: why; the previous voice's name (design-3 §10).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在 %@ 的免费字数用完后"
-          }
-        }
-      }
-    },
     "after %@'s key was rejected" : {
       "comment" : "Download detail, a voice the download moved to: why; the previous voice's name (design-3 §10).",
       "localizations" : {
@@ -12868,6 +12835,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在 %@ 的密钥被拒绝后"
+          }
+        }
+      }
+    },
+    "after %@'s quota ran out" : {
+      "comment" : "Download detail, a voice the download moved to: why; the previous voice's name (design-3 §10).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 %@ 的额度用完后"
           }
         }
       }

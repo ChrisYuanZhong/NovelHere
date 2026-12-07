@@ -78,7 +78,7 @@ struct DownloadTextTests {
         (.unreliable, "The connection is unreliable. Trying again soon."),
         (.rateLimited, "The service is busy. Trying again soon."),
         (.listeningFirst, "Waiting: listening comes first."),
-        (.quota, "This month's free characters may be used up. Trying again later."),
+        (.quota, "The quota may be used up. Trying again later."),
         (.rejected, "Xiaoxiao's key or settings were rejected."),
         (.voiceRemoved, "Xiaoxiao was removed or turned off."),
         (.consentWithdrawn, "Server voices are off."),
@@ -124,7 +124,7 @@ struct DownloadTextTests {
 
     @Test func movedOnNamesBothVoices() {
         let quota = Self.record(voices: [Self.voice("Xiaoxiao"), Self.voice("Yunxi", reason: .quota)])
-        #expect(DownloadText.movedOnLine(quota, locale: Self.english) == "Moved on to Yunxi: Xiaoxiao's free characters ran out.")
+        #expect(DownloadText.movedOnLine(quota, locale: Self.english) == "Moved on to Yunxi: Xiaoxiao's quota ran out.")
         let busy = Self.record(voices: [Self.voice("Xiaoxiao"), Self.voice("Yunxi", reason: .busy)])
         #expect(DownloadText.movedOnLine(busy, locale: Self.english) == "Moved on to Yunxi: Xiaoxiao was busy.")
         #expect(DownloadText.movedOnLine(Self.record(), locale: Self.english) == nil)
@@ -235,7 +235,7 @@ struct DownloadTextTests {
         #expect(DownloadText.cancelMessage(record, locale: Self.english) == "3 hr, 10 min (324 MB) is already downloaded.")
         #expect(
             DownloadText.deleteMessage(seconds: 15 * 3600, bytes: 324_000_000, share: 1.08, locale: Self.english)
-                == "15 hr · 324 MB. Downloading it again uses about 108% of a month's free characters.")
+                == "15 hr · 324 MB. Downloading it again uses about 108% of the monthly allowance.")
         #expect(DownloadText.deleteMessage(seconds: 15 * 3600, bytes: 324_000_000, share: nil, locale: Self.english) == "15 hr · 324 MB.")
         #expect(DownloadText.deleteMessage(seconds: 65, bytes: 390_000, share: 0.001, locale: Self.english) == "1 min · 390 KB.")
         // 100,000 TTS characters at 1 counted each (decision 98), of 500,000: 20%.
@@ -279,7 +279,7 @@ struct DownloadTextTests {
 
     @Test func voiceReasonsNameThePreviousVoice() {
         #expect(DownloadText.voiceReason(.start, previous: "A", locale: Self.english) == nil)
-        #expect(DownloadText.voiceReason(.quota, previous: "A", locale: Self.english) == "after A's free characters ran out")
+        #expect(DownloadText.voiceReason(.quota, previous: "A", locale: Self.english) == "after A's quota ran out")
         #expect(DownloadText.voiceReason(.rejected, previous: "A", locale: Self.english) == "after A's key was rejected")
         #expect(DownloadText.voiceReason(.busy, previous: "A", locale: Self.english) == "after A was busy")
         #expect(DownloadText.voiceReason(.manual, previous: "A", locale: Self.english) == "after A was removed")
@@ -288,12 +288,12 @@ struct DownloadTextTests {
     @Test func estimateWarningsAreSentences() {
         #expect(
             DownloadText.warning(.largeShare(1.08), locale: Self.english)
-                == "This download uses about 108% of a month's free characters.")
-        #expect(DownloadText.warning(.moreThanLeftThisMonth(canFailOver: false), locale: Self.english).hasSuffix("the download waits until they're back."))
+                == "This download uses about 108% of the monthly allowance.")
+        #expect(DownloadText.warning(.moreThanLeftThisMonth(canFailOver: false), locale: Self.english).hasSuffix("the download waits for next month."))
         #expect(DownloadText.warning(.queued, locale: Self.english) == "Starts after the downloads before it finish.")
         #expect(
-            DownloadText.warning(.failoverBilled(voice: "Yunxi"), locale: Self.english)
-                == "If the free characters run out, the download may continue with Yunxi, which is billed.")
+            DownloadText.warning(.startingVoiceMayBeOut(voice: "Yunxi"), locale: Self.english)
+                == "Yunxi may be out of quota. The download waits, or moves to the next voice.")
     }
 
     // MARK: After the catalog merge: Chinese and plurals
@@ -316,6 +316,11 @@ struct DownloadTextTests {
         #expect(
             DownloadText.note(Self.record(note: .playsFirst), locale: Self.chinese)
                 == "使用 Xiaoxiao、1.2× 制作。无论当前声音和语速如何，都会优先播放。")
+        // One word for the quota, 额度, on a row that shows both lines.
+        let movedOn = [Self.voice("Xiaoxiao"), Self.voice("Yunxi", reason: .quota)]
+        #expect(DownloadText.movedOnLine(Self.record(voices: movedOn), locale: Self.chinese) == "Xiaoxiao 的额度已用完，已改用 Yunxi。")
+        let note = DownloadText.note(Self.record(voices: movedOn, note: .whenSettingsMatchOrCloudCannotPlay), locale: Self.chinese)
+        #expect(note?.hasPrefix("使用 Xiaoxiao、1.2× 制作（额度用完后改用 Yunxi）。") == true)
         let summary = DownloadShelfSummary([Self.record(done: 0.21)])!
         #expect(DownloadText.ring(summary, locale: Self.chinese) == "正在离线下载，21%")
     }

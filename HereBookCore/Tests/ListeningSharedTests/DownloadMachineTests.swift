@@ -439,16 +439,13 @@ import TTSPlanning
             Candidate(configID: "sameKey", keyFingerprint: "k1", voiceName: "zh-CN-YunxiNeural"),
             Candidate(configID: "fixed", keyFingerprint: "k2", voiceName: "zh-CN-Xiaoxiao:DragonHDLatestNeural", isFixedSpeed: true),
             Candidate(configID: "english", keyFingerprint: "k3", voiceName: "en-US-AvaNeural"),
-            Candidate(
-                configID: "multilingual", keyFingerprint: "k4", voiceName: "en-US-AndrewMultilingualNeural",
-                hasMonthlyAllowance: false, isBilled: true),
+            Candidate(configID: "multilingual", keyFingerprint: "k4", voiceName: "en-US-AndrewMultilingualNeural"),
             Candidate(configID: "off", keyFingerprint: "k5", voiceName: "zh-CN-YunyangNeural", isUsable: false),
             Candidate(configID: "yunxi", keyFingerprint: "k6", voiceName: "zh-CN-YunxiNeural"),
         ]
         let next = DownloadFailover.candidates(
             configs, jobSpeed: 1.25, failedKeys: ["k1"], tried: ["xiaoxiao"], bookLanguage: "zh-Hans")
         #expect(next.map(\.configID) == ["multilingual", "yunxi"])
-        #expect(DownloadFailover.firstBilled(in: next)?.configID == "multilingual")
         // At 1x a Fixed Speed voice can take over.
         #expect(DownloadFailover.candidates(configs, jobSpeed: 1, failedKeys: ["k1"], tried: [], bookLanguage: "zh")
             .map(\.configID) == ["fixed", "multilingual", "yunxi"])
@@ -462,7 +459,6 @@ import TTSPlanning
         #expect(Candidate(configID: "odd", keyFingerprint: "k", voiceName: "custom").speaks(bookLanguage: "zh"))
         #expect(configs[0].locale == "zh-CN")
         #expect(Candidate(configID: "odd", keyFingerprint: "k", voiceName: "custom").locale == nil)
-        #expect(DownloadFailover.firstBilled(in: Array(configs.prefix(2))) == nil)
     }
 
     /// Rule 3: a voice takes over only when it makes the job speed. Past 2x only an
@@ -481,16 +477,6 @@ import TTSPlanning
         #expect(at(2) == ["azure", "server"])
         #expect(at(1) == ["azure", "server", "fixed"])
         #expect(Candidate(configID: "c", keyFingerprint: "k", voiceName: "v").speedRange == 0.5...2)
-    }
-
-    /// The billing warning names a billed voice: no monthly allowance on a key. A voice
-    /// with no allowance whose server takes no key bills no one.
-    @Test func onlyABilledVoiceIsWarnedAbout() {
-        let keyless = Candidate(configID: "local", keyFingerprint: "k1", voiceName: "alloy", hasMonthlyAllowance: false)
-        let paid = Candidate(
-            configID: "paid", keyFingerprint: "k2", voiceName: "alloy", hasMonthlyAllowance: false, isBilled: true)
-        #expect(DownloadFailover.firstBilled(in: [keyless]) == nil)
-        #expect(DownloadFailover.firstBilled(in: [keyless, paid])?.configID == "paid")
     }
 
     @Test func aDemandHoldsItsVoicesAndClampsItsCursor() {
@@ -515,7 +501,7 @@ import TTSPlanning
         #expect(DownloadWait.offline.shortReason == .noInternet)
         #expect(DownloadWait.wifi.shortReason == .waitingForWiFi)
         #expect(DownloadWait.rateLimited.shortReason == .serviceBusy)
-        #expect(DownloadWait.quota.shortReason == .freeCharactersUsedUp)
+        #expect(DownloadWait.quota.shortReason == .quotaUsedUp)
         #expect(DownloadWait.storage.shortReason == .notEnoughStorage)
         #expect(DownloadWait.satellite.shortReason == .weakConnection)
         #expect(DownloadWait.unreliable.shortReason == .connectionUnreliable)

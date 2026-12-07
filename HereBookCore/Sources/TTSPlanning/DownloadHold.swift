@@ -57,7 +57,7 @@ public enum DownloadPauseReason: String, Sendable, Hashable, Codable, CaseIterab
 public enum DownloadVoiceReason: String, Sendable, Hashable, Codable, CaseIterable {
     /// The starting voice.
     case start
-    /// The previous voice's free characters ran out (`quotaSuspected`, `quotaExhausted`).
+    /// The previous voice's quota ran out (`quotaSuspected`, `quotaExhausted`).
     case quota
     /// The previous voice's key or region was rejected (`authFailed`, `configError`).
     case rejected

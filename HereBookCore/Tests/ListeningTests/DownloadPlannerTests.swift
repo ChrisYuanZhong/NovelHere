@@ -11,7 +11,7 @@ import TTSPlanning
 @testable import Listening
 
 /// The Download sheet's plan (design-3 §3.3-3.5, §9): the start choice, the voice by the
-/// gate's rule skipping quota states, Fixed Speed at 1x, the billing (S0) warning, and the
+/// gate's rule skipping quota states, Fixed Speed at 1x, failover with no warning, and the
 /// exact path ending at a sentence end; and the record's note by Play First.
 @MainActor @Suite struct DownloadPlannerTests {
     static let early = Date(timeIntervalSince1970: 1_800_000_000)
@@ -131,7 +131,7 @@ import TTSPlanning
             .fingerprint.serverRate == "2.00")
     }
 
-    // MARK: - Failover and the billing warning (design-3 §3.4, §6.5)
+    // MARK: - Failover (design-3 §3.4, §6.5)
 
     static let server = OpenAICompatibleVoiceConfig(baseURL: "http://tts.example:8000/v1", model: "tts-1", voice: "alloy")
 
@@ -162,50 +162,24 @@ import TTSPlanning
             == ["azure", "other"])
     }
 
-    /// A server that takes no key bills no one, allowance or not: no billing warning. One
-    /// on a key with the allowance off is billed.
-    @Test func aServerWithoutAKeyIsNotBilled() {
-        func warnings(_ candidate: DownloadPlanner.VoiceCandidate) -> (DownloadPlan, [DownloadEstimate.Warning]) {
-            let failover = DownloadPlanner.failoverCandidates(
-                [Self.candidate("start"), candidate], jobSpeed: 1, failedConfigIDs: ["start"], tried: ["start"],
-                bookLanguage: "zh-Hans")
-            let plan = Self.plan(failover: failover)
-            let estimate = DownloadEstimate(DownloadEstimate.Inputs(
-                requestedSeconds: 3600, restOfBookCharacters: 100_000, holeCharacters: 18_000, pace: plan.pace,
-                countedRatio: 2, requestSize: 1_000, billedFailoverVoice: plan.billedFailoverVoice?.displayName,
-                canFailOver: true))
-            return (plan, estimate.warnings)
-        }
-        let (local, localWarnings) = warnings(Self.serverCandidate("local", usesKey: false, key: "key-local", tier: .s0))
-        #expect(local.failoverCandidates.map(\.configID) == ["local"])
-        #expect(local.failoverCandidates.first?.hasMonthlyAllowance == false)
-        #expect(local.billedFailoverVoice == nil)
-        #expect(!localWarnings.contains(.failoverBilled(voice: "Local")))
-        let (paid, paidWarnings) = warnings(Self.serverCandidate("paid", usesKey: true, key: "key-paid", tier: .s0))
-        #expect(paid.billedFailoverVoice?.configID == "paid")
-        #expect(paidWarnings.contains(.failoverBilled(voice: "Paid")))
-    }
-
-    @Test func aBilledFailoverVoiceIsWarnedAboutUpFront() {
+    /// A voice with no monthly allowance (Standard S0, or the allowance off) takes over
+    /// like any other, and the sheet says nothing about billing (owner, 2026-12-07).
+    @Test func aVoiceWithNoAllowanceTakesOverWithoutAWarning() {
         let configs = [
             Self.candidate("start"), Self.candidate("same-key"), Self.candidate("dragon", voice: "zh-CN-X:DragonHDLatestNeural", key: "key-d"),
             Self.candidate("english", voice: "en-US-AvaNeural", key: "key-e"),
             Self.candidate("paid", voice: "zh-CN-YunxiNeural", key: "key-s0", tier: .s0),
+            Self.serverCandidate("keyless", usesKey: false, key: "key-keyless", tier: .s0),
         ]
         let failover = DownloadPlanner.failoverCandidates(
             configs, jobSpeed: 1.25, failedConfigIDs: ["start"], tried: ["start"], bookLanguage: "zh-Hans")
         // Not the starting key, not a Fixed Speed voice at 1.25x, not another language.
-        #expect(failover.map(\.configID) == ["paid"])
-        #expect(DownloadFailover.firstBilled(in: failover)?.displayName == "Paid")
+        #expect(failover.map(\.configID) == ["paid", "keyless"])
         let plan = Self.plan(failover: failover)
-        #expect(plan.billedFailoverVoice?.configID == "paid")
         let estimate = DownloadEstimate(DownloadEstimate.Inputs(
             requestedSeconds: 3600, restOfBookCharacters: 100_000, holeCharacters: 18_000, pace: plan.pace,
-            countedRatio: 2, requestSize: 1_000, billedFailoverVoice: plan.billedFailoverVoice?.displayName,
-            canFailOver: true))
-        #expect(estimate.warnings.contains(.failoverBilled(voice: "Paid")))
-        // With no billed voice there is no such warning.
-        #expect(Self.plan(failover: []).billedFailoverVoice == nil)
+            countedRatio: 2, requestSize: 1_000, canFailOver: true))
+        #expect(estimate.warnings.isEmpty)
     }
 
     @Test func theBackgroundLinesFollowTheAvailability() {

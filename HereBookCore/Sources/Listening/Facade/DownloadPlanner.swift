@@ -67,9 +67,6 @@ enum DownloadPlanner {
         /// The key has a monthly allowance: false for Standard S0, and for a voice with the
         /// allowance off.
         var hasMonthlyAllowance: Bool { tier != .s0 }
-        /// Its requests are billed: no monthly allowance, on a key. A server that takes no
-        /// key has no account to bill.
-        var isBilled: Bool { tier == .s0 && voice.openAICompatible?.usesKey != false }
     }
 
     /// The states a download does not start on when another voice can (design-3 §3.4): it
@@ -78,7 +75,7 @@ enum DownloadPlanner {
 
     /// The voice by the gate's rule (design-3 §3.4): the config playback uses now when it is
     /// usable and not out; else the first usable config in the user's order that is not out;
-    /// else the first usable one, flagged "may be out of free characters". Nil with no
+    /// else the first usable one, flagged "may be out of quota". Nil with no
     /// usable config.
     static func chooseVoice(
         _ configs: [VoiceCandidate], activeConfigID: String?
@@ -102,7 +99,7 @@ enum DownloadPlanner {
         let synthesis = voice.atSpeed(speed)
         return DownloadPlan.Voice(
             configID: configID, displayName: displayName, synthesis: synthesis, fingerprint: synthesis.fingerprint,
-            isFixedSpeed: isFixedSpeed, mayBeOutOfFreeCharacters: mayBeOut)
+            isFixedSpeed: isFixedSpeed, mayBeOutOfQuota: mayBeOut)
     }
 
     /// The voices a quota failover would move to, in the user's order (design-3 §6.5 by
@@ -122,7 +119,7 @@ enum DownloadPlanner {
         DownloadFailover.Candidate(
             configID: config.configID, keyFingerprint: config.keyFingerprint, voiceName: config.voice.voice,
             displayName: config.displayName, isFixedSpeed: !config.voice.supportsSpeed,
-            speedRange: config.voice.speedRange, hasMonthlyAllowance: config.hasMonthlyAllowance, isBilled: config.isBilled,
+            speedRange: config.voice.speedRange,
             isUsable: config.isUsable && config.state.map { !outStates.contains($0) } ?? config.isUsable)
     }
 
@@ -353,8 +350,8 @@ extension HereBookServices {
             markupPerRequest: plan.markupPerRequest, requestSize: plan.requestSize, monthlyAllowance: plan.monthlyAllowance,
             usedThisMonth: plan.usedThisMonth, bytesPerSecond: plan.bytesPerSecond, freeBytes: freeBytes,
             isAudioPlaying: coordinator.snapshot.state == .playing || coordinator.snapshot.state == .onDeviceVoice,
-            hasUnfinishedDownload: plan.downloadsAhead > 0, billedFailoverVoice: plan.billedFailoverVoice?.displayName,
-            startingVoiceMayBeOut: plan.voice.mayBeOutOfFreeCharacters ? plan.voice.displayName : nil,
+            hasUnfinishedDownload: plan.downloadsAhead > 0,
+            startingVoiceMayBeOut: plan.voice.mayBeOutOfQuota ? plan.voice.displayName : nil,
             canFailOver: !plan.failoverCandidates.isEmpty))
         return DownloadPlanEstimate(
             start: chosen.kind, hours: hours, range: range,
@@ -427,7 +424,7 @@ extension HereBookServices {
     // MARK: - Failover (design-3 §6.5, §6.6)
 
     /// The voices a download of `bookID` may move to after `failedConfigIDs`, in the user's
-    /// order, with their tiers (for the billing warning).
+    /// order.
     func downloadFailoverCandidates(
         bookID: String, jobSpeed: Double, failedConfigIDs: Set<String>, tried: Set<String>
     ) async -> [DownloadFailover.Candidate] {

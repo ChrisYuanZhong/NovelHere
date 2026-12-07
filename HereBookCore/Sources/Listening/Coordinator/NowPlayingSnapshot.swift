@@ -399,7 +399,7 @@ public struct SourceNotice: Sendable, Hashable, Identifiable {
     public enum CannotPlayReason: String, Sendable, Hashable, CaseIterable {
         /// No network path (or only a satellite one).
         case offline
-        /// Every cloud voice is out of free characters (or its key is refused).
+        /// Every cloud voice is out of quota (or its key is refused).
         case outOfQuota
     }
 
@@ -418,10 +418,10 @@ public struct SourceNotice: Sendable, Hashable, Identifiable {
         /// Online uses your new speed." (voice: "… Online uses your new voice.").
         case downloadBypassed(Change)
         /// The cloud can't play and a download covers what is next: "Offline: playing your
-        /// download (%@ %@)." / "Out of free characters: playing your download (%@ %@)."
+        /// download (%@ %@)." / "Out of quota: playing your download (%@ %@)."
         case playingDownload(CannotPlayReason)
         /// The cloud can't play and the Short-term Buffer covers what is next: "Offline:
-        /// playing the short-term buffer (%@ %@)." / "Out of free characters: playing the
+        /// playing the short-term buffer (%@ %@)." / "Out of quota: playing the
         /// short-term buffer (%@ %@)."
         case playingBuffer(CannotPlayReason)
     }
@@ -473,7 +473,7 @@ public struct SourceNotice: Sendable, Hashable, Identifiable {
     /// 1. A fallback that is not of the new settings covers them, of a source ranked above
     ///    Current: `startsAfterDownload` or `startsAfterBuffer`.
     /// 2. The cloud can't play and such a fallback covers them: `playingDownload` or
-    ///    `playingBuffer`, when the reason is known (offline, out of free characters); no
+    ///    `playingBuffer`, when the reason is known (offline, out of quota); no
     ///    notice for other reasons (the status line still names the fallback).
     /// 3. Downloads rank below Current, the cloud can play, and a download of the settings
     ///    before the change covers them: `downloadBypassed` ("plays only offline now").

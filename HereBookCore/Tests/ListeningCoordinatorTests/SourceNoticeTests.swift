@@ -61,7 +61,7 @@ import TTSPlanning
         #expect(first?.kind == .startsAfterDownload(.speed))
     }
 
-    @Test func theCloudUnableToPlayNamesOfflineOrOutOfFreeCharacters() {
+    @Test func theCloudUnableToPlayNamesOfflineOrOutOfQuota() {
         let next = [Self.covered(), Self.covered()]
         for reason in SourceNotice.CannotPlayReason.allCases {
             let notice = SourceNotice.after(

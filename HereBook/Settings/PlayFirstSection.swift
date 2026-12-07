@@ -76,6 +76,6 @@ enum PlayFirstText {
 
     /// The footer's last line: how the order is used.
     static let general = LocalizedStringResource(
-        "For each sentence, the first source in this order that has it plays; when the server voice can't play, such as offline or out of free characters, the next one plays at once. The on-device voice reads what none of them has.",
+        "For each sentence, the first source in this order that has it plays; when the server voice can't play, such as offline or out of quota, the next one plays at once. The on-device voice reads what none of them has.",
         comment: "Play First footer: how the order is used.")
 }

@@ -138,14 +138,12 @@ import Testing
         #expect(has(DownloadEstimate(inputs(hours: 15, size: 300))) { $0 == .slowRequestSize })
         #expect(!has(DownloadEstimate(inputs(hours: 15, size: 700))) { $0 == .slowRequestSize })
         #expect(!has(DownloadEstimate(inputs(hours: 1, size: 300))) { $0 == .slowRequestSize })
-        // Another unfinished download; the failover and starting-voice warnings.
+        // Another unfinished download; the starting-voice warning.
         var others = inputs(hours: 1)
         others.hasUnfinishedDownload = true
-        others.billedFailoverVoice = "Yunxi"
         others.startingVoiceMayBeOut = "Xiaoxiao"
         let warned = DownloadEstimate(others)
         #expect(warned.warnings.contains(.queued))
-        #expect(warned.warnings.contains(.failoverBilled(voice: "Yunxi")))
         #expect(warned.warnings.contains(.startingVoiceMayBeOut(voice: "Xiaoxiao")))
     }
 

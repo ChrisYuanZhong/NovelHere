@@ -79,19 +79,19 @@ public struct DownloadPlan: Sendable, Equatable {
         /// A Fixed Speed voice: made and estimated at 1x.
         public var isFixedSpeed: Bool
         /// Every config was in a quota, key or config state, so this one was taken anyway:
-        /// the sheet warns it "may be out of free characters".
-        public var mayBeOutOfFreeCharacters: Bool
+        /// the sheet warns it "may be out of quota".
+        public var mayBeOutOfQuota: Bool
 
         public init(
             configID: String, displayName: String, synthesis: CloudVoiceConfig, fingerprint: VoiceFingerprint,
-            isFixedSpeed: Bool, mayBeOutOfFreeCharacters: Bool = false
+            isFixedSpeed: Bool, mayBeOutOfQuota: Bool = false
         ) {
             self.configID = configID
             self.displayName = displayName
             self.synthesis = synthesis
             self.fingerprint = fingerprint
             self.isFixedSpeed = isFixedSpeed
-            self.mayBeOutOfFreeCharacters = mayBeOutOfFreeCharacters
+            self.mayBeOutOfQuota = mayBeOutOfQuota
         }
     }
 
@@ -170,12 +170,6 @@ public struct DownloadPlan: Sendable, Equatable {
 
     public func start(_ kind: Start.Kind) -> Start? {
         starts.first { $0.kind == kind }
-    }
-
-    /// A voice a quota failover may move to has no monthly allowance (tier S0): "If the
-    /// free characters run out, the download may continue with %@, which is billed."
-    public var billedFailoverVoice: DownloadFailover.Candidate? {
-        DownloadFailover.firstBilled(in: failoverCandidates)
     }
 
     /// The "While You're Away" footer's lines (design-3 §3.5), in this order.

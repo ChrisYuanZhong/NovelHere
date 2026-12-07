@@ -67,7 +67,7 @@ import TTSPlanning
     }
 
     /// design-3 §6.5: no voice left, the download waits on the probe schedule of its voice
-    /// ("free characters may be used up"); the first 200 continues it.
+    /// ("the quota may be used up"); the first 200 continues it.
     @Test func withNoVoiceLeftAProbeThatSucceedsContinuesIt() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }

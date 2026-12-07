@@ -130,21 +130,19 @@ enum DownloadText {
         switch warning {
         case .largeShare(let share):
             let percent = percent(share, locale: locale)
-            return string("This download uses about \(percent) of a month's free characters.", locale, "Download sheet warning: the download's share of the key's monthly free characters, 50% or more (design-3 §3.5).")
+            return string("This download uses about \(percent) of the monthly allowance.", locale, "Download sheet warning: the download's share of the key's monthly allowance, 50% or more (design-3 §3.5).")
         case .moreThanLeftThisMonth(let canFailOver):
             return canFailOver
-                ? string("That's more than this month has left. When the free characters run out, the download goes on with the next voice in your list, or waits until they're back.", locale, "Download sheet warning: more characters than the month has left, and another voice can take over (design-3 §3.5).")
-                : string("That's more than this month has left. When the free characters run out, the download waits until they're back.", locale, "Download sheet warning: more characters than the month has left, and no other voice can take over (design-3 §3.5).")
+                ? string("That's more than this month has left. When it runs out, the download goes on with the next voice in your list, or waits for next month.", locale, "Download sheet warning: more characters than the monthly allowance has left (\"it\" is the allowance), and another voice can take over (design-3 §3.5).")
+                : string("That's more than this month has left. When it runs out, the download waits for next month.", locale, "Download sheet warning: more characters than the monthly allowance has left (\"it\" is the allowance), and no other voice can take over (design-3 §3.5).")
         case .lowSpace:
             return string("There may not be enough free space. The download pauses if the iPhone runs low on storage.", locale, "Download sheet warning: the download is larger than the free space less 500 MB (design-3 §3.5).")
         case .slowRequestSize:
             return string("Downloads finish sooner with a larger request size for this voice.", locale, "Download sheet warning: a long download with a request size under 700 characters; the voice editor has the setting (design-3 §3.5).")
         case .queued:
             return startsAfterOthers(locale: locale)
-        case .failoverBilled(let voice):
-            return string("If the free characters run out, the download may continue with \(voice), which is billed.", locale, "Download sheet warning: a voice the download may move to has no monthly free characters (Standard S0); the voice's name (design-3 §3.4).")
         case .startingVoiceMayBeOut(let voice):
-            return string("\(voice) may be out of free characters. The download waits, or moves to the next voice.", locale, "Download sheet warning: every voice is in a quota, key or config state, so this one was taken anyway; the voice's name (design-3 §3.4).")
+            return string("\(voice) may be out of quota. The download waits, or moves to the next voice.", locale, "Download sheet warning: every voice is in a quota, key or config state, so this one was taken anyway; the voice's name (design-3 §3.4).")
         }
     }
 
@@ -247,7 +245,7 @@ enum DownloadText {
         case .listeningFirst:
             string("Waiting: listening comes first.", locale, "A download's state: playback needs the connection, which is not healthy (design-3 §6.6).")
         case .quota:
-            string("This month's free characters may be used up. Trying again later.", locale, "A download's state: its voices are out of free characters and no other voice can take over (design-3 §6.6).")
+            string("The quota may be used up. Trying again later.", locale, "A download's state: its voices are out of quota and no other voice can take over (design-3 §6.6).")
         case .rejected:
             string("\(voiceName)'s key or settings were rejected.", locale, "A download's state: the voice's key or settings (an Azure region, a server's model or voice) were rejected and no other voice can take over; the voice's name (design-3 §6.6).")
         case .voiceRemoved:
@@ -271,7 +269,7 @@ enum DownloadText {
         case .waitingForWiFi: string("Waiting for Wi-Fi", locale, "A download's state, and the background task card's short reason: the network is cellular and the download may not use it (design-3 §6.6).")
         case .serviceBusy: string("Service busy", locale, "Short reason a download paused, on the background task card (design-3 §6.6).")
         case .connectionUnreliable: string("Connection unreliable", locale, "Short reason a download paused, on the background task card (design-3 §6.6).")
-        case .freeCharactersUsedUp: string("Free characters used up", locale, "Short reason a download paused, on the background task card (design-3 §6.6).")
+        case .quotaUsedUp: string("Quota used up", locale, "Short reason a download paused, on the background task card (design-3 §6.6).")
         case .notEnoughStorage: string("Not enough storage", locale, "Short reason a download paused, on the background task card (design-3 §6.6).")
         case .weakConnection: string("Weak connection", locale, "Short reason a download paused, on the background task card: a satellite-only path (design-3 §6.6).")
         case .voiceUnavailable: string("Voice unavailable", locale, "Short reason a download paused, on the background task card: its voice was rejected, removed or turned off, or cloud voices are off.")
@@ -313,14 +311,14 @@ enum DownloadText {
         }
     }
 
-    /// While running after a failover: "Moved on to Yunxi: Xiaoxiao's free characters ran
-    /// out." (design-3 §6.6); nil otherwise.
+    /// While running after a failover: "Moved on to Yunxi: Xiaoxiao's quota ran out."
+    /// (design-3 §6.6); nil otherwise.
     static func movedOnLine(_ record: DownloadRecord, locale: Locale = .current) -> String? {
         guard record.state == .active, record.voices.count > 1, let current = record.voices.last else { return nil }
         let previous = record.voices[record.voices.count - 2].displayName
         switch current.reason {
         case .quota:
-            return string("Moved on to \(current.displayName): \(previous)'s free characters ran out.", locale, "A download's second line after it moved to the next voice when the previous one's free characters ran out; the new voice, then the previous one (design-3 §6.6).")
+            return string("Moved on to \(current.displayName): \(previous)'s quota ran out.", locale, "A download's second line after it moved to the next voice when the previous one's quota ran out; the new voice, then the previous one (design-3 §6.6).")
         case .busy:
             return string("Moved on to \(current.displayName): \(previous) was busy.", locale, "A download's second line after it moved to a voice with another key because the previous one was busy in the background; the new voice, then the previous one (design-3 §6.6).")
         case .start, .rejected, .manual:
@@ -353,7 +351,7 @@ enum DownloadText {
         if others.isEmpty {
             made = string("Made with \(first.displayName) at \(speed).", locale, "A download's note: its voice and speed; followed by when it plays (design-3 §7.3).")
         } else if record.voices.dropFirst().contains(where: { $0.reason == .quota }) {
-            made = string("Made with \(first.displayName) at \(speed) (\(others) after the quota ran out).", locale, "A download's note: its starting voice and speed, and the voices it moved to when the free characters ran out; followed by when it plays (design-3 §7.3).")
+            made = string("Made with \(first.displayName) at \(speed) (\(others) after the quota ran out).", locale, "A download's note: its starting voice and speed, and the voices it moved to when the quota ran out; followed by when it plays (design-3 §7.3).")
         } else {
             made = string("Made with \(first.displayName) at \(speed) (then \(others)).", locale, "A download's note: its starting voice and speed, and the voices it moved to for another reason (busy, key rejected, the voice removed); followed by when it plays.")
         }
@@ -370,14 +368,14 @@ enum DownloadText {
         }
     }
 
-    /// "Xiaoxiao's free characters ran out" and the like, under a failover voice in the
+    /// "after Xiaoxiao's quota ran out" and the like, under a failover voice in the
     /// detail; the previous voice's name.
     static func voiceReason(_ reason: DownloadVoiceReason, previous: String, locale: Locale = .current) -> String? {
         switch reason {
         case .start:
             nil
         case .quota:
-            string("after \(previous)'s free characters ran out", locale, "Download detail, a voice the download moved to: why; the previous voice's name (design-3 §10).")
+            string("after \(previous)'s quota ran out", locale, "Download detail, a voice the download moved to: why; the previous voice's name (design-3 §10).")
         case .rejected:
             string("after \(previous)'s key was rejected", locale, "Download detail, a voice the download moved to: why; the previous voice's name (design-3 §10).")
         case .busy:
@@ -426,7 +424,7 @@ enum DownloadText {
         return string("\(time) (\(size)) is already downloaded.", locale, "Cancel This Download?: listening time and size already downloaded (design-3 §7.5).")
     }
 
-    /// "15 hr · 324 MB. Downloading it again uses about 108% of a month's free characters."
+    /// "15 hr · 324 MB. Downloading it again uses about 108% of the monthly allowance."
     static func deleteMessage(
         seconds: TimeInterval, bytes byteCount: Int64, share: Double?, locale: Locale = .current
     ) -> String {
@@ -437,14 +435,14 @@ enum DownloadText {
             return string("\(time) · \(size).", locale, "Delete This Download?: its listening time and size (design-3 §7.5).")
         }
         let percent = percent(share, locale: locale)
-        return string("\(time) · \(size). Downloading it again uses about \(percent) of a month's free characters.", locale, "Delete This Download?: its listening time and size, and the share of a month's free characters downloading it again uses (design-3 §7.5).")
+        return string("\(time) · \(size). Downloading it again uses about \(percent) of the monthly allowance.", locale, "Delete This Download?: its listening time and size, and the share of the monthly allowance downloading it again uses (design-3 §7.5).")
     }
 
     /// Counted characters per TTS character for a download that has counted none yet: every
     /// character counts once (decision 98).
     static let fallbackCountedRatio = 1.0
 
-    /// The share of a month's free characters downloading it again uses, from its range's
+    /// The share of the monthly allowance downloading it again uses, from its range's
     /// counted characters and `allowance` (`redownloadAllowance`); nil when unknown.
     static func redownloadShare(
         _ records: [DownloadRecord], allowance: Int? = ProviderLimitDefaults.monthlyAllowance
