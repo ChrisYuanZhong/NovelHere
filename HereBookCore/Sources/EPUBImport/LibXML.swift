@@ -24,23 +24,29 @@ public final class LXDocument {
     /// external entity (neither DTDLOAD nor NOENT is set). Named HTML entities are rewritten
     /// to character references first, because without the XHTML DTD they would be undeclared,
     /// and stray ampersands are escaped.
-    public static func parseXML(_ data: Data) -> LXDocument? {
-        let options = XML_PARSE_RECOVER.rawValue | XML_PARSE_NONET.rawValue
+    /// - Parameter encoding: read the bytes in this encoding (an IANA name) whatever their
+    ///   XML declaration says; nil follows the declaration.
+    public static func parseXML(_ data: Data, encoding: String? = nil) -> LXDocument? {
+        var options = XML_PARSE_RECOVER.rawValue | XML_PARSE_NONET.rawValue
             | XML_PARSE_NOERROR.rawValue | XML_PARSE_NOWARNING.rawValue | XML_PARSE_NOCDATA.rawValue
+        if encoding != nil { options |= XML_PARSE_IGNORE_ENC.rawValue }
         return read(HTMLEntities.sanitizingReferences(in: data)) { base, count in
             guard let context = xmlNewParserCtxt() else { return nil }
             defer { xmlFreeParserCtxt(context) }
-            guard let document = xmlCtxtReadMemory(context, base, count, nil, nil, Int32(bitPattern: options)) else { return nil }
+            guard let document = xmlCtxtReadMemory(context, base, count, nil, encoding, Int32(bitPattern: options)) else { return nil }
             return LXDocument(pointer: document, isWellFormed: context.pointee.wellFormed != 0)
         }
     }
 
     /// Lenient HTML parser, for documents the XML parser could not make sense of.
-    public static func parseHTML(_ data: Data) -> LXDocument? {
+    /// - Parameter encoding: read the bytes in this encoding (an IANA name), as for an XHTML
+    ///   document whose XML declaration names it; nil reads valid UTF-8 as UTF-8, other bytes
+    ///   as their `<meta>` charset says (else Latin-1).
+    public static func parseHTML(_ data: Data, encoding: String? = nil) -> LXDocument? {
         let options = HTML_PARSE_RECOVER.rawValue | HTML_PARSE_NONET.rawValue
             | HTML_PARSE_NOERROR.rawValue | HTML_PARSE_NOWARNING.rawValue
         // Without a declared charset libxml2 assumes Latin-1; books are almost always UTF-8.
-        let encoding: String? = String(data: data, encoding: .utf8) != nil ? "UTF-8" : nil
+        let encoding: String? = encoding ?? (String(data: data, encoding: .utf8) != nil ? "UTF-8" : nil)
         return read(data) { base, count in
             htmlReadMemory(base, count, nil, encoding, Int32(bitPattern: options))
                 .map { LXDocument(pointer: $0, isWellFormed: false) }

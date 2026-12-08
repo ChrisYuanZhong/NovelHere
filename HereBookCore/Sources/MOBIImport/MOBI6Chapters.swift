@@ -68,7 +68,11 @@ final class MOBI6Chapters: ChapterDocuments {
         }
         var breaks = scan.breaks.filter { body.contains($0.lowerBound) }
         if targets.isEmpty, let toc = scan.guide.first(where: { $0.type == "toc" }) {
-            let tocStart = min(max(toc.target, start), end)
+            var tocStart = min(max(toc.target, start), end)
+            // A target on the page break that opens the contents page means the page after it.
+            if let onBreak = breaks.first(where: { $0.lowerBound <= tocStart && tocStart < $0.upperBound }) {
+                tocStart = onBreak.upperBound
+            }
             let tocEnd = breaks.first { $0.lowerBound >= tocStart }?.lowerBound ?? end
             for link in scan.links where (tocStart..<tocEnd).contains(link.tag.lowerBound) && targets.count < NCXEntry.maxEntries {
                 let title = Self.label(after: link.tag, in: text, encoding: encoding)
@@ -181,6 +185,10 @@ final class MOBI6Chapters: ChapterDocuments {
         }
         bytes += Self.documentSuffix
         return encoding.utf8Data(bytes)
+    }
+
+    func documentSize(at index: Int) -> Int {
+        Self.documentPrefix.count + chapterRanges[index].reduce(0) { $0 + $1.count } + Self.documentSuffix.count
     }
 
     func flow(_ number: Int) -> Data? { nil }

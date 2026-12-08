@@ -196,7 +196,10 @@ struct MOBIIndex: Sendable {
         guard record.hasMagic("INDX"), let idxt = record.uint32(at: 20), let count = record.uint32(at: 24),
               record.hasMagic("IDXT", at: idxt)
         else { throw BookImportError.malformed("bad INDX record") }
+        // The entry limit, checked before the offsets are read: `count` is the book's claim.
+        guard count <= maxEntries - builder.entries.count else { throw BookImportError.malformed("index too long") }
         var starts: [Int] = []
+        starts.reserveCapacity(count)
         for index in 0..<count {
             guard let start = record.uint16(at: idxt + 4 + 2 * index) else {
                 throw BookImportError.malformed("IDXT cut short")

@@ -92,8 +92,18 @@ struct OPFPackage: Sendable {
         package.title = text(values("title").first)
         package.language = text(values("language").first)
 
+        // A creator's role: EPUB 2's opf:role, else an EPUB 3 role meta refining its id.
+        var refinedRoles: [String: String] = [:]
+        for meta in metadata?.descendants(named: "meta") ?? [] where meta.attribute("property") == "role" {
+            guard let refines = meta.attribute("refines"), refines.hasPrefix("#") else { continue }
+            let id = String(refines.dropFirst())
+            if refinedRoles[id] == nil { refinedRoles[id] = TextNormalizer.normalizeLine(meta.textContent) }
+        }
         let creators = values("creator")
-        let authors = creators.filter { ($0.attribute("role", prefix: "opf") ?? "aut") == "aut" }
+        let authors = creators.filter { creator in
+            let role = creator.attribute("role", prefix: "opf") ?? creator.attribute("id").flatMap { refinedRoles[$0] }
+            return (role ?? "aut") == "aut"
+        }
         let names = (authors.isEmpty ? Array(creators.prefix(1)) : authors).compactMap(text)
         package.author = names.isEmpty ? nil : names.joined(separator: ", ")
 

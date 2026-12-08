@@ -88,13 +88,16 @@ public final class EPUBArchive: Sendable {
 
     /// Inflates one entry. The size in the entry's header is not trusted: bytes are counted as
     /// they come out, and an entry that is over `limit`, or longer than it declared, is refused.
+    /// - Throws: `BookImportError.tooLarge` for an entry that declares more than `limit`
+    ///   (a whole book over a size cap is not damaged); `.malformed` for one that holds more
+    ///   than it declared or cannot be inflated; `.resourceNotFound`.
     public func data(named name: String, limit: Int = EPUBArchive.maxDocumentSize) throws -> Data {
         try state.withLock { state in
             guard let entry = state.entries[name] else {
                 throw BookImportError.resourceNotFound(name)
             }
             guard entry.uncompressedSize <= UInt64(max(limit, 0)) else {
-                throw BookImportError.malformed("entry too large: \(name)")
+                throw BookImportError.tooLarge(limitBytes: limit)
             }
             let declared = Int(entry.uncompressedSize)
             var data = Data()

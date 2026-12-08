@@ -99,6 +99,14 @@ import CoreModel
         #expect(document.styleRuns.isEmpty)
     }
 
+    /// A vector-only SVG in running text (a symbol, a formula) leaves its paragraph whole.
+    @Test func anSVGWithoutABitmapDoesNotSplitItsParagraph() throws {
+        let document = try convert(xhtml(body: """
+            <p>where <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0L10 10"/></svg> is the mass</p>
+            """))
+        #expect(document.text == "where is the mass")
+    }
+
     @Test func sourcePlaceholderCharactersCannotFakeAnAttachment() throws {
         let document = try convert(xhtml(body: "<p>a\u{FFFC}b<img src='i.png'/></p>"))
         #expect(document.text == "ab\u{FFFC}")

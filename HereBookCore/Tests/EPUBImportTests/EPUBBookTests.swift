@@ -331,6 +331,20 @@ enum EPUB3Fixture {
         #expect(try book.resource(named: "OEBPS/img/cover image.png") == Data([0x89, 0x50, 0x4E, 0x47]))
     }
 
+    /// EPUB 3 states a creator's role in a meta that refines it: an illustrator or a
+    /// translator is not an author.
+    @Test func refinedCreatorRolesKeepOthersOutOfTheAuthors() throws {
+        let opf = EPUB3Fixture.opf(extraMetadata: """
+            <dc:creator id="c3">Ivy Illustrator</dc:creator>
+            <meta refines="#c3" property="role" scheme="marc:relators">ill</meta>
+            <dc:creator id="c4">Tom Translator</dc:creator>
+            <meta refines="#c4" property="role" scheme="marc:relators">trl</meta>
+            <meta refines="#c2" property="role" scheme="marc:relators">aut</meta>
+            """)
+        let book = try EPUB3Fixture.builder(opf: opf).open()
+        #expect(book.metadata.author == "Ann Author, Bob Writer")
+    }
+
     @Test func navDocumentGivesTheNestedTOC() throws {
         let book = try EPUB3Fixture.builder().open()
         let chapter1 = try book.chapter(at: 3).text
@@ -362,6 +376,21 @@ enum EPUB3Fixture {
         #expect(try (0..<6).map { try book.chapter(at: $0).isFrontMatter } == [true, true, true, false, false, false])
     }
 
+    /// A span before the link (a number set apart) or around it does not take its target.
+    @Test func aSpanBeforeOrAroundTheLinkDoesNotHideIt() throws {
+        let nav = xhtml(body: """
+            <nav epub:type='toc'><ol>
+              <li><span class='num'>1</span> <a href='text/ch1.xhtml'>Chapter One</a></li>
+              <li><span><a href='text/ch2.xhtml'>Chapter Two</a></span></li>
+            </ol></nav>
+            """)
+        let book = try EPUB3Fixture.builder(nav: nav).open()
+        #expect(book.toc == [
+            TOCEntry(title: "Chapter One", level: 0, chapterIndex: 3),
+            TOCEntry(title: "Chapter Two", level: 0, chapterIndex: 4),
+        ])
+    }
+
     @Test func fallsBackToNCXWhenThereIsNoUsableNav() throws {
         let noNav = try EPUB3Fixture.builder(nav: nil).open()
         #expect(noNav.toc == [TOCEntry(title: "NCX ONLY", level: 0, chapterIndex: 3)])
@@ -379,6 +408,15 @@ enum EPUB3Fixture {
         #expect(contents.text.contains("Chapter 2"))
         #expect(try !book.chapter(at: 4).isFrontMatter)
         #expect(book.toc.first { $0.title == "Chapter 2" }?.chapterIndex == 5)
+    }
+
+    /// A navigation document that also carries the book's text is not front matter.
+    @Test func aNavigationDocumentHoldingTheTextIsNotFrontMatter() throws {
+        let opf = EPUB3Fixture.opf().replacingOccurrences(of: "<itemref idref=\"c1\"/>", with: "<itemref idref=\"nav\"/><itemref idref=\"c1\"/>")
+        let story = String(repeating: "<p>The story goes on and on through the night.</p>", count: 60)
+        let nav = xhtml(body: "<nav epub:type='toc'><ol><li><a href='text/ch1.xhtml'>Part I</a></li></ol></nav>" + story)
+        let book = try EPUB3Fixture.builder(opf: opf, nav: nav).open()
+        #expect(try !book.chapter(at: 3).isFrontMatter)
     }
 
     @Test func fixedLayoutBooksOpenWithAFlag() throws {

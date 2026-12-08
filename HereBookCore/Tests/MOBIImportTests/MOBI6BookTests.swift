@@ -95,6 +95,16 @@ import Testing
         #expect(toc[2].utf16Offset == utf16Offset(of: "Part B starts", in: two.text))
     }
 
+    /// A guide target on the page break that opens the contents page still finds its links.
+    @Test func aContentsTargetOnItsPageBreakStillGivesTheContents() throws {
+        let template = MOBI6Fixture.template.replacingOccurrences(
+            of: #"Cover"></p><mbp:pagebreak/>{{toc}}"#, with: #"Cover"></p>{{toc}}<mbp:pagebreak/>"#)
+        #expect(template != MOBI6Fixture.template)
+        let book = try openBook(MOBI6Fixture.section(template: template, withNCX: false).data())
+        #expect(book.toc.map(\.title) == ["Chapter One", "Chapter Two", "Part B"])
+        #expect(book.toc.map(\.chapterIndex) == [2, 3, 3])
+    }
+
     @Test func withNeitherTheHeadingsGiveIt() throws {
         let template = MOBI6Fixture.template.replacingOccurrences(of: #"<reference type="toc""#, with: #"<reference type="text""#)
         let book = try openBook(MOBI6Fixture.section(template: template, withNCX: false).data())

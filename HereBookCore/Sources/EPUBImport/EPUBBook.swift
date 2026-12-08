@@ -38,14 +38,24 @@ public final class EPUBBook: BookSource {
     /// data URLs ahead of its rules.
     static let maxStylesheetEntrySize = CSSStyleSheet.maxTextSize
 
+    /// Largest total of the content documents the spine lists, repeats counted (as MOBI's
+    /// text cap): a few hundred KB of file must not inflate without bound.
+    static let maxSpineSize = 256 * 1024 * 1024
+
     /// - Throws: `BookImportError.unreadable`, `.unsupportedFormat` (not a ZIP, or no EPUB container),
-    ///   `.drmProtected`, or `.malformed`.
+    ///   `.drmProtected`, `.tooLarge` (a spine over `maxSpineSize`), or `.malformed`.
     public init(url: URL) throws {
         let archive = try EPUBArchive(url: url)
         try DRMCheck.verifyUnprotected(archive)
         let package = try OPFPackage.load(from: archive)
         guard !package.spine.isEmpty else {
             throw BookImportError.malformed("empty spine")
+        }
+        // Each content document is capped, but one may be listed any number of times: the
+        // spine's total is capped too (`data(named:)` refuses an entry longer than declared).
+        let spineSize = package.spine.reduce(UInt64(0)) { $0 + (archive.declaredSize(of: $1.entryName) ?? 0) }
+        guard spineSize <= UInt64(Self.maxSpineSize) else {
+            throw BookImportError.tooLarge(limitBytes: Self.maxSpineSize)
         }
 
         var spineIndex: [String: Int] = [:]
@@ -139,7 +149,8 @@ public final class EPUBBook: BookSource {
             declaredTypes: (declaredTypes[index] ?? []).union(document.leadingTypes),
             titles: titles,
             text: document.text,
-            showsCoverImage: cover != nil && document.attachments.contains { $0.resourceName == cover }
+            showsCoverImage: cover != nil && document.attachments.contains { $0.resourceName == cover },
+            lengthOutsideNavigation: document.lengthOutsideNavigation
         ))
         return ChapterContent(
             title: titles.first ?? "",

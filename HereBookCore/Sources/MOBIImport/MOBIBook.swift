@@ -62,7 +62,7 @@ public final class MOBIBook: BookSource {
         guard FileManager.default.isReadableFile(atPath: url.path) else { throw BookImportError.unreadable }
         let data: Data
         do {
-            data = try Data(contentsOf: url, options: .alwaysMapped)
+            data = try Data(contentsOf: url, options: .mappedIfSafe)
         } catch {
             throw BookImportError.unreadable
         }
@@ -331,6 +331,10 @@ public final class MOBIBook: BookSource {
     ///   size in memory, and decompression (HUFF/CDIC above all) can make one from a few
     ///   bytes of file.
     private func convert(_ index: Int, of documents: any ChapterDocuments) throws(BookImportError) -> HTMLDocument {
+        let size = documents.documentSize(at: index)
+        guard size <= EPUBArchive.maxDocumentSize else {
+            throw BookImportError.malformed("chapter \(index) of \(size) bytes")
+        }
         let data = documents.document(at: index)
         guard data.count <= EPUBArchive.maxDocumentSize else {
             throw BookImportError.malformed("chapter \(index) of \(data.count) bytes")

@@ -61,7 +61,7 @@ enum TOCParser {
             for li in list.children(named: "li") {
                 var title = ""
                 var href: String?
-                if let label = label(of: li, depth: 0) {
+                if let label = label(of: li) {
                     title = TextNormalizer.normalizeLine(label.textContent)
                     if title.isEmpty { title = TextNormalizer.normalizeLine(label.attribute("title") ?? "") }
                     href = label.name == "a" ? label.attribute("href") : nil
@@ -100,16 +100,18 @@ enum TOCParser {
         node.child(named: "ol") ?? node.child(named: "ul") ?? node.firstDescendant(named: "ol") ?? node.firstDescendant(named: "ul")
     }
 
-    /// The `a` or `span` that labels a list item, not looking into nested lists.
-    private static func label(of node: LXNode, depth: Int) -> LXNode? {
+    /// The `a` that labels a list item, else its `span`, not looking into nested lists: a
+    /// link wins over a span before it or around it (a number set apart, a styling wrapper).
+    private static func label(of node: LXNode) -> LXNode? {
+        firstElement(named: "a", in: node, depth: 0) ?? firstElement(named: "span", in: node, depth: 0)
+    }
+
+    private static func firstElement(named name: String, in node: LXNode, depth: Int) -> LXNode? {
         guard depth < 8 else { return nil }
         for child in node.children where child.isElement {
-            switch child.name {
-            case "a", "span": return child
-            case "ol", "ul": continue
-            default:
-                if let found = label(of: child, depth: depth + 1) { return found }
-            }
+            if child.name == name { return child }
+            if child.name == "ol" || child.name == "ul" { continue }
+            if let found = firstElement(named: name, in: child, depth: depth + 1) { return found }
         }
         return nil
     }

@@ -297,6 +297,20 @@ import CoreModel
         #expect(CSSStyleSheet(text: padded).rules.isEmpty)
     }
 
+    /// CR and FF end a string as LF does, so a string opened before one does not hide the
+    /// rules after it from the size count; an escaped CR LF continues the string.
+    @Test func everyNewlineEndsAStringForTheSizeCount() {
+        let rule = ".a { color: red; margin-left: 1em; padding-left: 2em; font-size: 12px; text-indent: 0 }\n"
+        let rules = String(repeating: rule, count: CSSStyleSheet.maxSize / rule.utf8.count + 100)
+        for newline in ["\r", "\u{0C}", "\r\n"] {
+            let cut = CSSStyleSheet.truncated("p { content: \"open" + newline + rules)
+            #expect(cut.size <= CSSStyleSheet.maxSize)
+            #expect(cut.text.utf8.count <= CSSStyleSheet.maxSize + 100)
+        }
+        let continued = CSSStyleSheet.truncated("p { content: \"a\\\r\nb}\" } .x { color: red }")
+        #expect(continued.size == CSSStyleSheet.truncated("p { content: \"ab}\" } .x { color: red }").size)
+    }
+
     @Test func rulesPerSheetAreCapped() {
         let sheet = CSSStyleSheet(text: String(repeating: "a,b,c,d,e,f,g,h,i,j{color:red}", count: 2_100))
         #expect(sheet.rules.count == CSSStyleSheet.maxRules)

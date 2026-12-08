@@ -104,13 +104,27 @@ enum ZIPPatch {
         #expect(try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int ?? .max < 1_000_000)
 
         let book = try EPUBBook(url: url)
-        #expect(throws: BookImportError.malformed("entry too large: OEBPS/c1.xhtml")) { try book.chapter(at: 0) }
+        #expect(throws: BookImportError.tooLarge(limitBytes: EPUBArchive.maxDocumentSize)) { try book.chapter(at: 0) }
         #expect(try book.resource(named: "OEBPS/big.png").count == huge.count)
 
         // The limit itself is counted while inflating, not taken from the header.
         let archive = try EPUBArchive(url: url)
         #expect(throws: BookImportError.self) { try archive.data(named: "OEBPS/big.png", limit: 4096) }
         #expect(try archive.data(named: "mimetype", limit: 4096) == Data("application/epub+zip".utf8))
+    }
+
+    /// One document under the cap, listed in the spine again and again, is refused as too
+    /// large before anything is inflated.
+    @Test func aSpineOverTheTotalCapIsTooLarge() throws {
+        var builder = MiniBook.builder()
+        let repeated = String(repeating: "<itemref idref=\"c1\"/>", count: 10)
+        builder.add("OEBPS/content.opf", MiniBook.opf().replacingOccurrences(of: "<itemref idref=\"c1\"/>", with: repeated))
+        let honest = try #require(try builder.write().contentsAndRemove())
+        let size = UInt32(EPUBBook.maxSpineSize / 10 + 1)
+        let large = try ZIPPatch.claimingSize(size, for: "OEBPS/c1.xhtml", in: honest)
+        #expect(throws: BookImportError.tooLarge(limitBytes: EPUBBook.maxSpineSize)) { try MiniBook.open(large) }
+        let fine = try ZIPPatch.claimingSize(UInt32(EPUBBook.maxSpineSize / 10), for: "OEBPS/c1.xhtml", in: honest)
+        #expect(throws: Never.self) { try MiniBook.open(fine) }
     }
 
     @Test func aHugeClaimedSizeDoesNotReserveMemoryUpFront() throws {
@@ -234,6 +248,17 @@ enum DRMFixture {
         #expect(try convert(Data(wrong.utf8)).text == "夜色深沉。")
         let utf16 = Data([0xFF, 0xFE]) + (try #require("<html><body><p>夜色。</p></body></html>".data(using: .utf16LittleEndian)))
         #expect(try convert(utf16).text == "夜色。")
+    }
+
+    /// The encoding an XML declaration names holds when the document overflows it (a GBK
+    /// character in a gb2312 document) or is not well-formed (the HTML parser reads it too).
+    @Test func aDeclaredLegacyEncodingHoldsForOverflowAndBrokenMarkup() throws {
+        let overflow = "<?xml version=\"1.0\" encoding=\"gb2312\"?><html><body><p>第一章 中文镕</p></body></html>"
+        #expect(try convert(try #require(overflow.data(using: Self.gbk))).text == "第一章 中文镕")
+        let broken = "<?xml version=\"1.0\" encoding=\"GBK\"?><html><body><p>夜色深沉。<br>少年站着。</p></body></html>"
+        #expect(try convert(try #require(broken.data(using: Self.gbk))).text == "夜色深沉。\n少年站着。")
+        let big5 = "<?xml version=\"1.0\" encoding=\"big5\"?><html><body><p>夜色深沉。<br>少年站著。</p></body></html>"
+        #expect(try convert(try #require(big5.data(using: TextEncodings.big5))).text == "夜色深沉。\n少年站著。")
     }
 
     @Test func aRecoveredParseFullOfReplacementCharactersLosesToACleanOne() throws {

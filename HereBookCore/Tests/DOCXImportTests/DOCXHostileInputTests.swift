@@ -52,6 +52,13 @@ import Testing
         }
     }
 
+    /// A main document that inflates past the part cap is too large, not damaged.
+    @Test func aMainDocumentOverThePartCapIsTooLarge() throws {
+        let padding = String(repeating: " ", count: DOCXPackage.maxPartBytes)
+        let builder = DOCXBuilder(body: para("Start.") + padding)
+        #expect(throws: BookImportError.tooLarge(limitBytes: DOCXPackage.maxPartBytes)) { try builder.open() }
+    }
+
     @Test func missingAndBrokenPartsAreSkipped() throws {
         var builder = DOCXBuilder(body: para("Body text.") + p(r("Ref") + "<w:r><w:footnoteReference w:id=\"9\"/></w:r>"))
         builder.styles = "<w:style w:type=\"paragraph\" w:styleId=\"Broken\"><w:basedOn w:val=\"Broken\"/></w:style><w:style"

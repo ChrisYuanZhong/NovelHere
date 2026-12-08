@@ -30,7 +30,7 @@ enum MOBITextEncoding: Sendable, Equatable {
     }
 
     /// The bytes as valid UTF-8, for the HTML converter: UTF-8 that is already valid is
-    /// passed through without a copy into a string.
+    /// passed through as it is (checked by reading it as a string once).
     func utf8Data<Bytes: Collection<UInt8>>(_ bytes: Bytes) -> Data {
         if self == .utf8 {
             let data = Data(bytes)
