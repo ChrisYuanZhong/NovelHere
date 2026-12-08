@@ -35,7 +35,9 @@ import TTSControl
         await sim.press()
         await sim.run(for: 120, step: 1)
         #expect(harness.requests.isEmpty)
-        #expect(harness.checks.count <= 1)
+        // Exactly one: the monitor the command re-creates reports no path again, which
+        // does not cancel the check the command forces.
+        #expect(harness.checks.count == 1)
         #expect(sim.mostTimersArmed == 0)
         #expect(harness.monitor.monitorsCreated == 2)   // re-created by the play command
     }

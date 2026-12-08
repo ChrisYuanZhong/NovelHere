@@ -222,7 +222,13 @@ public actor AudioStore {
         var url = URL(fileURLWithPath: rootPath, isDirectory: true)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
-        try? url.setResourceValues(values)
+        // Playback does not depend on it, and the next launch applies it again; the log
+        // says why the audio went into a backup.
+        do {
+            try url.setResourceValues(values)
+        } catch {
+            note(.writeFailed, code: Int32(truncatingIfNeeded: (error as NSError).code))
+        }
     }
 
     /// A sink's piece has become a stored piece: its readers keep their file.

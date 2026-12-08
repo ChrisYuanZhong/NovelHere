@@ -405,7 +405,7 @@ extension SynthesisScheduler {
         guard let config = roster.usable(id) else { return }
         gate.register(
             config.id, host: config.host, tier: config.config.tier, hasSucceededBefore: config.config.hasSucceededBefore,
-            isEnabled: true, credentialsChanged: true, healthConfiguration: dependencies.healthConfiguration)
+            isEnabled: true, credentialsChanged: true, healthConfiguration: dependencies.healthConfiguration, now: now)
     }
 
     /// PLAN 6.6: each host's loss gap level and size ceiling survive a restart, and so do

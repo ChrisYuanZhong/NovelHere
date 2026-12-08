@@ -304,13 +304,17 @@ struct DownloadEndToEndTests {
         let checks = rig.cloud.checks.count
 
         await rig.report(.noPath)
+        // With truly no path iOS refuses the checks a command forces before a packet leaves.
+        rig.cloud.setChecksPass(false)
         try await rig.services.coordinator.open(bookID: book.id, at: .bookStart)
         _ = try await rig.services.coordinator.play()
         await rig.run(for: 20)
         #expect(rig.snapshot.state == .playing)
         #expect(rig.cloud.requests.count == requests)
-        #expect(rig.cloud.checks.count == checks)
-        #expect(rig.sentWithoutPath.isEmpty)
+        // No text; only the checks the open and the Play force even when the report says
+        // no path (PLAN 6.7 rule 1), which iOS refuses with truly no path.
+        #expect(rig.cloud.checks.count <= checks + 2)
+        #expect(rig.sentWithoutPath.allSatisfy { $0.hasPrefix("check") })
     }
 
     @Test func aResponseArrivingAfterDeleteIsKeptAsOrdinaryAudio() async throws {

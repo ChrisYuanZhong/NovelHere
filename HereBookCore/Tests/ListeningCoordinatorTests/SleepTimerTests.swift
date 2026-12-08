@@ -48,6 +48,23 @@ import TTSPlanning
         #expect(harness.tasks.held.count == 1)
     }
 
+    /// The minutes run out during a call: the call's end does not start playback again.
+    @Test func minutesThatRunOutDuringAnInterruptionKeepItsEndFromResuming() async throws {
+        let harness = await Self.harness()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        await harness.coordinator.setSleepTimer(.minutes(1))
+        await harness.coordinator.handle(.interruptionBegan())
+        await harness.advance(to: 200)
+        #expect(harness.lifecycleEvents.contains(.sleepTimerFired))
+        #expect(harness.coordinator.snapshot.sleepTimer == nil)
+        harness.renderer.clearCalls()
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+        await harness.settle()
+        #expect(!harness.renderer.calls.contains(.play))
+        #expect(harness.coordinator.snapshot.state == .paused)
+    }
+
     @Test func aCommandDuringTheFadeBringsTheLevelBack() async throws {
         let harness = await Self.harness()
         _ = try await harness.openAndPlay()

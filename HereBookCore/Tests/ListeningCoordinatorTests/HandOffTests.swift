@@ -417,6 +417,23 @@ import TTSPlanning
         #expect(!harness.playbackEvents.contains(.waitingForNetwork))
     }
 
+    /// The once-a-second refresh keeps the on-device playhead current for a hand-back
+    /// piece: with no cloud audio to expect it ends with the stay ramp, and it comes back
+    /// when the cloud can play again.
+    @Test func theOnDeviceVoicesRefreshRunsOnlyWhileACloudPieceMayCome() async throws {
+        let harness = Harness()
+        await harness.store(chapter: 0, [0..<2])
+        await harness.start(link: LinkStatus(outlook: .unavailable(.noConfig)))
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        await harness.finishAndStartNext()
+        #expect(harness.coordinator.snapshot.state == .onDeviceVoice)
+        for _ in 0..<80 { await harness.advance(by: 1) }
+        #expect(harness.coordinator.stayRefreshDeadline == nil)
+        await harness.setLink(LinkStatus(outlook: .expected))
+        #expect(harness.coordinator.stayRefreshDeadline == harness.clock.now() + 1)
+    }
+
     @Test func whileTheDeviceSpeaksTheCloudVoiceIsNotEnteredBeforeAnEntryPoint() async throws {
         let harness = try await Self.runOut(preferences: ListeningPreferences(localVoiceGrace: .immediately))
         let chapter = await harness.chapter(0)

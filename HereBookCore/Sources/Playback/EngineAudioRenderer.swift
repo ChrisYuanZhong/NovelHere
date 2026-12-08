@@ -180,6 +180,10 @@ public actor EngineAudioRenderer: AudioRenderer {
                 throw .engineStartFailed(code: Self.playerStartFailedCode)
             }
         } catch {
+            // Paused holds nothing on the player node, as `pause` leaves it: what was just
+            // scheduled goes back to the queue (`service` has read the clock), so the next
+            // `play` restarts the player from the same sample.
+            if playerHasAudio { unschedule() }
             graph.pauseEngine()
             becomePaused()
             throw error

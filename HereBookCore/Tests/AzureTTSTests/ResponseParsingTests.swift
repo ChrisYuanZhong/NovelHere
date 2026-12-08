@@ -76,7 +76,10 @@ import TTSControl
         #expect(ServerHintParser.statedWait(in: "please try again in 120ms.") == 0.12)
         #expect(ServerHintParser.statedWait(in: "try again in 2m") == 120)
         #expect(ServerHintParser.statedWait(in: "try again in 5 more minutes") == nil)
-        #expect(ServerHintParser.statedWait(in: "try again in 1m30s") == nil)
+        #expect(ServerHintParser.statedWait(in: "try again in 1m30s") == 90)
+        #expect(ServerHintParser.statedWait(in: "please try again in 6m0s.") == 360)
+        #expect(ServerHintParser.statedWait(in: "try again in 1h2m3s") == 3_723)
+        #expect(ServerHintParser.statedWait(in: "try again in 26 seconds") == 26)
 
         let quota = Data("Out of call volume QUOTA. Quota will be replenished in 03:04:05.".utf8)
         #expect(ServerHintParser.hints(retryAfterSeconds: nil, body: quota)

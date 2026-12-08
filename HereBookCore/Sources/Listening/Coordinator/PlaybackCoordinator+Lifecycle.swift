@@ -60,13 +60,16 @@ extension PlaybackCoordinator {
                 } catch {
                     switch error {
                     case .activationFailed(let code):
-                        record(.sessionActivationFailed, code: code, attempt: activationAttempt)
+                        record(
+                            .sessionActivationFailed, code: code, route: await dependencies.session.route(),
+                            attempt: activationAttempt)
                         throw .sessionActivationFailed(code: code)
                     }
                 }
             case .deactivateSession:
+                let route = await dependencies.session.route()
                 await dependencies.session.deactivate()
-                record(.sessionDeactivated)
+                record(.sessionDeactivated, route: route)
             case .startRenderer:
                 try await startRenderer()
             case .pauseRenderer:

@@ -477,9 +477,15 @@ extension PlaybackCoordinator {
 
     /// Keeps only the chapters the playhead, the queue and assembly are in.
     func trimChapters() {
+        book?.keep(only: chaptersInUse)
+    }
+
+    /// The chapters the playhead, the queue and assembly are in. Audio of any other chapter
+    /// is read fresh when one comes into use (`refreshAudio`).
+    var chaptersInUse: Set<Int> {
         var kept: Set<Int> = [playhead.chapterIndex, assembly.next.chapterIndex]
         for item in queue { kept.insert(item.chapterIndex) }
-        book?.keep(only: kept)
+        return kept
     }
 
     /// Hands the playhead to the position writer (its `cutPoint`: in a piece still

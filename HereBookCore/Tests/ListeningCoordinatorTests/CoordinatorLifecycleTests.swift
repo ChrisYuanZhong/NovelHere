@@ -157,6 +157,34 @@ import TTSPlanning
         #expect(harness.queue.first?.cloudRun?.plan.firstEntry == 1)
     }
 
+    /// Nothing playing (the last item played to its end, playback waits for audio): the
+    /// reset says nothing again; the next audio starts after the sentence heard whole.
+    @Test func anEngineResetDuringAWaitDoesNotRepeatTheSentenceHeard() async throws {
+        let harness = Harness()
+        await harness.store(chapter: 0, [0..<3])
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        await harness.deliver(.finished(harness.queue[0].id))
+        #expect(harness.queue.isEmpty)
+        await harness.deliver(.engineReset(lastPosition: nil))
+        await harness.store(chapter: 0, [0..<3, 3..<6], publish: true)
+        #expect(harness.queue.first?.cloudRun?.plan.sentences.first == 3)
+    }
+
+    /// A download's audio of a chapter playback is not in is not kept; the chapter's audio
+    /// is read when playback gets there.
+    @Test func audioOfAChapterNotInUseIsNotKept() async throws {
+        let harness = Harness(chapters: (0..<4).map { Fixture.chapter($0, paragraphs: [3]) })
+        await harness.store(chapter: 0, [0..<3])
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        await harness.store(chapter: 3, [0..<3], publish: true)
+        #expect(harness.coordinator.book?.audio[3] == nil)
+        #expect(harness.coordinator.book?.audio[0] != nil)
+    }
+
     @Test func anEngineResetWhilePlayingQueuesAgainAndPlays() async throws {
         let harness = try await Self.playing()
         let old = harness.queue.map(\.id)
@@ -246,6 +274,18 @@ import TTSPlanning
         harness.scheduler.clear()
         await harness.coordinator.pause()
         #expect(!harness.scheduler.triggers.contains(.resumedFromSuspension))
+    }
+
+    /// A call in the background begins no background task: the app may be suspended for
+    /// its length, so its end is a resume from suspension too (PLAN 6.7 rule 1).
+    @Test func anInterruptionInTheBackgroundEndsAsAResumeFromSuspension() async throws {
+        let harness = try await Self.playing()
+        await harness.coordinator.handle(.enteredBackground)
+        await harness.coordinator.handle(.interruptionBegan())
+        harness.scheduler.clear()
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+        await harness.settle()
+        #expect(harness.scheduler.triggers.first == .resumedFromSuspension)
     }
 
     @Test func foregroundAndProtectedDataAreTriggers() async throws {

@@ -123,15 +123,17 @@ extension PlaybackCoordinator {
     /// PLAN 7: the graph was rebuilt and everything queued is gone. Assembly starts again at
     /// the sentence that was playing (in a piece still arriving, at its `cutPoint`); the
     /// renderer plays only if the lifecycle is playing, so a reset while paused stays
-    /// paused.
+    /// paused. With no sentence playing (a wait after the last item played to its end, a
+    /// first item not yet started, a title pause) nothing is said again: assembly goes on
+    /// where `dropQueue` leaves it.
     private func engineReset(lastPosition: RenderPosition?) async {
-        var resume = cutPoint
+        var resume: SentencePosition? = queue.first.map { $0.hasStarted && !$0.isTitlePause } == true ? cutPoint : nil
         if let reading = lastPosition.flatMap(reading(at:)) {
             queue[reading.itemIndex].reached = reading.runIndex
             resume = queue[reading.itemIndex].failureResumePoint
         }
         await dropQueue()
-        resetPlayback(at: resume)
+        if let resume { resetPlayback(at: resume) }
         let phase = lifecycle.phase
         guard phase == .playing || phase.isPausedReady else { return }
         await fillQueue()

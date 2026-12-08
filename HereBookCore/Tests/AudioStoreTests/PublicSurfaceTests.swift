@@ -37,12 +37,5 @@ import TTSPlanning
         #expect(reconciliation.removedRows == 1 && reconciliation.removedFiles == 2 && reconciliation.freedBytes == 300)
         let nothing = Reconciliation()
         #expect(nothing.leftovers.isEmpty && nothing.removedRows == 0 && nothing.removedFiles == 0 && nothing.freedBytes == 0)
-
-        let summary = BookAudioSummary(
-            bookID: "book", pieceCount: 3, byteCount: 4_320, seconds: 30, pinnedByteCount: 1_440, pinnedSeconds: 10)
-        #expect(summary.id == "book")
-        #expect(summary == BookAudioSummary(
-            bookID: "book", pieceCount: 3, byteCount: 4_320, seconds: 30, pinnedByteCount: 1_440, pinnedSeconds: 10))
-        #expect(BookAudioSummary(bookID: "empty").pieceCount == 0)
     }
 }

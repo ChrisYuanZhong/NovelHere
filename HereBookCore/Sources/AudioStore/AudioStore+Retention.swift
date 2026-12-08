@@ -197,26 +197,6 @@ extension AudioStore {
         StorageRelease.totals(pieces: try retentionPieces(), holds: holds)
     }
 
-    /// Stored audio per book, for one book or the library, in the index's book order.
-    /// Only settled audio counts.
-    public func storageSummary(bookID: String? = nil) throws(AudioStoreError) -> [BookAudioSummary] {
-        var result: [BookAudioSummary] = []
-        for row in try summaries(bookID: bookID) where row.state == .complete {
-            if result.last?.bookID != row.bookID {
-                result.append(BookAudioSummary(bookID: row.bookID))
-            }
-            let last = result.count - 1
-            result[last].pieceCount += 1
-            result[last].byteCount += Int64(row.byteCount)
-            result[last].seconds += row.duration
-            if row.isPinned {
-                result[last].pinnedByteCount += Int64(row.byteCount)
-                result[last].pinnedSeconds += row.duration
-            }
-        }
-        return result
-    }
-
     // MARK: - Shared
 
     private func summaries(bookID: String?) throws(AudioStoreError) -> [PieceSummary] {

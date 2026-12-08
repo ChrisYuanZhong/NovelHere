@@ -34,8 +34,8 @@ import TTSPlanning
     }
 
     /// Offline from the start: the cloud can't be reached, so the on-device voice reads at
-    /// once, with no wait (decision 84; no text, only the one check the Play forces even
-    /// when the report says no path, PLAN 6.7 rule 1, which iOS refuses with truly no
+    /// once, with no wait (decision 84; no text, only the checks the open and the Play force
+    /// even when the report says no path, PLAN 6.7 rule 1, which iOS refuses with truly no
     /// path), and the cloud voice again once the path returns: a check, one small piece
     /// ahead of the on-device voice, the switch at its first sentence.
     @Test func offlineThenTheOnDeviceVoiceAtOnceThenBackToTheCloud() async throws {
@@ -57,8 +57,13 @@ import TTSPlanning
         await rig.run(for: 8)
         #expect(rig.cloud.requests.isEmpty)
         // A Play is not debounced (design-2 §2.6 F1): its forced check goes out at once.
-        #expect(rig.cloud.checks.count <= 1)
-        #expect(rig.cloud.checks.allSatisfy { $0.at == 1_000 && !$0.passed })
+        // The open is a playback command too: one forced check each, the Play's also after
+        // the monitor it re-creates reports no path again.
+        #expect(rig.cloud.checks.count == 2, "\(rig.cloud.checks)")
+        // The Play's goes once the monitor it re-creates has reported, or its report wait
+        // (`SchedulerTuning.pathReportWaitSeconds`) is over.
+        #expect(rig.cloud.checks.first?.at == 1_000)
+        #expect(rig.cloud.checks.allSatisfy { $0.at <= 1_001 && !$0.passed }, "\(rig.cloud.checks)")
         let local = try #require(rig.snapshot.sentence)
 
         rig.cloud.setChecksPass(true)
@@ -71,7 +76,7 @@ import TTSPlanning
         #expect(SentencePosition(cloud) > SentencePosition(local))
         #expect(EndToEndTests.isInOrder(rig.highlights))
         #expect(rig.sentWithoutPath.filter { $0.hasPrefix("request") } == [])
-        #expect(rig.sentWithoutPath.count <= 1)
+        #expect(rig.sentWithoutPath.count <= 2)
         #expect(rig.nowPlaying.infos.last?.isOnDeviceVoice == false)
     }
 

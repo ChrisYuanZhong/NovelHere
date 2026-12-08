@@ -43,10 +43,12 @@ struct LifecycleMachine: Sendable, Equatable {
         }
 
         /// Nothing runs: the system suspends the app soon after it is in the background.
+        /// An interruption too: it begins no background task, so a call in the background
+        /// suspends the app for its length.
         var isQuiet: Bool {
             switch self {
-            case .idle, .stopped, .pausedCold: true
-            case .playing, .pausedReady, .interrupted: false
+            case .idle, .stopped, .pausedCold, .interrupted: true
+            case .playing, .pausedReady: false
             }
         }
     }

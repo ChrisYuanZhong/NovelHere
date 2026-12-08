@@ -52,6 +52,8 @@ import TTSPlanning
         #expect(harness.coordinator.keepReadyDeadline == 120)
         #expect(harness.coordinator.activationRetry?.deadline == 100.5)
         #expect(entries(harness, .sessionActivationFailed).last?.attempt == 0)
+        // Decision 61: the route goes with every session event, the refusal included.
+        #expect(entries(harness, .sessionActivationFailed).last?.route == [.bluetoothA2DP])
         #expect(entries(harness, .activationRetryScheduled).map(\.code) == [1])
         #expect(entries(harness, .activationRetryScheduled).map(\.seconds) == [0.5])
     }

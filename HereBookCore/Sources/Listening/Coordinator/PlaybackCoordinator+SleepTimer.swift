@@ -48,11 +48,20 @@ extension PlaybackCoordinator {
         await applySleepChapterLimit()
     }
 
-    /// `.minutes` ran out.
+    /// `.minutes` ran out. Playing: the fade, then the pause. Inside an interruption or a
+    /// resume's activation retries nothing is audible to fade, but the time is up all the
+    /// same: the pause path, so the interruption's end or a retry does not start playback.
     func fireSleepTimer() async {
         sleepTimer = nil
         record(.sleepTimerFired)
-        guard lifecycle.phase == .playing else { return }
+        guard lifecycle.phase == .playing else {
+            if case .interrupted = lifecycle.phase {
+                await enterPausePath()
+            } else if activationRetry != nil {
+                await enterPausePath()
+            }
+            return
+        }
         await dependencies.renderer.setOutputGain(0, rampSeconds: JoinPolicy.fadeOutSeconds)
         fade = Fade(deadline: now + JoinPolicy.fadeOutSeconds)
         armTimer()

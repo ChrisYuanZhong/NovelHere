@@ -83,7 +83,7 @@ public enum CloudVoiceConfig: Sendable, Equatable {
         }
     }
 
-    /// The sizes "Later Requests" may take: Azure's 50…1000, or up to the OpenAI API's
+    /// The sizes "Later Requests" may take: Azure's 50…2,000, or up to the OpenAI API's
     /// `input` limit.
     public var requestSizeRange: ClosedRange<Int> {
         switch self {

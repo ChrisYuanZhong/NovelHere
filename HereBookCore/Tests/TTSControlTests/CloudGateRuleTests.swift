@@ -169,12 +169,34 @@ private let needy: [(AudioDemand, TextPurpose)] = [
         // The report was stale: no longer offline, and the piece follows at once.
         #expect(!h.gate.isOffline)
         #expect(h.state() == .degraded)
-        #expect(try #require(h.action().textPermit).maxCharacters == 80)
+        let text = try #require(h.action().textPermit)
+        #expect(text.maxCharacters == 80)
+        // The piece runs on the session the check proved.
+        #expect(text.session == permit.session)
         // The monitor's next report is believed again.
         h.gate.pathChanged(to: .wifi, now: h.now)
         #expect(!h.gate.isOffline)
         h.gate.pathChanged(to: .none, now: h.now)
         #expect(h.gate.isOffline)
+    }
+
+    /// The play command re-creates the path monitor, which reports `.unknown` and then no
+    /// path again: the check the command forces is still owed.
+    @Test func theForcedCheckSurvivesTheMonitorItsPlayCommandReCreates() throws {
+        let h = GateHarness()
+        h.warmUp()
+        h.gate.pathChanged(to: .none, now: 1)
+        h.advance(to: 60)
+        h.gate.playbackCommand(now: h.now)
+        h.gate.pathChanged(to: .unknown, now: h.now)
+        h.advance(0.1)
+        h.gate.pathChanged(to: .none, now: h.now)
+        #expect(h.gate.isOffline)
+        let permit = try #require(h.action().checkPermit)
+        #expect(permit.isForced)
+        #expect(h.beginCheck(permit) != nil)
+        // One check only.
+        #expect(h.action() == .sendNothing(.offline, wakeAt: nil))
     }
 
     @Test func aForcedCheckThatFailsLeavesEverythingOfflineWithNoTimer() throws {

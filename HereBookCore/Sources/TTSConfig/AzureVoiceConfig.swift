@@ -63,7 +63,7 @@ public struct AzureVoiceConfig: Codable, Sendable, Equatable {
     public var limits: Limits
 
     /// `host` defaults to the global cloud's host for `region`. Optional texts are trimmed and
-    /// empty ones dropped; `maxRequestCharacters` is clamped to 50...1000.
+    /// empty ones dropped; `maxRequestCharacters` is clamped to `RequestSize.range` (50...2,000).
     public init(
         host: String? = nil,
         region: String,

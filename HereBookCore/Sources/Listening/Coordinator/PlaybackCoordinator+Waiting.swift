@@ -23,7 +23,11 @@ extension PlaybackCoordinator {
             buffer = level
         case .link(let status):
             let previousVoice = link.activeVoice
+            let couldHandBack = cloudMayHandBack
             link = status
+            // The on-device voice's refresh runs only while a cloud piece may come: armed
+            // again, or ended, by the next demand.
+            if cloudMayHandBack != couldHandBack, demand.activity.localVoice != nil { await sendDemand(force: true) }
             let couldPlay = lastCloudCanPlay
             lastCloudCanPlay = cloudCanPlay
             // A voice switch the listener asked for, or a quota failover (decision 52).
@@ -49,7 +53,9 @@ extension PlaybackCoordinator {
     }
 
     private func receive(_ audio: ChapterAudio) async {
-        guard book?.accept(audio) == true else { return }
+        // A download's chapter playback is not in: not kept (a long download would hold
+        // the text of the whole book) and nothing to do for it.
+        guard chaptersInUse.contains(audio.chapter.chapterIndex), book?.accept(audio) == true else { return }
         let playing = playingItem?.cloudRun
         await updateQueuedRuns(in: audio)
         // The item playing has new offsets (the response ended, or its estimates moved):

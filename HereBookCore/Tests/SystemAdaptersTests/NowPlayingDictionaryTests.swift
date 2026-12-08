@@ -47,6 +47,15 @@ import Testing
         #expect(NowPlayingDictionary.make(info)[MPMediaItemPropertyArtist] as? String == "故乡")
     }
 
+    /// Decision 75: an untitled chapter shows the book's title as the main line.
+    @Test func anUntitledChapterShowsTheBooksTitle() {
+        var info = Self.info
+        info.chapterTitle = ""
+        #expect(NowPlayingDictionary.make(info)[MPMediaItemPropertyTitle] as? String == "故乡")
+        info.sentence = nil
+        #expect(NowPlayingDictionary.make(info)[MPMediaItemPropertyTitle] as? String == "故乡")
+    }
+
     @Test func whatIsUnknownIsLeftOut() {
         var info = Self.info
         info.bookTitle = ""
