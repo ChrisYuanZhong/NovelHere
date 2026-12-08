@@ -14,6 +14,9 @@ struct VoiceEditorDraft: Equatable {
     var isEnabled: Bool
     /// The voice's own speed (requests-6 decision 49), `PlaybackRate.range`.
     var speed: Double
+    /// The saved Use This Voice and speed the draft started from or last followed (`follow`).
+    private var savedIsEnabled: Bool
+    private var savedSpeed: Double
 
     /// The saved voice, unchanged; nil for a config the editor can't show.
     init?(_ saved: ConfigSummary) {
@@ -23,6 +26,18 @@ struct VoiceEditorDraft: Equatable {
         options = AzureOptionValues(azure, summary: saved)
         isEnabled = saved.isEnabled
         speed = saved.speed
+        savedIsEnabled = saved.isEnabled
+        savedSpeed = saved.speed
+    }
+
+    /// The saved speed or Use This Voice changed outside the editor (the player's speed, its
+    /// own voice list's switch, Siri, the lock screen): a field not changed here follows it,
+    /// so the untouched editor shows no checkmark and never saves the old value back.
+    mutating func follow(_ saved: ConfigSummary) {
+        if isEnabled == savedIsEnabled { isEnabled = saved.isEnabled }
+        if abs(speed - savedSpeed) <= 0.001 { speed = saved.speed }
+        savedIsEnabled = saved.isEnabled
+        savedSpeed = saved.speed
     }
 
     /// The name as it is saved.

@@ -34,6 +34,13 @@ struct AzureVoicePicker: View {
                         }
                     }
                 }
+                // The synthetic-voice disclosure (PLAN 14), under the list.
+                if !sections.isEmpty {
+                    Section {
+                    } footer: {
+                        Text("Server voices are synthetic voices, made by Microsoft Azure or by the server you added.")
+                    }
+                }
             }
             .overlay {
                 if sections.isEmpty { ContentUnavailableView.search(text: query) }
@@ -68,10 +75,13 @@ struct AzureVoicePicker: View {
             }
         }
         .alert(
-            Text(verbatim: refreshFailure ?? ""),
-            isPresented: Binding(get: { refreshFailure != nil }, set: { if !$0 { refreshFailure = nil } })
-        ) {
+            Text("Couldn't Refresh the Voices", comment: "Voice picker: the title of the alert when Refresh failed; the message says why."),
+            isPresented: Binding(get: { refreshFailure != nil }, set: { if !$0 { refreshFailure = nil } }),
+            presenting: refreshFailure
+        ) { _ in
             Button("OK") {}
+        } message: { failure in
+            Text(verbatim: failure)
         }
     }
 

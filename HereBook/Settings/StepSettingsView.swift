@@ -174,12 +174,13 @@ private struct ShortSentencesSection: View {
                 value: shorter, in: ShortUnitSkipping.shorterThanRange, step: ShortUnitSkipping.shorterThanStep,
                 shown: shorter.wrappedValue > 0
                     ? Self.seconds(shorter.wrappedValue)
-                    : String(localized: "Off"))
+                    : String(localized: "Off"),
+                spoken: shorter.wrappedValue > 0 ? Self.spokenSeconds(shorter.wrappedValue) : nil)
             if shorter.wrappedValue > 0 {
                 StepperRow(
                     title: Text("At Most", comment: "Skip Steps → Short Sentences: how many seconds of short sentences in a row going back may skip (decision 92)."),
                     value: limit, in: ShortUnitSkipping.limitRange, step: ShortUnitSkipping.limitStep,
-                    shown: Self.seconds(limit.wrappedValue))
+                    shown: Self.seconds(limit.wrappedValue), spoken: Self.spokenSeconds(limit.wrappedValue))
             }
         } header: {
             Text("Short Sentences", comment: "Skip Steps section header: going back by sentence or paragraph skips short ones (decision 92).")
@@ -193,5 +194,11 @@ private struct ShortSentencesSection: View {
     private static func seconds(_ value: Double) -> String {
         let number = value.formatted(.number.precision(.fractionLength(0...1)))
         return String(localized: "\(number) s", comment: "Skip Steps → Short Sentences: a number of seconds, abbreviated (秒).")
+    }
+
+    /// "2 seconds", "1.5 seconds": for VoiceOver, which would say the abbreviation's letter.
+    private static func spokenSeconds(_ value: Double) -> String {
+        Measurement(value: value, unit: UnitDuration.seconds)
+            .formatted(.measurement(width: .wide, numberFormatStyle: .number.precision(.fractionLength(0...1))))
     }
 }

@@ -18,6 +18,9 @@ final class SampleSession {
         case idle
         case loading
         case failed(CloudCallFailure)
+        /// The audio came (and is kept) but couldn't be played: the audio session was
+        /// refused (a phone call) or the engine didn't start.
+        case couldNotPlay
     }
 
     private(set) var state = State.idle
@@ -25,6 +28,8 @@ final class SampleSession {
     /// The samples made here, by what they were made of (`key`).
     @ObservationIgnored private var kept: [String: SampleAudio] = [:]
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// Tells the current tap's task from an older one, which no longer sets `state`.
+    @ObservationIgnored private var playCount = 0
     /// How a failure is worded: Azure's, or an OpenAI-compatible server's (decision 96).
     @ObservationIgnored private let wording: @MainActor (CloudCallFailure) -> String?
     #if DEBUG
@@ -50,8 +55,14 @@ final class SampleSession {
 
     /// The last sample's failure, worded.
     var failure: String? {
-        guard case .failed(let failure) = state else { return nil }
-        return wording(failure)
+        switch state {
+        case .failed(let failure):
+            wording(failure)
+        case .couldNotPlay:
+            String(localized: "The sample couldn't be played.", comment: "Voice setup and editor: Play Sample's audio came but couldn't be played (the audio session was refused, as during a call).")
+        case .idle, .loading:
+            nil
+        }
     }
 
     /// A sample of `request` was made here: Play Sample replays it for free.
@@ -69,9 +80,13 @@ final class SampleSession {
 
     /// Plays a sample of `request` (sent, or replayed when one of the same was made here);
     /// `needsConsent` when the call needed the cloud consent.
+    /// It stays `.loading` until the sample is heard (the book's pause and the audio session
+    /// come first), so a tap meanwhile stops it rather than starting a second one.
     func play(_ request: SampleRequest, model: AppModel, needsConsent: @escaping () -> Void) {
-        state = .loading
         task?.cancel()
+        playCount += 1
+        let current = playCount
+        state = .loading
         let key = Self.key(request)
         let kept = kept[key]
         task = Task {
@@ -84,20 +99,31 @@ final class SampleSession {
                 }
                 guard !Task.isCancelled else { return }
                 self.kept[key] = audio
-                state = .idle
                 #if DEBUG
                     logger?.info("Play Sample: \(audio.countedCharacters, privacy: .public) counted characters, \(kept == nil ? "sent" : "kept", privacy: .public), voice \(request.config.voice, privacy: .public), pitch \(request.config.azure?.pitch ?? "none", privacy: .public)")
                 #endif
-                try? await player.play(audio) { await model.pauseIfAudible() }
+                do {
+                    try await player.play(audio) { await model.pauseIfAudible() }
+                    end(current, .idle)
+                } catch {
+                    end(current, Task.isCancelled ? .idle : .couldNotPlay)
+                }
             } catch .needsConsent {
+                guard current == playCount else { return }
                 state = .idle
                 needsConsent()
             } catch .canceled {
-                state = .idle
+                end(current, .idle)
             } catch {
-                state = Task.isCancelled ? .idle : .failed(error)
+                end(current, Task.isCancelled ? .idle : .failed(error))
             }
         }
+    }
+
+    /// Sets `state` for the play `current`, unless a later tap or `stop()` replaced it.
+    private func end(_ current: Int, _ new: State) {
+        guard current == playCount else { return }
+        state = new
     }
 
     /// Forgets the samples made here, so the next is sent: the key changed, and a sample
@@ -109,6 +135,7 @@ final class SampleSession {
     func stop() {
         task?.cancel()
         task = nil
+        playCount += 1
         player.stop()
         if state == .loading { state = .idle }
     }

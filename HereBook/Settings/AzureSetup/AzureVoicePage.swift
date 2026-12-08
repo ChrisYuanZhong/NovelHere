@@ -41,7 +41,8 @@ struct AzureVoicePage: View {
             Section {
                 NavigationLink("Advanced") {
                     AzureAdvancedOptionsView(
-                        voice: setup.voice, values: setup.options, laterSizeNote: nil
+                        voice: setup.voice, isFixedSpeed: setup.voice?.isFixedSpeed == true, values: setup.options,
+                        laterSizeNote: nil
                     ) { change in
                         setup.options.apply(change)
                     }

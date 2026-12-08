@@ -25,4 +25,15 @@ struct OpenAICompatibleOptionValuesTests {
         #expect(OpenAICompatibleOptionValues.extraFields(from: "{\u{201C}a\u{201D}: 1}") == .failure(.notJSON))
         #expect(OpenAICompatibleOptionValues.extraFields(from: "  ") == .success([:]))
     }
+
+    /// Later Requests stays on its 50-character grid below the API's 4,096 (decision 100):
+    /// the step down from 4,096 is 4,050, not 4,000.
+    @Test func laterRequestsStayOnTheGrid() {
+        #expect(OpenAICompatibleOptionValues.laterRequestSize(snapping: 4_046) == 4_050)
+        #expect(OpenAICompatibleOptionValues.laterRequestSize(snapping: 4_050) == 4_050)
+        #expect(OpenAICompatibleOptionValues.laterRequestSize(snapping: 4_000) == 4_000)
+        #expect(OpenAICompatibleOptionValues.laterRequestSize(snapping: 4_096) == 4_096)
+        #expect(OpenAICompatibleOptionValues.laterRequestSize(snapping: 4_100) == 4_096)
+        #expect(OpenAICompatibleOptionValues.laterRequestSize(snapping: 1_234) == 1_250)
+    }
 }

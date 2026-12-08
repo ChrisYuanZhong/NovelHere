@@ -67,6 +67,10 @@ private struct VoiceEditorForm: View {
                 }
                 .task { await editor.loadCatalog(host: azure.host, model: model) }
                 .onDisappear { editor.sample.stop() }
+                // The player, Siri or the lock screen changed the saved speed, or the player's
+                // voice list the switch: the fields not changed here follow.
+                .onChange(of: config.speed, followSaved)
+                .onChange(of: config.isEnabled, followSaved)
                 .saveFailureAlert($editor.failure)
                 .cloudConsentSheet(isPresented: $editor.isAskingConsent)
                 .confirmationDialog(
@@ -124,6 +128,7 @@ private struct VoiceEditorForm: View {
 
     private func form(_ config: ConfigSummary, _ azure: AzureVoiceConfig) -> some View {
         let voiceInfo = editor.voiceInfo(of: azure)
+        let isFixedSpeed = voiceInfo?.isFixedSpeed == true || !editor.draft.config(azure).supportsProsody
         return Form {
             Section {
                 TextField("Name", text: $editor.draft.name)
@@ -137,7 +142,6 @@ private struct VoiceEditorForm: View {
                 }
                 .tint(.primary)
                 .disabled(isFetchingVoices)
-                let isFixedSpeed = voiceInfo?.isFixedSpeed == true || !editor.draft.config(azure).supportsProsody
                 VoiceSpeedRow(
                     shown: editor.draft.speed, isFixedSpeed: isFixedSpeed,
                     drag: { raw in
@@ -148,7 +152,7 @@ private struct VoiceEditorForm: View {
                     })
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    if voiceInfo?.isFixedSpeed == true || !editor.draft.config(azure).supportsProsody {
+                    if isFixedSpeed {
                         Text("This voice can't change speed or pitch.")
                     }
                     if editor.optionsWereReset {
@@ -172,7 +176,8 @@ private struct VoiceEditorForm: View {
             Section {
                 NavigationLink("Advanced") {
                     AzureAdvancedOptionsView(
-                        voice: voiceInfo, values: editor.draft.options, laterSizeNote: laterSizeNote(config)
+                        voice: voiceInfo, isFixedSpeed: isFixedSpeed, values: editor.draft.options,
+                        laterSizeNote: laterSizeNote(config)
                     ) { change in
                         editor.draft.options.apply(change)
                     }
@@ -217,6 +222,10 @@ private struct VoiceEditorForm: View {
         }
     }
 
+    private func followSaved() {
+        if let saved = model.configs.first(where: { $0.id == configID }) { editor.draft.follow(saved) }
+    }
+
     /// The checkmark: the draft saved in one write, then back to the list, after the
     /// earlier settings' audio question when the save left some.
     private func save() {
@@ -241,7 +250,13 @@ private struct VoiceEditorForm: View {
         }
         isFetchingVoices = true
         Task {
-            if await editor.refreshVoices(model) == nil, editor.catalog != nil { showsPicker = true }
+            if let failure = await editor.refreshVoices(model) {
+                // Said, not only shown in the footer: the picker doesn't open. (The picker's
+                // own Refresh shows its failure in an alert instead.)
+                AccessibilityNotification.Announcement(failure).post()
+            } else if editor.catalog != nil {
+                showsPicker = true
+            }
             isFetchingVoices = false
         }
     }

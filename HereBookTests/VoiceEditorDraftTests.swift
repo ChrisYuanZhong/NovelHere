@@ -250,4 +250,27 @@ import TTSControl
         let slower = SampleRequest(config: draft.config(azure), text: "你好", key: .config(id: saved.id), speed: draft.speed)
         #expect(SampleSession.key(request) != SampleSession.key(slower))
     }
+
+    /// The saved speed or Use This Voice changed outside the editor (the player, Siri, the
+    /// lock screen): an untouched draft follows it and has no change; a field changed here
+    /// stays the user's.
+    @Test func untouchedFieldsFollowTheSavedVoice() throws {
+        var saved = Self.saved()
+        var draft = try Self.draft(saved)
+        saved.speed = 1.4
+        saved.isEnabled = false
+        #expect(draft.hasChanges(from: saved))
+        draft.follow(saved)
+        #expect(draft.speed == 1.4)
+        #expect(!draft.isEnabled)
+        #expect(!draft.hasChanges(from: saved))
+
+        draft.speed = 1.2
+        saved.speed = 1.6
+        saved.isEnabled = true
+        draft.follow(saved)
+        #expect(draft.speed == 1.2)
+        #expect(draft.isEnabled)
+        #expect(draft.changes(from: saved) == AzureVoiceChanges(speed: 1.2))
+    }
 }

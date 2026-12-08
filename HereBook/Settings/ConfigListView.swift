@@ -45,6 +45,19 @@ struct ConfigListView: View {
                             Button("Remove", systemImage: "trash") { removal = config }
                                 .tint(.red)
                         }
+                        // Anchored to the row (a popover from it on an iPad).
+                        .confirmationDialog(
+                            Text("Remove “\(config.name)”?"), isPresented: isConfirmingRemoval(of: config.id),
+                            titleVisibility: .visible
+                        ) {
+                            Button("Remove", role: .destructive) { remove(config) }
+                        } message: {
+                            if config.openAICompatible?.usesKey == false {
+                                Text("Audio already stored stays.")
+                            } else {
+                                Text("Its key is deleted from this device. Audio already stored stays.")
+                            }
+                        }
                     }
                     .onMove(perform: move)
                 } footer: {
@@ -76,17 +89,6 @@ struct ConfigListView: View {
         .onChange(of: model.configs, initial: true) { _, configs in shown = configs }
         .sheet(isPresented: $isAddingVoice) {
             AddVoiceSheet(onCancel: { isAddingVoice = false }, onAdded: { isAddingVoice = false })
-        }
-        .confirmationDialog(
-            removalTitle, isPresented: isConfirmingRemoval, titleVisibility: .visible, presenting: removal
-        ) { config in
-            Button("Remove", role: .destructive) { remove(config) }
-        } message: { config in
-            if config.openAICompatible?.usesKey == false {
-                Text("Audio already stored stays.")
-            } else {
-                Text("Its key is deleted from this device. Audio already stored stays.")
-            }
         }
         .saveFailureAlert($pending.failure)
     }
@@ -138,11 +140,7 @@ struct ConfigListView: View {
         }
     }
 
-    private var removalTitle: Text {
-        Text("Remove “\(removal?.name ?? "")”?")
-    }
-
-    private var isConfirmingRemoval: Binding<Bool> {
-        Binding(get: { removal != nil }, set: { if !$0 { removal = nil } })
+    private func isConfirmingRemoval(of id: String) -> Binding<Bool> {
+        Binding(get: { removal?.id == id }, set: { if !$0, removal?.id == id { removal = nil } })
     }
 }

@@ -12,14 +12,21 @@ struct StepperRow<Value: Strideable>: View {
     let step: Value.Stride
     /// The value as the row shows it ("19", "45%").
     let shown: String
+    /// The value as VoiceOver says it, when the row abbreviates it ("2 seconds" for "2 s");
+    /// nil: `shown`.
+    let spoken: String?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(title: Text, value: Binding<Value>, in range: ClosedRange<Value>, step: Value.Stride, shown: String) {
+    init(
+        title: Text, value: Binding<Value>, in range: ClosedRange<Value>, step: Value.Stride, shown: String,
+        spoken: String? = nil
+    ) {
         self.title = title
         _value = value
         self.range = range
         self.step = step
         self.shown = shown
+        self.spoken = spoken
     }
 
     var body: some View {
@@ -44,7 +51,7 @@ struct StepperRow<Value: Strideable>: View {
     private func stepper(@ViewBuilder label: () -> some View) -> some View {
         Stepper(value: $value, in: range, step: step, label: label)
             .accessibilityLabel(title)
-            .accessibilityValue(Text(verbatim: shown))
+            .accessibilityValue(Text(verbatim: spoken ?? shown))
     }
 
     private var figure: some View {

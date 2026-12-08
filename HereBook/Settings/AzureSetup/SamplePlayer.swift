@@ -36,11 +36,16 @@ final class SamplePlayer {
     }
 
     /// Plays `audio` (canonical PCM, 24 kHz mono) from its start, replacing a sample that
-    /// plays. `pauseBook` runs first; it pauses a book that is heard.
+    /// plays. `pauseBook` runs first; it pauses a book that is heard. A `stop()` or another
+    /// `play` while it waits for the book or the session wins: this one then returns
+    /// without playing.
     func play(_ audio: SampleAudio, pauseBook: () async -> Void) async throws {
         stop()
+        let played = generation
         await pauseBook()
+        guard played == generation else { return }
         try await SystemAudioSession().activate()
+        guard played == generation else { return }
         let (engine, node) = try prepared()
         guard let buffer = AVAudioPCMBuffer(pcmFormat: Self.format, frameCapacity: AVAudioFrameCount(audio.samples.count)),
               let channel = buffer.floatChannelData?[0] else { return }
@@ -48,8 +53,6 @@ final class SamplePlayer {
         audio.samples.withUnsafeBufferPointer { samples in
             if let base = samples.baseAddress { channel.update(from: base, count: samples.count) }
         }
-        generation += 1
-        let played = generation
         if !engine.isRunning { try engine.start() }
         node.scheduleBuffer(buffer, at: nil, options: [], completionCallbackType: .dataPlayedBack) { [weak self] _ in
             Task { @MainActor in self?.finished(played) }

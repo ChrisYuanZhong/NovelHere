@@ -15,7 +15,7 @@ struct SettingsView: View {
                     NavigationLink {
                         OnDeviceVoicesView()
                     } label: {
-                        Label("On-Device Voices", systemImage: "iphone")
+                        Label("On-Device Voices", systemImage: Self.deviceSymbol)
                     }
                     NavigationLink {
                         BufferSettingsView()
@@ -55,10 +55,18 @@ struct SettingsView: View {
                 }
                 Section {
                     LabeledContent("Version", value: Self.version)
+                } footer: {
+                    // The synthetic-voice disclosure (PLAN 14), here as in the voice picker.
+                    Text("Server voices are synthetic voices, made by Microsoft Azure or by the server you added.")
                 }
             }
             .navigationTitle("Settings")
         }
+    }
+
+    /// The device the on-device voices are on: an iPad on an iPad.
+    private static var deviceSymbol: String {
+        UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
     }
 
     /// "1.0 (1)": the marketing version and the build number from the bundle.
