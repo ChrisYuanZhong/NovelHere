@@ -30,4 +30,8 @@ public enum UnsupportedReason: Error, Equatable, Sendable, Codable {
     /// A `%@name&` placeholder other than content and voiceName.
     case unknownPlaceholder(String)
     case noTextPlaceholder
+    /// An Azure voice whose output format is not a mono MP3 one: it cannot be played while
+    /// it arrives (PLAN 5.3). Decided where the voice is mapped (`StoredConfigShape`), not
+    /// by `StoredConfigReader`.
+    case outputFormatNotMP3
 }

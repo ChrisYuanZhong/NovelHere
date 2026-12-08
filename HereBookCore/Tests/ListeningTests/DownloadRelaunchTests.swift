@@ -168,6 +168,27 @@ struct DownloadRelaunchTests {
         #expect(rig.notifier.posted.isEmpty)
     }
 
+    @Test func aLaterTaskStartsItsProgressAtZero() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book)
+        let first = try #require(rig.continued.attach())
+        await rig.settle()
+        await rig.run(until: { first.reports.contains { $0.completed > 0 } }, limit: 60)
+        #expect(first.reports.contains { $0.completed > 0 })
+
+        // The first task expires in the foreground; the next one starts from nothing, as the
+        // runner counts again from zero.
+        let bridge = await rig.backgroundTasks.begin(onExpiration: {})
+        rig.continued.expire(bridge: bridge)
+        await rig.settle()
+        let second = try #require(rig.continued.attach())
+        await rig.settle()
+        let opening = try #require(second.reports.first)
+        #expect(opening.completed == 0 && opening.total == 0)
+        #expect(try await state(rig, id).0 == .active)
+    }
+
     @Test func theSoftLimitStopsAQuietDownloadInTheBackground() async throws {
         let (rig, book) = try await ready()
         defer { rig.removeFiles() }
@@ -393,6 +414,18 @@ struct DownloadRelaunchTests {
         #expect(try await state(rig, id) == (.paused, reason))
     }
 
+    @Test func aTopUpWhoseEndCannotBeWrittenPauses() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let store = RefusingDownloadStore(rig.database.downloads, error: .database(code: 13), refusesEnd: true)
+        await rig.services.downloadRunner.useStore(store)
+        // Asked for ten minutes; the first range holds far less audio, so it is topped up.
+        let id = try await rig.startDownload(book, end: TextPosition(chapterIndex: 0, utf16Offset: 300), requestedSeconds: 600)
+        await rig.run(until: { (try? await state(rig, id).0) == .paused }, limit: 300)
+        #expect(try await state(rig, id) == (.paused, .storage))
+        #expect(store.refused >= 2)
+    }
+
     // MARK: - Notifications (design-3 §5.7)
 
     @Test func downloadedIsPostedOnlyWhenHereBookIsNotActive() async throws {
@@ -461,15 +494,18 @@ struct DownloadRelaunchTests {
     }
 }
 
-/// The downloads table with checkpoints that fail with `error` (design-3 §4.4 rule 6).
+/// The downloads table with checkpoints (or, with `refusesEnd`, only the writes of a new
+/// end) that fail with `error` (design-3 §4.4 rule 6).
 final class RefusingDownloadStore: DownloadStoring {
     private let inner: DownloadRepository
     private let error: StorageError
+    private let refusesEnd: Bool
     private let count = Mutex(0)
 
-    init(_ inner: DownloadRepository, error: StorageError) {
+    init(_ inner: DownloadRepository, error: StorageError, refusesEnd: Bool = false) {
         self.inner = inner
         self.error = error
+        self.refusesEnd = refusesEnd
     }
 
     var refused: Int { count.withLock { $0 } }
@@ -483,6 +519,9 @@ final class RefusingDownloadStore: DownloadStoring {
     }
 
     func checkpoint(id: DownloadID, cursor: TextPosition, doneCharacters: Int, countedDelta: Int) async throws(StorageError) {
+        guard !refusesEnd else {
+            return try await inner.checkpoint(id: id, cursor: cursor, doneCharacters: doneCharacters, countedDelta: countedDelta)
+        }
         count.withLock { $0 += 1 }
         throw error
     }
@@ -496,6 +535,10 @@ final class RefusingDownloadStore: DownloadStoring {
     }
 
     func setEnd(id: DownloadID, end: TextPosition, totalCharacters: Int, isTopUp: Bool) async throws(StorageError) {
+        if refusesEnd {
+            count.withLock { $0 += 1 }
+            throw error
+        }
         try await inner.setEnd(id: id, end: end, totalCharacters: totalCharacters, isTopUp: isTopUp)
     }
 

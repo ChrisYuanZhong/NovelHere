@@ -61,6 +61,7 @@ extension HereBookServices {
                 // observation arrives does not set the speed back.
                 storedConfigs[index].speed = speed
                 try? await database.cloudConfigs.setSpeed(speed, id: id)
+                await downloadRunner.refreshRecords()
             case .onDevice:
                 try? await update(ListeningSettings.onDeviceSpeed, to: speed)
             }
@@ -79,6 +80,10 @@ extension HereBookServices {
                 await scheduler.setSettings(values.scheduler)
             }
             await self.pushPreferences()
+            if let previous, previous.playFirstOrder != values.playFirstOrder {
+                // The records' notes are worded by Play First's order (decision 51).
+                await self.downloadRunner.refreshRecords()
+            }
             if previous?.downloadNotifications != values.downloadNotifications {
                 await self.downloadRunner.setNotifications(values.downloadNotifications)
             }

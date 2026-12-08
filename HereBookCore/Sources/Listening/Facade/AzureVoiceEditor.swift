@@ -83,11 +83,13 @@ public enum AzurePitch {
     }
 
     /// The percentage of a stored pitch ("+10%", "10%", "-5%"); 0 for none; nil for a
-    /// pitch in another form (Hz, a named level), which the slider can't show.
+    /// pitch in another form (Hz, a named level, a number no percentage can be: "inf%",
+    /// "1e400%"), which the slider can't show.
     public static func percent(of text: String?) -> Int? {
         guard let text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return 0 }
-        guard text.hasSuffix("%"), let value = Double(text.dropLast()) else { return nil }
-        return Int(value.rounded())
+        guard text.hasSuffix("%"), let value = Double(text.dropLast())?.rounded(), value.isFinite,
+              value.magnitude <= 1_000_000 else { return nil }
+        return Int(value)
     }
 }
 
@@ -97,13 +99,15 @@ public enum AzureStyleDegree {
     public static let range = 0.1...2.0
 
     public static func text(_ degree: Double) -> String {
+        // A stored value is untrusted: one that is not a number reads as the default 1.
+        let degree = degree.isFinite ? min(max(degree, -1_000_000), 1_000_000) : 1
         let tenths = Int((degree * 10).rounded())
         return "\(tenths / 10).\(tenths % 10)"
     }
 
-    /// The value of a stored strength; nil for none.
+    /// The value of a stored strength; nil for none, and for one that is not a finite number.
     public static func value(of text: String?) -> Double? {
-        text.flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        text.flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }.flatMap { $0.isFinite ? $0 : nil }
     }
 }
 

@@ -39,6 +39,7 @@ extension SynthesisScheduler {
     public func setDownload(_ demand: DownloadDemand?) async {
         let previous = download
         download = demand
+        downloadGeneration &+= 1
         noteFrozenVoices()
         if let demand, let previous, demand.id == previous.id {
             if demand.voice.fingerprint != previous.voice.fingerprint || demand.fingerprints != previous.fingerprints {
@@ -153,15 +154,18 @@ extension SynthesisScheduler {
     func planDownload() async -> Bool {
         downloadWakeAt = nil
         guard let job = download, !forgottenBooks.contains(job.bookID) else { return false }
+        let generation = downloadGeneration
         var started = false
         for _ in 0..<DownloadTuning.textsPerRound {
-            // The facade may have replaced the download while this pass waited.
-            guard download?.id == job.id else { return started }
+            // The facade may have replaced or changed the download while this pass waited:
+            // what the step found is about the demand as it was (the change's own
+            // `runPass` plans the current one).
+            guard downloadGeneration == generation else { return started }
             let step = await downloadStep(job)
-            guard download?.id == job.id else { return started }
+            if case .sent = step { started = true }
+            guard downloadGeneration == generation else { return started }
             switch step {
             case .sent:
-                started = true
                 reportDownloadRunning(job)
             case .running:
                 reportDownloadRunning(job)
@@ -200,10 +204,11 @@ extension SynthesisScheduler {
             downloadWakeAt = min(downloadWakeAt ?? recheck, recheck)
             return .waiting(.storage, wakeAt: nil)
         }
+        let generation = downloadGeneration
         let view: DownloadChapterView
         switch await downloadTarget(job, config: config) {
         case .covered: return .covered
-        case .unreadable: return .idle
+        case .unreadable, .scanning: return .idle
         case .inFlight:
             noteFailoverTrigger(config: config, job: job)
             return .running
@@ -214,6 +219,7 @@ extension SynthesisScheduler {
         }
 
         await checkHeldStore(bookID: job.bookID, chapterIndex: view.chapter.chapterIndex, config: config)
+        guard downloadGeneration == generation else { return .idle }
         if let until = storeBlockedUntil { return .waiting(.storage, wakeAt: until) }
         // Playback waits for a piece in flight: it has the link to itself (decision 85), and
         // the download goes on once that audio plays. A request is on its way and nothing
@@ -404,11 +410,11 @@ extension SynthesisScheduler {
         downloadHub.yield(.waiting(job.id, wait, wakeAt: wakeAt))
     }
 
+    /// Told unless running was the last thing told: after a change of the demand (another
+    /// voice, `demandChanged`) nothing is known to have been told, and a wait reported for
+    /// the old voice must end on the runner's side.
     private func reportDownloadRunning(_ job: DownloadDemand) {
-        guard case .waiting = downloadChapters.reported else {
-            downloadChapters.reported = .running
-            return
-        }
+        guard downloadChapters.reported != .running else { return }
         downloadChapters.reported = .running
         downloadHub.yield(.running(job.id))
     }
@@ -432,20 +438,29 @@ extension SynthesisScheduler {
         case inFlight
         /// Every sentence of the range is stored or settled elsewhere.
         case covered
+        /// Settled chapters were walked as far as one step goes; the next round goes on
+        /// from the scan position, after playback's pass.
+        case scanning
         case unreadable
     }
 
     /// From the first chapter that may still have a hole, in listening order with the
     /// frozen front-matter choice: the first chapter with a hole. Settled chapters move the
-    /// scan on (`DownloadChapters.scanChapter`); a chapter waiting only for requests on
-    /// their way does not, but the next ones are looked at, so two requests may be in
-    /// flight across a chapter boundary.
+    /// scan on (`DownloadChapters.scanChapter`), at most `DownloadChapters.capacity` of them
+    /// per step, so a long stretch of stored text never holds playback's planning; a
+    /// chapter waiting only for requests on their way does not move it, but the next ones
+    /// are looked at, so two requests may be in flight across a chapter boundary.
+    /// Once the demand changed during one of its waits, nothing is written or decided
+    /// (`.unreadable`).
     private func downloadTarget(_ job: DownloadDemand, config: ConfigRoster.Usable) async -> Target {
+        let generation = downloadGeneration
         var chapter: Int? = downloadChapters.scanStart(cursor: job.cursor)
         var movesScan = true
         var looked = 0
+        var walked = 0
         while let index = chapter, index <= job.end.chapterIndex {
-            guard let view = await downloadChapterView(index, job: job, config: config) else { return .unreadable }
+            let found = await downloadChapterView(index, job: job, config: config)
+            guard downloadGeneration == generation, let view = found else { return .unreadable }
             if view.hasHole { return .hole(view) }
             if view.isSettled {
                 if movesScan { downloadChapters.scanChapter = index }
@@ -457,7 +472,15 @@ extension SynthesisScheduler {
                 if looked > DownloadTuning.chaptersAhead { return .inFlight }
             }
             chapter = await downloadChapter(after: index, of: job)
-            if movesScan, let next = chapter { downloadChapters.scanChapter = next }
+            guard downloadGeneration == generation else { return .unreadable }
+            if movesScan, let next = chapter {
+                downloadChapters.scanChapter = next
+                walked += 1
+                if walked >= DownloadChapters.capacity {
+                    passRequested = true
+                    return .scanning
+                }
+            }
         }
         return movesScan ? .covered : .inFlight
     }
@@ -487,8 +510,9 @@ extension SynthesisScheduler {
 
     private func downloadOutline(_ bookID: String) async -> BookOutline? {
         if let outline = downloadChapters.outline, outline.bookID == bookID { return outline }
+        let generation = downloadGeneration
         guard let outline = try? await dependencies.bookText.outline(bookID: bookID) else { return nil }
-        downloadChapters.outline = outline
+        if downloadGeneration == generation { downloadChapters.outline = outline }
         return outline
     }
 
@@ -504,18 +528,26 @@ extension SynthesisScheduler {
         if let kept = downloadChapters.sentences(for: key) {
             sentences = kept
         } else {
+            let generation = downloadGeneration
             guard let prepared = try? await dependencies.bookText.chapter(bookID: job.bookID, index: chapterIndex) else {
                 return nil
             }
             sentences = prepared.sentences(speakingTitle: job.speaksChapterTitles)
-            downloadChapters.store(sentences, for: key)
+            if downloadGeneration == generation { downloadChapters.store(sentences, for: key) }
         }
         let range = DownloadChapters.sentenceRange(sentences, chapter: chapterIndex, from: job.start, to: job.end)
         let fingerprints = job.fingerprints.union([config.fingerprint])
+        // The flights first, with no wait before the stored audio is read: a flight that
+        // settles after this still counts as on its way, and one that settled before has
+        // already had the stored audio read again (`audioChanged(in:)`), so no text is
+        // bought twice in the gap between the reads.
+        var inFlight = RangeSet<Int>()
+        for flight in flights.values where flight.chapter == chapter && fingerprints.contains(flight.config.fingerprint) {
+            inFlight.insert(contentsOf: flight.piece.sentenceRange)
+        }
         guard let audio = await downloadVoiceAudio(chapter, fingerprints: fingerprints, sentences: sentences),
               let current = audio[config.fingerprint] else { return nil }
         var settled = current.excluded.union(plans.nothingToSay[chapter] ?? RangeSet())
-        var inFlight = RangeSet<Int>()
         let store = dependencies.audioStore
         for fingerprint in fingerprints {
             if fingerprint != config.fingerprint, let other = audio[fingerprint] {
@@ -525,9 +557,6 @@ extension SynthesisScheduler {
                 bookID: job.bookID, chapterIndex: chapterIndex, fingerprint: fingerprint, sentences: sentences) {
                 inFlight.insert(contentsOf: open)
             }
-        }
-        for flight in flights.values where flight.chapter == chapter && fingerprints.contains(flight.config.fingerprint) {
-            inFlight.insert(contentsOf: flight.piece.sentenceRange)
         }
         return DownloadChapterView(
             chapter: chapter, sentences: sentences, range: range, coverage: current.coverage,
@@ -562,17 +591,15 @@ extension SynthesisScheduler {
 
     /// A request of a download settled (after `flights[id] = nil`): a stored piece is told
     /// to the runner with the new cursor (design-3 §6.1). A download that no longer runs
-    /// (paused, deleted) gets the piece's start as its cursor: the audio was stored as
-    /// ordinary audio or under its hold, and the next scan skips it.
+    /// (paused, deleted) gets no cursor and keeps its own: a request before this one may
+    /// have failed, so the piece's start can lie past a hole, and the next scan skips what
+    /// is stored anyway.
     func downloadFlightSettled(_ flight: RequestFlight, stored: StoredPiece?, storedCharacters: Int) async {
         guard let id = flight.downloadID, let stored else { return }
         var cursor: TextPosition?
         if let job = download, job.id == id { cursor = await downloadCursor(job) }
-        let position = cursor ?? TextPosition(
-            chapterIndex: flight.chapter.chapterIndex,
-            utf16Offset: flight.sentences[flight.piece.sentenceRange.lowerBound].sentence.range.lowerBound)
         downloadHub.yield(.stored(
-            id, cursor: position, characters: storedCharacters, counted: flight.token.counted, bytes: stored.byteCount,
+            id, cursor: cursor, characters: storedCharacters, counted: flight.token.counted, bytes: stored.byteCount,
             seconds: stored.duration))
     }
 
@@ -580,6 +607,7 @@ extension SynthesisScheduler {
     /// again from its cursor.
     func downloadTextChanged(bookID: String?) {
         guard let job = download, bookID == nil || bookID == job.bookID else { return }
+        downloadGeneration &+= 1
         downloadChapters.textChanged()
     }
 }

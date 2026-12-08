@@ -135,6 +135,10 @@ public struct DownloadPlan: Sendable, Equatable {
     public var chapterTitles: [Int: String]
     /// Free space on the audio's volume when the sheet opened; nil when unknown.
     public var freeBytes: Int64?
+    /// The download starts the voice's Requests per Minute leaves per minute, and its
+    /// Requests at Once (nil: no cap): what the key's limiter allows the download.
+    public var maxStartsPerMinute: Int
+    public var maxRequestsAtOnce: Int?
 
     public init(
         bookID: String, bookTitle: String, starts: [Start], defaultStart: Start.Kind, voice: Voice,
@@ -142,7 +146,7 @@ public struct DownloadPlan: Sendable, Equatable {
         countedRatio: Double, markupPerRequest: Int, requestSize: Int, monthlyAllowance: Int?, usedThisMonth: Int,
         bytesPerSecond: Int, background: BackgroundAvailability, downloadsAhead: Int, isOnDeviceVoiceChosen: Bool,
         playFirstOrder: PlayFirstOrder = .default, bookLanguage: String? = nil, chapterTitles: [Int: String] = [:],
-        freeBytes: Int64? = nil
+        freeBytes: Int64? = nil, maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute, maxRequestsAtOnce: Int? = nil
     ) {
         self.bookID = bookID
         self.bookTitle = bookTitle
@@ -166,6 +170,8 @@ public struct DownloadPlan: Sendable, Equatable {
         self.bookLanguage = bookLanguage
         self.chapterTitles = chapterTitles
         self.freeBytes = freeBytes
+        self.maxStartsPerMinute = maxStartsPerMinute
+        self.maxRequestsAtOnce = maxRequestsAtOnce
     }
 
     public func start(_ kind: Start.Kind) -> Start? {

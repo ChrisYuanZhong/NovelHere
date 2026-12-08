@@ -212,6 +212,25 @@ import TTSPlanning
             state: .active, doneCharacters: 90, totalCharacters: 100, startTextHash: nil, startChapterHash: nil) == nil)
     }
 
+    /// Two voices with one fingerprint (the same settings on another key) split the time:
+    /// each piece counts once, for the voice that made its part.
+    @Test func voicesWithOneFingerprintShareTheListeningTime() {
+        let azure = AzureVoiceConfig(region: "westus", voice: "zh-CN-XiaoxiaoNeural")
+        let start = TextPosition(chapterIndex: 0, utf16Offset: 0)
+        let switched = TextPosition(chapterIndex: 3, utf16Offset: 0)
+        let voices = [
+            StoredDownloadVoice(position: 0, configID: "a", displayName: "A", synthesis: azure, from: start, reason: .start),
+            StoredDownloadVoice(position: 1, configID: "b", displayName: "B", synthesis: azure, from: switched, reason: .quota),
+        ]
+        let fingerprint = azure.fingerprint
+        let pieces = [
+            DownloadRecords.HeldPiece(fingerprint: fingerprint, start: start, duration: 10),
+            DownloadRecords.HeldPiece(fingerprint: fingerprint, start: TextPosition(chapterIndex: 2, utf16Offset: 5), duration: 20),
+            DownloadRecords.HeldPiece(fingerprint: fingerprint, start: switched, duration: 30),
+        ]
+        #expect(DownloadRecords.voiceSeconds(voices, pieces: pieces) == [30, 30])
+    }
+
     // MARK: - Through the facade (the exact path)
 
     @Test func thePlanAndTheExactPathEndAtASentenceEnd() async throws {

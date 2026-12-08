@@ -115,7 +115,10 @@ extension HereBookServices {
     /// Each config's speed goes to the coordinator first (requests-6 decision 49), so its
     /// next demand asks the configs at their speeds as the scheduler takes them.
     func push(_ list: [StoredCloudConfig]) async {
+        let changed = list != storedConfigs
         storedConfigs = list
+        // The records compare each download with the voices and speeds (decision 51).
+        if changed { await downloadRunner.refreshRecords() }
         let configs = Self.schedulerConfigs(list, hasCloudConsent: hasCloudConsent)
         let revision = configRevision
         let scheduler = scheduler

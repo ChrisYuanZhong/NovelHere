@@ -48,7 +48,9 @@ struct ThemeImageStore: Sendable {
     func importImage(from source: URL) async throws(ThemeImageFailure) -> ThemeImage {
         let isScoped = source.startAccessingSecurityScopedResource()
         defer { if isScoped { source.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: source) else { throw .unreadableFile }
+        // Mapped, not copied: ImageIO reads only what the downsampled decode needs of a
+        // large photo, and it is decoded before the scope ends.
+        guard let data = try? Data(contentsOf: source, options: .mappedIfSafe) else { throw .unreadableFile }
         guard let image = Self.decode(data) else { throw .notAnImage }
         let fileName = "\(UUID().uuidString).jpg"
         let destination = root.appendingPathComponent(fileName)

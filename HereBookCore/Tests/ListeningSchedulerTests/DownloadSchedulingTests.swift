@@ -134,6 +134,19 @@ import TTSPlanning
         #expect(await harness.scheduler.flights.isEmpty)
     }
 
+    /// A deletion that failed after `forgetBook` keeps the book: its download goes on.
+    @Test func aBookWhoseDeletionFailedIsDownloadedAgain() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.start()
+        await harness.scheduler.forgetBook(TestBook.id)
+        await harness.setDownload(harness.downloadDemand(end: try await harness.position(after: 40)))
+        #expect(harness.requests.isEmpty)
+        await harness.scheduler.bookDeletionFailed(TestBook.id)
+        await harness.settle()
+        #expect(!harness.requests.isEmpty)
+    }
+
     /// design-3 §6.7: under 200 MB free the download waits with "Not enough storage" and
     /// sends nothing, not even a check; free space is read again after a minute.
     @Test func underTwoHundredMegabytesFreeItWaitsForStorage() async throws {
@@ -282,7 +295,9 @@ import TTSPlanning
         #expect(harness.requests.count == sentByA)
         #expect(recorder.lastWait == .voiceRemoved)
 
-        let cursor = try #require(recorder.stored.last?.cursor)
+        // Settled after its voice went: no cursor was found for them, the old one stays.
+        #expect(recorder.stored.suffix(sentByA).allSatisfy { $0.cursor == nil })
+        let cursor = demand.cursor
         let manual = Configs.downloadVoice(Configs.b, from: cursor, reason: .manual)
         await harness.setDownload(harness.downloadDemand(
             voice: manual, end: end, cursor: cursor, fingerprints: [demand.voice.fingerprint]))
@@ -294,6 +309,8 @@ import TTSPlanning
         let byB = Set(harness.piecesByRequest.filter { $0.key >= sentByA }.flatMap { Array($0.value.range) })
         #expect(byA.isDisjoint(with: byB))
         #expect(recorder.coveredCount == 1)
+        // Sending with the new voice ends the old voice's wait on the runner's side.
+        #expect(recorder.lastWait == nil)
     }
 
     /// design-3 §7.5: a download deleted while a response is in flight: the response is
@@ -301,7 +318,9 @@ import TTSPlanning
     @Test func aResponseOfADeletedDownloadIsOrdinaryAudio() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
+        let recorder = DownloadEventRecorder()
         await harness.start()
+        await recorder.start(harness.scheduler)
         let demand = harness.downloadDemand(end: try await harness.position(after: 40))
         await harness.scheduler.setDownloadHolds([demand.hold])
         await harness.setDownload(demand)
@@ -316,6 +335,9 @@ import TTSPlanning
         #expect(harness.requests.count == sent)
         let stored = try harness.database.audioPieces.summaries(bookID: TestBook.id).filter { $0.state == .complete }
         #expect(stored.count == sent)
+        // A download that no longer runs keeps its cursor: an earlier request may have failed.
+        #expect(recorder.stored.count == sent)
+        #expect(recorder.stored.allSatisfy { $0.cursor == nil })
         await harness.scheduler.setSettings(SchedulerSettings(buffer: BufferSettings(
             behind: .audioMinutes(0), sizeCapBytes: 1, resumeReserveSeconds: 0)))
         await harness.listen(.paused, at: 60)

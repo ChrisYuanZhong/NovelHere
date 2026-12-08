@@ -158,6 +158,24 @@ import TTSConfig
         #expect(azure.atSpeed(Self.importedSpeed).fingerprint == Self.importedFingerprint)
     }
 
+    /// PLAN 5.3: an imported row whose output format is not MP3 can't be played while it
+    /// arrives: it is listed as 暂不支持, never sent.
+    @Test func anImportedRowWithAnotherOutputFormatIsUnsupported() throws {
+        var object = try #require(Self.importedJSON.objectValue)
+        var step = try #require(object["ttsHandles"]?.arrayValue?.first?.objectValue)
+        var configs = try #require(step["httpConfigs"]?.objectValue)
+        var headers = try #require(configs["headers"]?.objectValue)
+        headers["X-Microsoft-OutputFormat"] = "riff-24khz-16bit-mono-pcm"
+        configs["headers"] = .object(headers)
+        step["httpConfigs"] = .object(configs)
+        object["ttsHandles"] = [.object(step)]
+        let shape = StoredConfigShape(StoredCloudConfig(id: "riff", name: Self.importedName, storedJSON: .object(object)))
+        #expect(shape.voice == nil)
+        #expect(shape.unsupportedReason == .outputFormatNotMP3)
+        #expect(StoredConfigShape(StoredCloudConfig(id: "mp3", name: Self.importedName, storedJSON: Self.importedJSON))
+            .unsupportedReason == nil)
+    }
+
     // MARK: - Add Voice
 
     /// A voice with every option, as page 3 adds it.

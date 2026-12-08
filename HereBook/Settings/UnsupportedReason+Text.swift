@@ -23,6 +23,8 @@ extension UnsupportedReason {
         case .notPOST, .parserNotDirectAudio, .unrecognizedDynScript, .notSSML, .unsupportedSSML,
              .unknownPlaceholder, .noTextPlaceholder:
             String(localized: "This kind of request isn't supported yet.")
+        case .outputFormatNotMP3:
+            String(localized: "This voice's audio format isn't supported yet.")
         }
     }
 }

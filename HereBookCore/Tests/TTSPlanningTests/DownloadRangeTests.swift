@@ -43,7 +43,12 @@ import Testing
         #expect(DownloadPace.Script(bookLanguage: "zh-Hans") == .cjk)
         #expect(DownloadPace.Script(bookLanguage: "zh_CN") == .cjk)
         #expect(DownloadPace.Script(bookLanguage: "ja") == .cjk)
-        #expect(DownloadPace.Script(bookLanguage: "en-US") == .other)
+        #expect(DownloadPace.Script(bookLanguage: "yue-Hant") == .cjk)
+        #expect(DownloadPace.Script(bookLanguage: "zho") == .cjk)
+        #expect(DownloadPace.Script(bookLanguage: "kor") == .korean)
+        // Any other tag, "und" or a wrong one, leaves it to the text.
+        #expect(DownloadPace.Script(bookLanguage: "en-US") == nil)
+        #expect(DownloadPace.Script(bookLanguage: "und") == nil)
         #expect(DownloadPace.Script(bookLanguage: nil) == nil)
         #expect(DownloadPace.Script(bookLanguage: " ") == nil)
         #expect(DownloadPace.Script.detect(in: "第一章 天才俱乐部 Chapter 1") == .cjk)
@@ -173,7 +178,7 @@ import Testing
         #expect(DownloadRange.typedHours(" 15 ", locale: us) == 15)
         #expect(DownloadRange.typedHours("1.26", locale: us) == 1.3)
         #expect(DownloadRange.typedHours("0.01", locale: us) == 0.1)
-        for invalid in ["", "abc", "0", "-2", "NaN"] {
+        for invalid in ["", "abc", "0", "-2", "NaN", "½", "²", "二"] {
             #expect(DownloadRange.typedHours(invalid, locale: us) == nil)
         }
     }
