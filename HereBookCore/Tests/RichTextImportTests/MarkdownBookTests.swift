@@ -133,6 +133,11 @@ import TXTImport
         let utf16BE = try #require(markdown.data(using: .utf16BigEndian))
         #expect(try open(data: Data([0xFE, 0xFF]) + utf16BE).fullText() == expected)
         #expect(try open(data: Data([0xEF, 0xBB, 0xBF]) + Data(markdown.utf8)).fullText() == expected)
+        // UTF-32's little-endian mark begins with UTF-16's: it is told apart first.
+        let utf32 = try #require(markdown.data(using: .utf32LittleEndian))
+        #expect(try open(data: Data([0xFF, 0xFE, 0x00, 0x00]) + utf32).fullText() == expected)
+        let utf32BE = try #require(markdown.data(using: .utf32BigEndian))
+        #expect(try open(data: Data([0x00, 0x00, 0xFE, 0xFF]) + utf32BE).fullText() == expected)
     }
 
     @Test func withoutHeadingsTheChapterRulesDecide() throws {

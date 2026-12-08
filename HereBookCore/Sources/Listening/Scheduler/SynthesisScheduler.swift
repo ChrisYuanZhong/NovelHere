@@ -195,6 +195,9 @@ public actor SynthesisScheduler: SynthesisScheduling {
     var usagePeriodsEndAt: TimeInterval?
 
     var lastLink = LinkStatus.initial
+    /// A planning read of a book's text failed and was recorded; cleared by the next read
+    /// that succeeds, so a lasting failure is one diagnostics line, not one per pass.
+    var textReadFailureRecorded = false
     var lastBuffer = BufferLevel.empty
     /// The demand moved to another book or seek target since `lastBuffer` was measured:
     /// the next pass measures it at the new place before it chooses a config with it.

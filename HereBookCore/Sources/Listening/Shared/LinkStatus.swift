@@ -120,13 +120,17 @@ public struct LinkStatus: Sendable, Equatable {
     /// is longer than the audio the scheduler has stored ahead of the playhead, or of an
     /// unknown length (PLAN 6.7: then the cloud can't play). False outside `rateLimited`.
     public var rateLimitOutlastsBuffer: Bool
+    /// The `ListeningDemand.voiceSwitch` the active config was chosen under: a status with
+    /// the latest switch's number is the scheduler's answer to that switch.
+    public var voiceSwitch: UInt64
 
     public init(
         activeConfigID: String? = nil, activeVoice: VoiceFingerprint? = nil, state: LinkState? = nil,
         configs: [ConfigLinkStatus] = [], outlook: CloudOutlook, networkUnavailableReason: NetworkUnavailableReason? = nil,
         lostInLastHour: Int = 0, path: CloudPlayability.Path = .unproven, failedCheckInDegraded: Bool = false,
-        rateLimitOutlastsBuffer: Bool = false
+        rateLimitOutlastsBuffer: Bool = false, voiceSwitch: UInt64 = 0
     ) {
+        self.voiceSwitch = voiceSwitch
         self.activeConfigID = activeConfigID
         self.activeVoice = activeVoice
         self.state = state

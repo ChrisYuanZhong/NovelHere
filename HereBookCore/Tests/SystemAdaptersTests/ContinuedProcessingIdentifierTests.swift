@@ -7,7 +7,8 @@ import Testing
 
 /// The background driver's rules (design-3 §5.3), on `ContinuedProcessingCore` with a
 /// scripted scheduler: the identifier, registering once, the handler's order, `register`
-/// refusing, the 2 s watchdog, `cancelPending`, and the monotonic progress.
+/// refusing, completing an expired task in its handler, `cancelPending`, and the monotonic
+/// progress.
 @Suite struct ContinuedProcessingIdentifierTests {
     /// `BGTaskScheduler` as a script.
     final class ScriptedScheduler: ContinuedTaskScheduling {
@@ -83,7 +84,6 @@ import Testing
     final class EventLog: Sendable {
         let entries = Mutex<[String]>([])
         let attached = Mutex<(any ContinuedTask)?>(nil)
-        let delayed = Mutex<[(TimeInterval, @Sendable () -> Void)]>([])
 
         func append(_ entry: String) { entries.withLock { $0.append(entry) } }
         var all: [String] { entries.withLock { $0 } }
@@ -101,15 +101,6 @@ import Testing
                     return (120, 1_000)
                 })
         }
-
-        /// Fires the delayed work (the watchdog) as if its time had come.
-        func fireDelayed() {
-            let work = delayed.withLock { state in
-                defer { state = [] }
-                return state
-            }
-            for (_, item) in work { item() }
-        }
     }
 
     static func core(
@@ -122,7 +113,6 @@ import Testing
                 log.append("uikitTask")
                 return BackgroundTaskID(rawValue: 42)
             },
-            after: { delay, work in log.delayed.withLock { $0.append((delay, work)) } },
             makeID: { next.withLock { $0.isEmpty ? UUID() : $0.removeFirst() } })
     }
 
@@ -201,12 +191,12 @@ import Testing
         scheduler.launch(identifier, with: task)
         task.expire()
         #expect(Array(log.all.suffix(3)) == ["uikitTask", "stopFlag", "expired 42"])
-        // The watchdog is armed for 2 s.
-        #expect(log.delayed.withLock { $0.map(\.0) } == [ContinuedProcessingCore.watchdogSeconds])
-        #expect(ContinuedProcessingCore.watchdogSeconds == 2)
     }
 
-    @Test func theWatchdogCompletesTheTaskUnsuccessfullyUnlessItWasFinished() async throws {
+    /// The expiration handler completes the system's task itself, unsuccessfully: the
+    /// runner's later finish of it does nothing (`finish` is idempotent), and nothing more
+    /// reaches the expired task.
+    @Test func theExpirationHandlerCompletesTheTaskUnsuccessfully() async throws {
         let scheduler = ScriptedScheduler()
         let log = EventLog()
         let core = Self.core(scheduler, log: log)
@@ -214,22 +204,13 @@ import Testing
         let task = RecordingTask()
         scheduler.launch(identifier, with: task)
         task.expire()
-        log.fireDelayed()
-        #expect(task.all.filter { $0.hasPrefix("completed") } == ["completed false"])
-
-        // Finished by the runner first: the watchdog does nothing, and finish is idempotent.
-        let other = ScriptedScheduler()
-        let otherLog = EventLog()
-        let otherCore = Self.core(other, log: otherLog)
-        guard case .pending(let second) = await otherCore.request(title: "t", subtitle: "s", events: otherLog.events) else { return }
-        let finished = RecordingTask()
-        other.launch(second, with: finished)
-        finished.expire()
-        let attached = try #require(otherLog.attached.withLock { $0 })
-        attached.finish(success: false)
+        #expect(task.all.last == "completed false")
+        let attached = try #require(log.attached.withLock { $0 })
+        attached.report(completed: 900, total: 1_000)
+        attached.update(title: "t", subtitle: "s")
         attached.finish(success: true)
-        otherLog.fireDelayed()
-        #expect(finished.all.filter { $0.hasPrefix("completed") } == ["completed false"])
+        #expect(task.all.filter { $0.hasPrefix("completed") } == ["completed false"])
+        #expect(task.all.last == "completed false")
     }
 
     @Test func cancelPendingCancelsTheRequest() async {

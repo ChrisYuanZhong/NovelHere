@@ -489,7 +489,8 @@ extension HereBookServices {
         let resetDay = UsageKey.resetDay(of: keyFingerprint, in: storedConfigs)
         let period = UsagePeriod.containing(environment.dates.now(), resetDay: resetDay)
         guard let totals = await UsageKey.totals(
-            UsageRecordKey(keyFingerprint: keyFingerprint, period: period), usage: database.usage)
+            UsageRecordKey(keyFingerprint: keyFingerprint, period: period), usage: database.usage,
+            diagnostics: database.diagnostics)
         else { return 0 }
         return totals.committed + totals.lost + totals.pending
     }

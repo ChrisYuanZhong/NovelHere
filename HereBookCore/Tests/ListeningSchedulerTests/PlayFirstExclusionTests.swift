@@ -67,6 +67,14 @@ import TTSPlanning
         #expect(buffers[0].speed == 1.25)
         #expect(buffers[0].coverage.isCovered(60))
         #expect((0...40).allSatisfy { !buffers[0].coverage.isCovered($0) }, "held pieces are the download's, not the buffer's")
+        // The buffer names its voice as the config with that voice is named, as a download
+        // does; the voice id only while the config has no name.
+        #expect(buffers[0].voiceName == "zh-CN-XiaoxiaoNeural")
+        var named = Configs.a
+        named.name = "Xiaoxiao"
+        await harness.scheduler.setConfigs([named])
+        let renamed = try #require(await harness.scheduler.chapterAudio(for: ChapterKey(bookID: TestBook.id, chapterIndex: 0)))
+        #expect(renamed.fallbacks.first { $0.origin == .buffer }?.voiceName == "Xiaoxiao")
         // The download is what plays when the cloud can't, and first under Downloads.
         let downloadsFirst = PlayFirstOrder([.downloads, .current, .buffer])
         guard case .fallback(let first) = audio.source(forSentence: 1, order: downloadsFirst, cloudCanPlay: true, previous: nil),

@@ -186,6 +186,12 @@ import Testing
         #expect(AzureVoiceConfig.region(fromHost: "westus.tts.speech.microsoft.com.evil.com") == nil)
         #expect(AzureVoiceConfig.host(forRegion: "EastAsia") == "eastasia.tts.speech.microsoft.com")
         #expect(AzureVoiceConfig.language(fromVoice: "zh-CN-shaanxi-XiaoniNeural") == "zh-CN-shaanxi")
+        // Dragon and MAI voices: the model name after ":" is not part of the locale.
+        #expect(AzureVoiceConfig.language(fromVoice: "en-US-Ava:DragonHDLatestNeural") == "en-US")
+        #expect(AzureVoiceConfig.language(fromVoice: "zh-CN-Bo:MAI-Voice-2-Flash") == "zh-CN")
+        #expect(AzureVoiceConfig.language(fromVoice: "zh-CN-Bo:MAI-Voice-2.1-Flash") == "zh-CN")
+        #expect(AzureVoiceConfig(region: "westus", voice: "zh-CN-Bo:MAI-Voice-2").effectiveLanguage == "zh-CN")
+        #expect(AzureVoiceConfig.language(fromVoice: "vivian") == nil)
     }
 
     @Test func codableRoundTrip() throws {

@@ -552,7 +552,7 @@ final class FakeLocalVoices: LocalVoiceProvider {
 /// `InMemoryBookText` with chapters that can be made unreadable (a text file gone missing).
 final class BreakableBookText: BookTextSource {
     let inner: InMemoryBookText
-    private let broken = Mutex<Set<Int>>([])
+    private let broken = Mutex<[Int: BookTextError]>([:])
 
     init(_ inner: InMemoryBookText) {
         self.inner = inner
@@ -561,13 +561,17 @@ final class BreakableBookText: BookTextSource {
     func outline(bookID: String) async throws(BookTextError) -> BookOutline { try await inner.outline(bookID: bookID) }
 
     func chapter(bookID: String, index: Int) async throws(BookTextError) -> PreparedChapter {
-        if broken.withLock({ $0.contains(index) }) { throw .textUnavailable }
+        if let error = broken.withLock({ $0[index] }) { throw error }
         return try await inner.chapter(bookID: bookID, index: index)
     }
 
     func changes() async -> AsyncStream<BookTextChange> { await inner.changes() }
 
-    func breakChapter(_ index: Int) { broken.withLock { _ = $0.insert(index) } }
+    /// Chapter `index` fails with `error` from now on (the text file gone missing, or the
+    /// catalog unreadable).
+    func breakChapter(_ index: Int, with error: BookTextError = .textUnavailable) {
+        broken.withLock { $0[index] = error }
+    }
 }
 
 // MARK: - Book and audio fixtures

@@ -141,6 +141,22 @@ import Testing
         #expect(chapter.texts(of: .block(.quote, accent: nil)) == ["First quoted line.\nSecond quoted line."])
     }
 
+    /// ECMA-376 17.7.3: a character style's italic turns over its italic paragraph style's,
+    /// so Emphasis inside a Quote is upright, as Word draws it; the run's own italic sets it
+    /// outright, and outside a quotation Emphasis is italic.
+    @Test func aCharacterStyleTogglesWhatTheParagraphStyleSets() throws {
+        let emphasis = "<w:r><w:rPr><w:rStyle w:val=\"Emphasis\"/></w:rPr><w:t>stressed</w:t></w:r>"
+        let direct = "<w:r><w:rPr><w:rStyle w:val=\"Emphasis\"/><w:i/></w:rPr><w:t>slanted</w:t></w:r>"
+        var builder = DOCXBuilder(body: [
+            para("Body text before the quote, long enough to be the body."),
+            p(r("Quoted ") + emphasis + r(" and ") + direct + r(" words."), style: "Quote"),
+            p(r("Body ") + emphasis + r(" text after the quote, long enough to be the body.")),
+        ].joined())
+        builder.styles = SampleDocument.styles
+        let chapter = try builder.open().chapter(at: 0)
+        #expect(chapter.texts(of: .emphasis) == ["Quoted", "and slanted words.", "stressed"])
+    }
+
     @Test func styleChainsAreFollowedAndLoopsCut() throws {
         var builder = DOCXBuilder(body: [
             p(r("Looping") + r(" style", ""), style: "LoopA"), para("Plain body text here."),

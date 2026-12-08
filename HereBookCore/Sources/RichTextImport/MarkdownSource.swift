@@ -49,10 +49,24 @@ struct MarkdownSource {
 
     // MARK: Encoding
 
-    /// UTF-8 or UTF-16 by byte order mark, valid UTF-8, else the encoding TXTImport detects
-    /// (GB18030 or Big5 for Chinese), damaged bytes replaced.
+    /// UTF-8, UTF-32 or UTF-16 by byte order mark (UTF-32's before UTF-16's, whose little-
+    /// endian mark begins it), valid UTF-8, else the encoding TXTImport detects (GB18030 or
+    /// Big5 for Chinese), damaged bytes replaced.
     static func decode(_ data: Data) -> String? {
         if data.starts(with: [0xEF, 0xBB, 0xBF]) { return String(decoding: data.dropFirst(3), as: UTF8.self) }
+        if data.starts(with: [0xFF, 0xFE, 0x00, 0x00]) || data.starts(with: [0x00, 0x00, 0xFE, 0xFF]) {
+            let littleEndian = data.first == 0xFF
+            let body = data.dropFirst(4)
+            var scalars = String.UnicodeScalarView()
+            for index in 0..<(body.count / 4) {
+                let bytes = (0..<4).map { UInt32(body[body.startIndex + 4 * index + $0]) }
+                let value = littleEndian
+                    ? bytes[0] | bytes[1] << 8 | bytes[2] << 16 | bytes[3] << 24
+                    : bytes[0] << 24 | bytes[1] << 16 | bytes[2] << 8 | bytes[3]
+                scalars.append(Unicode.Scalar(value) ?? "\u{FFFD}")
+            }
+            return String(scalars)
+        }
         if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) {
             let littleEndian = data.first == 0xFF
             let body = data.dropFirst(2)

@@ -7,7 +7,8 @@ import TTSPlanning
 // The voice switch and new settings (requests-6 decisions 49-52).
 extension PlaybackCoordinator {
     /// A voice switch (requests-6 decision 52, §3.3). Between cloud configs it is decided
-    /// when the scheduler names the config it picked (`noteActiveVoice`): another voice (by
+    /// when the scheduler names the config it picked under this switch (`noteActiveVoice`,
+    /// the first `.link` stamped with the switch's `voiceSwitch`): another voice (by
     /// fingerprint) restarts the sentence playing with it and posts the notice; a config
     /// with the same voice and speed changes nothing heard, so nothing restarts, nothing
     /// is said and nothing is bought again. Paused, the next play compares fingerprints.
@@ -22,6 +23,7 @@ extension PlaybackCoordinator {
         let before = noticeContext()
         let onDeviceChanges = (voicePreference == .onDevice) != (preference == .onDevice)
         voicePreference = preference
+        voiceSwitch &+= 1
         if onDeviceChanges {
             pendingVoiceChange = nil
             armTimer()
@@ -32,9 +34,7 @@ extension PlaybackCoordinator {
             noticeAfterChange(.voice, before: before)
             await restartAtCurrentSentence(reason: .retune)
         } else {
-            pendingVoiceChange = PendingVoiceChange(
-                before: before, fingerprint: link.activeVoice, deadline: now + Self.voiceChangeWaitSeconds)
-            armTimer()
+            pendingVoiceChange = PendingVoiceChange(before: before, fingerprint: link.activeVoice, voiceSwitch: voiceSwitch)
             await sendDemand(force: true)
         }
         await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))

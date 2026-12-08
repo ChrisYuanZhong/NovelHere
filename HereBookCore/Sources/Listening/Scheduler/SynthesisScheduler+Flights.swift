@@ -259,14 +259,17 @@ extension SynthesisScheduler {
             let result = TextResult.complete(fasterThanPlayback: completion.timing.deliveredFasterThanPlayback(
                 audioSeconds: analysis.duration, rate: PlaybackRate.normal))
             do {
-                let stored = try await finishSink(sink, timing: analysis.wholeTiming())
+                let stored = try await sink.finish(analysis.wholeTiming())
                 return Ending(
                     result: result, stored: stored, wholeAudio: analysis, storedCharacters: flight.piece.characterCount)
             } catch PieceWriteError.closed {
                 // The book is gone: the store has removed everything already.
                 return Ending(result: result, wholeAudio: analysis)
             } catch {
-                // `notWhole`, `io`, or an index that refused twice: the store failed.
+                // `notWhole`, `io`, or an index that refused: the store failed. Asked once:
+                // a locked database was waited out by its busy timeout already, and a full
+                // disk or a damaged index is still there a moment later. The sink is ended
+                // with nothing kept, or held for the store check (`endSink`).
                 holdStore()
                 var failed = flight
                 failed.storeLoss = .storeFailed
@@ -305,15 +308,6 @@ extension SynthesisScheduler {
             audioSeconds: audioSeconds, rate: PlaybackRate.normal))
         if flight.storeLoss != .bookRemoved, let sink = flight.sink { await endSink(sink, in: flight.chapter) }
         return Ending(result: result, storeFailed: flight.storeLoss == .storeFailed)
-    }
-
-    /// `finish`, repeated once when the index refused (the call may be repeated).
-    private func finishSink(_ sink: any PieceSink, timing: PieceTiming) async throws -> StoredPiece {
-        do {
-            return try await sink.finish(timing)
-        } catch PieceWriteError.index {
-            return try await sink.finish(timing)
-        }
     }
 
     /// Ends a sink with nothing kept (`PieceSink.fail`): its readers read every byte that
@@ -413,8 +407,13 @@ extension SynthesisScheduler {
 
     /// PLAN 6.6: each host's loss gap level and size ceiling survive a restart, and so do
     /// each config's 429 run and quota state (design-3 §6.4).
+    /// A failed save is a `.storage(.writeFailed)` line (PLAN §11); the next change saves again.
     func saveLinkMemory() {
-        try? dependencies.linkMemory.saveLinkMemory(SavedLinkMemory(
-            savedAt: dependencies.dates.now(), links: gate.linkMemory(now: now), configs: gate.configHealthMemory(now: now)))
+        do {
+            try dependencies.linkMemory.saveLinkMemory(SavedLinkMemory(
+                savedAt: dependencies.dates.now(), links: gate.linkMemory(now: now), configs: gate.configHealthMemory(now: now)))
+        } catch {
+            dependencies.diagnostics.record(.storage(StorageDiagnostic(.writeFailed)))
+        }
     }
 }

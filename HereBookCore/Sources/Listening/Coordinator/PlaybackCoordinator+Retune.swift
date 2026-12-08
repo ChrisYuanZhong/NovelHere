@@ -15,10 +15,6 @@ import TTSPlanning
 // fingerprint, so a switch to a config with the same voice and speed resumes where it
 // paused). The lazy cut of design-2 §1.4 is gone.
 extension PlaybackCoordinator {
-    /// How long a voice switch waits for the scheduler to name another voice before it is
-    /// taken as a switch to the same voice (another config with the same fingerprint).
-    static let voiceChangeWaitSeconds: TimeInterval = 2
-
     // MARK: - Commands
 
     /// Sets `voice`'s speed (nil: the current voice), on the grid within that voice's range
@@ -130,15 +126,15 @@ extension PlaybackCoordinator {
     // MARK: - Voice switches (requests-6 decision 52)
 
     /// A `.link` arrived, after `previous` was the current voice: a switch the listener
-    /// asked for is decided when the scheduler names another voice (the notice, and while
-    /// playing the restart: the switch plays the new voice); a quota failover to another
-    /// voice resets the stay ramp only. A switch to a config with the same fingerprint
-    /// changes nothing heard: no notice, no restart, nothing bought again.
+    /// asked for is decided by the first status the scheduler computed under it (stamped
+    /// with its `voiceSwitch`). Another voice: the notice, and while playing the restart
+    /// (the switch plays the new voice). A config with the same fingerprint changes nothing
+    /// heard: no notice, no restart, nothing bought again. Any other change of voice (a
+    /// quota failover, a status from before the switch) resets the stay ramp only.
     func noteActiveVoice(previous: VoiceFingerprint?) async {
-        if let pending = pendingVoiceChange {
-            guard link.activeVoice != pending.fingerprint else { return }
+        if let pending = pendingVoiceChange, link.voiceSwitch == pending.voiceSwitch {
             pendingVoiceChange = nil
-            armTimer()
+            guard link.activeVoice != pending.fingerprint else { return }
             stayed.reset(now: now)
             await refreshAudio(chapter: playhead.chapterIndex)
             noticeAfterChange(.voice, before: pending.before)
@@ -148,12 +144,6 @@ extension PlaybackCoordinator {
         if link.activeVoice != previous, previous != nil {
             stayed.reset(now: now)
         }
-    }
-
-    /// A voice switch the scheduler showed as the same voice until its deadline.
-    func dropPendingVoiceChange() {
-        pendingVoiceChange = nil
-        armTimer()
     }
 
     // MARK: - Helpers

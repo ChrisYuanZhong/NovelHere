@@ -302,7 +302,7 @@ extension PlaybackCoordinator {
     func armTimer() {
         let next = [
             boundaryDeadline, stayRefreshDeadline, graceDeadline, keepReadyDeadline, fade?.deadline, sleepTimer?.deadline,
-            pendingVoiceChange?.deadline, traceDeadline, noticeDeadline, activationRetry?.deadline,
+            traceDeadline, noticeDeadline, activationRetry?.deadline,
         ].compactMap { $0 }.min()
         guard next != armedDeadline else { return }
         timerTask?.cancel()
@@ -330,9 +330,8 @@ extension PlaybackCoordinator {
     }
 
     /// What `runDueWork` does inside the gate, in this order: a finished fade, the sleep
-    /// timer, the grace, the keep-ready window, an activation retry, the next boundary, a
-    /// voice switch that turned out to be the same voice, the stay refresh, the startup
-    /// trace's give-up, the notice's end.
+    /// timer, the grace, the keep-ready window, an activation retry, the next boundary, the
+    /// stay refresh, the startup trace's give-up, the notice's end.
     func performDueWork() async {
         let now = self.now
         if let fade, fade.deadline <= now { await finishFade() }
@@ -347,7 +346,6 @@ extension PlaybackCoordinator {
         }
         if let deadline = activationRetry?.deadline, deadline <= now { await runDueActivationRetry() }
         if let deadline = boundaryDeadline, deadline <= now { await follow() }
-        if let deadline = pendingVoiceChange?.deadline, deadline <= now { dropPendingVoiceChange() }
         if let deadline = stayRefreshDeadline, deadline <= now { await refreshStay() }
         if let deadline = traceDeadline, deadline <= now { traceGaveUp() }
         if let deadline = noticeDeadline, deadline <= now { expireNotice() }

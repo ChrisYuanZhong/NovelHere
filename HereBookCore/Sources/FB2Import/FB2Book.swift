@@ -144,30 +144,23 @@ public final class FB2Book: BookSource {
     }
 
     /// The largest `.fb2` entry of the archive (only one, almost always), by the size its
-    /// header declares: only that one is inflated, or the next when it cannot be read. An
-    /// entry that declares more than the document's limit is too large (not inflated), as the
-    /// plain file would be; when no entry can be read, the largest one's error is thrown.
+    /// header declares: the book, and only it is inflated. An entry that declares more than
+    /// the document's limit is too large (not inflated), as the plain file would be, and one
+    /// that cannot be read is the archive's error: another, smaller book of the archive is
+    /// never imported in its place.
     private static func bookEntryData(in archive: EPUBArchive, limits: Limits) throws -> Data {
         let candidates = bookEntryCandidates(in: archive).prefix(limits.maxArchiveCandidates)
-        guard !candidates.isEmpty else { throw BookImportError.unsupportedFormat }
-        // Stable: among equal sizes the names keep their order.
-        let sizes = candidates.map { archive.declaredSize(of: $0) ?? 0 }
-        let largestFirst = sizes.indices
-            .sorted { sizes[$0] != sizes[$1] ? sizes[$0] > sizes[$1] : $0 < $1 }
-            .map { candidates[candidates.startIndex + $0] }
-        var firstError: (any Error)?
-        for name in largestFirst {
-            if let size = archive.declaredSize(of: name), size > UInt64(max(limits.maxDocumentBytes, 0)) {
-                firstError = firstError ?? BookImportError.tooLarge(limitBytes: limits.maxDocumentBytes)
-                continue
-            }
-            do {
-                return try archive.data(named: name, limit: limits.maxDocumentBytes)
-            } catch {
-                firstError = firstError ?? error
-            }
+        // The first of the largest: among equal sizes the names keep their order.
+        var book: (name: String, size: UInt64)?
+        for name in candidates {
+            let size = archive.declaredSize(of: name) ?? 0
+            if book.map({ size > $0.size }) ?? true { book = (name, size) }
         }
-        throw firstError ?? BookImportError.unsupportedFormat
+        guard let book else { throw BookImportError.unsupportedFormat }
+        if book.size > UInt64(max(limits.maxDocumentBytes, 0)) {
+            throw BookImportError.tooLarge(limitBytes: limits.maxDocumentBytes)
+        }
+        return try archive.data(named: book.name, limit: limits.maxDocumentBytes)
     }
 
     /// The file's name without ".fb2", ".zip" or ".fb2.zip": the title of a book that has none.

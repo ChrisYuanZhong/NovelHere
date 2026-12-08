@@ -548,7 +548,14 @@ extension SynthesisScheduler {
 
     private func outline(_ bookID: String) async -> BookOutline? {
         if let outline = plans.outlines[bookID] { return outline }
-        guard let outline = try? await dependencies.bookText.outline(bookID: bookID) else { return nil }
+        let outline: BookOutline
+        do {
+            outline = try await dependencies.bookText.outline(bookID: bookID)
+        } catch {
+            noteTextReadFailed(error)
+            return nil
+        }
+        textReadFailureRecorded = false
         plans.store(outline)
         return outline
     }
@@ -556,11 +563,31 @@ extension SynthesisScheduler {
     private func sentences(of chapter: ChapterKey) async -> [TTSSentence]? {
         let key = ChapterPlans.TextKey(chapter: chapter, speaksTitle: demand.speaksChapterTitles)
         if let sentences = plans.sentences(for: key) { return sentences }
-        guard let prepared = try? await dependencies.bookText.chapter(bookID: chapter.bookID, index: chapter.chapterIndex)
-        else { return nil }
+        let prepared: PreparedChapter
+        do {
+            prepared = try await dependencies.bookText.chapter(bookID: chapter.bookID, index: chapter.chapterIndex)
+        } catch {
+            noteTextReadFailed(error)
+            return nil
+        }
+        textReadFailureRecorded = false
         let sentences = prepared.sentences(speakingTitle: key.speaksTitle)
         plans.store(sentences, for: key)
         return sentences
+    }
+
+    /// Planning buys nothing for text it cannot read. The catalog or the text file failing
+    /// is a `.storage(.readFailed)` line (PLAN §11), once until a read succeeds again; a
+    /// book deleted meanwhile, or a chapter past its end, is no failure.
+    private func noteTextReadFailed(_ error: BookTextError) {
+        switch error {
+        case .storage, .textUnavailable:
+            guard !textReadFailureRecorded else { return }
+            textReadFailureRecorded = true
+            dependencies.diagnostics.record(.storage(StorageDiagnostic(.readFailed)))
+        case .unknownBook, .chapterOutOfRange, .resourceNotFound:
+            break
+        }
     }
 
     /// The stored audio and exclusions of `fingerprints` in a chapter: what `plans` keeps

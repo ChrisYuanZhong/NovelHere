@@ -327,5 +327,35 @@ import TTSPlanning
         await playing.deliver(.finished(playing.queue[0].id))
         #expect(playing.coordinator.snapshot.state == .paused)
         #expect(playing.coordinator.snapshot.lastError == .bookUnavailable(.textUnavailable))
+
+        // The same for a catalog that can't be read: the error says so, not "import again".
+        let storage = Harness(chapters: [Fixture.chapter(0, paragraphs: [2]), Fixture.chapter(1, paragraphs: [2])])
+        await storage.store(chapter: 0, [0..<2])
+        await storage.start()
+        try await storage.coordinator.open(bookID: Fixture.bookID)
+        storage.bookText.breakChapter(1, with: .storage)
+        _ = try await storage.coordinator.play()
+        await storage.settle()
+        await storage.play(item: 0)
+        await storage.deliver(.finished(storage.queue[0].id))
+        #expect(storage.coordinator.snapshot.state == .paused)
+        #expect(storage.coordinator.snapshot.lastError == .bookUnavailable(.storage))
+    }
+
+    /// The open book was imported again and its new text can't be read: playback of the
+    /// old text stops, paused, and says why.
+    @Test func aReplacedBookWhoseTextCannotBeReadPausesWithTheError() async throws {
+        let harness = Harness(chapters: [Fixture.chapter(0, paragraphs: [2])])
+        await harness.store(chapter: 0, [0..<2])
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        harness.bookText.breakChapter(0, with: .storage)
+        await harness.coordinator.handleTextChange(.bookReplaced(bookID: Fixture.bookID))
+        await harness.settle()
+        #expect(harness.coordinator.snapshot.state == .paused)
+        #expect(harness.coordinator.snapshot.lastError == .bookUnavailable(.storage))
+        #expect(harness.queue.isEmpty)
+        #expect(harness.coordinator.book?.chapters.isEmpty == true)
     }
 }

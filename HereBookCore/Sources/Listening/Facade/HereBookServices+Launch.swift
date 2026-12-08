@@ -140,7 +140,8 @@ extension HereBookServices {
         return SynthesisScheduler(SynthesisScheduler.Dependencies(
             provider: cloud, probe: cloud, pathMonitor: environment.pathMonitor, audioStore: audioStore,
             bookText: library, usageStore: database.usage, linkMemory: database.linkMemory,
-            configSuccess: StoredConfigSuccess(configs: database.cloudConfigs), diagnostics: database.diagnostics,
+            configSuccess: StoredConfigSuccess(configs: database.cloudConfigs, diagnostics: database.diagnostics),
+            diagnostics: database.diagnostics,
             clock: environment.clock, dates: environment.dates, gatePolicy: gatePolicy,
             downloadStopFlag: environment.stopFlag,
             freeSpace: { [freeSpace = environment.freeSpace] in freeSpace.availableForImportantUsage() }))

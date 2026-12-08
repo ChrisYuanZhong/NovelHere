@@ -109,7 +109,7 @@ import TTSControl
         #expect(try harness.database.audioPieces.summaries(bookID: TestBook.id).isEmpty)
     }
 
-    /// An index that refuses to end a sink (`PieceWriteError.index`, twice in a row): the
+    /// An index that refuses to end a sink (`PieceWriteError.index`): the
     /// store is held and the ledger books nothing as received. Once the index takes changes
     /// again, the store check ends the sink with nothing kept, lifts the hold, and the text
     /// is bought again (audit scheduler-5). The open sink used to keep its range "on its

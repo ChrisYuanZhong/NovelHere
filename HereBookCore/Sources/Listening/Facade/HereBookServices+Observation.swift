@@ -16,8 +16,9 @@ extension HereBookServices {
     }
 
     /// Whether the database reads: the current state first, then every change. While it
-    /// is `.unreadable` the other streams hold what they last read, and the facade tries
-    /// again (`StorageWatch`). No screen shows it (tests).
+    /// is `.unreadable` the other streams hold what they last read, until the facade takes
+    /// them up again at the next return to the foreground (`StorageWatch`). No screen shows
+    /// it (tests).
     func storageState() -> AsyncStream<StorageState> {
         storage.states()
     }
@@ -97,11 +98,15 @@ extension HereBookServices {
     /// entering the background the diagnostics log is written out, as the process may be
     /// suspended next. Entering the background and the foreground also go to the download
     /// runner (design-3 §5.1–5.2), and stop or resume the restyle
-    /// (`restyleBooksInBackground`).
+    /// (`restyleBooksInBackground`). The foreground and protected data becoming available
+    /// take up again the database observations a read failure ended (`StorageWatch`).
     public func handle(_ event: SystemEvent) async {
         switch event {
         case .enteredBackground: restyleSceneChanged(isInBackground: true)
-        case .enteredForeground: restyleSceneChanged(isInBackground: false)
+        case .enteredForeground:
+            restyleSceneChanged(isInBackground: false)
+            storage.retake()
+        case .protectedDataAvailable: storage.retake()
         default: break
         }
         await coordinator.handle(event)
@@ -121,6 +126,7 @@ extension HereBookServices {
     /// paused as `appClosed` or `stoppedInBackground` continue, with no background task
     /// until a tap (design-3 §5.1, §5.5). Nothing is sent while a launch is in the background.
     public func sceneBecameActive() async {
+        storage.retake()
         await downloadRunner.enteredForeground()
     }
 }
@@ -154,10 +160,17 @@ struct UsageKey: Hashable, Sendable {
     }
 
     /// This period's totals of a key, read off the main actor; nil when none are stored or
-    /// they can't be read.
+    /// they can't be read. A failed read is a `.storage(.readFailed)` line (PLAN §11).
     @concurrent
-    static func totals(_ key: UsageRecordKey, usage: UsageRepository) async -> UsageTotals? {
-        (try? usage.loadTotals(for: key)) ?? nil
+    static func totals(
+        _ key: UsageRecordKey, usage: UsageRepository, diagnostics: any DiagnosticsSink
+    ) async -> UsageTotals? {
+        do {
+            return try usage.loadTotals(for: key)
+        } catch {
+            diagnostics.record(.storage(StorageDiagnostic(.readFailed)))
+            return nil
+        }
     }
 
     /// The day a key's usage period starts: that of the first of its configs in the user's

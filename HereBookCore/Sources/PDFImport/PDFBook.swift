@@ -203,7 +203,8 @@ public final class PDFBook: BookSource {
 
     /// Every page's lines, up to `maxPages`.
     /// - Throws: `CancellationError`, or `BookImportError.malformed` past `maxCharacters`
-    ///   or `maxLines`.
+    ///   or `maxLines`, or when a batch's document does not open again or a page is not
+    ///   returned.
     private func readPages() throws -> [PDFPageText] {
         let count = min(pageCount, limits.pages)
         var pages: [PDFPageText] = []
@@ -214,16 +215,20 @@ public final class PDFBook: BookSource {
         while start < count {
             // Pages read through this document: up to `pagesPerDocument`, fewer once it has
             // given out `charactersPerDocument`.
+            // A document that no longer opens, or a page it does not return, would lose text:
+            // the import fails with the reason instead of going on with pages left blank.
             let read = try autoreleasepool { () throws -> [PDFPageText] in
-                guard let document = Self.openDocument(data), !document.isLocked else { return [] }
+                guard let document = Self.openDocument(data), !document.isLocked else {
+                    throw BookImportError.malformed("PDF could not be opened again at page \(start + 1)")
+                }
                 var batch: [PDFPageText] = []
                 var batchCharacters = 0
                 for index in start..<min(start + Self.pagesPerDocument, count) {
                     try Task.checkCancellation()
                     // PDFKit's text objects are autoreleased: drained page by page.
-                    let page = autoreleasepool {
+                    let page = try autoreleasepool { () throws -> PDFPageText in
                         guard let page = document.page(at: index) else {
-                            return PDFPageText(index: index, width: 0, height: 0, lines: [])
+                            throw BookImportError.malformed("page \(index + 1) unreadable")
                         }
                         return PDFPageReader.read(page, index: index)
                     }
@@ -240,10 +245,7 @@ public final class PDFBook: BookSource {
                 return batch
             }
             pages += read
-            // A document that no longer opens leaves its batch's pages without text.
-            let end = read.isEmpty ? min(start + Self.pagesPerDocument, count) : start + read.count
-            for index in pages.count..<end { pages.append(PDFPageText(index: index, width: 0, height: 0, lines: [])) }
-            start = end
+            start += read.count
         }
         return pages
     }
