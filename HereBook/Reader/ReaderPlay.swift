@@ -67,7 +67,8 @@ enum ReaderPlayStart {
     /// last character of the page shown, in `place`'s chapter) the first sentence that starts
     /// on that page, whichever of its characters the reader's place is (a jump, a bookmark, a
     /// new layout or a switch from Scroll keeps the place where it was put, often mid-page);
-    /// elsewhere (`page` nil: the scrolling text's top line) `place` itself.
+    /// elsewhere (`page` nil: the scrolling text's line on the follow line,
+    /// `ReaderSurface.playPlace`, decision 93) `place` itself.
     /// - Parameter sentence: the sentence (listening's own sentences) that holds a character
     ///   of `place`'s chapter.
     static func start(

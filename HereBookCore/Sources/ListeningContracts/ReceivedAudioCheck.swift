@@ -11,8 +11,9 @@
 public enum ReceivedAudioCheck: String, Sendable, Hashable, Codable, CaseIterable {
     /// Whole frames of the requested format (MPEG audio Layer III) from the first byte to
     /// the last, every one of them decoded: audio, however short, quiet or silent. The
-    /// format's own tags between them (ID3v2, APE, ID3v1, an information frame) count as
-    /// part of it.
+    /// format's own tags where encoders write them (an ID3v2 tag and an information frame in
+    /// front of the first audio frame, APE and ID3v1 tags behind the last) count as part of
+    /// it; anything between frames, a tag included, is stray bytes.
     case valid
     /// Not one frame: an empty body, or bytes that are not MP3 at all.
     case noFrames

@@ -123,8 +123,9 @@ extension HereBookServices {
 
     /// The scene became active at launch, with no background before it (the first launch
     /// into the foreground; `.enteredForeground` covers every later return): downloads
-    /// paused as `appClosed` or `stoppedInBackground` continue, with no background task
-    /// until a tap (design-3 §5.1, §5.5). Nothing is sent while a launch is in the background.
+    /// paused as `appClosed` or `stoppedInBackground` continue, and the background task is
+    /// requested for the one that runs, as at every return to the app (decision 97; design-3
+    /// §5.1, §5.5). Nothing is sent while a launch is in the background.
     public func sceneBecameActive() async {
         storage.retake()
         await downloadRunner.enteredForeground()

@@ -63,8 +63,8 @@ public struct AzureVoiceInfo: Sendable, Hashable, Codable, Identifiable {
     public var isFixedSpeed: Bool { !AzureVoiceConfig.supportsProsody(voice: shortName) }
 
     /// The list calls it an HD voice (`VoiceType` "NeuralHD"). Every such voice in the saved
-    /// list also has a `:`; one without would speak at a speed the `:` rule does not know
-    /// about, so the app logs it (`isUnexpectedHD`) for the rule to be widened.
+    /// list also has a `:`; one without would be offered a speed and a pitch it does not take
+    /// (`isUnexpectedHD`). Only tests read these two yet: nothing logs such a voice.
     public var isFixedSpeedByType: Bool { voiceType?.caseInsensitiveCompare("NeuralHD") == .orderedSame }
 
     /// An HD voice the `:` rule does not catch.

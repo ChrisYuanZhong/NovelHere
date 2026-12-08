@@ -5,9 +5,9 @@ import Foundation
 ///
 /// Losses are summed in counted characters over a rolling hour, for the whole device: the
 /// link causes them, so walking to another key on the same link must not start from zero.
-/// - Above 3,000: **careful** mode. Pieces of at most 150 characters; far-ahead buffering
+/// - Above 1,500: **careful** mode. Pieces of at most 150 characters; far-ahead buffering
 ///   and buffering jobs are paused.
-/// - Above 6,000: **strict** mode. Pieces of at most 80 characters, and 5 minutes after
+/// - Above 3,000: **strict** mode. Pieces of at most 80 characters, and 5 minutes after
 ///   each loss before the next text request.
 /// - Gaps attach to losses only. After a clean success the next size-capped piece may go
 ///   at once, so a link that has become good is not held back.
@@ -120,7 +120,7 @@ public struct WasteGovernor: Sendable, Equatable {
         losses.reduce(0) { now - $1.at < configuration.windowSeconds ? $0 + $1.counted : $0 }
     }
 
-    /// The mode in force. Thresholds are absolute: above 3,000 careful, above 6,000 strict.
+    /// The mode in force. Thresholds are absolute: above 1,500 careful, above 3,000 strict.
     /// A mode also ends when the losses that caused it have left the hour.
     public func mode(now: TimeInterval) -> Mode {
         min(latched, modeFromSum(now: now))

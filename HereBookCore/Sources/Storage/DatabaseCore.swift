@@ -87,7 +87,8 @@ final class DatabaseCore: Sendable {
         case let error as DatabaseError:
             switch error.extendedResultCode {
             case .SQLITE_CONSTRAINT_PRIMARYKEY, .SQLITE_CONSTRAINT_UNIQUE: return .duplicate
-            // Every foreign key of the schema points at `book`.
+            // Every foreign key of the schema points at `book`, except downloadVoice.downloadID
+            // (`download`): its writers check the download row in the same transaction.
             case .SQLITE_CONSTRAINT_FOREIGNKEY: return .unknownBook
             default: return .database(code: error.extendedResultCode.rawValue)
             }

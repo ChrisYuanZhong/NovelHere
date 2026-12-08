@@ -39,7 +39,7 @@ public enum CloudCallFailure: Error, Equatable, Sendable {
     /// A 2xx voice list with no voices, or JSON that is not a voice list. "Azure sent no
     /// voices for this region."
     case noVoices
-    /// A 2xx sample that is not audible MP3. "Azure couldn't use this request."
+    /// A 2xx sample that is not valid MP3 audio. "Azure couldn't use this request."
     case badAudio
     /// The typed key has characters a request header can't carry, or nothing but white
     /// space. Nothing was sent. "This key has characters a key can't have."

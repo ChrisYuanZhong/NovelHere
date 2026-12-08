@@ -73,8 +73,8 @@ final class PendingChanges {
             group.addTask {
                 try? await Task.sleep(for: timeout)
             }
-            // Whichever ends first; cancelling ends the other (an iteration of
-            // `Observations` returns nil when its task is cancelled).
+            // Whichever ends first; canceling ends the other (an iteration of
+            // `Observations` returns nil when its task is canceled).
             await group.next()
             group.cancelAll()
         }

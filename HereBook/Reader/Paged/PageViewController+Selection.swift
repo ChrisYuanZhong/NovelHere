@@ -45,7 +45,7 @@ extension PageViewController {
         case .ended:
             sentenceMenu.pressEnded()
         case .cancelled, .failed:
-            sentenceMenu.pressCancelled()
+            sentenceMenu.pressCanceled()
         default:
             break
         }

@@ -120,6 +120,10 @@ private extension GateAction {
     /// it kept the received part up to its last sure sentence end and lost about half as
     /// much (1,892 / 1,565 / 533 / 508, 2,636 / 1,146 / 1,321 / 1,300 and
     /// 3,236 / 2,133 / 2,330 / 2,898): what the rule costs is money, with no on-device voice.
+    ///
+    /// Every figure here was counted before decision 98, each Chinese character twice (the
+    /// rig's book is Chinese); the same runs count about half now, so the bounds below are
+    /// about twice as loose as when they were set.
     @Test(arguments: [(110_000, 4_000, 3_000), (200_000, 5_600, 3_800), (400_000, 7_500, 6_600)])
     func aLinkThatCarriesSmallPiecesAndCutsLargerOnes(bytes: Int, firstHour: Int, laterHours: Int) async {
         let start: TimeInterval = 120

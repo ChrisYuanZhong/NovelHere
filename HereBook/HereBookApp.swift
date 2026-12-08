@@ -31,8 +31,8 @@ struct HereBookApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
-                // "Open in HereBook" from Files, the share sheet or AirDrop (Info.plist
-                // document types: TXT, EPUB).
+                // "Open in HereBook" from Files, the share sheet or AirDrop (the document
+                // types in Info.plist).
                 .onOpenURL { url in
                     Task { await model.importBook(at: url) }
                 }

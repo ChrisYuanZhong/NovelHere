@@ -296,9 +296,10 @@ public struct SynthesisTiming: Sendable, Equatable {
     public var firstByteSeconds: TimeInterval? { firstByteAt.map { max(0, $0 - startedAt) } }
 
     /// PLAN 6.7 rule 4, "clean success": the response brought more listening time than it
-    /// took to arrive. `audioSeconds` is the audio at 1x, `rate` the playback speed.
-    public func deliveredFasterThanPlayback(audioSeconds: TimeInterval, rate: Double) -> Bool {
-        audioSeconds / PlaybackRate.clamped(rate) > totalSeconds
+    /// took to arrive. `audioSeconds` is the audio as stored, made at the listening speed
+    /// (the renderer plays it at 1x), so its seconds are listening seconds.
+    public func deliveredFasterThanPlayback(audioSeconds: TimeInterval) -> Bool {
+        audioSeconds > totalSeconds
     }
 }
 

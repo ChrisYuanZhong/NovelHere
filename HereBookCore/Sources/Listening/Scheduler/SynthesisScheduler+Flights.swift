@@ -256,8 +256,8 @@ extension SynthesisScheduler {
                 return await endLocally(flight, completion: completion)
             }
             // The audio is made at the listening speed: its seconds are listening seconds.
-            let result = TextResult.complete(fasterThanPlayback: completion.timing.deliveredFasterThanPlayback(
-                audioSeconds: analysis.duration, rate: PlaybackRate.normal))
+            let result = TextResult.complete(
+                fasterThanPlayback: completion.timing.deliveredFasterThanPlayback(audioSeconds: analysis.duration))
             do {
                 let stored = try await sink.finish(analysis.wholeTiming())
                 return Ending(
@@ -304,8 +304,8 @@ extension SynthesisScheduler {
     /// with nothing kept.
     private func endLocally(_ flight: RequestFlight, completion: SynthesisCompletion) async -> Ending {
         let audioSeconds = Double(flight.piece.characterCount) * flight.secondsPerCharacter
-        let result = TextResult.complete(fasterThanPlayback: completion.timing.deliveredFasterThanPlayback(
-            audioSeconds: audioSeconds, rate: PlaybackRate.normal))
+        let result = TextResult.complete(
+            fasterThanPlayback: completion.timing.deliveredFasterThanPlayback(audioSeconds: audioSeconds))
         if flight.storeLoss != .bookRemoved, let sink = flight.sink { await endSink(sink, in: flight.chapter) }
         return Ending(result: result, storeFailed: flight.storeLoss == .storeFailed)
     }

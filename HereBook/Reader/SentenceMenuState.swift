@@ -71,7 +71,7 @@ final class SentenceMenuState: NSObject, UIEditMenuInteractionDelegate {
 
     /// The system took the press's touch (a call, Control Center, the app switcher): the
     /// selection it made goes with it, as its menu will never come.
-    func pressCancelled() {
+    func pressCanceled() {
         guard pressPoint != nil else { return }
         pressPoint = nil
         setSelection(nil)

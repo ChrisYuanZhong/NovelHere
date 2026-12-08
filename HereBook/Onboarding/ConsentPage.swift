@@ -32,13 +32,7 @@ struct ConsentPage: View {
                         .fontWeight(.semibold)
                 }
                 if let failure {
-                    // Only the symbol is orange: the sentence keeps the text's contrast.
-                    Label {
-                        Text(failure)
-                    } icon: {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                    }
+                    FailureLabel(text: failure)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -14,7 +14,9 @@ public struct AzureVoiceConfig: Codable, Sendable, Equatable {
         }
     }
 
-    /// PLAN 5.3: two editable numbers per config. The allowance is display-only.
+    /// PLAN 5.3: the two limits stored with each voice. Nothing edits them for an Azure
+    /// voice, which keeps the defaults (only an OpenAI-compatible voice's can be edited,
+    /// §5.7). The allowance is display-only.
     public struct Limits: Codable, Sendable, Equatable {
         public var requestsPerMinute: Int
         public var monthlyAllowance: Int
