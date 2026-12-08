@@ -33,8 +33,9 @@ public enum LocalVoiceSelection {
     /// The voices to try for a book, best first: the user's pick (when installed and of the
     /// book's language family or chosen regardless), then within the book's language
     /// Premium -> Enhanced -> compact -> super-compact. Novelty and Eloquence voices only
-    /// when the user picked one. `excluding` drops voices that failed the watchdog in this
-    /// session (PLAN 6.8: "switches to the next voice if a chosen one produces no audio").
+    /// when the user picked one. `excluding` drops voices that failed the watchdog since
+    /// the last Play or return to the foreground (PLAN 6.8: "switches to the next voice if
+    /// a chosen one produces no audio").
     ///
     /// The book's own tag ranks first; voices of the same language with another region
     /// (zh-TW for a zh-CN book) follow, also by quality. The pick counts when its primary

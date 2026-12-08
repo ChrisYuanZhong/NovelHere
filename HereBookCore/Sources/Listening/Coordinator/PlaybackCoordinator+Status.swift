@@ -122,6 +122,15 @@ extension PlaybackCoordinator {
         }
     }
 
+    /// Voices that produced no audio (PLAN 6.8 watchdog) are tried again: at a Play and on
+    /// return to the foreground, not only at the next launch. The voice the player names
+    /// is looked up again when one was left out.
+    func forgetFailedLocalVoices() {
+        guard !speech.excludedVoices.isEmpty else { return }
+        speech.excludedVoices = []
+        refreshExpectedVoice()
+    }
+
     /// The installed on-device voices as last listed; listed now when they never were (or
     /// none were installed then).
     func installedLocalVoices() async -> [LocalVoice] {

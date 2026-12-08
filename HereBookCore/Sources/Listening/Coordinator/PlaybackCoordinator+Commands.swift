@@ -93,8 +93,10 @@ extension PlaybackCoordinator {
             hasEnded = false
             assembly = .fresh(at: playhead)
         }
-        // A voice installed since, or a list that changed: asked again.
+        // A voice installed since, or a list that changed: asked again. An on-device voice
+        // that failed (a watchdog timeout after a suspension, say) is tried again too.
         speech.isUnavailable = false
+        forgetFailedLocalVoices()
         _ = try await loadChapter(playhead.chapterIndex)
         traceStage(.chapterReady)
         try await requireAVoice()
