@@ -253,14 +253,17 @@ public final class ChapterText: @unchecked Sendable {
 }
 
 /// A picture of a chapter: the book's resource it is read from and the size of its bitmap
-/// as the reader decodes it (`ChapterText.imagePixelSize`).
+/// as the reader decodes it (`ChapterText.imagePixelSize`), and the book's description of
+/// it, which VoiceOver reads in its place (never the voice: PLAN 6).
 public struct ChapterPicture: Sendable, Hashable {
     public let name: String
     public let pixelSize: CGSize
+    public let altText: String?
 
-    public init(name: String, pixelSize: CGSize) {
+    public init(name: String, pixelSize: CGSize, altText: String? = nil) {
         self.name = name
         self.pixelSize = pixelSize
+        self.altText = altText
     }
 }
 

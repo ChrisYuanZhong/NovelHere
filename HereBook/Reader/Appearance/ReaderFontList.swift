@@ -395,7 +395,7 @@ private struct DownloadableFontRow: View {
     static func caption(for activity: FontDownloadActivity) -> String? {
         if let wait = activity.wait { return caption(for: wait) }
         guard activity.isTransferring, let total = activity.totalBytes else { return nil }
-        let size = ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
+        let size = ByteCountText.string(total)
         return String(
             localized: "Downloading \(size)…",
             comment: "Font list: under a font while iOS downloads it; the download's size (正在下载 59 MB…). iOS reports no progress until the font's file is done, so this line says meanwhile that it is on its way (decision 32).")

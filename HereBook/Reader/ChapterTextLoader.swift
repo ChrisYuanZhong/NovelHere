@@ -48,6 +48,14 @@ final class ChapterTextLoader {
         let isFinal: Bool
     }
 
+    /// A picture decoded: nil for one the book does not have, or that is not a picture.
+    /// Not `isFinal` when the book could not be read: that failure may pass, and the next
+    /// page that asks reads it again (as `SizeRead`).
+    private struct PictureRead: Sendable {
+        let image: CGImage?
+        let isFinal: Bool
+    }
+
     /// The chapters a scrolling window holds and one beyond either end
     /// (`ScrollWindow.maximumBlocks`), so a change of colors, which sets every chapter of
     /// the window again, finds the chapters it read and the texts the change before set; the
@@ -69,7 +77,7 @@ final class ChapterTextLoader {
     private var contentOrder: [Int] = []
     /// Pictures' sizes, kept for the reader's life: a few bytes each.
     private var sizes: [ImageKey: Task<SizeRead, Never>] = [:]
-    private var pictures: [ImageKey: Task<CGImage?, Never>] = [:]
+    private var pictures: [ImageKey: Task<PictureRead, Never>] = [:]
     private var pictureOrder: [ImageKey] = []
     /// The bytes of each decoded picture kept.
     private var pictureBytes: [ImageKey: Int] = [:]
@@ -198,15 +206,21 @@ final class ChapterTextLoader {
         let key = ImageKey(name: name, maxPixels: maxPixels)
         if let kept = pictures[key] {
             Self.touch(key, in: &pictureOrder)
-            return await kept.value
+            return await kept.value.image
         }
         let library = library
         let bookID = bookID
         let task = Task { await Self.decode(name, bookID: bookID, library: library, maxPixels: maxPixels) }
         pictures[key] = task
         Self.touch(key, in: &pictureOrder)
-        let image = await task.value
+        let read = await task.value
+        let image = read.image
         guard pictures[key] == task else { return image }
+        guard read.isFinal else {
+            pictures[key] = nil
+            pictureOrder.removeAll { $0 == key }
+            return nil
+        }
         pictureBytes[key] = image.map { $0.bytesPerRow * $0.height } ?? 0
         // The oldest decoded pictures go once the kept ones are over the limit; the one
         // just decoded stays, the page asking for it is about to draw it.
@@ -270,14 +284,17 @@ final class ChapterTextLoader {
 
     // MARK: - Off the main actor
 
-    /// A picture of the book decoded for the screen; nil for one the book does not have,
-    /// or that is not a picture.
+    /// A picture of the book decoded for the screen (`PictureRead`).
     @concurrent
     private nonisolated static func decode(
         _ name: String, bookID: String, library: BookLibrary, maxPixels: CGFloat
-    ) async -> CGImage? {
-        guard let data = try? await library.resource(bookID: bookID, named: name) else { return nil }
-        return ChapterText.decodeImage(data, maxPixelSize: maxPixels)
+    ) async -> PictureRead {
+        do throws(BookTextError) {
+            let data = try await library.resource(bookID: bookID, named: name)
+            return PictureRead(image: ChapterText.decodeImage(data, maxPixelSize: maxPixels), isFinal: true)
+        } catch {
+            return PictureRead(image: nil, isFinal: error == .resourceNotFound)
+        }
     }
 
     /// The size the picture is decoded at, from its header (`SizeRead`).

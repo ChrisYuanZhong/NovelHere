@@ -12,6 +12,9 @@ extension ScrollReaderController: ReaderSurface {
     func show(_ position: TextPosition, mark: Range<Int>?) {
         interruptScrub()
         closeMenu()
+        // A fling still coasting stops here, or it would carry the text past the jump's
+        // place, and that place would be saved at its rest while the screen showed another.
+        stopMomentum()
         anchor = position
         keepsAnchor = true
         pendingMark = mark.map { (position.chapterIndex, $0) }
@@ -166,11 +169,7 @@ extension ScrollReaderController: ReaderSurface {
     private func stopMoving() -> Bool {
         let wasMoving = !isAtRest
         stopOwnScrollAnimation()
-        if scrollView.isDecelerating || scrollView.isDragging {
-            isStoppingMomentum = true
-            scrollView.setContentOffset(scrollView.contentOffset, animated: false)
-            isStoppingMomentum = false
-        }
+        stopMomentum()
         return wasMoving
     }
 

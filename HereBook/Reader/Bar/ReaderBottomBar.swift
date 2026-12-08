@@ -64,6 +64,8 @@ struct ReaderBottomBar: View {
     @State private var holdRelease: Task<Void, Never>?
     /// The full-width bar on screen.
     @State private var barFrame = CGRect.zero
+    /// Position in Chapter's width in the capsule while VoiceOver shows it, as last laid out.
+    @State private var positionWidth: CGFloat = 0
     /// A swipe up pulls the player (decision 82): the bar's top when it began, where the
     /// panel's top starts, and the speed of the lift.
     @State private var isPulling = false
@@ -269,7 +271,9 @@ struct ReaderBottomBar: View {
     /// Each capsule item's width for the bar's width now (`CapsuleLayout`).
     private var itemWidth: CGFloat {
         guard barFrame.width > 0 else { return Self.capsuleItem.width }
-        return CapsuleLayout.itemWidth(barWidth: barFrame.width, items: showsStop ? 3 : 2)
+        // With VoiceOver, Position in Chapter takes its room in the capsule too.
+        let extra = isVoiceOverOn && reader.chapterSpan != nil ? positionWidth : 0
+        return CapsuleLayout.itemWidth(barWidth: barFrame.width, items: showsStop ? 3 : 2, extra: extra)
     }
 
     /// Stop fades in (and scales, unless Reduce Motion is on) in its own place, between Play
@@ -308,6 +312,7 @@ struct ReaderBottomBar: View {
                 .dynamicTypeSize(.large)
                 .padding(.horizontal, 4)
                 .frame(minHeight: Self.capsuleItem.height)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { positionWidth = $0 }
                 .accessibilityElement()
                 .accessibilityLabel(Text("Position in Chapter"))
                 .accessibilityValue(span.accessibilityValue ?? "")
@@ -553,13 +558,14 @@ private struct PlayPauseSymbol: View {
 
 /// The capsule's items' width (decision 68, C21): 53 points each, narrowed on narrow bars so
 /// 12 points stay between the capsule and each chapter circle (the glass container merges
-/// shapes closer than 8), never under 44. Pure.
+/// shapes closer than 8), never under 44. `extra`: the room another item takes in the
+/// capsule (Position in Chapter, with VoiceOver). Pure.
 enum CapsuleLayout {
     static let gapToCircles: CGFloat = 12
     static let minimumWidth: CGFloat = 44
 
-    static func itemWidth(barWidth: CGFloat, items: Int) -> CGFloat {
-        let room = barWidth - 2 * ReaderBottomBar.sideMargin - 2 * ReaderBottomBar.circleSize - 2 * gapToCircles
+    static func itemWidth(barWidth: CGFloat, items: Int, extra: CGFloat = 0) -> CGFloat {
+        let room = barWidth - 2 * ReaderBottomBar.sideMargin - 2 * ReaderBottomBar.circleSize - 2 * gapToCircles - extra
         return min(ReaderBottomBar.capsuleItem.width, max(minimumWidth, room / CGFloat(max(items, 1))))
     }
 

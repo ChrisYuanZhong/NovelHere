@@ -12,19 +12,18 @@ struct SearchHitRow: View {
             .lineLimit(3)
     }
 
-    /// The snippet with `match` (UTF-16 offsets into it) emphasized; a range that does not
-    /// fall inside the snippet leaves it plain.
+    /// The snippet with `match` (UTF-16 offsets into it) emphasized, widened to whole
+    /// characters (a match may end before a combining mark or a variation selector, as the
+    /// search compares code units); a range that does not fall inside the snippet leaves it
+    /// plain.
     static func emphasized(_ snippet: String, match: Range<Int>) -> AttributedString {
-        let utf16 = snippet.utf16
-        guard match.lowerBound >= 0, match.upperBound <= utf16.count,
-              let lower = utf16.index(utf16.startIndex, offsetBy: match.lowerBound, limitedBy: utf16.endIndex)
-                  .flatMap({ $0.samePosition(in: snippet) }),
-              let upper = utf16.index(utf16.startIndex, offsetBy: match.upperBound, limitedBy: utf16.endIndex)
-                  .flatMap({ $0.samePosition(in: snippet) })
+        let units = snippet as NSString
+        guard match.lowerBound >= 0, match.upperBound <= units.length,
+              let whole = Range(units.rangeOfComposedCharacterSequences(for: NSRange(match)), in: snippet)
         else { return AttributedString(snippet) }
-        var matched = AttributedString(snippet[lower..<upper])
+        var matched = AttributedString(snippet[whole])
         matched.font = .subheadline.bold()
         matched.foregroundColor = .accentColor
-        return AttributedString(snippet[..<lower]) + matched + AttributedString(snippet[upper...])
+        return AttributedString(snippet[..<whole.lowerBound]) + matched + AttributedString(snippet[whole.upperBound...])
     }
 }

@@ -28,6 +28,7 @@ struct ReaderAppearanceSheet: View {
     @Environment(\.systemColorScheme) private var systemColorScheme
     @State private var nameRequest: ThemeNameRequest?
     @State private var themeToDelete: UserTheme?
+    @State private var presence = AppearanceSheetPresence()
 
     var body: some View {
         NavigationStack {
@@ -35,7 +36,7 @@ struct ReaderAppearanceSheet: View {
                 Section {
                     themeSwatches
                     PageColorPicker()
-                    ThemePicturePicker()
+                    ThemePicturePicker(sheet: presence)
                     TextColorPicker()
                 } header: {
                     Text("Theme")
@@ -115,7 +116,9 @@ struct ReaderAppearanceSheet: View {
         // SwiftUI can't ask on a swipe: while a draft waits for its name, Done is the way out.
         .interactiveDismissDisabled(model.themeDraft != nil)
         .onDisappear {
-            // Closed some other way (the reader went): an unnamed draft is not kept.
+            // Closed some other way (the reader went): an unnamed draft is not kept, and a
+            // picture still being taken in starts none.
+            presence.isUp = false
             model.themeWrites.flush()
             model.discardThemeDraft()
         }

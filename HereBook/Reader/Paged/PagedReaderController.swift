@@ -196,12 +196,18 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
         pageController.view.removeFromSuperview()
         pageController.removeFromParent()
         pageController = Self.makePageController(turn)
+        // The new page view turns nothing yet: a turn the old one was making (read-along's,
+        // a finger's) does not hold up the next.
+        isAnimatingTurn = false
+        isUserTurning = false
         guard isViewLoaded else { return }
         install(pageController)
         guard let shown else { return }
         let page = makePage(shown.target)
         page.keepsAnchor = shown.keepsAnchor
         pageController.setViewControllers([page], direction: .forward, animated: false)
+        // A layout put off for a finger's turn on the old page view.
+        layOutDeferred()
     }
 
     // MARK: - Layout
@@ -379,14 +385,15 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
     // MARK: - Memory
 
     /// Only the page on screen and its chapter stay; the page view forgets the pages it
-    /// kept beside it, which are made again as the next turn asks for them.
+    /// kept beside it, which are made again as the next turn asks for them. The chapter of a
+    /// page waiting to be shown (a jump still being read) stays too, so it still arrives.
     func releaseMemory() {
-        let shownChapter = current?.target.chapter
-        for (index, chapter) in chapters where index != shownChapter {
+        let kept = Set([current?.target.chapter, waiting?.page.target.chapter].compactMap(\.self))
+        for (index, chapter) in chapters where !kept.contains(index) {
             chapter.cancel()
             chapters[index] = nil
         }
-        for (index, task) in reading where index != shownChapter {
+        for (index, task) in reading where !kept.contains(index) {
             task.cancel()
             reading[index] = nil
         }

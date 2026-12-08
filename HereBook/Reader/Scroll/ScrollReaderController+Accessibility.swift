@@ -18,7 +18,7 @@ extension ScrollReaderController: ScrollReadingSource {
             else { return nil }
             return ScrollReadingElement.Line(
                 position: TextPosition(chapterIndex: chapter, utf16Offset: line.range.lowerBound),
-                text: text.spokenText(line.range),
+                text: text.accessibilityText(line.range),
                 frame: CGRect(
                     x: geometry.band.minX, y: block.stripY(line.top), width: geometry.band.width, height: line.bottom - line.top))
         }
@@ -89,6 +89,8 @@ extension ScrollReaderController: ScrollReadingSource {
         guard let chapter = blocks[position.chapterIndex]?.chapter,
             let selection = ReaderSelection.pressed(at: position.utf16Offset, in: chapter, previous: nil)
         else { return false }
+        // Copy and Look Up on a picture alone do nothing: VoiceOver hears it failed.
+        guard !action.needsText || selection.text(in: chapter) != nil else { return false }
         reader.perform(action, on: selection, in: chapter)
         return true
     }

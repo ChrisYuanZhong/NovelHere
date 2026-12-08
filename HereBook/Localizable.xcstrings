@@ -2436,6 +2436,26 @@
         }
       }
     },
+    "Collapsed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已收起"
+          }
+        }
+      }
+    },
+    "Collapsed, contains the current chapter" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已收起，包含当前章节"
+          }
+        }
+      }
+    },
     "Colors, sizes and set-off text from the book, fitted to the theme." : {
       "comment" : "Appearance sheet: footer under Book Formatting, what the switch draws (decision 70; 使用原书的颜色、字号和版式，并按主题调整，保持清晰易读。).",
       "localizations" : {
@@ -3925,6 +3945,26 @@
         }
       }
     },
+    "Expanded" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已展开"
+          }
+        }
+      }
+    },
+    "Expanded, contains the current chapter" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已展开，包含当前章节"
+          }
+        }
+      }
+    },
     "Export Log" : {
       "localizations" : {
         "en" : {
@@ -4971,6 +5011,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "风格的强烈程度。"
+          }
+        }
+      }
+    },
+    "Image" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "图片"
           }
         }
       }
@@ -6573,6 +6623,16 @@
         }
       }
     },
+    "No picture" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无图片"
+          }
+        }
+      }
+    },
     "No server voice available" : {
       "localizations" : {
         "en" : {
@@ -7625,6 +7685,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "完成百分比"
+          }
+        }
+      }
+    },
+    "Picture chosen" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已选图片"
           }
         }
       }

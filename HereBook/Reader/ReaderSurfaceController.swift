@@ -68,6 +68,31 @@ extension ChapterText {
         let upper = min(max(range.upperBound, lower), units.length)
         return units.substring(with: NSRange(lower..<upper)).replacingOccurrences(of: "\u{FFFC}", with: "")
     }
+
+    /// The characters of `range` as VoiceOver reads them on the page: each picture shown
+    /// read as the book describes it, or as "Image" when it does not (a placeholder with
+    /// no picture shown is left out, as in `spokenText`). The read-aloud voice never hears
+    /// these (PLAN 6).
+    func accessibilityText(_ range: Range<Int>) -> String {
+        let units = string.string as NSString
+        let lower = min(max(range.lowerBound, 0), units.length)
+        let upper = min(max(range.upperBound, lower), units.length)
+        var result = ""
+        var start = lower
+        while start < upper {
+            let found = units.range(of: "\u{FFFC}", options: .literal, range: NSRange(start..<upper))
+            guard found.location != NSNotFound else { break }
+            result += units.substring(with: NSRange(start..<found.location))
+            if let picture = pictures[found.location] {
+                let description = picture.altText
+                    ?? String(localized: "Image", comment: "VoiceOver: a picture in the book's text that has no description (图片).")
+                result += " \(description) "
+            }
+            start = found.location + 1
+        }
+        if start < upper { result += units.substring(with: NSRange(start..<upper)) }
+        return result
+    }
 }
 
 extension Pagination {

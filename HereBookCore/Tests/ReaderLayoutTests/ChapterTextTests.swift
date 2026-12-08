@@ -158,12 +158,13 @@ import Testing
         let content = ChapterContent(
             title: "T", text: "图前\n\u{FFFC}\n图后\u{FFFC}",
             attachments: [
-                .init(utf16Offset: 3, resourceName: "a.png"), .init(utf16Offset: 7, resourceName: "missing.png"),
+                .init(utf16Offset: 3, resourceName: "a.png", altText: "A map"),
+                .init(utf16Offset: 7, resourceName: "missing.png"),
                 .init(utf16Offset: 1, resourceName: "a.png"),  // not a placeholder: ignored
             ])
         let picture = Fixture.image(width: 40, height: 30)
         let text = Fixture.text(content, images: ["a.png": picture])
-        #expect(text.pictures == [3: ChapterPicture(name: "a.png", pixelSize: CGSize(width: 40, height: 30))])
+        #expect(text.pictures == [3: ChapterPicture(name: "a.png", pixelSize: CGSize(width: 40, height: 30), altText: "A map")])
         #expect(text.attachments.map(\.offset) == [3, 7])
         #expect(text.attachments[0].isAlone && !text.attachments[1].isAlone)
         let missingFont = text.string.attribute(.font, at: 7, effectiveRange: nil) as! CTFont
