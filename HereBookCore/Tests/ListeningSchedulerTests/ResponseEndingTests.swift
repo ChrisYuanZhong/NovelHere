@@ -228,6 +228,24 @@ private extension ChapterAudio {
         #expect(harness.requests.dropFirst(2).allSatisfy { $0.request.text != harness.requests[0].request.text })
     }
 
+    /// PLAN 10: only a 400 or 415 twice is remembered in the store; a 404 then a 400 is
+    /// handed on for the process only.
+    @Test func anotherErrorThenA400IsNotWrittenToTheStore() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        var config = Configs.a
+        config.hasSucceededBefore = true
+        await coldStartOnTheFixturesParagraph(harness, configs: [config])
+        await harness.answer(0, with: Responses.status(404))
+        await harness.advance(by: 4)
+        try #require(harness.requests.count == 2)
+        #expect(harness.requests[1].request.text == harness.requests[0].request.text)
+        await harness.answer(1, with: Responses.status(400))
+        await harness.advance(by: 4)
+        #expect(try harness.database.audioPieces.summaries(bookID: TestBook.id).allSatisfy { $0.state != .unusable })
+        #expect(await harness.scheduler.chapterAudio(for: chapterZero)?.localOnly == [0..<2])
+    }
+
     /// A 400 is about the text as it was: after the book's text changes, the same range
     /// gets its retry again instead of being handed on at its next 400 (audit
     /// scheduler-21).

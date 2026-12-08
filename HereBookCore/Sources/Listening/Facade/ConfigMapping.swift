@@ -105,6 +105,10 @@ struct StoredConfigShape: Sendable {
 
     private init(classifying stored: StoredCloudConfig) {
         switch StoredConfigReader.classify(stored.storedJSON) {
+        case .azure(let config) where MP3StreamFormat(azureOutputFormat: config.outputFormat) == nil:
+            // PLAN 5.3: MP3 output formats only; any other is marked 暂不支持.
+            voice = nil
+            unsupportedReason = .outputFormatNotMP3
         case .azure(let config):
             voice = .azure(config)
             unsupportedReason = nil

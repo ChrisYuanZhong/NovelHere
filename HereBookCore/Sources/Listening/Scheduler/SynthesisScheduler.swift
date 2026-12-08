@@ -147,7 +147,7 @@ public actor SynthesisScheduler: SynthesisScheduling {
     /// Piece errors per piece and voice (`PieceErrorPolicy`: a 400 / 415, an undocumented
     /// status, a 200 whose body is not audio), until the book's text changes or the book is
     /// forgotten.
-    var rejections: [RejectionKey: Int] = [:]
+    var rejections: [RejectionKey: RejectionCount] = [:]
     var succeededConfigs: Set<String> = []
     /// Audio of complete pieces per voice: seconds, characters and pieces.
     var measuredAudio: [VoiceFingerprint: MeasuredAudio] = [:]
@@ -227,6 +227,10 @@ public actor SynthesisScheduler: SynthesisScheduling {
     var downloadSources: [DownloadSource] = []
     /// The running download's chapters, its scan and what the runner was last told.
     var downloadChapters = DownloadChapters()
+    /// Moves whenever the download's demand is set or its text changes: a download step
+    /// that waited across a change writes nothing about, and reports nothing for, the
+    /// demand as it is now.
+    var downloadGeneration: UInt64 = 0
     /// `DownloadEvent`s for every reader of `downloadEvents()` (C14: a stream of its own, so
     /// `SchedulerEvent`'s exhaustive switches stay): every event after the stream was made,
     /// in order, none dropped; nothing is replayed.
@@ -412,6 +416,13 @@ public actor SynthesisScheduler: SynthesisScheduling {
         await runPass()
     }
 
+    /// The deletion after `forgetBook` failed: the book is still in the library, so it is
+    /// planned again (its running download included) as it was before.
+    public func bookDeletionFailed(_ bookID: String) async {
+        guard forgottenBooks.remove(bookID) != nil else { return }
+        await runPass()
+    }
+
     public func forgetBook(_ bookID: String) async {
         forgottenBooks.insert(bookID)
         checkHeldStoreSoon()
@@ -498,6 +509,13 @@ struct RejectionKey: Hashable, Sendable {
     let chapter: ChapterKey
     let fingerprint: VoiceFingerprint
     let sentenceRange: Range<Int>
+}
+
+/// The piece errors of one `RejectionKey`: all of them, and how many were a 400 or 415
+/// (about the text).
+struct RejectionCount: Hashable, Sendable {
+    var errors = 0
+    var aboutText = 0
 }
 
 /// The key of `SynthesisScheduler.fallbackCache`: a chapter with its title setting, and

@@ -354,17 +354,20 @@ extension SynthesisScheduler {
 
     /// A piece error (`PieceErrorPolicy`: a 400 / 415, an undocumented status, or a 200
     /// whose body is not audio, decision 81): re-sanitized and retried once (the range is a
-    /// hole again), then handed on to the next config. Only a 400 or 415 is about the text:
-    /// it is recorded in the store (`recordUnusable`: until the text, the voice or the book
+    /// hole again), then handed on to the next config. Only a 400 or 415 every time is about
+    /// the text: it is recorded in the store (`recordUnusable`: until the text, the voice or the book
     /// changes). Anything else (a 404, a redirect from a front door during an incident, a
     /// body that is not audio) is the provider's trouble, which may pass: the range is
     /// handed on for this process only, and a later launch asks the voice again.
     private func noteRejection(_ flight: RequestFlight, outcome: AttemptOutcome) async {
         let key = RejectionKey(
             chapter: flight.chapter, fingerprint: flight.config.fingerprint, sentenceRange: flight.piece.sentenceRange)
-        rejections[key, default: 0] += 1
-        guard PieceErrorPolicy.decision(rejections: rejections[key] ?? 1) == .handToNextConfig else { return }
-        if outcome == .httpStatus(400) || outcome == .httpStatus(415) {
+        var count = rejections[key] ?? RejectionCount()
+        count.errors += 1
+        if outcome == .httpStatus(400) || outcome == .httpStatus(415) { count.aboutText += 1 }
+        rejections[key] = count
+        guard PieceErrorPolicy.decision(rejections: count.errors) == .handToNextConfig else { return }
+        if count.aboutText == count.errors {
             do {
                 try await dependencies.audioStore.recordUnusable(flight.plannedPiece)
                 return

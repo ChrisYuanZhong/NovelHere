@@ -58,6 +58,10 @@ enum DownloadPlanner {
         var monthlyAllowance: Int
         /// The later request size (a download uses no ramp).
         var requestSize: Int
+        /// The voice's Requests per Minute and Requests at Once (nil: no cap), which the
+        /// key's limiter honors (decision 96).
+        var requestsPerMinute: Int = ProviderLimitDefaults.requestsPerMinute
+        var maxRequestsAtOnce: Int?
         /// The config's state as the scheduler last told it; nil before.
         var state: LinkState?
         /// Enabled, with a key and a shape this build can use (consent is checked once, for
@@ -316,7 +320,9 @@ extension HereBookServices {
             usedThisMonth: used, bytesPerSecond: DownloadPlanner.bytesPerSecond(voice.synthesis),
             background: background, downloadsAhead: max(downloadsAhead, 0),
             isOnDeviceVoiceChosen: link.outlook == .unavailable(.onDeviceVoiceChosen), playFirstOrder: settings.playFirstOrder,
-            bookLanguage: outline.metadata.language, chapterTitles: titles, freeBytes: freeBytes))
+            bookLanguage: outline.metadata.language, chapterTitles: titles, freeBytes: freeBytes,
+            maxStartsPerMinute: RateLimiterConfiguration(requestsPerMinute: chosen.requestsPerMinute).downloadMaxStartsPerWindow,
+            maxRequestsAtOnce: chosen.maxRequestsAtOnce))
     }
 
     // MARK: - The estimate and the range
@@ -350,6 +356,7 @@ extension HereBookServices {
             markupPerRequest: plan.markupPerRequest, requestSize: plan.requestSize, monthlyAllowance: plan.monthlyAllowance,
             usedThisMonth: plan.usedThisMonth, bytesPerSecond: plan.bytesPerSecond, freeBytes: freeBytes,
             isAudioPlaying: coordinator.snapshot.state == .playing || coordinator.snapshot.state == .onDeviceVoice,
+            maxStartsPerMinute: plan.maxStartsPerMinute, maxRequestsAtOnce: plan.maxRequestsAtOnce,
             hasUnfinishedDownload: plan.downloadsAhead > 0,
             startingVoiceMayBeOut: plan.voice.mayBeOutOfQuota ? plan.voice.displayName : nil,
             canFailOver: !plan.failoverCandidates.isEmpty))
@@ -468,7 +475,9 @@ extension HereBookServices {
             return DownloadPlanner.VoiceCandidate(
                 configID: stored.id, displayName: stored.name, voice: voice, keyFingerprint: stored.keyFingerprint ?? "",
                 tier: stored.tier, monthlyAllowance: stored.monthlyAllowance ?? ProviderLimitDefaults.monthlyAllowance,
-                requestSize: SchedulerConfig(stored).requestSize, state: state,
+                requestSize: SchedulerConfig(stored).requestSize,
+                requestsPerMinute: stored.requestsPerMinute ?? ProviderLimitDefaults.requestsPerMinute,
+                maxRequestsAtOnce: voice.maxRequestsAtOnce, state: state,
                 isUsable: stored.isEnabled && stored.keyFingerprint != nil && state != .unusable && state != .missingKey)
         }
     }

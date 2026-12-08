@@ -60,6 +60,8 @@ public struct DownloadEstimate: Sendable, Hashable {
         /// (`RateLimiterConfiguration.downloadMaxStartsPerWindow`), where the caller knows
         /// them; `DownloadEstimate.maxStartsPerMinute`, the default limit's, otherwise.
         public var maxStartsPerMinute: Int
+        /// The voice's Requests at Once (the key's cap on requests in flight); nil: none.
+        public var maxRequestsAtOnce: Int?
         /// Another download is unfinished: this one starts after it.
         public var hasUnfinishedDownload: Bool
         /// The starting voice is in a quota state (every config was): its name.
@@ -72,7 +74,7 @@ public struct DownloadEstimate: Sendable, Hashable {
             alreadyDownloadedSeconds: TimeInterval = 0, pace: DownloadPace, countedRatio: Double,
             markupPerRequest: Int = 0, requestSize: Int, monthlyAllowance: Int? = ProviderLimitDefaults.monthlyAllowance,
             usedThisMonth: Int = 0, bytesPerSecond: Int = 6_000, freeBytes: Int64? = nil, isAudioPlaying: Bool = false,
-            maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute,
+            maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute, maxRequestsAtOnce: Int? = nil,
             hasUnfinishedDownload: Bool = false, startingVoiceMayBeOut: String? = nil,
             canFailOver: Bool = false
         ) {
@@ -90,6 +92,7 @@ public struct DownloadEstimate: Sendable, Hashable {
             self.freeBytes = freeBytes
             self.isAudioPlaying = isAudioPlaying
             self.maxStartsPerMinute = maxStartsPerMinute
+            self.maxRequestsAtOnce = maxRequestsAtOnce
             self.hasUnfinishedDownload = hasUnfinishedDownload
             self.startingVoiceMayBeOut = startingVoiceMayBeOut
             self.canFailOver = canFailOver
@@ -165,7 +168,7 @@ public struct DownloadEstimate: Sendable, Hashable {
         freeBytes = inputs.freeBytes
         downloadSeconds = Self.downloadSeconds(
             requests: requests, requestSize: size, isAudioPlaying: inputs.isAudioPlaying,
-            maxStartsPerMinute: inputs.maxStartsPerMinute)
+            maxStartsPerMinute: inputs.maxStartsPerMinute, maxRequestsAtOnce: inputs.maxRequestsAtOnce)
         isPaceEstimated = pace.source.isEstimated
 
         var warnings: [Warning] = []
@@ -183,22 +186,28 @@ public struct DownloadEstimate: Sendable, Hashable {
     }
 
     /// Download starts per minute: min(12, 60 × in flight ÷ (0.5 + 0.010 × size)), with 2
-    /// in flight, or 1 while audio plays (design-3 §3.5). 12 is `maxStartsPerMinute`, the
-    /// limiter's share for downloads at the default limit.
+    /// in flight, or 1 while audio plays (design-3 §3.5), never more than the voice's
+    /// Requests at Once. 12 is `maxStartsPerMinute`, the limiter's share for downloads at
+    /// the default limit.
     public static func startsPerMinute(
-        requestSize: Int, isAudioPlaying: Bool, maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute
+        requestSize: Int, isAudioPlaying: Bool, maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute,
+        maxRequestsAtOnce: Int? = nil
     ) -> Double {
-        let inFlight = Double(isAudioPlaying ? RetryDefaults.downloadMaxInFlightWhilePlaying : RetryDefaults.downloadMaxInFlight)
+        let wanted = isAudioPlaying ? RetryDefaults.downloadMaxInFlightWhilePlaying : RetryDefaults.downloadMaxInFlight
+        let inFlight = Double(min(wanted, max(maxRequestsAtOnce ?? wanted, 1)))
         let latency = SynthesisSeeds.latencyFixedSeconds + SynthesisSeeds.latencyPerCharacterSeconds * Double(max(requestSize, 1))
         return min(Double(max(maxStartsPerMinute, 1)), 60 * inFlight / latency)
     }
 
     public static func downloadSeconds(
-        requests: Int, requestSize: Int, isAudioPlaying: Bool, maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute
+        requests: Int, requestSize: Int, isAudioPlaying: Bool, maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute,
+        maxRequestsAtOnce: Int? = nil
     ) -> TimeInterval {
         guard requests > 0 else { return 0 }
-        return Double(requests)
-            / startsPerMinute(requestSize: requestSize, isAudioPlaying: isAudioPlaying, maxStartsPerMinute: maxStartsPerMinute) * 60
+        let starts = startsPerMinute(
+            requestSize: requestSize, isAudioPlaying: isAudioPlaying, maxStartsPerMinute: maxStartsPerMinute,
+            maxRequestsAtOnce: maxRequestsAtOnce)
+        return Double(requests) / starts * 60
     }
 
     /// The markup of one request at `speed` with no other wrapper: the prosody rate at any

@@ -49,6 +49,9 @@ actor DownloadRunner {
         /// The text of the download's range its fingerprints already hold, and the range's
         /// own text, in UTF-16 units: where a new download's count starts.
         var heldText: @Sendable (_ download: StoredDownload) async -> (heldUnits: Int, rangeUnits: Int) = { _ in (0, 0) }
+        /// Stored audio of the book was removed here (a deleted download's part): what the
+        /// scheduler read of it is forgotten (`SynthesisScheduler.storedAudioRemoved`).
+        var audioRemoved: @Sendable (_ bookID: String) async -> Void = { _ in }
     }
 
     struct Dependencies: Sendable {
@@ -132,7 +135,7 @@ actor DownloadRunner {
     private nonisolated let progressNow = ReportedProgress()
 
     // Handed from an event to the effect that writes it.
-    private var lastStored: [DownloadID: (cursor: TextPosition, characters: Int, counted: Int)] = [:]
+    private var lastStored: [DownloadID: (cursor: TextPosition?, characters: Int, counted: Int)] = [:]
     private var pendingVoice: [DownloadID: StoredDownloadVoice] = [:]
     private var pendingEnd: [DownloadID: (end: TextPosition, totalCharacters: Int)] = [:]
     /// Rows deleted by `deleteRows`, and the audio to remove once responses settled.
@@ -251,6 +254,12 @@ actor DownloadRunner {
 
     func setNotifications(_ on: Bool) {
         notificationsOn = on
+    }
+
+    /// What the records compare with changed (the voices, their speeds, Play First): they
+    /// are assembled again.
+    func refreshRecords() {
+        publish()
     }
 
     func recordStream() -> AsyncStream<[DownloadRecord]> {
@@ -494,8 +503,11 @@ actor DownloadRunner {
             await refreshRows()
         case .writeEnd(let id):
             guard let extended = pendingEnd.removeValue(forKey: id) else { return }
-            _ = await retried { () async throws(StorageError) in
+            // Two failures pause the download (rule 6): with its old end it has nothing to do.
+            if case .failure(let error) = await retried({ () async throws(StorageError) in
                 try await store.setEnd(id: id, end: extended.end, totalCharacters: extended.totalCharacters, isTopUp: true)
+            }) {
+                await perform(machine.handle(.checkpointFailed(id, diskFull: Self.isDiskFull(error))), for: event)
             }
             await refreshRows()
         case .writeKeptEnd(let id):
@@ -519,6 +531,8 @@ actor DownloadRunner {
             guard !ids.isEmpty else { return }
             let removed = try? await dependencies.audioStore.remove(ids: ids)
             Self.logger.info("released \(removed?.pieceIDs.count ?? 0, privacy: .public) pieces of \(id.rawValue, privacy: .public)")
+            // Also after a failure: some of it may be gone.
+            await dependencies.hooks.audioRemoved(row.bookID)
         case .raiseStopFlag:
             dependencies.stopFlag.raise()
         case .clearStopFlag:
@@ -611,7 +625,8 @@ actor DownloadRunner {
         let done = min(row.doneCharacters + stored.characters, max(row.totalCharacters - 1, row.doneCharacters))
         let store = dependencies.store
         let result = await retried { () async throws(StorageError) in
-            try await store.checkpoint(id: id, cursor: stored.cursor, doneCharacters: done, countedDelta: stored.counted)
+            try await store.checkpoint(
+                id: id, cursor: stored.cursor ?? row.cursor, doneCharacters: done, countedDelta: stored.counted)
         }
         if case .failure(let error) = result {
             Self.logger.error("checkpoint failed \(id.rawValue, privacy: .public)")
@@ -812,6 +827,10 @@ actor DownloadRunner {
         }
         let words = await wording(of: .downloading(row.id))
         let progressNow = progressNow
+        // A new task's progress starts at zero, as `taskAttached` starts counting again: the
+        // launch handler reads this before it attaches, and an earlier task's last report
+        // would hold the new ring still.
+        progressNow.value = (0, 0)
         let events = ContinuedTaskEvents(
             attached: { [weak self] task in Task { await self?.taskAttached(task) } },
             raiseStopFlag: { [stopFlag = dependencies.stopFlag] in stopFlag.raise() },

@@ -316,7 +316,7 @@ final class DownloadEventRecorder: Sendable {
 
     var events: [DownloadEvent] { recorded.withLock { $0 } }
 
-    var stored: [(cursor: TextPosition, characters: Int, counted: Int, bytes: Int)] {
+    var stored: [(cursor: TextPosition?, characters: Int, counted: Int, bytes: Int)] {
         events.compactMap {
             if case .stored(_, let cursor, let characters, let counted, let bytes, _) = $0 {
                 (cursor, characters, counted, bytes)

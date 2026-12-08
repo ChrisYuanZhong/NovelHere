@@ -151,14 +151,8 @@ public struct SeekUnits: Sendable, Hashable {
             return countedTarget(amount: amount, forward: forward, current: current, grain: .paragraph, walker: &walker)
 
         case .chapter:
-            var cursor = current
-            for _ in 0..<amount {
-                guard let next = forward ? walker.next(cursor) : walker.previous(cursor) else {
-                    return SeekResult(position: walker.position(cursor), boundary: forward ? .bookEnd : .bookStart)
-                }
-                cursor = next
-            }
-            return SeekResult(position: walker.position(cursor))
+            // A chapter seek of a nonzero amount returned above, at a chapter start.
+            return SeekResult(position: walker.position(current))
 
         case .character:
             let landing = forward

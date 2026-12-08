@@ -28,7 +28,9 @@ extension HereBookServices {
     /// What the Download sheet shows for `bookID` (design-3 §3), or why it has nothing to
     /// offer.
     public func downloadPlan(bookID: String) async -> DownloadPlanResult {
-        let ahead = await downloadRunner.current.entries.filter { $0.state != .finished }.count
+        // The active ones: a paused download is not in the queue, so the new one does not
+        // wait for it.
+        let ahead = await downloadRunner.current.queue.count
         return await makeDownloadPlan(
             bookID: bookID, downloadsAhead: ahead, background: await backgroundAvailability())
     }
@@ -205,8 +207,9 @@ extension HereBookServices {
         do throws(StorageError) {
             holds = try await database.downloads.all().map(\.hold)
         } catch {
-            // Without the holds nothing can be known safe to delete.
-            return
+            // Without the holds nothing can be known safe to delete: nothing was deleted,
+            // which the person is told.
+            throw .index
         }
         let pieces = try await audioStore.retentionPieces()
         let reserved = await reservedPieces(pieces)
@@ -238,7 +241,8 @@ extension HereBookServices {
             topUp: { download, seconds in await link.services?.downloadTopUp(download, storedSeconds: seconds) },
             reserved: { pieces in await link.services?.reservedPieces(pieces) ?? Set(pieces.map(\.id)) },
             records: { rows, machine in await link.services?.makeDownloadRecords(rows, machine: machine) ?? [] },
-            heldText: { download in await link.services?.downloadHeldText(download) ?? (0, 0) })
+            heldText: { download in await link.services?.downloadHeldText(download) ?? (0, 0) },
+            audioRemoved: { bookID in await link.services?.scheduler.storedAudioRemoved(bookID: bookID) })
     }
 
     /// The text of `download`'s range its fingerprints already hold, and the range's own

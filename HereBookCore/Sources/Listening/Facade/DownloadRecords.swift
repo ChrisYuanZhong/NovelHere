@@ -62,21 +62,43 @@ enum DownloadRecords {
         var pieces: [PieceSummary] = []
     }
 
+    /// A held piece as `voiceSeconds` takes it.
+    struct HeldPiece: Sendable {
+        var fingerprint: VoiceFingerprint
+        var start: TextPosition
+        var duration: TimeInterval
+    }
+
+    /// Each voice's listening seconds, by its place in `voices`. Two voices may share a
+    /// fingerprint (the same settings on another key): a piece counts once, for the last of
+    /// them that took over at or before its start, or the first of them when none did.
+    static func voiceSeconds(_ voices: [StoredDownloadVoice], pieces: [HeldPiece]) -> [TimeInterval] {
+        var seconds = [TimeInterval](repeating: 0, count: voices.count)
+        for piece in pieces {
+            let owners = voices.indices.filter { voices[$0].fingerprint == piece.fingerprint }
+            guard let owner = owners.last(where: { voices[$0].from <= piece.start }) ?? owners.first else { continue }
+            seconds[owner] += piece.duration
+        }
+        return seconds
+    }
+
     /// One record.
     static func record(
         _ row: StoredDownload, bookTitle: String, chapterTitles: [Int: String], startChapterHash: String?,
         pieces: [PieceSummary], machine: DownloadMachine, current: Current, continueCandidate: DownloadFailover.Candidate?
     ) -> DownloadRecord {
         let held = row.hold.held(in: pieces)
-        var secondsByFingerprint: [VoiceFingerprint: TimeInterval] = [:]
-        for piece in held.pieces {
-            secondsByFingerprint[piece.fingerprint, default: 0] += piece.duration
-        }
-        let voices = row.voices.map { voice in
+        let seconds = voiceSeconds(row.voices, pieces: held.pieces.map {
+            HeldPiece(
+                fingerprint: $0.fingerprint, start: TextPosition(chapterIndex: $0.chapterIndex, utf16Offset: $0.utf16Range.lowerBound),
+                duration: $0.duration)
+        })
+        let voices = row.voices.indices.map { index in
+            let voice = row.voices[index]
             let config = current.configs[voice.configID]
             return DownloadRecord.Voice(
                 configID: voice.configID, displayName: voice.displayName, fingerprint: voice.fingerprint, from: voice.from,
-                reason: voice.reason, listeningSeconds: secondsByFingerprint[voice.fingerprint] ?? 0,
+                reason: voice.reason, listeningSeconds: seconds[index],
                 isEditedSince: isEditedSince(voice, now: config?.voice, speed: row.speed),
                 isConfigAvailable: config?.isAvailable ?? false)
         }
@@ -185,8 +207,10 @@ extension HereBookServices {
         guard row.state != .finished, let last = row.voices.last, current.configs[last.configID]?.isAvailable != true else {
             return nil
         }
+        // Gone or off is not a failed key: other voices on its key may take over (the
+        // download's own voices are not offered again: `tried`).
         return downloadFailoverCandidates(
-            bookLanguage: language, jobSpeed: row.speed, failedConfigIDs: [last.configID],
+            bookLanguage: language, jobSpeed: row.speed, failedConfigIDs: [],
             tried: Set(row.voices.map(\.configID))).first
     }
 }

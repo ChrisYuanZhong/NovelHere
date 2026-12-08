@@ -468,3 +468,25 @@ import TTSControl
         #expect(rig.services.oneOffRequestsSent == 0)
     }
 }
+
+/// A voice an earlier build imported keeps whatever its row holds: a pitch or a style
+/// strength that is not a usable number reads as none, and never traps.
+@Suite struct AzureStoredValueTests {
+    @Test func aPitchThatIsNoPercentageReadsAsAnotherForm() {
+        #expect(AzurePitch.percent(of: "+10%") == 10)
+        #expect(AzurePitch.percent(of: "-5%") == -5)
+        #expect(AzurePitch.percent(of: nil) == 0)
+        for text in ["inf%", "nan%", "1e400%", "-1e300%", "+20Hz"] {
+            #expect(AzurePitch.percent(of: text) == nil)
+        }
+    }
+
+    @Test func aStyleStrengthThatIsNoNumberReadsAsNone() {
+        #expect(AzureStyleDegree.value(of: "1.5") == 1.5)
+        #expect(AzureStyleDegree.value(of: "inf") == nil)
+        #expect(AzureStyleDegree.value(of: "nan") == nil)
+        #expect(AzureStyleDegree.text(1.5) == "1.5")
+        #expect(AzureStyleDegree.text(.infinity) == "1.0")
+        #expect(AzureStyleDegree.text(.nan) == "1.0")
+    }
+}

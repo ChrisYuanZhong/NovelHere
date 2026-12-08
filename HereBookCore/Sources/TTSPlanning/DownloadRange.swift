@@ -21,18 +21,23 @@ public struct DownloadPace: Sendable, Hashable {
         /// Anything else. The measured pace, which comes from Chinese text, is not used.
         case other
 
-        /// From the book's language tag ("zh-Hans", "zh-CN", "ja", "ko"): its primary
-        /// subtag. Nil when the book declares no language (a TXT book): use `detect(in:)`
-        /// on a sample of its text then.
+        /// From the book's language tag ("zh-Hans", "zh-CN", "yue", "ja", "ko"): its
+        /// primary subtag, when it names Chinese, Japanese or Korean. Nil for any other tag
+        /// and when the book declares none (a TXT book, "und", a wrong tag): use
+        /// `detect(in:)` on a sample of its text then, so a tag never makes a Chinese text
+        /// count as Latin.
         public init?(bookLanguage: String?) {
             guard let language = bookLanguage?.trimmingCharacters(in: .whitespacesAndNewlines), !language.isEmpty,
                   let primary = language.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first else {
                 return nil
             }
             switch primary {
-            case "zh", "ja": self = .cjk
-            case "ko": self = .korean
-            default: self = .other
+            // Chinese (the macrolanguage and its members, Classical Chinese, the ISO 639-2
+            // codes) and Japanese.
+            case "zh", "zho", "chi", "cmn", "yue", "wuu", "nan", "hak", "gan", "hsn", "cdo", "cjy", "lzh", "ja", "jpn":
+                self = .cjk
+            case "ko", "kor": self = .korean
+            default: return nil
             }
         }
 
@@ -283,8 +288,9 @@ public struct DownloadRange: Sendable, Hashable {
             value = parsed
         } else if let plain = Double(trimmed) {
             value = plain
-        } else if trimmed.allSatisfy(\.isNumber) {
-            // Digits only, too many for the parser: more than any book.
+        } else if trimmed.allSatisfy({ $0.isASCII && $0.isWholeNumber }) {
+            // Digits 0-9 only, too many for the parser: more than any book. Other numerals
+            // ("½", "²", "二") are not a number of hours.
             value = .infinity
         } else {
             return nil

@@ -108,6 +108,11 @@ import Testing
         #expect(abs(DownloadEstimate.startsPerMinute(requestSize: 1_000, isAudioPlaying: true) - 60 / 10.5) < 1e-9)
         // A key with a lower limit of its own: its limiter's share for downloads.
         #expect(DownloadEstimate.startsPerMinute(requestSize: 300, isAudioPlaying: false, maxStartsPerMinute: 8) == 8)
+        // One request at once (an OpenAI-compatible voice's default) halves the pace.
+        #expect(abs(DownloadEstimate.startsPerMinute(
+            requestSize: 1_000, isAudioPlaying: false, maxRequestsAtOnce: 1) - 60 / 10.5) < 1e-9)
+        // Requests per Minute 3 leaves the download 1 start a minute.
+        #expect(DownloadEstimate.startsPerMinute(requestSize: 300, isAudioPlaying: false, maxStartsPerMinute: 1) == 1)
         let idle = DownloadEstimate(inputs(hours: 15))
         let playing = DownloadEstimate(inputs(hours: 15, playing: true))
         #expect(abs(playing.downloadSeconds - 2 * idle.downloadSeconds) < 1)

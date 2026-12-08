@@ -100,6 +100,8 @@ struct DownloadEndToEndTests {
         let all = Set(try await rig.heldPieces(first).map(\.id))
         #expect(!shared.isEmpty)
         #expect(shared.isSubset(of: all))
+        let chapter = ChapterKey(bookID: book.id, chapterIndex: 0)
+        _ = await rig.services.scheduler.chapterAudio(for: chapter)
 
         await rig.services.deleteDownload(first)
         await rig.run(until: { await rig.services.downloadRunner.pendingTails == 0 }, limit: 30)
@@ -108,6 +110,9 @@ struct DownloadEndToEndTests {
         // The second download's audio stays; the rest of the first's is gone.
         #expect(shared.isSubset(of: left))
         #expect(all.subtracting(shared).isDisjoint(with: left))
+        // The scheduler no longer offers a removed piece to playback.
+        let audio = try #require(await rig.services.scheduler.chapterAudio(for: chapter))
+        #expect(Set(audio.voices.flatMap { $0.coverage.pieces.map(\.id) }).isSubset(of: left))
         #expect(Set(try await rig.heldPieces(second).map(\.id)) == shared)
         #expect(try rig.storeProblems().isEmpty)
     }
@@ -218,6 +223,17 @@ struct DownloadEndToEndTests {
             if finished?.state == .finished { break }
         }
         #expect(finished?.state == .finished)
+        #expect(finished?.matchesCurrentSettings == true)
+
+        // Another speed for the voice: the record says at once that it no longer matches.
+        try await rig.services.saveAzureVoice(id: TestContent.configID, AzureVoiceChanges(speed: 1.5))
+        await rig.settle()
+        var changed: DownloadRecord?
+        for _ in 0..<40 {
+            changed = await records.next()?.first { $0.id == id }
+            if changed?.matchesCurrentSettings == false { break }
+        }
+        #expect(changed?.matchesCurrentSettings == false)
     }
 
     // MARK: - Through the API (the planner's plan and range)
@@ -253,6 +269,16 @@ struct DownloadEndToEndTests {
             return
         }
         #expect(next.downloadsAhead == 0)
+
+        // A paused download is not ahead of a new one: nothing waits for it.
+        let paused = try await rig.services.startDownload(next, hours: 1, allowsCellular: false, notify: false)
+        await rig.services.pauseDownload(paused)
+        await rig.settle()
+        guard case .ready(let third) = await rig.services.downloadPlan(bookID: book.id) else {
+            Issue.record("no third plan")
+            return
+        }
+        #expect(third.downloadsAhead == 0)
     }
 
     @Test func aShortfallExtendsTheRangeAtMostTwice() async throws {
@@ -267,6 +293,24 @@ struct DownloadEndToEndTests {
         #expect(row.topUps <= DownloadTopUp.maxSteps)
         #expect(row.end > end)
         #expect(try rig.storeProblems().isEmpty)
+    }
+
+    @Test func aVoiceTurnedOffOffersAnotherVoiceOnTheSameKey() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        try await rig.importConfig(id: "hb-test-azure-yunxi", voice: "zh-CN-YunxiNeural")
+        let id = try await rig.startDownload(book)
+        await rig.run(until: { (try? await rig.heldPieces(id).count) ?? 0 >= 1 }, limit: 120)
+
+        try await rig.services.setConfigEnabled(false, id: TestContent.configID)
+        await rig.settle()
+        var records = rig.services.downloads().makeAsyncIterator()
+        var offered: DownloadFailover.Candidate?
+        for _ in 0..<40 {
+            offered = await records.next()?.first { $0.id == id }?.continueCandidate
+            if offered != nil { break }
+        }
+        #expect(offered?.configID == "hb-test-azure-yunxi")
     }
 
     @Test func continueWithAnotherVoiceAfterTheConfigIsRemoved() async throws {

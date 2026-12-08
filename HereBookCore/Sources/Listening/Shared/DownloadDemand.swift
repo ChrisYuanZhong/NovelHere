@@ -177,10 +177,11 @@ public enum DownloadShortReason: String, Sendable, Hashable, Codable, CaseIterab
 /// `SynthesisScheduling.downloadEvents()`, so `SchedulerEvent`'s exhaustive switches stay).
 /// Sent after the flight is settled.
 public enum DownloadEvent: Sendable, Hashable {
-    /// A piece of the download was stored: the new cursor (the first hole after it as far
-    /// as the pass knows), its TTS characters, the counted characters its request reserved,
-    /// its bytes and its listening seconds.
-    case stored(DownloadID, cursor: TextPosition, characters: Int, counted: Int, bytes: Int, seconds: TimeInterval)
+    /// A piece of the download was stored: the new cursor (the first hole as far as the
+    /// pass knows; nil when the pass did not look, as for a download that no longer runs,
+    /// and the cursor stays), its TTS characters, the counted characters its request
+    /// reserved, its bytes and its listening seconds.
+    case stored(DownloadID, cursor: TextPosition?, characters: Int, counted: Int, bytes: Int, seconds: TimeInterval)
     /// Every sentence of the range is covered for its fingerprints (or excluded).
     case covered(DownloadID)
     /// It sends nothing now, for `wait`, until `wakeAt` (listening-clock seconds) or an
