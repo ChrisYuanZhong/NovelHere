@@ -67,8 +67,22 @@ enum ServerHintParser {
     }
 
     /// "try again in 26 seconds", "retry after 2 minutes", and OpenAI's short forms "try
-    /// again in 20s", "1.5s" and "120ms".
+    /// again in 20s", "1.5s" and "120ms", also compound ones such as "6m0s" or "1h2m3s".
     static func statedWait(in text: String) -> TimeInterval? {
+        let compound = /(?:try again|retry)\s+(?:in|after)\s+((?:\d{1,9}(?:\.\d+)?(?:ms|h|m|s))+)\b/
+        if let match = text.firstMatch(of: compound) {
+            var total: TimeInterval = 0
+            for part in match.1.matches(of: /(\d{1,9}(?:\.\d+)?)(ms|h|m|s)/) {
+                guard let amount = Double(part.1) else { return nil }
+                switch part.2 {
+                case "ms": total += amount / 1_000
+                case "m": total += amount * 60
+                case "h": total += amount * 3_600
+                default: total += amount
+                }
+            }
+            return total
+        }
         let pattern = /(?:try again|retry)\s+(?:in|after)\s+(\d{1,9}(?:\.\d+)?)\s*(milliseconds?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|h)\b/
         guard let match = text.firstMatch(of: pattern), let amount = Double(match.1) else { return nil }
         switch match.2 {

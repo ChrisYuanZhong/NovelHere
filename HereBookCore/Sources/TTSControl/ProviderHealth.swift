@@ -399,9 +399,6 @@ public struct ProviderHealth: Sendable, Equatable {
     /// - Parameter bufferedSeconds: audio ahead of the playhead, assumed to drain in real
     ///   time; `.infinity` when nothing is playing.
     public func probeSchedule(now: TimeInterval, bufferedSeconds: TimeInterval, localVoicePlayingForThis: Bool = false) -> ProbeSchedule {
-        let rejectionFloor = (lastRejectionAt ?? -.infinity) + configuration.minSecondsAfterRejection
-        let serverFloor = serverWaitUntil ?? -.infinity
-
         switch state {
         case .healthy:
             return .flow
@@ -410,7 +407,7 @@ public struct ProviderHealth: Sendable, Equatable {
             return probeRequestedAt.map { .probe(at: $0) } ?? .waitForUser
 
         case .rateLimited(let until, _):
-            let floor = max(floorExempt ? until : rejectionFloor, serverFloor)
+            let floor = probeFloor(until: until)
             if let requested = probeRequestedAt { return .probe(at: max(requested, floor)) }
             var time = min(until, now + max(0, bufferedSeconds - configuration.probeLeadSeconds))
             if localVoicePlayingForThis, let last = lastRejectionAt {
@@ -419,7 +416,7 @@ public struct ProviderHealth: Sendable, Equatable {
             return .probe(at: max(time, floor))
 
         case .quotaSuspected, .quotaExhausted:
-            let floor = max(rejectionFloor, serverFloor)
+            let floor = max(rejectionFloor, serverWaitUntil ?? -.infinity)
             if let requested = probeRequestedAt { return .probe(at: max(requested, floor)) }
             if let stated = quotaStatedProbeAt { return .probe(at: max(stated, floor)) }
             let entered = quotaEnteredAt ?? now
@@ -449,14 +446,33 @@ public struct ProviderHealth: Sendable, Equatable {
         switch state {
         case .healthy:
             false
-        case .rateLimited(let until, _):
-            now + max(0, bufferedSeconds) < until
+        case .rateLimited:
+            now + max(0, bufferedSeconds) < (rateLimitEndsAt ?? now)
         case .quotaSuspected, .quotaExhausted, .authFailed, .configError:
             true
         }
     }
 
+    /// While `rateLimited`: the earliest time a request may go again, the wait itself
+    /// raised to the floors the probe schedule keeps (30 s after the last 429 except case
+    /// (a), and any wait the server stated). The selector, the UI's countdown and the
+    /// "buffer will not last the wait" test judge by this, not by the bare wait. Nil in
+    /// every other state.
+    public var rateLimitEndsAt: TimeInterval? {
+        guard case .rateLimited(let until, _) = state else { return nil }
+        return max(until, probeFloor(until: until))
+    }
+
     // MARK: - Internals
+
+    private var rejectionFloor: TimeInterval {
+        (lastRejectionAt ?? -.infinity) + configuration.minSecondsAfterRejection
+    }
+
+    /// No probe of a rate-limited config goes before this.
+    private func probeFloor(until: TimeInterval) -> TimeInterval {
+        max(floorExempt ? until : rejectionFloor, serverWaitUntil ?? -.infinity)
+    }
 
     private mutating func enterRateLimited<R: RandomNumberGenerator>(
         consecutive: Int, serverWait: TimeInterval?, context: RateLimitContext, now: TimeInterval, using generator: inout R

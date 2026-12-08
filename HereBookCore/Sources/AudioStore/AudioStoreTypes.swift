@@ -98,29 +98,3 @@ public struct Reconciliation: Sendable {
         self.stored = stored
     }
 }
-
-/// How much audio one book has stored (the storage management screen, PLAN 6.3).
-public struct BookAudioSummary: Sendable, Equatable, Identifiable {
-    public var bookID: String
-    public var pieceCount: Int
-    public var byteCount: Int64
-    /// Seconds of audio at 1x.
-    public var seconds: TimeInterval
-    /// The part of the above that is pinned, which the size cap does not count.
-    public var pinnedByteCount: Int64
-    public var pinnedSeconds: TimeInterval
-
-    public init(
-        bookID: String, pieceCount: Int = 0, byteCount: Int64 = 0, seconds: TimeInterval = 0,
-        pinnedByteCount: Int64 = 0, pinnedSeconds: TimeInterval = 0
-    ) {
-        self.bookID = bookID
-        self.pieceCount = pieceCount
-        self.byteCount = byteCount
-        self.seconds = seconds
-        self.pinnedByteCount = pinnedByteCount
-        self.pinnedSeconds = pinnedSeconds
-    }
-
-    public var id: String { bookID }
-}

@@ -181,7 +181,7 @@ private func disjoint(_ sent: [ListeningSimulation.SentRecord]) -> Bool {
         #expect(piece?.range.upperBound == target)
     }
 
-    /// Decision 78 (the 22:56:52Z switch of 2026-12-01): "上一句" moves the playhead to the
+    /// Decision 80 (7) (the 22:56:52Z switch of 2026-12-01): "上一句" moves the playhead to the
     /// sentence before; when that sentence has no audio, it is what the listener waits for,
     /// so it is bought first, and the back-fill before it after it. Bought the other way
     /// round, the playhead's piece came behind the seek pacing (about 4.3 s) and the 4 s

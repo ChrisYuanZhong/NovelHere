@@ -25,7 +25,7 @@ extension SynthesisScheduler {
             gate.register(
                 config.id, host: config.host, tier: config.config.tier,
                 hasSucceededBefore: config.config.hasSucceededBefore, isEnabled: true,
-                credentialsChanged: credentialsChanged, healthConfiguration: dependencies.healthConfiguration)
+                credentialsChanged: credentialsChanged, healthConfiguration: dependencies.healthConfiguration, now: now)
             if before?.config != config.config { heldForSecrets.remove(config.id) }
         }
         for gone in previous.usable where roster.usable(gone.id) == nil {
@@ -184,7 +184,9 @@ extension SynthesisScheduler {
                 return ConfigLinkStatus(configID: config.id, state: .unusable)
             }
             var retry: TimeInterval?
-            if case .rateLimited(let until, _) = state { retry = max(0, (until - now).rounded(.up)) }
+            if case .rateLimited = state, let until = gate.health(for: config.id)?.rateLimitEndsAt {
+                retry = max(0, (until - now).rounded(.up))
+            }
             return ConfigLinkStatus(configID: config.id, state: LinkState(state), retryInSeconds: retry)
         }
         let active = activeConfigID.flatMap(roster.usable)

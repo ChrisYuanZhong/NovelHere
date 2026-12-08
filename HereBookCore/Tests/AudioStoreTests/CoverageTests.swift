@@ -100,7 +100,7 @@ struct CoverageTests {
             try await storeComplete(store, piece, bytes: audio(planned.characterCount * 100), seconds: Double(planned.characterCount) * 0.2)
         }
         #expect(fixture.index.rows.count == 8)
-        let before = try await store.storageSummary()
+        let before = try await store.retentionPieces()
 
         // Now the setting says 400.
         let coverage = try await store.coverage(bookID: bookA, chapterIndex: 0, fingerprint: voice, sentences: sentences)
@@ -112,8 +112,8 @@ struct CoverageTests {
         #expect(abs(coverage.coveredDuration(from: 0) - 80) < 1e-9)
         #expect(preview == .nothing)
         #expect(try await store.removeInvalidated(bookID: bookA, chapterIndex: 0, current: sentences, proposed: sentences) == .nothing)
-        #expect(try await store.storageSummary() == before)
-        #expect(before.map(\.byteCount) == [40_000])
+        #expect(try await store.retentionPieces() == before)
+        #expect(before.map(\.byteCount).reduce(0, +) == 40_000)
     }
 
     @Test func anotherSentenceSplitInvalidatesNoByte() async throws {

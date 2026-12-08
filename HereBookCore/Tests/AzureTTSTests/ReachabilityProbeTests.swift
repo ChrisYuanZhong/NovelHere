@@ -118,6 +118,34 @@ struct ReachabilityProbeTests {
         #expect(elapsed < .seconds(3))
     }
 
+    /// A status that arrived in time is an answer, also when the body is still trickling
+    /// in at the deadline: rule 2 passes on the status, and the body is of no interest.
+    /// (The type is stated: without one URLSession holds the response back to sniff it.)
+    @Test func aStatusBeforeTheDeadlineIsAnAnswerThoughItsBodyOutlastsIt() async throws {
+        let server = try await LoopbackServer.start { connection, _ in
+            _ = await connection.readRequest()
+            await connection.send(responseHead(401, ["Content-Type: application/json", "Content-Length: 60"]))
+            for _ in 0..<60 {
+                await connection.send(" ")
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        let harness = try Harness(port: server.port)
+        var request = harness.checkRequest
+        request.connectTimeoutSeconds = 0.4
+        request.answerTimeoutSeconds = 0.4
+
+        let clock = ContinuousClock()
+        let started = clock.now
+        let result = await harness.client.probe(request)
+        let elapsed = clock.now - started
+        guard case .answered(status: 401, _) = result.check else {
+            Issue.record("not answered: \(result)")
+            return
+        }
+        #expect(elapsed < .seconds(3))
+    }
+
     @Test func cancelingTheCallingTaskEndsTheCheckAsCanceled() async throws {
         let received = Signal()
         let server = try await LoopbackServer.start { connection, _ in

@@ -26,7 +26,8 @@ enum NowPlayingDictionary {
 
     static func make(_ info: NowPlayingInfo) -> [String: Any] {
         var values: [String: Any] = [
-            MPMediaItemPropertyTitle: info.chapterTitle,
+            // Decision 75: the book's title for an untitled chapter, as the players show it.
+            MPMediaItemPropertyTitle: info.chapterTitle.isEmpty ? info.bookTitle : info.chapterTitle,
             MPMediaItemPropertyAlbumTitle: info.bookTitle,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: info.elapsedSeconds,
             MPNowPlayingInfoPropertyPlaybackRate: info.rate,

@@ -228,25 +228,6 @@ struct RetentionTests {
 
     // MARK: - Figures and flags
 
-    @Test func theStorageSummaryCountsSettledAudioPerBook() async throws {
-        let store = fixture.store()
-        _ = try await storePieces(store, 0..<3, book: bookA)
-        _ = try await storePieces(store, 3..<5, book: bookA, isPinned: true)
-        _ = try await storePieces(store, 0..<1, book: bookB)
-        let arriving = try await store.openSink(for: plannedPiece(sentences, 6..<7, book: bookB))
-        try await arriving.append(audio(700))
-        try await store.recordUnusable(plannedPiece(sentences, 7..<8, book: bookB))
-
-        let library = try await store.storageSummary()
-
-        #expect(library == [
-            BookAudioSummary(bookID: bookB, pieceCount: 1, byteCount: 1_000, seconds: 300, pinnedByteCount: 0, pinnedSeconds: 0),
-            BookAudioSummary(bookID: bookA, pieceCount: 5, byteCount: 5_000, seconds: 1_500, pinnedByteCount: 2_000, pinnedSeconds: 600),
-        ])
-        #expect(try await store.storageSummary(bookID: bookA) == [library[1]])
-        #expect(try await store.storageSummary(bookID: "no such book") == [])
-    }
-
     @Test func keepEverythingPinsWhatIsHeardWhileItIsStillArriving() async throws {
         let store = fixture.store()
         let stored = try await storePieces(store, 0..<2)

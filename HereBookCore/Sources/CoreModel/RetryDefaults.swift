@@ -72,7 +72,7 @@ public enum RetryDefaults {
     public static let earlyAttemptSpacingSeconds: TimeInterval = 60
     /// Consecutive fast checks that grant an early attempt. [U]
     public static let fastChecksForEarlyAttempt = 3
-    /// Decision 78: inside the loss gap, while the on-device voice stands in, the free check
+    /// Decision 80 (5): inside the loss gap, while the on-device voice stands in, the free check
     /// runs once a minute (during a long outage, once a minute, not the 5 s fast start; a
     /// trigger still checks at once) ...
     public static let gapCheckIntervalSeconds: TimeInterval = 60

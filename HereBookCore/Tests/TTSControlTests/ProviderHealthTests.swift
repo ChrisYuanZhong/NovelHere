@@ -59,6 +59,21 @@ import Testing
         #expect(health.probeTime(now: 106, bufferedSeconds: 0) == 130)
     }
 
+    /// The selector and the UI judge by the time a request may really go: a stated wait
+    /// shorter than the 30 s floor does not let a 10 s buffer count as outlasting it.
+    @Test func theWaitJudgedAgainstTheBufferIncludesTheThirtySecondFloor() {
+        let health = ProviderHealth.withoutJitter().rateLimited(at: 100, retryAfter: 1)
+        #expect(health.state == .rateLimited(until: 101, consecutive: 1))
+        #expect(health.rateLimitEndsAt == 130)
+        #expect(health.failureBelongsToConfig(now: 100, bufferedSeconds: 10))
+        #expect(!health.failureBelongsToConfig(now: 100, bufferedSeconds: 31))
+
+        // Case (a) has no floor: its own wait is the time.
+        let exempt = ProviderHealth.withoutJitter().rateLimited(at: 100, context: RateLimitContext(requestsInFlight: 2), startedAt: 99)
+        #expect(exempt.rateLimitEndsAt == 102)
+        #expect(ProviderHealth().rateLimitEndsAt == nil)
+    }
+
     /// Case (c), server capacity: 30, 60, 120, 240, 240 s.
     @Test func capacityLadderWithoutRetryAfter() {
         var health = ProviderHealth.withoutJitter(tier: .s0)

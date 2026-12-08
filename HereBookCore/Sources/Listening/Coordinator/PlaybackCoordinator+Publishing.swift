@@ -134,7 +134,7 @@ extension PlaybackCoordinator {
         if !force, let last = lastDemand, last.ignoringStayedTime == demand.ignoringStayedTime { return }
         lastDemand = demand
         let refreshes = demand.activity.isAudible
-            && (demand.stayedSeconds < Self.stayRampSeconds || demand.activity.localVoice != nil)
+            && (demand.stayedSeconds < Self.stayRampSeconds || (demand.activity.localVoice != nil && cloudMayHandBack))
         stayRefreshDeadline = refreshes ? now + Self.stayRefreshDelay(stayed: demand.stayedSeconds) : nil
         armTimer()
         if demand.trace != nil { traceStage(.demandSent) }
@@ -150,6 +150,14 @@ extension PlaybackCoordinator {
     /// time left in the sentence current, which the hand-off piece is aimed by (PLAN 6.7
     /// hand-off step 1: "the first sentence that begins at least the lead from now").
     static let stayRampRefreshSeconds = SeekBuyingDefaults.stayRefreshSeconds
+
+    /// A cloud piece may still come to take over from the on-device voice: the scheduler
+    /// does not say the cloud is unavailable (no config, the on-device voice chosen, none
+    /// usable, the store unavailable). Otherwise the on-device voice's refresh aims nothing.
+    var cloudMayHandBack: Bool {
+        if case .unavailable = link.outlook { return false }
+        return true
+    }
 
     /// When the refresh after a demand with `stayed` seconds stayed is due:
     /// `stayRampRefreshSeconds` later, or as the time stayed passes 3 s

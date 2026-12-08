@@ -90,11 +90,13 @@ final class ProbeTransfer: TaskEvents {
 
     private static func result(of state: State, error: (any Error)?) -> ProbeResult {
         if state.canceledByCaller { return .failed(urlErrorCode: URLError.Code.cancelled.rawValue) }
-        if state.deadlinePassed { return .failed(urlErrorCode: URLError.Code.timedOut.rawValue) }
         if let status = state.status {
-            // Any HTTP answer is an answer, also one whose body was cut afterward.
+            // Any HTTP answer is an answer, also one whose body was cut afterward, by the
+            // deadline too: the check passes on the status (PLAN 6.7 rule 2), and the body
+            // is of no interest.
             return .answered(status: status, roundTripSeconds: TransportEvidence.roundTripSeconds(state.transactions) ?? 0)
         }
+        if state.deadlinePassed { return .failed(urlErrorCode: URLError.Code.timedOut.rawValue) }
         let code = TransportFailure.urlErrorCode(of: error, challengeRefused: state.challengeRefused, answered: false)
         return .failed(
             urlErrorCode: code ?? URLError.Code.unknown.rawValue,

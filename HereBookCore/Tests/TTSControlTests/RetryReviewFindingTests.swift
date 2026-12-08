@@ -627,6 +627,9 @@ extension GateHarness {
         h.advance(571)
         h.check("b")
         #expect(h.action("b").textPermit?.planningCaps.sizeCeiling == nil)
+        // A host registered once that loss is ten minutes old starts as any new host does.
+        h.gate.register("c", host: HostKey("westeurope.tts.speech.microsoft.com"), now: h.now)
+        #expect(h.state("c") == .healthy)
     }
 }
 

@@ -223,9 +223,11 @@ struct MP3Framer {
     /// or a tag that the stream ends inside of.
     var heldByteCount: Int { buffer.count - cursor + (tagBytesToSkip > 0 ? unfinishedTagBytes : 0) }
 
-    /// Lets go of the bytes in front of the cursor once they are worth a move.
+    /// Lets go of the bytes in front of the cursor once they are worth a move: at least 4 kB
+    /// and at least half the buffer, so each byte is moved a bounded number of times also
+    /// when a whole body was appended at once.
     private mutating func compact() {
-        guard cursor >= 4_096 else { return }
+        guard cursor >= 4_096, cursor >= buffer.count / 2 else { return }
         buffer.removeFirst(cursor)
         bufferOffset += cursor
         cursor = 0

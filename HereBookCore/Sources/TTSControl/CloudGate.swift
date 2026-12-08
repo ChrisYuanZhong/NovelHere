@@ -141,10 +141,13 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     ///     for a config that is new to the gate only.
     ///   - credentialsChanged: the key (or anything else the service judges a request by)
     ///     was edited. The success history is kept unless the host changed too.
+    ///   - now: the gate's clock. A new host starts `degraded` after `restoreLosses` only
+    ///     while the restored loss is under 10 minutes old; nil (no clock) assumes it is.
     public mutating func register(
         _ config: ConfigID, host: HostKey, tier: ConfigTier = .unknown,
         hasSucceededBefore: Bool = false, isEnabled: Bool = true, credentialsChanged: Bool = false,
-        healthConfiguration: ProviderHealth.Configuration = ProviderHealth.Configuration()
+        healthConfiguration: ProviderHealth.Configuration = ProviderHealth.Configuration(),
+        now: TimeInterval? = nil
     ) {
         stamp += 1
         var owesCheck = false
@@ -168,7 +171,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
         }
         if links[host] == nil {
             var link = HostLink()
-            if let until = restoredTroubleUntil {
+            if let until = restoredTroubleUntil, now.map({ $0 < until }) ?? true {
                 link.startUnproven(ceiling: policy.smallPieceCharacters, until: until)
             }
             links[host] = link
@@ -301,7 +304,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     ///    permit carries the same limits as `PlanningCaps` for the planner
     ///    (`TextPermit.planningCaps`), so the caller derives nothing.
     ///
-    /// - Parameter userSize: the "每次请求字数" setting (clamped to 50...1000).
+    /// - Parameter userSize: the "每次请求字数" setting (clamped to `RequestSize.largestRange`, 50...4,096).
     public func nextAction(
         for config: ConfigID, purpose: TextPurpose = .playback, now: TimeInterval, demand: AudioDemand, userSize: Int
     ) -> GateAction<ConfigID> {
@@ -390,7 +393,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             gates.append((until, .governor))
         }
         if let latest = gates.max(by: { $0.until < $1.until }) {
-            // Decision 78: the check is free, so while the on-device voice stands in for
+            // Decision 80 (5): the check is free, so while the on-device voice stands in for
             // the cloud voice inside rule 4's gap, it runs once a minute. A passed one sends
             // no text; three fast ones after a failed one are the early attempt's trigger
             // ("the link has come back"), once per rung of the ladder: once they have
@@ -474,7 +477,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
         link.checkInFlight = nextID
         if link.checkSequenceStartedAt == nil { link.checkSequenceStartedAt = now }
         links[permit.host] = link
-        if permit.isForced { forcedCheckPending = false }
+        forcedCheckPending = false
         return CheckToken(
             host: permit.host, session: permit.session, id: nextID, isForced: permit.isForced, epoch: link.checkEpoch)
     }
@@ -539,7 +542,9 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             // Any answer means the report was stale: the path counts as available until
             // the monitor reports something else.
             pathOverridden = true
-            leaveOffline(now: now)
+            // The check proved its own session: the text after it runs there (rule 2,
+            // Connection), not on a new one nothing has proved.
+            leaveOffline(now: now, keepingSessionOf: token.host)
         }
         if result == .noPath { staleReportOverrideEnded(now: now) }
         guard var link = links[token.host] else { return verdict }
@@ -914,7 +919,10 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
         let wasOffline = isOffline
         path = newPath
         pathOverridden = false
-        forcedCheckPending = false
+        // A forced check is owed until one starts or a path is reported. The monitor the
+        // same play command re-creates reports `.unknown` and then, with truly no path,
+        // `.none` again: neither has done the check the command forces.
+        if newPath != .none, newPath != .unknown { forcedCheckPending = false }
 
         if newPath == .none {
             if policy.treatNoPathAsDegraded {
@@ -1009,12 +1017,11 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     }
 
     /// Something else got an answer from this host (a keyed voice-list fetch, for example).
-    /// It counts as a byte from the host and is a trigger; it starts a check, never text.
+    /// It is a trigger; it starts a check, never text. It ran on another session, so it is
+    /// not a byte on the session new text requests use (rule 2b).
     public mutating func hostAnswered(_ host: HostKey, now: TimeInterval) {
         guard var link = links[host] else { return }
         stamp += 1
-        link.lastByteAt = now
-        link.lastByteGeneration = link.generation
         link.restartCheckSequence()
         links[host] = link
     }
@@ -1162,13 +1169,15 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
         requestFailedWhileOffline = true
     }
 
-    private mutating func leaveOffline(now: TimeInterval) {
+    /// - Parameter checkedHost: the host whose forced check just passed on its current
+    ///   session; that session is kept. Every other host's session is retired.
+    private mutating func leaveOffline(now: TimeInterval, keepingSessionOf checkedHost: HostKey? = nil) {
         let brief = (offlineSince.map { now - $0 < policy.briefOfflineSeconds } ?? false) && !requestFailedWhileOffline
         offlineSince = nil
         requestFailedWhileOffline = false
         for host in links.keys {
             guard var link = links[host] else { continue }
-            link.generation += 1
+            if host != checkedHost { link.generation += 1 }
             link.restartCheckSequence()
             if brief {
                 // The previous state and size come back after one passed check.

@@ -70,7 +70,7 @@ extension PlaybackCoordinator {
                 retrySoonAfterRouteChange()
             }
         case .mediaServicesReset:
-            record(.mediaServicesReset)
+            record(.mediaServicesReset, route: await dependencies.session.route())
             do throws(PlaybackError) {
                 try await perform(.system(event))
             } catch {
