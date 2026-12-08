@@ -3,6 +3,7 @@ import CoreModel
 import Listening
 import ListeningContracts
 import ListeningCoordinator
+import ListeningShared
 import OSLog
 
 /// "Audiobook Continue" / "听书继续" (requests-4 decision 21): App Shortcut 1, with nothing
@@ -37,7 +38,9 @@ struct ContinueListeningIntent: AudioPlaybackIntent {
     static func plan(_ services: HereBookServices) async throws(IntentFailure) -> ContinuePlan {
         var positions = services.positions().makeAsyncIterator()
         let stored = await positions.next() ?? [:]
-        let books = Set((await services.currentBooks() ?? []).map(\.id))
+        // An unreadable shelf is said as such, not taken for an empty one.
+        guard let shelf = await services.currentBooks() else { throw .playback(.bookUnavailable(.storage)) }
+        let books = Set(shelf.map(\.id))
         let snapshot = services.coordinator.snapshot
         let plan = try ContinuePlan(
             openBookID: snapshot.book?.bookID, activeBookID: snapshot.activeBookID,

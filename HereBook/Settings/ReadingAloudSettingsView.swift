@@ -41,9 +41,9 @@ struct ReadingAloudSettingsView: View {
                 Text("Wait for Server Voice")
             } footer: {
                 if model.settings.fallsBackToOnDeviceVoice {
-                    Text("How long HereBook waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice’s server can’t be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play.")
+                    Text("How long HereBook waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice's server can't be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play.")
                 } else {
-                    Text("HereBook waits for the server voice however long it takes, even when the network or the voice’s server can’t be reached. An on-device voice reads only when no server voice can be used. Playback in the background pauses after a minute of silence until you press play.")
+                    Text("HereBook waits for the server voice however long it takes, even when the network or the voice's server can't be reached. An on-device voice reads only when no server voice can be used. Playback in the background pauses after a minute of silence until you press play.")
                 }
             }
             Section {
@@ -62,7 +62,7 @@ struct ReadingAloudSettingsView: View {
                 lineLength
                     .disabled(!model.settings.showsSentenceLyrics)
             } footer: {
-                Text("The player and the lock screen show the sentence being read under the chapter title, like a song’s lyrics. A long sentence is shown a line at a time, each line about Line Length long.")
+                Text("The player and the lock screen show the sentence being read under the chapter title, like a song's lyrics. A long sentence is shown a line at a time, each line about Line Length long.")
             }
             Section {
                 NavigationLink("Skip Steps") {

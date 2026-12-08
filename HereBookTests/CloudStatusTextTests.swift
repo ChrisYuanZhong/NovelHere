@@ -1,5 +1,6 @@
 import Foundation
 import Listening
+import ListeningContracts
 import ListeningShared
 import Testing
 @testable import HereBook
@@ -77,5 +78,16 @@ import Testing
         var config = VoiceEditorDraftTests.saved()
         config.link = ConfigLinkStatus(configID: config.id, state: .authFailed)
         #expect(config.statusText(hasCloudConsent: true) != nil)
+    }
+
+    /// A permission the listener turned off in the Settings app is said, with the link
+    /// there (PLAN 6.7 rule 1); a request's own restriction is the app's setting.
+    @Test(arguments: NetworkUnavailableReason.allCases)
+    func aRefusedPermissionIsSaid(reason: NetworkUnavailableReason) {
+        switch reason {
+        case .cellularDenied, .wifiDenied, .localNetworkDenied: #expect(reason.settingsText != nil)
+        case .vpnInactive, .requestForbidsCellular, .requestForbidsExpensive, .requestForbidsConstrained:
+            #expect(reason.settingsText == nil)
+        }
     }
 }

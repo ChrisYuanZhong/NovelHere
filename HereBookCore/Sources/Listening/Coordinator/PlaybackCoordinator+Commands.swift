@@ -313,6 +313,7 @@ extension PlaybackCoordinator {
         sleepTimer = nil
         notice = nil
         noticeDeadline = nil
+        expiredNoticeID = nil
         hasEnded = false
         book?.hasListeningPosition = false
         book?.resumedAt = nil
@@ -413,6 +414,7 @@ extension PlaybackCoordinator {
         sleepTimer = nil
         notice = nil
         noticeDeadline = nil
+        expiredNoticeID = nil
         book = nil
         isHandedOff = false
         hasEnded = false

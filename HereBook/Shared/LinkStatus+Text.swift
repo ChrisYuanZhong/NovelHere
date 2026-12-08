@@ -89,8 +89,8 @@ extension NetworkUnavailableReason {
         switch self {
         case .cellularDenied: String(localized: "Cellular data is turned off for HereBook.")
         case .wifiDenied: String(localized: "Wireless data is turned off for HereBook.")
-        case .localNetworkDenied, .vpnInactive, .requestForbidsCellular, .requestForbidsExpensive,
-             .requestForbidsConstrained: nil
+        case .localNetworkDenied: String(localized: "Local Network is turned off for HereBook.")
+        case .vpnInactive, .requestForbidsCellular, .requestForbidsExpensive, .requestForbidsConstrained: nil
         }
     }
 }

@@ -61,6 +61,7 @@ extension PlaybackCoordinator {
         clearRetune()
         notice = nil
         noticeDeadline = nil
+        expiredNoticeID = nil
         seekGeneration &+= 1
         previousSentenceRequested = false
         stayed.reset(now: now)

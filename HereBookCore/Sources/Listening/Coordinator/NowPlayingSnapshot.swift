@@ -280,6 +280,11 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
     /// §7.4, §8.9 as C7 adapts them). Cleared after `SourceNotice.displaySeconds`, or at once
     /// when the new settings are heard.
     public var notice: SourceNotice?
+    /// The id of the last notice whose `SourceNotice.displaySeconds` ran out while what it
+    /// says is still true; nil once the new settings are heard, playback stops, another
+    /// book opens or a new notice comes. The app keeps that notice up under VoiceOver or
+    /// Switch Control until it is dismissed (WCAG 2.2.1), and only that one.
+    public var expiredNoticeID: UInt64?
     /// The open book has a listening position (requests-5 decisions 38–41): `sentence` is
     /// where listening resumes, which the reader marks while paused. False for a book opened
     /// to resume that was never listened to (its `sentence` is only where the book starts),
@@ -302,7 +307,8 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
         chapterDurationSeconds: TimeInterval? = nil, audibleSpeed: Double = PlaybackRate.normal,
         buffer: BufferLevel = .empty, link: LinkStatus = .initial,
         sleepTimer: SleepTimerStatus? = nil, lastError: PlaybackError? = nil, source: PlayingSource? = nil,
-        notice: SourceNotice? = nil, hasListeningPosition: Bool = false, activeBookID: String? = nil
+        notice: SourceNotice? = nil, expiredNoticeID: UInt64? = nil, hasListeningPosition: Bool = false,
+        activeBookID: String? = nil
     ) {
         self.hasListeningPosition = hasListeningPosition
         self.activeBookID = activeBookID
@@ -327,6 +333,7 @@ public struct NowPlayingSnapshot: Sendable, Equatable {
         self.lastError = lastError
         self.source = source
         self.notice = notice
+        self.expiredNoticeID = expiredNoticeID
     }
 
     /// Nothing open: what the coordinator starts with.

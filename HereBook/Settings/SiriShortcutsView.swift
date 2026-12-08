@@ -33,7 +33,7 @@ struct SiriShortcutsView: View {
                 SiriActionRow(
                     name: "Audiobook Move", systemImage: "arrow.left.arrow.right",
                     detail: LocalizedStringResource(
-                        "Moves back or forward by Siri’s steps, or to the last or next sentence, paragraph or chapter.",
+                        "Moves back or forward by Siri's steps, or to the last or next sentence, paragraph or chapter.",
                         comment: "Siri Shortcuts page: what Audiobook Move does; its options follow as sub-items (requests-9)."))
                 ForEach(Self.moveItems, id: \.self) { item in
                     switch item {
@@ -44,7 +44,7 @@ struct SiriShortcutsView: View {
                             StepSummaryRow(
                                 slot: slot, steps: steps,
                                 title: LocalizedStringResource(
-                                    "Siri’s Step",
+                                    "Siri's Step",
                                     comment: "Siri Shortcuts page: the row under a pair of moves that opens Siri's own step (requests-9)."),
                                 spokenTitle: Self.siriStepLabel(slot),
                                 // The size of the sub-items around it.
@@ -53,7 +53,7 @@ struct SiriShortcutsView: View {
                     }
                 }
             } footer: {
-                Text("Siri’s steps are for Siri only. The player’s buttons, and Previous and Next, have their own in Settings → Reading Aloud → Skip Steps.", comment: "Siri Shortcuts page: footer of the Audiobook Move section (requests-9).")
+                Text("Siri's steps are for Siri only. The player's buttons, and Previous and Next, have their own in Settings → Reading Aloud → Skip Steps.", comment: "Siri Shortcuts page: footer of the Audiobook Move section (requests-9).")
             }
             Section {
                 SiriActionRow(
@@ -81,7 +81,7 @@ struct SiriShortcutsView: View {
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
             } footer: {
-                Text("These work as soon as HereBook is installed: say “Hey Siri” (or “Siri”) and the phrase. Each phrase must include Audiobook, HereBook or 听书, which is Apple’s rule for app shortcuts. To use other words, make your own shortcut in the Shortcuts app.")
+                Text("These work as soon as HereBook is installed: say “Hey Siri” (or “Siri”) and the phrase. Each phrase must include Audiobook, HereBook or 听书, which is Apple's rule for app shortcuts. To use other words, make your own shortcut in the Shortcuts app.")
             }
         }
         .navigationTitle("Siri Shortcuts")
@@ -121,10 +121,10 @@ struct SiriShortcutsView: View {
         switch slot {
         case .buttonsJump, .siriJump:
             LocalizedStringResource(
-                "Siri’s step for Jump Back and Jump Forward", comment: "VoiceOver label of the Siri's Step row under Jump Back / Jump Forward.")
+                "Siri's step for Jump Back and Jump Forward", comment: "VoiceOver label of the Siri's Step row under Jump Back / Jump Forward.")
         case .buttonsGo, .siriGo:
             LocalizedStringResource(
-                "Siri’s step for Go Back and Go Forward", comment: "VoiceOver label of the Siri's Step row under Go Back / Go Forward.")
+                "Siri's step for Go Back and Go Forward", comment: "VoiceOver label of the Siri's Step row under Go Back / Go Forward.")
         }
     }
 
@@ -250,7 +250,7 @@ private struct SiriSleepTimerLengthRow: View {
                 Text("Sleep Timer Length")
             }
             .accessibilityValue(PlayerFormat.minutes(minutes))
-            Text("The player’s Sleep Timer and Sleep Timer on HereBook’s Home Screen icon use this length too.", comment: "Siri Shortcuts page: under the sleep timer length slider, the app's one length (decision 77); touching and holding the app icon offers Sleep Timer (decision 78).")
+            Text("The player's Sleep Timer and Sleep Timer on HereBook's Home Screen icon use this length too.", comment: "Siri Shortcuts page: under the sleep timer length slider, the app's one length (decision 77); touching and holding the app icon offers Sleep Timer (decision 78).")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

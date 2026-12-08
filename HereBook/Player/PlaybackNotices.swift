@@ -9,28 +9,22 @@ import SwiftUI
 struct PlaybackNoticeState: Equatable {
     /// What the screens show.
     private(set) var shown: SourceNotice?
-    /// The snapshot's notice as last received, and when it came.
-    private var live: SourceNotice?
-    private var liveSince: Date?
     private var source: PlayingSource?
     private var dismissedID: UInt64?
     private var announcedID: UInt64?
 
-    /// The coordinator clears a notice `SourceNotice.displaySeconds` after it came; a clear
-    /// sooner than this before that time means the new settings were heard.
-    static let timingSlack: TimeInterval = 0.75
-
-    /// Takes the snapshot's notice and source; returns a notice to announce (once per id).
-    /// - `holds`: VoiceOver or Switch Control is on; the notice stays until `dismiss()`.
-    ///   It still goes at once when the new settings are heard: the snapshot clears it
-    ///   before its time, or the download that held the new settings back stops playing.
+    /// Takes the snapshot's notice, the id of the notice whose time ran out
+    /// (`NowPlayingSnapshot.expiredNoticeID`) and the source; returns a notice to announce
+    /// (once per id).
+    /// - `holds`: VoiceOver or Switch Control is on; a notice whose time ran out stays until
+    ///   `dismiss()`. One that ended for another reason goes at once: its new settings were
+    ///   heard, playback stopped or another book opened (the snapshot no longer names it), or
+    ///   the download that held the new settings back stopped playing.
     mutating func receive(
-        _ notice: SourceNotice?, source newSource: PlayingSource?, holds: Bool, now: Date
+        _ notice: SourceNotice?, expiredID: UInt64?, source newSource: PlayingSource?, holds: Bool
     ) -> SourceNotice? {
         defer { source = newSource }
         if let notice {
-            if notice.id != live?.id { liveSince = now }
-            live = notice
             guard notice.id != dismissedID else {
                 shown = nil
                 return nil
@@ -40,13 +34,7 @@ struct PlaybackNoticeState: Equatable {
             announcedID = notice.id
             return notice
         }
-        if live != nil {
-            let timedOut = liveSince.map { now.timeIntervalSince($0) >= SourceNotice.displaySeconds - Self.timingSlack } ?? true
-            live = nil
-            liveSince = nil
-            if !(holds && timedOut) { shown = nil }
-        }
-        if shown != nil, !holds || (source != nil && newSource == nil) {
+        if let held = shown, !holds || held.id != expiredID || (source != nil && newSource == nil) {
             shown = nil
         }
         return nil
@@ -86,18 +74,21 @@ final class PlaybackNotices {
         return voiceOver || switchControl
     }
 
-    func update(notice: SourceNotice?, source: PlayingSource?, holds: Bool, now: Date = .now) {
+    func update(notice: SourceNotice?, expiredID: UInt64?, source: PlayingSource?, holds: Bool, now: Date = .now) {
         var notice = notice
+        var expiredID = expiredID
         var source = source
         #if DEBUG
             lastHolds = holds
             if let preview {
-                notice = preview.isShowing(now: now) ? preview.notice : nil
+                let isShowing = preview.isShowing(now: now)
+                notice = isShowing ? preview.notice : nil
+                expiredID = isShowing ? nil : preview.notice.id
                 source = preview.source
             }
         #endif
         self.source = source
-        if let announced = state.receive(notice, source: source, holds: holds, now: now) {
+        if let announced = state.receive(notice, expiredID: expiredID, source: source, holds: holds) {
             AccessibilityNotification.Announcement(String(localized: PlaybackNoticeText.text(for: announced))).post()
         }
     }
@@ -122,17 +113,19 @@ private struct PlaybackNoticeFeed: ViewModifier {
 
     private struct Input: Equatable {
         var notice: SourceNotice?
+        var expiredID: UInt64?
         var source: PlayingSource?
         var holds: Bool
     }
 
     func body(content: Content) -> some View {
         let input = Input(
-            notice: model.playing.notice, source: model.playing.source,
+            notice: model.playing.notice, expiredID: model.playing.expiredNoticeID, source: model.playing.source,
             holds: PlaybackNotices.holdsUntilDismissed(voiceOver: voiceOver, switchControl: switchControl))
         content
             .onChange(of: input, initial: true) { _, input in
-                PlaybackNotices.shared.update(notice: input.notice, source: input.source, holds: input.holds)
+                PlaybackNotices.shared.update(
+                    notice: input.notice, expiredID: input.expiredID, source: input.source, holds: input.holds)
             }
         #if DEBUG
             .onAppear {

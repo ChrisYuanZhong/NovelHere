@@ -221,6 +221,12 @@ import TTSPlanning
         await harness.advance(by: 6)
         #expect(harness.coordinator.snapshot.notice == nil)
         #expect(harness.coordinator.lastNoticeID == 1)
+        // Its time ran out while the download still plays: the snapshot says so, which lets
+        // the app hold it under VoiceOver; a stop ends it.
+        #expect(harness.coordinator.snapshot.expiredNoticeID == 1)
+        await harness.coordinator.stopListening(bookID: Fixture.bookID, readerPlace: nil, from: .fullPlayer)
+        await harness.settle()
+        #expect(harness.coordinator.snapshot.expiredNoticeID == nil)
     }
 
     @Test func changingPlayFirstChoosesWhatIsQueuedAgain() async throws {

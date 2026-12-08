@@ -183,84 +183,98 @@ struct PlayFirstTextTests {
 
     // MARK: - Which notice shows
 
-    private let start = Date(timeIntervalSinceReferenceDate: 0)
-
     @Test func aNoticeShowsAndIsAnnouncedOnce() {
         var state = PlaybackNoticeState()
         let first = notice(.startsAfterDownload(.speed), id: 1)
-        #expect(state.receive(first, source: nil, holds: false, now: start) == first)
+        #expect(state.receive(first, expiredID: nil, source: nil, holds: false) == first)
         #expect(state.shown == first)
         // The same notice again (another screen feeding it): no second announcement.
-        #expect(state.receive(first, source: nil, holds: false, now: start + 1) == nil)
+        #expect(state.receive(first, expiredID: nil, source: nil, holds: false) == nil)
         #expect(state.shown == first)
         // A new notice is announced.
         let second = notice(.startsAfterDownload(.voice), id: 2)
-        #expect(state.receive(second, source: nil, holds: false, now: start + 2) == second)
+        #expect(state.receive(second, expiredID: nil, source: nil, holds: false) == second)
         #expect(state.shown == second)
     }
 
     @Test func withoutAssistiveTechnologyTheNoticeGoesWithTheSnapshots() {
         var state = PlaybackNoticeState()
-        _ = state.receive(notice(.startsAfterDownload(.speed)), source: .download(xiaoxiao), holds: false, now: start)
-        _ = state.receive(nil, source: .download(xiaoxiao), holds: false, now: start + 6)
+        _ = state.receive(notice(.startsAfterDownload(.speed)), expiredID: nil, source: .download(xiaoxiao), holds: false)
+        _ = state.receive(nil, expiredID: 1, source: .download(xiaoxiao), holds: false)
         #expect(state.shown == nil)
     }
 
-    /// Under VoiceOver or Switch Control the notice stays after the snapshot's 6 s, until
+    /// Under VoiceOver or Switch Control the notice stays after its time ran out, until
     /// Dismiss; it doesn't come back for the same notice.
     @Test func underVoiceOverItStaysUntilDismissed() {
         var state = PlaybackNoticeState()
         let shown = notice(.startsAfterDownload(.speed), id: 7)
-        _ = state.receive(shown, source: .download(xiaoxiao), holds: true, now: start)
-        _ = state.receive(nil, source: .download(xiaoxiao), holds: true, now: start + 6)
+        _ = state.receive(shown, expiredID: nil, source: .download(xiaoxiao), holds: true)
+        _ = state.receive(nil, expiredID: 7, source: .download(xiaoxiao), holds: true)
         #expect(state.shown == shown)
-        _ = state.receive(nil, source: .download(xiaoxiao), holds: true, now: start + 60)
+        _ = state.receive(nil, expiredID: 7, source: .download(xiaoxiao), holds: true)
         #expect(state.shown == shown)
         state.dismiss()
         #expect(state.shown == nil)
         // A late snapshot that still holds it doesn't bring it back.
-        #expect(state.receive(shown, source: .download(xiaoxiao), holds: true, now: start + 61) == nil)
+        #expect(state.receive(shown, expiredID: nil, source: .download(xiaoxiao), holds: true) == nil)
         #expect(state.shown == nil)
     }
 
-    /// It still goes at once when the new settings are heard: the snapshot clears it before
-    /// its 6 s, or the download stops playing.
-    @Test func underVoiceOverItGoesWhenTheNewSettingsAreHeard() {
-        var early = PlaybackNoticeState()
-        _ = early.receive(notice(.downloadBypassed(.speed)), source: nil, holds: true, now: start)
-        _ = early.receive(nil, source: nil, holds: true, now: start + 2)
-        #expect(early.shown == nil)
+    /// It still goes at once when what it says ends, however late: the snapshot clears it
+    /// without naming it as expired (new settings heard, a stop, another book), the expired
+    /// one stops being named, or the download stops playing.
+    @Test func underVoiceOverItGoesWhenItIsNoLongerTrue() {
+        var heard = PlaybackNoticeState()
+        _ = heard.receive(notice(.downloadBypassed(.speed)), expiredID: nil, source: nil, holds: true)
+        _ = heard.receive(nil, expiredID: nil, source: nil, holds: true)
+        #expect(heard.shown == nil)
+
+        var stopped = PlaybackNoticeState()
+        _ = stopped.receive(notice(.startsAfterDownload(.speed)), expiredID: nil, source: .download(xiaoxiao), holds: true)
+        _ = stopped.receive(nil, expiredID: 1, source: .download(xiaoxiao), holds: true)
+        #expect(stopped.shown != nil)
+        _ = stopped.receive(nil, expiredID: nil, source: .download(xiaoxiao), holds: true)
+        #expect(stopped.shown == nil)
 
         var held = PlaybackNoticeState()
-        _ = held.receive(notice(.startsAfterDownload(.speed)), source: .download(xiaoxiao), holds: true, now: start)
-        _ = held.receive(nil, source: .download(xiaoxiao), holds: true, now: start + 6)
+        _ = held.receive(notice(.startsAfterDownload(.speed)), expiredID: nil, source: .download(xiaoxiao), holds: true)
+        _ = held.receive(nil, expiredID: 1, source: .download(xiaoxiao), holds: true)
         #expect(held.shown != nil)
-        _ = held.receive(nil, source: nil, holds: true, now: start + 30)
+        _ = held.receive(nil, expiredID: 1, source: nil, holds: true)
         #expect(held.shown == nil)
+    }
+
+    /// An earlier notice's expiry doesn't hold a later one.
+    @Test func onlyTheExpiredNoticeIsHeld() {
+        var state = PlaybackNoticeState()
+        _ = state.receive(notice(.startsAfterDownload(.speed), id: 2), expiredID: 1, source: .download(xiaoxiao), holds: true)
+        _ = state.receive(nil, expiredID: 1, source: .download(xiaoxiao), holds: true)
+        #expect(state.shown == nil)
     }
 
     @Test func turningVoiceOverOffLetsAHeldNoticeGo() {
         var state = PlaybackNoticeState()
-        _ = state.receive(notice(.playingDownload(.offline)), source: .download(xiaoxiao), holds: true, now: start)
-        _ = state.receive(nil, source: .download(xiaoxiao), holds: true, now: start + 6)
+        _ = state.receive(notice(.playingDownload(.offline)), expiredID: nil, source: .download(xiaoxiao), holds: true)
+        _ = state.receive(nil, expiredID: 1, source: .download(xiaoxiao), holds: true)
         #expect(state.shown != nil)
-        _ = state.receive(nil, source: .download(xiaoxiao), holds: false, now: start + 7)
+        _ = state.receive(nil, expiredID: 1, source: .download(xiaoxiao), holds: false)
         #expect(state.shown == nil)
     }
 
     @Test func aNewNoticeReplacesAHeldOne() {
         var state = PlaybackNoticeState()
-        _ = state.receive(notice(.startsAfterDownload(.speed), id: 1), source: .download(xiaoxiao), holds: true, now: start)
-        _ = state.receive(nil, source: .download(xiaoxiao), holds: true, now: start + 6)
+        _ = state.receive(notice(.startsAfterDownload(.speed), id: 1), expiredID: nil, source: .download(xiaoxiao), holds: true)
+        _ = state.receive(nil, expiredID: 1, source: .download(xiaoxiao), holds: true)
         let next = notice(.startsAfterDownload(.voice), id: 2)
-        #expect(state.receive(next, source: .download(xiaoxiao), holds: true, now: start + 8) == next)
+        #expect(state.receive(next, expiredID: nil, source: .download(xiaoxiao), holds: true) == next)
         #expect(state.shown == next)
     }
 
     /// A screen that appears after the snapshot cleared shows nothing (no notice to hold).
     @Test func nothingShowsWithNoNotice() {
         var state = PlaybackNoticeState()
-        #expect(state.receive(nil, source: .download(xiaoxiao), holds: true, now: start) == nil)
+        #expect(state.receive(nil, expiredID: 1, source: .download(xiaoxiao), holds: true) == nil)
         #expect(state.shown == nil)
         state.dismiss()
         #expect(state.shown == nil)

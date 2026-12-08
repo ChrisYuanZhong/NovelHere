@@ -55,6 +55,7 @@ extension PlaybackCoordinator {
         if case .downloadBypassed = found.kind, voicePreference == .onDevice { return }
         lastNoticeID = found.id
         notice = found
+        expiredNoticeID = nil
         noticeDeadline = now + SourceNotice.displaySeconds
         armTimer()
     }
@@ -106,17 +107,28 @@ extension PlaybackCoordinator {
     }
 
     /// The new settings are heard: an item of current audio (or the on-device voice) starts,
-    /// so the notice goes at once.
+    /// so the notice goes at once, and one whose time ran out is no longer true.
     func clearNoticeIfNewSettingsHeard(_ item: QueuedItem) {
-        guard notice != nil, pendingVoiceChange == nil else { return }
+        guard notice != nil || expiredNoticeID != nil, pendingVoiceChange == nil else { return }
         if case .cloud(let run) = item.content, run.layout.isFallback { return }
         if case .titlePause = item.content { return }
         clearNotice()
     }
 
+    /// The notice's `SourceNotice.displaySeconds` are up: it leaves the snapshot, which
+    /// names it in `expiredNoticeID` until what it says ends (the new settings heard, a stop,
+    /// another book or a new notice), so the app can keep it up under VoiceOver or Switch
+    /// Control (WCAG 2.2.1).
+    func expireNotice() {
+        let id = notice?.id
+        clearNotice()
+        expiredNoticeID = id
+    }
+
     func clearNotice() {
         notice = nil
         noticeDeadline = nil
+        expiredNoticeID = nil
         armTimer()
     }
 

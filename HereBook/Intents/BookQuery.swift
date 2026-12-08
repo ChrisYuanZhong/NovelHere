@@ -4,6 +4,7 @@ import Foundation
 import Listening
 import ListeningContracts
 import ListeningCoordinator
+import ListeningShared
 
 /// The books for a book parameter: the whole shelf, the book open for listening first (the
 /// "current book"), and search by title or author. It reads the library's list only, never
@@ -37,7 +38,8 @@ struct BookQuery: EntityStringQuery {
     @MainActor
     private func shelf(only identifiers: Set<String>? = nil) async throws(IntentFailure) -> [BookEntity] {
         let services = try await provider.services()
-        var records = await services.currentBooks() ?? []
+        // An unreadable shelf is said as such, not offered as an empty one.
+        guard var records = await services.currentBooks() else { throw .playback(.bookUnavailable(.storage)) }
         if let identifiers { records = records.filter { identifiers.contains($0.id) } }
         let covers = await Self.coverURLs(of: records.map(\.id), library: services.library)
         let entities = records.map { BookEntity($0, coverURL: covers[$0.id]) }

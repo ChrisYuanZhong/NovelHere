@@ -67,7 +67,7 @@ struct PlayerUsageSection: View {
     /// The configs that use the key, by name, in the user's order.
     private var title: String {
         let names = names(of: meter.configIDs)
-        return names.isEmpty ? String(localized: "Server voice") : names.formatted(.list(type: .and))
+        return names.isEmpty ? String(localized: "Server Voice") : names.formatted(.list(type: .and))
     }
 
     /// On a voice's page: the other voices counted with it, by name; nil when none.

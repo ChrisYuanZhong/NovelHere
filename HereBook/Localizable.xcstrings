@@ -131,7 +131,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 的额度可能已用完。下载会等待，或改用下一个声音。"
+            "value" : "%@ 的额度可能已用完。下载会等待，或改用下一个语音。"
           }
         }
       }
@@ -1176,7 +1176,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法开始播放。可能有其他应用正在使用音频。"
+            "value" : "无法开始播放。可能有其他 App 正在使用音频。"
           }
         }
       }
@@ -2100,7 +2100,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本月已用字符数"
+            "value" : "本月已用字数"
           }
         }
       }
@@ -2122,7 +2122,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "发送给 Azure 的字符数，含每次请求附带的语音设置。自 %@ 起计。"
+            "value" : "发送给 Azure 的字数，含每次请求附带的语音设置。自 %@ 起计。"
           }
         }
       }
@@ -2132,7 +2132,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "发送给服务器的字符数。自 %@ 起计。"
+            "value" : "发送给服务器的字数。自 %@ 起计。"
           }
         }
       }
@@ -3711,7 +3711,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "为此声音设置更大的单次请求字数，下载会更快完成。"
+            "value" : "为此语音设置更大的单次请求字数，下载会更快完成。"
           }
         }
       }
@@ -4149,7 +4149,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "其他应用安装的字体暂时无法在此显示。如需使用，请在“导入的字体”中导入其字体文件。"
+            "value" : "其他 App 安装的字体暂时无法在此显示。如需使用，请在“导入的字体”中导入其字体文件。"
           }
         }
       }
@@ -4229,7 +4229,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "免费 (F0)"
+            "value" : "免费（F0）"
           }
         }
       }
@@ -4359,7 +4359,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从收听位置开始"
+            "value" : "从朗读位置开始"
           }
         }
       }
@@ -4879,12 +4879,12 @@
         }
       }
     },
-    "HereBook waits for the server voice however long it takes, even when the network or the voice’s server can’t be reached. An on-device voice reads only when no server voice can be used. Playback in the background pauses after a minute of silence until you press play." : {
+    "HereBook waits for the server voice however long it takes, even when the network or the voice's server can't be reached. An on-device voice reads only when no server voice can be used. Playback in the background pauses after a minute of silence until you press play." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook 会一直等待服务器语音，即使无法连接网络或该声音的服务器。只有在没有可用的服务器语音时，本地语音才会朗读。后台播放在静音一分钟后会暂停，直到你再次按下播放。"
+            "value" : "HereBook 会一直等待服务器语音，即使无法连接网络或该语音的服务器。只有在没有可用的服务器语音时，本地语音才会朗读。后台播放在静音一分钟后会暂停，直到你再次按下播放。"
           }
         }
       }
@@ -4912,6 +4912,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "HereBook 将在%@后停止。"
+          }
+        }
+      }
+    },
+    "HereBook's MOBI and AZW3 reader follows the format descriptions in these MIT-licensed projects." : {
+      "comment" : "Acknowledgments: above xo/magic and kindling, whose descriptions of the MOBI format the reader follows; none of their code is in the app.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook 的 MOBI 和 AZW3 阅读功能参照了以下采用 MIT 许可证的项目中的格式说明。"
           }
         }
       }
@@ -4987,19 +4998,19 @@
         }
       }
     },
-    "How long HereBook waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice’s server can’t be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play." : {
+    "How long HereBook waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice's server can't be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play." : {
       "comment" : "Reading Aloud: footer under the two waits for the server voice, When You Play or Jump and When the Buffer Runs Out (decision 84).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How long HereBook waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice’s server can’t be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play."
+            "value" : "How long HereBook waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice's server can't be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook 等待服务器语音多久后改用本地语音朗读。“播放或跳转时”也包括更改语速或声音。HereBook 发现无法连接网络或该声音的服务器时，本地语音会立即朗读。选择“永不使用本地语音”或等待一分钟及以上时，后台播放在静音一分钟后会暂停，直到你再次按下播放。"
+            "value" : "HereBook 等待服务器语音多久后改用本地语音朗读。“播放或跳转时”也包括更改语速或声音。HereBook 发现无法连接网络或该语音的服务器时，本地语音会立即朗读。选择“永不使用本地语音”或等待一分钟及以上时，后台播放在静音一分钟后会暂停，直到你再次按下播放。"
           }
         }
       }
@@ -5864,6 +5875,17 @@
         }
       }
     },
+    "Local Network is turned off for HereBook." : {
+      "comment" : "Player status: the Local Network permission is off for HereBook (Settings → HereBook → Local Network), so a server on the home network can't be reached; Open Settings follows.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已为 HereBook 关闭本地网络。"
+          }
+        }
+      }
+    },
     "Look Up" : {
       "comment" : "Sentence menu: look the selection up in the dictionary (查询).",
       "localizations" : {
@@ -5975,7 +5997,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用此声音之前的设置制作。"
+            "value" : "使用此语音之前的设置制作。"
           }
         }
       }
@@ -6176,7 +6198,7 @@
         }
       }
     },
-    "Moves back or forward by Siri’s steps, or to the last or next sentence, paragraph or chapter." : {
+    "Moves back or forward by Siri's steps, or to the last or next sentence, paragraph or chapter." : {
       "comment" : "Siri Shortcuts page: what Audiobook Move does; its options follow as sub-items (requests-9).",
       "localizations" : {
         "zh-Hans" : {
@@ -6682,7 +6704,7 @@
       }
     },
     "None" : {
-      "comment" : "Page turn style: the next page replaces this one without animation (无).",
+      "comment" : "Keep Behind option: keep no audio after it is heard (不保留). Not the page turn style's None.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6895,7 +6917,7 @@
       }
     },
     "Now Playing" : {
-      "comment" : "Placeholder title of the mini and full player until they are built.",
+      "comment" : "Reader bar button: opens the full player.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7021,6 +7043,17 @@
         }
       }
     },
+    "On-Device Voice" : {
+      "comment" : "Play First: the last row, the on-device voice that reads when no source can play.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地语音"
+          }
+        }
+      }
+    },
     "On-Device Voices" : {
       "localizations" : {
         "en" : {
@@ -7055,7 +7088,7 @@
       }
     },
     "On-device voice" : {
-      "comment" : "The voice heard is one installed on the device, not the cloud voice (PLAN 6.7: the mini player shows 离线语音).",
+      "comment" : "The voice heard is one installed on the device, not the cloud voice (PLAN 6.7: the player shows 本地语音).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7161,7 +7194,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "仅支持安全的 (https) 地址。"
+            "value" : "仅支持安全的（https）地址。"
           }
         }
       }
@@ -7427,7 +7460,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "付费 (S0)"
+            "value" : "付费（S0）"
           }
         }
       }
@@ -8010,7 +8043,7 @@
       }
     },
     "Privacy" : {
-      "comment" : "Placeholder title of the consent screen until it is built (also the privacy settings row).",
+      "comment" : "The Settings row and the Privacy page's title (also the link on the Download sheet).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8678,7 +8711,7 @@
       }
     },
     "Search This Book" : {
-      "comment" : "Placeholder of the reader's search segment until search is built there.",
+      "comment" : "The reader search field's prompt and the empty search state's title.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8916,23 +8949,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务器需要 API 密钥"
-          }
-        }
-      }
-    },
-    "Server voice" : {
-      "comment" : "Usage meter title when no config name is known for the key.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Server voice"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "服务器语音"
           }
         }
       }
@@ -9220,7 +9236,7 @@
         }
       }
     },
-    "Siri’s Step" : {
+    "Siri's Step" : {
       "comment" : "Siri Shortcuts page: the row under a pair of moves that opens Siri's own step (requests-9).",
       "localizations" : {
         "zh-Hans" : {
@@ -9231,7 +9247,7 @@
         }
       }
     },
-    "Siri’s step for Go Back and Go Forward" : {
+    "Siri's step for Go Back and Go Forward" : {
       "comment" : "VoiceOver label of the Siri's Step row under Go Back / Go Forward.",
       "localizations" : {
         "zh-Hans" : {
@@ -9242,7 +9258,7 @@
         }
       }
     },
-    "Siri’s step for Jump Back and Jump Forward" : {
+    "Siri's step for Jump Back and Jump Forward" : {
       "comment" : "VoiceOver label of the Siri's Step row under Jump Back / Jump Forward.",
       "localizations" : {
         "zh-Hans" : {
@@ -9253,7 +9269,7 @@
         }
       }
     },
-    "Siri’s steps are for Siri only. The player’s buttons, and Previous and Next, have their own in Settings → Reading Aloud → Skip Steps." : {
+    "Siri's steps are for Siri only. The player's buttons, and Previous and Next, have their own in Settings → Reading Aloud → Skip Steps." : {
       "comment" : "Siri Shortcuts page: footer of the Audiobook Move section (requests-9).",
       "localizations" : {
         "zh-Hans" : {
@@ -10188,7 +10204,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这超过了本月剩余额度。额度用完后，会改用列表中的下一个声音继续下载，或等到下个月。"
+            "value" : "这超过了本月剩余额度。额度用完后，会改用列表中的下一个语音继续下载，或等到下个月。"
           }
         }
       }
@@ -10225,7 +10241,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "书架上已有的这本书将换用新文件，并保留你的阅读和收听位置以及已存储的音频。新导入的副本会被移除。"
+            "value" : "书架上已有的这本书将换用新文件，并保留你的阅读和朗读位置以及已存储的音频。新导入的副本会被移除。"
           }
         }
       }
@@ -10841,13 +10857,13 @@
         }
       }
     },
-    "The player and the lock screen show the sentence being read under the chapter title, like a song’s lyrics. A long sentence is shown a line at a time, each line about Line Length long." : {
+    "The player and the lock screen show the sentence being read under the chapter title, like a song's lyrics. A long sentence is shown a line at a time, each line about Line Length long." : {
       "comment" : "Reading Aloud settings: footer under Show Sentence as Lyrics and Line Length.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The player and the lock screen show the sentence being read under the chapter title, like a song’s lyrics. A long sentence is shown a line at a time, each line about Line Length long."
+            "value" : "The player and the lock screen show the sentence being read under the chapter title, like a song's lyrics. A long sentence is shown a line at a time, each line about Line Length long."
           }
         },
         "zh-Hans" : {
@@ -10858,7 +10874,7 @@
         }
       }
     },
-    "The player’s Go Back and Go Forward buttons move this far, and so do Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car." : {
+    "The player's Go Back and Go Forward buttons move this far, and so do Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car." : {
       "comment" : "Step editor footer: the buttons' Go Back / Go Forward step (requests-9).",
       "localizations" : {
         "zh-Hans" : {
@@ -10869,13 +10885,13 @@
         }
       }
     },
-    "The player’s Go Back and Go Forward buttons use these; touch and hold one to jump. Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car move like Go Back and Go Forward. Button Style sets how Go Back and Go Forward look in the player." : {
+    "The player's Go Back and Go Forward buttons use these; touch and hold one to jump. Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car move like Go Back and Go Forward. Button Style sets how Go Back and Go Forward look in the player." : {
       "comment" : "Skip Steps, footer of the Buttons section (requests-9; the last sentence, on Button Style, requests-10).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The player’s Go Back and Go Forward buttons use these; touch and hold one to jump. Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car move like Go Back and Go Forward. Button Style sets how Go Back and Go Forward look in the player."
+            "value" : "The player's Go Back and Go Forward buttons use these; touch and hold one to jump. Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car move like Go Back and Go Forward. Button Style sets how Go Back and Go Forward look in the player."
           }
         },
         "zh-Hans" : {
@@ -10886,7 +10902,7 @@
         }
       }
     },
-    "The player’s Sleep Timer and Sleep Timer on HereBook’s Home Screen icon use this length too." : {
+    "The player's Sleep Timer and Sleep Timer on HereBook's Home Screen icon use this length too." : {
       "comment" : "Siri Shortcuts page: under the sleep timer length slider, the app's one length (decision 77); touching and holding the app icon offers Sleep Timer (decision 78).",
       "localizations" : {
         "zh-Hans" : {
@@ -11195,7 +11211,7 @@
         }
       }
     },
-    "These work as soon as HereBook is installed: say “Hey Siri” (or “Siri”) and the phrase. Each phrase must include Audiobook, HereBook or 听书, which is Apple’s rule for app shortcuts. To use other words, make your own shortcut in the Shortcuts app." : {
+    "These work as soon as HereBook is installed: say “Hey Siri” (or “Siri”) and the phrase. Each phrase must include Audiobook, HereBook or 听书, which is Apple's rule for app shortcuts. To use other words, make your own shortcut in the Shortcuts app." : {
       "comment" : "Siri Shortcuts page: the closing explanation under the Shortcuts button (requests-4 decision 24). No create buttons.",
       "localizations" : {
         "zh-Hans" : {
@@ -11424,7 +11440,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此书库由更新版本的 HereBook 保存。请更新应用后再打开。"
+            "value" : "此书库由更新版本的 HereBook 保存。请更新 App 后再打开。"
           }
         }
       }
@@ -11666,7 +11682,7 @@
         }
       }
     },
-    "Touch and hold the player’s Go Back or Go Forward button to jump this far." : {
+    "Touch and hold the player's Go Back or Go Forward button to jump this far." : {
       "comment" : "Step editor footer: the buttons' Jump Back / Jump Forward step (the hold menu of the full player's buttons).",
       "localizations" : {
         "zh-Hans" : {
@@ -12002,7 +12018,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "约使用每月额度中的 %lld 个字符。"
+            "value" : "约使用每月额度中的 %lld 字。"
           }
         }
       }
@@ -12121,7 +12137,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "声音不可用"
+            "value" : "语音不可用"
           }
         }
       }
@@ -12676,7 +12692,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从收听位置开始"
+            "value" : "从朗读位置开始"
           }
         }
       }

@@ -148,10 +148,10 @@
             }
             notices.preview = Preview(notice: notice, source: source(kind: kind), shownAt: .now)
             logger.info("Preview: \(kind, privacy: .public) id \(id, privacy: .public)")
-            notices.update(notice: nil, source: nil, holds: notices.lastHolds)
+            notices.update(notice: nil, expiredID: nil, source: nil, holds: notices.lastHolds)
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(SourceNotice.displaySeconds))
-                notices.update(notice: nil, source: nil, holds: notices.lastHolds)
+                notices.update(notice: nil, expiredID: nil, source: nil, holds: notices.lastHolds)
                 logger.info("Preview: snapshot time up, shown \(notices.shown != nil, privacy: .public)")
             }
         }
