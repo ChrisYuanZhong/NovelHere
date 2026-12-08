@@ -43,7 +43,8 @@ import TTSPlanning
 /// 6. Observation of settings, configs, rules and recent positions, pushed to the
 ///    scheduler, the coordinator and the library as they change (the cloud consent is pushed
 ///    by the two calls that change it). An observation that a read failure
-///    ends is taken up again (`StorageWatch`, `storageState`).
+///    ends is recorded and taken up again at the next return to the foreground
+///    (`StorageWatch`, `storageState`).
 /// 7. The imported fonts registered for the process (`FontLibrary.registerAll`), in a task of
 ///    its own that the launch does not wait for (`importedFonts()` does).
 ///
@@ -254,7 +255,7 @@ public final class HereBookServices {
         self.fonts = fonts
         self.fontRegistration = fontRegistration
         self.themeImages = themeImages
-        storage = StorageWatch(clock: environment.clock)
+        storage = StorageWatch(diagnostics: database.diagnostics)
         self.database = database
         self.audioStore = audioStore
         self.library = library

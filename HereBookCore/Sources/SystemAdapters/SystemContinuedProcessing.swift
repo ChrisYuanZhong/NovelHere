@@ -49,18 +49,16 @@ protocol ContinuedTaskScheduling: Sendable {
 ///   submitted;
 /// - the handler, synchronously and before anything else, sets the expiration handler, then
 ///   the progress, then calls `attached`;
-/// - the expiration handler takes a UIKit background task, raises the stop flag and calls
-///   `expired`, in that order, and arms a watchdog that completes the task unsuccessfully
-///   2 s later unless it was finished first;
-/// - `finish` is idempotent and `report` keeps `completed` from going back.
+/// - the expiration handler takes a UIKit background task, raises the stop flag, calls
+///   `expired` and completes the task unsuccessfully, in that order: the system's task
+///   ends in its expiration handler, as `BGTask` asks, and the UIKit task keeps the
+///   process alive for the runner's ordered stop;
+/// - `finish` is idempotent (the runner's later finish of an expired task does nothing)
+///   and `report` keeps `completed` from going back.
 final class ContinuedProcessingCore: ContinuedProcessingRunning {
-    /// Seconds after the expiration handler at which the watchdog completes the task.
-    static let watchdogSeconds: TimeInterval = 2
-
     private let bundleID: String
     private let scheduler: any ContinuedTaskScheduling
     private let beginBackgroundTask: @Sendable () -> BackgroundTaskID?
-    private let after: @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void
     private let makeID: @Sendable () -> UUID
     private let log: @Sendable (String) -> Void
     /// The identifiers registered in this process.
@@ -69,15 +67,11 @@ final class ContinuedProcessingCore: ContinuedProcessingRunning {
     init(
         bundleID: String, scheduler: any ContinuedTaskScheduling,
         beginBackgroundTask: @escaping @Sendable () -> BackgroundTaskID?,
-        after: @escaping @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void = { delay, work in
-            DispatchQueue.global().asyncAfter(deadline: .now() + delay, execute: work)
-        },
         makeID: @escaping @Sendable () -> UUID = { UUID() }, log: @escaping @Sendable (String) -> Void = { _ in }
     ) {
         self.bundleID = bundleID
         self.scheduler = scheduler
         self.beginBackgroundTask = beginBackgroundTask
-        self.after = after
         self.makeID = makeID
         self.log = log
     }
@@ -126,12 +120,11 @@ final class ContinuedProcessingCore: ContinuedProcessingRunning {
     private func launched(_ task: any ContinuedTaskHandle, events: ContinuedTaskEvents) {
         let running = RunningContinuedTask(task)
         let begin = beginBackgroundTask
-        let after = after
         task.setExpirationHandler {
             let bridge = begin()
             events.raiseStopFlag()
             events.expired(bridge)
-            after(Self.watchdogSeconds) { running.finishByWatchdog() }
+            running.finish(success: false)
         }
         let progress = events.progressNow()
         running.report(completed: progress.completed, total: progress.total)
@@ -174,11 +167,6 @@ final class RunningContinuedTask: ContinuedTask {
             return !state.isFinished
         }
         if first { handle.setTaskCompleted(success: success) }
-    }
-
-    /// 2 s after the expiration handler, unless the runner finished it: unsuccessful.
-    func finishByWatchdog() {
-        finish(success: false)
     }
 
     var isFinished: Bool { state.withLock { $0.isFinished } }

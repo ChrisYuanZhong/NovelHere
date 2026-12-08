@@ -188,7 +188,19 @@ extension PlaybackCoordinator {
             for chapter in inUse.sorted() { _ = await preparedChapter(chapter) }
         case .bookReplaced(let replaced):
             guard replaced == bookID else { return }
-            try? await performOpen(bookID: bookID, at: .resume)
+            do {
+                try await performOpen(bookID: bookID, at: .resume)
+            } catch {
+                // The new text can't be served: nothing of the old text plays on. Paused
+                // with the reason, as when a chapter can't be read while playing.
+                lastError = error
+                switch lifecycle.phase {
+                case .playing, .interrupted: await enterPausePath()
+                case .idle, .stopped, .pausedReady, .pausedCold: break
+                }
+                await dropQueue()
+                book?.chapters = [:]
+            }
         case .bookRemoved(let removed):
             guard removed == bookID else { return }
             await performClose()

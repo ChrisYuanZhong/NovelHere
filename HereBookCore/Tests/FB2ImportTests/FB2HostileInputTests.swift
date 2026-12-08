@@ -102,11 +102,16 @@ import Testing
         #expect(throws: BookImportError.tooLarge(limitBytes: 100)) {
             try FB2Fixture.open(try FB2Fixture.zip([("book.fb2", Data(document.utf8))]), fileName: "b.zip", limits: limits)
         }
-        // A smaller book entry under the limit is still read.
+        // The book is the largest entry: over the limit, the archive is too large, and a
+        // smaller entry under it is not imported in its place.
         limits.maxDocumentBytes = document.utf8.count
         let longer = FB2Fixture.document(bodies: "<body><p>Text, and more of it.</p></body>")
         let both = try FB2Fixture.zip([("longer.fb2", Data(longer.utf8)), ("book.fb2", Data(document.utf8))])
-        #expect(try FB2Fixture.open(both, fileName: "b.zip", limits: limits).chapter(at: 0).text == "Text.")
+        #expect(throws: BookImportError.tooLarge(limitBytes: document.utf8.count)) {
+            try FB2Fixture.open(both, fileName: "b.zip", limits: limits)
+        }
+        limits.maxDocumentBytes = longer.utf8.count
+        #expect(try FB2Fixture.open(both, fileName: "b.zip", limits: limits).chapter(at: 0).text == "Text, and more of it.")
     }
 
     @Test func deepNestingEnds() throws {

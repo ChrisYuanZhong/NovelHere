@@ -36,11 +36,12 @@ struct HTMLHead {
         }
     }
 
-    /// The head as text: up to `<body` (or `maxLength` bytes, cut after the last `>`), decoded
-    /// as the converter decodes the whole file (`ContentConverter`), so the title reads as the
-    /// text does: UTF-16 with a byte order mark, UTF-8, the encoding the XML declaration or a
-    /// meta element's charset names, else Big5 when `TextEncodings.detectChinese` takes the
-    /// file for Big5, else GB18030.
+    /// The head as text: up to `<body` (or `maxLength` bytes, cut after the last `>`), of the
+    /// bytes the converter's parsers read (`HTMLConverter.preparedForParsers`), so the title
+    /// decodes as the text does: UTF-16 with a byte order mark; UTF-8, a damaged byte or two
+    /// replaced; legacy text in the encoding a meta element's charset names, else Big5 or
+    /// GB18030 as `TextEncodings.detectChinese` tells them apart; or the encoding the XML
+    /// declaration names.
     static func headText(_ data: Data) -> String {
         if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) {
             // The byte order mark tells the decoder the byte order.
@@ -49,34 +50,19 @@ struct HTMLHead {
             if let body = decoded.range(of: "<body", options: .caseInsensitive) { return String(decoded[..<body.lowerBound]) }
             return decoded
         }
-        var bytes = [UInt8](data.prefix(maxLength))
+        let prepared = HTMLConverter.preparedForParsers(data)
+        var bytes = [UInt8](prepared.data.prefix(maxLength))
         if let body = firstIndex(of: Array("<body".utf8), in: bytes) {
             bytes.removeSubrange(body...)
         } else if let close = bytes.lastIndex(of: UInt8(ascii: ">")) {
             bytes.removeSubrange((close + 1)...)
         }
         let head = Data(bytes)
-        if let text = String(data: head, encoding: .utf8) { return text }
-        let ascii = String(decoding: head, as: UTF8.self)
-        let declarations = [
-            #"^\s*<\?xml[^>]*\bencoding\s*=\s*["']\s*([A-Za-z0-9_.:\-]+)"#,
-            #"charset\s*=\s*["']?\s*([A-Za-z0-9_.:\-]+)"#,
-        ]
-        for pattern in declarations {
-            guard let range = ascii.range(of: pattern, options: [.regularExpression, .caseInsensitive]) else { continue }
-            let name = ascii[range].split(whereSeparator: { "=\"' ".contains($0) }).last.map(String.init) ?? ""
-            if let encoding = TextEncodings.encoding(ianaName: name), let text = String(data: head, encoding: encoding) {
-                return text
-            }
+        if let name = prepared.encoding, let encoding = TextEncodings.encoding(ianaName: name),
+           let text = String(data: head, encoding: encoding) {
+            return text
         }
-        // Nothing declared (or nothing that reads it): as the converter tells Big5 from GB18030.
-        let candidates = TextEncodings.detectChinese(data) == TextEncodings.big5HKSCS
-            ? [TextEncodings.big5, TextEncodings.big5HKSCS, TextEncodings.gb18030]
-            : [TextEncodings.gb18030]
-        for candidate in candidates {
-            if let text = String(data: head, encoding: candidate) { return text }
-        }
-        return ascii
+        return String(decoding: head, as: UTF8.self)
     }
 
     /// The first occurrence of `needle` (ASCII, any case) in `bytes`.

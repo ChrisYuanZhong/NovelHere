@@ -1,14 +1,13 @@
 import Foundation
+import ListeningContracts
 import ListeningShared
-import ListeningTestSupport
 import Synchronization
 import Testing
 @testable import Listening
 
-/// `StorageWatch` on its own, over scripted observations and a manual clock: an observation
-/// that ends is subscribed to again after a pause that doubles while it keeps failing,
-/// nothing is handed on twice, the state says when a read failed, and a reader that stops
-/// ends it all.
+/// `StorageWatch` on its own, over scripted observations: an observation that ends is
+/// recorded and subscribed to again at the next retake (never on its own), nothing is
+/// handed on twice, the state says when a read failed, and a reader that stops ends it all.
 @Suite(.timeLimit(.minutes(1))) struct StorageWatchTests {
     /// Each subscription plays the next script: its values, then the end (a read failed)
     /// or, for the last script, nothing more while it is read.
@@ -41,29 +40,29 @@ import Testing
         }
     }
 
-    @Test func anEndedObservationIsTakenUpAgainAfterADoublingPause() async {
-        let clock = ManualListeningClock(start: 0)
-        let watch = StorageWatch(clock: clock)
-        // Eight failed reads in a row, one value and a failure, then the value again and a
+    @Test func anEndedObservationIsTakenUpAgainAtEachRetakeAndRecorded() async {
+        let diagnostics = InMemoryDiagnostics()
+        let watch = StorageWatch(diagnostics: diagnostics)
+        // Two failed reads in a row, one value and a failure, then the value again and a
         // new one.
-        let observation = ScriptedObservation(Array(repeating: [], count: 8) + [[1], [1, 2]])
+        let observation = ScriptedObservation([[], [], [1], [1, 2]])
         let seen = Mutex<[Int]>([])
         let reader = Task {
             for await value in watch.lasting(observation.subscribe) {
                 seen.withLock { $0.append(value) }
             }
         }
-        var deadlines: [TimeInterval] = []
-        for _ in 0..<9 {
-            await clock.waitForSleepers(1)
-            guard let deadline = clock.nextDeadline else { break }
-            deadlines.append(deadline)
-            clock.advance(to: deadline)
+        for failures in 1...3 {
+            await Self.waitFor { diagnostics.events.count == failures }
+            // Nothing is tried again on its own: only a retake subscribes again.
+            for _ in 0..<100 { await Task.yield() }
+            #expect(observation.subscriptions == failures)
+            watch.retake()
         }
-        for _ in 0..<1_000 where seen.withLock({ $0 }) != [1, 2] { await Task.yield() }
+        await Self.waitFor { seen.withLock { $0 } == [1, 2] }
 
-        #expect(zip(deadlines, [0] + deadlines).map { $0 - $1 } == [1, 2, 4, 8, 16, 32, 60, 60, 1])
-        #expect(observation.subscriptions == 10)
+        #expect(observation.subscriptions == 4)
+        #expect(diagnostics.events == Array(repeating: .storage(StorageDiagnostic(.readFailed)), count: 3))
         // The first value of the last subscription was handed on already.
         #expect(seen.withLock { $0 } == [1, 2])
         reader.cancel()
@@ -71,8 +70,7 @@ import Testing
     }
 
     @Test func theStateSaysWhileAnObservationCannotRead() async {
-        let clock = ManualListeningClock(start: 0)
-        let watch = StorageWatch(clock: clock)
+        let watch = StorageWatch(diagnostics: InMemoryDiagnostics())
         #expect(await Self.state(of: watch) == .readable)
         let observation = ScriptedObservation([[], [5]])
         let seen = Mutex<[Int]>([])
@@ -81,10 +79,10 @@ import Testing
                 seen.withLock { $0.append(value) }
             }
         }
-        await clock.waitForSleepers(1)
-        #expect(await Self.state(of: watch) == .unreadable)
-        clock.advance(by: StorageWatch.firstPause)
-        for _ in 0..<1_000 where seen.withLock({ $0 }).isEmpty { await Task.yield() }
+        var states = watch.states().makeAsyncIterator()
+        while await states.next() == .readable {}
+        watch.retake()
+        await Self.waitFor { !seen.withLock { $0 }.isEmpty }
         #expect(seen.withLock { $0 } == [5])
         #expect(await Self.state(of: watch) == .readable)
         reader.cancel()
@@ -94,29 +92,32 @@ import Testing
     /// A reader that stops ends the subscription it reads, and one waiting to subscribe
     /// again subscribes no more.
     @Test func aReaderThatStopsEndsItAll() async {
-        let clock = ManualListeningClock(start: 0)
-        let watch = StorageWatch(clock: clock)
+        let diagnostics = InMemoryDiagnostics()
+        let watch = StorageWatch(diagnostics: diagnostics)
         let open = ScriptedObservation([[1]])
         let reader = Task {
             for await _ in watch.lasting(open.subscribe) { return }
         }
         await reader.value
-        for _ in 0..<1_000 where open.endedByReader == 0 { await Task.yield() }
+        await Self.waitFor { open.endedByReader == 1 }
         #expect(open.endedByReader == 1)
 
         let failing = ScriptedObservation([[], []])
         let waiting = Task {
             for await _ in watch.lasting(failing.subscribe) {}
         }
-        await clock.waitForSleepers(1)
+        await Self.waitFor { diagnostics.events.count == 1 }
         waiting.cancel()
         await waiting.value
-        for _ in 0..<1_000 where clock.sleeperCount > 0 { await Task.yield() }
-        #expect(clock.sleeperCount == 0)
-        clock.advance(by: StorageWatch.longestPause)
+        await Self.waitFor { await Self.state(of: watch) == .readable }
+        watch.retake()
         for _ in 0..<100 { await Task.yield() }
         #expect(failing.subscriptions == 1)
         #expect(await Self.state(of: watch) == .readable)
+    }
+
+    static func waitFor(_ condition: () async -> Bool) async {
+        for _ in 0..<10_000 where await !condition() { await Task.yield() }
     }
 
     /// What a new reader of `states()` gets first: the state now.

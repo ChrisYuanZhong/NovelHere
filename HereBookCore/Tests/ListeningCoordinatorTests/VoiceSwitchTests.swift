@@ -17,8 +17,12 @@ import TTSPlanning
     static let twin = Fixture.voice
     static let other = VoiceFingerprint(serviceFamily: "azure", voice: "zh-CN-YunxiNeural", outputFormat: "mp3-24k")
 
-    static func link(_ configID: String, _ voice: VoiceFingerprint) -> LinkStatus {
-        LinkStatus(activeConfigID: configID, activeVoice: voice, state: .healthy, outlook: .expected)
+    /// A status naming `voice`; `answering`: computed under the harness's latest voice
+    /// switch (the scheduler's answer to it), else under none.
+    @MainActor static func link(_ configID: String, _ voice: VoiceFingerprint, answering harness: Harness? = nil) -> LinkStatus {
+        LinkStatus(
+            activeConfigID: configID, activeVoice: voice, state: .healthy, outlook: .expected,
+            voiceSwitch: harness?.coordinator.voiceSwitch ?? 0)
     }
 
     static func playing(atSeconds seconds: TimeInterval = 0.5) async throws -> (Harness, [PieceRecord]) {
@@ -41,8 +45,8 @@ import TTSPlanning
         let paused = harness.coordinator.playhead
         let item = harness.queue.first?.id
         await harness.coordinator.setVoicePreference(.nextCloud)
-        await harness.setLink(Self.link("config-2", Self.twin))
-        #expect(harness.coordinator.pendingVoiceChange != nil, "the same voice: nothing decided yet")
+        await harness.setLink(Self.link("config-2", Self.twin, answering: harness))
+        #expect(harness.coordinator.pendingVoiceChange == nil, "the scheduler's answer decides: the same voice")
         harness.renderer.clearCalls()
 
         _ = try await harness.coordinator.play()
@@ -53,9 +57,26 @@ import TTSPlanning
         #expect(harness.scheduler.lastDemand?.ramp?.isRetune != true)
         #expect(harness.coordinator.snapshot.notice == nil)
         #expect(harness.restarts == 0)
-        // The pending switch is forgotten at its deadline.
-        await harness.advance(by: PlaybackCoordinator.voiceChangeWaitSeconds + 0.1)
+    }
+
+    /// A status from before the switch (a quota failover the scheduler published first) is
+    /// not the switch, however late the scheduler's answer comes: it decides alone.
+    @Test func onlyTheSchedulersAnswerDecidesASwitch() async throws {
+        let (harness, records) = try await Self.playing(atSeconds: Self.start(1) + 0.3)
+        let third = VoiceFingerprint(serviceFamily: "azure", voice: "zh-CN-YunyangNeural", outputFormat: "mp3-24k")
+        await harness.coordinator.setVoicePreference(.nextCloud)
+        harness.renderer.clearCalls()
+        await harness.setLink(Self.link("config-3", third))
+        #expect(harness.coordinator.pendingVoiceChange != nil)
+        #expect(harness.restarts == 0)
+        #expect(harness.coordinator.snapshot.notice == nil)
+        // No deadline forgets the switch while the scheduler takes its time.
+        await harness.advance(by: 10)
+        #expect(harness.coordinator.pendingVoiceChange != nil)
+        harness.setAudio(await Self.audio(harness, voice: Self.other, previous: records))
+        await harness.setLink(Self.link("config-2", Self.other, answering: harness))
         #expect(harness.coordinator.pendingVoiceChange == nil)
+        #expect(harness.restarts == 1)
     }
 
     @Test func pausedASwitchToAnotherVoiceRestartsAtPlayAndNoticesAfterTheLink() async throws {
@@ -65,7 +86,7 @@ import TTSPlanning
         await harness.coordinator.setVoicePreference(.nextCloud)
         #expect(harness.coordinator.snapshot.notice == nil, "nothing is said before the scheduler names the voice")
         harness.setAudio(await Self.audio(harness, voice: Self.other, previous: records))
-        await harness.setLink(Self.link("config-2", Self.other))
+        await harness.setLink(Self.link("config-2", Self.other, answering: harness))
         #expect(harness.coordinator.pendingVoiceChange == nil)
         if case .downloadBypassed(.voice)? = harness.coordinator.snapshot.notice?.kind {} else {
             Issue.record("no voice notice after the link: \(String(describing: harness.coordinator.snapshot.notice))")
@@ -85,7 +106,7 @@ import TTSPlanning
         #expect(harness.restarts == 0)
         harness.renderer.clearCalls()
         harness.setAudio(await Self.audio(harness, voice: Self.other, previous: records))
-        await harness.setLink(Self.link("config-2", Self.other))
+        await harness.setLink(Self.link("config-2", Self.other, answering: harness))
         #expect(harness.renderer.calls.contains(.stop))
         #expect(harness.restarts == 1)
         #expect(harness.scheduler.lastDemand?.ramp == .retune(anchor: harness.sentence(0, 1)))
@@ -96,7 +117,7 @@ import TTSPlanning
         let queued = harness.queue.map(\.id)
         harness.renderer.clearCalls()
         await harness.coordinator.setVoicePreference(.nextCloud)
-        await harness.setLink(Self.link("config-2", Self.twin))
+        await harness.setLink(Self.link("config-2", Self.twin, answering: harness))
         #expect(!harness.renderer.calls.contains(.stop))
         #expect(harness.queue.map(\.id) == queued)
         #expect(harness.restarts == 0)

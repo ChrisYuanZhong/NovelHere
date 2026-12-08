@@ -33,7 +33,8 @@ import TTSPlanning
     }
 
     /// A read of the rules fails (a row that cannot be read): Storage ends the observation.
-    /// The facade takes it up again once the row reads, so the rule saved meanwhile still
+    /// The facade takes it up again at the next return to the foreground, once the row
+    /// reads, so the rule saved meanwhile still
     /// reaches the library, the rules screen's stream goes on, and the storage state says
     /// what happened in between.
     @Test func aRuleObservationThatAReadEndsIsTakenUpAgain() async throws {
@@ -57,7 +58,9 @@ import TTSPlanning
         #expect(await states.next(isolation: #isolation) == .unreadable)
         try Self.execute("DELETE FROM replacementRule WHERE id = 'not-a-uuid'", in: rig)
 
-        await rig.run(for: StorageWatch.firstPause + 0.5)
+        // The return to the foreground takes it up again.
+        await rig.services.handle(.enteredForeground)
+        await rig.run(for: 0.5)
         #expect(await states.next(isolation: #isolation) == .readable)
         #expect(await rules.next(isolation: #isolation) == [rule])
         let after = try await rig.chapter(0, of: book.id)
@@ -82,7 +85,8 @@ import TTSPlanning
         // Mended, and the tier changed with it, so the list differs from the one shown.
         let quoted = json.replacingOccurrences(of: "'", with: "''")
         try Self.execute("UPDATE ttsConfig SET json = '\(quoted)', tier = 's0' WHERE id = '\(id)'", in: rig)
-        await rig.run(for: StorageWatch.firstPause + 0.5)
+        rig.services.storage.retake()
+        await rig.run(for: 0.5)
 
         #expect(await ConfigListTests.next(of: &configs) { $0.first?.tier == .s0 }?.map(\.id) == [id])
         let scheduled = await rig.services.scheduler.roster.all.first

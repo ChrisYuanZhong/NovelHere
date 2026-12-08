@@ -181,6 +181,8 @@ public final class PlaybackCoordinator {
     var link = LinkStatus.initial
     var buffer = BufferLevel.empty
     var voicePreference = VoicePreference.automatic
+    /// `ListeningDemand.voiceSwitch`: raised with every change of `voicePreference`.
+    var voiceSwitch: UInt64 = 0
     var seekGeneration: UInt64 = 0
     var previousSentenceRequested = false
     var stayed = StayedTime()
@@ -795,8 +797,8 @@ enum FillOutcome: Equatable {
     /// The sleep timer ends playback at this chapter's end.
     case chapterEndForSleep
     case bookEnd
-    /// The book's text cannot be served.
-    case textUnavailable
+    /// The book's text cannot be served: why (`loadChapter`), as `lastError` says it.
+    case textUnavailable(PlaybackError)
 }
 
 /// Listening seconds played since the last seek, cold start or voice switch
@@ -857,8 +859,8 @@ struct PendingVoiceChange {
     var before: PlaybackCoordinator.NoticeContext?
     /// The current voice before the switch (`LinkStatus.activeVoice`).
     var fingerprint: VoiceFingerprint?
-    /// When a switch that the scheduler showed as the same voice is forgotten.
-    var deadline: TimeInterval
+    /// The switch's `ListeningDemand.voiceSwitch`: the first `.link` stamped with it decides.
+    var voiceSwitch: UInt64
 }
 
 struct CloudLevel {

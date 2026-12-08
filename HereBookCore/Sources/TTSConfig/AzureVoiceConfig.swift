@@ -157,8 +157,13 @@ public struct AzureVoiceConfig: Codable, Sendable, Equatable {
         return nil
     }
 
+    /// The locale prefix of an Azure voice name: the part before any ":" without its last
+    /// "-" piece ("zh-CN-XiaoxiaoNeural" -> "zh-CN", "zh-CN-shaanxi-XiaoniNeural" ->
+    /// "zh-CN-shaanxi"). A Dragon or MAI voice's model name follows the ":" and may hold
+    /// "-" of its own ("zh-CN-Bo:MAI-Voice-2-Flash" -> "zh-CN").
     public static func language(fromVoice voice: String) -> String? {
-        let parts = voice.split(separator: "-")
+        let name = voice.prefix { $0 != ":" }
+        let parts = name.split(separator: "-")
         guard parts.count >= 3 else { return nil }
         return parts.dropLast().joined(separator: "-")
     }

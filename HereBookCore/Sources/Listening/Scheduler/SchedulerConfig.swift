@@ -42,14 +42,18 @@ public struct SchedulerConfig: Sendable, Equatable, Identifiable {
     /// Day of the month (UTC) the usage period starts on; nil = the ledger's default. For
     /// configs sharing a key, the first of them in the user's order that sets one decides.
     public var usageResetDay: Int?
+    /// `StoredCloudConfig.name`: what the Short-term Buffer calls audio of this config's
+    /// voice, as a download calls its own (`SourcedCoverage.voiceName`). Empty: the voice id.
+    public var name: String
 
     public init(
         id: String, voice: CloudVoiceConfig?, isEnabled: Bool = true, tier: ConfigTier = .unknown,
         hasSucceededBefore: Bool = false, requestSize: Int? = nil,
         requestsPerMinute: Int = ProviderLimitDefaults.requestsPerMinute, keyFingerprint: String?,
-        usageResetDay: Int? = nil, firstRequestSize: Int? = nil
+        usageResetDay: Int? = nil, firstRequestSize: Int? = nil, name: String = ""
     ) {
         self.id = id
+        self.name = name
         self.voice = voice
         self.isEnabled = isEnabled
         self.tier = tier

@@ -47,8 +47,11 @@ extension PlaybackCoordinator {
                 continue
             }
             let position = assembly.next
-            guard let chapter = await preparedChapter(position.chapterIndex) else {
-                fillOutcome = .textUnavailable
+            let chapter: PreparedChapter
+            do {
+                chapter = try await loadChapter(position.chapterIndex)
+            } catch {
+                fillOutcome = .textUnavailable(error)
                 return
             }
             guard position.sentenceIndex < chapter.sentences.count else {
@@ -149,8 +152,8 @@ extension PlaybackCoordinator {
         switch fillOutcome {
         case .missing:
             await beginWaiting()
-        case .textUnavailable:
-            lastError = .bookUnavailable(.textUnavailable)
+        case .textUnavailable(let error):
+            lastError = error
             await enterPausePath()
         case .bookEnd:
             await beginEndOfBook()

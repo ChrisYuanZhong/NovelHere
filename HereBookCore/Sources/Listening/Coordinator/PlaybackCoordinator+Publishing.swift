@@ -110,7 +110,7 @@ extension PlaybackCoordinator {
                 // The scheduler plans and checks audio at each voice's own speed.
                 rate: preferences.speeds.fallback, speeds: preferences.speeds.cloud, voice: voicePreference,
                 speaksChapterTitles: preferences.speaksChapterTitles, skipsFrontMatter: preferences.skipsFrontMatter,
-                configRevision: configRevision)
+                configRevision: configRevision, voiceSwitch: voiceSwitch)
         }
         return ListeningDemand(
             bookID: book.bookID, playhead: playhead, playedSecondsInSentence: playedSecondsInSentence,
@@ -118,7 +118,7 @@ extension PlaybackCoordinator {
             stayedSeconds: stayed.seconds(now: now),
             seekGeneration: seekGeneration, previousSentenceRequested: previousSentenceRequested, voice: voicePreference,
             speaksChapterTitles: preferences.speaksChapterTitles, skipsFrontMatter: preferences.skipsFrontMatter,
-            ramp: ramp, trace: trace?.demandTrace, configRevision: configRevision)
+            ramp: ramp, trace: trace?.demandTrace, configRevision: configRevision, voiceSwitch: voiceSwitch)
     }
 
     /// `SynthesisScheduling.update`: forced at every boundary and command, otherwise when a

@@ -212,7 +212,7 @@ extension SynthesisScheduler {
             outlook: outlook, networkUnavailableReason: latestReport?.unavailableReason,
             lostInLastHour: gate.lostInWindow(now: now), path: playabilityPath,
             failedCheckInDegraded: shownStatus?.state == .degraded && shownHost.map(failedCheckHosts.contains) == true,
-            rateLimitOutlastsBuffer: rateLimitOutlastsBuffer)
+            rateLimitOutlastsBuffer: rateLimitOutlastsBuffer, voiceSwitch: demand.voiceSwitch)
     }
 
     /// The path as Play First reads it (`LinkStatus.path`): what the gate does with the

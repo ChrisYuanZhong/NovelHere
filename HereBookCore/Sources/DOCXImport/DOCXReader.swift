@@ -341,7 +341,7 @@ struct DOCXReader {
         guard let base = open?.runBase else { return }
         let direct = RunProperties(node.child(named: "rpr"))
         let character = styles.characterRun(node.child(named: "rpr")?.childValue("rstyle"))
-        let style = direct.merged(over: character.merged(over: base)).resolved
+        let style = direct.merged(over: character.toggled(over: base)).resolved
         if style.hidden {
             // Hidden text is dropped, but a field it opens or closes still counts.
             for child in node.children where child.isElement && child.name == "fldchar" { field(child) }

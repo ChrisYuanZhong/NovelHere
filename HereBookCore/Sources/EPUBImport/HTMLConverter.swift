@@ -79,4 +79,12 @@ public enum HTMLConverter {
             text: converted.text, styleRuns: converted.styleRuns, attachments: converted.attachments,
             anchors: converted.anchors, headingTitle: converted.headingTitle, documentTitle: converted.documentTitle)
     }
+
+    /// The bytes `convert` hands its parsers (`ContentConverter.preparedForParsers`): legacy
+    /// text without an XML declaration, and UTF-8 with a few damaged bytes, as UTF-8; else
+    /// the bytes as they are, with the encoding their XML declaration names. So that what
+    /// else a format reads of the same file (an HTML file's head) decodes as its text does.
+    package static func preparedForParsers(_ data: Data) -> (data: Data, encoding: String?) {
+        ContentConverter.preparedForParsers(data)
+    }
 }

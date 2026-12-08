@@ -93,7 +93,8 @@ extension HereBookServices {
         for key in keys {
             let period = UsagePeriod.containing(now, resetDay: key.resetDay)
             let totals = await UsageKey.totals(
-                UsageRecordKey(keyFingerprint: key.fingerprint, period: period), usage: database.usage)
+                UsageRecordKey(keyFingerprint: key.fingerprint, period: period), usage: database.usage,
+                diagnostics: database.diagnostics)
             fold.figures[key] = await UsageFold.Figures(key, totals: totals ?? UsageTotals(), scheduler: scheduler)
         }
         let meters = fold.meters(now: now) ?? []

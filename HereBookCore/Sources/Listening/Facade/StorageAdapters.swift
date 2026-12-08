@@ -92,12 +92,19 @@ struct StoredPieceAudio: PieceAudioSource {
     }
 }
 
-/// `ConfigSuccessRecording` over `CloudConfigRepository.markSucceeded`.
+/// `ConfigSuccessRecording` over `CloudConfigRepository.markSucceeded`. A failed write is a
+/// `.storage(.writeFailed)` line (PLAN §11): the config then still reads as never having
+/// worked, which classes a later undocumented status as its own error.
 struct StoredConfigSuccess: ConfigSuccessRecording {
     let configs: CloudConfigRepository
+    let diagnostics: any DiagnosticsSink
 
     func markSucceeded(configID: String) async {
-        try? await configs.markSucceeded(id: configID)
+        do {
+            try await configs.markSucceeded(id: configID)
+        } catch {
+            diagnostics.record(.storage(StorageDiagnostic(.writeFailed)))
+        }
     }
 }
 

@@ -176,8 +176,9 @@ extension SynthesisScheduler {
             let config = roster.all.first {
                 $0.voice?.fingerprint.serviceFamily == fingerprint.serviceFamily && $0.voice?.voice == fingerprint.voice
             }
+            let name = config.map(\.name).flatMap { $0.isEmpty ? nil : $0 } ?? fingerprint.voice
             result.append(SourcedCoverage(
-                origin: .buffer, configID: config?.id ?? "", fingerprint: fingerprint, voiceName: fingerprint.voice,
+                origin: .buffer, configID: config?.id ?? "", fingerprint: fingerprint, voiceName: name,
                 speed: Self.speed(of: fingerprint), madeAt: newest,
                 coverage: CoverageMap(
                     chapterIndex: chapter.chapterIndex, fingerprint: fingerprint, sentences: sentences, pieces: free)))

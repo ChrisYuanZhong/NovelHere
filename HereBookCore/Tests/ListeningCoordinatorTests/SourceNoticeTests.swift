@@ -180,7 +180,9 @@ import TTSPlanning
         await harness.settle()
         #expect(harness.coordinator.snapshot.notice?.kind == .startsAfterDownload(.speed))
         let other = VoiceFingerprint(serviceFamily: "azure", voice: "zh-CN-YunxiNeural", outputFormat: "mp3-24k")
-        await harness.setLink(LinkStatus(activeConfigID: "config-2", activeVoice: other, state: .healthy, outlook: .expected))
+        await harness.setLink(LinkStatus(
+            activeConfigID: "config-2", activeVoice: other, state: .healthy, outlook: .expected,
+            voiceSwitch: harness.coordinator.voiceSwitch))
         #expect(harness.coordinator.snapshot.notice?.kind == .startsAfterDownload(.voice))
         #expect(harness.coordinator.snapshot.notice?.id == 2)
     }

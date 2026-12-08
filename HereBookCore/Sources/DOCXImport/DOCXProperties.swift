@@ -3,11 +3,14 @@ import Foundation
 
 /// Run properties (`w:rPr`) as one level of the style hierarchy states them: nil is "not
 /// said here". Levels are layered with `merged(over:)`: document defaults, the paragraph
-/// style's chain, the character style's chain, then the run's own.
+/// style's chain, then the run's own; the character style's chain goes between the last
+/// two with `toggled(over:)`.
 ///
-/// Toggle properties (bold, italic, ...) are layered as overrides rather than with the XOR
-/// rule of ECMA-376 17.7.3: the difference shows only where a character style toggles a
-/// property its paragraph style already sets, and Word's own styles rarely do.
+/// Bold, italic and strikethrough are toggle properties (ECMA-376 17.7.3): a character
+/// style that sets one turns over what the paragraph style made of it, so emphasis inside
+/// a quotation (Word's Quote and Emphasis styles are both italic) is upright, as Word draws
+/// it. A style chain itself layers by override, and the run's own formatting sets the value
+/// outright.
 struct RunProperties: Sendable, Equatable {
     var bold: Bool?
     var italic: Bool?
@@ -62,6 +65,21 @@ struct RunProperties: Sendable, Equatable {
         if let vertical { result.vertical = vertical }
         if let hidden { result.hidden = hidden }
         return result
+    }
+
+    /// A character style's chain (`self`) over its paragraph's run properties: the toggle
+    /// properties it sets on turn over the paragraph's value, one it sets off leaves it as
+    /// it is (ECMA-376 17.7.3); everything else is `merged(over:)`.
+    func toggled(over base: RunProperties) -> RunProperties {
+        var result = merged(over: base)
+        result.bold = Self.toggle(bold, over: base.bold)
+        result.italic = Self.toggle(italic, over: base.italic)
+        result.strike = Self.toggle(strike, over: base.strike)
+        return result
+    }
+
+    private static func toggle(_ value: Bool?, over base: Bool?) -> Bool? {
+        value == true ? !(base ?? false) : base
     }
 
     /// The size of text no level sizes: Word's 10 points, in half-points.

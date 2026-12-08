@@ -20,7 +20,7 @@ extension SchedulerConfig {
             hasSucceededBefore: stored.hasSucceededBefore, requestSize: stored.requestSize,
             requestsPerMinute: stored.requestsPerMinute ?? ProviderLimitDefaults.requestsPerMinute,
             keyFingerprint: stored.keyFingerprint, usageResetDay: stored.usageResetDay,
-            firstRequestSize: stored.firstRequestSize)
+            firstRequestSize: stored.firstRequestSize, name: stored.name)
     }
 }
 

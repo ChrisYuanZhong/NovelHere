@@ -220,6 +220,21 @@ import TXTImport
         #expect(big5.metadata.author == "青衫客")
     }
 
+    /// UTF-8 with one damaged byte in the head stays UTF-8 for the title as for the text
+    /// (the converter's repair), not GB18030.
+    @Test func aDamagedUTF8ByteDoesNotGarbleTheTitle() throws {
+        let html = #"<html><head><meta charset="utf-8"><title>山海行</title><meta name="author" content="青衫客">"#
+            + "<meta name=\"x\" content=\"\u{1}\"></head><body><h2>第一章</h2><p>夜色深沉。</p><h2>第二章</h2><p>远行。</p></body></html>"
+        var data = Data(html.utf8)
+        let mark = try #require(data.firstIndex(of: 0x01))
+        data[mark] = 0xFF
+        let directory = try TemporaryDirectory()
+        let book = try HTMLBook(url: directory.write(data, named: "damaged.html"))
+        #expect(book.metadata.title == "山海行")
+        #expect(book.metadata.author == "青衫客")
+        #expect(try book.fullText() == "第一章\n夜色深沉。\n第二章\n远行。")
+    }
+
     @Test func styleElementsAndScriptsAreNoText() throws {
         let book = try open(page(
             head: "<style>p { color: #333; font-size: 1.1em } .red { color: red }</style><script>var x = 1;</script>",

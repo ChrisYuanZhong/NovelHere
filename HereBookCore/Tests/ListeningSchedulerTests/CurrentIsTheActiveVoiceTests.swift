@@ -16,6 +16,25 @@ import TTSPlanning
 private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
 
 @Suite struct CurrentIsTheActiveVoiceTests {
+    /// Requests-6 decision 52: every voice switch is answered by a `.link` stamped with it,
+    /// also when the config chosen stays the one in use (the top config, chosen again), so
+    /// the coordinator decides the switch on the scheduler's answer, not on a timer.
+    @Test func everyVoiceSwitchIsAnsweredByAStatusStampedWithIt() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.start([Configs.a, Configs.b])
+        await harness.listen(.paused, at: 0)
+        let before = await harness.scheduler.lastLink
+        #expect(before.activeConfigID == "a" && before.voiceSwitch == 0)
+        await harness.scheduler.update(ListeningDemand(
+            bookID: TestBook.id, playhead: SentencePosition(chapterIndex: 0, sentenceIndex: 0), activity: .paused,
+            seekGeneration: 1, voice: .primaryCloud, voiceSwitch: 1))
+        await harness.settle()
+        let answer = await harness.scheduler.lastLink
+        #expect(answer.activeConfigID == "a")
+        #expect(answer.voiceSwitch == 1, "published although the config chosen is the same")
+    }
+
     /// Yunxi (`b`) stored audio ahead while the listener had chosen it; back on Xiaoxiao
     /// (`a`), Yunxi's audio is the buffer and Xiaoxiao is bought there.
     @Test func anotherVoicesAudioIsTheBufferAndTheActiveVoiceBuysThere() async throws {

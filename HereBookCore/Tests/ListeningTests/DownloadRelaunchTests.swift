@@ -335,7 +335,8 @@ struct DownloadRelaunchTests {
         try await rig.database.downloads.moveToBack(id: id)
         await rig.run(for: 1)
         try ObservationTests.execute("UPDATE downloadVoice SET voiceFormat = '\(format)'", in: rig)
-        await rig.run(for: StorageWatch.firstPause + 1)
+        rig.services.storage.retake()
+        await rig.run(for: 1)
 
         try await rig.services.deleteBook(id: book.id)
         await rig.run(for: 2)

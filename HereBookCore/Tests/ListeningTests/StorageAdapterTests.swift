@@ -84,7 +84,10 @@ import TTSPlanning
         let stores = try Stores()
         let config = StoredCloudConfig(id: "config", name: "voice", storedJSON: .object(["_TTSName": .string("voice")]))
         try await stores.database.cloudConfigs.insert(config)
-        await StoredConfigSuccess(configs: stores.database.cloudConfigs).markSucceeded(configID: "config")
+        let diagnostics = InMemoryDiagnostics()
+        await StoredConfigSuccess(configs: stores.database.cloudConfigs, diagnostics: diagnostics)
+            .markSucceeded(configID: "config")
         #expect(try await stores.database.cloudConfigs.config(id: "config")?.hasSucceededBefore == true)
+        #expect(diagnostics.events.isEmpty)
     }
 }

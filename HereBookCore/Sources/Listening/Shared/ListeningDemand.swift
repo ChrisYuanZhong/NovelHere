@@ -190,6 +190,10 @@ public struct ListeningDemand: Sendable, Equatable {
     /// audio-affecting voice edit, never stored. The scheduler plans no new text while the
     /// revision of its pushed configs differs from this one. 0 at launch on both sides.
     public var configRevision: UInt64
+    /// Raised by one for every change of `voice` the listener makes. The scheduler stamps
+    /// each `LinkStatus` with the value it chose a config under (`LinkStatus.voiceSwitch`),
+    /// so the coordinator knows which status answers a switch (requests-6 decision 52).
+    public var voiceSwitch: UInt64
 
     public init(
         bookID: String?, playhead: SentencePosition, playedSecondsInSentence: TimeInterval = 0,
@@ -197,8 +201,9 @@ public struct ListeningDemand: Sendable, Equatable {
         seekGeneration: UInt64 = 0,
         previousSentenceRequested: Bool = false, voice: VoicePreference = .automatic,
         speaksChapterTitles: Bool = true, skipsFrontMatter: Bool = true, ramp: Ramp? = nil, trace: DemandTrace? = nil,
-        configRevision: UInt64 = 0
+        configRevision: UInt64 = 0, voiceSwitch: UInt64 = 0
     ) {
+        self.voiceSwitch = voiceSwitch
         self.bookID = bookID
         self.playhead = playhead
         self.playedSecondsInSentence = max(playedSecondsInSentence, 0)
