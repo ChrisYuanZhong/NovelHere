@@ -47,9 +47,9 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     var onDragBegan: ((_ frame: CGRect, _ rest: CGRect) -> Bool)?
     /// The finger moved this far down (points) since the panel took the sheet's place.
     var onDragMoved: ((CGFloat) -> Void)?
-    /// The finger let go at this speed (points a second, positive down), or the system cancelled the touch
+    /// The finger let go at this speed (points a second, positive down), or the system canceled the touch
     /// (true: not a choice to close).
-    var onDragEnded: ((_ velocity: CGFloat, _ cancelled: Bool) -> Void)?
+    var onDragEnded: ((_ velocity: CGFloat, _ canceled: Bool) -> Void)?
     /// Moves the sheet to a height while it is hidden (the player sets it).
     var setDetent: ((PlayerDetent) -> Void)?
     /// The system's dimming beside the presenter as it rests under each sheet, with the
@@ -328,10 +328,10 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
             dragStart = nil
             dragRest = nil
             guard wasFollowing else { return }
-            let cancelled = gesture.state == .cancelled || gesture.state == .failed
-            let velocity = cancelled
+            let canceled = gesture.state == .cancelled || gesture.state == .failed
+            let velocity = canceled
                 ? 0 : dragVelocity.velocity(liftedAt: gesture.translation(in: nil).y, time: CACurrentMediaTime())
-            onDragEnded?(velocity, cancelled)
+            onDragEnded?(velocity, canceled)
             // The finger is off the hidden sheet: it takes no touches until it shows.
             stopTouches()
         }
@@ -362,7 +362,7 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// Runs `action` once no transition of the sheet runs: the dismissal the system began
-    /// under a finger at compact, cancelled as the panel took over, animates back first, and
+    /// under a finger at compact, canceled as the panel took over, animates back first, and
     /// a dismissal asked for meanwhile would be dropped.
     func afterTransition(_ action: @escaping @MainActor () -> Void) {
         guard let coordinator = controller?.transitionCoordinator else {
@@ -412,7 +412,7 @@ final class PlayerSheetReveal: NSObject, UIGestureRecognizerDelegate {
 
     /// Waits (`settleLimit` at most, at any frame rate) until the system is done with the
     /// sheet: no presentation or dismissal of it running (a pull's presentation with no
-    /// animation, a dismissal begun under a finger and cancelled as the panel took over), and
+    /// animation, a dismissal begun under a finger and canceled as the panel took over), and
     /// it drawn where the system has put it, back at a height after a drag let it go. A hidden
     /// sheet shows then, not mid-way (its glass once stayed unseen until it moved again).
     /// Whether it settled: false at once for a sheet gone (out of the window, or none), and

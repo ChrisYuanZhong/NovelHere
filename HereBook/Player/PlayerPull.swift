@@ -98,7 +98,7 @@ final class PlayerPull {
 
     /// The finger lifted moving `velocity` points a second (positive down): where the pull
     /// settles, and the panel's top there (nil with no pull).
-    /// A release that may not close (`closes` false: a touch the system cancelled) settles
+    /// A release that may not close (`closes` false: a touch the system canceled) settles
     /// at compact where it would have closed.
     func release(velocity: CGFloat, closes: Bool = true) -> (target: Target, top: CGFloat)? {
         guard isDragging, let geometry, let top else { return nil }
@@ -121,7 +121,7 @@ final class PlayerPull {
 
     /// The panel waits now (on the system: a sheet presented, dismissed or moved under it; or
     /// on the book opening for listening): if this pull still shows `limit` later, `recover`
-    /// runs, to end it, unless the returned task is cancelled first (the wait is over). Each
+    /// runs, to end it, unless the returned task is canceled first (the wait is over). Each
     /// hand-off counts on a step the system owes (a presentation, a dismissal, a frame report,
     /// a completion that finds the state it left); one that never came would leave the panel
     /// over the page, a picture taking its touches, and the sheet hidden under it, with

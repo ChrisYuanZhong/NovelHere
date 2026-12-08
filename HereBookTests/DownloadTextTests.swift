@@ -82,9 +82,9 @@ struct DownloadTextTests {
         (.rejected, "Xiaoxiao's key or settings were rejected."),
         (.voiceRemoved, "Xiaoxiao was removed or turned off."),
         (.consentWithdrawn, "Server voices are off."),
-        (.locked, "Waiting for the iPhone to be unlocked."),
-        (.storage, "Not enough storage."),
-        (.satellite, "Waiting for a better connection."),
+        (.locked, "Waiting for the iPhone to be unlocked"),
+        (.storage, "Not enough storage"),
+        (.satellite, "Waiting for a better connection"),
     ])
     func eachWaitHasItsLine(wait: DownloadWait, line: String) {
         #expect(DownloadText.stateLine(Self.record(activity: .waiting(wait)), locale: Self.english) == line)
@@ -147,6 +147,14 @@ struct DownloadTextTests {
         #expect(
             DownloadText.note(failover, locale: Self.english)
                 == "Made with Xiaoxiao at 1.2× (Yunxi after the quota ran out). Plays when your voice and speed match, and whenever the server voice can't play.")
+        // Two voices after the first are listed in the language's own way (audit
+        // app-downloads-intents-root-ui#6).
+        let twice = Self.record(
+            voices: [Self.voice("Xiaoxiao"), Self.voice("Yunxi", reason: .busy), Self.voice("Xiaochen", reason: .busy)],
+            note: .playsFirst)
+        #expect(
+            DownloadText.note(twice, locale: Self.english)
+                == "Made with Xiaoxiao at 1.2× (then Yunxi, Xiaochen). Plays first, whatever voice and speed you use.")
     }
 
     /// No Playback Order, Earlier Audio or Short-term Buffer wording is left (C2).
@@ -203,6 +211,19 @@ struct DownloadTextTests {
                 == "From 第十二章 to 第六十三章, 15 hours, you're at 第二十章, In 3 parts")
         #expect(DownloadText.barValue(record, positionTitle: nil, parts: 1, locale: Self.english) == "From 第十二章 to 第六十三章, 15 hours")
         #expect(DownloadText.barLabel(locale: Self.english) == "Downloaded part of the book")
+    }
+
+    /// An untitled chapter (TXT text before its first heading, a PDF without an outline) is
+    /// "Chapter N" by its place, never an empty name (audit app-downloads-intents-root-ui#1).
+    @Test func untitledChaptersAreNamedByTheirPlace() {
+        #expect(DownloadText.chapterName("第五章", index: 4, locale: Self.english) == "第五章")
+        #expect(DownloadText.chapterName("  ", index: 0, locale: Self.english) == "Chapter 1")
+        var record = Self.record(listened: 15 * 3600)
+        record.startChapterTitle = ""
+        record.endChapterTitle = ""
+        #expect(DownloadText.startChapter(record, locale: Self.english) == "Chapter 12")
+        #expect(DownloadText.endChapter(record, locale: Self.english) == "Chapter 63")
+        #expect(DownloadText.barValue(record, positionTitle: nil, parts: 1, locale: Self.english) == "From Chapter 12 to Chapter 63, 15 hours")
     }
 
     @Test func summaryNamesVoicesSpeedLengthAndSize() {
@@ -280,7 +301,7 @@ struct DownloadTextTests {
     @Test func voiceReasonsNameThePreviousVoice() {
         #expect(DownloadText.voiceReason(.start, previous: "A", locale: Self.english) == nil)
         #expect(DownloadText.voiceReason(.quota, previous: "A", locale: Self.english) == "after A's quota ran out")
-        #expect(DownloadText.voiceReason(.rejected, previous: "A", locale: Self.english) == "after A's key was rejected")
+        #expect(DownloadText.voiceReason(.rejected, previous: "A", locale: Self.english) == "after A's key or settings were rejected")
         #expect(DownloadText.voiceReason(.busy, previous: "A", locale: Self.english) == "after A was busy")
         #expect(DownloadText.voiceReason(.manual, previous: "A", locale: Self.english) == "after A was removed")
     }

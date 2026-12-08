@@ -85,7 +85,8 @@ struct LibraryView: View {
     @ViewBuilder
     private var content: some View {
         let books = sort.arranged(model.books, matching: query, activity: model.latestActivity)
-        if model.books.isEmpty && !model.isImportingBook {
+        // Before the first list arrives the shelf is unknown, not empty: the empty list shows.
+        if model.hasReceivedBooks && model.books.isEmpty && !model.isImportingBook {
             ContentUnavailableView {
                 Label("No Books", systemImage: "books.vertical")
             } description: {

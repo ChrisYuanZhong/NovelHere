@@ -58,9 +58,16 @@ struct MiniPlayerView: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint(Text("Shows the player"))
+            // The text stops growing at xxLarge (below): at the accessibility sizes a touch
+            // and hold shows it large, as the full player's header does.
+            .accessibilityShowsLargeContentViewer {
+                Text(verbatim: playing.book?.title ?? "")
+            }
 
             PlayerPlayPauseButton(font: .body)
+                .accessibilityShowsLargeContentViewer()
             PlayerStopButton(place: .miniPlayer, font: .body)
+                .accessibilityShowsLargeContentViewer()
         }
         .padding(.horizontal, isInline ? 8 : 16)
         // The accessory's whole size, its content centered as before: the frame the panel

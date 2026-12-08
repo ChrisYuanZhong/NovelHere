@@ -33,6 +33,22 @@ enum VoiceOption: String, AppEnum {
         self != .onDevice
     }
 
+    /// What Siri says after the switch, from the link as it was before it.
+    func reply(link: LinkStatus) -> LocalizedStringResource {
+        reply(outlook: Self.cloudOutlook(of: link))
+    }
+
+    /// The link's outlook, except that with the on-device voice chosen, which the scheduler
+    /// reports before it looks at the configs, no config that can be used (each without a
+    /// key, turned off or of a shape v1 cannot use) is "no usable config".
+    static func cloudOutlook(of link: LinkStatus) -> CloudOutlook {
+        if case .unavailable(.onDeviceVoiceChosen) = link.outlook,
+           !link.configs.contains(where: { $0.state != .missingKey && $0.state != .unusable }) {
+            return .unavailable(.noUsableConfig)
+        }
+        return link.outlook
+    }
+
     /// What Siri says after the switch. With no cloud voice to be had (none set up, none
     /// usable, or no consent given, which leaves the scheduler without configs) a cloud
     /// choice changes nothing audible, and Siri says so.

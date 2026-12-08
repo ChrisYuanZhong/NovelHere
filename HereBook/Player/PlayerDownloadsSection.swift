@@ -56,7 +56,7 @@ struct PlayerDownloadsSection: View {
             DownloadPauseResumeButton(record: record)
                 .labelStyle(.iconOnly)
                 .font(.title2)
-                .buttonStyle(.borderless)
+                .buttonStyle(IconButtonStyle())
         }
         .contextMenu {
             if record.activity == .queued {
@@ -68,5 +68,17 @@ struct PlayerDownloadsSection: View {
                 canceling = record
             }
         }
+    }
+}
+
+/// A borderless icon button whose hit region is at least 44 points square, not the glyph's
+/// own frame; the rest of the row is no button.
+private struct IconButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.tint)
+            .opacity(configuration.isPressed ? 0.4 : 1)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(.rect)
     }
 }

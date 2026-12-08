@@ -22,23 +22,28 @@ import Testing
     }
 
     /// At launch the Inbox copies no import holds go, except one copied in the last minute
-    /// (its hand-over may still come).
+    /// (its hand-over may still come), whatever date the original was last modified: a copy
+    /// keeps that date (audit app-downloads-intents-root-bugs#1).
     @Test func strayInboxCopiesAreFoundAndHeldOnesKept() throws {
         let inbox = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: inbox) }
-        let now = Date.now
-        func file(_ name: String, changed: Date) throws -> URL {
+        func file(_ name: String) throws -> URL {
             let url = inbox.appendingPathComponent(name)
             try Data("text".utf8).write(to: url)
-            try FileManager.default.setAttributes([.modificationDate: changed], ofItemAtPath: url.path)
+            // An original last modified long ago, as a copy keeps it.
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date.now.addingTimeInterval(-86_400 * 300)], ofItemAtPath: url.path)
             return url
         }
-        let killed = try file("killed.txt", changed: now.addingTimeInterval(-3_600))
-        let held = try file("held.txt", changed: now.addingTimeInterval(-3_600))
-        let waiting = try file("waiting.epub", changed: now.addingTimeInterval(-3_600))
-        _ = try file("just-copied.txt", changed: now)
-        let stray = AppModel.strayInboxFiles(in: inbox, keeping: [held, waiting], before: now.addingTimeInterval(-60))
+        let killed = try file("killed.txt")
+        let held = try file("held.txt")
+        let waiting = try file("waiting.epub")
+        let now = Date.now
+        // All were just copied: none is stray yet.
+        #expect(AppModel.strayInboxFiles(in: inbox, keeping: [held, waiting], before: now.addingTimeInterval(-60)).isEmpty)
+        // A minute on, the one no import holds is.
+        let stray = AppModel.strayInboxFiles(in: inbox, keeping: [held, waiting], before: now.addingTimeInterval(60))
         #expect(stray.map(\.lastPathComponent) == [killed.lastPathComponent])
     }
 

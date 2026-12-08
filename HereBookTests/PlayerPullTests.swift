@@ -213,7 +213,7 @@ struct PlayerPullTests {
 
     /// A wait that is over (the book opened in time) recovers nothing.
     @MainActor
-    @Test func aHandOffsLimitCancelledEndsNothing() async {
+    @Test func aHandOffsLimitCanceledEndsNothing() async {
         let pull = PlayerPull()
         var recovered = 0
         pull.expand(geometry, to: .compact)
@@ -283,7 +283,7 @@ struct PlayerPullTests {
     }
 
     @MainActor
-    @Test func aCancelledTouchNeverCloses() {
+    @Test func aCanceledTouchNeverCloses() {
         let pull = PlayerPull()
         pull.begin(geometry, top: geometry.compactTop)
         pull.move(to: 800)

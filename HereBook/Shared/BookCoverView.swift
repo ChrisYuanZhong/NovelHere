@@ -51,9 +51,13 @@ struct BookCoverView: View {
         .frame(width: size.width, height: size.height)
         .accessibilityHidden(true)
         .task(id: CoverThumbnails.Key(bookID: bookID, importedAt: model.importDates[bookID], maxPixels: maxPixels)) {
-            image = await CoverThumbnails.shared.thumbnail(
+            let loaded = await CoverThumbnails.shared.thumbnail(
                 CoverThumbnails.Key(bookID: bookID, importedAt: model.importDates[bookID], maxPixels: maxPixels),
                 library: model.services.library)
+            // A newer key's task may have written its cover already: an old decode that
+            // finishes later must not replace it.
+            guard !Task.isCancelled else { return }
+            image = loaded
         }
     }
 }

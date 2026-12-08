@@ -30,7 +30,7 @@ struct FirstRunView: View {
                 .padding()
                 .padding(.top, 40)
             }
-            .safeAreaInset(edge: .bottom) { choices }
+            .safeAreaBar(edge: .bottom) { choices }
             .sheet(isPresented: $isAddingVoice) {
                 AddVoiceSheet(
                     onCancel: { isAddingVoice = false },
