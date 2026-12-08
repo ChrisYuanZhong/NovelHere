@@ -11,6 +11,7 @@ struct BookRow: View {
     let book: BookRecord
     let progress: ShelfProgress
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(spacing: 12) {
@@ -19,12 +20,13 @@ struct BookRow: View {
                 Text(book.metadata.title)
                     .font(.body)
                     .foregroundStyle(.primary)
-                    .lineLimit(2)
+                    // Wrapped in full at accessibility sizes, where two lines hold a few words.
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 if let author = book.metadata.author, !author.isEmpty {
                     Text(author)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 }
                 ShelfProgressLine(mark: model.shelf.mark(for: book.id), outline: progress.outline(for: book.id))
             }

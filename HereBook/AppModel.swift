@@ -172,7 +172,9 @@ final class AppModel {
     /// The Home Screen menu's inputs and its last value (decision 78, `AppModel+HomeScreen`):
     /// every book's positions as last received, nil before the first; the books' list came.
     @ObservationIgnored var storedPositions: [String: BookPositions]?
-    @ObservationIgnored var hasReceivedBooks = false
+    /// The first list came: before it, `books` is empty because nothing was read yet, so the
+    /// library shows no "No Books" and the Home Screen menu is not set.
+    private(set) var hasReceivedBooks = false
     @ObservationIgnored var homeScreenMenu: HomeScreenMenu?
     @ObservationIgnored var hasSetHomeScreenMenu = false
     /// The launch under way or done (`ready()` waits for it).
@@ -268,7 +270,7 @@ final class AppModel {
                     self?.books = books
                     self?.noteImportDates(of: books)
                     self?.booksChanged()
-                    self?.hasReceivedBooks = true
+                    if self?.hasReceivedBooks == false { self?.hasReceivedBooks = true }
                     self?.updateHomeScreenMenu()
                 }
             },

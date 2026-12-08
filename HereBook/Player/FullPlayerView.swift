@@ -9,9 +9,10 @@ import SwiftUI
 ///   title over the sentence read aloud (decision 75's fake lyric; with Show Sentence as
 ///   Lyrics off, the book's title over its author) in the top bar between Close and Open in
 ///   Reader, the chapter's progress with the play state's word between the
-///   two times, go back, play/pause and Stop (decision 68: while the book has a listening
-///   position; its room kept), go forward, then Speed and Sleep Timer. The Play First notice
-///   and the last failed command show there too, and the sheet grows while they do. Its
+///   two times, go back, play/pause and Stop (decisions 68, 95: while the book has a listening
+///   position; otherwise it leaves the row and Play centers), go forward, then Speed and
+///   Sleep Timer. The Play First notice and the last failed command show there too, and the
+///   sheet grows while they do. Its
 ///   height is the top bar's plus the column's as laid out (the column as this sheet lays
 ///   it out; the top bar as an earlier sheet at this text size laid it out,
 ///   `PlayerSheetHeight`), at most 55% of the screen; the rest is a swipe up away.
@@ -296,8 +297,11 @@ struct FullPlayerView: View {
             ? .enabled(upThrough: .height(compactHeight)) : .automatic
     }
 
+    /// The reader draws its dimming only where the pull's panel is (an iPhone in portrait),
+    /// so the same test decides it here: an iPad window at compact width keeps the system's.
     private var ownsDimming: Bool {
-        drawsOwnDimming && verticalSizeClass != .compact && horizontalSizeClass == .compact
+        drawsOwnDimming
+            && PlayerPullGeometry.isAvailable(horizontalSizeClass: horizontalSizeClass, verticalSizeClass: verticalSizeClass)
     }
 
     /// The two heights.
@@ -775,17 +779,13 @@ struct FullPlayerView: View {
     /// The lines the large player keeps for the sentence.
     static let lyricLines = 3
 
-    /// Side by side while both fit on one line each; stacked at the largest text sizes.
+    /// Side by side while both fit on one line each; stacked at the largest text sizes. One
+    /// copy of each button for both arrangements, so an open popover and the speed session
+    /// stay when a label's change of width changes the arrangement.
     private var speedAndSleepTimer: some View {
-        ViewThatFits {
-            HStack(spacing: 12) {
-                PlayerSpeedButton()
-                PlayerSleepTimerButton()
-            }
-            VStack(spacing: 12) {
-                PlayerSpeedButton()
-                PlayerSleepTimerButton()
-            }
+        RowOrColumn(spacing: 12) {
+            PlayerSpeedButton()
+            PlayerSleepTimerButton()
         }
         // Their fills crossfade between the glass's look and the opaque background's
         // (`playerFillBlend`).

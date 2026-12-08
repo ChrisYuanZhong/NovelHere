@@ -1,8 +1,10 @@
+import Combine
 import CoreModel
 import Listening
 import ListeningShared
 import Network
 import SwiftUI
+import TTSPlanning
 import UIKit
 import UserNotifications
 
@@ -40,8 +42,13 @@ struct DownloadSheet: View {
         .interactiveDismissDisabled(isStarting)
         .task { await load() }
         .task { await followPath() }
-        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+        // Posted on a global queue: delivered on the main one, where SwiftUI expects it.
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: DispatchQueue.main)) { _ in
             Task { await refreshBackgroundLines() }
+        }
+        // Back from Settings (the footer's Open Settings): notifications may be allowed now.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            Task { await refreshNotificationsDenied() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.backgroundRefreshStatusDidChangeNotification)) { _ in
             Task { await refreshBackgroundLines() }
@@ -65,6 +72,11 @@ struct DownloadSheet: View {
             ProgressView()
         case .unavailable(let reason):
             unavailable(reason)
+                // Back from Server Voices or Privacy (its own links): with a usable server
+                // voice now, the plan is read again and the form shows.
+                .onAppear {
+                    if reason == .noCloudVoice || reason == .noConsent, model.canUseCloudVoice { Task { await load() } }
+                }
         case .ready:
             if let sheet { form(sheet) }
         }
@@ -92,7 +104,7 @@ struct DownloadSheet: View {
             if sheet.plan.starts.count > 1 {
                 Picker(selection: Binding(get: { sheet.start }, set: { sheet.start = $0 })) {
                     ForEach(sheet.plan.starts, id: \.kind) { start in
-                        Text(DownloadText.startChoice(start.kind) + " · " + start.chapterTitle).tag(start.kind)
+                        Text(DownloadText.startChoice(start.kind) + " · " + Self.chapterName(start)).tag(start.kind)
                     }
                 } label: {
                     Text("Starts At", comment: "Download sheet: where the download starts (design-3 §3.3).")
@@ -100,14 +112,14 @@ struct DownloadSheet: View {
                 .pickerStyle(.menu)
             } else if let start = sheet.chosenStart {
                 LabeledContent {
-                    Text(start.chapterTitle)
+                    Text(Self.chapterName(start))
                 } label: {
                     Text("Starts At", comment: "Download sheet: where the download starts (design-3 §3.3).")
                     Text(DownloadText.startKind(start.kind))
                 }
             }
             LabeledContent {
-                Text(sheet.estimate?.endChapterTitle ?? "–")
+                Text(sheet.estimate.map { DownloadText.chapterName($0.endChapterTitle, index: $0.range.end.chapterIndex) } ?? "–")
             } label: {
                 Text("Ends Near", comment: "Download sheet: the chapter the download ends in (design-3 §3.1).")
             }
@@ -175,11 +187,20 @@ struct DownloadSheet: View {
         return DownloadText.sentences([away, String(localized: "HereBook tells you when a download finishes or pauses.", comment: "Download sheet: added to the While You're Away footer while Notify Me is on (design-3 §5.7).")])
     }
 
+    /// A footnote-sized link with a full-height (44-point) hit region.
     private func openSettingsButton(_ url: String) -> some View {
-        Button("Open Settings") {
+        Button {
             if let url = URL(string: url) { UIApplication.shared.open(url) }
+        } label: {
+            Text("Open Settings")
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
         }
         .font(.footnote)
+    }
+
+    private static func chapterName(_ start: DownloadPlan.Start) -> String {
+        DownloadText.chapterName(start.chapterTitle, index: start.position.chapterIndex)
     }
 
     @ViewBuilder
@@ -265,8 +286,7 @@ struct DownloadSheet: View {
             backgroundLines = plan.backgroundLines
             phase = .ready
             sheet.valueChanged()
-            let settings = await UNUserNotificationCenter.current().notificationSettings()
-            notificationsDenied = settings.authorizationStatus == .denied
+            await refreshNotificationsDenied()
         case .unavailable(let reason):
             phase = .unavailable(reason)
         }
@@ -293,12 +313,18 @@ struct DownloadSheet: View {
         }
     }
 
+    private func refreshNotificationsDenied() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        notificationsDenied = settings.authorizationStatus == .denied
+    }
+
     private func refreshBackgroundLines() async {
         guard phase == .ready else { return }
         backgroundLines = await model.services.backgroundAvailability().downloadLines
     }
 
-    /// Whether the network is cellular now (the Use Cellular Data footer).
+    /// Whether the network is cellular now (the Use Cellular Data footer), and the background
+    /// lines again on each change of path, which may turn Low Data Mode on or off.
     private func followPath() async {
         let monitor = NWPathMonitor()
         let paths = AsyncStream<Bool> { continuation in
@@ -306,7 +332,10 @@ struct DownloadSheet: View {
             continuation.onTermination = { _ in monitor.cancel() }
             monitor.start(queue: DispatchQueue(label: "com.chriszhong.HereBook.downloadSheetPath"))
         }
-        for await expensive in paths { isOnCellular = expensive }
+        for await expensive in paths {
+            isOnCellular = expensive
+            await refreshBackgroundLines()
+        }
     }
 
     private func message(_ failure: DownloadStartFailure) -> String {

@@ -3527,6 +3527,17 @@
         }
       }
     },
+    "Downloaded the font “%@”" : {
+      "comment" : "VoiceOver announcement when one of Apple's fonts finished downloading; the font's name.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已下载字体“%@”"
+          }
+        }
+      }
+    },
     "Downloaded “%@”" : {
       "comment" : "The background task card (BGContinuedProcessingTask, design-3 §5.4): its title when a download finished; the book's title.",
       "localizations" : {
@@ -5046,6 +5057,17 @@
         }
       }
     },
+    "Imported “%@”" : {
+      "comment" : "VoiceOver announcement when a book was imported; the book's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已导入《%@》"
+          }
+        }
+      }
+    },
     "Importing “%@”" : {
       "localizations" : {
         "zh-Hans" : {
@@ -5721,6 +5743,17 @@
         }
       }
     },
+    "Listening Left" : {
+      "comment" : "Usage meter row label (约剩余 in PLAN 6.6).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "约剩余"
+          }
+        }
+      }
+    },
     "Listening Status" : {
       "localizations" : {
         "en" : {
@@ -5744,23 +5777,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "收听时长"
-          }
-        }
-      }
-    },
-    "Listening left" : {
-      "comment" : "Usage meter row label (约剩余 in PLAN 6.6).",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Listening left"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "约剩余"
           }
         }
       }
@@ -6748,17 +6764,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "存储空间不足"
-          }
-        }
-      }
-    },
-    "Not enough storage." : {
-      "comment" : "A download's state: under 200 MB free (design-3 §6.6).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "存储空间不足。"
           }
         }
       }
@@ -8690,15 +8695,9 @@
         }
       }
     },
-    "Sent, no audio received" : {
+    "Sent, No Audio Received" : {
       "comment" : "Usage meter row: characters sent and counted by the service whose audio never arrived (PLAN 6.6 已发送未收到音频).",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sent, no audio received"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -11586,13 +11585,13 @@
         }
       }
     },
-    "To listen without internet, long-press a book in the library and choose Download for Offline." : {
+    "To listen without internet, touch and hold a book in the library and choose Download for Offline." : {
       "comment" : "The Downloads list is empty (design-3 §8.3).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要在没有网络时收听，请在书架中长按一本书，选择“离线下载”。"
+            "value" : "要在没有网络时收听，请在书架中按住一本书，选择“离线下载”。"
           }
         }
       }
@@ -12176,13 +12175,13 @@
         }
       }
     },
-    "Waiting for a better connection." : {
+    "Waiting for a better connection" : {
       "comment" : "A download's state: only a satellite connection; nothing is sent on it (design-3 §6.6).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "等待更好的网络连接。"
+            "value" : "等待更好的网络连接"
           }
         }
       }
@@ -12237,7 +12236,7 @@
         }
       }
     },
-    "Waiting for the iPhone to be unlocked." : {
+    "Waiting for the iPhone to be unlocked" : {
       "comment" : "A download's state: the key can't be read before the iPhone is first unlocked (design-3 §6.6).",
       "localizations" : {
         "en" : {
@@ -12246,19 +12245,19 @@
               "ipad" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Waiting for the iPad to be unlocked."
+                  "value" : "Waiting for the iPad to be unlocked"
                 }
               },
               "iphone" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Waiting for the iPhone to be unlocked."
+                  "value" : "Waiting for the iPhone to be unlocked"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Waiting for the device to be unlocked."
+                  "value" : "Waiting for the device to be unlocked"
                 }
               }
             }
@@ -12270,19 +12269,19 @@
               "ipad" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "等待 iPad 解锁。"
+                  "value" : "等待 iPad 解锁"
                 }
               },
               "iphone" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "等待 iPhone 解锁。"
+                  "value" : "等待 iPhone 解锁"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "等待设备解锁。"
+                  "value" : "等待设备解锁"
                 }
               }
             }
@@ -12998,13 +12997,13 @@
         }
       }
     },
-    "after %@'s key was rejected" : {
+    "after %@'s key or settings were rejected" : {
       "comment" : "Download detail, a voice the download moved to: why; the previous voice's name (design-3 §10).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 %@ 的密钥被拒绝后"
+            "value" : "在 %@ 的密钥或设置被拒绝后"
           }
         }
       }

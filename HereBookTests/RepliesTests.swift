@@ -40,4 +40,20 @@ struct RepliesTests {
         #expect(english(VoiceOption.primaryCloud.reply(outlook: .unavailable(.onDeviceVoiceChosen)))
             == "Using the primary server voice.")
     }
+
+    /// With the on-device voice chosen the scheduler does not look at the configs: when none
+    /// can be used, a cloud choice still says no server voice reads
+    /// (audit app-downloads-intents-root-bugs#5).
+    @Test func leavingTheOnDeviceVoiceWithNoUsableConfigSaysSo() {
+        let chosen = CloudOutlook.unavailable(.onDeviceVoiceChosen)
+        let unusable = LinkStatus(
+            configs: [ConfigLinkStatus(configID: "a", state: .missingKey), ConfigLinkStatus(configID: "b", state: .unusable)],
+            outlook: chosen)
+        #expect(english(VoiceOption.primaryCloud.reply(link: unusable)) == "No server voice is available, so the on-device voice reads.")
+        #expect(english(VoiceOption.onDevice.reply(link: unusable)) == "Using the on-device voice.")
+        let usable = LinkStatus(
+            configs: [ConfigLinkStatus(configID: "a", state: .missingKey), ConfigLinkStatus(configID: "b", state: .healthy)],
+            outlook: chosen)
+        #expect(english(VoiceOption.nextCloud.reply(link: usable)) == "Using the next server voice.")
+    }
 }

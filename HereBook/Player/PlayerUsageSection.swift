@@ -35,12 +35,12 @@ struct PlayerUsageSection: View {
                 }
             }
             if let hours = meter.hoursLeft {
-                LabeledContent("Listening left") {
+                LabeledContent("Listening Left") {
                     Text("About \(PlayerFormat.hours(hours)) hours")
                         .monospacedDigit()
                 }
             }
-            LabeledContent("Sent, no audio received") {
+            LabeledContent("Sent, No Audio Received") {
                 Text(verbatim: PlayerFormat.count(totals.lost))
                     .monospacedDigit()
             }

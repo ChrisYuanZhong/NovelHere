@@ -32,14 +32,20 @@ struct ConsentPage: View {
                         .fontWeight(.semibold)
                 }
                 if let failure {
-                    Label(failure, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                    // Only the symbol is orange: the sentence keeps the text's contrast.
+                    Label {
+                        Text(failure)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
         }
-        .safeAreaInset(edge: .bottom) {
+        // A bar, so the text scrolling under the buttons fades (the scroll edge effect).
+        .safeAreaBar(edge: .bottom) {
             VStack(spacing: 12) {
                 Button(action: agree) {
                     Text(agreeTitle)
@@ -69,6 +75,8 @@ struct ConsentPage: View {
                 try await onAgree()
             } catch {
                 failure = error.message
+                // Shown above the buttons, away from VoiceOver's focus on Agree.
+                AccessibilityNotification.Announcement(error.message).post()
             }
         }
     }

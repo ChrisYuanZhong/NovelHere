@@ -39,7 +39,7 @@ struct DownloadsView: View {
                         Image(systemName: "arrow.down.circle")
                     }
                 } description: {
-                    Text("To listen without internet, long-press a book in the library and choose Download for Offline.", comment: "The Downloads list is empty (design-3 §8.3).")
+                    Text("To listen without internet, touch and hold a book in the library and choose Download for Offline.", comment: "The Downloads list is empty (design-3 §8.3).")
                 }
             }
         }
@@ -162,7 +162,8 @@ struct DownloadsView: View {
     }
 }
 
-/// One book's Downloads list in a sheet of its own (the library's Show Downloads), with Done.
+/// One book's Downloads list in a sheet of its own (the library's Show Downloads), with the
+/// system's Close on the leading side (Delete All… holds the trailing one).
 struct DownloadsSheet: View {
     let bookID: String
     @Environment(\.dismiss) private var dismiss
@@ -172,7 +173,7 @@ struct DownloadsSheet: View {
             DownloadsView(bookID: bookID)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Done") { dismiss() }
+                        Button(role: .close) { dismiss() }
                     }
                 }
         }

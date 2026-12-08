@@ -3,6 +3,7 @@ import ListeningContracts
 import ListeningCoordinator
 import ListeningShared
 import Observation
+import SwiftUI
 
 /// The snapshot (`AppModel.nowPlaying`) in parts that are observed one by one, each assigned
 /// only when it changes. The coordinator publishes a snapshot after every scheduler event,
@@ -128,6 +129,11 @@ final class NowPlayingParts {
             // The same deadline, late by the delivery delay.
         } else {
             set(\.sleepTimerDeadline, deadline)
+        }
+        if let error = snapshot.lastError, error != lastError {
+            // The message shows away from the control that failed (under the controls, or not
+            // at all in the mini player): VoiceOver hears each new failure once, here.
+            AccessibilityNotification.Announcement(error.message).post()
         }
         set(\.lastError, snapshot.lastError)
         set(\.source, snapshot.source)

@@ -18,7 +18,7 @@ struct BookQuery: EntityStringQuery {
 
     @MainActor
     func entities(for identifiers: [BookEntity.ID]) async throws -> [BookEntity] {
-        let shelf = try await shelf()
+        let shelf = try await shelf(only: Set(identifiers))
         return identifiers.compactMap { id in shelf.first { $0.id == id } }
     }
 
@@ -33,13 +33,23 @@ struct BookQuery: EntityStringQuery {
     }
 
     /// The library, most recently imported first, with the book open for listening moved to
-    /// the top.
+    /// the top; only the books `only` names when it is given.
     @MainActor
-    private func shelf() async throws(IntentFailure) -> [BookEntity] {
+    private func shelf(only identifiers: Set<String>? = nil) async throws(IntentFailure) -> [BookEntity] {
         let services = try await provider.services()
-        let records = await services.currentBooks() ?? []
-        let entities = records.map { BookEntity($0, coverURL: services.library.coverImageURL(bookID: $0.id)) }
+        var records = await services.currentBooks() ?? []
+        if let identifiers { records = records.filter { identifiers.contains($0.id) } }
+        let covers = await Self.coverURLs(of: records.map(\.id), library: services.library)
+        let entities = records.map { BookEntity($0, coverURL: covers[$0.id]) }
         return Self.currentFirst(entities, current: services.coordinator.snapshot.book?.bookID)
+    }
+
+    /// Off the main actor: each book's cover is found by listing its directory.
+    @concurrent
+    private nonisolated static func coverURLs(of bookIDs: [String], library: BookLibrary) async -> [String: URL] {
+        var covers: [String: URL] = [:]
+        for id in bookIDs { covers[id] = library.coverImageURL(bookID: id) }
+        return covers
     }
 
     static func currentFirst(_ books: [BookEntity], current: String?) -> [BookEntity] {

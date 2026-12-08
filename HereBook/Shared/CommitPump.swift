@@ -159,6 +159,9 @@ final class SleepingCommitTimer: CommitTimer {
             } catch {
                 return
             }
+            // A sleep that ended before `cancel()` does not throw: the task may wait for the
+            // main actor while a newer change cancels it, so the flag is read here too.
+            guard !Task.isCancelled else { return }
             fire()
         })
     }

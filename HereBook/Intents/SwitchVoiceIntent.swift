@@ -33,11 +33,11 @@ struct SwitchVoiceIntent: AudioPlaybackIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let voice = voice
-        let outlook = try await provider.perform(.switchVoice, option: voice.diagnosticOption) { services throws(IntentFailure) in
-            let outlook = services.coordinator.snapshot.link.outlook
+        let link = try await provider.perform(.switchVoice, option: voice.diagnosticOption) { services throws(IntentFailure) in
+            let link = services.coordinator.snapshot.link
             await services.coordinator.setVoicePreference(voice.preference)
-            return outlook
+            return link
         }
-        return .result(dialog: IntentDialog(voice.reply(outlook: outlook)))
+        return .result(dialog: IntentDialog(voice.reply(link: link)))
     }
 }

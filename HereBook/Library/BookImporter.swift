@@ -4,6 +4,7 @@ import Foundation
 import Listening
 import ListeningContracts
 import Observation
+import SwiftUI
 
 /// Every book import (PLAN 2, 4.1-4.3), from the library's file picker and from "Open in"
 /// (`AppModel.importBook(at:)`): one file after another, with the stage and chapter count
@@ -166,6 +167,12 @@ final class BookImporter {
         do throws(BookImportFailure) {
             let result = try await model.services.importBook(
                 from: job.url, options: BookImportOptions(txtEncoding: job.encoding), progress: progress.report)
+            if case .imported(let book, _) = result {
+                // The progress row goes and a row comes in the list, away from VoiceOver's focus.
+                AccessibilityNotification.Announcement(String(
+                    localized: "Imported “\(book.metadata.title)”",
+                    comment: "VoiceOver announcement when a book was imported; the book's title.")).post()
+            }
             switch result {
             case .duplicate(let book) where job.opensDuplicate:
                 await model.openReader(bookID: book.id)

@@ -77,7 +77,8 @@ struct PlayerSleepTimerPopover: View {
     /// What runs now: the countdown, the chapter ends left, or Off.
     private func statusLine(_ status: SleepTimerStatus?) -> Text {
         if let deadline = model.playing.sleepTimerDeadline {
-            let left = Text(timerInterval: Date.now...max(deadline, .now), countsDown: true, showsHours: true)
+            let now = Date.now
+            let left = Text(timerInterval: now...max(deadline, now), countsDown: true, showsHours: true)
             return Text("Stops in \(left)")
         }
         if let left = status?.chapterEndsLeft, left > 1 { return Text("\(left) chapters left") }

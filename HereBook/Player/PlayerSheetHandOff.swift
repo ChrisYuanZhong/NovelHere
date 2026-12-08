@@ -77,7 +77,7 @@ final class PlayerSheetHandOff {
     init(pull: PlayerPull = PlayerPull()) {
         self.pull = pull
         reveal.onDragMoved = { [weak self] dy in self?.dragMoved(dy) }
-        reveal.onDragEnded = { [weak self] velocity, cancelled in self?.dragEnded(velocity: velocity, cancelled: cancelled) }
+        reveal.onDragEnded = { [weak self] velocity, canceled in self?.dragEnded(velocity: velocity, canceled: canceled) }
     }
 
     // MARK: The player asked for
@@ -226,7 +226,7 @@ final class PlayerSheetHandOff {
         ending = Task {
             await DisplayFrame.next()
             let settled = await reveal.sheetSettled()
-            // Cancelled by `recover` or `abandon`, which have let this task go.
+            // Canceled by `recover` or `abandon`, which have let this task go.
             guard !Task.isCancelled else { return }
             if pull.isCurrent(token), takesPanelsPlace(settled: settled) {
                 end()
@@ -268,7 +268,7 @@ final class PlayerSheetHandOff {
     }
 
     /// The sheet is dismissed once no transition of it runs: the dismissal the system began
-    /// under a finger at compact, cancelled as the panel took over, animates back first.
+    /// under a finger at compact, canceled as the panel took over, animates back first.
     private func dismissAfterTransition() {
         reveal.afterTransition { [weak self] in
             guard let self else { return }
@@ -336,11 +336,11 @@ final class PlayerSheetHandOff {
         pull.move(to: dragStart + dy)
     }
 
-    /// The finger let the sheet's panel go (`cancelled`: the system took the touch, not a
+    /// The finger let the sheet's panel go (`canceled`: the system took the touch, not a
     /// choice to close): back into the source, the sheet dismissed unseen, as a close; or to
     /// a height, where the hidden sheet goes too and shows once the panel and it are there.
-    private func dragEnded(velocity: CGFloat, cancelled: Bool) {
-        guard let (target, top) = pull.release(velocity: velocity, closes: !cancelled) else { return }
+    private func dragEnded(velocity: CGFloat, canceled: Bool) {
+        guard let (target, top) = pull.release(velocity: velocity, closes: !canceled) else { return }
         pull.limitHandOff { [weak self] in self?.recover() }
         guard target != .dismiss else {
             followsDrag = false
@@ -367,8 +367,15 @@ final class PlayerSheetHandOff {
                 guard pull.isCurrent(token), host.isPresented() else { return }
                 followsDrag = false
                 host.uncovered(detent)
-                // With no report to wait for, the panel goes now, the sheet shown in its update.
-                if ending == nil { end() }
+                // With no report to wait for, the panel goes now, the sheet shown in its update;
+                // and shown here a frame on as `sheetShown` does, for a panel that left the
+                // tree meanwhile (a rotation, playback ended), whose update never comes.
+                guard ending == nil else { return }
+                end()
+                let ended = pull.token
+                await DisplayFrame.next()
+                // Unless a new pull took the sheet under a finger in that frame.
+                if pull.isCurrent(ended) { reveal.show() }
             }
         }
     }

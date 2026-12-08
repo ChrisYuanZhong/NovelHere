@@ -66,8 +66,8 @@ struct DownloadDetailView: View {
             Section {
                 row(Text("Length", comment: "Download detail: its stored listening time (design-3 §8.4)."), DownloadText.duration(record.listeningSeconds))
                 row(Text("Size", comment: "Download detail: the size of its stored audio (design-3 §8.4)."), DownloadText.bytes(record.byteCount))
-                row(Text("From", comment: "Download detail: the chapter the download starts in (design-3 §8.4)."), record.startChapterTitle)
-                row(Text("To", comment: "Download detail: the chapter the download ends in (design-3 §8.4)."), record.endChapterTitle)
+                row(Text("From", comment: "Download detail: the chapter the download starts in (design-3 §8.4)."), DownloadText.startChapter(record))
+                row(Text("To", comment: "Download detail: the chapter the download ends in (design-3 §8.4)."), DownloadText.endChapter(record))
                 row(Text("Made", comment: "Download detail: when the download was started (design-3 §8.4)."), record.createdAt.formatted(date: .abbreviated, time: .shortened))
                 if let finished = record.finishedAt {
                     row(Text("Completed", comment: "Download detail: when the download finished (design-3 §8.4's \"Finished\"; that key is taken by a finished book)."), finished.formatted(date: .abbreviated, time: .shortened))
@@ -94,9 +94,9 @@ struct DownloadDetailView: View {
             VStack(spacing: 6) {
                 DownloadRecordBar(record: record, height: 10, showsPosition: true) { bar = $0 }
                 HStack(alignment: .firstTextBaseline) {
-                    Text(record.startChapterTitle)
+                    Text(DownloadText.startChapter(record))
                     Spacer(minLength: 12)
-                    Text(record.endChapterTitle)
+                    Text(DownloadText.endChapter(record))
                         .multilineTextAlignment(.trailing)
                 }
                 .font(.caption)

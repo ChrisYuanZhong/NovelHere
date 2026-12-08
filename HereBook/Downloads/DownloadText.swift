@@ -259,11 +259,11 @@ enum DownloadText {
         case .consentWithdrawn:
             string("Server voices are off.", locale, "A download's state: cloud consent was withdrawn (design-3 §6.6).")
         case .locked:
-            string("Waiting for the iPhone to be unlocked.", locale, "A download's state: the key can't be read before the iPhone is first unlocked (design-3 §6.6).")
+            string("Waiting for the iPhone to be unlocked", locale, "A download's state: the key can't be read before the iPhone is first unlocked (design-3 §6.6).")
         case .storage:
-            string("Not enough storage.", locale, "A download's state: under 200 MB free (design-3 §6.6).")
+            string("Not enough storage", locale, "Short reason a download paused, the background task card's subtitle (design-3 §5.4, §6.6).")
         case .satellite:
-            string("Waiting for a better connection.", locale, "A download's state: only a satellite connection; nothing is sent on it (design-3 §6.6).")
+            string("Waiting for a better connection", locale, "A download's state: only a satellite connection; nothing is sent on it (design-3 §6.6).")
         }
     }
 
@@ -352,7 +352,8 @@ enum DownloadText {
     static func note(_ record: DownloadRecord, locale: Locale = .current) -> String? {
         guard let note = record.playbackNote, let first = record.voices.first else { return nil }
         let speed = PlayerFormat.rate(record.speed, locale: locale)
-        let others = record.voices.dropFirst().map(\.displayName).joined(separator: ", ")
+        // The language's own list ("Yunxi, Xiaochen"; "Yunxi和Xiaochen"), not an English comma.
+        let others = record.voices.dropFirst().map(\.displayName).formatted(.list(type: .and, width: .narrow).locale(locale))
         let made: String
         if others.isEmpty {
             made = string("Made with \(first.displayName) at \(speed).", locale, "A download's note: its voice and speed; followed by when it plays (design-3 §7.3).")
@@ -383,7 +384,7 @@ enum DownloadText {
         case .quota:
             string("after \(previous)'s quota ran out", locale, "Download detail, a voice the download moved to: why; the previous voice's name (design-3 §10).")
         case .rejected:
-            string("after \(previous)'s key was rejected", locale, "Download detail, a voice the download moved to: why; the previous voice's name (design-3 §10).")
+            string("after \(previous)'s key or settings were rejected", locale, "Download detail, a voice the download moved to: why; the previous voice's name (design-3 §10).")
         case .busy:
             string("after \(previous) was busy", locale, "Download detail, a voice the download moved to: why; the previous voice's name (design-3 §10).")
         case .manual:
@@ -506,12 +507,31 @@ enum DownloadText {
         string("Downloaded part of the book", locale, "VoiceOver label of a download's bar: the gray book with the downloaded parts in blue (design-3 §8.5).")
     }
 
+    /// A chapter as the Downloads screens name it: its title, or "Chapter N" (its place) for
+    /// an untitled one, as the library and Siri do.
+    nonisolated static func chapterName(_ title: String, index: Int, locale: Locale = .current) -> String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty else { return trimmed }
+        return string("Chapter \(index + 1)", locale, "Library progress line while the book's share read is not known yet; the number is the chapter's position in the book.")
+    }
+
+    /// The chapters a download starts and ends in, named (`chapterName`).
+    static func startChapter(_ record: DownloadRecord, locale: Locale = .current) -> String {
+        chapterName(record.startChapterTitle, index: record.start.chapterIndex, locale: locale)
+    }
+
+    static func endChapter(_ record: DownloadRecord, locale: Locale = .current) -> String {
+        chapterName(record.endChapterTitle, index: record.end.chapterIndex, locale: locale)
+    }
+
     /// "From 第十二章 to 第六十三章, 15 hours, you're at 第二十章, In 3 parts".
     static func barValue(
         _ record: DownloadRecord, positionTitle: String?, parts: Int, locale: Locale = .current
     ) -> String {
         let length = duration(record.listeningSeconds, wide: true, locale: locale)
-        var value = string("From \(record.startChapterTitle) to \(record.endChapterTitle), \(length)", locale, "VoiceOver value of a download's bar: its first and last chapters and its listening time (design-3 §8.5).")
+        let from = startChapter(record, locale: locale)
+        let to = endChapter(record, locale: locale)
+        var value = string("From \(from) to \(to), \(length)", locale, "VoiceOver value of a download's bar: its first and last chapters and its listening time (design-3 §8.5).")
         if let positionTitle {
             value += ", " + string("you're at \(positionTitle)", locale, "VoiceOver value of a download's bar, added after a comma: the chapter of the listening position (design-3 §8.5).")
         }

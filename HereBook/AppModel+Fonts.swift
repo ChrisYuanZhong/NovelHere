@@ -2,6 +2,7 @@ import CoreModel
 import Foundation
 import Listening
 import ReaderFonts
+import SwiftUI
 
 /// Whether the reader's font can be used now (design-2 §5.3): a family that is gone shows
 /// a word beside its name, while the page falls back to the system font.
@@ -25,6 +26,11 @@ extension AppModel {
         let download = AppleChineseFonts.catalogFamily(for: family) ?? family
         Task {
             guard await fontDownloads.download(download), fontDownloads.isUsable(family) else { return }
+            // The row's Cancel Download ring goes, away from VoiceOver's focus.
+            let name = ReaderFontName.of(.family(family), imported: [])
+            AccessibilityNotification.Announcement(String(
+                localized: "Downloaded the font “\(name)”",
+                comment: "VoiceOver announcement when one of Apple's fonts finished downloading; the font's name.")).post()
             fontGeneration += 1
             guard readerAppearance.font == fontAtTap, readerAppearance.font != .family(family) else { return }
             var appearance = readerAppearance

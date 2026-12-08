@@ -49,14 +49,16 @@ extension AppModel {
     }
 
     /// The files in `inbox` that are not in `keeping` and were last changed before `cutoff`
-    /// (one copied in the last minute may be a file whose hand-over has not arrived yet).
+    /// (one copied in the last minute may be a file whose hand-over has not arrived yet). A
+    /// copy keeps the original's content modification date, so "changed" is the attributes'
+    /// change date, which the copy sets.
     static func strayInboxFiles(in inbox: URL, keeping: [URL], before cutoff: Date) -> [URL] {
         let kept = Set(keeping.map { $0.resolvingSymlinksInPath().path })
         let files = (try? FileManager.default.contentsOfDirectory(
-            at: inbox, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            at: inbox, includingPropertiesForKeys: [.attributeModificationDateKey])) ?? []
         return files.filter { url in
             guard !kept.contains(url.resolvingSymlinksInPath().path) else { return false }
-            let changed = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            let changed = (try? url.resourceValues(forKeys: [.attributeModificationDateKey]))?.attributeModificationDate
             return (changed ?? .distantPast) < cutoff
         }
     }
