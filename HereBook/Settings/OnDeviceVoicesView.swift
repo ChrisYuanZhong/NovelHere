@@ -11,11 +11,21 @@ import SwiftUI
 struct OnDeviceVoicesView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
-    @State private var groups: [LocalVoiceGroup]?
+    /// The installed voices by language, in the page's order, each with its language's
+    /// name: made once per reload, not on every speed tick.
+    @State private var groups: [NamedGroup]?
     @State private var previewer = VoicePreviewer()
     @State private var pending = PendingChanges()
     /// The speed row's commits (requests-6 decision 49): on release, as the player's.
     @State private var speed: PlayerSpeedEditor?
+    /// A preview waiting for the book to pause: leaving the page or another tap cancels it.
+    @State private var previewTask: Task<Void, Never>?
+
+    struct NamedGroup: Identifiable {
+        let name: String
+        let group: LocalVoiceGroup
+        var id: LocalVoiceGroup.ID { group.id }
+    }
 
     var body: some View {
         List {
@@ -38,9 +48,9 @@ struct OnDeviceVoicesView: View {
                 Text("HereBook picks the best installed voice for the book's language.")
             }
             if let groups {
-                ForEach(Self.ordered(groups)) { group in
-                    Section(Self.name(ofLanguage: group.language)) {
-                        ForEach(group.voices) { voice in
+                ForEach(groups) { named in
+                    Section(named.name) {
+                        ForEach(named.group.voices) { voice in
                             voiceRow(voice)
                         }
                     }
@@ -58,6 +68,8 @@ struct OnDeviceVoicesView: View {
         .onAppear(perform: makeSpeedEditor)
         .onChange(of: model.settings.onDeviceSpeed) { _, rate in speed?.pump.adopt(rate) }
         .onDisappear {
+            previewTask?.cancel()
+            previewTask = nil
             previewer.stop()
             speed?.pump.flush()
         }
@@ -84,8 +96,14 @@ struct OnDeviceVoicesView: View {
             Button {
                 preview(voice)
             } label: {
+                // 44 points wide (into the row's spacing and inset, so nothing moves) and
+                // the row's height.
                 Image(systemName: isSpeaking ? "stop.circle" : "play.circle")
                     .imageScale(.large)
+                    .padding(9)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.rect)
+                    .padding(-9)
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(isSpeaking ? Text("Stop Preview") : Text("Preview \(voice.name)"))
@@ -96,14 +114,23 @@ struct OnDeviceVoicesView: View {
     /// preview speaks at the on-device voice's own speed (design-2 §1.9; requests-6
     /// decision 49).
     private func preview(_ voice: LocalVoice) {
-        Task {
+        previewTask?.cancel()
+        previewTask = nil
+        if previewer.speakingVoiceID == voice.id {
+            previewer.stop()
+            return
+        }
+        previewTask = Task {
             await model.pauseIfAudible()
+            // Left the page, or tapped again, while the book paused.
+            guard !Task.isCancelled else { return }
             previewer.toggle(voice, speed: speed?.pump.shown ?? model.settings.onDeviceSpeed)
         }
     }
 
     private func reload() async {
-        groups = await model.services.onDeviceVoices()
+        let fetched = await model.services.onDeviceVoices()
+        groups = Self.ordered(fetched).map { NamedGroup(name: Self.name(ofLanguage: $0.language), group: $0) }
     }
 
     /// Chinese first (HereBook is made for Chinese books): Mandarin in the facade's order,
@@ -156,7 +183,10 @@ private struct VoiceChoiceRow<Accessory: View>: View {
                             .accessibilityHidden(true)
                     }
                 }
+                // The row's height, with nothing moved: a tap above or below the name selects.
+                .padding(.vertical, 11)
                 .contentShape(.rect)
+                .padding(.vertical, -11)
             }
             .buttonStyle(.borderless)
             // The name reads as content, not as a blue button; the checkmark keeps the accent.

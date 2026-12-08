@@ -20,8 +20,7 @@ struct DiagnosticsView: View {
                         Label("Export Log", systemImage: "square.and.arrow.up")
                     }
                 } else if let failure {
-                    Label(failure, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                    FailureLabel(text: failure)
                 } else {
                     ProgressView()
                 }
@@ -41,7 +40,8 @@ struct DiagnosticsView: View {
             failure = error.message
             return
         }
-        let day = Date.now.formatted(.iso8601.year().month().day())
+        // The user's own day: the ISO 8601 style is in UTC unless told otherwise.
+        let day = Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
         let url = URL.temporaryDirectory.appending(path: "HereBook Diagnostics \(day).txt")
         do {
             try data.write(to: url, options: .atomic)

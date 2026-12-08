@@ -49,6 +49,13 @@ struct OpenAICompatibleOptionValues: Equatable {
     /// The first size in use is never above the later one.
     var effectiveFirstRequestSize: Int { min(firstRequestSize, laterRequestSize) }
 
+    /// A Later Requests stepper value on the 50-character grid, with the API's 4,096 at the
+    /// top (decision 100): rounded up, so the step down from 4,096 (4,046) is 4,050.
+    static func laterRequestSize(snapping value: Int) -> Int {
+        let top = OpenAICompatibleVoiceConfig.requestSizeRange.upperBound
+        return min(top, (value + RequestSize.step - 1) / RequestSize.step * RequestSize.step)
+    }
+
     /// The choices of Requests at Once; nil is No Limit.
     static let requestsAtOnceChoices: [Int?] = [1, 2, 3, 4, 6, 8, nil]
 

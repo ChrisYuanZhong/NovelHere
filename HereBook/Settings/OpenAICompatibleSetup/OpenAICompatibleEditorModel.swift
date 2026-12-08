@@ -18,6 +18,9 @@ struct OpenAICompatibleEditorDraft: Equatable {
     var options: OpenAICompatibleOptionValues
     var isEnabled: Bool
     var speed: Double
+    /// The saved Use This Voice and speed the draft started from or last followed (`follow`).
+    private var savedIsEnabled: Bool
+    private var savedSpeed: Double
 
     init?(_ saved: ConfigSummary) {
         guard let config = saved.openAICompatible else { return nil }
@@ -28,6 +31,17 @@ struct OpenAICompatibleEditorDraft: Equatable {
         options = OpenAICompatibleOptionValues(config, summary: saved)
         isEnabled = saved.isEnabled
         speed = saved.speed
+        savedIsEnabled = saved.isEnabled
+        savedSpeed = saved.speed
+    }
+
+    /// The saved speed or Use This Voice changed outside the editor: a field not changed
+    /// here follows it (as `VoiceEditorDraft.follow`).
+    mutating func follow(_ saved: ConfigSummary) {
+        if isEnabled == savedIsEnabled { isEnabled = saved.isEnabled }
+        if abs(speed - savedSpeed) <= 0.001 { speed = saved.speed }
+        savedIsEnabled = saved.isEnabled
+        savedSpeed = saved.speed
     }
 
     var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -112,7 +126,10 @@ final class OpenAICompatibleEditorModel {
         } catch .needsConsent {
             isAskingConsent = true
         } catch {
-            refreshFailure = OpenAICompatibleText.message(error)
+            let message = OpenAICompatibleText.message(error)
+            refreshFailure = message
+            // Said, not only shown in the footer, as the setups' failures are.
+            if let message { AccessibilityNotification.Announcement(message).post() }
         }
     }
 

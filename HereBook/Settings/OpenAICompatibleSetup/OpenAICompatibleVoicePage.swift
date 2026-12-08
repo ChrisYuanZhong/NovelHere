@@ -93,7 +93,13 @@ struct OpenAICompatibleModelSection: View {
                             }
                         }
                     } label: {
+                        // At least 44 points wide (taken from the field, so nothing moves),
+                        // and the row's height: a near miss opens the list, not the keyboard.
                         Image(systemName: "chevron.up.chevron.down")
+                            .frame(minWidth: 44, alignment: .trailing)
+                            .padding(.vertical, 11)
+                            .contentShape(.rect)
+                            .padding(.vertical, -11)
                             .accessibilityLabel(Text("Models on the Server"))
                     }
                 }
@@ -145,8 +151,9 @@ struct OpenAICompatibleVoiceListPage: View {
                             }
                             Spacer(minLength: 0)
                             if choice.name == selected {
+                                // Not `.tint`: the button's tint is the label color.
                                 Image(systemName: "checkmark")
-                                    .foregroundStyle(.tint)
+                                    .foregroundStyle(Color.accentColor)
                                     .accessibilityHidden(true)
                             }
                         }

@@ -26,17 +26,18 @@ struct UnsupportedConfigView: View {
                 }
                 Section {
                     Button("Remove", role: .destructive) { isConfirmingRemoval = true }
+                        // Anchored to the button (a popover from it on an iPad).
+                        .confirmationDialog(
+                            Text("Remove “\(config.name)”?"), isPresented: $isConfirmingRemoval, titleVisibility: .visible
+                        ) {
+                            Button("Remove", role: .destructive) { remove(config) }
+                        } message: {
+                            Text("Its key is deleted from this device. Audio already stored stays.")
+                        }
                 }
             }
             .navigationTitle(config.name)
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog(
-                Text("Remove “\(config.name)”?"), isPresented: $isConfirmingRemoval, titleVisibility: .visible
-            ) {
-                Button("Remove", role: .destructive) { remove(config) }
-            } message: {
-                Text("Its key is deleted from this device. Audio already stored stays.")
-            }
             .saveFailureAlert($failure)
         } else {
             ContentUnavailableView("This Voice Was Removed", systemImage: "server.rack")

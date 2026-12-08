@@ -21,7 +21,10 @@ extension SkipStep {
         case .paragraph:
             String(localized: "\(amount) paragraphs", comment: "A skip step's distance: N paragraphs (段).")
         case .character:
-            String(localized: "\(amount) characters", comment: "Advanced: a request size.")
+            // Its own key: the catalog's "%lld characters" is the request size (个字符).
+            String(
+                localized: "Skip Step: %lld characters", defaultValue: "\(amount) characters",
+                comment: "A skip step's distance: N characters (字), the unit's own word.")
         }
     }
 

@@ -12,6 +12,8 @@ struct AzureRegionList: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var otherID = ""
+    /// Done was pressed on an id the field doesn't accept.
+    @State private var otherIsInvalid = false
     @FocusState private var isTypingOther: Bool
 
     var body: some View {
@@ -36,10 +38,16 @@ struct AzureRegionList: View {
                     .focused($isTypingOther)
                     .submitLabel(.done)
                     .onSubmit(useOther)
+                    .onChange(of: otherID) { otherIsInvalid = false }
             } header: {
                 Text("Other Region…")
             } footer: {
-                Text("Lowercase letters and digits, as the Azure portal shows it, for example eastasia.")
+                VStack(alignment: .leading, spacing: 4) {
+                    if otherIsInvalid {
+                        FailureLabel(text: Self.invalidOther)
+                    }
+                    Text("Lowercase letters and digits, as the Azure portal shows it, for example eastasia.")
+                }
             }
         }
         .searchable(text: $query)
@@ -74,12 +82,22 @@ struct AzureRegionList: View {
         .accessibilityAddTraits(setup.region == choice ? .isSelected : [])
     }
 
-    /// The typed id, when it is one the field accepts (a listed id picks that region).
+    /// The typed id, when it is one the field accepts (a listed id picks that region);
+    /// capitals are taken as lowercase. Other text is said not to be a region ID.
     private func useOther() {
-        let id = otherID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let choice = AzureSetupModel.choice(fromID: id) else { return }
+        let id = otherID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !id.isEmpty else { return }
+        guard let choice = AzureSetupModel.choice(fromID: id) else {
+            otherIsInvalid = true
+            AccessibilityNotification.Announcement(Self.invalidOther).post()
+            return
+        }
         setup.region = choice
         dismiss()
+    }
+
+    private static var invalidOther: String {
+        String(localized: "That isn't a region ID.", comment: "Azure setup, Other Region: Done was pressed on text that isn't a region ID (only lowercase letters and digits).")
     }
 }
 

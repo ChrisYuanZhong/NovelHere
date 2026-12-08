@@ -15,6 +15,11 @@ struct PrivacySettingsView: View {
             Section {
                 CloudPrivacyText()
             }
+            Section {
+                NavigationLink("Privacy Policy") {
+                    PrivacyPolicyView()
+                }
+            }
             if !hosts.isEmpty {
                 Section("Sent To") {
                     ForEach(hosts, id: \.self) { host in

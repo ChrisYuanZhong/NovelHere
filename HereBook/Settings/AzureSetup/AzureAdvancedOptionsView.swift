@@ -46,6 +46,9 @@ struct AzureAdvancedOptionsView: View {
     /// The voice, when its entry in the region's list is known: styles, roles and speaking
     /// languages come from it. Without it those options aren't shown.
     let voice: AzureVoiceInfo?
+    /// The voice can't change speed or pitch: its list entry says so, or its name does
+    /// (`AzureVoiceConfig.supportsProsody`), which holds when the list isn't known.
+    let isFixedSpeed: Bool
     let values: AzureOptionValues
     /// The editor's note for a later size from the imported file: "700, from the imported
     /// file." with "Use 1,000".
@@ -88,7 +91,7 @@ struct AzureAdvancedOptionsView: View {
         Double(AzureOptionValues.pitchRange.lowerBound)...Double(AzureOptionValues.pitchRange.upperBound)
 
     private var pitchSection: some View {
-        let isFixed = voice?.isFixedSpeed == true
+        let isFixed = isFixedSpeed
         return Section {
             PumpedSlider(
                 title: "Pitch", value: Double(values.pitchPercent), range: Self.pitchRange,

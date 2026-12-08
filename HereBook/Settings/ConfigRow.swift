@@ -25,9 +25,10 @@ struct ConfigRow: View {
                         .truncationMode(.middle)
                 }
                 if let warning = config.warning {
-                    Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    // The sign is orange, the words in the label color: orange footnote text
+                    // is too faint on the list's cell.
+                    FailureLabel(text: warning)
                         .font(.footnote)
-                        .foregroundStyle(.orange)
                 } else if let status = config.statusText(hasCloudConsent: hasCloudConsent) {
                     Text(status)
                         .font(.footnote)

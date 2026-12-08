@@ -15,6 +15,7 @@ struct OpenAICompatibleAdvancedView: View {
     @State private var extraProblem: OpenAICompatibleOptionValues.ExtraFieldsProblem?
     @State private var allowanceText = ""
     @FocusState private var focusedField: Field?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private enum Field {
         case allowance
@@ -87,10 +88,7 @@ struct OpenAICompatibleAdvancedView: View {
     private var laterRequestSize: Binding<Int> {
         Binding(
             get: { values.laterRequestSize },
-            set: { new in
-                let top = OpenAICompatibleVoiceConfig.requestSizeRange.upperBound
-                values.laterRequestSize = new >= top ? top : new / RequestSize.step * RequestSize.step
-            })
+            set: { values.laterRequestSize = OpenAICompatibleOptionValues.laterRequestSize(snapping: $0) })
     }
 
     private var timeoutChoices: [TimeInterval] {
@@ -129,8 +127,11 @@ struct OpenAICompatibleAdvancedView: View {
                 }))
             if values.monthlyAllowance != .none {
                 // Not LabeledContent: it gives the field's width first and cuts the label
-                // short. The placeholder is the value an empty field goes back to.
-                HStack {
+                // short. The placeholder is the value an empty field goes back to. At
+                // accessibility sizes the label takes the row, so the field goes under it.
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+                layout {
                     Text("Characters per Month", comment: "OpenAI-compatible Advanced: the monthly allowance, a number of characters.")
                         .layoutPriority(1)
                         .accessibilityHidden(true)
@@ -141,7 +142,7 @@ struct OpenAICompatibleAdvancedView: View {
                         Text("Characters per Month", comment: "OpenAI-compatible Advanced: the monthly allowance, a number of characters.")
                     }
                     .keyboardType(.numberPad)
-                    .multilineTextAlignment(.trailing)
+                    .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
                     .focused($focusedField, equals: .allowance)
                     .onSubmit(commitAllowance)
                 }

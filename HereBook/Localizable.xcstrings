@@ -2699,6 +2699,16 @@
         }
       }
     },
+    "Couldn't Refresh the Voices" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法刷新声音列表"
+          }
+        }
+      }
+    },
     "Couldn't Save the Change" : {
       "localizations" : {
         "en" : {
@@ -4740,6 +4750,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "HereBook 无法启动。请打开 App 查看原因。"
+          }
+        }
+      }
+    },
+    "HereBook doesn't collect your data. Its developer has no server, no accounts, no analytics and no advertising, and receives nothing about you or your books." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook 不收集你的数据。开发者没有服务器、账户、分析工具或广告，也不会收到任何关于你或你的书籍的信息。"
           }
         }
       }
@@ -6926,6 +6946,16 @@
         }
       }
     },
+    "On This Device" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本机"
+          }
+        }
+      }
+    },
     "On-Device Voices" : {
       "localizations" : {
         "en" : {
@@ -6987,6 +7017,16 @@
         }
       }
     },
+    "On-device voices, Siri and the downloadable Chinese fonts are provided by iOS, under Apple's privacy policy. If you share analytics with app developers in iOS Settings, Apple may pass crash reports on to the developer." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地语音、Siri 和可下载的中文字体由 iOS 提供，适用 Apple 的隐私政策。如果你在 iOS 设置中选择与 App 开发者共享分析数据，Apple 可能会把崩溃报告转交给开发者。"
+          }
+        }
+      }
+    },
     "On: the speed is sent with each request and the server speaks at it. Off: the voice always speaks at 1×. Changing it makes new audio." : {
       "localizations" : {
         "zh-Hans" : {
@@ -7031,6 +7071,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仅用于 Siri：“听书跳回”和“听书跳过”按这个步长跳转。"
+          }
+        }
+      }
+    },
+    "Only after you agree, and only while you listen with a server voice you added, the text being read is sent to that voice's service (Microsoft Azure, or the OpenAI-compatible server you added) to be turned into speech. HereBook also gets that service's voice lists and checks your key with it. The service handles what it receives under its own terms and privacy policy." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只有在你同意之后，并且只在你用自己添加的服务器语音收听时，正在朗读的文字才会发送到该语音的服务（Microsoft Azure，或你添加的 OpenAI 兼容服务器），由它转为语音。HereBook 也会从该服务获取声音列表，并用它检查你的密钥。该服务按照它自己的条款和隐私政策处理收到的内容。"
           }
         }
       }
@@ -7897,6 +7947,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "隐私"
+          }
+        }
+      }
+    },
+    "Privacy Policy" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐私政策"
           }
         }
       }
@@ -8869,16 +8929,10 @@
     },
     "Set it as the Azure portal shows it; Azure doesn't report it. On the free tier a monthly allowance can run out, and long refusals are then read as a used-up allowance." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Set it as the Azure portal shows it; Azure doesn't report it. On the free tier a monthly allowance can run out, and long refusals are then read as a used-up allowance."
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请按 Azure 门户中的显示设置，Azure 不会告知这一信息。免费层级有月度额度，可能用完；长时间被拒绝时会视为额度已用完。"
+            "value" : "请按 Azure 门户中的显示设置，Azure 不会告知这一信息。免费层有每月额度，可能用完；长时间被拒绝时会视为额度已用完。"
           }
         }
       }
@@ -9187,6 +9241,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "跳过书前内容"
+          }
+        }
+      }
+    },
+    "Skip Step: %lld characters" : {
+      "comment" : "A skip step's distance: N characters (字), the unit's own word.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld character"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld characters"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 字"
           }
         }
       }
@@ -10020,6 +10103,16 @@
         }
       }
     },
+    "That isn't a region ID." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这不是有效的区域 ID。"
+          }
+        }
+      }
+    },
     "That's more than this month has left. When it runs out, the download goes on with the next voice in your list, or waits for next month." : {
       "comment" : "Download sheet warning: more characters than the monthly allowance has left (\"it\" is the allowance), and another voice can take over (design-3 §3.5).",
       "localizations" : {
@@ -10505,10 +10598,52 @@
     },
     "The key is kept in the Keychain on this iPhone." : {
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The key is kept in the Keychain on this iPad."
+                }
+              },
+              "iphone" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The key is kept in the Keychain on this iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The key is kept in the Keychain on this device."
+                }
+              }
+            }
+          }
+        },
         "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "密钥保存在此 iPhone 的钥匙串中。"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "密钥保存在此 iPad 的钥匙串中。"
+                }
+              },
+              "iphone" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "密钥保存在此 iPhone 的钥匙串中。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "密钥保存在此设备的钥匙串中。"
+                }
+              }
+            }
           }
         }
       }
@@ -10711,6 +10846,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "区域和密钥不能更改。要使用其他密钥，请添加新语音。"
+          }
+        }
+      }
+    },
+    "The sample couldn't be played." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法播放试听。"
           }
         }
       }
@@ -12680,6 +12825,16 @@
         }
       }
     },
+    "Your books, reading positions, settings and stored audio are kept on this device, and nowhere else apart from your own backups of it. The diagnostics log stays here too: it holds no book text and no keys, and leaves the device only if you share it yourself." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的书籍、阅读位置、设置和已存储的音频都保存在本机上，除你自己的设备备份外不会存放在别处。诊断日志也留在本机：其中没有书籍文字和密钥，只有你自己分享时才会离开本机。"
+          }
+        }
+      }
+    },
     "Your download (%@ %@) plays only offline now. Online uses your new speed." : {
       "comment" : "Notice after a speed change online while Play First ranks Current above Downloads, when a download made with the earlier settings covers what's next: the download's voice and speed, such as “Xiaoxiao 1.2×”.",
       "localizations" : {
@@ -12698,6 +12853,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "离线下载（%1$@ %2$@）现在仅在离线时播放，在线将使用新声音。"
+          }
+        }
+      }
+    },
+    "Your keys are kept in the Keychain on this device and are sent only to the service they belong to. You can withdraw the agreement at any time in Settings → Privacy; after that, nothing is sent." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的密钥保存在本机的钥匙串中，只会发送给它所属的服务。你可以随时在“设置 → 隐私”中撤回同意，此后不会再发送任何内容。"
           }
         }
       }

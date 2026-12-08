@@ -51,6 +51,9 @@ private struct OpenAICompatibleEditorForm: View {
                     if hasChanges { toolbar(config) }
                 }
                 .onDisappear { editor.sample.stop() }
+                // The saved speed or switch changed outside the editor: untouched fields follow.
+                .onChange(of: config.speed, followSaved)
+                .onChange(of: config.isEnabled, followSaved)
                 .saveFailureAlert($editor.failure)
                 .cloudConsentSheet(isPresented: $editor.isAskingConsent)
                 .confirmationDialog(
@@ -195,6 +198,10 @@ private struct OpenAICompatibleEditorForm: View {
             }
         }
         .disabled(editor.isSaving)
+    }
+
+    private func followSaved() {
+        if let saved = model.configs.first(where: { $0.id == configID }) { editor.draft.follow(saved) }
     }
 
     private func save() {
