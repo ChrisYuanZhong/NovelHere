@@ -74,16 +74,25 @@ final class ScrollReadingElement: UIAccessibilityElement {
     /// 从这里朗读 / 拷贝 / 书签 / 查询 on the sentence of the line VoiceOver read last.
     override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
         get {
-            guard let first = lines.first else { return nil }
-            let position = lastRead ?? first.position
+            guard !lines.isEmpty else { return nil }
             return SentenceAction.allCases.map { action in
                 UIAccessibilityCustomAction(name: action.title, image: UIImage(systemName: action.symbolName)) {
                     [weak self] _ in
-                    self?.source?.readingPerform(action, at: position) ?? false
+                    guard let self, let position = actionPosition else { return false }
+                    return source?.readingPerform(action, at: position) ?? false
                 }
             }
         }
         set {}
+    }
+
+    /// Where an action acts when it is chosen: the line read last while it is still one of
+    /// the band's (the text may have moved by read-along, a jump or a finger since), else
+    /// the band's first.
+    private var actionPosition: TextPosition? {
+        let lines = lines
+        if let lastRead, lines.contains(where: { $0.position == lastRead }) { return lastRead }
+        return lines.first?.position
     }
 
     /// A VoiceOver scroll moved the text: the line read last is no longer on screen.

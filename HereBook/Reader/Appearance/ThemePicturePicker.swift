@@ -14,6 +14,9 @@ import UIKit
 /// it starts. A draft's picture is let go when the draft is discarded or its page replaced.
 /// While the page is a picture, the row shows a thumbnail of it.
 struct ThemePicturePicker: View {
+    /// Whether the sheet that holds this row is still up: a picture taken in after it went
+    /// is let go, or it would start a draft that no sheet could name or discard.
+    let sheet: AppearanceSheetPresence
     @Environment(AppModel.self) private var model
     @Environment(\.systemColorScheme) private var systemColorScheme
     @State private var item: PhotosPickerItem?
@@ -30,6 +33,11 @@ struct ThemePicturePicker: View {
         PhotosPicker(selection: $item, matching: .images) { label }
         // An editor of the theme, like the color rows above it: it reads as they do.
         .tint(.primary)
+        // The thumbnail, which VoiceOver does not read, said in words.
+        .accessibilityValue(
+            pictureInEffect == nil
+                ? Text("No picture", comment: "Appearance sheet: VoiceOver value of Page Picture when the page has no picture (无图片).")
+                : Text("Picture chosen", comment: "Appearance sheet: VoiceOver value of Page Picture when the page shows a picture (已选图片)."))
         .disabled(isImporting)
         .onChange(of: item) { _, picked in
             guard let picked else { return }
@@ -75,6 +83,10 @@ struct ThemePicturePicker: View {
         }
         do throws(ThemeImageFailure) {
             let image = try await model.services.importThemeImage(from: file)
+            guard sheet.isUp else {
+                await model.services.releaseThemeImage(image)
+                return
+            }
             model.editTheme(systemIsDark: systemColorScheme == .dark, writesNow: true) { $0.page = .image(image) }
         } catch {
             failure = error.message
@@ -93,6 +105,13 @@ struct ThemePicturePicker: View {
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
     }
+}
+
+/// Whether the appearance sheet is still up, read by work that outlives its views (a picture
+/// still being taken in when the sheet is swiped away or closed with Done). Not observed.
+@MainActor
+final class AppearanceSheetPresence {
+    var isUp = true
 }
 
 /// The picture row: its name, a spinner while a picture is taken in, and the thumbnail of

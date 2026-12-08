@@ -47,10 +47,11 @@ extension ReaderModel {
     /// `ReaderPlay`). Another book's paused listening, the active progress, resumes where it
     /// stopped, and this reader's text stays. Else this book: with a listening position it
     /// resumes wherever the reader is, and the text glides there (decision 69); with none
-    /// (never listened to, or stopped: decision 68) it starts at the reader's place (the top
-    /// line, or the first sentence that starts on the page) and has one once audio starts:
-    /// nothing is written for a play that fails. When another book, or none, is open for
-    /// listening, this one is opened first, at its own listening position.
+    /// (never listened to, or stopped: decision 68) it starts at the reader's place (the follow
+    /// line of the scrolling text, decision 93, or the first sentence that starts on the page)
+    /// and has one once audio starts: nothing is written for a play that fails. When another
+    /// book, or none, is open for listening, this one is opened first, at its own listening
+    /// position.
     func playOrPause() async {
         switch ReaderPlay.choice(snapshot: app.services.coordinator.snapshot, bookID: bookID) {
         case .pause:

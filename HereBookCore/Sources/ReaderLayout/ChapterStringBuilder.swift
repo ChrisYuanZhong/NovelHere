@@ -92,7 +92,8 @@ struct ChapterStringBuilder {
             let isAlone = units.substring(with: paragraph).trimmingCharacters(in: .whitespacesAndNewlines) == "\u{FFFC}"
             let image = pictureSizes[attachment.resourceName].flatMap { size in
                 size.width > 0 && size.height > 0
-                    ? LayoutImage(ChapterPicture(name: attachment.resourceName, pixelSize: size)) : nil
+                    ? LayoutImage(
+                        ChapterPicture(name: attachment.resourceName, pixelSize: size, altText: attachment.altText)) : nil
             }
             placed.append(PlacedAttachment(offset: offset, image: image, isAlone: isAlone))
             if image != nil {

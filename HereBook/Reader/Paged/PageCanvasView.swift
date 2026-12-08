@@ -112,7 +112,7 @@ final class PageCanvasView: UIView {
     // MARK: - VoiceOver
 
     override var accessibilityLabel: String? {
-        get { page.map { $0.text.spokenText($0.frame.visibleRange) } }
+        get { page.map { $0.text.accessibilityText($0.frame.visibleRange) } }
         set {}
     }
 
@@ -154,7 +154,7 @@ extension PageCanvasView: UIAccessibilityReadingContent {
     func accessibilityContent(forLineNumber lineNumber: Int) -> String? {
         guard let lines = page?.frame.lines, lines.indices.contains(lineNumber) else { return nil }
         lastReadLine = lineNumber
-        return page?.text.spokenText(lines[lineNumber].range)
+        return page?.text.accessibilityText(lines[lineNumber].range)
     }
 
     func accessibilityFrame(forLineNumber lineNumber: Int) -> CGRect {

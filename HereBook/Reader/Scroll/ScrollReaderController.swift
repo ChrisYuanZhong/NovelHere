@@ -368,12 +368,14 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
 
     // MARK: - The page
 
+    /// The backdrop exists from the start: a new surface gets its picture before its view
+    /// loads (`ReaderModel.attach`), and keeps it.
     func setBackground(_ color: UIColor, picture: UIImage?) {
         pageColor = color
-        guard isViewLoaded else { return }
-        view.backgroundColor = color
         backdrop.backgroundColor = color
         backdrop.image = picture
+        guard isViewLoaded else { return }
+        view.backgroundColor = color
     }
 
     /// Pinned bars change where the text goes, and so does the bottom bar's band while

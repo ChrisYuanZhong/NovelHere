@@ -87,6 +87,16 @@ extension ScrollReaderController: UIScrollViewDelegate {
         isStoppingOwnAnimation = false
     }
 
+    /// Stops a fling's momentum and a drag's hold on the offset where the text is now, with
+    /// no rest reported there (`isStoppingMomentum`): setting `contentOffset` alone leaves a
+    /// deceleration running from the new offset.
+    func stopMomentum() {
+        guard scrollView.isDecelerating || scrollView.isDragging else { return }
+        isStoppingMomentum = true
+        scrollView.setContentOffset(scrollView.contentOffset, animated: false)
+        isStoppingMomentum = false
+    }
+
     /// Scrolls so the sentence's first line is at its target in the readable band (a fifth of
     /// the way down, `ScrollGeometry.followOffset`) as read-along does (`RevealPlan.scroll`):
     /// animated for a move under a band and a half, else at once. The place is live after it.

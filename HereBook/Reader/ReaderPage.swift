@@ -114,7 +114,8 @@ struct ReaderPage: View {
                     .ignoresSafeArea()
                     // The whole screen, safe area included, whatever covers it: a keyboard
                     // brought up by the search sheet (it shrank the safe area to 484 points,
-                    // seen) changes no picture's size and lays nothing out again.
+                    // seen, before the keyboard's region was ignored below) changes no
+                    // picture's size and lays nothing out again.
                     .onGeometryChange(for: ScreenMetrics.self) { proxy in
                         let insets = proxy.safeAreaInsets
                         return ScreenMetrics(
@@ -130,6 +131,9 @@ struct ReaderPage: View {
                 status
             }
             .overlay(alignment: .bottom) { bottomControls }
+            // The reader has no text field: a keyboard (the Contents sheet's search) moves
+            // neither the bottom bar nor the band the text is read in.
+            .ignoresSafeArea(.keyboard, edges: .bottom)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if hasShownControls { controls }
@@ -138,6 +142,9 @@ struct ReaderPage: View {
             // The top bar floats: no background or blur behind its buttons and title.
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         }
+        // VoiceOver's escape (a two-finger scrub) closes the reader as Close does: a
+        // full-screen cover gets none from the system.
+        .accessibilityAction(.escape) { present(.close) }
         // Under the player above compact the reader is covered, as under a modal sheet.
         .accessibilityHidden(playerSheet.coversReader)
         // The cover reads in the page's light or dark: the status bar (which an environment
@@ -251,7 +258,7 @@ struct ReaderPage: View {
         // Sleep Timer on the Home Screen icon's menu (decision 78): the player, where the
         // timer counts down, unless another sheet is up (one sheet at a time).
         .onChange(of: reader.app.readerPlayerRequest) {
-            if !isShowingSheet { presentPlayer(nil) }
+            if !isShowingSheet, reader.playbackError == nil { presentPlayer(nil) }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { reader.saveNow() }
@@ -273,7 +280,9 @@ struct ReaderPage: View {
         // However the reader goes (closed, or replaced by another book from the full player).
         .onDisappear {
             reader.saveNow()
-            UIApplication.shared.isIdleTimerDisabled = false
+            // Only when no reader follows: another book's reader sets it itself, and this
+            // callback may run after that one's.
+            if reader.app.reader == nil { UIApplication.shared.isIdleTimerDisabled = false }
             // The reveal outlives the page in the sheet's coordinator: let go of the page.
             playerReveal.onSwipedAway = nil
             playerReveal.onDragBegan = nil
@@ -293,7 +302,9 @@ struct ReaderPage: View {
         .sheet(isPresented: $isShowingPlayer, onDismiss: playerDismissed) {
             FullPlayerView(
                 opening: playerOpening, screenHeight: screenHeight, isNonmodalAtCompact: true,
-                drawsOwnDimming: true,
+                // Where the reader draws its dimming (`ReaderPlayerDimming`, an iPhone in
+                // portrait); elsewhere, an iPad window at compact width too, the system's.
+                drawsOwnDimming: canPullPlayer,
                 onSheetFrame: { frame in
                     handOff.sheetFrame(frame)
                     sheetFrameReported(frame)
@@ -438,7 +449,17 @@ struct ReaderPage: View {
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                .accessibilityShowsLargeContentViewer()
                 .fixedSize()
+                // The capsule is drawn small, in the footer band; a tap 44 points tall
+                // around it takes it all the same.
+                .background {
+                    Color.clear
+                        .frame(height: 44)
+                        .contentShape(.rect)
+                        .onTapGesture { reader.returnToListening() }
+                        .accessibilityHidden(true)
+                }
                 .frame(height: PageGeometry.footerHeight)
                 .allowsHitTesting(!reader.isBarHeld)
         }
@@ -571,6 +592,9 @@ struct ReaderPage: View {
     private func openPlayer(_ opening: PlayerDetent? = nil) {
         Task {
             await reader.app.openForReader(bookID: reader.bookID)
+            // As `showPlayer`: the playback error's alert, another sheet, or a finger on the
+            // bar came meanwhile, and no sheet comes over it.
+            guard !isShowingSheet, reader.playbackError == nil, !reader.isBarHeld else { return }
             presentPlayer(opening)
         }
     }

@@ -17,8 +17,9 @@ enum ReaderPlay: Equatable {
     case resume
     /// None is active and this book has no listening position (never listened to, stopped:
     /// decision 68, or ended, which the owner counts as a Stop: decision 91): start at the
-    /// sentence that holds the reader's place (the top line of the scrolling text, or the
-    /// first sentence that starts on the page, `ReaderPlayStart`).
+    /// sentence that holds the reader's place (the follow line of the scrolling text, decision
+    /// 93 `FollowLine.share`, or the first sentence that starts on the page,
+    /// `ReaderPlayStart`).
     case fromReadingPlace
 
     static func choice(snapshot: NowPlayingSnapshot, bookID: String) -> ReaderPlay {

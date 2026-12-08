@@ -84,6 +84,21 @@ struct ScrollGeometryTests {
         #expect(place(next.top + 20 - 62, in: setup) == TextPosition(chapterIndex: 1, utf16Offset: 0))
     }
 
+    /// The first block's top is in [0, 1): a reading top in that gap is still the first
+    /// chapter's, never the strip's last (iPhone landscape reads from the screen's top).
+    @Test func aReadingTopAboveTheFirstBlockIsTheFirstChapters() throws {
+        let atTop = ScrollGeometry(page: geometry.page, readingTop: 0)
+        let column = column(lines: 100)
+        let lead = ScrollStrip.Extent(columnTop: column.top, columnBottom: column.bottom, lead: 74.5, tail: 62)
+        var strip = ScrollStrip()
+        strip.reset(chapter: 0, lead)
+        strip.append(chapter: 1, extent(column))
+        let first = try #require(strip.blocks.first)
+        #expect(first.top == 0.5)
+        let columns = [0: column, 1: column]
+        #expect(atTop.place(in: strip, columns: columns, offset: 0.75) == TextPosition(chapterIndex: 0, utf16Offset: 0))
+    }
+
     @Test func atTheBooksEndThePlaceIsTheLastLine() {
         // Past the last line, with no chapter below.
         #expect(place(3_100 - 62, in: one) == TextPosition(chapterIndex: 0, utf16Offset: 990))

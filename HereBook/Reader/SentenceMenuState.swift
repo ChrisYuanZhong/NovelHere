@@ -69,8 +69,13 @@ final class SentenceMenuState: NSObject, UIEditMenuInteractionDelegate {
         DispatchQueue.main.async { [weak self] in self?.presentMenu() }
     }
 
+    /// The system took the press's touch (a call, Control Center, the app switcher): the
+    /// selection it made goes with it, as its menu will never come.
     func pressCancelled() {
+        guard pressPoint != nil else { return }
         pressPoint = nil
+        setSelection(nil)
+        closedSelection = nil
     }
 
     /// A tap while a menu is up closes it, and the tap that closed one closes nothing more.

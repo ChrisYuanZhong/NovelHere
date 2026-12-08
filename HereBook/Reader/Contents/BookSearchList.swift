@@ -63,7 +63,7 @@ struct BookSearchList: View {
     }
 
     /// How many hits, while they come and after; the limit's notice when the library
-    /// stopped there.
+    /// stopped there, or why the search stopped after some hits.
     @ViewBuilder
     private var summary: some View {
         HStack(spacing: 8) {
@@ -81,6 +81,12 @@ struct BookSearchList: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
+        // A search that stopped partway says why under the hits it found.
+        if case .failed(let message) = search.status {
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
     }
 
     @ViewBuilder
@@ -93,7 +99,7 @@ struct BookSearchList: View {
             ProgressView("Searching…")
         case .finished where search.hitCount == 0:
             ContentUnavailableView.search(text: search.searchedQuery)
-        case .failed(let message):
+        case .failed(let message) where search.hitCount == 0:
             ContentUnavailableView("Couldn't Search the Book", systemImage: "exclamationmark.triangle", description: Text(message))
         default:
             EmptyView()

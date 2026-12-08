@@ -7,7 +7,9 @@ import SwiftUI
 /// its words.
 ///
 /// Steps land on whole multiples of `step`, counted in steps and divided back (7 / 10 is
-/// 0.7, where 7 × 0.1 is 0.7000000000000001), so the value stored is the value shown.
+/// 0.7, where 7 × 0.1 is 0.7000000000000001), so the value stored is the value shown. A
+/// value between two multiples (Paragraph Spacing's 75% on a 10% step) moves to the next
+/// multiple in the direction of the tap: 80% up, 70% down.
 struct AppearanceStepper: View {
     let title: LocalizedStringKey
     @Binding var value: Double
@@ -35,8 +37,20 @@ struct AppearanceStepper: View {
         Binding(
             get: { value },
             set: { newValue in
-                let stepped = (newValue / step).rounded() / (1 / step)
-                value = min(max(stepped, range.lowerBound), range.upperBound)
+                value = Self.stepped(from: value, toward: newValue, step: step, in: range)
             })
+    }
+
+    /// One step from `value` toward `newValue` (what the stepper or VoiceOver asked for),
+    /// landing on the next whole multiple of `step` that way, inside `range`.
+    static func stepped(from value: Double, toward newValue: Double, step: Double, in range: ClosedRange<Double>)
+        -> Double
+    {
+        guard newValue != value else { return value }
+        let scale = 1 / step
+        // A value on the grid counts as on it, whatever its last bit (0.7 / 0.1 is 6.999…).
+        let steps = value * scale
+        let target = newValue > value ? (steps + 1e-6).rounded(.down) + 1 : (steps - 1e-6).rounded(.up) - 1
+        return min(max(target / scale, range.lowerBound), range.upperBound)
     }
 }

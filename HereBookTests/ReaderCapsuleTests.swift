@@ -37,6 +37,9 @@ struct ReaderCapsuleTests {
         #expect(CapsuleLayout.itemWidth(barWidth: 320, items: 3) == 48)
         #expect(CapsuleLayout.itemWidth(barWidth: 320, items: 2) == 53)
         #expect(CapsuleLayout.itemWidth(barWidth: 200, items: 3) == 44)
+        // With VoiceOver, Position in Chapter's room comes off the items' (375: 199 points, 156 past a 43-point label).
+        #expect(CapsuleLayout.itemWidth(barWidth: 375, items: 2, extra: 43) == 53)
+        #expect(CapsuleLayout.itemWidth(barWidth: 375, items: 3, extra: 43) == 52)
     }
 
     /// Each end of the capsule moves by half the width Stop adds: Stop's transition holds it

@@ -85,12 +85,14 @@ extension ScrollReaderController {
     }
 
     /// The target, once its chapter's column has its line: moved to in the strip, or shown
-    /// in a strip of its own (with its glide's neighbor, once that is read or failed).
+    /// in a strip of its own (with its glide's neighbor, once that is read or failed). The
+    /// strip's copy of the column may lack the line when its growth above waits for rest
+    /// (`updateBlock`): then it is shown in a strip of its own, as `go(to:)` does.
     private func showTargetIfReady() {
         guard let target, let chapter = chapters[target.position.chapterIndex] ?? blocks[target.position.chapterIndex],
             chapter.layout == layoutCount, let column = chapter.column, covers(column, target)
         else { return }
-        if blocks[chapter.index] === chapter, stripLayout == layoutCount {
+        if blocks[chapter.index] === chapter, stripLayout == layoutCount, offset(for: target) != nil {
             moveTo(target)
         } else if !isAwaitingGlideNeighbor(target) {
             resetStrip(to: chapter, for: target)
@@ -197,6 +199,8 @@ extension ScrollReaderController {
         let start = CACurrentMediaTime()
         let index = chapter.index
         stopOwnScrollAnimation()
+        // A fling still coasting would carry on in the new strip, away from the target.
+        stopMomentum()
         strip.reset(chapter: index, geometry.extent(of: column))
         stripLayout = chapter.layout
         blocks = [index: chapter]
@@ -472,13 +476,16 @@ extension ScrollReaderController {
     /// stop, the slice views off screen and their bitmaps go, and the engine forgets its
     /// columns.
     func releaseWindow() {
-        let visible = visibleRange
         let place = (keepsAnchor ? anchor : livePlace)?.chapterIndex
-        while let first = strip.blocks.first, strip.blocks.count > 1, first.bottom <= visible.lowerBound, first.chapter != place {
+        // The screen's range is read on each pass: a block released above shifts the strip
+        // and the offset with it.
+        while let first = strip.blocks.first, strip.blocks.count > 1, first.bottom <= visibleRange.lowerBound,
+            first.chapter != place
+        {
             release(first.chapter)
             if strip.block(chapter: first.chapter) != nil { break }
         }
-        while let last = strip.blocks.last, strip.blocks.count > 1, last.top >= visible.upperBound, last.chapter != place {
+        while let last = strip.blocks.last, strip.blocks.count > 1, last.top >= visibleRange.upperBound, last.chapter != place {
             release(last.chapter)
             if strip.block(chapter: last.chapter) != nil { break }
         }

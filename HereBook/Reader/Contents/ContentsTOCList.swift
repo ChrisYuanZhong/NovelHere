@@ -122,7 +122,9 @@ struct ContentsTOCList: View {
             // Its own style per button: two default buttons in a list row would both fire.
             .buttonStyle(.plain)
             .accessibilityAddTraits(isMarked ? .isSelected : [])
-            .accessibilityValue(isMarked && !isCurrent ? Text("Contains the current chapter") : Text(verbatim: ""))
+            .accessibilityValue(
+                Self.value(
+                    togglesOnTap: togglesOnTap, isExpanded: row.isExpanded, containsCurrent: isMarked && !isCurrent))
             .accessibilityActions {
                 if row.isParent {
                     Button(row.isExpanded ? "Collapse" : "Expand") { toggle(row.entry, proxy: proxy) }
@@ -141,6 +143,30 @@ struct ContentsTOCList: View {
                         ? Text("Collapse \(entry.title)", comment: "Contents: VoiceOver name of the chevron that hides a volume's chapters; the volume's title (收起第一卷).")
                         : Text("Expand \(entry.title)", comment: "Contents: VoiceOver name of the chevron that shows a volume's chapters; the volume's title (展开第一卷)."))
             }
+        }
+    }
+
+    /// The title button's VoiceOver value: for a parent that is only a label (its tap shows
+    /// or hides its entries, its chevron hidden from VoiceOver), whether it is open; and
+    /// whether it holds the chapter the reader is in.
+    private static func value(togglesOnTap: Bool, isExpanded: Bool, containsCurrent: Bool) -> Text {
+        switch (togglesOnTap, isExpanded, containsCurrent) {
+        case (false, _, true):
+            Text("Contains the current chapter")
+        case (false, _, false):
+            Text(verbatim: "")
+        case (true, true, false):
+            Text("Expanded", comment: "Contents: VoiceOver value of a volume row whose chapters show (已展开).")
+        case (true, true, true):
+            Text(
+                "Expanded, contains the current chapter",
+                comment: "Contents: VoiceOver value of a volume row whose chapters show and hold the reader's chapter (已展开，包含当前章节).")
+        case (true, false, false):
+            Text("Collapsed", comment: "Contents: VoiceOver value of a volume row whose chapters are hidden (已收起).")
+        case (true, false, true):
+            Text(
+                "Collapsed, contains the current chapter",
+                comment: "Contents: VoiceOver value of a volume row whose chapters are hidden and hold the reader's chapter (已收起，包含当前章节).")
         }
     }
 

@@ -72,7 +72,10 @@ struct ScrollGeometry: Equatable {
         in strip: ScrollStrip, columns: [Int: ChapterColumn], offset: CGFloat, screenY: CGFloat
     ) -> TextPosition? {
         let y = offset + screenY - Self.placeSlack
-        guard let block = strip.block(at: y) ?? (y < 0 ? strip.blocks.first : strip.blocks.last),
+        // Above the first block (its top is in [0, 1)) is the first block's, below the last
+        // the last's.
+        let isAbove = strip.blocks.first.map { y < $0.top } ?? false
+        guard let block = strip.block(at: y) ?? (isAbove ? strip.blocks.first : strip.blocks.last),
             let column = columns[block.chapter]
         else { return nil }
         guard let last = column.lines.last else {

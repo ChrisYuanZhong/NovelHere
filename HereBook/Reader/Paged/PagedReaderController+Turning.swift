@@ -158,9 +158,14 @@ extension PagedReaderController {
             // A sliding page view keeps the neighbors of the page before an animated
             // change; setting the page again without animation makes it ask anew. Not while
             // scrubbing: there are no neighbors then, and the scrub's next turn may already
-            // be under way when this would run; the scrub's end sets the page again.
-            if turn == .slide, !isScrubbing, let controller {
-                DispatchQueue.main.async { controller.setViewControllers([page], direction: direction, animated: false) }
+            // be under way when this would run; the scrub's end sets the page again. Only
+            // while this page is still the one shown: a jump or a new layout put up during
+            // the turn is not covered by the page it replaced.
+            if turn == .slide, !isScrubbing, page === current, let controller {
+                DispatchQueue.main.async {
+                    guard controller.viewControllers?.first === page else { return }
+                    controller.setViewControllers([page], direction: direction, animated: false)
+                }
             }
             settle(page)
             // A scrub's step reached during the turn, or a lift: on the next run-loop turn,
@@ -180,7 +185,14 @@ extension PagedReaderController {
     /// ready, and the reader saves the place. While scrubbing the place moves with each
     /// page, but nothing is reported or saved until the scrub ends.
     func settle(_ page: PageViewController) {
-        guard page === current, let shown = page.shown else { return }
+        guard page === current else { return }
+        guard let shown = page.shown else {
+            // A page not drawn yet is on screen (a finger turned into a chapter still being
+            // read): its chapter is read again if a read failed meanwhile, now as the one
+            // awaited, so the failure is shown (`chapterRead`).
+            prepareChapter(page.target.chapter, around: 0)
+            return
+        }
         if isAttached { reader.surfaceVisibleTextChanged() }
         if !page.keepsAnchor || anchor == nil { anchor = shown.position }
         if let mark = pendingMark, mark.chapter == shown.chapter.index {

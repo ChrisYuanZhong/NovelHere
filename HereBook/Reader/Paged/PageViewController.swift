@@ -173,6 +173,8 @@ final class PageViewController: UIViewController {
         guard let shown, let host, host.current === self,
             let selection = ReaderSelection.pressed(at: offset, in: shown.chapter.chapter, previous: nil)
         else { return false }
+        // Copy and Look Up on a picture alone do nothing: VoiceOver hears it failed.
+        guard !action.needsText || selection.text(in: shown.chapter.chapter) != nil else { return false }
         host.reader.perform(action, on: selection, in: shown.chapter.chapter)
         return true
     }
