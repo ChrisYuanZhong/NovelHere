@@ -3,8 +3,9 @@ import SwiftUI
 import TTSPlanning
 
 /// The Download sheet's Estimate (design-3 §3.5): what is already downloaded, the
-/// characters, the share of this month's allowance, the size, the free space and the time,
-/// each "≈", with the warnings as plain sentences under it. It informs and never blocks.
+/// characters, the share of this month's allowance when the voice has one, the size, the
+/// free space and the time, each "≈", with the warnings as plain sentences under it. It
+/// informs and never blocks.
 struct DownloadEstimateSection: View {
     let estimate: DownloadPlanEstimate?
     let plan: DownloadPlan
@@ -49,11 +50,13 @@ struct DownloadEstimateSection: View {
                 Text("Already Downloaded", comment: "Download sheet, Estimate: listening time this voice and speed already stored in the range (design-3 §3.5).")
             }
         }
+        // One row on every voice (decision 102): what its service counts, since decision 98
+        // within a few percent of the text.
         LabeledContent {
             Text(DownloadText.estimated(
-                DownloadText.approximately(DownloadText.count(figures.characters)), isEstimated: figures.isPaceEstimated))
+                DownloadText.approximately(DownloadText.count(figures.countedCharacters)), isEstimated: figures.isPaceEstimated))
         } label: {
-            Text("Characters to Download", comment: "Download sheet, Estimate: the text characters still to download (design-3 §3.5).")
+            Text(DownloadText.charactersLabel)
         }
         if let share = figures.allowanceShare, let allowance = plan.monthlyAllowance {
             LabeledContent {
@@ -61,12 +64,6 @@ struct DownloadEstimateSection: View {
             } label: {
                 Text("Monthly Allowance", comment: "Download sheet, Estimate: the download's share of the key's monthly allowance (design-3 §3.5).")
                 Text(DownloadText.allowanceDetail(counted: figures.countedCharacters, allowance: allowance, used: figures.usedThisMonth))
-            }
-        } else {
-            LabeledContent {
-                Text(DownloadText.approximately(DownloadText.count(figures.countedCharacters)))
-            } label: {
-                Text("Characters Billed", comment: "Download sheet, Estimate: the counted characters of a key with no monthly allowance (Standard S0), which are billed (design-3 §3.5).")
             }
         }
         LabeledContent {

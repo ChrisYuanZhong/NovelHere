@@ -307,6 +307,22 @@ struct DownloadTextTests {
         #expect(DownloadText.barValue(record, positionTitle: nil, parts: 1, locale: Self.english).hasSuffix("15 hours"))
     }
 
+    /// The Estimate's one "Characters" row (decision 102) has its own key: the catalog's
+    /// "Characters" is the skip unit 字.
+    @Test func theEstimateCharactersRowHasItsOwnKey() {
+        #expect(DownloadText.charactersLabel.key == "Download Estimate: Characters")
+        var english = DownloadText.charactersLabel
+        english.locale = Self.english
+        #expect(String(localized: english) == "Characters")
+    }
+
+    @Test(.enabled(if: catalogHasLaneStrings))
+    func theEstimateCharactersRowInChinese() {
+        var chinese = DownloadText.charactersLabel
+        chinese.locale = Self.chinese
+        #expect(String(localized: chinese) == "字数")
+    }
+
     @Test(.enabled(if: catalogHasLaneStrings))
     func chineseStates() {
         #expect(DownloadText.stateLine(Self.record(activity: .queued), locale: Self.chinese) == "排队中")

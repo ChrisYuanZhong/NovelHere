@@ -122,7 +122,7 @@ public struct DownloadEstimate: Sendable, Hashable {
     public var requests: Int
     /// What the service counts: characters × counted ratio + markup × requests.
     public var countedCharacters: Int
-    /// countedCharacters ÷ the allowance; nil for a key with none (show "Characters billed").
+    /// countedCharacters ÷ the allowance; nil for a key with none (no Monthly Allowance row).
     public var allowanceShare: Double?
     public var usedThisMonth: Int
     /// The allowance less what is used, never negative; nil with no allowance.

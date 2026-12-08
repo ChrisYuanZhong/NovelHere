@@ -150,6 +150,12 @@ enum DownloadText {
         string("Starts after the downloads before it finish.", locale, "Download sheet: other downloads are unfinished, so this one waits in the queue (design-3 §3.5).")
     }
 
+    /// The Estimate's "Characters" row, on every voice (decision 102): the characters the
+    /// voice's service counts. Its own key: the catalog's "Characters" is the skip unit 字.
+    static let charactersLabel = LocalizedStringResource(
+        "Download Estimate: Characters", defaultValue: "Characters",
+        comment: "Download sheet, Estimate: the characters the voice's service counts for the download, on every voice. Its own key because the catalog's “Characters” is the skip unit 字; the English value is “Characters”.")
+
     /// "≈ 540,000 of 500,000 · 80,000 used this month".
     static func allowanceDetail(counted: Int, allowance: Int, used: Int, locale: Locale = .current) -> String {
         let counted = count(counted, locale: locale)

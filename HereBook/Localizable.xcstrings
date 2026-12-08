@@ -2078,17 +2078,6 @@
         }
       }
     },
-    "Characters Billed" : {
-      "comment" : "Download sheet, Estimate: the counted characters of a key with no monthly allowance (Standard S0), which are billed (design-3 §3.5).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "计费字数"
-          }
-        }
-      }
-    },
     "Characters Used" : {
       "comment" : "Download detail: the counted characters its requests used (design-3 §8.4).",
       "localizations" : {
@@ -2144,17 +2133,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "发送给服务器的字符数。自 %@ 起计。"
-          }
-        }
-      }
-    },
-    "Characters to Download" : {
-      "comment" : "Download sheet, Estimate: the text characters still to download (design-3 §3.5's \"Characters\"; that key is taken by the skip unit).",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "待下载字数"
           }
         }
       }
@@ -3305,6 +3283,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下载“%@”"
+          }
+        }
+      }
+    },
+    "Download Estimate: Characters" : {
+      "comment" : "Download sheet, Estimate: the characters the voice's service counts for the download, on every voice. Its own key because the catalog's “Characters” is the skip unit 字; the English value is “Characters”.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Characters"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字数"
           }
         }
       }
