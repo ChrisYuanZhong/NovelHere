@@ -219,6 +219,21 @@ import Testing
         #expect(reports.reports == 1)
     }
 
+    /// A wide picture that shares its paragraph with text (here with the first-line indent)
+    /// is sized for its line, so it stays inside the column.
+    @Test func aWidePictureInAnIndentedParagraphStaysInTheColumn() async throws {
+        let content = ChapterContent(
+            title: "T", text: "\u{FFFC}A caption that shares the picture's paragraph.\n" + Fixture.passages[0],
+            attachments: [.init(utf16Offset: 0, resourceName: "wide.png")])
+        let text = Fixture.text(content, appearance: ReaderAppearance(indentsFirstLine: true), images: ["wide.png": Fixture.image(width: 2000, height: 400)])
+        let page = try #require(await PageLayoutEngine().pagination(of: text, in: Fixture.phone).pages.first)
+        let frame = PageFrame(text: text, page: page, spec: Fixture.phone)
+        let rect = try #require(frame.pictures.first?.rect)
+        let column = Fixture.phone.textRect
+        #expect(rect.minX > column.minX)
+        #expect(rect.maxX <= column.maxX + 0.5, "picture ends at \(rect.maxX), the column at \(column.maxX)")
+    }
+
     @Test func aTallPictureGetsAPageOfItsOwn() async throws {
         let before = Fixture.passages[0...3].joined(separator: "\n")
         let after = Fixture.passages[4...6].joined(separator: "\n")

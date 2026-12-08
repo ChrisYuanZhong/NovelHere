@@ -53,6 +53,9 @@ public enum TextNormalizer {
 
     /// UTF-16 offset in `source` -> UTF-16 offset in its NFC form `composed`.
     /// Composition never crosses a grapheme cluster in practice; if it ever does, offsets are clamped.
+    /// A cluster NFC leaves as long as it was maps unit for unit; in one it makes shorter or
+    /// longer, the units after the first map to the cluster's end, so no offset lands inside
+    /// a character the composition moved (a surrogate pair's second half among them).
     private static func compositionMap(from source: String, to composed: String) -> [Int] {
         var map: [Int] = []
         map.reserveCapacity(source.utf16.count + 1)
@@ -63,7 +66,7 @@ public enum TextNormalizer {
                 ? sourceLength
                 : String(character).precomposedStringWithCanonicalMapping.utf16.count
             for unit in 0..<sourceLength {
-                map.append(position + min(unit, composedLength))
+                map.append(unit == 0 || composedLength == sourceLength ? position + unit : position + composedLength)
             }
             position += composedLength
         }

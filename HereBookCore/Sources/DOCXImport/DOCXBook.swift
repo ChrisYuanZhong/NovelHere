@@ -25,7 +25,8 @@ public final class DOCXBook: BookSource {
     public var chapterCount: Int { chapters.count }
 
     /// - Throws: `BookImportError.unreadable`, `.unsupportedFormat` (no Word document, or an
-    ///   old `.doc`), `.passwordProtected` (an encrypted document), `.malformed` (a broken
+    ///   old `.doc`), `.passwordProtected` (an encrypted document), `.tooLarge` (a main
+    ///   document that inflates past `DOCXPackage.maxPartBytes`), `.malformed` (a broken
     ///   document), or `.noText` (one with no text).
     public init(url: URL) throws {
         guard FileManager.default.isReadableFile(atPath: url.path) else { throw BookImportError.unreadable }
@@ -43,6 +44,10 @@ public final class DOCXBook: BookSource {
 
         let archive = try EPUBArchive(url: url)
         let package = try DOCXPackage(archive: archive)
+        // A whole document over the part cap is too large, not damaged.
+        if let size = archive.declaredSize(of: package.mainPart), size > UInt64(DOCXPackage.maxPartBytes) {
+            throw BookImportError.tooLarge(limitBytes: DOCXPackage.maxPartBytes)
+        }
         guard let document = package.root(of: package.mainPart)?.root, document.name == "document" else {
             throw BookImportError.malformed("unparseable main document: \(package.mainPart)")
         }

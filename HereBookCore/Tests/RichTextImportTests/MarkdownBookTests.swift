@@ -230,6 +230,15 @@ import TXTImport
         #expect(try verse.fullText() == "The rose is red,\nThe violet blue.\nSugar is sweet.")
     }
 
+    /// In an HTML block a "<" that starts no tag is text, and character references are read
+    /// as a browser reads them.
+    @Test func htmlBlockTextKeepsLessThanSignsAndReadsReferences() {
+        #expect(MarkdownConverter.textOfHTML("<p>Price < 5 dollars today only</p>") == "\nPrice < 5 dollars today only\n")
+        #expect(MarkdownConverter.textOfHTML("<p>if x < y and y > z then stop</p>") == "\nif x < y and y > z then stop\n")
+        #expect(MarkdownConverter.textOfHTML("<div>Copyright &copy; 2020 &mdash; Jane&#8217;s &hellip; x &lt; y &#x41; &amp;lt; &bogus; & more</div>")
+            == "\nCopyright © 2020 — Jane’s … x < y A &lt; &bogus; & more\n")
+    }
+
     @Test func imagesInDataURIsAreKeptOthersDropped() throws {
         let markdown = "# Pictures\n\nA dot: ![A dot](\(Sample.pngDataURI)) and ![gone](images/pic.png) here.\n"
         let book = try open(markdown)

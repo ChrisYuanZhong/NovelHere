@@ -93,6 +93,10 @@ final class KF8Chapters: ChapterDocuments {
         return encoding.utf8Data(bytes)
     }
 
+    func documentSize(at index: Int) -> Int {
+        layout.size(of: index, flowSize: flows[0].count)
+    }
+
     func flow(_ number: Int) -> Data? {
         guard number >= 1, flows.indices.contains(number) else { return nil }
         return Data(text[flows[number]])

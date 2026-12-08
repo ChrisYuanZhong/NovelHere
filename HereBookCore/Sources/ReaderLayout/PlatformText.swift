@@ -5,12 +5,14 @@ import UIKit
 typealias PlatformParagraphStyle = NSParagraphStyle
 typealias PlatformMutableParagraphStyle = NSMutableParagraphStyle
 typealias PlatformTextAlignment = NSTextAlignment
+typealias PlatformWritingDirection = NSWritingDirection
 #elseif canImport(AppKit)
 import AppKit
 
 typealias PlatformParagraphStyle = NSParagraphStyle
 typealias PlatformMutableParagraphStyle = NSMutableParagraphStyle
 typealias PlatformTextAlignment = NSTextAlignment
+typealias PlatformWritingDirection = NSWritingDirection
 #endif
 
 // The chapter's attributed string is read by CoreText, which the paged reader lays pages

@@ -14,6 +14,9 @@ struct ConvertedDocument: Sendable {
     var documentTitle: String?
     /// `epub:type` tokens on `<body>` and on the wrappers that open before any content.
     var leadingTypes: Set<String> = []
+    /// UTF-16 length of the text outside `<nav>` elements, whitespace and attachments not
+    /// counted: what a navigation document holds besides its contents list.
+    var lengthOutsideNavigation = 0
 }
 
 /// Where a document's linked style sheets come from: the book, which parses each one once.
@@ -65,6 +68,8 @@ struct ContentConverter {
     private var emphasisDepth = 0
     private var strongDepth = 0
     private var preformattedDepth = 0
+    private var navigationDepth = 0
+    private var lengthOutsideNavigation = 0
 
     private var styles: BookStyleTracker
     /// The style sheets ask where elements stand among their siblings.
@@ -92,7 +97,7 @@ struct ContentConverter {
         _ data: Data, resolveResource: @escaping (String) -> String?, stylesheets: StylesheetSource? = nil,
         syntax: HTMLSyntax = .xhtml
     ) -> ConvertedDocument? {
-        let data = transcodingUndeclaredLegacyText(data)
+        let (data, declaredEncoding) = preparedForParsers(data)
         func convert(root: LXNode, from start: LXNode) -> ConvertedDocument {
             func walked(_ cascade: CSSCascade) -> ContentConverter {
                 var converter = ContentConverter(resolveResource: resolveResource, cascade: cascade)
@@ -115,14 +120,14 @@ struct ContentConverter {
             return document
         }
 
-        let xml = syntax == .xhtml ? LXDocument.parseXML(data) : nil
+        let xml = syntax == .xhtml ? LXDocument.parseXML(data, encoding: declaredEncoding) : nil
         let xmlRoot = xml?.root
         var best: ConvertedDocument?
         if let xml, let root = xmlRoot, let body = findBody(root) {
             best = convert(root: root, from: body)
             if xml.isWellFormed { return best }
         }
-        if let root = LXDocument.parseHTML(data)?.root {
+        if let root = LXDocument.parseHTML(data, encoding: declaredEncoding)?.root {
             let html = convert(root: root, from: findBody(root) ?? root)
             // Length, with undecodable characters counted against it: wrongly decoded text is
             // long and full of them, while one damaged byte must not cost the rest of a chapter.
@@ -152,13 +157,22 @@ struct ContentConverter {
     /// Valid UTF-8, UTF-16/32 and documents whose XML declaration names another encoding are
     /// returned untouched.
     static func transcodingUndeclaredLegacyText(_ data: Data) -> Data {
+        preparedForParsers(data).data
+    }
+
+    /// `transcodingUndeclaredLegacyText`, and for bytes left in the legacy encoding their XML
+    /// declaration names, the name both parsers must read them in: the HTML parser ignores the
+    /// declaration (it would read Latin-1), and the GB family is read as GB18030, the superset
+    /// real files overflow (the XML parser refuses a gb2312 document with one GBK character).
+    static func preparedForParsers(_ data: Data) -> (data: Data, encoding: String?) {
         let head = data.prefix(4)
-        if head.starts(with: [0xFF, 0xFE]) || head.starts(with: [0xFE, 0xFF]) || head.contains(0) { return data }
-        if String(data: data, encoding: .utf8) != nil { return data }
+        if head.starts(with: [0xFF, 0xFE]) || head.starts(with: [0xFE, 0xFF]) || head.contains(0) { return (data, nil) }
+        if String(data: data, encoding: .utf8) != nil { return (data, nil) }
         let start = String(decoding: data.prefix(4096), as: UTF8.self)
         if let declaration = start.range(of: #"^\s*<\?xml[^>]*\bencoding\s*=\s*["'][^"']*"#, options: .regularExpression),
            !start[declaration].lowercased().hasSuffix("utf-8"), !start[declaration].lowercased().hasSuffix("utf8") {
-            return data
+            let name = String(start[declaration].split(whereSeparator: { "=\"' ".contains($0) }).last ?? "")
+            return (data, isGBFamily(name) ? "GB18030" : name)
         }
         // UTF-8 with a few damaged bytes stays UTF-8: read as GBK it would be all wrong.
         let lossy = String(decoding: data, as: UTF8.self)
@@ -167,14 +181,14 @@ struct ContentConverter {
             nonASCII += 1
             if scalar == "\u{FFFD}" { damaged += 1 }
         }
-        if damaged * 20 <= nonASCII - damaged { return Data(lossy.utf8) }
+        if damaged * 20 <= nonASCII - damaged { return (Data(lossy.utf8), nil) }
 
         if let declared = metaCharset(in: start) {
             for candidate in [declared, TextEncodings.gb18030, TextEncodings.big5] {
-                if let text = String(data: data, encoding: candidate) { return Data(text.utf8) }
+                if let text = String(data: data, encoding: candidate) { return (Data(text.utf8), nil) }
             }
             // Damaged bytes in the declared encoding: keep what can be read.
-            return lossyText(data, in: declared).map { Data($0.utf8) } ?? data
+            return (lossyText(data, in: declared).map { Data($0.utf8) } ?? data, nil)
         }
         // Nothing declared: Big5 first when the detector takes it for Big5, as plain Big5
         // where it can be (Big5-HKSCS reads some of its punctuation as other characters);
@@ -183,9 +197,9 @@ struct ContentConverter {
             ? [TextEncodings.big5, TextEncodings.big5HKSCS, TextEncodings.gb18030]
             : [TextEncodings.gb18030, TextEncodings.big5]
         for candidate in candidates {
-            if let text = String(data: data, encoding: candidate) { return Data(text.utf8) }
+            if let text = String(data: data, encoding: candidate) { return (Data(text.utf8), nil) }
         }
-        return data
+        return (data, nil)
     }
 
     /// The legacy encoding a `<meta ... charset=...>` in the document's start names; nil for
@@ -195,11 +209,15 @@ struct ContentConverter {
             of: #"<meta\b[^>]*\bcharset\s*=\s*["']?\s*[A-Za-z0-9_.:\-]+"#, options: [.regularExpression, .caseInsensitive])
         else { return nil }
         let name = String(start[match].split(whereSeparator: { "=\"' ".contains($0) }).last ?? "").lowercased()
-        if ["gb2312", "gbk", "gb18030", "x-gbk", "cp936", "gb_2312-80"].contains(name) {
+        if isGBFamily(name) {
             return TextEncodings.gb18030   // a superset of the other two, which real files overflow
         }
         guard name != "utf-8", name != "utf8" else { return nil }
         return TextEncodings.encoding(ianaName: name)
+    }
+
+    private static func isGBFamily(_ name: String) -> Bool {
+        ["gb2312", "gbk", "gb18030", "x-gbk", "cp936", "gb_2312-80"].contains(name.lowercased())
     }
 
     /// The text in `encoding` with damaged bytes replaced; nil when it cannot be read so.
@@ -415,7 +433,9 @@ struct ContentConverter {
             recordAnchor(node)
             if !hasContent { leadingTypes.formUnion(TOCParser.epubTypes(of: node)) }
             if case .preformatted = role { preformattedDepth += 1 }
+            if name == "nav" { navigationDepth += 1 }
             visitChildren(of: node, depth: depth)
+            if name == "nav" { navigationDepth -= 1 }
             if case .preformatted = role { preformattedDepth -= 1 }
             breakBlock()
 
@@ -461,11 +481,15 @@ struct ContentConverter {
             visitChildren(of: node, depth: depth)
 
         case .svg:
-            // Only the bitmap images inside an SVG wrapper are kept (the usual cover page markup).
-            breakBlock()
+            // Only the bitmap images inside an SVG wrapper are kept (the usual cover page markup),
+            // each a block of its own; an SVG with none leaves the text around it as it was.
+            let hrefs = node.descendants(named: "image")
+                .compactMap { $0.attribute("href", prefix: "xlink") ?? $0.attribute("href") }
+                .filter { resolveResource($0) != nil }
+            if !hrefs.isEmpty { breakBlock() }
             recordAnchor(node)
-            for image in node.descendants(named: "image") {
-                appendImage(href: image.attribute("href", prefix: "xlink") ?? image.attribute("href"), alt: nil)
+            for href in hrefs {
+                appendImage(href: href, alt: nil)
                 breakBlock()
             }
 
@@ -483,7 +507,10 @@ struct ContentConverter {
         raw.append(scalar)
         rawLength += scalar.value > 0xFFFF ? 2 : 1
         endsWithBreak = scalar == "\n"
-        if !hasContent, !scalar.properties.isWhitespace { hasContent = true }
+        if !scalar.properties.isWhitespace {
+            hasContent = true
+            if navigationDepth == 0, scalar != "\u{FFFC}" { lengthOutsideNavigation += scalar.value > 0xFFFF ? 2 : 1 }
+        }
     }
 
     private mutating func breakBlock() {
@@ -526,6 +553,7 @@ struct ContentConverter {
     private func finish() -> ConvertedDocument {
         let normalized = TextNormalizer.normalizeWithOffsets(String(raw))
         var document = ConvertedDocument(text: normalized.text, leadingTypes: leadingTypes)
+        document.lengthOutsideNavigation = lengthOutsideNavigation
 
         let structureRuns = runs.map {
             ChapterContent.StyleRun(range: normalized.range(forSourceRange: $0.range), kind: $0.kind)

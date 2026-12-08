@@ -16,6 +16,9 @@ import CoreModel
         // The sample starts at the line with the first non-ASCII byte.
         let prefixed = Data((String(repeating: "<p>ascii only</p>\n", count: 5_000)).utf8) + big5
         #expect(TextEncodings.detectChinese(prefixed) == TextEncodings.big5HKSCS)
+        // A line longer than a sample before that byte still leaves the byte in the sample.
+        let longLine = Data(String(repeating: "a", count: 70_000).utf8) + gb
+        #expect(TextEncodings.detectChinese(longLine) == TextEncodings.gb18030)
     }
 
     @Test func nothingIsNeither() {

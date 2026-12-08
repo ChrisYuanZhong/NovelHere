@@ -88,6 +88,7 @@ public final class PageFrame {
         stringStart = start
 
         let string = NSMutableAttributedString(attributedString: text.string.attributedSubstring(from: NSRange(start..<end)))
+        Self.keepDirection(of: text, cutAt: start, in: string, units: units)
         blockScale = text.blockScale(columnWidth: column.width)
         text.scaleBlockInsets(in: string, from: start, scale: blockScale)
         ImageRun.addRuns(for: text.attachments, in: start..<end, to: string, column: column, style: text.style)
@@ -143,7 +144,8 @@ public final class PageFrame {
                 let attributes = CTRunGetAttributes(run) as? [NSAttributedString.Key: Any] ?? [:]
                 guard let image = attributes[.readerLayoutImage] as? LayoutImage else { continue }
                 let location = CTRunGetStringRange(run).location
-                let size = ImageRun.size(of: image, column: column, style: text.style)
+                let size = ImageRun.size(
+                    of: image, column: ImageRun.lineColumn(at: location, in: string, column: column), style: text.style)
                 let x = origin.x + CTLineGetOffsetForStringIndex(line, location, nil)
                 let rect = CGRect(x: x, y: origin.y, width: size.width, height: size.height)
                 pictureRects.append(rect)
@@ -166,6 +168,57 @@ public final class PageFrame {
         let spread = visibleWidth(of: line) - visibleWidth(of: natural)
         let gaps = max(CTLineGetGlyphCount(natural) - 1, 1)
         return spread > CGFloat(gaps) * em * maximumJustification ? natural : line
+    }
+
+    /// CoreText gives a paragraph of natural direction the direction of the first strong
+    /// character of the string it is handed. A paragraph cut a few characters before the
+    /// page (`leadingContext`) could resolve otherwise than the whole paragraph did for the
+    /// paginator (an English paragraph quoting Hebrew, a Hebrew one quoting English), and
+    /// set its lines in the other direction: the cut part gets the whole paragraph's
+    /// direction explicitly.
+    private static func keepDirection(of text: ChapterText, cutAt start: Int, in string: NSMutableAttributedString, units: NSString) {
+        let paragraphStart = text.paragraphs.start(containing: start)
+        guard start > paragraphStart,
+              let direction = firstStrongDirection(in: units, paragraphStart..<start)
+        else { return }
+        let length = min(text.paragraphs.end(containing: start) - start, string.length)
+        guard firstStrongDirection(in: units, start..<(start + length)) != direction else { return }
+        string.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: length)) { value, range, _ in
+            let style = value as? PlatformParagraphStyle ?? PlatformParagraphStyle.default
+            guard style.baseWritingDirection == .natural,
+                  let changed = style.mutableCopy() as? PlatformMutableParagraphStyle
+            else { return }
+            changed.baseWritingDirection = direction
+            string.addAttribute(.paragraphStyle, value: changed.copy(), range: range)
+        }
+    }
+
+    /// The direction of the first strong character of `units[range]` (an approximation of
+    /// the bidirectional algorithm's: letters of the right-to-left scripts and RLM are right
+    /// to left, other letters and LRM left to right); nil for none.
+    static func firstStrongDirection(in units: NSString, _ range: Range<Int>) -> PlatformWritingDirection? {
+        var index = range.lowerBound
+        while index < range.upperBound {
+            var value = UInt32(units.character(at: index))
+            index += 1
+            if UTF16.isLeadSurrogate(UInt16(value)), index < units.length, UTF16.isTrailSurrogate(units.character(at: index)) {
+                value = 0x10000 + ((value - 0xD800) << 10) + (UInt32(units.character(at: index)) - 0xDC00)
+                index += 1
+            }
+            switch value {
+            case 0x200E: return .leftToRight
+            case 0x200F, 0x061C: return .rightToLeft
+            default: break
+            }
+            guard let scalar = Unicode.Scalar(value), scalar.properties.isAlphabetic else { continue }
+            switch value {
+            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x10800...0x10FFF, 0x1E800...0x1EFFF:
+                return .rightToLeft
+            default:
+                return .leftToRight
+            }
+        }
+        return nil
     }
 
     /// A line's width without the spaces it ends with.

@@ -51,6 +51,18 @@ import Testing
         #expect(text.hasSuffix("сказала она."))
     }
 
+    /// A stale label does not make a UTF-8 file unreadable: a UTF-8 byte-order mark wins over
+    /// it, and UTF-8 bytes labeled UTF-16 are read as UTF-8.
+    @Test func utf8UnderAStaleLabelIsReadAsUTF8() throws {
+        let saved = Data([0xEF, 0xBB, 0xBF]) + Data(Self.russianDocument(encoding: "windows-1251").utf8)
+        let labeled16 = Data(Self.russianDocument(encoding: "utf-16").utf8)
+        for data in [saved, labeled16] {
+            let book = try FB2Fixture.open(data)
+            #expect(book.metadata.title == "Дорога к гавани")
+            #expect(try book.chapter(at: 0).text == "Глава первая\n\(Self.story)")
+        }
+    }
+
     @Test func utf16WithByteOrderMarkIsRead() throws {
         let document = Self.russianDocument(encoding: "UTF-16")
         let data = try #require(document.data(using: .utf16LittleEndian))
@@ -71,6 +83,9 @@ import Testing
         let converted = String(decoding: FB2Encoding.utf8Document(unmarked), as: UTF8.self)
         #expect(converted.hasPrefix("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"))
         #expect(converted.contains("&laquo;yes&raquo;"))
+        // And such a file is recognized and imported.
+        #expect(FB2Book.matches(head: unmarked))
+        #expect(try FB2Fixture.open(unmarked).chapter(at: 0).text == "He said «yes» — twice.")
     }
 
     @Test func headIsRecognizedPastTheProlog() {

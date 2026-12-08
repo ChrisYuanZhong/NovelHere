@@ -119,6 +119,18 @@ import CoreModel
         #expect(composed.offset(forSourceOffset: 4) == 2)
         #expect(composed.offset(forSourceOffset: 5) == 3)
         #expect(composed.range(forSourceRange: 4..<6) == 2..<4)
+
+        // A cluster NFC makes longer (U+0344 is two scalars) maps no offset into the
+        // surrogate pair after it.
+        let source = "\u{1F600}\u{0344}\u{200D}\u{1F468}\u{0BC6} x"
+        let longer = TextNormalizer.normalizeWithOffsets(source)
+        let units = Array(longer.text.utf16)
+        let sourceUnits = Array(source.utf16)
+        for offset in 0...source.utf16.count where offset == sourceUnits.count || !UTF16.isTrailSurrogate(sourceUnits[offset]) {
+            for mapped in [longer.offset(forSourceOffset: offset), longer.range(forSourceRange: 0..<offset).upperBound] {
+                #expect(mapped == units.count || !UTF16.isTrailSurrogate(units[mapped]), "source offset \(offset)")
+            }
+        }
     }
 
     @Test func offsetsPointAtTheSameCharacterOnRandomInput() {

@@ -110,6 +110,19 @@ import TXTImport
         #expect(book.metadata.language == "zh-CN")
     }
 
+    /// The first volume heading right after a contents list opens its volume, not the list.
+    @Test func theFirstVolumeAfterAContentsListKeepsItsEntry() throws {
+        let body = """
+            <p>目录</p><p>第一章 起</p><p>第二章 承</p><p>第三章 转</p>
+            <p>第一卷 风起</p><p>第一章 起</p><p>正文一。</p><p>第二章 承</p><p>正文二。</p>
+            <p>第二卷 云涌</p><p>第三章 转</p><p>正文三。</p>
+            """
+        let book = try open(page(lang: "zh-CN", body: body))
+        #expect(book.toc.map(\.title) == ["", "第一卷 风起", "第一章 起", "第二章 承", "第二卷 云涌", "第三章 转"])
+        #expect(book.toc.map(\.level) == [0, 0, 1, 1, 0, 1])
+        #expect(try book.chapter(at: 0).text == "目录\n第一章 起\n第二章 承\n第三章 转")
+    }
+
     @Test func withoutHeadingsOrRulesItIsOneChapterOrParts() throws {
         let short = try open(page(body: "<p>Just a note.</p><p>Nothing more.</p>"))
         #expect(short.chapterCount == 1)

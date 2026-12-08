@@ -107,6 +107,13 @@ struct KF8Layout: Sendable {
         return (low, position - part.span.lowerBound)
     }
 
+    /// The length of part `index` as `assemble` makes it from a first flow of `flowSize` bytes.
+    func size(of index: Int, flowSize: Int) -> Int {
+        let part = parts[index]
+        func count(_ range: Range<Int>) -> Int { min(range.upperBound, flowSize) - min(range.lowerBound, flowSize) }
+        return part.fragments.reduce(count(part.skeleton)) { $0 + count($1.source) }
+    }
+
     /// Part `index` put back together from `flow` (the first flow's bytes).
     ///
     /// The part is kept as a list of ranges of the flow while fragments go in, so inserting

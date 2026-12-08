@@ -9,6 +9,10 @@ protocol ChapterDocuments: Sendable {
     /// The chapter's HTML as UTF-8, with an anchor element wherever a table of contents
     /// entry points into it.
     func document(at index: Int) -> Data
+    /// The bytes of the book's text `document(at:)` is made from, known without making it
+    /// (the anchors and a conversion to UTF-8 add to it), so an oversized chapter is refused
+    /// before memory is spent on it.
+    func documentSize(at index: Int) -> Int
     var toc: [PendingTOCEntry] { get }
     /// `toc` by chapter, each chapter's entries in order.
     var tocByChapter: [Int: [PendingTOCEntry]] { get }

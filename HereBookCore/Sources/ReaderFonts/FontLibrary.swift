@@ -26,6 +26,8 @@ public actor FontLibrary {
     private var faces: [String: [ImportedFont]]?
     /// Files registered in this process.
     private var registered: Set<String> = []
+    /// Files CoreText is being asked to register by an import.
+    private var registering: Set<String> = []
 
     /// - Parameter root: `Application Support/Fonts`, created when missing (backed up,
     ///   PLAN 11).
@@ -46,7 +48,8 @@ public actor FontLibrary {
 
     /// Registers every font file in the root for this process (called once at launch, off
     /// the launch's path). A file CoreText refuses stays, unlisted, and is tried again at
-    /// the next launch. First the copies of imports that never finished (the app was killed
+    /// the next launch, or when the same font is imported again (`importFont`: refused once
+    /// more, it gives way to the new copy). First the copies of imports that never finished (the app was killed
     /// between copying and moving) are deleted: no import runs yet, as the library is made
     /// at launch and an import waits for this.
     public func registerAll() async {
@@ -69,10 +72,18 @@ public actor FontLibrary {
             try? FileManager.default.removeItem(at: staged)
             throw .notAFont
         }
-        let known = Set(storedFaces().values.flatMap(\.self).map(\.postScriptName))
-        if let duplicate = newFaces.first(where: { known.contains($0.postScriptName) }) {
-            try? FileManager.default.removeItem(at: staged)
-            throw .duplicate(postScriptName: duplicate.postScriptName)
+        let names = Set(newFaces.map(\.postScriptName))
+        let holders = storedFaces().filter { $0.value.contains { names.contains($0.postScriptName) } }.keys.sorted()
+        if !holders.isEmpty {
+            let held = Set(holders.flatMap { storedFaces()[$0] ?? [] }.map(\.postScriptName))
+            let duplicate = newFaces.first { held.contains($0.postScriptName) }?.postScriptName ?? ""
+            // Stored files CoreText refused at launch are not listed, so nothing can remove
+            // them: they are tried once more, and when refused again give way to this copy.
+            let unusable = holders.allSatisfy { !registered.contains($0) && !registering.contains($0) }
+            guard unusable, await !registersAgain(holders) else {
+                try? FileManager.default.removeItem(at: staged)
+                throw .duplicate(postScriptName: duplicate)
+            }
         }
         let fileName = "\(UUID().uuidString).\(fileExtension)"
         let destination = url(of: fileName)
@@ -90,13 +101,36 @@ public actor FontLibrary {
         // Among the stored faces before registering, which suspends: an import of the same
         // font meanwhile is a duplicate of this one. Listed only once registered.
         faces?[fileName] = imported
-        guard await registrar.register([destination]).isEmpty else {
+        registering.insert(fileName)
+        let refused = await registrar.register([destination])
+        registering.remove(fileName)
+        guard refused.isEmpty else {
             faces?[fileName] = nil
             try? FileManager.default.removeItem(at: destination)
             throw .registrationFailed
         }
         registered.insert(fileName)
         return imported
+    }
+
+    /// Registers stored files CoreText refused before; true when any of them now registers
+    /// (it is listed from then on). Those refused again are deleted. While CoreText is
+    /// asked, they count as registering: another import of the font is their duplicate.
+    private func registersAgain(_ files: [String]) async -> Bool {
+        registering.formUnion(files)
+        let refused = await registrar.register(files.map(url(of:)))
+        registering.subtract(files)
+        var any = false
+        for file in files {
+            if refused.contains(url(of: file)) {
+                try? FileManager.default.removeItem(at: url(of: file))
+                faces?[file] = nil
+            } else {
+                registered.insert(file)
+                any = true
+            }
+        }
+        return any
     }
 
     /// Unregisters the file that holds `font` and deletes it; returns every face that went

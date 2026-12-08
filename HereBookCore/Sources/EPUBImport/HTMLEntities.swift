@@ -2,7 +2,7 @@ import Foundation
 
 /// The named character entities of HTML 4 / XHTML 1 (everything except the five XML ones).
 /// Content documents use them freely, but they are only declared in the XHTML DTD, which is never loaded.
-enum HTMLEntities {
+public enum HTMLEntities {
     /// Makes character references safe for an XML parser that has no DTD: `&name;` becomes `&#N;`
     /// for every known HTML entity, and an ampersand that starts no reference at all becomes `&amp;`.
     /// CDATA sections and all other bytes are left alone. Works on any ASCII-compatible encoding;
@@ -79,6 +79,49 @@ enum HTMLEntities {
 
     /// Longest name a reference may have before it is taken for a stray ampersand.
     private static let maxNameLength = 32
+
+    /// `text` with its character references read, as a browser shows them: `&#N;`, `&#xN;`,
+    /// the HTML named ones and the five XML ones, in one pass (`&amp;lt;` is `&lt;`). An
+    /// ampersand that starts no known reference stays as it is.
+    public static func decodingReferences(in text: String) -> String {
+        guard text.contains("&") else { return text }
+        let scalars = Array(text.unicodeScalars)
+        var result = String.UnicodeScalarView()
+        var index = 0
+        while index < scalars.count {
+            if scalars[index] == "&", let (scalar, end) = reference(in: scalars, at: index) {
+                result.append(scalar)
+                index = end
+            } else {
+                result.append(scalars[index])
+                index += 1
+            }
+        }
+        return String(result)
+    }
+
+    /// The character the reference at `start` (an ampersand) stands for, and where it ends.
+    private static func reference(in scalars: [Unicode.Scalar], at start: Int) -> (Unicode.Scalar, Int)? {
+        var index = start + 1
+        var name = ""
+        while index < scalars.count, scalars[index] != ";", index - start <= maxNameLength {
+            name.unicodeScalars.append(scalars[index])
+            index += 1
+        }
+        guard index < scalars.count, scalars[index] == ";", !name.isEmpty else { return nil }
+        let value: UInt32?
+        if name.hasPrefix("#x") || name.hasPrefix("#X") {
+            value = name.dropFirst(2).allSatisfy(\.isHexDigit) ? UInt32(name.dropFirst(2), radix: 16) : nil
+        } else if name.hasPrefix("#") {
+            value = name.dropFirst().allSatisfy({ $0.isASCII && $0.isWholeNumber }) ? UInt32(name.dropFirst(), radix: 10) : nil
+        } else {
+            value = xmlNames[name] ?? codePoints[name]
+        }
+        guard let value, value != 0, let scalar = Unicode.Scalar(value) else { return nil }
+        return (scalar, index + 1)
+    }
+
+    private static let xmlNames: [String: UInt32] = ["amp": 0x26, "lt": 0x3C, "gt": 0x3E, "quot": 0x22, "apos": 0x27]
 
     private static func isDigit(_ byte: UInt8) -> Bool {
         (0x30...0x39).contains(byte)

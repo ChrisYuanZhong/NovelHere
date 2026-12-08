@@ -32,6 +32,17 @@ private func isHeading(_ line: String) -> Bool {
         #expect(book.spans[0].utf16Length == front.text.utf16.count)
     }
 
+    /// The first volume heading, right after the list, opens its volume: it keeps its entry
+    /// and its chapters nest under it, as in a file with no list.
+    @Test func theFirstVolumeAfterAContentsListIsNotFoldedIntoIt() throws {
+        let text = "书名\n作者：某某\n目录\n第一章 起\n第二章 承\n第三章 转\n第一卷 风起\n第一章 起\n正文一。\n第二章 承\n正文二。\n第二卷 云涌\n第三章 转\n正文三。\n"
+        let directory = try TemporaryDirectory()
+        let book = try TXTBook(url: directory.write(text))
+        #expect(book.toc.map(\.title) == ["", "第一卷 风起", "第一章 起", "第二章 承", "第二卷 云涌", "第三章 转"])
+        #expect(book.toc.map(\.level) == [0, 0, 1, 1, 0, 1])
+        #expect(try book.chapter(at: 0).text == "书名\n作者：某某\n目录\n第一章 起\n第二章 承\n第三章 转")
+    }
+
     @Test func aLongContentsListIsStillFrontMatter() throws {
         // 300 entries: far more than the usual front-matter length.
         let listed = (1...300).map { "第\($0)章 很长的章节标题\($0)" }

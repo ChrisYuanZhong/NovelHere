@@ -166,6 +166,7 @@ final class CSSStyleSheet: Sendable {
         private var state = State.normal
         private(set) var size = 0
         private var escaped = false
+        private var escapedCR = false
         private var previous: UInt8 = 0x20
         /// How much of "url(" the last bytes were, case-insensitively, starting after a byte
         /// that ends any name.
@@ -187,11 +188,18 @@ final class CSSStyleSheet: Sendable {
                 }
                 return false
             case .string(let quote):
+                // The tokenizer reads CR LF, CR and FF as a newline, which ends a string unless
+                // escaped (an escaped CR LF is one escaped newline).
+                let afterEscapedCR = escapedCR
+                escapedCR = false
                 if escaped {
                     escaped = false
+                    escapedCR = byte == 0x0D
+                } else if afterEscapedCR, byte == 0x0A {
+                    // The LF of an escaped CR LF.
                 } else if byte == UInt8(ascii: "\\") {
                     escaped = true
-                } else if byte == quote || byte == 0x0A {
+                } else if byte == quote || byte == 0x0A || byte == 0x0D || byte == 0x0C {
                     state = .normal
                     size += 1
                 }

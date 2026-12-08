@@ -316,8 +316,9 @@ struct RTFConverter {
         }
         // Larger is higher; levels 1...5 by size, the bold headings below them.
         let sizes = Set(sizeHeadings.map(\.size)).sorted(by: >)
+        let rank = Dictionary(uniqueKeysWithValues: sizes.enumerated().map { ($1, $0) })
         for heading in sizeHeadings {
-            paragraphs[heading.paragraph].headingLevel = min((sizes.firstIndex(of: heading.size) ?? 0) + 1, 5)
+            paragraphs[heading.paragraph].headingLevel = min((rank[heading.size] ?? 0) + 1, 5)
         }
         let base = min(sizes.count + 1, 6)
         let nested = ruleHeadings.contains { $0.kind == .volume } && ruleHeadings.contains { $0.kind == .chapter }

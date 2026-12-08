@@ -7,7 +7,9 @@ import CoreModel
 /// A chapter is front matter when one of these holds. "Length" is the number of UTF-16 units
 /// of its text that are neither whitespace nor attachment placeholders.
 ///
-/// 0. **Navigation document**: it is the EPUB 3 nav document itself, listed in the spine.
+/// 0. **Navigation document**: it is the EPUB 3 nav document itself, listed in the spine, and
+///    its text outside the `<nav>` elements is at most `declaredLimit` long (a one-file book
+///    may open with its contents list).
 /// 1. **Declared**: the OPF `<guide>`, the EPUB 3 `landmarks` nav, or an `epub:type` on the
 ///    document's `<body>` / opening wrapper names it a cover, title page, contents page,
 ///    copyright page, colophon or imprint — and its length is at most `declaredLimit`. The limit
@@ -28,6 +30,8 @@ enum FrontMatterHeuristic {
         var titles: [String]
         var text: String
         var showsCoverImage: Bool
+        /// The text's length outside `<nav>` elements (`ConvertedDocument.lengthOutsideNavigation`).
+        var lengthOutsideNavigation = 0
     }
 
     /// The largest of the limits.
@@ -52,7 +56,9 @@ enum FrontMatterHeuristic {
     static let textKeywords = ["版权", "版權", "制作说明", "製作說明", "制作信息", "製作信息", "copyright", "all rights reserved"]
 
     static func isFrontMatter(_ input: Input) -> Bool {
-        if input.declaredTypes.contains(navigationDocumentType) { return true }
+        if input.declaredTypes.contains(navigationDocumentType), input.lengthOutsideNavigation <= declaredLimit {
+            return true
+        }
 
         // Only "how short" matters, so counting stops once the text is past every limit.
         var length = 0

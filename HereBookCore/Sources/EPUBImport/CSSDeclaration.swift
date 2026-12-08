@@ -15,14 +15,6 @@ enum CSSProperty: Int, CaseIterable, Sendable {
     case backgroundColor, display
     case position, top, bottom
 
-    /// Inherited properties take the parent's value when nothing sets them.
-    var isInherited: Bool {
-        switch self {
-        case .color, .fontSize, .fontWeight, .fontStyle, .textAlign, .textIndent: true
-        default: false
-        }
-    }
-
     static let borderWidths: [CSSProperty] = [.borderTopWidth, .borderRightWidth, .borderBottomWidth, .borderLeftWidth]
     static let borderStyles: [CSSProperty] = [.borderTopStyle, .borderRightStyle, .borderBottomStyle, .borderLeftStyle]
     static let borderColors: [CSSProperty] = [.borderTopColor, .borderRightColor, .borderBottomColor, .borderLeftColor]
