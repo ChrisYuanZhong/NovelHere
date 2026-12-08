@@ -43,7 +43,7 @@ struct ReadingAloudSettingsView: View {
                 if model.settings.fallsBackToOnDeviceVoice {
                     Text("How long HereBook waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice's server can't be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play.")
                 } else {
-                    Text("HereBook waits for the server voice however long it takes, even when the network or the voice's server can't be reached. An on-device voice reads only when no server voice can be used. Playback in the background pauses after a minute of silence until you press play.")
+                    Text("HereBook waits for the server voice however long it takes, even when the network or the voice's server can't be reached. An on-device voice reads only when no server voice can be used, or for a sentence where stored audio can't be joined cleanly. Playback in the background pauses after a minute of silence until you press play.")
                 }
             }
             Section {
