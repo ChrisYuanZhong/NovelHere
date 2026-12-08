@@ -86,9 +86,12 @@ public struct SentenceSplitter: Sendable {
         var ends: [Int] = []
         var insideASCIIQuote = false
         var index = paragraph.lowerBound
+        /// Where the sentence being read began: after the last end, or at the paragraph start.
+        var sentenceStart = paragraph.lowerBound
 
         while index < end {
             let unit = units[index]
+            let runStart = index
             if unit == Unit.asciiQuote {
                 insideASCIIQuote.toggle()
                 index += 1
@@ -147,7 +150,12 @@ public struct SentenceSplitter: Sendable {
             index = cursor
             // `"Why?" she asked.`: a space and a lowercase letter mean the sentence goes on.
             if cursor > spacesStart, cursor < end, Unit.isASCIILowercase(units[cursor]) { continue }
-            if cursor < end { ends.append(cursor) }
+            // “……: a run with nothing but opening quotes before it opens the sentence it is in.
+            if units[sentenceStart..<runStart].allSatisfy({ Unit.isOpener($0) || Unit.isSpace($0) }) { continue }
+            if cursor < end {
+                ends.append(cursor)
+                sentenceStart = cursor
+            }
         }
 
         ends.append(end)
@@ -320,10 +328,20 @@ private enum Unit {
         }
     }
 
-    /// ” ’ 」 』 ） 】 》 ) ' — the ASCII double quote is handled separately.
+    /// ” ’ 」 』 ） 】 》 〕 〉 〗 ］ ｝ ) ] } ' — the ASCII double quote is handled separately.
     static func isCloser(_ unit: UInt16) -> Bool {
         switch unit {
-        case 0x201D, 0x2019, 0x300D, 0x300F, 0xFF09, 0x3011, 0x300B, 0x29, 0x27: true
+        case 0x201D, 0x2019, 0x300D, 0x300F, 0xFF09, 0x3011, 0x300B, 0x3015, 0x3009, 0x3017, 0xFF3D, 0xFF5D,
+             0x29, 0x5D, 0x7D, 0x27: true
+        default: false
+        }
+    }
+
+    /// " “ ‘ 「 『 （ 【 《 〔 〈 〖 ［ ｛ ( [ {
+    static func isOpener(_ unit: UInt16) -> Bool {
+        switch unit {
+        case 0x22, 0x201C, 0x2018, 0x300C, 0x300E, 0xFF08, 0x3010, 0x300A, 0x3014, 0x3008, 0x3016, 0xFF3B, 0xFF5B,
+             0x28, 0x5B, 0x7B: true
         default: false
         }
     }

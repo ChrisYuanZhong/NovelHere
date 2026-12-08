@@ -38,16 +38,19 @@ public enum TextEncodings {
     static let sampleSize = 1 << 16
 
     /// GB18030 or Big5-HKSCS, as Foundation's detector tells them apart on a sample from the
-    /// line that holds the first non-ASCII byte; nil when it picks neither. Every Big5 byte
-    /// pair is also a GB18030 one, so "the first encoding that decodes" cannot tell them
-    /// apart: only the detector, which weighs what the characters are, can. `others` are
+    /// line that holds the first non-ASCII byte (from at most half a sample before that byte,
+    /// so the sample always holds the bytes that decide); nil when it picks neither. Every
+    /// Big5 byte pair is also a GB18030 one, so "the first encoding that decodes" cannot tell
+    /// them apart: only the detector, which weighs what the characters are, can. `others` are
     /// suggested to the detector as well.
     public static func detectChinese(_ data: Data, suggesting others: [String.Encoding] = []) -> String.Encoding? {
         let sample = data.withUnsafeBytes { raw -> Data in
-            // Start at the line holding the first non-ASCII byte and end on a line break, so the
-            // sample never begins or ends inside a multi-byte character (0x0A is never a trail byte).
-            var start = raw.firstIndex { $0 >= 0x80 } ?? 0
-            while start > 0 && raw[start - 1] != 0x0A { start -= 1 }
+            // Start at the line holding the first non-ASCII byte (every byte before it is
+            // ASCII, so the sample never begins inside a multi-byte character) and end on a
+            // line break when the window holds one (0x0A is never a trail byte).
+            let first = raw.firstIndex { $0 >= 0x80 } ?? 0
+            var start = first
+            while start > 0 && raw[start - 1] != 0x0A && first - start < sampleSize / 2 { start -= 1 }
             var end = min(start + sampleSize, raw.count)
             if end < raw.count {
                 var cut = end

@@ -9,6 +9,24 @@ import CoreModel
             .map { String(text.substring(utf16Range: $0.range)!) }
     }
 
+    /// An opening quote and the ellipsis after it open the next sentence, wherever it is.
+    @Test func anOpeningQuoteAndEllipsisStayWithTheirSentence() {
+        #expect(split("他愣住了，半天没有说话。“……你到底在说什么东西啊？”")
+            == ["他愣住了，半天没有说话。", "“……你到底在说什么东西啊？”"])
+        #expect(split("她看着窗外的雨，叹了一口气。“……”他没有回答，只是默默地点了点头。")
+            == ["她看着窗外的雨，叹了一口气。", "“……”他没有回答，只是默默地点了点头。"])
+        #expect(split("He paused for a while. …And then he left the room quietly.")
+            == ["He paused for a while. ", "…And then he left the room quietly."])
+    }
+
+    /// Square, curly and CJK brackets close the sentence they end.
+    @Test func closingBracketsStayWithTheirSentence() {
+        #expect(split("Hello [world.] Next sentence starts here now.") == ["Hello [world.] ", "Next sentence starts here now."])
+        #expect(split("他在信里这样写道［原文如此。］然后就走了出去再也没回来。")
+            == ["他在信里这样写道［原文如此。］", "然后就走了出去再也没回来。"])
+        #expect(split("他说〔这是真的。〕大家都不相信他说的那些话。") == ["他说〔这是真的。〕", "大家都不相信他说的那些话。"])
+    }
+
     /// Nil if the structural guarantees hold, else a description of the first violation.
     private func violation(in text: String, splitter: SentenceSplitter) -> String? {
         let units = Array(text.utf16)
