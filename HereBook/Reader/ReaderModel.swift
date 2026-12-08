@@ -508,8 +508,8 @@ extension ReaderModel: ReaderNavigating {
         await addBookmark(at: currentPosition)
     }
 
-    /// A bookmark at `position`. A failure stays off the screen, as other writes' do (PLAN
-    /// 11), and goes to the log.
+    /// A bookmark at `position`. A failure stays off the screen for now and goes to the
+    /// diagnostics log (the facade records it).
     func addBookmark(at position: TextPosition) async {
         do throws(StorageError) {
             _ = try await app.services.addBookmark(at: position, bookID: bookID)

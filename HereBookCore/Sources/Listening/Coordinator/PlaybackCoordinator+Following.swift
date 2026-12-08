@@ -350,7 +350,7 @@ extension PlaybackCoordinator {
         if let deadline = pendingVoiceChange?.deadline, deadline <= now { dropPendingVoiceChange() }
         if let deadline = stayRefreshDeadline, deadline <= now { await refreshStay() }
         if let deadline = traceDeadline, deadline <= now { traceGaveUp() }
-        if let deadline = noticeDeadline, deadline <= now { clearNotice() }
+        if let deadline = noticeDeadline, deadline <= now { expireNotice() }
         armTimer()
     }
 }

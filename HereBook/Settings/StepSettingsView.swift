@@ -31,7 +31,7 @@ struct StepSettingsView: View {
             } header: {
                 Text("Buttons", comment: "Skip Steps section header: the steps of the player's Go Back / Go Forward buttons and of Previous / Next (requests-9).")
             } footer: {
-                Text("The player’s Go Back and Go Forward buttons use these; touch and hold one to jump. Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car move like Go Back and Go Forward. Button Style sets how Go Back and Go Forward look in the player.", comment: "Skip Steps, footer of the Buttons section (requests-9; the last sentence, on Button Style, requests-10).")
+                Text("The player's Go Back and Go Forward buttons use these; touch and hold one to jump. Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car move like Go Back and Go Forward. Button Style sets how Go Back and Go Forward look in the player.", comment: "Skip Steps, footer of the Buttons section (requests-9; the last sentence, on Button Style, requests-10).")
             }
             Section {
                 StepSummaryRow(slot: .siriGo, steps: steps)

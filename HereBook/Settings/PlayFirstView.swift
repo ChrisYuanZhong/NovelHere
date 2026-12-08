@@ -41,7 +41,7 @@ struct PlayFirstView: View {
             }
             Section {
                 // Always last: not one of the sources the order moves.
-                Text("On-device voice")
+                Text("On-Device Voice", comment: "Play First: the last row, the on-device voice that reads when no source can play.")
                     .foregroundStyle(.secondary)
                     .moveDisabled(true)
                     .deleteDisabled(true)

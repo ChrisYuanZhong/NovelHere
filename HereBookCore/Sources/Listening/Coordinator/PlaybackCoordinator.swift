@@ -282,6 +282,8 @@ public final class PlaybackCoordinator {
     /// The notice after a change, while it shows; `noticeDeadline` clears it.
     var notice: SourceNotice?
     var noticeDeadline: TimeInterval?
+    /// The notice whose time ran out while what it says is still true (`expireNotice`).
+    var expiredNoticeID: UInt64?
     var lastNoticeID: UInt64 = 0
     /// `cloudCanPlay` as last seen: when it flips, what is queued is chosen again by Play
     /// First (a wait goes on to a fallback below Current at once, with no grace).

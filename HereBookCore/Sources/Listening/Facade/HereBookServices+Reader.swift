@@ -112,9 +112,18 @@ extension HereBookServices {
 
     /// Bookmarks the place, with its chapter's text hash. A bookmark at that very place is
     /// returned as it is, not made twice. Throws `.unknownBook` for a book that is not in the
-    /// library, `.notFound` for a chapter it does not have.
+    /// library, `.notFound` for a chapter it does not have; any other failure is also
+    /// recorded in the diagnostics log (PLAN 11), as a failed removal is.
     public func addBookmark(at position: TextPosition, bookID: String) async throws(StorageError) -> Bookmark {
-        try await Self.addBookmark(at: position, bookID: bookID, database: database, now: environment.dates.now())
+        do throws(StorageError) {
+            return try await Self.addBookmark(
+                at: position, bookID: bookID, database: database, now: environment.dates.now())
+        } catch {
+            if error != .unknownBook, error != .notFound {
+                database.diagnostics.record(.storage(StorageDiagnostic(.writeFailed)))
+            }
+            throw error
+        }
     }
 
     /// Removes the bookmark; one that is not there is not an error. A write that fails is

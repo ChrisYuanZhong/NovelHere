@@ -20,7 +20,7 @@ struct ChapterQuery: EntityStringQuery {
         for id in identifiers {
             guard let place = ChapterEntity.place(of: id) else { continue }
             if outlines[place.bookID] == nil {
-                outlines[place.bookID] = await Self.chapters(of: place.bookID, in: services)
+                outlines[place.bookID] = try await Self.chapters(of: place.bookID, in: services)
             }
             if let chapter = outlines[place.bookID]?.first(where: { $0.index == place.index }) {
                 found.append(chapter)
@@ -43,13 +43,23 @@ struct ChapterQuery: EntityStringQuery {
     private func openBookChapters() async throws(IntentFailure) -> [ChapterEntity] {
         let services = try await provider.services()
         guard let bookID = services.coordinator.snapshot.book?.bookID else { return [] }
-        return await Self.chapters(of: bookID, in: services)
+        return try await Self.chapters(of: bookID, in: services)
     }
 
-    /// Every chapter of a book; none when the book cannot be read.
+    /// Every chapter of a book; none when the book is gone or its outline cannot be read.
+    /// A library database that cannot be read is said as such, not taken for no chapters.
     @MainActor
-    private static func chapters(of bookID: String, in services: HereBookServices) async -> [ChapterEntity] {
-        guard let outline = try? await services.library.outline(bookID: bookID) else { return [] }
+    private static func chapters(
+        of bookID: String, in services: HereBookServices
+    ) async throws(IntentFailure) -> [ChapterEntity] {
+        let outline: BookOutline
+        do throws(BookTextError) {
+            outline = try await services.library.outline(bookID: bookID)
+        } catch .storage {
+            throw .playback(.bookUnavailable(.storage))
+        } catch {
+            return []
+        }
         return outline.chapters.map { ChapterEntity(bookID: bookID, chapter: $0) }
     }
 }

@@ -257,7 +257,8 @@ extension PlaybackCoordinator {
                 SleepTimerStatus(
                     setting: $0.setting, secondsLeft: $0.deadline.map { max($0 - now, 0) }, chapterEndsLeft: $0.chapterEndsLeft)
             },
-            lastError: lastError, source: playingSource, notice: notice, hasListeningPosition: book.hasListeningPosition,
+            lastError: lastError, source: playingSource, notice: notice, expiredNoticeID: expiredNoticeID,
+            hasListeningPosition: book.hasListeningPosition,
             activeBookID: activeBookID)
     }
 

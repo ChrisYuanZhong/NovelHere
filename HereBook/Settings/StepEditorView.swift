@@ -48,11 +48,11 @@ enum StepSlot: Hashable, CaseIterable {
         switch self {
         case .buttonsGo:
             LocalizedStringResource(
-                "The player’s Go Back and Go Forward buttons move this far, and so do Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car.",
+                "The player's Go Back and Go Forward buttons move this far, and so do Previous and Next on the lock screen, in Control Center and CarPlay, on headphones and in the car.",
                 comment: "Step editor footer: the buttons' Go Back / Go Forward step (requests-9).")
         case .buttonsJump:
             LocalizedStringResource(
-                "Touch and hold the player’s Go Back or Go Forward button to jump this far.",
+                "Touch and hold the player's Go Back or Go Forward button to jump this far.",
                 comment: "Step editor footer: the buttons' Jump Back / Jump Forward step (the hold menu of the full player's buttons).")
         case .siriGo:
             LocalizedStringResource(

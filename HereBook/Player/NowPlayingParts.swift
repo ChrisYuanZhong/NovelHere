@@ -80,6 +80,8 @@ final class NowPlayingParts {
     private(set) var lastError: PlaybackError?
     private(set) var source: PlayingSource?
     private(set) var notice: SourceNotice?
+    /// The notice whose time ran out while still true (`NowPlayingSnapshot.expiredNoticeID`).
+    private(set) var expiredNoticeID: UInt64?
     /// The open book has a listening position (its listening progress): the players' Stop
     /// shows (decision 68).
     private(set) var hasListeningPosition = false
@@ -138,6 +140,7 @@ final class NowPlayingParts {
         set(\.lastError, snapshot.lastError)
         set(\.source, snapshot.source)
         set(\.notice, snapshot.notice)
+        set(\.expiredNoticeID, snapshot.expiredNoticeID)
         let hasPosition = snapshot.book != nil && snapshot.hasListeningPosition
         set(\.hasListeningPosition, hasPosition)
         let isActive = snapshot.book != nil && snapshot.book?.bookID == snapshot.activeBookID
