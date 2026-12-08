@@ -3,7 +3,7 @@ import CoreText
 import Foundation
 
 /// The space an image takes in a line, for a text column of a given size: its natural size
-/// (`LayoutImage.naturalSize`), scaled down to fit the column's width and its height less
+/// (`LayoutImage.naturalSize`), scaled down to fit its line's width and the column's height less
 /// what the line needs besides the image (its descent and the line spacing), so the line
 /// always fits a page. A missing image takes no space at all.
 ///
@@ -41,11 +41,25 @@ enum ImageRun {
         column: CGSize, style: TextStyle
     ) {
         for attachment in attachments where range.contains(attachment.offset) {
-            let size = size(of: attachment.image, column: column, style: style)
+            let location = attachment.offset - range.lowerBound
+            let size = size(of: attachment.image, column: lineColumn(at: location, in: string, column: column), style: style)
             string.addAttributes(
                 attributes(for: attachment.image, size: size),
                 range: NSRange(location: attachment.offset - range.lowerBound, length: 1))
         }
+    }
+
+    /// The column as wide as the lines of the paragraph at `location` are: less its indents
+    /// (the first line's or the others', whichever is larger) and its block insets, so a
+    /// picture that shares its paragraph with text fits its line. A picture alone in its
+    /// paragraph has none.
+    static func lineColumn(at location: Int, in string: NSAttributedString, column: CGSize) -> CGSize {
+        guard location < string.length,
+              let style = string.attribute(.paragraphStyle, at: location, effectiveRange: nil) as? PlatformParagraphStyle
+        else { return column }
+        let indents = max(style.firstLineHeadIndent, style.headIndent, 0) - min(style.tailIndent, 0)
+        guard indents > 0 else { return column }
+        return CGSize(width: max(column.width - indents, 1), height: column.height)
     }
 
     /// A run delegate for a box with its bottom on the baseline.

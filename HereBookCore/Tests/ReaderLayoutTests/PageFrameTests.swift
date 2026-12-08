@@ -156,3 +156,80 @@ import Testing
         #expect(bottom.red > 200 && bottom.blue < 40)
     }
 }
+
+/// Right-to-left text on a page: the sentence being read, selections and search hits are
+/// marked, a point finds the letter under it, and a page cut inside a mixed paragraph keeps
+/// its direction.
+@Suite struct RightToLeftPageFrameTests {
+    static let appearance = ReaderAppearance(indentsFirstLine: false, justifies: true)
+    static let words = ["\u{05E9}\u{05DC}\u{05D5}\u{05DD}", "\u{05E2}\u{05D5}\u{05DC}\u{05DD}", "\u{05D8}\u{05D5}\u{05D1}", "\u{05D0}\u{05D1}\u{05D2}"]
+
+    static func hebrew(_ count: Int) -> String {
+        (0..<count).map { words[$0 % words.count] }.joined(separator: " ")
+    }
+
+    @Test func rangesOnRightToLeftLinesAreMarked() {
+        let text = ChapterText(
+            content: ChapterContent(title: "", text: Self.hebrew(60)), appearance: Self.appearance,
+            palette: Fixture.palette, language: "he")
+        let frame = PageFrame(text: text, page: Page(range: 0..<text.length), spec: Fixture.phone)
+        let column = Fixture.phone.textRect.insetBy(dx: -0.5, dy: -0.5)
+        for line in frame.lines {
+            let rects = frame.highlightRects(for: line.range)
+            #expect(rects.count == 1, "line \(line.range)")
+            guard let rect = rects.first else { continue }
+            #expect(column.contains(rect))
+            #expect(rect.width > line.rect.width * 0.9)
+            #expect(rect.minY == line.rect.minY && rect.height == line.rect.height)
+        }
+        // One word: one rect, inside its line's.
+        let word = frame.lines[0].range.lowerBound..<(frame.lines[0].range.lowerBound + 4)
+        let rects = frame.highlightRects(for: word)
+        #expect(rects.count == 1)
+        #expect(rects.first.map { $0.width > 5 && $0.maxX <= frame.lines[0].rect.maxX + 0.5 } ?? false)
+    }
+
+    @Test func aPointFindsTheRightToLeftLetterUnderIt() throws {
+        let text = ChapterText(
+            content: ChapterContent(title: "", text: Self.hebrew(12)), appearance: Self.appearance,
+            palette: Fixture.palette, language: "he")
+        let frame = PageFrame(text: text, page: Page(range: 0..<text.length), spec: Fixture.phone)
+        let line = try #require(frame.lines.first)
+        let ctLine = frame.ctLines[0]
+        let units = Array(text.text.utf16)
+        for offset in line.range where units[offset] != 0x20 && units[offset] != 0x0A {
+            let extent = try #require(PageFrame.extents(of: ctLine, from: offset, to: offset + 1, width: line.rect.width).first)
+            let x = frame.textRect.minX + frame.origins[0].x + (extent.lowerBound + extent.upperBound) / 2
+            #expect(frame.offset(at: CGPoint(x: x, y: line.rect.midY)) == offset, "letter \(offset)")
+        }
+    }
+
+    /// An English paragraph that quotes Hebrew, cut for a page right after the Hebrew: the
+    /// page's lines are set as the whole chapter's are.
+    @Test func aPageCutAfterForeignWordsKeepsItsParagraphsDirection() throws {
+        let english = String(repeating: "The quick brown fox jumps over the lazy dog. ", count: 3)
+        let paragraph = english + Self.hebrew(24) + " " + english + english
+        let text = ChapterText(
+            content: ChapterContent(title: "", text: paragraph), appearance: Self.appearance,
+            palette: Fixture.palette, language: "en")
+        let whole = chapterFrame(text, page: Page(range: 0..<text.length), spec: Fixture.phone)
+        let lines = CTFrameGetLines(whole) as? [CTLine] ?? []
+        var origins = [CGPoint](repeating: .zero, count: lines.count)
+        CTFrameGetLineOrigins(whole, CFRange(location: 0, length: 0), &origins)
+        let ranges = lines.map { CTLineGetStringRange($0) }.map { $0.location..<($0.location + $0.length) }
+        let units = Array(text.text.utf16)
+        // The first line with 16 units of Hebrew (and spaces) before it.
+        let cut = try #require(ranges.indices.dropFirst().first { index in
+            let start = ranges[index].lowerBound
+            return start >= 16 && units[(start - 16)..<start].allSatisfy { $0 == 0x20 || (0x05D0...0x05EA).contains($0) }
+        })
+        let frame = PageFrame(text: text, page: Page(range: ranges[cut].lowerBound..<text.length), spec: Fixture.phone)
+        #expect(frame.lines.map(\.range) == Array(ranges[cut...]))
+        #expect(frame.origins.map(\.x) == origins[cut...].map(\.x))
+        #expect(frame.lines.map(\.rect.width) == lines[cut...].map { CGFloat(CTLineGetTypographicBounds($0, nil, nil, nil)) })
+        let directions = { (line: CTLine) in
+            (CTLineGetGlyphRuns(line) as? [CTRun] ?? []).map { CTRunGetStatus($0).contains(.rightToLeft) }
+        }
+        #expect(frame.ctLines.map(directions) == lines[cut...].map(directions))
+    }
+}

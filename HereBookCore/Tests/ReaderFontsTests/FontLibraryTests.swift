@@ -1,5 +1,6 @@
 import CoreText
 import Foundation
+import Synchronization
 import Testing
 @testable import ReaderFonts
 
@@ -168,6 +169,39 @@ import Testing
         #expect(place.filesInRoot() == ["refused.ttf", "taken.ttc"])
     }
 
+    /// Importing a font whose stored copy CoreText refused at launch (unlisted, so it cannot
+    /// be removed) tries that copy once more: registered now, it is listed and the import is
+    /// a duplicate; refused again, it gives way to the new copy.
+    @Test func aRefusedStoredCopyDoesNotBlockImportingTheFontAgain() async throws {
+        for refusesAgain in [false, true] {
+            let place = try Place()
+            try FileManager.default.createDirectory(at: place.root, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: Self.single, to: place.root.appendingPathComponent("refused.ttf"))
+            let calls = CallCounter()
+            let library = FontLibrary(root: place.root, registrar: FontRegistrar(
+                register: { urls in
+                    let call = calls.next()
+                    let refusing = call == 0 || refusesAgain && call == 1
+                    return refusing ? Set(urls.filter { $0.lastPathComponent == "refused.ttf" }) : []
+                },
+                unregister: { _ in [] }))
+            await library.registerAll()
+            #expect(await library.fonts().isEmpty)
+            let picked = try place.pick(Self.single)
+            if refusesAgain {
+                let faces = try await library.importFont(from: picked)
+                #expect(place.filesInRoot() == faces.map(\.fileName))
+                #expect(await library.fonts() == faces)
+            } else {
+                await #expect(throws: FontImportFailure.duplicate(postScriptName: "Geneva")) {
+                    try await library.importFont(from: picked)
+                }
+                #expect(await library.fonts().map(\.fileName) == ["refused.ttf"])
+                #expect(place.filesInRoot() == ["refused.ttf"])
+            }
+        }
+    }
+
     /// Two imports of one font at once (the actor runs the second while the first waits
     /// for CoreText): one is imported, the other is a duplicate of it.
     @Test func twoImportsOfOneFontAtOnceAddItOnce() async throws {
@@ -218,6 +252,18 @@ import Testing
 
 /// Holds the first registration until `open()`, so that another import runs meanwhile;
 /// later registrations pass at once.
+/// Counts calls from any thread: `next()` answers 0, 1, 2 ...
+final class CallCounter: Sendable {
+    private let count = Mutex(0)
+
+    func next() -> Int {
+        count.withLock { count in
+            defer { count += 1 }
+            return count
+        }
+    }
+}
+
 actor RegistrationGate {
     private var held: CheckedContinuation<Void, Never>?
     private var arrival: CheckedContinuation<Void, Never>?

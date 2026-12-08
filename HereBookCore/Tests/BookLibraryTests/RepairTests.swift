@@ -126,6 +126,22 @@ import TXTImport
         #expect(try await library.displayChapter(bookID: setup.book.id, index: 3).text == setup.newChapter)
     }
 
+    /// When the book's rows cannot be read the set-aside directory, perhaps the only copy of
+    /// the files they describe, is kept; the next launch puts it back.
+    @Test func aSetAsideDirectoryIsKeptWhenItsRowsCannotBeRead() async throws {
+        let setup = try await Setup.make()
+        try setup.setOldDirectoryAside()
+        try setup.moveNewDirectoryIn()
+        let catalog = setup.fixture.catalog
+        catalog.onChapters { _ in catalog.setFailing([.read]) }
+        await setup.fixture.relaunched().removeOrphanedDirectories()
+        #expect(LibraryFiles.isDirectory(setup.setAside))
+        catalog.onChapters(nil)
+        catalog.setFailing([])
+        let library = await setup.relaunch()
+        #expect(try await library.displayChapter(bookID: setup.book.id, index: 1).text == setup.oldChapter)
+    }
+
     @Test func aDirectoryHoldsItsRowsOnlyWithEveryChaptersBytes() async throws {
         let setup = try await Setup.make()
         let chapters = try setup.fixture.database.books.chapters(bookID: setup.book.id)
