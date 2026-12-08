@@ -397,7 +397,7 @@ extension PlaybackCoordinator {
     }
 
     func performClose() async {
-        guard let closing = book?.bookID else { return }
+        guard book != nil else { return }
         record(.stopRequested)
         // Only a book that goes is closed (`deleteBook`, `.bookRemoved`). Its active listening
         // progress ends once the book is gone (`forgetActiveProgress`, `.bookRemoved`), not
