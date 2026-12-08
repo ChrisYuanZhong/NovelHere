@@ -201,21 +201,25 @@ public final class FB2Book: BookSource {
 
     /// Base64 as files have it: line breaks and stray characters ignored, padding optional.
     static func decodeBase64(_ encoded: Data) -> Data? {
-        var clean = Data()
-        clean.reserveCapacity(encoded.count)
-        for byte in encoded {
-            switch byte {
-            case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"),
-                 UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "+"), UInt8(ascii: "/"):
-                clean.append(byte)
-            case UInt8(ascii: "-"): clean.append(UInt8(ascii: "+"))
-            case UInt8(ascii: "_"): clean.append(UInt8(ascii: "/"))
-            default: continue
+        // Cleaned into an array over the raw bytes: appending to `Data` a byte at a time costs
+        // many times Foundation's own decoding.
+        var clean: [UInt8] = []
+        clean.reserveCapacity(encoded.count + 3)
+        encoded.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+            for byte in bytes {
+                switch byte {
+                case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"),
+                     UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "+"), UInt8(ascii: "/"):
+                    clean.append(byte)
+                case UInt8(ascii: "-"): clean.append(UInt8(ascii: "+"))
+                case UInt8(ascii: "_"): clean.append(UInt8(ascii: "/"))
+                default: continue
+                }
             }
         }
         // A single leftover character carries no whole byte.
         if clean.count % 4 == 1 { clean.removeLast() }
         while clean.count % 4 != 0 { clean.append(UInt8(ascii: "=")) }
-        return Data(base64Encoded: clean)
+        return Data(base64Encoded: Data(clean))
     }
 }

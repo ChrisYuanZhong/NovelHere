@@ -51,6 +51,11 @@ enum RTFInput {
         let depth = body.withUnsafeBytes { openGroups(in: $0.bindMemory(to: UInt8.self)) }
         guard depth <= maxDepth else { throw BookImportError.malformed("groups nested more than \(maxDepth) deep") }
         if depth > 0 {
+            // A cut inside a control symbol (after "\", "\'" or "\'h") would take the first
+            // added brace into it: the control goes.
+            if let cut = body.withUnsafeBytes({ incompleteControlAtEnd(in: $0.bindMemory(to: UInt8.self)) }) {
+                body.removeSubrange(body.startIndex + cut..<body.endIndex)
+            }
             body.append(contentsOf: [UInt8](repeating: UInt8(ascii: "}"), count: depth))
         }
         if let extracted = RTFNotes.extract(from: body) { return Prepared(rtf: extracted.rtf, notes: extracted.notes) }
@@ -79,6 +84,24 @@ enum RTFInput {
             }
         }
         return depth
+    }
+
+    /// Where the control symbol the bytes end inside starts (its backslash): a backslash that
+    /// is the last byte, or `\'` with fewer than its two hex digits after it; nil for none.
+    static func incompleteControlAtEnd(in bytes: UnsafeBufferPointer<UInt8>) -> Int? {
+        var index = 0
+        while index < bytes.count {
+            guard bytes[index] == UInt8(ascii: "\\") else {
+                index += 1
+                continue
+            }
+            let control = control(at: index + 1, in: bytes)
+            if index + 1 == bytes.count || (control.symbol == UInt8(ascii: "'") && bytes.count - control.end < 2) {
+                return index
+            }
+            index = control.end
+        }
+        return nil
     }
 
     /// A control word or control symbol, as `control(at:in:)` reads it.

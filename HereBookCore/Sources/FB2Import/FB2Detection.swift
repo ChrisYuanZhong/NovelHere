@@ -10,7 +10,8 @@ extension FB2Book {
     /// Whether these first bytes of a file (`headSampleSize` is plenty) start an FB2
     /// document: an XML declaration, comments, processing instructions and a DOCTYPE may
     /// come first, then the root element `FictionBook` (any namespace prefix). UTF-8, UTF-16
-    /// with a byte-order mark and the single-byte encodings (windows-1251, KOI8-R) are read.
+    /// (with a byte-order mark or without, as `FB2Encoding` tells it) and the single-byte
+    /// encodings (windows-1251, KOI8-R) are read.
     public static func matches(head: Data) -> Bool {
         rootElementName(in: head.prefix(headSampleSize))?.lowercased() == "fictionbook"
     }
@@ -42,6 +43,9 @@ extension FB2Book {
             bytes = Array(String(decoding: utf16Units(head.dropFirst(2), bigEndian: false), as: UTF16.self).utf8)
         } else if head.starts(with: [0xFE, 0xFF]) {
             bytes = Array(String(decoding: utf16Units(head.dropFirst(2), bigEndian: true), as: UTF16.self).utf8)
+        } else if let encoding = FB2Encoding.utf16Encoding(of: head) {
+            // UTF-16 without a byte-order mark, told by the zero bytes of "<?" or "<F".
+            bytes = Array(String(decoding: utf16Units(head, bigEndian: encoding == .utf16BigEndian), as: UTF16.self).utf8)
         } else {
             // ASCII markup reads the same in UTF-8 and every single-byte encoding; other bytes
             // are only ever skipped over.

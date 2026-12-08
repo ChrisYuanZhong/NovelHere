@@ -260,6 +260,19 @@ import TXTImport
         #expect(try open(cut).fullText() == "First paragraph.\nSecond paragraph, cut")
     }
 
+    /// A cut inside a control symbol does not swallow the braces that close the file.
+    @Test(arguments: [#"\"#, #"\'"#, #"\'c"#])
+    func aFileCutInsideAControlSymbolKeepsItsText(tail: String) throws {
+        let rtf = #"{\rtf1\ansi\ansicpg1252{\fonttbl{\f0 Helvetica;}}\f0 First paragraph.\par {\b Second, cut"# + tail
+        #expect(try open(rtf).fullText() == "First paragraph.\nSecond, cut")
+        func cut(_ text: String) -> Int? {
+            Data(text.utf8).withUnsafeBytes { RTFInput.incompleteControlAtEnd(in: $0.bindMemory(to: UInt8.self)) }
+        }
+        #expect(cut(#"{\rtf1 a\\"#) == nil)
+        #expect(cut(#"{\rtf1 a\'e9"#) == nil)
+        #expect(cut(#"{\rtf1 a\par"#) == nil)
+    }
+
     @Test func leadingByteOrderMarkAndWhitespace() throws {
         let directory = try TemporaryDirectory()
         let data = Data([0xEF, 0xBB, 0xBF]) + Data("\r\n  ".utf8) + Data(RTF.document(RTF.body("Hello.")).utf8)

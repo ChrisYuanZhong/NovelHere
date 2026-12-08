@@ -114,6 +114,9 @@ struct ChapterIndexBuilder {
                   spans[end].utf16Length == spans[end].headingLength {
                 end += 1
             }
+            // A volume heading right before a chapter heading with text opens the first
+            // volume: it is not the list's last line.
+            if end > index, end < spans.count, kinds[end - 1] == .volume, kinds[end] == .chapter { end -= 1 }
             guard end - index >= ChapterCut.contentsListMinimum else {
                 let stop = max(end, index + 1)
                 folded += spans[index..<stop]

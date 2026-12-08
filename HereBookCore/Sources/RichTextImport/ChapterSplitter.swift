@@ -361,6 +361,11 @@ struct ChapterSplitter {
         while index < stretches.count {
             var end = index
             while end < stretches.count, stretches[end].isHeaded, stretches[end].paragraphs.count == 1 { end += 1 }
+            // A volume heading right before the chapter heading that has the first text opens
+            // the first volume (its chapters are a level down): it is not the list's last line.
+            if end > index, end < stretches.count, stretches[end].isHeaded, stretches[end - 1].level < stretches[end].level {
+                end -= 1
+            }
             guard end - index >= ChapterCut.contentsListMinimum else {
                 let stop = max(end, index + 1)
                 folded += stretches[index..<stop]

@@ -1,4 +1,5 @@
 import CoreModel
+import EPUBImport
 import Foundation
 
 /// Turns Markdown, parsed by Foundation with its full syntax (`AttributedString(markdown:)`),
@@ -269,7 +270,7 @@ struct MarkdownConverter {
     /// The text of an HTML block, as a browser shows it: comments, scripts and styles
     /// dropped; a line break for `<br>` and at the start and end of a block element; the
     /// source's own line breaks and other white space a space (but inside `<pre>`); other
-    /// tags taken out; the common character references read.
+    /// tags taken out (a "<" that starts no tag is text); character references read.
     static func textOfHTML(_ html: String) -> String {
         var text = html
         for pattern in [#"<!--[\s\S]*?(-->|$)"#, #"<(script|style)\b[\s\S]*?(</\1\s*>|$)"#] {
@@ -277,11 +278,8 @@ struct MarkdownConverter {
         }
         text = collapsingWhiteSpace(text)
         text = text.replacingOccurrences(of: blockBoundaryPattern, with: "\n", options: [.regularExpression, .caseInsensitive])
-        text = text.replacingOccurrences(of: #"<[^>]*>?"#, with: "", options: .regularExpression)
-        for (reference, character) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&nbsp;", " "), ("&amp;", "&")] {
-            text = text.replacingOccurrences(of: reference, with: character)
-        }
-        return text
+        text = text.replacingOccurrences(of: #"</?[A-Za-z][^>]*>?|<[!?][^>]*>?"#, with: "", options: .regularExpression)
+        return HTMLEntities.decodingReferences(in: text)
     }
 
     /// `<br>`, and the tags that open or close a block element.
