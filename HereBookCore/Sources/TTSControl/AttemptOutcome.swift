@@ -58,12 +58,18 @@ public enum NeverSentCause: Sendable, Hashable, CaseIterable {
     case noPath
     /// -1003, -1006: the host name did not resolve.
     case dns
-    /// -1004, -1018, -1019, -1020, or a failure before the request started (this includes
-    /// a -1001 timeout while connecting).
+    /// -1004, -1018, -1019, -1020, -1200, or a failure before the request started (this
+    /// includes a -1001 timeout while connecting). -1200 (`secureConnectionFailed`) is a
+    /// handshake that did not complete, which a weak signal causes as readily as a server
+    /// that speaks no TLS: network trouble, never a reason to try the next voice.
     case connection
-    /// -1200 ... -1206: TLS or certificate failure (captive portal, interception, wrong
-    /// clock, or a wrong host in the config).
+    /// -1201 ... -1206: a certificate failure (captive portal, interception, wrong clock,
+    /// or a wrong host in the config).
     case tls
+    /// A 2xx answer that is not audio (`SynthesisCompletion.responseIsNotAudio`): a page
+    /// of a captive portal or a proxy, not the provider's answer. Network trouble on every
+    /// config, also on one that has never worked: it never walks the list.
+    case intercepted
     /// -1000, -1002, -1022: malformed or unsupported URL, App Transport Security refusal.
     case policy
     /// Canceled before it started.
@@ -134,7 +140,8 @@ public enum AttemptClassifier {
         .cannotFindHost: .dns, .dnsLookupFailed: .dns,
         .cannotConnectToHost: .connection, .internationalRoamingOff: .connection, .callIsActive: .connection,
         .dataNotAllowed: .connection,
-        .secureConnectionFailed: .tls, .serverCertificateHasBadDate: .tls, .serverCertificateUntrusted: .tls,
+        .secureConnectionFailed: .connection,
+        .serverCertificateHasBadDate: .tls, .serverCertificateUntrusted: .tls,
         .serverCertificateHasUnknownRoot: .tls, .serverCertificateNotYetValid: .tls,
         .clientCertificateRejected: .tls, .clientCertificateRequired: .tls,
         .badURL: .policy, .unsupportedURL: .policy, .appTransportSecurityRequiresSecureConnection: .policy,
@@ -147,7 +154,7 @@ public enum AttemptClassifier {
     /// 2. No status, body fully written: `possiblySent`, whatever the code says (the client
     ///    cannot tell whether the server received it).
     /// 3. No status, the request never started or the code is one that precedes sending
-    ///    (no path, DNS, connection, TLS, policy): `neverSent`.
+    ///    (no path, DNS, connection, TLS handshake, certificate, policy): `neverSent`.
     /// 4. Otherwise the request started and the body was cut: `notFullySent`.
     public static func classify(_ report: AttemptReport) -> AttemptOutcome {
         if let status = report.httpStatus {
@@ -260,22 +267,24 @@ public struct TextResult: Sendable, Equatable {
     }
 }
 
-/// PLAN 6.7 "piece error": a 400 or 415 for one piece, an answer the service does not
-/// document, or a 200 whose body is not audio (decision 81), is re-sanitized and retried
-/// once, then the range goes to the next config so the queue is never blocked.
+/// PLAN 6.7 "piece error": an answer the service does not document, or a 200 whose body
+/// is not audio (decision 81), on a config that has worked. Asked once more, then the range
+/// is read by the on-device voice so the queue is never blocked. It never goes to the next
+/// server voice: the voice is neither misconfigured nor out of service by its own word
+/// (owner, 2026-12-08). A 400 or 415 is no piece error: it is the voice's settings
+/// (`configError`, at the first one).
 public enum PieceErrorPolicy {
-    public static let resanitizedRetries = 1
+    public static let retries = 1
 
     public enum Decision: Sendable, Equatable {
-        case resanitizeAndRetry
-        /// Mark the range for the next config (or the on-device voice).
-        case handToNextConfig
+        case retry
+        /// The range is read by the on-device voice (for this process).
+        case handToOnDeviceVoice
     }
 
-    /// - Parameter rejections: how often this piece got a piece error so far (a 400 or
-    ///   415, an undocumented status, or a 200 whose body is not audio), counting the
-    ///   latest answer.
+    /// - Parameter rejections: how often this piece got a piece error so far (an
+    ///   undocumented status, or a 200 whose body is not audio), counting the latest answer.
     public static func decision(rejections: Int) -> Decision {
-        rejections <= resanitizedRetries ? .resanitizeAndRetry : .handToNextConfig
+        rejections <= retries ? .retry : .handToOnDeviceVoice
     }
 }

@@ -348,24 +348,53 @@ import Testing
         #expect(wrongPath.state() == .configError)
     }
 
-    /// 400 / 415 for one piece: not a state at all.
+    /// 400 / 415 (owner, 2026-12-08): the server rejects the voice or the model, so the
+    /// voice's settings are wrong. "Voice settings error" at the first one, also on a config
+    /// that has worked; the identical request is never sent again (no piece error, no
+    /// retry), it costs nothing, and the selector moves to the next server voice.
     @Test(arguments: [400, 415])
-    func aPieceErrorChangesNoStateAndCostsNothing(status: Int) throws {
-        let h = GateHarness()
+    func a400Or415IsAConfigErrorAtTheFirstOne(status: Int) throws {
+        let h = GateHarness(configs: ["a", "b"])
         h.warmUp()
         let started = try #require(h.begin())
         let settlement = try #require(h.finish(started.token, .http(status)))
-        #expect(settlement.followUp == .resanitizeThenHandOn)
+        #expect(settlement.followUp == .requestAgainThroughGate)
         #expect(settlement.usage == RequestUsage(reserved: 720, received: 0, lost: 0))
         #expect(!settlement.refundLimiterSlot)
-        #expect(h.state() == .healthy)
+        #expect(h.state() == .configError)
         #expect(h.gate.lostInWindow(now: h.now) == 0)
-        #expect(h.action().textPermit?.maxCharacters == 700)
+        #expect(h.gate.selection(current: "a", now: h.now, bufferedSeconds: 0) == .use("b"))
+        // Nothing more goes to "a" until the user edits it or taps retry.
+        #expect(h.action() == .sendNothing(.waitingForUser, wakeAt: nil))
+    }
+
+    /// Owner, 2026-12-08: a TLS handshake that did not complete (-1200, which a weak signal
+    /// causes) is network trouble even on a config that has never worked: `degraded`, never
+    /// the next voice. A certificate failure there is still a `configError` (a wrong host).
+    @Test func anUnfinishedHandshakeOnAConfigThatNeverWorkedIsNetworkTrouble() {
+        let h = GateHarness(configs: ["a", "b"])
+        let handshake = AttemptClassifier.classify(AttemptReport(
+            urlErrorCode: URLError.Code.secureConnectionFailed.rawValue, requestStarted: false, bodyFullySent: false))
+        h.send("a", TextResult(outcome: handshake))
+        #expect(h.state() == .degraded)
+        #expect(h.gate.selection(current: "a", now: h.now, bufferedSeconds: 0) == .use("a"))
+        let certificate = GateHarness(configs: ["a", "b"])
+        certificate.send("a", .neverSent(.tls))
+        #expect(certificate.state() == .configError)
+    }
+
+    /// A 2xx page that is not audio (a captive portal, a proxy) is network trouble on every
+    /// config, one that has never worked included: `degraded`, never the next voice.
+    @Test func aPageThatIsNotAudioIsNetworkTroubleEvenOnAConfigThatNeverWorked() {
+        let h = GateHarness(configs: ["a", "b"])
+        h.send("a", .neverSent(.intercepted))
+        #expect(h.state() == .degraded)
+        #expect(h.gate.selection(current: "a", now: h.now, bufferedSeconds: 0) == .use("a"))
     }
 
     /// Decision 81: a 200 whose transfer ended clean and whose body is not audio is the
     /// provider's error, handled as an answer the service does not document: a piece error
-    /// (asked once more, then handed on) on a config that has worked. Its characters count
+    /// (asked once more, then read by the on-device voice) on a config that has worked. Its characters count
     /// and bought nothing (rule 6), but the link delivered: no loss for rule 4, no gap, no
     /// ceiling, no check.
     @Test func a200ThatIsNotAudioIsAPieceErrorAndNoLinkLoss() throws {
@@ -374,7 +403,7 @@ import Testing
         let started = try #require(h.begin())
         let settlement = try #require(h.finish(started.token, .invalidAudio))
         #expect(settlement.usage == RequestUsage(reserved: 720, received: 0, lost: 720))
-        #expect(settlement.followUp == .resanitizeThenHandOn)
+        #expect(settlement.followUp == .retryOnceThenOnDeviceVoice)
         #expect(!settlement.refundLimiterSlot)
         #expect(h.gate.lostInWindow(now: h.now) == 720)
         #expect(h.state() == .healthy)

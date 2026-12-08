@@ -137,7 +137,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     ///
     /// - Parameters:
     ///   - hasSucceededBefore: a text request of this config has ever returned audio
-    ///     (persisted by the app). Decides whether a TLS failure is a `configError`. Read
+    ///     (persisted by the app). Decides whether a certificate failure is a `configError`. Read
     ///     for a config that is new to the gate only.
     ///   - credentialsChanged: the key (or anything else the service judges a request by)
     ///     was edited. The success history is kept unless the host changed too.
@@ -668,14 +668,14 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     ///
     /// | Outcome | Characters | Slot | Effect |
     /// |---|---|---|---|
-    /// | never sent | none | refunded | `degraded` (a check comes first), no loss back-off; rounds of check and unsent text follow the failed-check schedule, which decays until a request is really sent or a trigger comes; policy and first-time TLS failures are a `configError` |
+    /// | never sent | none | refunded | `degraded` (a check comes first), no loss back-off; rounds of check and unsent text follow the failed-check schedule, which decays until a request is really sent or a trigger comes; policy refusals and first-time certificate failures are a `configError`; a TLS handshake that did not complete (-1200) and a 2xx page that is not audio (`intercepted`) are network trouble on every config |
     /// | not fully sent | none | kept | `degraded`, no loss back-off; the same schedule |
     /// | 429 / 401 / 403 | none | kept | the config's own state |
     /// | 5xx | none | kept | `serverTrouble` |
-    /// | 400 / 415 | none | kept | piece error |
+    /// | 400 / 415 | none | kept | `configError` at the first one (the server rejects the voice or the model); never sent again |
     /// | possibly sent | all lost | kept | loss: rules 4 and 6, `degraded` |
     /// | started then dropped | all lost (nothing of it is kept, decision 81) | kept | loss: rules 4 and 6, `degraded` |
-    /// | 200, clean end, body not audio (decision 81) | all lost | kept | rule 6 only; as an undocumented status: piece error, or `configError` on a config that never succeeded |
+    /// | 200, clean end, body not audio (decision 81) | all lost | kept | rule 6 only; as an undocumented status: piece error (asked once more, then the on-device voice reads the range), or `configError` on a config that never succeeded |
     /// | complete | used | kept | success; "clean" if faster than playback |
     ///
     /// A loss "at the smallest size" (rule 4's gap) is judged by the piece that was sent:
@@ -780,7 +780,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             if health?.hasEverSucceeded == false {
                 health?.recordConfigError()
             } else {
-                settlement.followUp = .resanitizeThenHandOn
+                settlement.followUp = .retryOnceThenOnDeviceVoice
             }
 
         case .httpStatus(let status):
@@ -812,7 +812,11 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
                     health?.recordUnauthorized()
                 }
             case 400, 415:
-                settlement.followUp = .resanitizeThenHandOn
+                // The server rejects the voice or the model (owner, 2026-12-08): the
+                // voice's settings are wrong, whatever the text. "Voice settings error" at
+                // the first one; the identical request is never sent again, and the
+                // selector moves playback to the next server voice.
+                health?.recordConfigError()
             case 500...:
                 link.verifiedAt = nil
                 link.enterServerTrouble(now: now, ladder: policy.serverGapLadder)
@@ -821,7 +825,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
                 if health?.hasEverSucceeded == false {
                     health?.recordConfigError()
                 } else {
-                    settlement.followUp = .resanitizeThenHandOn
+                    settlement.followUp = .retryOnceThenOnDeviceVoice
                 }
             }
 
@@ -834,7 +838,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
                 health?.recordConfigError()
             case .canceled:
                 break
-            case .noPath, .dns, .connection, .tls:
+            case .noPath, .dns, .connection, .tls, .intercepted:
                 // A link that is already unproven has a new session already.
                 link.degrade(freshSession: link.phase != .unverified)
                 link.countUnsentText(now: now)

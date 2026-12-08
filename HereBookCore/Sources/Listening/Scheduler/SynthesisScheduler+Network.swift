@@ -257,7 +257,7 @@ extension SynthesisScheduler {
         case .bookReplaced(let bookID), .bookRemoved(let bookID): bookID
         }
         plans.forgetBook(bookID)
-        // A 400 or 415 is about the text as it was: the new text is tried afresh.
+        // A piece error was about the text as it was: the new text is tried afresh.
         rejections = rejections.filter { bookID != nil && $0.key.chapter.bookID != bookID }
         announcedChapters = announcedChapters.filter { bookID != nil && $0.bookID != bookID }
         audioChanged(inBook: bookID)

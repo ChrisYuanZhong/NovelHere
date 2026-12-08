@@ -213,7 +213,7 @@ import TTSPlanning
     }
 
     /// A move to another voice scans the download from its start again: what the old voice
-    /// gave nothing usable for (a piece it rejected twice) was settled for that voice only, so the new
+    /// gave nothing usable for (a piece error twice) was settled for that voice only, so the new
     /// one buys it, though the scan and the runner's cursor had passed it, and buys nothing
     /// else. Also when the moved download runs again after a relaunch, its new voice having
     /// stored nothing yet (audit scheduler-1).
@@ -222,16 +222,19 @@ import TTSPlanning
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
         let recorder = DownloadEventRecorder()
-        await harness.start([Configs.a, Configs.b])
+        var a = Configs.a
+        a.hasSucceededBefore = true
+        await harness.start([a, Configs.b])
         await recorder.start(harness.scheduler)
         let end = try await harness.position(after: 5, chapter: 1)
         let demand = harness.downloadDemand(end: end)
         await harness.setDownload(demand)
         var first = 0
-        // Voice A rejects its first piece twice: its sentences are never asked of A again.
+        // Voice A answers its first piece twice with a status it does not document: its
+        // sentences are not asked of A again in this process.
         await harness.answerDownloads(from: &first, until: harness.clock.now() + 900) { index, request in
             harness.piecesByRequest[index].map { $0.chapter == 0 && $0.range.lowerBound == 0 } == true
-                ? Responses.status(400)
+                ? Responses.status(404)
                 : Responses.whole(SchedulerHarness.audio(for: request), chunks: 3)
         }
         let silent = try #require(harness.piecesByRequest[0])

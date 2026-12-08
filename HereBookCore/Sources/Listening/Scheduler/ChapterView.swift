@@ -12,8 +12,23 @@ struct ChapterView: Sendable {
         let configID: String
         let fingerprint: VoiceFingerprint
         let coverage: CoverageMap
-        /// What this voice gave nothing usable for (`StoredVoiceAudio.excluded`).
+        /// What this voice gave nothing usable for (`StoredVoiceAudio.excluded`): handed on
+        /// to the next voice.
         let excluded: RangeSet<Int>
+        /// What this voice is not asked for again in this process
+        /// (`ChapterPlans.onDeviceOnly`): the on-device voice reads it, no lower voice.
+        let onDeviceOnly: RangeSet<Int>
+
+        init(
+            configID: String, fingerprint: VoiceFingerprint, coverage: CoverageMap, excluded: RangeSet<Int>,
+            onDeviceOnly: RangeSet<Int> = RangeSet()
+        ) {
+            self.configID = configID
+            self.fingerprint = fingerprint
+            self.coverage = coverage
+            self.excluded = excluded
+            self.onDeviceOnly = onDeviceOnly
+        }
     }
 
     let chapter: ChapterKey
@@ -67,12 +82,13 @@ struct ChapterView: Sendable {
     var everything: RangeSet<Int> { RangeSet(0..<sentences.count) }
 
     /// What the config of voice `index` must not be asked for (`AheadPlanner.Demand.excluded`):
-    /// its own exclusions, the nothing-to-say ranges, and what a source ranked above Current
-    /// covers (`playsFromAbove`). Not what another voice has stored (requests-6 §3.2): that
+    /// its own exclusions and what it is not asked for again (`Voice.onDeviceOnly`), the
+    /// nothing-to-say ranges, and what a source ranked above Current covers
+    /// (`playsFromAbove`). Not what another voice has stored (requests-6 §3.2): that
     /// is the Short-term Buffer, not Current, so the current voice at its speed is bought
     /// there (a voice with the same fingerprint is the same entry, decision 52).
     func excluded(forVoiceAt index: Int) -> RangeSet<Int> {
-        voices[index].excluded.union(nothingToSay).union(playsFromAbove)
+        voices[index].excluded.union(voices[index].onDeviceOnly).union(nothingToSay).union(playsFromAbove)
     }
 
     /// Where voice `index` is Current (`VoiceCoverage.servesOnly`): every sentence for the
@@ -82,19 +98,28 @@ struct ChapterView: Sendable {
     }
 
     /// The ranges every voice before `index` gave nothing usable for and this one did not:
-    /// they go to this voice (PLAN 6.7: "the range goes to the next config").
+    /// they go to this voice (PLAN 6.7: "the range goes to the next config"). A range an
+    /// earlier voice is only not asked for again (`Voice.onDeviceOnly`) is not handed on:
+    /// the on-device voice reads it (`localOnly`).
     func handedOn(toVoiceAt index: Int) -> RangeSet<Int> {
         guard index > 0 else { return RangeSet() }
         var result = everything
         for earlier in 0..<index { result.formIntersection(voices[earlier].excluded) }
-        return result.subtracting(voices[index].excluded).subtracting(nothingToSay)
+        return result.subtracting(voices[index].excluded).subtracting(voices[index].onDeviceOnly).subtracting(nothingToSay)
     }
 
-    /// `ChapterAudio.localOnly`: what no cloud voice will be asked for.
+    /// `ChapterAudio.localOnly`: what no cloud voice will be asked for. Down the voices in
+    /// order, a range goes on past each voice that gave nothing usable for it; the first
+    /// voice that did not and is not asked for it again (`Voice.onDeviceOnly`) leaves it to
+    /// the on-device voice, and so does the end of the list.
     var localOnly: RangeSet<Int> {
         guard !isLocalOnly, !voices.isEmpty else { return everything }
-        var result = everything
-        for voice in voices { result.formIntersection(voice.excluded) }
-        return result.union(nothingToSay)
+        var remaining = everything
+        var result = nothingToSay
+        for voice in voices {
+            result.formUnion(remaining.subtracting(voice.excluded).intersection(voice.onDeviceOnly))
+            remaining.formIntersection(voice.excluded)
+        }
+        return result.union(remaining)
     }
 }

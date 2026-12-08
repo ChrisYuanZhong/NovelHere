@@ -363,11 +363,12 @@ public struct SynthesisCompletion: Sendable, Equatable {
     /// The row of PLAN 6.7 "What an attempt costs" this request falls in. Three endings
     /// are sorted here before `AttemptClassifier` sees the report:
     /// - a local failure is never sent, with the cause `LocalRequestFailure` names;
-    /// - a 2xx answer that is not audio did not come from the service: it is the
-    ///   interception case of the plan's TLS row, `.neverSent(.tls)`. Nothing is counted,
-    ///   the link is degraded and a check comes first; on a config that never worked it is
-    ///   a `configError`. It is never `invalidAudio`, which hands the range on to the next
-    ///   voice: a page that is not audio is the network's doing, not the provider's;
+    /// - a 2xx answer that is not audio did not come from the service: it is a captive
+    ///   portal or a proxy, `.neverSent(.intercepted)`. Nothing is counted, the link is
+    ///   degraded and a check comes first, on every config, one that never worked
+    ///   included: network trouble never tries the next voice. It is never
+    ///   `invalidAudio`, the provider's error: a page that is not audio is the network's
+    ///   doing, not the provider's;
     /// - a request that iOS refused because of its own `NetworkAllowance` (-1009 with a
     ///   `requestForbids...` reason) says nothing about the path, which playback may be
     ///   using at that moment: `.neverSent(.canceled)`, which changes nothing in the gate,
@@ -386,7 +387,7 @@ public struct SynthesisCompletion: Sendable, Equatable {
     public func outcome(audio: ReceivedAudioCheck = .valid) -> AttemptOutcome {
         if let localFailure { return .neverSent(localFailure.neverSentCause) }
         if responseIsNotAudio, let status = report.httpStatus, (200..<300).contains(status) {
-            return .neverSent(.tls)
+            return .neverSent(.intercepted)
         }
         var report = report
         report.audioIsInvalid = !audio.isValid

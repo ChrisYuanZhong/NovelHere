@@ -215,10 +215,10 @@ final class ListeningRig {
     private(set) var coverage: CoverageMap
     private var flights: [Flight] = []
     private var pendingCheck: PendingCheck?
-    /// Sentence ranges that are not requested from this voice again: a piece rejected again
-    /// after it was re-sanitized once (`TextSettlement.followUp`).
+    /// Sentence ranges that are not requested from this voice again, read by the on-device
+    /// voice: a piece error again after it was asked once more (`TextSettlement.followUp`).
     private(set) var excluded: [Range<Int>] = []
-    /// Rejections (400 / 415) per first sentence of the rejected piece.
+    /// Piece errors per first sentence of the piece.
     private var rejections: [Int: Int] = [:]
 
     // What the app would remember.
@@ -239,8 +239,10 @@ final class ListeningRig {
     /// Counted characters of requests that ended with nothing received and nothing lost:
     /// an error status answered them, or they were never sent.
     private(set) var releasedCounted = 0
-    /// Requests answered 400 / 415.
+    /// Requests that got a piece error (`PieceErrorPolicy`).
     private(set) var rejectedRequests = 0
+    /// Requests answered 400 / 415.
+    private(set) var badRequestAnswers: [(time: TimeInterval, firstSentence: Int)] = []
     /// Seconds of cloud audio (made at the speed) stored, with the time each piece arrived.
     private(set) var deliveries: [(time: TimeInterval, audioSeconds: TimeInterval)] = []
     private(set) var localVoiceSeconds: TimeInterval = 0
@@ -353,7 +355,10 @@ final class ListeningRig {
             while jobRounds < 2, await scheduleJob() { jobRounds += 1 }
             let usage = limiter.usage()
             leastLimiterRoom = min(leastLimiterRoom, usage.maxStartsPerWindow - usage.startsInWindow)
-            if gate.selection(current: Self.config, now: now, bufferedSeconds: lastBuffered) != .use(Self.config) {
+            // Only the config's own state (a rejected key or settings, a quota...) may move
+            // playback off it; network trouble never does.
+            let ownFailure = gate.health(for: Self.config)?.failureBelongsToConfig(now: now, bufferedSeconds: lastBuffered) == true
+            if !ownFailure, gate.selection(current: Self.config, now: now, bufferedSeconds: lastBuffered) != .use(Self.config) {
                 violations.append("network trouble moved playback off its config at \(now)")
             }
             tick += 1
@@ -583,16 +588,19 @@ final class ListeningRig {
         if settlement.usage.lost > 0 { losses.append((now, settlement.usage.lost)) }
         receivedCounted += settlement.usage.received
         releasedCounted += settlement.usage.reserved - settlement.usage.received - settlement.usage.lost
-        if settlement.followUp == .resanitizeThenHandOn { rejectedRequests += 1 }
+        if settlement.followUp == .retryOnceThenOnDeviceVoice { rejectedRequests += 1 }
+        if outcome == .httpStatus(400) || outcome == .httpStatus(415) {
+            badRequestAnswers.append((now, flight.piece.sentenceRange.lowerBound))
+        }
         // What happens to the text of the request.
         switch settlement.followUp {
         case .stored, .requestAgainThroughGate:
             break
-        case .resanitizeThenHandOn:
-            // Re-sanitize and retry once; then hand the range on so the queue is not blocked.
+        case .retryOnceThenOnDeviceVoice:
+            // Asked once more; then the range is left out so the queue is not blocked.
             let first = flight.piece.sentenceRange.lowerBound
             rejections[first, default: 0] += 1
-            if PieceErrorPolicy.decision(rejections: rejections[first] ?? 1) == .handToNextConfig {
+            if PieceErrorPolicy.decision(rejections: rejections[first] ?? 1) == .handToOnDeviceVoice {
                 if flight.isJob { job?.excluded.append(flight.piece.sentenceRange) } else { excluded.append(flight.piece.sentenceRange) }
             }
         }

@@ -538,7 +538,8 @@ extension SynthesisScheduler {
             voices: voices.compactMap { voice in
                 loaded.audio[voice.fingerprint].map {
                     ChapterView.Voice(
-                        configID: voice.id, fingerprint: voice.fingerprint, coverage: $0.coverage, excluded: $0.excluded)
+                        configID: voice.id, fingerprint: voice.fingerprint, coverage: $0.coverage, excluded: $0.excluded,
+                        onDeviceOnly: $0.onDeviceOnly)
                 }
             },
             unsettledByFingerprint: loaded.unsettledByFingerprint,
@@ -616,8 +617,8 @@ extension SynthesisScheduler {
     }
 
     /// What `fingerprints` stored in a chapter, from one read of the store: each voice's
-    /// coverage, and its exclusions with those the store could not record. Nil when the
-    /// store can't be read.
+    /// coverage, its exclusions, and what it is not asked for again in this process
+    /// (`ChapterPlans.onDeviceOnly`). Nil when the store can't be read.
     func readVoiceAudio(
         _ chapter: ChapterKey, fingerprints: [VoiceFingerprint], sentences: [TTSSentence]
     ) async -> [VoiceFingerprint: ChapterPlans.VoiceAudio]? {
@@ -627,8 +628,8 @@ extension SynthesisScheduler {
         else { return nil }
         return stored.reduce(into: [:]) { result, entry in
             result[entry.key] = ChapterPlans.VoiceAudio(
-                coverage: entry.value.coverage,
-                excluded: RangeSet(entry.value.excluded).union(plans.unrecordedExclusions(chapter, entry.key)))
+                coverage: entry.value.coverage, excluded: RangeSet(entry.value.excluded),
+                onDeviceOnly: plans.onDeviceOnly(chapter, entry.key))
         }
     }
 

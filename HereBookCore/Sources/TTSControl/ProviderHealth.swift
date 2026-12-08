@@ -114,9 +114,9 @@ public struct ProviderHealth: Sendable, Equatable {
     /// Set with `setTier`.
     public private(set) var tier: ConfigTier
     public private(set) var state: State = .healthy
-    /// A text request of this config has been answered with audio at least once. A TLS
-    /// failure is a `configError` only while this is false; afterward it is network
-    /// trouble (captive portal, interception, wrong clock).
+    /// A text request of this config has been answered with audio at least once. A
+    /// certificate failure is a `configError` only while this is false; afterward it is
+    /// network trouble (captive portal, interception, wrong clock).
     public private(set) var hasEverSucceeded: Bool
 
     private var first429At: TimeInterval?
@@ -253,7 +253,8 @@ public struct ProviderHealth: Sendable, Equatable {
         probeRequestedAt = nil
     }
 
-    /// Malformed URL, ATS refusal, or a TLS failure on a config that has never succeeded.
+    /// Malformed URL, ATS refusal, a certificate failure on a config that has never
+    /// succeeded, or a 400 / 415 (the server rejects the voice or the model).
     public mutating func recordConfigError() {
         state = .configError
         probeRequestedAt = nil
@@ -279,7 +280,7 @@ public struct ProviderHealth: Sendable, Equatable {
     /// machine learned was about the config as it was. Back to `healthy`; `CloudGate`
     /// asks for a check before the first request.
     ///
-    /// - Parameter keepSuccessHistory: false when the host changed, so that a TLS failure
+    /// - Parameter keepSuccessHistory: false when the host changed, so that a certificate failure
     ///   on the new host is a `configError` again.
     public mutating func resetAfterEdit(keepSuccessHistory: Bool) {
         let succeeded = keepSuccessHistory && hasEverSucceeded

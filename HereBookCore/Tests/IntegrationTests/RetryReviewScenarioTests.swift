@@ -296,28 +296,28 @@ private extension GateAction {
         report("one sentence always answered with no audio, 2 h", "\(rig.summary); excluded \(rig.excluded)")
     }
 
-    /// PLAN 6.7 "piece error: 400 / 415 for one piece. Re-sanitize and retry once; then mark
-    /// that range for the next config so the queue is never blocked."
-    @Test func aPieceThatIsRejectedIsRetriedOnceAndThenHandedOn() async {
+    /// Owner, 2026-12-08: a 400 / 415 means the server rejects the voice or the model, so
+    /// the voice's settings are wrong. At the first one the voice is "Voice settings error"
+    /// and the request is never sent again; with no other voice in the list, the on-device
+    /// voice reads on.
+    @Test func aRejectedPieceMarksTheVoiceSettingsWrongAtOnce() async {
         var link = LinkScript()
         link.rejectedSentences = [300]
         let rig = ListeningRig(link: link)
         await rig.run(until: 2 * 3600)
 
-        let excluded = rig.excluded.first ?? 0..<0
-        #expect(rig.excluded.count == 1)
-        #expect(excluded.contains(300))
-        // Two requests held that sentence: the first and the re-sanitized one.
-        #expect(rig.rejectedRequests == 2)
+        #expect(rig.badRequestAnswers.count == 1)
+        #expect(rig.rejectedRequests == 0)
+        #expect(rig.excluded.isEmpty)
         // A rejected request costs no characters.
         #expect(rig.lostCounted == 0)
-        let handedOn = excluded.reduce(0.0) { $0 + Double(rig.sentences[$1].characterCount) * 0.2 }
-        #expect(rig.localVoiceSeconds > 0 && rig.localVoiceSeconds <= handedOn + 1)
-        #expect(rig.mode == .cloud)
+        let rejectedAt = rig.badRequestAnswers.first?.time ?? 0
+        #expect(rig.texts.allSatisfy { $0.time <= rejectedAt })
+        #expect(rig.state == .configError)
+        #expect(rig.mode == .local)
+        #expect(rig.localVoiceSeconds > 0)
         #expect(rig.playhead > 1000)
-        #expect(rig.underruns.isEmpty)
-        #expect(rig.state == .healthy)
         await rig.expectInvariants()
-        report("one sentence always rejected, 2 h", "\(rig.summary); excluded \(rig.excluded)")
+        report("one sentence always rejected, 2 h", "\(rig.summary); rejected at \(rejectedAt)")
     }
 }

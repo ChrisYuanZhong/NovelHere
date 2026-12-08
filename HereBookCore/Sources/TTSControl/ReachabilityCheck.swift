@@ -7,9 +7,9 @@ public enum CheckResult: Sendable, Equatable {
     /// Any HTTP answer over valid TLS. `roundTripSeconds` is the time from sending the
     /// request to the status line, on whatever connection was used.
     case answered(status: Int, roundTripSeconds: TimeInterval)
-    /// TLS or certificate failure (captive portal, interception, wrong clock).
+    /// Certificate failure (captive portal, interception, wrong clock).
     case certificateFailure
-    /// Timeout or connection failure.
+    /// Timeout, connection failure, or a TLS handshake that did not complete (-1200).
     case noAnswer
     /// Refused locally before a packet left: the system has no path (-1009).
     case noPath

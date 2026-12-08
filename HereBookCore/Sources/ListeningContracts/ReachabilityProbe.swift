@@ -63,16 +63,18 @@ public struct ProbeResult: Sendable, Equatable {
     }
 
     /// A check that failed in transport, sorted the way `CheckResult` wants it:
-    /// -1009 is "no path", the TLS codes a certificate failure, the URL and App Transport
-    /// Security codes a refusal by policy, everything else (timeouts, DNS, connection
-    /// failures, a canceled check) no answer.
+    /// -1009 is "no path", the certificate codes a certificate failure, the URL and App
+    /// Transport Security codes a refusal by policy, everything else (timeouts, DNS,
+    /// connection failures, a TLS handshake that did not complete, a canceled check) no
+    /// answer. -1200 (`secureConnectionFailed`) is no certificate failure: a weak signal
+    /// breaks a handshake as readily as a server that speaks no TLS, so it is network
+    /// trouble and never marks a config that has not worked yet as misconfigured.
     public static func failed(urlErrorCode: Int, unavailableReason: NetworkUnavailableReason? = nil) -> ProbeResult {
         let check: CheckResult = switch URLError.Code(rawValue: urlErrorCode) {
         case .notConnectedToInternet: .noPath
-        // TLS and certificates: -1206 ... -1200.
+        // Certificates: -1206 ... -1201.
         case .clientCertificateRequired, .clientCertificateRejected, .serverCertificateNotYetValid,
-             .serverCertificateHasUnknownRoot, .serverCertificateUntrusted, .serverCertificateHasBadDate,
-             .secureConnectionFailed:
+             .serverCertificateHasUnknownRoot, .serverCertificateUntrusted, .serverCertificateHasBadDate:
             .certificateFailure
         case .badURL, .unsupportedURL, .appTransportSecurityRequiresSecureConnection: .refusedByPolicy
         default: .noAnswer

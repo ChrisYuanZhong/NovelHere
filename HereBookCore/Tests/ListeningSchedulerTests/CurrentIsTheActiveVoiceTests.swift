@@ -86,4 +86,32 @@ private let chapterZero = ChapterKey(bookID: TestBook.id, chapterIndex: 0)
         #expect(view.excluded(forVoiceAt: 0) == RangeSet(4..<8))
         #expect(view.handedOn(toVoiceAt: 1) == RangeSet(4..<6).union(RangeSet(7..<8)))
     }
+
+    /// A range a voice is not asked for again in this process (a piece error twice) is
+    /// read by the on-device voice: it is never handed on to a lower voice (owner,
+    /// 2026-12-08). A range the voice above handed on is left to the on-device voice by
+    /// the lower voice the same way.
+    @Test func aRangeLeftToTheOnDeviceVoiceIsNotHandedOn() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        let sentences = try await harness.sentences()
+        let first = Configs.azureA.fingerprint
+        let second = Configs.azureB.fingerprint
+        func coverage(_ voice: VoiceFingerprint) -> CoverageMap {
+            CoverageMap(chapterIndex: 0, fingerprint: voice, sentences: sentences, pieces: [])
+        }
+        let view = ChapterView(
+            chapter: chapterZero, sentences: sentences,
+            voices: [
+                ChapterView.Voice(
+                    configID: "a", fingerprint: first, coverage: coverage(first), excluded: RangeSet(4..<6),
+                    onDeviceOnly: RangeSet(0..<2)),
+                ChapterView.Voice(
+                    configID: "b", fingerprint: second, coverage: coverage(second), excluded: RangeSet(),
+                    onDeviceOnly: RangeSet(5..<6)),
+            ])
+        #expect(view.excluded(forVoiceAt: 0) == RangeSet(0..<2).union(RangeSet(4..<6)))
+        #expect(view.handedOn(toVoiceAt: 1) == RangeSet(4..<5))
+        #expect(view.localOnly == RangeSet(0..<2).union(RangeSet(5..<6)))
+    }
 }
