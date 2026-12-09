@@ -75,10 +75,3 @@ struct NCXEntry: Sendable, Equatable {
         return result
     }
 }
-
-/// The front matter types of a guide (as EPUB's `<guide>` has them).
-enum GuideTypes {
-    static let frontMatter: Set<String> = [
-        "cover", "title-page", "titlepage", "toc", "copyright-page", "colophon", "imprint",
-    ]
-}

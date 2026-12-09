@@ -110,7 +110,7 @@ enum PDFAnalysis {
         let vocabulary = try Dehyphenator.vocabulary(of: lineTexts)
         let reflow = Reflow(
             profile: profile, dehyphenator: Dehyphenator(bookWords: vocabulary.words, bookCompounds: vocabulary.compounds))
-        // Over the pages read: pages past `PDFBook.maxPages` are not known to lack text.
+        // Over every page: a PDF of more than `PDFBook.maxPages` pages is refused (`.tooLong`).
         let textless = pages.filter(\.lines.isEmpty).count
         let textlessRatio = pages.isEmpty ? 1 : Double(textless) / Double(pages.count)
 

@@ -22,6 +22,10 @@ extension BookImportFailure {
             String(localized: "The file is damaged.")
         case .tooLarge(let limitBytes):
             String(localized: "The file is larger than \(ByteCountText.string(limitBytes)), the most HereBook can import.")
+        case .tooLong:
+            // A limit other than the file's size: characters, runs of formatting, a PDF's
+            // 10,000 pages.
+            String(localized: "The book is too long for HereBook to import.")
         case .encodingUndetermined:
             String(localized: "The text encoding couldn't be recognized. Choose an encoding and import the book again.")
         case .noText:

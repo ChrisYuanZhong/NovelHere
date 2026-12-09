@@ -51,9 +51,10 @@ public final class RTFBook: BookSource {
     /// - Parameter chapterRules: the rules that find chapter headings in text that marks
     ///   none by its size (`ChapterRule.defaults`, or the user's TXT rules).
     /// - Throws: `BookImportError.unreadable`; `.unsupportedFormat` when the file is no RTF;
-    ///   `.malformed` when it is larger than `maxFileSize`, nests its groups deeper than
-    ///   `RTFInput.maxDepth`, the reader refuses it, or its text is longer than
-    ///   `maxCharacters` or has more than `maxRuns` runs; `.noText` when it has no text.
+    ///   `.tooLarge` when it is larger than `maxFileSize`; `.malformed` when it nests its
+    ///   groups deeper than `RTFInput.maxDepth` or the reader refuses it; `.tooLong` when
+    ///   its text is longer than `maxCharacters` or has more than `maxRuns` runs; `.noText`
+    ///   when it has no text.
     public convenience init(url: URL, chapterRules: [ChapterRule] = ChapterRule.defaults) throws {
         try self.init(url: url, chapterRules: chapterRules, maxCharacters: Self.maxCharacters, maxRuns: Self.maxRuns)
     }
@@ -73,7 +74,7 @@ public final class RTFBook: BookSource {
         }
 
         guard string.length <= maxCharacters else {
-            throw BookImportError.malformed("longer than \(maxCharacters) characters")
+            throw BookImportError.tooLong
         }
         let notes = RTFNotes.resolve(string, notes: input.notes)
         let document = try RTFConverter.convert(

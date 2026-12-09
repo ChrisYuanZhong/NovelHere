@@ -2657,6 +2657,16 @@
         }
       }
     },
+    "Couldn't Change the Encoding" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法更改编码"
+          }
+        }
+      }
+    },
     "Couldn't Delete the Audio" : {
       "comment" : "Settings → Storage: alert when Delete… failed.",
       "localizations" : {
@@ -5076,6 +5086,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "风格的强烈程度。"
+          }
+        }
+      }
+    },
+    "If the text shows the wrong characters, choose the encoding the file was saved in." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果文字显示为乱码，请选择文件保存时所用的编码。"
           }
         }
       }
@@ -10219,6 +10239,16 @@
         }
       }
     },
+    "Text Encoding" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文本编码"
+          }
+        }
+      }
+    },
     "Text Size" : {
       "localizations" : {
         "en" : {
@@ -10380,6 +10410,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此书已不在书架上。"
+          }
+        }
+      }
+    },
+    "The book is too long for HereBook to import." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这本书太长，HereBook 无法导入。"
           }
         }
       }

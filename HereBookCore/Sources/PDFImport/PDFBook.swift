@@ -32,9 +32,9 @@ public final class PDFBook: BookSource {
     public static let coverResourceName = "cover.png"
     /// The cover's long side, in pixels.
     public static let coverMaxPixels = 1_024
-    /// Pages after this many are not read (a malicious or broken file): see `isTruncated`.
+    /// A file of more pages is refused as `.tooLong` (the longest books have a few thousand).
     public static let maxPages = 10_000
-    /// Text (UTF-16 units) and lines past which the pages are refused as `.malformed`:
+    /// Text (UTF-16 units) and lines past which the pages are refused as `.tooLong`:
     /// several times the longest books (a 2,000-page novel has about 4 million characters
     /// and 80,000 lines).
     public static let maxCharacters = 50_000_000
@@ -47,10 +47,6 @@ public final class PDFBook: BookSource {
     public let metadata: BookMetadata
     /// Pages in the file.
     public let pageCount: Int
-    /// The file has more pages than are read (`maxPages`): the book ends early, and
-    /// bookmarks to the pages left out are left out too.
-    public var isTruncated: Bool { pageCount > limits.pages }
-
     /// `maxPages`, `maxCharacters` and `maxLines`; smaller in tests.
     struct Limits: Sendable {
         var pages = PDFBook.maxPages
@@ -78,7 +74,8 @@ public final class PDFBook: BookSource {
     ///   (no PDF header), `.passwordProtected` (a password is needed to open it; restrictions
     ///   set by an owner password, such as no copying, do not stop reading), `.drmProtected`
     ///   (encrypted under a security handler other than the standard one: a DRM scheme such
-    ///   as Adobe's ADEPT), `.malformed` (a PDF PDFKit cannot open, or one without pages).
+    ///   as Adobe's ADEPT), `.malformed` (a PDF PDFKit cannot open, or one without pages),
+    ///   `.tooLong` (more than `maxPages` pages: refused rather than cut short).
     public convenience init(url: URL) throws {
         try self.init(url: url, limits: Limits())
     }
@@ -106,6 +103,7 @@ public final class PDFBook: BookSource {
             throw BookImportError.passwordProtected
         }
         guard document.pageCount > 0 else { throw BookImportError.malformed("no pages") }
+        guard document.pageCount <= limits.pages else { throw BookImportError.tooLong }
 
         let attributes = document.documentAttributes ?? [:]
         func attribute(_ key: PDFDocumentAttribute) -> Any? {
@@ -157,7 +155,7 @@ public final class PDFBook: BookSource {
         (try? analyzed())?.textlessPageRatio ?? 0
     }
 
-    /// - Throws: `BookImportError.chapterOutOfRange`, `.malformed` (more text than
+    /// - Throws: `BookImportError.chapterOutOfRange`, `.tooLong` (more text than
     ///   `maxCharacters` or `maxLines`), or `CancellationError` when the task was canceled
     ///   during the pass.
     public func chapter(at index: Int) throws -> ChapterContent {
@@ -201,12 +199,12 @@ public final class PDFBook: BookSource {
         }
     }
 
-    /// Every page's lines, up to `maxPages`.
-    /// - Throws: `CancellationError`, or `BookImportError.malformed` past `maxCharacters`
-    ///   or `maxLines`, or when a batch's document does not open again or a page is not
-    ///   returned.
+    /// Every page's lines.
+    /// - Throws: `CancellationError`, `BookImportError.tooLong` past `maxCharacters` or
+    ///   `maxLines`, or `.malformed` when a batch's document does not open again or a page
+    ///   is not returned.
     private func readPages() throws -> [PDFPageText] {
-        let count = min(pageCount, limits.pages)
+        let count = pageCount
         var pages: [PDFPageText] = []
         pages.reserveCapacity(count)
         var characters = 0
@@ -236,7 +234,7 @@ public final class PDFBook: BookSource {
                     characters += pageCharacters
                     lines += page.lines.count
                     guard characters <= limits.characters, lines <= limits.lines else {
-                        throw BookImportError.malformed("more text than a book holds")
+                        throw BookImportError.tooLong
                     }
                     batch.append(page)
                     batchCharacters += pageCharacters

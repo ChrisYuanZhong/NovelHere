@@ -15,11 +15,20 @@ struct MarkdownSource {
     /// The footnotes the text refers to, each parsed on its own (`noteInputs(numbers:)`).
     private var footnotes = MarkdownFootnotes()
 
-    /// - Parameter maxReferences: `RichDocument.maxReferences`, or another for a test.
+    /// - Parameters:
+    ///   - encoding: the encoding the user picked, instead of detecting one (as TXT's
+    ///     `TXTBook.Options.encoding`); honored even when the text looks wrong, so the user
+    ///     can pick again.
+    ///   - maxReferences: `RichDocument.maxReferences`, or another for a test.
     /// - Throws: `BookImportError.encodingUndetermined` when the bytes do not decode to text.
-    init(_ data: Data, maxReferences: Int = RichDocument.maxReferences) throws {
-        guard let decoded = Self.decode(data), Self.looksLikeText(decoded) else {
-            throw BookImportError.encodingUndetermined
+    init(_ data: Data, encoding: String.Encoding? = nil, maxReferences: Int = RichDocument.maxReferences) throws {
+        let decoded: String
+        if let encoding {
+            guard let text = TXTEncoding.decode(data, as: encoding)?.text else { throw BookImportError.encodingUndetermined }
+            decoded = text
+        } else {
+            guard let text = Self.decode(data), Self.looksLikeText(text) else { throw BookImportError.encodingUndetermined }
+            decoded = text
         }
         text = Self.withNewlineLineEnds(decoded)
         takeFrontMatter()

@@ -17,15 +17,17 @@ struct OpenedSource: Sendable {
     let format: BookFormat
     /// The book's own metadata, with the title the caller asked for.
     let metadata: BookMetadata
-    /// TXT: the IANA name of the encoding the file was decoded with.
-    let sourceEncoding: String?
+    /// TXT: the IANA name of the encoding the file was decoded with; Markdown: of the one the
+    /// user picked, if they did (so a re-import and the reader's pictures decode it alike).
+    var sourceEncoding: String?
     /// TXT: how the encoding was decided and whether bytes were replaced.
     let txtDecoding: TXTDecoding?
 
     /// - Parameters:
     ///   - title: replaces the book's own title (the book's metadata, the file name); nil
     ///     keeps it.
-    ///   - txtEncoding: TXT only (`TXTBook.Options`).
+    ///   - txtEncoding: the encoding the user picked for a TXT (`TXTBook.Options`) or
+    ///     Markdown file; nil detects one. Other formats ignore it.
     ///   - chapterRules: the heading rules for text that marks no chapters itself: TXT,
     ///     RTF, HTML and Markdown.
     static func open(
@@ -102,11 +104,13 @@ struct OpenedSource: Sendable {
         case .markdown:
             let book: MarkdownBook
             do {
-                book = try MarkdownBook(url: url, chapterRules: chapterRules)
+                book = try MarkdownBook(url: url, chapterRules: chapterRules, encoding: txtEncoding)
             } catch {
                 throw refusal(error, of: url, as: .markdown)
             }
-            return OpenedSource(book: book, format: .markdown, title: title)
+            var source = OpenedSource(book: book, format: .markdown, title: title)
+            source.sourceEncoding = txtEncoding.flatMap(TextEncodings.ianaName(of:))
+            return source
         case .txt:
             let book: TXTBook
             do {

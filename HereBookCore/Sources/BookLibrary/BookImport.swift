@@ -20,7 +20,7 @@ public struct BookImportOptions: Sendable {
     /// measured on a device.
     public static let defaultMaxTXTBytes: Int64 = 64 << 20
 
-    /// TXT only: the encoding the user picked, instead of detecting one (PLAN 4.2).
+    /// TXT and Markdown: the encoding the user picked, instead of detecting one (PLAN 4.2).
     public var txtEncoding: String.Encoding?
     /// The title to give the book; nil keeps what the file says (EPUB metadata, the TXT
     /// file name).
@@ -141,6 +141,10 @@ public enum BookImportFailure: Error, Equatable, Sendable {
     /// `.maxTXTBytes`), or than its importer reads once the file is opened (an FB2 book's
     /// markup, the document inflated from a `.fb2.zip`); `limitBytes` is that limit.
     case tooLarge(limitBytes: Int64)
+    /// Longer than its importer reads in characters, formatting, pages or decoded text
+    /// (`BookImportError.tooLong`): the RTF character limit, the RTF and Markdown limits on
+    /// runs of formatting, a PDF's pages and text, a MOBI or AZW3 book's text and chapters.
+    case tooLong
     /// TXT: no encoding could be determined; the user may pick one and import again.
     case encodingUndetermined
     /// The book has no text at all.
@@ -166,6 +170,7 @@ public enum BookImportFailure: Error, Equatable, Sendable {
         case .drmProtected: .drmProtected
         case .passwordProtected: .passwordProtected
         case .tooLarge(let limitBytes): .tooLarge(limitBytes: Int64(limitBytes))
+        case .tooLong: .tooLong
         case .malformed, .chapterOutOfRange, .resourceNotFound: .corrupt
         case .encodingUndetermined: .encodingUndetermined
         case .noText: .noText

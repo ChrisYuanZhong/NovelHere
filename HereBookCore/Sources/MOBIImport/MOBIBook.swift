@@ -183,15 +183,22 @@ public final class MOBIBook: BookSource {
         }
 
         let tocTitle = entries.first { !$0.title.isEmpty }?.title
-        let title = tocTitle ?? document.headingTitle ?? document.documentTitle ?? ""
+        let titles = [tocTitle, document.headingTitle, document.documentTitle].compactMap { $0 }
+        // EPUB's rule (`FrontMatterHeuristic`), chapters for spine items: the guide's types,
+        // a picture-only cover page, and short pages near the ends whose titles or text say
+        // they are a copyright page or maker's notes (版权, 制作说明).
+        let cover = metadata.coverResource
+        let isFrontMatter = FrontMatterHeuristic.isFrontMatter(.init(
+            spineIndex: index, spineCount: documents.count, isLinear: true,
+            declaredTypes: (documents.declaredTypes[index] ?? []).union(document.leadingTypes), titles: titles,
+            text: document.text,
+            showsCoverImage: cover.map { cover in document.attachments.contains { $0.resourceName == cover } } ?? false))
         return ChapterContent(
-            title: title,
+            title: titles.first ?? "",
             text: document.text,
             styleRuns: document.styleRuns,
             attachments: document.attachments,
-            isFrontMatter: MOBIFrontMatter.isFrontMatter(
-                index: index, text: document.text, attachments: document.attachments,
-                declaredTypes: documents.declaredTypes[index] ?? [], cover: metadata.coverResource))
+            isFrontMatter: isFrontMatter)
     }
 
     /// An image (`image:<record>`, as attachments and the cover name it) or a KF8
@@ -326,18 +333,18 @@ public final class MOBIBook: BookSource {
         }
     }
 
-    /// - Throws: `.malformed` for a chapter document larger than an EPUB book's content
+    /// - Throws: `.tooLong` for a chapter document larger than an EPUB book's content
     ///   documents may be (`EPUBArchive.maxDocumentSize`): parsing one takes many times its
     ///   size in memory, and decompression (HUFF/CDIC above all) can make one from a few
     ///   bytes of file.
     private func convert(_ index: Int, of documents: any ChapterDocuments) throws(BookImportError) -> HTMLDocument {
         let size = documents.documentSize(at: index)
         guard size <= EPUBArchive.maxDocumentSize else {
-            throw BookImportError.malformed("chapter \(index) of \(size) bytes")
+            throw BookImportError.tooLong
         }
         let data = documents.document(at: index)
         guard data.count <= EPUBArchive.maxDocumentSize else {
-            throw BookImportError.malformed("chapter \(index) of \(data.count) bytes")
+            throw BookImportError.tooLong
         }
         let database = database
         let base = resourceBase

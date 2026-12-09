@@ -83,8 +83,8 @@ struct MarkdownConverter {
         allowsExtendedAttributes: false, interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
 
     /// Converts one piece of a Markdown file (`MarkdownSource.parserInputs()`); pieces are added in order.
-    /// - Throws: `BookImportError.malformed` when the parser refuses the piece, or when the
-    ///   document so far has more than `maxRuns` style runs.
+    /// - Throws: `BookImportError.malformed` when the parser refuses the piece; `.tooLong`
+    ///   when the document so far has more than `maxRuns` style runs.
     mutating func add(_ markdown: some StringProtocol) throws {
         let parsed: AttributedString
         do {
@@ -117,14 +117,14 @@ struct MarkdownConverter {
                 paragraph?.cell = cell
             }
             appendInline(String(parsed[run.range].characters), run: run)
-            guard runCount <= maxRuns else { throw BookImportError.malformed("more than \(maxRuns) runs of formatting") }
+            guard runCount <= maxRuns else { throw BookImportError.tooLong }
         }
         endParagraph()
         // Identities start again in the next piece.
         for block in blocks.values { addRun(block.kind, range: block.range) }
         blocks = [:]
         markedItems = []
-        guard runCount <= maxRuns else { throw BookImportError.malformed("more than \(maxRuns) runs of formatting") }
+        guard runCount <= maxRuns else { throw BookImportError.tooLong }
     }
 
     /// The document so far, with the notes of `notes` (number -> text) it refers to.

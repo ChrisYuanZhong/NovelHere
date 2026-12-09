@@ -106,7 +106,7 @@ struct RTFConverter {
     /// - Parameters:
     ///   - references: what the string's note markers are (`RTFNotes.Resolved`).
     ///   - notes: note number -> the note's text.
-    /// - Throws: `BookImportError.malformed` when the string and the notes have more than
+    /// - Throws: `BookImportError.tooLong` when the string and the notes have more than
     ///   `maxRuns` runs.
     static func convert(
         _ string: NSAttributedString, rules: HeadingRules, maxRuns: Int = .max, references: [NoteReference] = [],
@@ -115,7 +115,7 @@ struct RTFConverter {
         var converter = Self(units: Array(string.string.utf16))
         converter.references = references
         guard converter.readRuns(of: string, limit: maxRuns) else {
-            throw BookImportError.malformed("more than \(maxRuns) runs of formatting")
+            throw BookImportError.tooLong
         }
         converter.readParagraphs(of: string)
         converter.findBodyStyle()
@@ -125,7 +125,7 @@ struct RTFConverter {
         for (number, note) in notes.sorted(by: { $0.key < $1.key }) {
             var noteConverter = Self(units: Array(note.string.utf16))
             guard noteConverter.readRuns(of: note, limit: runsLeft) else {
-                throw BookImportError.malformed("more than \(maxRuns) runs of formatting")
+                throw BookImportError.tooLong
             }
             runsLeft -= noteConverter.runs.count
             noteConverter.readParagraphs(of: note)

@@ -148,7 +148,79 @@ import CoreModel
             <table><tr><td>j</td><td>k</td></tr></table><pre>l
             m</pre></div>
             """))
-        #expect(document.text == "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\nm")
+        #expect(document.text == "a\nb\nc\nd\ne\nf\ng\nh\n⸻\ni\nj\nk\nl\nm")
+    }
+
+    /// Items of an ordered list start with their numbers, as Markdown's do: from the list's
+    /// `start`, an item's `value`, counting down in a `reversed` list; unordered lists and
+    /// the lists of a `<nav>` (contents) have none. The number goes before the item's first
+    /// text, also when that is in a paragraph of its own.
+    @Test func orderedListItemsAreNumbered() throws {
+        let document = try convert(xhtml(body: """
+            <ol><li>one</li><li><p>two</p></li><li>  <em>three</em></li></ol>
+            <ol start="4"><li>four</li><li value="9">nine</li><li>ten</li></ol>
+            <ol reversed="reversed"><li>c</li><li>b</li><li>a</li></ol>
+            <ul><li>dot</li><li><ol><li>inner</li></ol></li></ul>
+            <nav><ol><li><a href="#x">Chapter</a></li></ol></nav>
+            """))
+        #expect(document.text == """
+            1. one
+            2. two
+            3. three
+            4. four
+            9. nine
+            10. ten
+            3. c
+            2. b
+            1. a
+            dot
+            1. inner
+            Chapter
+            """)
+        let emphasis = try #require(document.styleRuns.first { $0.kind == .emphasis })
+        #expect(document.text.substring(utf16Range: emphasis.range) == "three")
+    }
+
+    /// `type` gives letters or Roman numerals; an item that writes its own number is not
+    /// numbered twice; an item that starts with a nested list keeps its number.
+    @Test func orderedListItemsFollowTheTypeAndTheTextsOwnNumbers() throws {
+        let document = try convert(xhtml(body: """
+            <ol type="a"><li>apple</li><li value="27">aa</li></ol>
+            <ol type="I" start="3"><li>three</li><li>four</li></ol>
+            <ol type="i"><li>one</li></ol>
+            <ol style="list-style: none"><li>1. first</li><li> <span>2、second</span></li><li>3.5 liters</li></ol>
+            <ol><li><ol><li>inner</li><li>next</li></ol>tail</li><li>outer</li></ol>
+            <ol><li><ol><li>1. written</li></ol></li></ol>
+            """))
+        #expect(document.text == """
+            a. apple
+            aa. aa
+            III. three
+            IV. four
+            i. one
+            1. first
+            2、second
+            3. 3.5 liters
+            1. 1. inner
+            2. next
+            tail
+            2. outer
+            1. 1. written
+            """)
+        #expect(ContentConverter.label(of: 0, type: "a") == "0")
+        #expect(ContentConverter.label(of: 4_000, type: "I") == "4000")
+        #expect(ContentConverter.label(of: 52, type: "A") == "AZ")
+        #expect(ContentConverter.label(of: 1_994, type: "I") == "MCMXCIV")
+    }
+
+    /// A thematic break is a paragraph of a centered "⸻", unindented, as in Markdown.
+    @Test func thematicBreaksAreCenteredMarks() throws {
+        let document = try convert(xhtml(body: "<p>Before.</p><hr/><p>After.</p>"))
+        #expect(document.text == "Before.\n⸻\nAfter.")
+        let mark = 8..<9
+        #expect(document.styleRuns.contains(ChapterContent.StyleRun(range: mark, kind: .alignment(.center))))
+        #expect(document.styleRuns.contains(ChapterContent.StyleRun(range: mark, kind: .noIndent)))
+        #expect(document.styleRuns.filter { $0.range == mark }.count == 2)
     }
 
     @Test func sourceLineBreaksInsideAParagraphAreSpaces() throws {

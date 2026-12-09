@@ -225,7 +225,7 @@ import Testing
         var typesetter = BookTypesetter(writer: writer)
         typesetter.set(Array(repeating: SampleText.english, count: 3).flatMap { $0 }.map { .paragraph($0) })
         let data = writer.finish()
-        let refused = BookImportError.malformed("more text than a book holds")
+        let refused = BookImportError.tooLong
         try PDFFixtures.withFile(data) { url in
             let book = try PDFBook(url: url, limits: PDFBook.Limits(characters: 2_000))
             #expect(book.chapterCount == 1)
@@ -239,9 +239,8 @@ import Testing
         }
     }
 
-    /// Pages past `maxPages` are not read: the book says so, and they do not count as pages
-    /// without text.
-    @Test func pagesPastTheLimitAreLeftOut() throws {
+    /// A file of more than `maxPages` pages is refused as too long, not cut short.
+    @Test func moreThanMaxPagesIsRefused() throws {
         let writer = try PDFWriter()
         var typesetter = BookTypesetter(writer: writer)
         typesetter.header = { _ in nil }
@@ -249,12 +248,9 @@ import Testing
             (index > 0 ? [.pageBreak] : []) + [.paragraph(paragraph)]
         })
         try PDFFixtures.withFile(writer.finish()) { url in
-            let book = try PDFBook(url: url, limits: PDFBook.Limits(pages: 2))
-            #expect(book.isTruncated)
-            #expect(book.textlessPageRatio == 0)
-            let text = try book.chapter(at: 0).text
-            #expect(text == SampleText.english.prefix(2).joined(separator: "\n"))
-            #expect(try !PDFBook(url: url).isTruncated)
+            #expect(throws: BookImportError.tooLong) { try PDFBook(url: url, limits: PDFBook.Limits(pages: 3)) }
+            let book = try PDFBook(url: url)
+            #expect(try book.chapter(at: 0).text.hasPrefix(SampleText.english[0]))
         }
     }
 

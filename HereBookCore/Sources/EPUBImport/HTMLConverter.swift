@@ -15,10 +15,13 @@ public struct HTMLDocument: Sendable, Equatable {
     public var headingTitle: String?
     /// `<head><title>`.
     public var documentTitle: String?
+    /// `epub:type` tokens on `<body>` and on the wrappers that open before any content.
+    public var leadingTypes: Set<String>
 
     public init(
         text: String = "", styleRuns: [ChapterContent.StyleRun] = [], attachments: [ChapterContent.Attachment] = [],
-        anchors: [String: Int] = [:], headingTitle: String? = nil, documentTitle: String? = nil
+        anchors: [String: Int] = [:], headingTitle: String? = nil, documentTitle: String? = nil,
+        leadingTypes: Set<String> = []
     ) {
         self.text = text
         self.styleRuns = styleRuns
@@ -26,6 +29,7 @@ public struct HTMLDocument: Sendable, Equatable {
         self.anchors = anchors
         self.headingTitle = headingTitle
         self.documentTitle = documentTitle
+        self.leadingTypes = leadingTypes
     }
 }
 
@@ -77,7 +81,8 @@ public enum HTMLConverter {
         else { return nil }
         return HTMLDocument(
             text: converted.text, styleRuns: converted.styleRuns, attachments: converted.attachments,
-            anchors: converted.anchors, headingTitle: converted.headingTitle, documentTitle: converted.documentTitle)
+            anchors: converted.anchors, headingTitle: converted.headingTitle, documentTitle: converted.documentTitle,
+            leadingTypes: converted.leadingTypes)
     }
 
     /// The bytes `convert` hands its parsers (`ContentConverter.preparedForParsers`): legacy

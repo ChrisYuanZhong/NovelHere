@@ -22,8 +22,9 @@ public struct TXTBook: BookSource {
         /// Longest line, in UTF-16 units, that may be a heading.
         public var maxTitleLength: Int
         /// Size, in UTF-16 units, of the parts a long stretch is cut into. A part holds whole
-        /// paragraphs up to this size (one longer paragraph stays whole), and a remainder under
-        /// a quarter of it joins the last part.
+        /// paragraphs up to this size (one longer paragraph stays whole); a part under a
+        /// quarter of it takes the next paragraph whatever its length, and a remainder that
+        /// short joins the last part.
         public var splitLength: Int
         /// A stretch between two headings (or a file without headings) longer than this is cut
         /// into parts at paragraph boundaries. A single paragraph longer than this (a file

@@ -21,7 +21,6 @@ import CoreModel
         #expect(book.metadata.author == "城城与蝉")
         #expect(book.metadata.language == "zh-CN")
         #expect(book.chapterCount == 576)
-        #expect(!book.isFixedLayout)
 
         // Nested TOC: volumes above chapters.
         let toc = book.toc

@@ -14,6 +14,8 @@ struct BookStaging {
         let directory: URL
         let chapters: [ChapterRecord]
         let toc: [TOCEntry]
+        /// What `LanguageDetection` reads for a book that declares no language.
+        let languageSample: String
     }
 
     let layout: LibraryLayout
@@ -27,14 +29,15 @@ struct BookStaging {
             try LibraryFiles.createDirectory(directory)
             let sourceCopy = directory.appendingPathComponent(BookFiles.sourceFileName(for: source.format.rawValue))
             try LibraryFiles.copy(sourceURL, to: sourceCopy)
-            let chapters = try writeText(of: source, bookID: bookID, to: BookFiles.textFile(in: directory))
+            let (chapters, languageSample) = try writeText(
+                of: source, bookID: bookID, to: BookFiles.textFile(in: directory))
             // EPUB: the anchors of the entries were found while the chapters were converted.
             let toc = source.book.toc
             progress(ImportProgress(stage: .writing, convertedChapters: chapters.count, chapterCount: chapters.count))
             try storeCover(of: source, in: directory)
             try LibraryFiles.write(Data(sourceHash.utf8), to: BookFiles.sourceHashFile(in: directory))
             try LibraryFiles.sync(sourceCopy)
-            return Staged(directory: directory, chapters: chapters, toc: toc)
+            return Staged(directory: directory, chapters: chapters, toc: toc, languageSample: languageSample)
         } catch {
             LibraryFiles.remove(directory)
             throw error
@@ -42,14 +45,18 @@ struct BookStaging {
     }
 
     /// Converts every chapter in order and appends its UTF-8 text to the file; one
-    /// chapter's text is in memory at a time.
-    private func writeText(of source: OpenedSource, bookID: String, to url: URL) throws(BookImportFailure) -> [ChapterRecord] {
+    /// chapter's text is in memory at a time. Also returns the start of the chapters, for
+    /// `LanguageDetection` when the book declares no language.
+    private func writeText(
+        of source: OpenedSource, bookID: String, to url: URL
+    ) throws(BookImportFailure) -> (chapters: [ChapterRecord], languageSample: String) {
         let count = source.book.chapterCount
         let file = try SyncedFileWriter(creating: url)
         var chapters: [ChapterRecord] = []
         chapters.reserveCapacity(count)
         var byteOffset = 0
         var hasText = false
+        var sample = LanguageDetection.isUndeclared(source.metadata.language) ? LanguageSample() : nil
         progress(ImportProgress(stage: .converting, convertedChapters: 0, chapterCount: count))
         do throws(BookImportFailure) {
             for index in 0..<count {
@@ -65,6 +72,7 @@ struct BookStaging {
                 chapters.append(ChapterRecord(bookID: bookID, index: index, content: content, byteOffset: byteOffset))
                 byteOffset += bytes.count
                 hasText = hasText || !bytes.isEmpty
+                sample?.add(content)
                 progress(ImportProgress(stage: .converting, convertedChapters: index + 1, chapterCount: count))
             }
             guard hasText else { throw .noText }
@@ -73,7 +81,7 @@ struct BookStaging {
             throw error
         }
         try file.finish()
-        return chapters
+        return (chapters, sample?.text ?? "")
     }
 
     /// The image `BookMetadata.coverResource` names, as `cover.<ext>`. A book whose cover

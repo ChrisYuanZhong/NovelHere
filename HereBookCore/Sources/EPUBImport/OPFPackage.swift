@@ -27,7 +27,6 @@ struct OPFPackage: Sendable {
     var ncxEntry: String?
     /// `<guide>` references (cover, title-page, ...).
     var guide: [Reference] = []
-    var isFixedLayout = false
 
     private struct ManifestItem {
         var entryName: String?
@@ -112,14 +111,8 @@ struct OPFPackage: Sendable {
         package.identifier = text(identifiers.first { uniqueID != nil && $0.attribute("id") == uniqueID } ?? identifiers.first)
 
         var coverID: String?
-        for meta in metadata?.descendants(named: "meta") ?? [] {
-            if meta.attribute("name") == "cover" {
-                coverID = meta.attribute("content")
-            }
-            if meta.attribute("property") == "rendition:layout",
-               TextNormalizer.normalizeLine(meta.textContent) == "pre-paginated" {
-                package.isFixedLayout = true
-            }
+        for meta in metadata?.descendants(named: "meta") ?? [] where meta.attribute("name") == "cover" {
+            coverID = meta.attribute("content")
         }
 
         // Spine. Items whose file is missing from the archive are left out.

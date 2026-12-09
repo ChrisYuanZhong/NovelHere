@@ -188,15 +188,15 @@ public enum TXTEncoding {
 
     // MARK: Decoding
 
-    struct Decoded {
-        var text: String
+    package struct Decoded {
+        package var text: String
         /// Some bytes were not valid in the encoding and became U+FFFD.
-        var hadInvalidBytes: Bool
+        package var hadInvalidBytes: Bool
     }
 
     /// Decodes the whole file, replacing invalid bytes with U+FFFD. A leading BOM that matches
     /// the encoding is dropped. Nil if the encoding is not supported by the system.
-    static func decode(_ data: Data, as encoding: String.Encoding) -> Decoded? {
+    package static func decode(_ data: Data, as encoding: String.Encoding) -> Decoded? {
         var encoding = encoding
         var body = data
         if let bom = byteOrderMark(in: data) {

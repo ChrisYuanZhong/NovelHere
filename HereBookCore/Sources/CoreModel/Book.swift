@@ -211,6 +211,10 @@ public enum BookImportError: Error, Equatable, Sendable {
     /// Larger than the importer reads, `limitBytes` being its limit; found only once the
     /// file is opened (an FB2 book's markup, or the document inflated from a ZIP).
     case tooLarge(limitBytes: Int)
+    /// Longer than the importer reads, in characters, runs of formatting, pages or decoded
+    /// text rather than file bytes (an RTF of more than 16 million characters, a PDF of more
+    /// than 10,000 pages): a sound book HereBook does not take, not a broken one.
+    case tooLong
     /// The container was recognized but is broken; the payload is a diagnostic, not UI text.
     case malformed(String)
     /// The file is read but holds no text at all (an empty or blank document): not broken.

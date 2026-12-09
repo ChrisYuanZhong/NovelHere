@@ -11,12 +11,12 @@ import Testing
 
     @Test func everyImportErrorHasAFailureForTheUser() {
         let errors: [BookImportError] = [
-            .unreadable, .unsupportedFormat, .drmProtected, .passwordProtected, .tooLarge(limitBytes: 32 << 20),
+            .unreadable, .unsupportedFormat, .drmProtected, .passwordProtected, .tooLarge(limitBytes: 32 << 20), .tooLong,
             .malformed("diagnostic text"), .noText, .encodingUndetermined, .chapterOutOfRange(3),
             .resourceNotFound("cover.jpg"),
         ]
         #expect(errors.map(BookImportFailure.init) == [
-            .unreadable, .unsupportedFormat, .drmProtected, .passwordProtected, .tooLarge(limitBytes: 32 << 20),
+            .unreadable, .unsupportedFormat, .drmProtected, .passwordProtected, .tooLarge(limitBytes: 32 << 20), .tooLong,
             .corrupt, .noText, .encodingUndetermined, .corrupt, .corrupt,
         ])
     }

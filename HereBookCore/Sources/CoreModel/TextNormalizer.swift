@@ -3,7 +3,12 @@ import Foundation
 /// Produces the normalized display text every importer must emit:
 /// paragraphs separated by a single "\n", no leading/trailing whitespace per paragraph
 /// (full-width indentation included), no empty paragraphs, every run of horizontal
-/// whitespace collapsed to one U+0020, control characters / BOM / zero-width space removed, NFC.
+/// whitespace collapsed to one U+0020, control characters / BOM / zero-width space / soft
+/// hyphen removed, NFC.
+///
+/// A soft hyphen (U+00AD) only marks where a word may break at a line's end, which the reader
+/// lays out itself; dropped here, every format's text holds whole words for search and the
+/// voices.
 public enum TextNormalizer {
     /// Normalizes raw text; any line break in `raw` ends a paragraph.
     public static func normalize(_ raw: String) -> String {
@@ -203,7 +208,7 @@ private struct Machine {
             return .lineBreak
         case 0x09, 0x20, 0xA0, 0x1680, 0x2000...0x200A, 0x202F, 0x205F, 0x3000:
             return .space
-        case 0x00...0x1F, 0x7F...0x9F, 0x200B, 0xFEFF:
+        case 0x00...0x1F, 0x7F...0x9F, 0xAD, 0x200B, 0xFEFF:
             return .ignored
         default:
             return .content
