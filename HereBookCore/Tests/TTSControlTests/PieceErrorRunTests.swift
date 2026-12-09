@@ -104,13 +104,71 @@ import Testing
         #expect(h.gate.health(for: "a")?.pieceErrorsInARow == 0)
     }
 
-    /// An edit of the config starts the count over.
-    @Test func anEditResetsTheCount() throws {
+    /// An edit of the config's key, or of its request settings (the model, the voice), starts
+    /// the count over.
+    @Test(arguments: [true, false])
+    func anEditResetsTheCount(keyEdited: Bool) throws {
         let h = GateHarness(configs: ["a", "b"])
         h.warmUp()
         for _ in 0..<2 { try #require(h.send("a", .http(404)) != nil) }
-        h.gate.register("a", host: GateHarness.host, hasSucceededBefore: true, credentialsChanged: true)
+        h.gate.register(
+            "a", host: GateHarness.host, hasSucceededBefore: true, credentialsChanged: keyEdited,
+            settingsChanged: !keyEdited)
         #expect(h.gate.health(for: "a")?.pieceErrorsInARow == 0)
+    }
+
+    /// The count is of pieces: the repeat of a piece that got a piece error is asked as
+    /// before, and its own piece error is not counted again. The third piece is.
+    @Test func theRepeatOfAPieceIsNotCountedAgain() throws {
+        let h = GateHarness(configs: ["a", "b"])
+        h.warmUp()
+        for piece in 1...2 {
+            let first = try #require(h.begin())
+            #expect(h.finish(first.token, .http(404))?.followUp == .retryOnceThenOnDeviceVoice)
+            let repeated = try #require(h.begin())
+            #expect(h.finish(repeated.token, .http(404), repeatsPieceError: true)?.followUp == .retryOnceThenOnDeviceVoice)
+            #expect(h.gate.health(for: "a")?.pieceErrorsInARow == piece)
+            #expect(h.state() == .healthy)
+        }
+        let third = try #require(h.begin())
+        #expect(h.finish(third.token, .invalidAudio)?.followUp == .requestAgainThroughGate)
+        #expect(h.state() == .configError)
+    }
+
+    /// An edit of the voice's request settings (the user corrected the model after three
+    /// 404s) ends the "Voice settings error": the voice is used again, with the count at 0.
+    @Test func aSettingsEditEndsTheConfigError() throws {
+        let h = GateHarness(configs: ["a", "b"])
+        h.warmUp()
+        for _ in 0..<3 { try #require(h.send("a", .http(404)) != nil) }
+        #expect(h.state() == .configError)
+        h.gate.register("a", host: GateHarness.host, hasSucceededBefore: true, settingsChanged: true)
+        #expect(h.state() == .healthy)
+        #expect(h.gate.health(for: "a")?.pieceErrorsInARow == 0)
+        #expect(h.gate.selection(current: "b", now: h.now, bufferedSeconds: 0) == .use("a"))
+        try #require(h.send("a", .complete()) != nil)
+        #expect(h.state() == .healthy)
+    }
+
+    /// A piece error or a 400 answering a request sent before an edit is about the config
+    /// as it was: it neither counts toward the edited config nor marks it, and the range is
+    /// asked again through the gate.
+    @Test(arguments: [404, 400])
+    func anAnswerSentBeforeAnEditMovesNothing(status: Int) throws {
+        let h = GateHarness(configs: ["a", "b"])
+        h.warmUp()
+        for _ in 0..<2 { try #require(h.send("a", .http(404)) != nil) }
+        let stale = try #require(h.begin())
+        h.gate.register("a", host: GateHarness.host, hasSucceededBefore: true, settingsChanged: true)
+        let settlement = try #require(h.finish(stale.token, .http(status)))
+        #expect(settlement.followUp == .requestAgainThroughGate)
+        #expect(h.state() == .healthy)
+        #expect(h.gate.health(for: "a")?.pieceErrorsInARow == 0)
+        // Requests sent after the edit count from 0.
+        for _ in 0..<2 { try #require(h.send("a", .http(404)) != nil) }
+        #expect(h.state() == .healthy)
+        try #require(h.send("a", .http(404)) != nil)
+        #expect(h.state() == .configError)
     }
 }
 
@@ -126,6 +184,23 @@ import Testing
         #expect(secondRun == [false, false, true])
         #expect(health.state == .configError)
         #expect(health.probeSchedule(now: 20, bufferedSeconds: 0) == .waitForUser)
+    }
+
+    /// A settings edit ends a `configError` and the run, and leaves the key's own states.
+    @Test func aSettingsEditKeepsTheKeysOwnStates() {
+        var health = ProviderHealth(hasSucceededBefore: true)
+        health.recordPieceError()
+        health.recordRateLimited(retryAfter: nil, now: 0)
+        health.resetAfterSettingsEdit()
+        #expect(health.pieceErrorsInARow == 0)
+        guard case .rateLimited = health.state else {
+            Issue.record("a settings edit ended a rate limit")
+            return
+        }
+        var rejected = ProviderHealth(hasSucceededBefore: true)
+        rejected.recordUnauthorized()
+        rejected.resetAfterSettingsEdit()
+        #expect(rejected.state == .authFailed)
     }
 
     /// A 429 neither counts nor resets the run; its own behavior is unchanged.

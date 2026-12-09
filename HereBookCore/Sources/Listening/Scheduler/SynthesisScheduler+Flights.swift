@@ -190,7 +190,8 @@ extension SynthesisScheduler {
         let settledAt = now
         let healthBefore = gate.health(for: flight.config.id)?.state
         var settlement = gate.finishText(
-            flight.token, result: ending.result, limiterUsage: flight.keys.limiter.usage(), now: settledAt)
+            flight.token, result: ending.result, limiterUsage: flight.keys.limiter.usage(),
+            repeatsPieceError: repeatsPieceError(flight), now: settledAt)
         if ending.storeFailed, let reserved = settlement?.usage.reserved {
             settlement?.usage.received = 0
             settlement?.usage.lost = reserved
@@ -353,15 +354,26 @@ extension SynthesisScheduler {
     /// provider's trouble, which may pass, is neither a voice that is set up wrong nor one
     /// that said it is out of service (owner, 2026-12-08). A later launch asks the voice
     /// again. (A 400 or 415 is no piece error: the gate marks the voice's settings wrong.
-    /// So does the third piece error in a row from one voice, and that answer does not come
-    /// here: playback moves to the next server voice.)
+    /// So does a piece error on the third piece in a row from one voice, and that answer
+    /// does not come here: playback moves to the next server voice.)
     private func noteRejection(_ flight: RequestFlight) {
-        let key = RejectionKey(
-            chapter: flight.chapter, fingerprint: flight.config.fingerprint, sentenceRange: flight.piece.sentenceRange)
+        let key = rejectionKey(flight)
         let count = (rejections[key] ?? 0) + 1
         rejections[key] = count
         guard PieceErrorPolicy.decision(rejections: count) == .handToOnDeviceVoice else { return }
         plans.addOnDeviceOnly(flight.piece.sentenceRange, in: flight.chapter, fingerprint: flight.config.fingerprint)
+    }
+
+    /// The request asks again for a piece this voice answered with a piece error: the gate
+    /// does not count its own piece error again, since the run that makes a "Voice settings
+    /// error" is of pieces (owner, 2026-12-08: about three pieces in a row).
+    private func repeatsPieceError(_ flight: RequestFlight) -> Bool {
+        (rejections[rejectionKey(flight)] ?? 0) > 0
+    }
+
+    private func rejectionKey(_ flight: RequestFlight) -> RejectionKey {
+        RejectionKey(
+            chapter: flight.chapter, fingerprint: flight.config.fingerprint, sentenceRange: flight.piece.sentenceRange)
     }
 
     /// A whole response: the config's first success is recorded, and the voice's pace

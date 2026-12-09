@@ -120,8 +120,9 @@ public struct ProviderHealth: Sendable, Equatable {
     /// failure is a `configError` only while this is false; afterward it is network
     /// trouble (captive portal, interception, wrong clock).
     public private(set) var hasEverSucceeded: Bool
-    /// Piece errors (an undocumented status, or a 200 whose body is not audio) since the
-    /// last success. Network trouble, 429, 401, 403 and 5xx neither count nor reset it.
+    /// Pieces answered with a piece error (an undocumented status, or a 200 whose body is
+    /// not audio) since the last success or edit. The repeat of a piece is not counted
+    /// again. Network trouble, 429, 401, 403 and 5xx neither count nor reset it.
     public private(set) var pieceErrorsInARow = 0
 
     private var first429At: TimeInterval?
@@ -269,9 +270,10 @@ public struct ProviderHealth: Sendable, Equatable {
 
     /// A piece error on a config that has worked: an answer the service does not document
     /// (a 404 "model not found", a redirect), or a 200 whose body is not audio. The third
-    /// in a row with no success in between is a `configError` (owner, 2026-12-08): the
-    /// voice is set up wrong for now, and the selector moves playback to the next server
-    /// voice. Fewer are the piece's own trouble (`PieceErrorPolicy`).
+    /// piece in a row with no success in between is a `configError` (owner, 2026-12-08):
+    /// the voice is set up wrong for now, and the selector moves playback to the next
+    /// server voice. Fewer are the piece's own trouble (`PieceErrorPolicy`). Called once
+    /// per piece: `CloudGate` does not call it for the repeat of a piece that got one.
     /// - Returns: true when this answer made the config a `configError`.
     @discardableResult
     public mutating func recordPieceError() -> Bool {
@@ -306,6 +308,18 @@ public struct ProviderHealth: Sendable, Equatable {
     public mutating func resetAfterEdit(keepSuccessHistory: Bool) {
         let succeeded = keepSuccessHistory && hasEverSucceeded
         self = ProviderHealth(tier: tier, hasSucceededBefore: succeeded, configuration: configuration)
+    }
+
+    /// The user saved an edit of what the server judges a request by other than the key and
+    /// the host (the model, the voice, the format, the URL's path, the extra fields): a
+    /// `configError` and the run of piece errors were about the settings as they were, so
+    /// the config is `healthy` again and the count starts over. The key's own states
+    /// (`authFailed`, a rate limit, a quota state) are about the key and stay.
+    public mutating func resetAfterSettingsEdit() {
+        pieceErrorsInARow = 0
+        guard state == .configError else { return }
+        state = .healthy
+        probeRequestedAt = nil
     }
 
     /// The retry tap: one probe at once in every state that is not `healthy`, but never

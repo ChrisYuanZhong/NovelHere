@@ -238,3 +238,50 @@ import Testing
         #expect(OpenAICompatibleLists.voices(Data(#"{"detail":"Not Found"}"#.utf8)) == nil)
     }
 }
+
+/// `CloudVoiceConfig.requestSettings`: what the server judges a request by, besides the
+/// key. An edit of it ends a "Voice settings error" (`CloudGate.register`).
+@Suite struct RequestSettingsTests {
+    static let qwen = CloudVoiceConfig.openAICompatible(OpenAICompatibleVoiceConfigTests.qwen)
+
+    /// The model, the voice, the URL's path and the extra fields are asked differently.
+    @Test func whatIsSentIsTheRequestSettings() {
+        func edited(_ change: (inout OpenAICompatibleVoiceConfig) -> Void) -> CloudVoiceConfig {
+            var config = OpenAICompatibleVoiceConfigTests.qwen
+            change(&config)
+            return .openAICompatible(config)
+        }
+        let edits = [
+            edited { $0.model = "qwen3-tts-0.6b" },
+            edited { $0.voice = "aiden" },
+            edited { $0.baseURL = "http://s-desktop.example.ts.net:8000/v2" },
+            edited { $0.extraFields = ["language": .string("Chinese")] },
+            edited { $0.sendsSpeed = false },
+        ]
+        for edit in edits { #expect(edit.requestSettings != Self.qwen.requestSettings) }
+        var azure = AzureVoiceConfig(region: "westus", voice: "zh-CN-XiaoxiaoNeural")
+        let before = CloudVoiceConfig.azure(azure).requestSettings
+        azure.outputFormat = "riff-24khz-16bit-mono-pcm"
+        #expect(CloudVoiceConfig.azure(azure).requestSettings != before)
+    }
+
+    /// The voice list, the request sizes, the limits, the timeout and the speed are the
+    /// app's: an edit of them is no edit of the voice's settings.
+    @Test func whatOnlyTheAppReadsIsNot() {
+        var config = OpenAICompatibleVoiceConfigTests.qwen
+        config.voiceChoices = []
+        config.maxRequestCharacters = 1_000
+        config.responseTimeoutSeconds = 60
+        config.maxRequestsAtOnce = 4
+        config.serverRate = "1.5"
+        #expect(CloudVoiceConfig.openAICompatible(config).requestSettings == Self.qwen.requestSettings)
+        let azure = AzureVoiceConfig(region: "westus", voice: "zh-CN-XiaoxiaoNeural")
+        var other = azure
+        other.voiceChoices = [.init(name: "zh-CN-YunxiNeural")]
+        other.maxRequestCharacters = 500
+        other.limits = .init(requestsPerMinute: 10)
+        other.serverRate = "1.2"
+        other.legacyRatePercent = 0.7
+        #expect(CloudVoiceConfig.azure(other).requestSettings == CloudVoiceConfig.azure(azure).requestSettings)
+    }
+}

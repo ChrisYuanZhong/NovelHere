@@ -234,40 +234,69 @@ private extension ChapterAudio {
         #expect(harness.requests.dropFirst(2).allSatisfy { $0.request.text != harness.requests[0].request.text })
     }
 
-    /// Owner, 2026-12-08: about three piece errors in a row from a voice that has worked
-    /// (here two 404s on the first piece, which the on-device voice then reads, and a third
-    /// on the next) are a "Voice settings error", and playback moves to the next server
-    /// voice, which takes the third piece's range. Nothing is written to the store.
+    /// Owner, 2026-12-08: piece errors on about three pieces in a row from a voice that
+    /// has worked are a "Voice settings error", and playback moves to the next server
+    /// voice, which takes the third piece's range. The count is of pieces: here two 404s on
+    /// each of the first two pieces, which the on-device voice then reads, and a third on
+    /// the next piece. Nothing is written to the store.
     @Test func threePieceErrorsInARowMoveToTheNextVoice() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
         var a = Configs.a
         a.hasSucceededBefore = true
         await coldStartOnTheFixturesParagraph(harness, configs: [a, Configs.b])
-        await harness.answer(0, with: Responses.status(404))
-        await harness.advance(by: 4)
-        try #require(harness.requests.count == 2)
-        await harness.answer(1, with: Responses.status(404))
-        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 2)
-        await harness.advance(by: 4)
-        try #require(harness.requests.count == 3)
-        #expect(harness.configID(forHost: harness.requests[2].request.session.host) == "a")
-        #expect(harness.requests[2].request.text != harness.requests[0].request.text)
-        #expect(await harness.link().configs.first { $0.configID == "a" }?.state == .healthy)
-        let third = try #require(await harness.piece(of: 2))
+        let next = try await answerTwoPiecesWithTwo404s(harness)
+        #expect(harness.requests.allSatisfy { harness.configID(forHost: $0.request.session.host) == "a" })
+        let third = try #require(await harness.piece(of: next))
 
-        await harness.answer(2, with: Responses.status(404))
-        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
+        await harness.answer(next, with: Responses.status(404))
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: third.range.lowerBound)
         await harness.advance(by: 5)
         let link = await harness.link()
         #expect(link.configs.first { $0.configID == "a" }?.state == .configError)
         #expect(link.activeConfigID == "b")
-        let later = harness.requests.dropFirst(3)
+        let later = harness.requests.dropFirst(next + 1)
         try #require(!later.isEmpty)
         #expect(later.allSatisfy { harness.configID(forHost: $0.request.session.host) == "b" })
         // The piece of the third answer goes to "b" as it is.
-        #expect(await harness.piece(of: 3)?.range.lowerBound == third.range.lowerBound)
+        #expect(await harness.piece(of: next + 1)?.range.lowerBound == third.range.lowerBound)
         #expect(try harness.database.audioPieces.summaries(bookID: TestBook.id).allSatisfy { $0.state != .unusable })
+    }
+
+    /// Three pieces answered with a 404 "model not found" make the voice a "Voice settings
+    /// error"; the user corrects the voice it asks for, and the voice is healthy again with
+    /// the count at 0, and asked again. An edit of what the server does not judge a request
+    /// by (the request size, the voice list) leaves the error.
+    @Test func anEditOfTheVoiceEndsTheSettingsError() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        var a = Configs.a
+        a.hasSucceededBefore = true
+        await coldStartOnTheFixturesParagraph(harness, configs: [a])
+        let next = try await answerTwoPiecesWithTwo404s(harness)
+        await harness.answer(next, with: Responses.status(404))
+        await harness.settle()
+        #expect(await harness.scheduler.gate.health(for: "a")?.state == .configError)
+
+        var unrelated = a
+        unrelated.requestSize = 200
+        unrelated.azure?.voiceChoices = [.init(name: "zh-CN-XiaochenNeural")]
+        await harness.scheduler.setConfigs([Configs.withFirstRequestSize(80, unrelated)])
+        await harness.settle()
+        #expect(await harness.scheduler.gate.health(for: "a")?.state == .configError)
+
+        var corrected = unrelated
+        corrected.azure?.voice = "zh-CN-XiaochenNeural"
+        await harness.scheduler.setConfigs([Configs.withFirstRequestSize(80, corrected)])
+        await harness.settle()
+        let health = try #require(await harness.scheduler.gate.health(for: "a"))
+        #expect(health.state == .healthy)
+        #expect(health.pieceErrorsInARow == 0)
+        #expect(await harness.link().configs.first { $0.configID == "a" }?.state == .healthy)
+        let before = harness.requests.count
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0, generation: 2)
+        await harness.advance(by: 4)
+        #expect(harness.requests.count > before)
     }
 
     /// A 404 then a 400: the 400 is the voice's settings, whatever came before. Nothing is
@@ -310,6 +339,28 @@ private extension ChapterAudio {
         #expect(harness.requests.dropFirst(2).first?.request.text == harness.requests[0].request.text)
         #expect(await harness.scheduler.chapterAudio(for: chapterZero)?.localOnly == [])
     }
+}
+
+/// Answers the first two pieces with a 404 twice each (the piece, then its repeat), each
+/// range then read by the on-device voice, and moves playback past them. Returns the index
+/// of the request for the third piece.
+private func answerTwoPiecesWithTwo404s(_ harness: SchedulerHarness) async throws -> Int {
+    var next = 0
+    for piece in 0..<2 {
+        let range = try #require(await harness.piece(of: next)?.range)
+        await harness.answer(next, with: Responses.status(404))
+        await harness.advance(by: 4)
+        try #require(harness.requests.count == next + 2)
+        // The repeat of the piece: its 404 is not counted again.
+        #expect(harness.requests[next + 1].request.text == harness.requests[next].request.text)
+        await harness.answer(next + 1, with: Responses.status(404))
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: range.upperBound)
+        await harness.advance(by: 4)
+        try #require(harness.requests.count == next + 3)
+        #expect(await harness.link().configs.first { $0.configID == "a" }?.state == .healthy, "piece \(piece)")
+        next += 2
+    }
+    return next
 }
 
 @Suite struct LocalFailureTests {

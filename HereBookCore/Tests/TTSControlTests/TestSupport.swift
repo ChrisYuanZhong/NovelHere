@@ -220,8 +220,10 @@ final class GateHarness {
     }
 
     @discardableResult
-    func finish(_ token: TextToken<String>, _ result: TextResult) -> TextSettlement? {
-        let settlement = gate.finishText(token, result: result, limiterUsage: limiter.usage(), now: now, using: &generator)
+    func finish(_ token: TextToken<String>, _ result: TextResult, repeatsPieceError: Bool = false) -> TextSettlement? {
+        let settlement = gate.finishText(
+            token, result: result, limiterUsage: limiter.usage(), repeatsPieceError: repeatsPieceError, now: now,
+            using: &generator)
         if let settlement { limiter.settle(settlement.ticket, refund: settlement.refundLimiterSlot) }
         return settlement
     }

@@ -133,20 +133,26 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// as `healthy` with a check owed: what `authFailed`, `configError`, a rate limit or a
     /// quota state said was about the old key, region or URL (PLAN 6.7: "密钥或区域无效"
     /// carries a link to the config; saving the correction is what the user does there).
-    /// With the same host and no such change nothing is forgotten.
+    /// If only `settingsChanged` is true, a `configError` and the run of piece errors start
+    /// over (`ProviderHealth.resetAfterSettingsEdit`); the key's own states stay. Either
+    /// way, a piece error or a 400 / 415 answering a request sent before the edit is about
+    /// the config as it was and moves nothing (`ConfigEntry.editedAtID`). With the same
+    /// host and no such change nothing is forgotten.
     ///
     /// - Parameters:
     ///   - hasSucceededBefore: a text request of this config has ever returned audio
     ///     (persisted by the app). Decides whether a TLS failure is a `configError`. Read
     ///     for a config that is new to the gate only.
-    ///   - credentialsChanged: the key (or anything else the service judges a request by)
-    ///     was edited. The success history is kept unless the host changed too.
+    ///   - credentialsChanged: the key was edited. The success history is kept unless the
+    ///     host changed too.
+    ///   - settingsChanged: something else the server judges a request by was edited (the
+    ///     model, the voice, the format, the URL's path; `CloudVoiceConfig.requestSettings`).
     ///   - now: the gate's clock. A new host starts `degraded` after `restoreLosses` only
     ///     while the restored loss is under 10 minutes old; nil (no clock) assumes it is.
     public mutating func register(
         _ config: ConfigID, host: HostKey, tier: ConfigTier = .unknown,
         hasSucceededBefore: Bool = false, isEnabled: Bool = true, credentialsChanged: Bool = false,
-        healthConfiguration: ProviderHealth.Configuration = ProviderHealth.Configuration(),
+        settingsChanged: Bool = false, healthConfiguration: ProviderHealth.Configuration = ProviderHealth.Configuration(),
         now: TimeInterval? = nil
     ) {
         stamp += 1
@@ -156,7 +162,10 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             if hostChanged || credentialsChanged {
                 entry.health.resetAfterEdit(keepSuccessHistory: !hostChanged)
                 owesCheck = true
+            } else if settingsChanged {
+                entry.health.resetAfterSettingsEdit()
             }
+            if hostChanged || credentialsChanged || settingsChanged { entry.editedAtID = nextID }
             entry.host = host
             entry.health.setTier(tier)
             entry.isEnabled = isEnabled
@@ -658,10 +667,13 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     }
 
     public mutating func finishText(
-        _ token: TextToken<ConfigID>, result: TextResult, limiterUsage: RateLimiterUsage? = nil, now: TimeInterval
+        _ token: TextToken<ConfigID>, result: TextResult, limiterUsage: RateLimiterUsage? = nil,
+        repeatsPieceError: Bool = false, now: TimeInterval
     ) -> TextSettlement? {
         var generator = SystemRandomNumberGenerator()
-        return finishText(token, result: result, limiterUsage: limiterUsage, now: now, using: &generator)
+        return finishText(
+            token, result: result, limiterUsage: limiterUsage, repeatsPieceError: repeatsPieceError, now: now,
+            using: &generator)
     }
 
     /// Reports the outcome of a text request (classify it with `AttemptClassifier`).
@@ -672,10 +684,10 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// | not fully sent | none | kept | `degraded`, no loss back-off; the same schedule |
     /// | 429 / 401 / 403 | none | kept | the config's own state |
     /// | 5xx | none | kept | `serverTrouble` |
-    /// | 400 / 415 | none | kept | `configError` at the first one (the server rejects the voice or the model); never sent again |
+    /// | 400 / 415 | none | kept | `configError` at the first one (the server rejects the voice or the model); never sent again; one sent before the config's last edit moves nothing |
     /// | possibly sent | all lost | kept | loss: rules 4 and 6, `degraded` |
     /// | started then dropped | all lost (nothing of it is kept, decision 81) | kept | loss: rules 4 and 6, `degraded` |
-    /// | 200, clean end, body not audio (decision 81) | all lost | kept | rule 6 only; as an undocumented status: piece error (asked once more, then the on-device voice reads the range), `configError` at the third piece error in a row on a config that has worked, or at the first on one that never succeeded |
+    /// | 200, clean end, body not audio (decision 81) | all lost | kept | rule 6 only; as an undocumented status: piece error (asked once more, then the on-device voice reads the range), `configError` at the third piece in a row with one on a config that has worked (the repeat of a piece is not counted again), or at the first on one that never succeeded; one sent before the config's last edit moves nothing |
     /// | complete | used | kept | success; "clean" if faster than playback; one already in flight when the server rejected the key or the settings does not undo that |
     ///
     /// A loss "at the smallest size" (rule 4's gap) is judged by the piece that was sent:
@@ -691,11 +703,14 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     ///
     /// - Parameters:
     ///   - limiterUsage: the limiter's log at this moment; read for a 429 only.
+    ///   - repeatsPieceError: the request asked again for a piece that got a piece error
+    ///     (`PieceFollowUp.retryOnceThenOnDeviceVoice`). Its own piece error is not counted
+    ///     again: the run that makes a `configError` is of pieces.
     ///   - generator: jitter of the 429 capacity wait.
     /// - Returns: nil for an unknown or already finished token.
     public mutating func finishText<R: RandomNumberGenerator>(
         _ token: TextToken<ConfigID>, result: TextResult, limiterUsage: RateLimiterUsage? = nil,
-        now: TimeInterval, using generator: inout R
+        repeatsPieceError: Bool = false, now: TimeInterval, using generator: inout R
     ) -> TextSettlement? {
         guard let flight = texts.removeValue(forKey: token.id) else { return nil }
         stamp += 1
@@ -783,7 +798,9 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             link.noteByte(now: now, session: token.session)
             link.endUnsentSequence()
             governor.recordLoss(counted: reserved, now: now)
-            if Self.settlePieceError(&health, followUp: &settlement.followUp) { rejected = true }
+            if settlePieceError(token, repeated: repeatsPieceError, health: &health, followUp: &settlement.followUp) {
+                rejected = true
+            }
 
         case .httpStatus(let status):
             link.noteByte(now: now, session: token.session)
@@ -819,7 +836,9 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
                 // The server rejects the voice or the model (owner, 2026-12-08): the
                 // voice's settings are wrong, whatever the text. "Voice settings error" at
                 // the first one; the identical request is never sent again, and the
-                // selector moves playback to the next server voice.
+                // selector moves playback to the next server voice. One sent before the
+                // last edit is about the settings as they were: the range is asked again.
+                guard !predatesEdit(token) else { break }
                 health?.recordConfigError()
                 rejected = true
             case 500...:
@@ -827,7 +846,9 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
                 link.enterServerTrouble(now: now, ladder: policy.serverGapLadder)
             default:
                 // An answer the service does not document (a wrong path, a redirect).
-                if Self.settlePieceError(&health, followUp: &settlement.followUp) { rejected = true }
+                if settlePieceError(token, repeated: repeatsPieceError, health: &health, followUp: &settlement.followUp) {
+                rejected = true
+            }
             }
 
         case .neverSent(let cause):
@@ -899,25 +920,36 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
 
     /// A piece error: an undocumented status, or a 200 whose body is not audio (decision 81).
     /// On a config that never succeeded it is a `configError` at once (a format or path to
-    /// fix). On one that has worked, the third in a row with no success in between is a
-    /// `configError` too (owner, 2026-12-08), and the selector moves playback to the next
+    /// fix). On one that has worked, the third piece in a row with no success in between is
+    /// a `configError` too (owner, 2026-12-08), and the selector moves playback to the next
     /// server voice as after a 400; fewer are asked once more, then read by the on-device
-    /// voice (`PieceErrorPolicy`).
+    /// voice (`PieceErrorPolicy`). The repeat of a piece (`repeated`) is not counted again.
+    /// One sent before the config's last edit is about the config as it was: it moves
+    /// nothing, and the range is asked again through the gate.
     /// - Returns: true when the config became a `configError` after having worked: the
     ///   server rejected the voice's settings, which pieces already in flight do not undo.
-    private static func settlePieceError(_ health: inout ProviderHealth?, followUp: inout PieceFollowUp) -> Bool {
+    private func settlePieceError(
+        _ token: TextToken<ConfigID>, repeated: Bool, health: inout ProviderHealth?, followUp: inout PieceFollowUp
+    ) -> Bool {
         guard var current = health else {
             followUp = .retryOnceThenOnDeviceVoice
             return false
         }
+        guard !predatesEdit(token) else { return false }
         defer { health = current }
         guard current.hasEverSucceeded else {
             current.recordConfigError()
             return false
         }
-        if current.recordPieceError() { return true }
+        if !repeated, current.recordPieceError() { return true }
         followUp = .retryOnceThenOnDeviceVoice
         return false
+    }
+
+    /// The request was sent before the config's last edit (`ConfigEntry.editedAtID`).
+    private func predatesEdit(_ token: TextToken<ConfigID>) -> Bool {
+        guard let editedAt = configs[token.config]?.editedAtID else { return false }
+        return token.id <= editedAt
     }
 
     /// The request was in flight when the server rejected its config's key or settings,
@@ -1236,9 +1268,14 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
         var isEnabled: Bool
         var health: ProviderHealth
         /// The latest id handed out (`nextID`) when the server last rejected this config's
-        /// key or settings (a 401, a plain 403, a 400 or a 415). A text request with an id
-        /// up to it was already in flight then: its success does not undo the rejection.
+        /// key or settings (a 401, a plain 403, a 400 or a 415, or a piece error on the third
+        /// piece in a row on a config that has worked). A text request with an id up to it was already
+        /// in flight then: its success does not undo the rejection.
         var rejectedAtID: UInt64?
+        /// The latest id handed out (`nextID`) when the user last edited the config's key,
+        /// host or request settings (`register`). A text request with an id up to it was
+        /// sent with the config as it was: its piece error or 400 / 415 moves nothing.
+        var editedAtID: UInt64?
     }
 
     private struct PendingHealth: Sendable, Equatable {

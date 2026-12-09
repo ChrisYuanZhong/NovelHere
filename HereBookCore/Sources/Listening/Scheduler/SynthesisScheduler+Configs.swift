@@ -13,6 +13,9 @@ extension SynthesisScheduler {
     /// Registers the usable configs with the gate, removes those that are gone or no longer
     /// usable, and sets the user's order. An edit of the key or the host starts the
     /// config's own state over (`credentialsChanged`) and releases a hold for its secrets.
+    /// An edit of anything else the server judges a request by (the model, the voice, the
+    /// format, the URL's path: `CloudVoiceConfig.requestSettings`) ends a "Voice settings
+    /// error" and starts the run of piece errors over (`settingsChanged`).
     func apply(_ configs: [SchedulerConfig]) {
         let previous = roster
         roster = ConfigRoster(configs, synthesisRate: previous.synthesisRate, speeds: previous.speeds)
@@ -22,10 +25,14 @@ extension SynthesisScheduler {
             let before = previous.usable(config.id)
             let credentialsChanged = before.map { $0.keyFingerprint != config.keyFingerprint || $0.host != config.host }
                 ?? false
+            let settingsChanged = before.map {
+                $0.config.voice?.requestSettings != config.config.voice?.requestSettings
+            } ?? false
             gate.register(
                 config.id, host: config.host, tier: config.config.tier,
                 hasSucceededBefore: config.config.hasSucceededBefore, isEnabled: true,
-                credentialsChanged: credentialsChanged, healthConfiguration: dependencies.healthConfiguration, now: now)
+                credentialsChanged: credentialsChanged, settingsChanged: settingsChanged,
+                healthConfiguration: dependencies.healthConfiguration, now: now)
             if before?.config != config.config { heldForSecrets.remove(config.id) }
         }
         for gone in previous.usable where roster.usable(gone.id) == nil {
