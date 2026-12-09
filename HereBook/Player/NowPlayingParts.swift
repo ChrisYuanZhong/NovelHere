@@ -133,8 +133,9 @@ final class NowPlayingParts {
             set(\.sleepTimerDeadline, deadline)
         }
         if let error = snapshot.lastError, error != lastError {
-            // The message shows away from the control that failed (under the controls, or not
-            // at all in the mini player): VoiceOver hears each new failure once, here.
+            // The message shows away from the control that failed (under the full player's
+            // controls, in the mini player's second line): VoiceOver hears each new failure
+            // once, here.
             AccessibilityNotification.Announcement(error.message).post()
         }
         set(\.lastError, snapshot.lastError)

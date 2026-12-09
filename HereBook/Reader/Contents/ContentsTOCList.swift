@@ -41,7 +41,7 @@ struct ContentsTOCList: View {
         let entries = entries
         let currentIndex = Self.currentIndex(in: entries, at: current)
         let marked = outline.shownCurrent(currentIndex, expanded: expanded)
-        let partNumbers = Self.partNumbers(of: entries)
+        let partNumbers = UntitledParts.numbers(of: entries)
         ScrollViewReader { proxy in
             // An open top-level parent heads its section (requests-5 decision 37): its row
             // stays pinned at the top as its chapters scroll under it, with its chevron to
@@ -174,7 +174,7 @@ struct ContentsTOCList: View {
     /// or a file without headings, cut into parts) "Part 3" by its place among them.
     private func title(_ entry: TOCEntry, partNumber: Int?) -> Text {
         if let partNumber {
-            Text("Part \(partNumber)", comment: "Contents: an untitled part of a TXT book (text without a heading, cut into parts), numbered from 1 among the untitled parts.")
+            Text(verbatim: ChapterLabel.part(partNumber))
         } else {
             Text(verbatim: entry.title)
         }
@@ -210,16 +210,6 @@ struct ContentsTOCList: View {
 
     private var entries: [TOCEntry] {
         book.toc.isEmpty ? chapterList : book.toc
-    }
-
-    /// For each entry, its number among the untitled ones (1, 2, …), or nil when it has a title.
-    static func partNumbers(of entries: [TOCEntry]) -> [Int?] {
-        var count = 0
-        return entries.map { entry in
-            guard entry.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-            count += 1
-            return count
-        }
     }
 
     /// The last entry at or before the reader's place.

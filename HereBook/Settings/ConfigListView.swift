@@ -96,7 +96,7 @@ struct ConfigListView: View {
     /// Voices are set up but the user has not agreed: nothing is sent until they do.
     private var consentSection: some View {
         Section {
-            Text("Server voices are off until you agree to send the text being read to the voices' servers.")
+            Text("Server voices are off until you agree to send the book's text to the voices' servers.")
             Button("Review and Agree…") { isShowingConsent = true }
                 .cloudConsentSheet(isPresented: $isShowingConsent)
         }

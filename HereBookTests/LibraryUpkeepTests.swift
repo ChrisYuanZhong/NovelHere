@@ -69,6 +69,16 @@ import Testing
         #expect(changes.count == 1)
     }
 
+    /// An untitled chapter is "Part N" as the contents number it (Q7): here the second of
+    /// the book's untitled parts, though the third chapter.
+    @Test func anUntitledChapterIsNamedAsTheContentsNumberIt() {
+        let progress = ShelfProgress()
+        let toc = [TOCEntry(title: "", chapterIndex: 0), TOCEntry(title: "序", chapterIndex: 1), TOCEntry(title: "", chapterIndex: 2)]
+        progress.store([("", 25), ("序", 25), ("", 50)], toc: toc, of: "a", importedAt: .now)
+        let outline = progress.outline(for: "a")
+        #expect(ShelfProgress.text(of: outline, at: TextPosition(chapterIndex: 2)) == ChapterLabel.part(2) + " · 50%")
+    }
+
     /// A deleted book's outline is not kept.
     @Test func onlyBooksOnTheShelfAreKept() {
         let progress = ShelfProgress()

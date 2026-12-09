@@ -13,7 +13,10 @@ struct PlayFirstSheet: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
+                        // Esc on a hardware keyboard closes this sheet, not the player or
+                        // the reader under it.
                         Button("Done") { dismiss() }
+                            .keyboardShortcut(.cancelAction)
                     }
                 }
         }

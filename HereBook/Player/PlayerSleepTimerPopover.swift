@@ -83,7 +83,7 @@ struct PlayerSleepTimerPopover: View {
         }
         if let left = status?.chapterEndsLeft, left > 1 { return Text("\(left) chapters left") }
         if status != nil { return Text("Stops at the end of this chapter") }
-        return Text("Off")
+        return Text(PlayerSleepTimerLabel.idle)
     }
 
     /// The slider's value, on the 5-minute grid. Outside a drag (VoiceOver, the keyboard) a

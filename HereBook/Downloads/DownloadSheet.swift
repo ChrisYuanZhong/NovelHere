@@ -1,3 +1,4 @@
+import BookLibrary
 import Combine
 import CoreModel
 import Listening
@@ -17,6 +18,8 @@ struct DownloadSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var phase = Phase.loading
     @State private var sheet: DownloadSheetModel?
+    /// The book's untitled chapters, for their names ("Part N" as the contents number them).
+    @State private var untitled: UntitledParts?
     @FocusState private var isFieldFocused: Bool
     @State private var backgroundLines: [DownloadPlan.BackgroundLine] = []
     @State private var notificationsDenied = false
@@ -104,7 +107,7 @@ struct DownloadSheet: View {
             if sheet.plan.starts.count > 1 {
                 Picker(selection: Binding(get: { sheet.start }, set: { sheet.start = $0 })) {
                     ForEach(sheet.plan.starts, id: \.kind) { start in
-                        Text(DownloadText.startChoice(start.kind) + " · " + Self.chapterName(start)).tag(start.kind)
+                        Text(DownloadText.startChoice(start.kind) + " · " + chapterName(start)).tag(start.kind)
                     }
                 } label: {
                     Text("Starts At", comment: "Download sheet: where the download starts (design-3 §3.3).")
@@ -112,14 +115,14 @@ struct DownloadSheet: View {
                 .pickerStyle(.menu)
             } else if let start = sheet.chosenStart {
                 LabeledContent {
-                    Text(Self.chapterName(start))
+                    Text(chapterName(start))
                 } label: {
                     Text("Starts At", comment: "Download sheet: where the download starts (design-3 §3.3).")
                     Text(DownloadText.startKind(start.kind))
                 }
             }
             LabeledContent {
-                Text(sheet.estimate.map { DownloadText.chapterName($0.endChapterTitle, index: $0.range.end.chapterIndex) } ?? "–")
+                Text(sheet.estimate.map { DownloadText.chapterName($0.endChapterTitle, index: $0.range.end.chapterIndex, untitled: untitled) } ?? "–")
             } label: {
                 Text("Ends Near", comment: "Download sheet: the chapter the download ends in (design-3 §3.1).")
             }
@@ -199,8 +202,8 @@ struct DownloadSheet: View {
         .font(.footnote)
     }
 
-    private static func chapterName(_ start: DownloadPlan.Start) -> String {
-        DownloadText.chapterName(start.chapterTitle, index: start.position.chapterIndex)
+    private func chapterName(_ start: DownloadPlan.Start) -> String {
+        DownloadText.chapterName(start.chapterTitle, index: start.position.chapterIndex, untitled: untitled)
     }
 
     @ViewBuilder
@@ -277,6 +280,7 @@ struct DownloadSheet: View {
         let services = model.services
         switch await services.downloadPlan(bookID: bookID) {
         case .ready(let plan):
+            untitled = try? await services.library.outline(bookID: bookID).untitledParts
             let sheet = DownloadSheetModel(
                 plan: plan, notify: model.settings.downloadNotifications,
                 estimator: { plan, start, hours, exact in

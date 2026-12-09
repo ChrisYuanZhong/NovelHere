@@ -10,6 +10,7 @@ import SwiftUI
 struct BookmarkList: View {
     let reader: any ReaderNavigating
     let bookID: String
+    let untitled: UntitledParts?
     let onChoose: (TextPosition, Range<Int>?) -> Void
     @Environment(AppModel.self) private var model
     /// Nil until the first list arrives.
@@ -25,7 +26,7 @@ struct BookmarkList: View {
                         Button {
                             onChoose(bookmark.position, nil)
                         } label: {
-                            BookmarkRow(bookmark: bookmark, chapters: chapters)
+                            BookmarkRow(bookmark: bookmark, chapters: chapters, untitled: untitled)
                         }
                         .tint(.primary)
                     }

@@ -61,6 +61,8 @@ struct ReaderPage: View {
     @State private var bottomBarTop: CGFloat?
     /// Where the reader was when the contents opened (its current entry).
     @State private var contentsPosition: TextPosition?
+    /// The contents' segment it opens at: the search for ⌘F.
+    @State private var contentsSegment = ReaderContentsSheet.Segment.contents
     @State private var isShowingAppearance = false
     /// The full player, presented here: the root's sheet cannot come up over this cover.
     @State private var isShowingPlayer = false
@@ -129,6 +131,15 @@ struct ReaderPage: View {
                         bottomSafeArea = metrics.bottomSafeArea
                     }
                 status
+            }
+            // A hardware keyboard's shortcuts, off while anything covers the page (the arrows stay
+            // on under the compact player, which leaves the page usable).
+            .background {
+                ReaderKeyboardShortcuts(
+                    reader: reader, isReading: isReading,
+                    isCovered: isShowingSheet || reader.playbackError != nil,
+                    arrowsCovered: isCoveringSheetUp || reader.playbackError != nil,
+                    search: { present(.search) }, close: { present(.close) })
             }
             .overlay(alignment: .bottom) { bottomControls }
             // The reader has no text field: a keyboard (the Contents sheet's search) moves
@@ -291,7 +302,7 @@ struct ReaderPage: View {
         }
         .sheet(isPresented: isShowingContents) {
             if let book = reader.book, let contentsPosition {
-                ReaderContentsSheet(reader: reader, book: book, current: contentsPosition)
+                ReaderContentsSheet(reader: reader, book: book, current: contentsPosition, segment: contentsSegment)
             }
         }
         .sheet(isPresented: $isShowingAppearance) {
@@ -770,7 +781,8 @@ struct ReaderPage: View {
 
     /// What the reader presents (or does) from its own controls while the player may be up.
     enum AfterPlayer: Equatable {
-        case contents, appearance, close
+        /// `search`: the contents at the book's search (⌘F).
+        case contents, search, appearance, close
     }
 
     /// One sheet at a time (HIG; addendum A5): with the player up, it closes first and the
@@ -794,7 +806,9 @@ struct ReaderPage: View {
 
     private func perform(_ action: AfterPlayer) {
         switch action {
-        case .contents: contentsPosition = reader.currentPosition
+        case .contents, .search:
+            contentsSegment = action == .search ? .search : .contents
+            contentsPosition = reader.currentPosition
         case .appearance: isShowingAppearance = true
         case .close: reader.close()
         }

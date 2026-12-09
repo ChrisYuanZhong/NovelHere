@@ -28,6 +28,9 @@ struct ReaderFontList: View {
     @State private var isChoosingFile = false
     @State private var isImporting = false
     @State private var failure: Failure?
+    /// A swiped face whose file holds other shown faces (a TTC or OTC collection): they go
+    /// together, so the swipe asks first.
+    @State private var collectionRemoval: CollectionRemoval?
 
     var body: some View {
         List {
@@ -64,7 +67,12 @@ struct ReaderFontList: View {
                 }
                 .onDelete { offsets in
                     let fonts = offsets.map { shownImportedFonts[$0] }
-                    Task { await remove(fonts) }
+                    let going = Self.facesGoing(with: fonts, among: shownImportedFonts)
+                    if going.count > fonts.count {
+                        collectionRemoval = CollectionRemoval(swiped: fonts, going: going)
+                    } else {
+                        Task { await remove(fonts) }
+                    }
                 }
                 Button {
                     isChoosingFile = true
@@ -111,6 +119,22 @@ struct ReaderFontList: View {
         .fileImporter(isPresented: $isChoosingFile, allowedContentTypes: [.font]) { result in
             guard case .success(let url) = result else { return }
             Task { await importFont(from: url) }
+        }
+        .confirmationDialog(
+            collectionRemoval.map { Text(Self.removalTitle(count: $0.going.count)) } ?? Text(verbatim: ""),
+            isPresented: Binding(get: { collectionRemoval != nil }, set: { if !$0 { collectionRemoval = nil } }),
+            titleVisibility: .visible, presenting: collectionRemoval
+        ) { removal in
+            Button(role: .destructive) {
+                Task { await remove(removal.swiped) }
+            } label: {
+                Text("Delete Fonts", comment: "Delete 3 Fonts?: the destructive button; deletes a font file and every font in it (删除字体).")
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { removal in
+            Text(
+                "\(removal.going.map(\.displayName).formatted(.list(type: .and))) are in one file and are deleted together.",
+                comment: "Delete 3 Fonts?: the message; the names of the fonts in the swiped font's collection file (TTC or OTC).")
         }
         .alert(
             failure.map { Text($0.title) } ?? Text(verbatim: ""),
@@ -180,6 +204,18 @@ struct ReaderFontList: View {
         !font.familyName.hasPrefix(".") && !font.postScriptName.hasPrefix(".")
     }
 
+    /// The shown faces a swipe deletes: the swiped ones and every other in their files (a
+    /// collection's faces go with its file), in list order.
+    static func facesGoing(with swiped: [ImportedFont], among shown: [ImportedFont]) -> [ImportedFont] {
+        let files = Set(swiped.map(\.fileName))
+        return shown.filter { files.contains($0.fileName) }
+    }
+
+    /// "Delete 3 Fonts?". Never fewer than two: one face alone is deleted without asking.
+    static func removalTitle(count: Int) -> String {
+        String(localized: "Delete \(count) Fonts?", comment: "Confirmation title when a swiped font is one of several in a collection file (TTC or OTC), all deleted with it; the number of fonts (删除 3 个字体？).")
+    }
+
     /// The reader's family when the Chinese sections lack it: picked in the system picker,
     /// or gone from the system. One that comes with a download of Apple's (STKaiti with
     /// Kaiti, decision 79) offers that download.
@@ -246,6 +282,11 @@ struct ReaderFontList: View {
     private struct Failure {
         var title: LocalizedStringKey
         var message: String
+    }
+
+    private struct CollectionRemoval {
+        var swiped: [ImportedFont]
+        var going: [ImportedFont]
     }
 
     private struct SectionsKey: Equatable {

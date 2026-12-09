@@ -11,19 +11,15 @@ import SwiftUI
 struct BookmarkRow: View {
     let bookmark: Bookmark
     let chapters: BookmarkChapters
+    /// The book's untitled chapters, for "Part N".
+    let untitled: UntitledParts?
     @Environment(AppModel.self) private var model
     @State private var chapter: (title: String, snippet: String)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Group {
-                if let chapter, !chapter.title.isEmpty {
-                    Text(verbatim: chapter.title)
-                } else {
-                    Text("Chapter \(bookmark.position.chapterIndex + 1)")
-                }
-            }
-            .font(.headline)
+            Text(verbatim: chapterName)
+                .font(.headline)
             Text(verbatim: chapter?.snippet ?? " ")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -35,6 +31,15 @@ struct BookmarkRow: View {
             else { return }
             chapter = (content.title, Self.snippet(of: content.text, at: bookmark.position.utf16Offset))
         }
+    }
+
+    /// The chapter's title, or "Part N" for an untitled one (`ChapterLabel`); a blank line
+    /// while neither the chapter nor the book's parts are read, as the snippet's.
+    private var chapterName: String {
+        let index = bookmark.position.chapterIndex
+        if let chapter { return ChapterLabel.name(chapter.title, index: index, parts: untitled) }
+        if let number = untitled?.number(ofChapter: index) { return ChapterLabel.part(number) }
+        return " "
     }
 
     /// The units of the snippet: about two lines of Chinese at the sheet's text size.

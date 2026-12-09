@@ -1,5 +1,8 @@
+import BookLibrary
 import CoreModel
+import Listening
 import ListeningContracts
+import ListeningShared
 import SwiftUI
 
 /// The reader's contents sheet (PLAN 10 sheets: TOC / bookmarks / search), three segments:
@@ -20,7 +23,11 @@ struct ReaderContentsSheet: View {
     let book: BookRecord
     /// The chapter and top line on screen when the sheet opened.
     let current: TextPosition
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// The book's untitled chapters, for the bookmarks' and hits' chapter names ("Part N" as
+    /// the contents number them); nil until the outline is read.
+    @State private var untitled: UntitledParts?
     @State private var segment = Segment.contents
     @State private var detent = PresentationDetent.medium
     @State private var search = BookSearch()
@@ -29,6 +36,15 @@ struct ReaderContentsSheet: View {
     /// Done at the accessibility sizes.
     private static let segmentWidth: CGFloat = 56
 
+    /// - Parameter segment: the segment it opens at; the search opens at full height.
+    init(reader: any ReaderNavigating, book: BookRecord, current: TextPosition, segment: Segment = .contents) {
+        self.reader = reader
+        self.book = book
+        self.current = current
+        _segment = State(initialValue: segment)
+        _detent = State(initialValue: segment == .search ? .large : .medium)
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -36,9 +52,9 @@ struct ReaderContentsSheet: View {
                 case .contents:
                     ContentsTOCList(book: book, current: current, onChoose: go)
                 case .bookmarks:
-                    BookmarkList(reader: reader, bookID: book.id, onChoose: go)
+                    BookmarkList(reader: reader, bookID: book.id, untitled: untitled, onChoose: go)
                 case .search:
-                    BookSearchList(search: search, bookID: book.id, onChoose: go)
+                    BookSearchList(search: search, bookID: book.id, untitled: untitled, onChoose: go)
                 }
             }
             .navigationTitle(book.metadata.title)
@@ -59,6 +75,8 @@ struct ReaderContentsSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        // Esc on a hardware keyboard closes the sheet.
+                        .keyboardShortcut(.cancelAction)
                 }
             }
         }
@@ -67,6 +85,7 @@ struct ReaderContentsSheet: View {
         .onChange(of: segment) { _, segment in
             if segment == .search { detent = .large }
         }
+        .task { untitled = try? await model.services.library.outline(bookID: book.id).untitledParts }
         .onDisappear { search.stop() }
     }
 

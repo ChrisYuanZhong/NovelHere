@@ -31,12 +31,17 @@ struct OpenAICompatibleServerPage: View {
             } header: {
                 Text("Server")
             } footer: {
-                if setup.isChecking {
-                    Text("Checking the server…")
-                } else if let failure = setup.failure(aboutTheKey: false) {
-                    FailureLabel(text: failure)
-                } else {
-                    Text("The API's base URL, usually ending in /v1.")
+                VStack(alignment: .leading, spacing: 4) {
+                    if setup.isChecking {
+                        Text("Checking the server…")
+                    } else if let failure = setup.failure(aboutTheKey: false) {
+                        FailureLabel(text: failure)
+                    } else {
+                        Text("The API's base URL, usually ending in /v1.")
+                    }
+                    if let warning = setup.unencryptedWarning {
+                        FailureLabel(text: warning)
+                    }
                 }
             }
 
@@ -55,9 +60,6 @@ struct OpenAICompatibleServerPage: View {
                 VStack(alignment: .leading, spacing: 4) {
                     if let failure = setup.failure(aboutTheKey: true) {
                         FailureLabel(text: failure)
-                    }
-                    if setup.sendsKeyUnencrypted {
-                        FailureLabel(text: String(localized: "This address isn't https, so the key is sent unencrypted. Use it only on a network you trust.", comment: "OpenAI-compatible setup: an http address with a key."))
                     }
                     Text("The key is kept in the Keychain on this iPhone.")
                 }

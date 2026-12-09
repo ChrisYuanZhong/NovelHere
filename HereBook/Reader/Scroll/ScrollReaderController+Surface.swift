@@ -218,6 +218,13 @@ extension ScrollReaderController: ReaderSurface {
         updateRoom()
     }
 
+    /// The readable band's worth, as VoiceOver's scroll moves it (`readingScroll`): into the
+    /// next or previous chapter at a strip's end. Not under a finger's scrub.
+    func keyboardMove(forward: Bool) -> Bool {
+        guard !isScrubbing else { return false }
+        return readingScroll(forward: forward)
+    }
+
     /// Whether Back to Listening Position's reveal would move the text now (`Reveal.explicit`):
     /// it would unless the sentence is laid out where the text is and the text already
     /// stands where the reveal puts it, as near as the strip's ends and the room under it

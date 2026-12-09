@@ -22,6 +22,8 @@ struct TextColorPicker: View {
             } label: {
                 Text("Automatic")
             }
+            // In the primary color: the accent color can be the page's own (a blue page).
+            .tint(.primary)
         }
     }
 }

@@ -207,23 +207,33 @@ struct DownloadTextTests {
     @Test func theBarSaysWhereAndHowLong() {
         let record = Self.record(listened: 15 * 3600)
         #expect(
-            DownloadText.barValue(record, positionTitle: "第二十章", parts: 3, locale: Self.english)
+            DownloadText.barValue(record, positionTitle: "第二十章", parts: 3, untitled: nil, locale: Self.english)
                 == "From 第十二章 to 第六十三章, 15 hours, you're at 第二十章, In 3 parts")
-        #expect(DownloadText.barValue(record, positionTitle: nil, parts: 1, locale: Self.english) == "From 第十二章 to 第六十三章, 15 hours")
+        #expect(DownloadText.barValue(record, positionTitle: nil, parts: 1, untitled: nil, locale: Self.english) == "From 第十二章 to 第六十三章, 15 hours")
         #expect(DownloadText.barLabel(locale: Self.english) == "Downloaded part of the book")
     }
 
     /// An untitled chapter (TXT text before its first heading, a PDF without an outline) is
-    /// "Chapter N" by its place, never an empty name (audit app-downloads-intents-root-ui#1).
-    @Test func untitledChaptersAreNamedByTheirPlace() {
-        #expect(DownloadText.chapterName("第五章", index: 4, locale: Self.english) == "第五章")
-        #expect(DownloadText.chapterName("  ", index: 0, locale: Self.english) == "Chapter 1")
+    /// "Part N" numbered as the contents number it, never an empty name (audit
+    /// app-downloads-intents-root-ui#1; Q7).
+    @Test func untitledChaptersAreNamedAsTheContentsNumberThem() {
+        // Chapters 12 and 63 (indices 11 and 62) are the book's only untitled ones.
+        var titles = (0..<63).map { "第\($0 + 1)章" }
+        titles[11] = ""
+        titles[62] = " "
+        let untitled = UntitledParts(toc: [], chapterTitles: titles)
+        #expect(DownloadText.chapterName("第五章", index: 4, untitled: untitled, locale: Self.english) == "第五章")
+        #expect(DownloadText.chapterName("  ", index: 11, untitled: untitled, locale: Self.english) == "Part 1")
         var record = Self.record(listened: 15 * 3600)
         record.startChapterTitle = ""
         record.endChapterTitle = ""
-        #expect(DownloadText.startChapter(record, locale: Self.english) == "Chapter 12")
-        #expect(DownloadText.endChapter(record, locale: Self.english) == "Chapter 63")
-        #expect(DownloadText.barValue(record, positionTitle: nil, parts: 1, locale: Self.english) == "From Chapter 12 to Chapter 63, 15 hours")
+        #expect(DownloadText.startChapter(record, untitled: untitled, locale: Self.english) == "Part 1")
+        #expect(DownloadText.endChapter(record, untitled: untitled, locale: Self.english) == "Part 2")
+        #expect(
+            DownloadText.barValue(record, positionTitle: nil, parts: 1, untitled: untitled, locale: Self.english)
+                == "From Part 1 to Part 2, 15 hours")
+        // Before the book's outline is read: by place, as the usual untitled parts are numbered.
+        #expect(DownloadText.chapterName("", index: 0, untitled: nil, locale: Self.english) == "Part 1")
     }
 
     @Test func summaryNamesVoicesSpeedLengthAndSize() {
@@ -325,7 +335,7 @@ struct DownloadTextTests {
         #expect(DownloadText.listHeader(count: 4, bytes: 324_000_000, locale: Self.english) == "4 downloads · 324 MB")
         #expect(DownloadText.deleteAllTitle(count: 1, locale: Self.english) == "Delete 1 Download?")
         let record = Self.record(listened: 15 * 3600)
-        #expect(DownloadText.barValue(record, positionTitle: nil, parts: 1, locale: Self.english).hasSuffix("15 hours"))
+        #expect(DownloadText.barValue(record, positionTitle: nil, parts: 1, untitled: nil, locale: Self.english).hasSuffix("15 hours"))
     }
 
     /// The Estimate's one "Characters" row (decision 102) has its own key: the catalog's
