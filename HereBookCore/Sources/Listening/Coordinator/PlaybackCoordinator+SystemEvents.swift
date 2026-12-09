@@ -171,9 +171,7 @@ extension PlaybackCoordinator {
         mayHaveBeenSuspended = false
         record(.resumedFromSuspension)
         await dependencies.scheduler.trigger(.resumedFromSuspension)
-        link.path = .unproven
-        if link.state == .offline { link.state = nil }
-        link.failedCheckInDegraded = false
+        link.forgetPath()
     }
 
     // MARK: - Book text changes

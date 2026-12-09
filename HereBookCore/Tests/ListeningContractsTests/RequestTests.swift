@@ -297,8 +297,7 @@ import TTSControl
     }
 
     /// A portal or an intercepting proxy that answers 200 with a page: not audio, not a
-    /// loss, not a verdict on the voice: network trouble (owner, 2026-12-08), which never
-    /// tries the next voice.
+    /// loss, not a verdict on the voice. It is the plan's interception case.
     @Test func a200ThatIsNotAudioIsAnInterceptedRequest() throws {
         #expect(ResponseHead(status: 200, contentType: "audio/mpeg").isAudio)
         #expect(ResponseHead(status: 200, contentType: "audio/x-wav").isAudio)
@@ -310,10 +309,10 @@ import TTSControl
 
         let report = AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 200, bytesReceived: 0)
         let page = SynthesisCompletion(report: report, responseIsNotAudio: true, timing: Self.timing)
-        #expect(page.outcome() == .neverSent(.intercepted))
+        #expect(page.outcome() == .neverSent(.tls))
         // The decoder's check of bytes that were never forwarded does not matter.
         for check in ReceivedAudioCheck.allCases {
-            #expect(page.outcome(audio: check) == .neverSent(.intercepted))
+            #expect(page.outcome(audio: check) == .neverSent(.tls))
         }
         let cost = AttemptClassifier.cost(of: page.outcome())
         #expect(cost.characters == .none)
@@ -323,12 +322,12 @@ import TTSControl
             responseIsNotAudio: true, timing: Self.timing)
         #expect(rejected.outcome() == .httpStatus(403))
 
-        // On a config that never worked too: the link is doubted, the config is not.
+        // On a config that never worked it looks like a wrong host: shown on the config.
         let fresh = GateFixture()
         let token = try #require(fresh.textToken())
         let settled = fresh.gate.finishText(token, result: TextResult(outcome: page.outcome()), now: fresh.clock.now())
         #expect(try #require(settled).usage == RequestUsage(reserved: 100, received: 0, lost: 0))
-        #expect(fresh.gate.state(for: GateFixture.configID, now: fresh.clock.now()) == .degraded)
+        #expect(fresh.gate.state(for: GateFixture.configID, now: fresh.clock.now()) == .configError)
         // On one that has worked, the link is doubted and a check comes first.
         let proven = GateFixture(hasSucceededBefore: true)
         let second = try #require(proven.textToken())
@@ -466,7 +465,7 @@ import TTSControl
     @Test func transportFailuresSortIntoTheGatesResults() {
         let expected: [(Int, CheckResult)] = [
             (-1009, .noPath),
-            (-1200, .noAnswer), (-1201, .certificateFailure), (-1202, .certificateFailure), (-1206, .certificateFailure),
+            (-1200, .certificateFailure), (-1202, .certificateFailure), (-1206, .certificateFailure),
             (-1000, .refusedByPolicy), (-1002, .refusedByPolicy), (-1022, .refusedByPolicy),
             (-1001, .noAnswer), (-1003, .noAnswer), (-1004, .noAnswer), (-1005, .noAnswer), (-999, .noAnswer),
             (-1199, .noAnswer), (-1207, .noAnswer),

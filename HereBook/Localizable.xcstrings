@@ -4879,12 +4879,12 @@
         }
       }
     },
-    "HereBook waits for the server voice however long it takes, even when the network or the voice's server can't be reached. An on-device voice reads only when no server voice can be used, or for a sentence where stored audio can't be joined cleanly. Playback in the background pauses after a minute of silence until you press play." : {
+    "HereBook waits for the server voice however long it takes, even when the network or the voice's server can't be reached. An on-device voice reads only when no server voice can be used, for a sentence where stored audio can't be joined cleanly, or for one the voice's server twice answered with something that isn't audio. Playback in the background pauses after a minute of silence until you press play." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook 会一直等待服务器语音，即使无法连接网络或该语音的服务器。只有在没有可用的服务器语音，或已存音频无法在某一句处顺畅衔接时，本地语音才会朗读。后台播放在静音一分钟后会暂停，直到你再次按下播放。"
+            "value" : "HereBook 会一直等待服务器语音，即使无法连接网络或该语音的服务器。只有在没有可用的服务器语音、已存音频无法在某一句处顺畅衔接，或该语音的服务器对某一句两次返回的都不是音频时，本地语音才会朗读。后台播放在静音一分钟后会暂停，直到你再次按下播放。"
           }
         }
       }

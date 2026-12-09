@@ -36,8 +36,7 @@ struct SetRateIntent: AudioPlaybackIntent {
         let speed = speed
         let rate = try await provider.perform(.setRate, option: speed.diagnosticOption) { services throws(IntentFailure) -> Double? in
             let snapshot = services.coordinator.snapshot
-            guard case .adjustable(let range) = snapshot.speedSupport else { return nil }
-            let rate = speed.rate(from: snapshot.rate, in: range)
+            guard let rate = speed.rate(from: snapshot.rate, for: snapshot.speedSupport) else { return nil }
             await services.coordinator.setRate(rate)
             return services.coordinator.snapshot.rate
         }

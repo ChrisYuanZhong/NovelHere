@@ -146,6 +146,18 @@ public struct LinkStatus: Sendable, Equatable {
     /// Before the scheduler has looked at any config.
     public static let initial = LinkStatus(outlook: .unavailable(.noConfig))
 
+    /// Rule 1's guard against a stale report, after a suspension: the path is unproven
+    /// again, and what it said no longer holds (an `offline` state, a failed check in
+    /// `degraded`). The coordinator applies it to its copy on the first event after a
+    /// suspension, and the scheduler to the status it last sent when it re-creates its path
+    /// monitor, so the status after the new monitor's first report always goes out, also
+    /// when it says "no path" again (owner, 2026-12-08).
+    public mutating func forgetPath() {
+        path = .unproven
+        if state == .offline { state = nil }
+        failedCheckInDegraded = false
+    }
+
     /// Whether current audio can come from the cloud now, from this status alone
     /// (`CloudPlayability(link:hasConsent:)`): what the coordinator passes to Play First.
     public func cloudCanPlay(hasConsent: Bool = true) -> Bool {

@@ -96,7 +96,6 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
     /// or under half a second.
     public enum Outcome: String, Sendable, Hashable, Codable, CaseIterable {
         case neverSentNoPath, neverSentDNS, neverSentConnection, neverSentTLS, neverSentPolicy, neverSentCanceled
-        case neverSentIntercepted
         case notFullySent, httpStatus, possiblySent, startedThenDropped, invalidAudio, complete
         case cutAudio, silentAudio
 
@@ -108,7 +107,6 @@ public struct RequestDiagnostic: Sendable, Equatable, Codable {
             case .neverSent(.tls): .neverSentTLS
             case .neverSent(.policy): .neverSentPolicy
             case .neverSent(.canceled): .neverSentCanceled
-            case .neverSent(.intercepted): .neverSentIntercepted
             case .notFullySent: .notFullySent
             case .httpStatus: .httpStatus
             case .possiblySent: .possiblySent

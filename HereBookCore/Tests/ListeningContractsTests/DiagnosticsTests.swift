@@ -262,7 +262,7 @@ import TTSControl
         let portal = try event(SynthesisCompletion(
             report: AttemptReport(requestStarted: true, bodyFullySent: true, httpStatus: 200),
             responseIsNotAudio: true, timing: Self.timing))
-        #expect(portal.outcome == .neverSentIntercepted)
+        #expect(portal.outcome == .neverSentTLS)
         #expect(portal.responseIsNotAudio)
         #expect(portal.status == 200)
         #expect(!locked.responseIsNotAudio)
@@ -318,7 +318,6 @@ import TTSControl
         #expect(seen.count == NeverSentCause.allCases.count)
         #expect(Outcome(.neverSent(.noPath)) == .neverSentNoPath)
         #expect(Outcome(.neverSent(.tls)) == .neverSentTLS)
-        #expect(Outcome(.neverSent(.intercepted)) == .neverSentIntercepted)
         let others: [(AttemptOutcome, Outcome)] = [
             (.notFullySent, .notFullySent), (.httpStatus(429), .httpStatus), (.possiblySent, .possiblySent),
             (.startedThenDropped, .startedThenDropped), (.invalidAudio, .invalidAudio), (.complete, .complete),

@@ -17,7 +17,7 @@ import Testing
         let expected: [Int: NeverSentCause] = [
             -1009: .noPath, -1003: .dns, -1006: .dns,
             -1004: .connection, -1018: .connection, -1019: .connection, -1020: .connection,
-            -1200: .connection, -1201: .tls, -1202: .tls, -1203: .tls, -1204: .tls, -1205: .tls, -1206: .tls,
+            -1200: .tls, -1201: .tls, -1202: .tls, -1203: .tls, -1204: .tls, -1205: .tls, -1206: .tls,
             -1000: .policy, -1002: .policy, -1022: .policy,
         ]
         for (code, cause) in expected {

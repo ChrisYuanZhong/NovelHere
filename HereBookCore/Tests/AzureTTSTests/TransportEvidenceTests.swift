@@ -456,8 +456,8 @@ struct TransportEvidenceTests {
         #expect(completion.responseIsNotAudio)
         #expect(completion.report.urlErrorCode == nil)
         #expect(completion.report.bytesReceived == page.utf8.count)
-        #expect(completion.outcome() == .neverSent(.intercepted))
-        #expect(completion.outcome(audio: .noFrames) == .neverSent(.intercepted))
+        #expect(completion.outcome() == .neverSent(.tls))
+        #expect(completion.outcome(audio: .noFrames) == .neverSent(.tls))
         #expect(completion.bodyFraming == .chunked)
     }
 

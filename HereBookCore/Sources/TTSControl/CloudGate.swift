@@ -137,7 +137,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     ///
     /// - Parameters:
     ///   - hasSucceededBefore: a text request of this config has ever returned audio
-    ///     (persisted by the app). Decides whether a certificate failure is a `configError`. Read
+    ///     (persisted by the app). Decides whether a TLS failure is a `configError`. Read
     ///     for a config that is new to the gate only.
     ///   - credentialsChanged: the key (or anything else the service judges a request by)
     ///     was edited. The success history is kept unless the host changed too.
@@ -668,7 +668,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     ///
     /// | Outcome | Characters | Slot | Effect |
     /// |---|---|---|---|
-    /// | never sent | none | refunded | `degraded` (a check comes first), no loss back-off; rounds of check and unsent text follow the failed-check schedule, which decays until a request is really sent or a trigger comes; policy refusals and first-time certificate failures are a `configError`; a TLS handshake that did not complete (-1200) and a 2xx page that is not audio (`intercepted`) are network trouble on every config |
+    /// | never sent | none | refunded | `degraded` (a check comes first), no loss back-off; rounds of check and unsent text follow the failed-check schedule, which decays until a request is really sent or a trigger comes; policy and first-time TLS failures are a `configError` |
     /// | not fully sent | none | kept | `degraded`, no loss back-off; the same schedule |
     /// | 429 / 401 / 403 | none | kept | the config's own state |
     /// | 5xx | none | kept | `serverTrouble` |
@@ -676,7 +676,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// | possibly sent | all lost | kept | loss: rules 4 and 6, `degraded` |
     /// | started then dropped | all lost (nothing of it is kept, decision 81) | kept | loss: rules 4 and 6, `degraded` |
     /// | 200, clean end, body not audio (decision 81) | all lost | kept | rule 6 only; as an undocumented status: piece error (asked once more, then the on-device voice reads the range), or `configError` on a config that never succeeded |
-    /// | complete | used | kept | success; "clean" if faster than playback |
+    /// | complete | used | kept | success; "clean" if faster than playback; one already in flight when the server rejected the key or the settings does not undo that |
     ///
     /// A loss "at the smallest size" (rule 4's gap) is judged by the piece that was sent:
     /// at most 80 characters, or one sentence under a cap of at most 80. A lost early
@@ -707,6 +707,8 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             refundLimiterSlot: AttemptClassifier.cost(of: result.outcome).refundsLimiterSlot,
             ticket: token.ticket, followUp: .requestAgainThroughGate, wasRateLimited: false)
         var endedGovernorMode: WasteGovernor.Mode?
+        // The server rejected the key or the settings (`ConfigEntry.rejectedAtID`).
+        var rejected = false
 
         if result.outcome != .complete, path == .none { requestFailedWhileOffline = true }
 
@@ -715,7 +717,11 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             settlement.usage.received = reserved
             settlement.followUp = .stored
             link.noteByte(now: now, session: token.session)
-            health?.recordSuccess(now: now)
+            // A piece already in flight when the server rejected the key or the settings
+            // (several of one voice often are) proves nothing against the rejection: the
+            // voice stays out, and the rejected request is never sent again (owner,
+            // 2026-12-08). Its audio is kept.
+            if !predatesRejection(token) { health?.recordSuccess(now: now) }
             link.endUnsentSequence()
             // Sent before the link last degraded (a loss, a failed check, a 5xx): it
             // proves nothing about the link as it is now.
@@ -791,7 +797,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
                 // The classifier never produces this; treated as a complete response.
                 settlement.usage.received = reserved
                 settlement.followUp = .stored
-                health?.recordSuccess(now: now)
+                if !predatesRejection(token) { health?.recordSuccess(now: now) }
             case 429:
                 settlement.wasRateLimited = true
                 if result.hints.bodyMentionsQuota || result.hints.replenishAfter != nil {
@@ -805,11 +811,13 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
                 }
             case 401:
                 health?.recordUnauthorized()
+                rejected = true
             case 403:
                 if result.hints.bodyMentionsQuota || result.hints.replenishAfter != nil {
                     health?.recordQuotaExhausted(replenishAfter: result.hints.replenishAfter, now: now)
                 } else {
                     health?.recordUnauthorized()
+                    rejected = true
                 }
             case 400, 415:
                 // The server rejects the voice or the model (owner, 2026-12-08): the
@@ -817,6 +825,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
                 // the first one; the identical request is never sent again, and the
                 // selector moves playback to the next server voice.
                 health?.recordConfigError()
+                rejected = true
             case 500...:
                 link.verifiedAt = nil
                 link.enterServerTrouble(now: now, ladder: policy.serverGapLadder)
@@ -838,7 +847,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
                 health?.recordConfigError()
             case .canceled:
                 break
-            case .noPath, .dns, .connection, .tls, .intercepted:
+            case .noPath, .dns, .connection, .tls:
                 // A link that is already unproven has a new session already.
                 link.degrade(freshSession: link.phase != .unverified)
                 link.countUnsentText(now: now)
@@ -886,6 +895,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
 
         links[token.host] = link
         if let health { configs[token.config]?.health = health }
+        if rejected { configs[token.config]?.rejectedAtID = nextID }
         if let ended = endedGovernorMode, let cap = governor.pieceCharacters(in: ended) {
             // Sizes resume from the ceiling, not from the user's size.
             for host in links.keys {
@@ -893,6 +903,17 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             }
         }
         return settlement
+    }
+
+    /// The request was in flight when the server rejected its config's key or settings,
+    /// and the config is still out for it (`authFailed`, `configError`). A request started
+    /// after the rejection (a retry tap's) succeeds as any other, and an edit ends the
+    /// state.
+    private func predatesRejection(_ token: TextToken<ConfigID>) -> Bool {
+        guard let entry = configs[token.config], let rejectedAt = entry.rejectedAtID, token.id <= rejectedAt else {
+            return false
+        }
+        return entry.health.state == .authFailed || entry.health.state == .configError
     }
 
     // MARK: - Events
@@ -1199,6 +1220,10 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
         var host: HostKey
         var isEnabled: Bool
         var health: ProviderHealth
+        /// The latest id handed out (`nextID`) when the server last rejected this config's
+        /// key or settings (a 401, a plain 403, a 400 or a 415). A text request with an id
+        /// up to it was already in flight then: its success does not undo the rejection.
+        var rejectedAtID: UInt64?
     }
 
     private struct PendingHealth: Sendable, Equatable {

@@ -89,6 +89,16 @@ struct OptionMappingTests {
         #expect(SpeedOption.slower.rate(from: current, in: 0.25...4) == expected)
     }
 
+    /// A Fixed Speed voice (owner, 2026-12-08): no speed is set, so Siri says the voice
+    /// always speaks at 1×; a voice that changes speed steps within its own range.
+    @Test func aFixedSpeedVoiceGetsNoSpeed() {
+        for option in SpeedOption.allCases {
+            #expect(option.rate(from: 1, for: .fixed) == nil)
+            #expect(option.rate(from: 1.25, for: .full) == option.rate(from: 1.25, in: PlaybackRate.range))
+        }
+        #expect(SpeedOption.faster.rate(from: 2, for: .adjustable(0.25...4)) == 2.5)
+    }
+
     /// Past the end of the range, Faster and Slower stay put: never the other way.
     @Test func fasterAndSlowerNeverMoveTheWrongWay() {
         #expect(SpeedOption.faster.rate(from: 3, in: PlaybackRate.range) == 3)

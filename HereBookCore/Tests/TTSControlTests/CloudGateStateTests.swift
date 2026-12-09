@@ -368,28 +368,31 @@ import Testing
         #expect(h.action() == .sendNothing(.waitingForUser, wakeAt: nil))
     }
 
-    /// Owner, 2026-12-08: a TLS handshake that did not complete (-1200, which a weak signal
-    /// causes) is network trouble even on a config that has never worked: `degraded`, never
-    /// the next voice. A certificate failure there is still a `configError` (a wrong host).
-    @Test func anUnfinishedHandshakeOnAConfigThatNeverWorkedIsNetworkTrouble() {
+    /// A piece already in flight when the server rejected the key or the voice's settings
+    /// (pieces of one voice often overlap) does not undo the rejection when it completes:
+    /// its audio is kept, but the voice stays out and the rejected request is not sent
+    /// again. A request started after it (the retry tap's probe) counts as any success.
+    @Test(arguments: [400, 415, 401, 403])
+    func aSuccessStartedBeforeARejectionDoesNotUndoIt(status: Int) throws {
         let h = GateHarness(configs: ["a", "b"])
-        let handshake = AttemptClassifier.classify(AttemptReport(
-            urlErrorCode: URLError.Code.secureConnectionFailed.rawValue, requestStarted: false, bodyFullySent: false))
-        h.send("a", TextResult(outcome: handshake))
-        #expect(h.state() == .degraded)
-        #expect(h.gate.selection(current: "a", now: h.now, bufferedSeconds: 0) == .use("a"))
-        let certificate = GateHarness(configs: ["a", "b"])
-        certificate.send("a", .neverSent(.tls))
-        #expect(certificate.state() == .configError)
-    }
+        h.warmUp()
+        let first = try #require(h.begin())
+        let second = try #require(h.begin())
+        h.finish(first.token, .http(status))
+        let rejected: CloudState = status == 401 || status == 403 ? .authFailed : .configError
+        #expect(h.state() == rejected)
+        let settlement = try #require(h.finish(second.token, .complete()))
+        #expect(settlement.followUp == .stored)
+        #expect(h.state() == rejected)
+        #expect(h.gate.selection(current: "a", now: h.now, bufferedSeconds: 0) == .use("b"))
+        #expect(h.action() == .sendNothing(.waitingForUser, wakeAt: nil))
 
-    /// A 2xx page that is not audio (a captive portal, a proxy) is network trouble on every
-    /// config, one that has never worked included: `degraded`, never the next voice.
-    @Test func aPageThatIsNotAudioIsNetworkTroubleEvenOnAConfigThatNeverWorked() {
-        let h = GateHarness(configs: ["a", "b"])
-        h.send("a", .neverSent(.intercepted))
-        #expect(h.state() == .degraded)
-        #expect(h.gate.selection(current: "a", now: h.now, bufferedSeconds: 0) == .use("a"))
+        h.advance(30)
+        h.gate.userRetry(now: h.now)
+        h.check()
+        let probe = try #require(h.begin())
+        h.finish(probe.token, .complete())
+        #expect(h.state() == .healthy)
     }
 
     /// Decision 81: a 200 whose transfer ended clean and whose body is not audio is the
