@@ -49,7 +49,9 @@ struct ChapterPlans: Sendable {
     /// that got a piece error twice (`PieceErrorPolicy`: an undocumented status, or a 200
     /// whose body is not audio; the provider's trouble, which may pass, decision 81).
     /// While that voice is the one asked, the on-device voice reads them: they never go to
-    /// the next server voice (owner, 2026-12-08). A later launch asks the voice again.
+    /// the next server voice (owner, 2026-12-08). A later launch asks the voice again. (When
+    /// that voice gets piece errors on three pieces in a row it is a `configError`, and the next
+    /// server voice is asked for everything, these ranges included.)
     private var onDeviceOnly: [AudioKeyOfAnyTitle: RangeSet<Int>] = [:]
 
     /// The chapters whose sentences or coverage were used last: every entry of `sentences`

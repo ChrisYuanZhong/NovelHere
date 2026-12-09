@@ -140,6 +140,31 @@ public enum CloudVoiceConfig: Sendable, Equatable {
         }
     }
 
+    /// What the server judges a request by, besides the key: the voice without the fields
+    /// only the app reads (the voice list, the request sizes, the limits, the timeout, the
+    /// other app's speed) and without the speed, which the roster sets. Two voices that
+    /// differ here are asked differently (another model, voice, format, URL path, style or
+    /// extra field), so an edit between them is an edit of the voice's settings
+    /// (`CloudGate.register`'s `settingsChanged`).
+    public var requestSettings: CloudVoiceConfig {
+        switch self {
+        case .azure(var config):
+            config.voiceChoices = []
+            config.serverRate = nil
+            config.maxRequestCharacters = AzureVoiceConfig.defaultMaxRequestCharacters
+            config.legacyRatePercent = nil
+            config.limits = AzureVoiceConfig.Limits()
+            return .azure(config)
+        case .openAICompatible(var config):
+            config.voiceChoices = []
+            config.serverRate = nil
+            config.maxRequestCharacters = OpenAICompatibleVoiceConfig.defaultRequestCharacters
+            config.responseTimeoutSeconds = OpenAICompatibleVoiceConfig.defaultResponseTimeoutSeconds
+            config.maxRequestsAtOnce = nil
+            return .openAICompatible(config)
+        }
+    }
+
     /// The voice of `frozen` (a download's settings, PLAN design-3 §6.1) on this config's
     /// connection: every field that changes the audio from `frozen`, every field that says
     /// where and how to ask from this one (they can't be edited, or don't change the
