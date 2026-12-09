@@ -140,9 +140,9 @@ struct PlayFirstTextTests {
     static let requests6Strings: [String: String] = [
         "Short-term Buffer": "短期缓冲",
         "Current: your voice at its speed, from stored audio, a download made with them, or the server.":
-            "当前设置：当前声音及其语速，来自已存储的音频、用它们制作的离线下载或服务器。",
-        "Short-term Buffer: audio buffered earlier with another voice or speed.": "短期缓冲：之前用其他声音或语速缓冲的音频。",
-        "Downloads: downloads made with another voice or speed.": "离线下载：用其他声音或语速制作的离线下载。",
+            "当前设置：当前语音及其语速，来自已存储的音频、用它们制作的离线下载或服务器。",
+        "Short-term Buffer: audio buffered earlier with another voice or speed.": "短期缓冲：之前用其他语音或语速缓冲的音频。",
+        "Downloads: downloads made with another voice or speed.": "离线下载：用其他语音或语速制作的离线下载。",
         "For each sentence, the first source in this order that has it plays; when the server voice can't play, such as offline or out of quota, the next one plays at once. The on-device voice reads what none of them has.":
             "每一句由排在最前、且有该句音频的来源播放；服务器语音无法播放时（例如离线或额度用完），立即改用下一个来源。以上都没有的内容由本地语音朗读。",
         "Reset to Default": "恢复默认顺序",
@@ -150,7 +150,7 @@ struct PlayFirstTextTests {
         "Move Down": "下移",
         "From short-term buffer · %@ %@": "来自短期缓冲 · %1$@ %2$@",
         "Your new speed starts after the short-term buffer.": "短期缓冲播完后，新语速才生效。",
-        "Your new voice starts after the short-term buffer.": "短期缓冲播完后，新声音才生效。",
+        "Your new voice starts after the short-term buffer.": "短期缓冲播完后，新语音才生效。",
         "Offline: playing the short-term buffer (%@ %@).": "离线：正在播放短期缓冲（%1$@ %2$@）。",
         "Out of quota: playing the short-term buffer (%@ %@).": "额度已用完：正在播放短期缓冲（%1$@ %2$@）。",
         "When you let go, the current sentence starts again at the new speed.": "松手后，当前句子会以新语速重新开始。",
@@ -159,7 +159,7 @@ struct PlayFirstTextTests {
         "%@ of this book, before and after where you are. Downloads aren't affected.": "本书当前位置前后共 %@。离线下载不受影响。",
         "Clear Buffered Audio": "清除缓冲音频",
         "Changing the voice, speed, pitch, style, role, speaking language or quality makes new audio. Audio made before is kept as the short-term buffer.":
-            "更改声音、语速、音调、风格、角色、朗读语言或音质会生成新的音频。之前生成的音频会保留为短期缓冲。",
+            "更改语音、语速、音调、风格、角色、朗读语言或音质会生成新的音频。之前生成的音频会保留为短期缓冲。",
         "On-device voices read at this speed.": "本地语音以此语速朗读。",
         "%@, %@, %@": "%1$@、%2$@、%3$@",
     ]

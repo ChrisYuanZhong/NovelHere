@@ -351,7 +351,7 @@ struct DownloadTextTests {
     func theEstimateCharactersRowInChinese() {
         var chinese = DownloadText.charactersLabel
         chinese.locale = Self.chinese
-        #expect(String(localized: chinese) == "字数")
+        #expect(String(localized: chinese) == "字符数")
     }
 
     @Test(.enabled(if: catalogHasLaneStrings))
@@ -362,7 +362,7 @@ struct DownloadTextTests {
         #expect(DownloadText.listHeader(count: 4, bytes: 324_000_000, locale: Self.chinese) == "4 个离线下载 · 324 MB")
         #expect(
             DownloadText.note(Self.record(note: .playsFirst), locale: Self.chinese)
-                == "使用 Xiaoxiao、1.2× 制作。无论当前声音和语速如何，都会优先播放。")
+                == "使用 Xiaoxiao、1.2× 制作。无论当前语音和语速如何，都会优先播放。")
         // One word for the quota, 额度, on a row that shows both lines.
         let movedOn = [Self.voice("Xiaoxiao"), Self.voice("Yunxi", reason: .quota)]
         #expect(DownloadText.movedOnLine(Self.record(voices: movedOn), locale: Self.chinese) == "Xiaoxiao 的额度已用完，已改用 Yunxi。")
