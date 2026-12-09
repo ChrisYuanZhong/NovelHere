@@ -413,7 +413,7 @@ public struct SourceNotice: Sendable, Hashable, Identifiable {
     public enum Kind: Sendable, Hashable {
         /// Downloads rank above Current and a download covers what is next: "Your new speed
         /// starts after the downloaded part." / "新语速将在已下载部分之后生效。" (voice: "Your
-        /// new voice starts after the downloaded part." / "新声音将在已下载部分之后生效。").
+        /// new voice starts after the downloaded part." / "新语音将在已下载部分之后生效。").
         case startsAfterDownload(Change)
         /// The Short-term Buffer ranks above Current and covers what is next: "Your new speed
         /// starts after the short-term buffer." (voice: "Your new voice starts after the

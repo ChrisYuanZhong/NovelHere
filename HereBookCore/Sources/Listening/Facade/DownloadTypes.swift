@@ -397,10 +397,10 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
     public enum PlaybackNote: String, Sendable, Hashable, CaseIterable {
         /// Current ranks above Downloads: "Plays when your voice and speed match, and
         /// whenever the server voice can't play." /
-        /// "声音和语速一致时播放；服务器语音无法播放时也会播放。"
+        /// "语音和语速一致时播放；服务器语音无法播放时也会播放。"
         case whenSettingsMatchOrCloudCannotPlay
         /// Downloads ranks above Current (`PlayFirstOrder.playsDownloadsFirst`): "Plays
-        /// first, whatever voice and speed you use." / "无论当前声音和语速如何，都会优先播放。"
+        /// first, whatever voice and speed you use." / "无论当前语音和语速如何，都会优先播放。"
         case playsFirst
     }
 }

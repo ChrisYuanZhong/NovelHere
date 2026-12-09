@@ -544,7 +544,7 @@ enum DownloadText {
     // MARK: - Lookup
 
     /// Sentences one after another: a space after a Latin full stop, none after a Chinese
-    /// one ("。", "！", "？", "）"), so "…制作。声音和语速…" reads as Chinese does.
+    /// one ("。", "！", "？", "）"), so "…制作。语音和语速…" reads as Chinese does.
     nonisolated static func sentences(_ parts: [String]) -> String {
         var joined = ""
         for part in parts where !part.isEmpty {

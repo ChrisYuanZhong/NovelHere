@@ -158,7 +158,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook 会连接你在本地网络中添加的语音服务器，用它的声音为你朗读。"
+            "value" : "HereBook 会连接你在本地网络中添加的语音服务器，用它提供的语音为你朗读。"
           }
         }
       }

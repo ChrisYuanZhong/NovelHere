@@ -649,7 +649,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1×（此声音为固定语速）"
+            "value" : "1×（此语音为固定语速）"
           }
         }
       }
@@ -873,7 +873,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添加声音名称"
+            "value" : "添加语音名称"
           }
         }
       }
@@ -883,7 +883,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添加声音名称…"
+            "value" : "添加语音名称…"
           }
         }
       }
@@ -1499,7 +1499,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Azure 未返回此区域的声音。"
+            "value" : "Azure 未返回此区域的语音。"
           }
         }
       }
@@ -1981,7 +1981,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "更改模型、声音、语速或额外字段会生成新的音频。之前生成的音频会保留为短期缓冲。"
+            "value" : "更改模型、语音、语速或额外字段会生成新的音频。之前生成的音频会保留为短期缓冲。"
           }
         }
       }
@@ -1992,7 +1992,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "更改声音、语速、音调、风格、角色、朗读语言或音质会生成新的音频。之前生成的音频会保留为短期缓冲。"
+            "value" : "更改语音、语速、音调、风格、角色、朗读语言或音质会生成新的音频。之前生成的音频会保留为短期缓冲。"
           }
         }
       }
@@ -2124,7 +2124,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已用字数"
+            "value" : "已用字符数"
           }
         }
       }
@@ -2140,7 +2140,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本月已用字数"
+            "value" : "本月已用字符数"
           }
         }
       }
@@ -2151,7 +2151,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每月字数"
+            "value" : "每月字符数"
           }
         }
       }
@@ -2162,7 +2162,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "发送给 Azure 的字数，含每次请求附带的语音设置。自 %@ 起计。"
+            "value" : "发送给 Azure 的字符数，含每次请求附带的语音设置。自 %@ 起计。"
           }
         }
       }
@@ -2172,7 +2172,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "发送给服务器的字数。自 %@ 起计。"
+            "value" : "发送给服务器的字符数。自 %@ 起计。"
           }
         }
       }
@@ -2204,7 +2204,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在确认服务器能用此声音朗读…"
+            "value" : "正在确认服务器能用此语音朗读…"
           }
         }
       }
@@ -2774,7 +2774,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法刷新声音列表"
+            "value" : "无法刷新语音列表"
           }
         }
       }
@@ -2937,7 +2937,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前设置：当前声音及其语速，来自已存储的音频、用它们制作的离线下载或服务器。"
+            "value" : "当前设置：当前语音及其语速，来自已存储的音频、用它们制作的离线下载或服务器。"
           }
         }
       }
@@ -3409,7 +3409,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "字数"
+            "value" : "字符数"
           }
         }
       }
@@ -3791,7 +3791,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "为此语音设置更大的单次请求字数，下载会更快完成。"
+            "value" : "为此语音设置更大的单次请求字符数，下载会更快完成。"
           }
         }
       }
@@ -3802,7 +3802,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "离线下载：用其他声音或语速制作的离线下载。"
+            "value" : "离线下载：用其他语音或语速制作的离线下载。"
           }
         }
       }
@@ -3866,7 +3866,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "编辑声音名称"
+            "value" : "编辑语音名称"
           }
         }
       }
@@ -4255,7 +4255,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "中文推荐李牧、语舒，或其他中文声音的高音质版本，听起来最自然。回到这里后，新安装的声音会出现在列表中。"
+            "value" : "中文推荐李牧、语舒，或其他中文语音的高音质版本，听起来最自然。回到这里后，新安装的语音会出现在列表中。"
           }
         }
       }
@@ -4953,7 +4953,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook 会按书的语言选用已安装的最佳声音。"
+            "value" : "HereBook 会按书的语言选用已安装的最佳语音。"
           }
         }
       }
@@ -5311,7 +5311,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在“设置”App 中安装更多声音：设置 → 辅助功能 → 阅读与朗读 → 声音。"
+            "value" : "在“设置”App 中安装更多语音：设置 → 辅助功能 → 阅读与朗读 → 声音。"
           }
         }
       }
@@ -5322,7 +5322,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无论当前声音和语速如何，都会优先播放。"
+            "value" : "无论当前语音和语速如何，都会优先播放。"
           }
         }
       }
@@ -5333,7 +5333,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用此声音和语速收听时播放；服务器语音无法播放时也会播放。"
+            "value" : "用此语音和语速收听时播放；服务器语音无法播放时也会播放。"
           }
         }
       }
@@ -6112,7 +6112,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用当前的声音和语速制作。之后更改它们不会删除离线下载。"
+            "value" : "使用当前的语音和语速制作。之后更改它们不会删除离线下载。"
           }
         }
       }
@@ -6341,7 +6341,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "多语言声音会自动识别语言。选择一种语言，可让声音始终用它朗读。"
+            "value" : "多语言语音会自动识别语言。选择一种语言，可让语音始终用它朗读。"
           }
         }
       }
@@ -7254,7 +7254,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开：每次请求都会发送语速，由服务器按该语速朗读。关闭：此声音始终以 1× 朗读。更改此项会生成新的音频。"
+            "value" : "打开：每次请求都会发送语速，由服务器按该语速朗读。关闭：此语音始终以 1× 朗读。更改此项会生成新的音频。"
           }
         }
       }
@@ -7900,7 +7900,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Piper 可为系统添加神经网络声音，安装后也会出现在此列表中。"
+            "value" : "Piper 可为系统添加神经网络语音，安装后也会出现在此列表中。"
           }
         }
       }
@@ -8058,7 +8058,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无论当前声音和语速如何，都会优先播放。"
+            "value" : "无论当前语音和语速如何，都会优先播放。"
           }
         }
       }
@@ -8069,7 +8069,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "声音和语速一致时播放；服务器语音无法播放时也会播放。"
+            "value" : "语音和语速一致时播放；服务器语音无法播放时也会播放。"
           }
         }
       }
@@ -8265,7 +8265,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "升高或降低声音。更改后会生成新音频。"
+            "value" : "调高或调低语音的音调。更改后会生成新音频。"
           }
         }
       }
@@ -9208,7 +9208,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将朗读语速设为 0.25 到 4 之间的数值，不超出该声音的范围。"
+            "value" : "将朗读语速设为 0.25 到 4 之间的数值，不超出该语音的范围。"
           }
         }
       }
@@ -9257,7 +9257,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "短期缓冲：之前用其他声音或语速缓冲的音频。"
+            "value" : "短期缓冲：之前用其他语音或语速缓冲的音频。"
           }
         }
       }
@@ -9670,7 +9670,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "部分选项已按此声音重置。"
+            "value" : "部分选项已按此语音重置。"
           }
         }
       }
@@ -9719,7 +9719,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "部分声音可以听起来愉快、悲伤或像讲故事的人。"
+            "value" : "部分语音可以听起来愉快、悲伤或像讲故事的人。"
           }
         }
       }
@@ -10748,12 +10748,12 @@
         }
       }
     },
-    "The first voice is used first. The next one takes over only while one can't be used: its rate limit or quota is reached, or its key is rejected." : {
+    "The first voice is used first. The next one takes over only while one can't be used: its rate limit or quota is reached, or its key or settings are rejected." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "优先使用第一个语音。只有在它无法使用时（达到速率限制或额度用完，或密钥被拒绝），才由下一个语音接替。"
+            "value" : "优先使用第一个语音。只有在它无法使用时（达到速率限制或额度用完，或密钥或设置被拒绝），才由下一个语音接替。"
           }
         }
       }
@@ -11160,7 +11160,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务器无法处理此请求。请检查模型和声音。"
+            "value" : "服务器无法处理此请求。请检查模型和语音。"
           }
         }
       }
@@ -11220,7 +11220,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "发送给服务器的是声音名称；HereBook 显示你为它起的名字。请添加你的服务器支持的名称。"
+            "value" : "发送给服务器的是语音名称；HereBook 显示你为它起的名字。请添加你的服务器支持的名称。"
           }
         }
       }
@@ -11230,7 +11230,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务器拒绝了请求（%lld）。请检查模型和声音。"
+            "value" : "服务器拒绝了请求（%lld）。请检查模型和语音。"
           }
         }
       }
@@ -11304,7 +11304,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "声音会模仿另一种年龄或性别。"
+            "value" : "语音会模仿另一种年龄或性别。"
           }
         }
       }
@@ -11751,7 +11751,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此声音不能调整语速或音调。"
+            "value" : "此语音不能调整语速或音调。"
           }
         }
       }
@@ -11762,7 +11762,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此声音不在该区域的声音列表中。请刷新列表后重新选择。"
+            "value" : "此语音不在该区域的语音列表中。请刷新列表后重新选择。"
           }
         }
       }
@@ -12258,7 +12258,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "约使用每月额度中的 %lld 字。"
+            "value" : "约使用每月额度中的 %lld 个字符。"
           }
         }
       }
@@ -12349,7 +12349,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "声音"
+            "value" : "语音"
           }
         }
       }
@@ -12359,7 +12359,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "声音名称"
+            "value" : "语音名称"
           }
         }
       }
@@ -12398,7 +12398,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "声音"
+            "value" : "语音"
           }
         }
       }
@@ -13197,7 +13197,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "离线下载（%1$@ %2$@）现在仅在离线时播放，在线将使用新声音。"
+            "value" : "离线下载（%1$@ %2$@）现在仅在离线时播放，在线将使用新语音。"
           }
         }
       }
@@ -13240,7 +13240,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新声音将在已下载部分之后生效。"
+            "value" : "新语音将在已下载部分之后生效。"
           }
         }
       }
@@ -13251,7 +13251,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "短期缓冲播完后，新声音才生效。"
+            "value" : "短期缓冲播完后，新语音才生效。"
           }
         }
       }
