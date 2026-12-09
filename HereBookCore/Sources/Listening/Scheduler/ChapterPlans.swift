@@ -31,7 +31,12 @@ struct ChapterPlans: Sendable {
     /// One voice's stored audio in one chapter.
     struct VoiceAudio: Sendable {
         let coverage: CoverageMap
+        /// What the store remembers this voice gave nothing usable for
+        /// (`StoredVoiceAudio.excluded`): the range goes to the next voice.
         let excluded: RangeSet<Int>
+        /// What this voice is not asked for again in this process, and the on-device voice
+        /// reads instead (`ChapterPlans.onDeviceOnly`).
+        var onDeviceOnly = RangeSet<Int>()
     }
 
     private(set) var outlines: [String: BookOutline] = [:]
@@ -40,12 +45,12 @@ struct ChapterPlans: Sendable {
     /// Ranges the provider refused as having nothing to say (`LocalRequestFailure.nothingToSay`),
     /// per chapter; kept for the process, for every voice.
     private(set) var nothingToSay: [ChapterKey: RangeSet<Int>] = [:]
-    /// Ranges handed on from a voice for this process only, not in the store: a piece
-    /// rejected twice by an answer that is not about its text (an undocumented status, a
-    /// 200 whose body is not audio: the provider's trouble, which may pass, decision 81),
-    /// and a 400 / 415 whose `.unusable` row the store refused to write. Not sent to that
-    /// voice again until the app is launched again.
-    private var unrecorded: [AudioKeyOfAnyTitle: RangeSet<Int>] = [:]
+    /// Ranges a voice is not asked for again in this process, not in the store: a piece
+    /// that got a piece error twice (`PieceErrorPolicy`: an undocumented status, or a 200
+    /// whose body is not audio; the provider's trouble, which may pass, decision 81).
+    /// While that voice is the one asked, the on-device voice reads them: they never go to
+    /// the next server voice (owner, 2026-12-08). A later launch asks the voice again.
+    private var onDeviceOnly: [AudioKeyOfAnyTitle: RangeSet<Int>] = [:]
 
     /// The chapters whose sentences or coverage were used last: every entry of `sentences`
     /// and `audio` has its text key here, and no more than `capacity` are.
@@ -95,14 +100,14 @@ struct ChapterPlans: Sendable {
         nothingToSay[chapter, default: RangeSet()].insert(contentsOf: range)
     }
 
-    mutating func addUnrecordedExclusion(_ range: Range<Int>, in chapter: ChapterKey, fingerprint: VoiceFingerprint) {
-        unrecorded[AudioKeyOfAnyTitle(chapter: chapter, fingerprint: fingerprint), default: RangeSet()]
+    mutating func addOnDeviceOnly(_ range: Range<Int>, in chapter: ChapterKey, fingerprint: VoiceFingerprint) {
+        onDeviceOnly[AudioKeyOfAnyTitle(chapter: chapter, fingerprint: fingerprint), default: RangeSet()]
             .insert(contentsOf: range)
         forgetAudio(of: chapter)
     }
 
-    func unrecordedExclusions(_ chapter: ChapterKey, _ fingerprint: VoiceFingerprint) -> RangeSet<Int> {
-        unrecorded[AudioKeyOfAnyTitle(chapter: chapter, fingerprint: fingerprint)] ?? RangeSet()
+    func onDeviceOnly(_ chapter: ChapterKey, _ fingerprint: VoiceFingerprint) -> RangeSet<Int> {
+        onDeviceOnly[AudioKeyOfAnyTitle(chapter: chapter, fingerprint: fingerprint)] ?? RangeSet()
     }
 
     /// Stored audio of a chapter changed (a piece settled or was evicted).
@@ -126,6 +131,6 @@ struct ChapterPlans: Sendable {
         sentences = sentences.filter { $0.key.chapter.bookID != bookID }
         audio = audio.filter { $0.key.text.chapter.bookID != bookID }
         nothingToSay = nothingToSay.filter { $0.key.bookID != bookID }
-        unrecorded = unrecorded.filter { $0.key.chapter.bookID != bookID }
+        onDeviceOnly = onDeviceOnly.filter { $0.key.chapter.bookID != bookID }
     }
 }

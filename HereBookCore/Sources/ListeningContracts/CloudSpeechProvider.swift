@@ -366,8 +366,8 @@ public struct SynthesisCompletion: Sendable, Equatable {
     /// - a 2xx answer that is not audio did not come from the service: it is the
     ///   interception case of the plan's TLS row, `.neverSent(.tls)`. Nothing is counted,
     ///   the link is degraded and a check comes first; on a config that never worked it is
-    ///   a `configError`. It is never `invalidAudio`, which hands the range on to the next
-    ///   voice: a page that is not audio is the network's doing, not the provider's;
+    ///   a `configError`. It is never `invalidAudio`, the provider's error (a piece error):
+    ///   a page that is not audio is the network's doing, not the provider's;
     /// - a request that iOS refused because of its own `NetworkAllowance` (-1009 with a
     ///   `requestForbids...` reason) says nothing about the path, which playback may be
     ///   using at that moment: `.neverSent(.canceled)`, which changes nothing in the gate,

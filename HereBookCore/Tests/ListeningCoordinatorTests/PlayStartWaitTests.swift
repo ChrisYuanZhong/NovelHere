@@ -453,6 +453,55 @@ import TTSPlanning
         #expect(offline.queue.first?.isLocal == true)
     }
 
+    /// A server that never answers fails its check only at the check's 11 s limit
+    /// (`ProbeRequest.deadlineSeconds`). The play's 10 s wait does not wait for that check:
+    /// it ends on time in the on-device voice (owner, 2026-12-08: "it should still fallback
+    /// to on-device voice if the timeout was reached"), and the check failing a second
+    /// later changes nothing.
+    @Test func aCheckStillRunningDoesNotKeepThePlaysWaitFromEndingOnTime() async throws {
+        let checking = PlayFirstPlaybackTests.link(.degraded)
+        let (harness, start) = try await Self.playIntoNothing(link: checking)
+        #expect(start == .waitingForCloud)
+        #expect(harness.coordinator.graceDeadline == 110)
+        await harness.advance(to: 109.9)
+        #expect(harness.voices.renders.isEmpty)
+        await harness.advance(to: 110)
+        #expect(harness.queue.first?.isLocal == true)
+        await harness.advance(to: 111)
+        await harness.setLink(PlayFirstPlaybackTests.link(.degraded, failedCheck: true))
+        #expect(harness.coordinator.snapshot.state == .onDeviceVoice)
+    }
+
+    /// Paused at a sentence with no audio, with no network (a tunnel, a flight); the app is
+    /// suspended. The lock screen's Play after it does not trust the "no network" from
+    /// before the suspension: it waits for the status of the new path monitor (about 0.6 s).
+    /// With the network back the cloud voice reads; with truly no path the on-device voice
+    /// reads at once.
+    @Test(arguments: [false, true])
+    func aPlayAfterASuspensionWaitsForAFreshPathReport(networkIsBack: Bool) async throws {
+        let harness = try await Self.playingStored()
+        try await Self.playFromHere(harness, sentence: 4)
+        await harness.coordinator.pause()
+        await harness.setLink(Fixture.offline)
+        await harness.coordinator.handle(.enteredBackground)
+        await harness.advance(to: 3_600)
+        harness.scheduler.clear()
+        await harness.coordinator.handle(.remoteCommand(.play))
+        await harness.settle()
+        #expect(harness.scheduler.triggers.first == .resumedFromSuspension)
+        #expect(harness.coordinator.snapshot.state == .waitingForNetwork)
+        #expect(harness.voices.renders.isEmpty)
+        await harness.advance(by: 0.6)
+        if networkIsBack {
+            await harness.setLink(Fixture.healthy)
+            #expect(harness.voices.renders.isEmpty)
+            #expect(harness.coordinator.snapshot.state == .waitingForNetwork)
+        } else {
+            await harness.setLink(Fixture.offline)
+            #expect(harness.queue.first?.isLocal == true)
+        }
+    }
+
     /// The same mid-listening: a dead link (a failed check while waiting) ends the buffer's
     /// wait at once; with no path the buffer running out goes to the on-device voice with no
     /// wait at all.

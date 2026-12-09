@@ -201,7 +201,7 @@ extension SynthesisScheduler {
             // The 429 evidence survives a relaunch (design-3 §6.4).
             saveLinkMemory()
         }
-        if settlement?.followUp == .resanitizeThenHandOn { await noteRejection(flight, outcome: ending.result.outcome) }
+        if settlement?.followUp == .retryOnceThenOnDeviceVoice { noteRejection(flight) }
         if gate.health(for: flight.config.id)?.state != healthBefore, sentWithOldCredentials(flight) {
             restartAfterEdit(flight.config.id)
         }
@@ -346,30 +346,20 @@ extension SynthesisScheduler {
             deliveredCharacters: estimate, canceledBecauseNetworkWentAway: flight.canceledBecauseNetworkWentAway))
     }
 
-    /// A piece error (`PieceErrorPolicy`: a 400 / 415, an undocumented status, or a 200
-    /// whose body is not audio, decision 81): re-sanitized and retried once (the range is a
-    /// hole again), then handed on to the next config. Only a 400 or 415 every time is about
-    /// the text: it is recorded in the store (`recordUnusable`: until the text, the voice or the book
-    /// changes). Anything else (a 404, a redirect from a front door during an incident, a
-    /// body that is not audio) is the provider's trouble, which may pass: the range is
-    /// handed on for this process only, and a later launch asks the voice again.
-    private func noteRejection(_ flight: RequestFlight, outcome: AttemptOutcome) async {
+    /// A piece error (`PieceErrorPolicy`: an undocumented status, or a 200 whose body is
+    /// not audio, decision 81, on a config that has worked): asked once more (the range is
+    /// a hole again), then not asked of this voice again in this process, and the on-device
+    /// voice reads it (`ChapterPlans.onDeviceOnly`), never the next server voice: the
+    /// provider's trouble, which may pass, is neither a voice that is set up wrong nor one
+    /// that said it is out of service (owner, 2026-12-08). A later launch asks the voice
+    /// again. (A 400 or 415 is no piece error: the gate marks the voice's settings wrong.)
+    private func noteRejection(_ flight: RequestFlight) {
         let key = RejectionKey(
             chapter: flight.chapter, fingerprint: flight.config.fingerprint, sentenceRange: flight.piece.sentenceRange)
-        var count = rejections[key] ?? RejectionCount()
-        count.errors += 1
-        if outcome == .httpStatus(400) || outcome == .httpStatus(415) { count.aboutText += 1 }
+        let count = (rejections[key] ?? 0) + 1
         rejections[key] = count
-        guard PieceErrorPolicy.decision(rejections: count.errors) == .handToNextConfig else { return }
-        if count.aboutText == count.errors {
-            do {
-                try await dependencies.audioStore.recordUnusable(flight.plannedPiece)
-                return
-            } catch {
-                // The index refused: handed on for the process all the same.
-            }
-        }
-        plans.addUnrecordedExclusion(flight.piece.sentenceRange, in: flight.chapter, fingerprint: flight.config.fingerprint)
+        guard PieceErrorPolicy.decision(rejections: count) == .handToOnDeviceVoice else { return }
+        plans.addOnDeviceOnly(flight.piece.sentenceRange, in: flight.chapter, fingerprint: flight.config.fingerprint)
     }
 
     /// A whole response: the config's first success is recorded, and the voice's pace

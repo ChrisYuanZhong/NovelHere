@@ -29,10 +29,13 @@ extension SynthesisScheduler {
     /// found no longer holds: a failed one no longer says the cloud can't play
     /// (`LinkStatus.failedCheckInDegraded`) until a check after it fails too. A Play with
     /// the link back is not sent to the on-device voice by a check from before it
-    /// (decision 84).
+    /// (decision 84). The status last sent is forgotten as playback forgets it
+    /// (`LinkStatus.forgetPath`), so the one after the new monitor's first report goes out
+    /// even when it equals the one from before: playback waits for it.
     func recreatePathMonitor() {
         failedCheckHosts = []
         latestReport = NetworkPathReport(path: .unknown)
+        lastLink.forgetPath()
         adviseCancellation(gate.pathChanged(to: .unknown, now: now))
         startPathMonitor()
     }
@@ -257,7 +260,7 @@ extension SynthesisScheduler {
         case .bookReplaced(let bookID), .bookRemoved(let bookID): bookID
         }
         plans.forgetBook(bookID)
-        // A 400 or 415 is about the text as it was: the new text is tried afresh.
+        // A piece error was about the text as it was: the new text is tried afresh.
         rejections = rejections.filter { bookID != nil && $0.key.chapter.bookID != bookID }
         announcedChapters = announcedChapters.filter { bookID != nil && $0.bookID != bookID }
         audioChanged(inBook: bookID)

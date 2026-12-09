@@ -2,6 +2,7 @@ import CoreModel
 import Foundation
 import ListeningContracts
 import ListeningShared
+import Synchronization
 import Testing
 import TTSControl
 @testable import ListeningScheduler
@@ -40,6 +41,48 @@ import TTSControl
         #expect(harness.checks.count == 1)
         #expect(sim.mostTimersArmed == 0)
         #expect(harness.monitor.monitorsCreated == 2)   // re-created by the play command
+    }
+
+    /// Rule 1's guard against a stale report, as playback hears it: the coordinator forgets
+    /// its copy of the path on the first event after a suspension (owner, 2026-12-08, Q11),
+    /// so the scheduler owes it a status once the new monitor reports, also when that report
+    /// says "no path" again, as the one before the suspension did, and lands while a pass is
+    /// still planning. Without it a lock-screen Play with truly no network would wait out
+    /// the whole grace period.
+    @Test func aResumeWithNoPathStillSendsTheOfflineStatus() async throws {
+        let held = Mutex<HeldBookText?>(nil)
+        let harness = try SchedulerHarness(path: .noPath, bookText: { text in
+            let wrapped = HeldBookText(text)
+            held.withLock { $0 = wrapped }
+            return wrapped
+        })
+        defer { harness.removeFiles() }
+        let text = try #require(held.withLock { $0 })
+        await harness.start()
+        #expect(await harness.link().path == .offline)
+        let links = LinkRecorder(await harness.scheduler.events())
+        // The stream starts with the latest status: the one from before the suspension.
+        await links.wait(forCount: 1)
+
+        // A pass waits in a chapter read while the app resumes and the new monitor reports.
+        text.hold()
+        let pass = Task {
+            await harness.scheduler.update(ListeningDemand(
+                bookID: TestBook.id, playhead: SentencePosition(chapterIndex: 0, sentenceIndex: 0),
+                activity: .waitingForNetwork(since: harness.clock.now()), rate: 1, seekGeneration: 1))
+        }
+        for _ in 0..<10_000 where text.held == 0 { await Task.yield() }
+        #expect(text.held > 0)
+        let reports = await harness.scheduler.pathReportsHandled
+        await harness.scheduler.trigger(.resumedFromSuspension)
+        for _ in 0..<10_000 where await harness.scheduler.pathReportsHandled == reports { await Task.yield() }
+        text.release()
+        await pass.value
+        await harness.settle()
+        await links.wait(forCount: 2)
+
+        #expect(links.statuses.dropFirst().last?.path == .offline)
+        links.stop()
     }
 
     /// PLAN 6.7 elevator: a full buffer, 3 minutes with no path, then the path is back.
@@ -274,4 +317,31 @@ import TTSControl
         await harness.trigger(.prepareToPlay)
         #expect(harness.checks.isEmpty)
     }
+}
+
+/// The `.link` statuses of a scheduler's event stream, in order.
+private final class LinkRecorder: Sendable {
+    private final class Storage: Sendable {
+        let statuses = Mutex<[LinkStatus]>([])
+    }
+
+    private let storage = Storage()
+    private let task: Task<Void, Never>
+
+    init(_ stream: AsyncStream<SchedulerEvent>) {
+        let storage = self.storage
+        task = Task {
+            for await event in stream {
+                if case .link(let link) = event { storage.statuses.withLock { $0.append(link) } }
+            }
+        }
+    }
+
+    var statuses: [LinkStatus] { storage.statuses.withLock { $0 } }
+
+    func wait(forCount count: Int) async {
+        for _ in 0..<10_000 where statuses.count < count { await Task.yield() }
+    }
+
+    func stop() { task.cancel() }
 }

@@ -295,6 +295,38 @@ import TTSPlanning
         #expect(harness.coordinator.speech.excludedVoices == [Fixture.betterVoice.id])
     }
 
+    /// A voice that produced no audio once (a watchdog timeout right after a suspension,
+    /// say) is not left out until the next launch: a Play and a return to the foreground
+    /// try it again (owner, 2026-12-08).
+    @Test func aVoiceThatProducedNoAudioIsTriedAgainAtPlayAndInTheForeground() async throws {
+        let harness = Harness(preferences: ListeningPreferences(localVoiceGrace: .immediately))
+        harness.voices.setVoices([Fixture.localVoice, Fixture.betterVoice])
+        harness.voices.fail(Fixture.betterVoice.id, with: .producedNoAudio)
+        harness.setAudio(Fixture.audio(await harness.chapter(0), localOnly: [0..<6]))
+        await harness.start()
+        _ = try await harness.openAndPlay()
+        #expect(harness.coordinator.speech.excludedVoices == [Fixture.betterVoice.id])
+
+        // The voice works again; the next Play asks it first.
+        harness.voices.fail(Fixture.betterVoice.id, with: nil)
+        await harness.coordinator.pause()
+        let rendered = harness.voices.renders.count
+        _ = try await harness.coordinator.play()
+        await harness.settle()
+        #expect(harness.coordinator.speech.excludedVoices.isEmpty)
+        #expect(harness.coordinator.speech.expectedVoice == Fixture.betterVoice)
+        await harness.play(item: 0)
+        for _ in 0..<3 { await harness.finishAndStartNext() }
+        #expect(harness.voices.renders.dropFirst(rendered).first?.voiceID == Fixture.betterVoice.id)
+
+        // Left out again, then back from the background: tried again.
+        harness.voices.fail(Fixture.betterVoice.id, with: .producedNoAudio)
+        harness.coordinator.speech.excludedVoices = [Fixture.betterVoice.id]
+        await harness.coordinator.handle(.enteredBackground)
+        await harness.coordinator.handle(.enteredForeground)
+        #expect(harness.coordinator.speech.excludedVoices.isEmpty)
+    }
+
     @Test func aStaleVoiceIdentifierMeansChoosingAgain() async throws {
         let harness = Harness(preferences: ListeningPreferences(localVoiceGrace: .immediately, localVoiceID: Fixture.betterVoice.id))
         harness.voices.setVoices([Fixture.localVoice, Fixture.betterVoice])

@@ -547,7 +547,7 @@ extension SynthesisScheduler {
         }
         guard let audio = await downloadVoiceAudio(chapter, fingerprints: fingerprints, sentences: sentences),
               let current = audio[config.fingerprint] else { return nil }
-        var settled = current.excluded.union(plans.nothingToSay[chapter] ?? RangeSet())
+        var settled = current.excluded.union(current.onDeviceOnly).union(plans.nothingToSay[chapter] ?? RangeSet())
         let store = dependencies.audioStore
         for fingerprint in fingerprints {
             if fingerprint != config.fingerprint, let other = audio[fingerprint] {

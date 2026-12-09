@@ -88,7 +88,9 @@ extension PlaybackCoordinator {
             isInBackground = false
             record(.enteredForeground)
             speech.isUnavailable = false
-            // A voice may have been installed in Settings meanwhile.
+            // A voice may have been installed in Settings meanwhile, and one that failed
+            // is tried again.
+            speech.excludedVoices = []
             refreshExpectedVoice()
             // A wait goes on by the foreground's rule, or with the voice now there.
             if waitingSince != nil { await evaluateWaiting() }
@@ -155,11 +157,21 @@ extension PlaybackCoordinator {
 
     /// The first event after the app went quiet in the background: it was suspended, and the
     /// scheduler re-creates its path monitor (`SchedulerTrigger.resumedFromSuspension`).
+    ///
+    /// The coordinator forgets the path it last heard of too, as the scheduler does: a
+    /// "no network" from before the suspension (paused in a tunnel, on a flight) is stale.
+    /// Its status after the new monitor reports (within `SchedulerTuning.pathReportWaitSeconds`,
+    /// about 0.6 s) arrives behind the command this event belongs to, so a Play from the lock
+    /// screen waits for it instead of handing the stale report's sentence to the on-device
+    /// voice. With truly no path that status ends the wait in the on-device voice, as a
+    /// failed check does. `lastCloudCanPlay` is left as it was, so that status is compared
+    /// with what playback last chose by.
     func noteActivity() async {
         guard mayHaveBeenSuspended else { return }
         mayHaveBeenSuspended = false
         record(.resumedFromSuspension)
         await dependencies.scheduler.trigger(.resumedFromSuspension)
+        link.forgetPath()
     }
 
     // MARK: - Book text changes

@@ -89,9 +89,9 @@ import Testing
         }
     }
 
-    @Test func pieceErrorIsRetriedOnceThenHandedOn() {
-        #expect(PieceErrorPolicy.decision(rejections: 1) == .resanitizeAndRetry)
-        #expect(PieceErrorPolicy.decision(rejections: 2) == .handToNextConfig)
+    @Test func pieceErrorIsRetriedOnceThenReadByTheOnDeviceVoice() {
+        #expect(PieceErrorPolicy.decision(rejections: 1) == .retry)
+        #expect(PieceErrorPolicy.decision(rejections: 2) == .handToOnDeviceVoice)
     }
 }
 

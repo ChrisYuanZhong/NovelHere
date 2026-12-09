@@ -159,9 +159,10 @@ private extension ChapterAudio {
         #expect(sim.sent.allSatisfy { ($0.range?.lowerBound ?? 0) >= 2 })
     }
 
-    /// An answer that is not audio twice: the range goes to the next config ("the range
-    /// goes to the next config or the on-device voice").
-    @Test func aRangeAnsweredTwiceWithNoAudioIsHandedToTheNextConfig() async throws {
+    /// An answer that is not audio twice, on a config that has worked: the on-device voice
+    /// reads the range, never the next server voice (owner, 2026-12-08: that is only for a
+    /// voice set up wrong or out of service by its own word).
+    @Test func aRangeAnsweredTwiceWithNoAudioIsLeftToTheOnDeviceVoice() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
         var a = Configs.a
@@ -174,38 +175,43 @@ private extension ChapterAudio {
         await harness.answer(1, with: Responses.whole(Data(), chunks: 1))
         await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
         await harness.advance(by: 4)
-        let handedOn = harness.requests.dropFirst(2).first { harness.configID(forHost: $0.request.session.host) == "b" }
-        #expect(handedOn?.request.text == harness.requests[0].request.text)
-        #expect(await harness.scheduler.chapterAudio(for: chapterZero)?.localOnly == [])
+        #expect(harness.requests.dropFirst(2).allSatisfy { $0.request.text != harness.requests[0].request.text })
+        #expect(harness.requests.allSatisfy { harness.configID(forHost: $0.request.session.host) == "a" })
+        #expect(await harness.scheduler.chapterAudio(for: chapterZero)?.localOnly == [0..<2])
+        #expect(await harness.link().activeConfigID == "a")
         #expect(harness.requestDiagnostics().prefix(2).map(\.outcome) == [.invalidAudio, .invalidAudio])
     }
 }
 
 @Suite struct RejectedPieceTests {
-    /// PLAN 6.7 "piece error": a 400 is retried once, then the range is marked for the
-    /// next config, so the queue is never blocked.
-    @Test func aPieceRejectedTwiceIsHandedOn() async throws {
+    /// A 400 (the server rejects the voice or the model) is the voice's settings (owner,
+    /// 2026-12-08): "Voice settings error" at the first one, the identical request is never
+    /// sent again, and the next server voice takes the range. Nothing is written to the
+    /// store: the fault is not the text's.
+    @Test(arguments: [400, 415])
+    func a400Or415MovesToTheNextVoiceAtOnce(status: Int) async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
-        await coldStartOnTheFixturesParagraph(harness)
-        await harness.answer(0, with: Responses.status(400))
-        // The retry is a piece after the seek's first one: the debouncer paces it (~4.3 s).
-        await harness.advance(by: 4)
-        try #require(harness.requests.count == 2)
-        #expect(harness.requests[1].request.text == harness.requests[0].request.text)
-        await harness.answer(1, with: Responses.status(400))
-        await harness.advance(by: 4)
-        let sentences = try await harness.sentences()
-        let stored = try await harness.store.storedAudio(
-            bookID: TestBook.id, chapterIndex: 0, fingerprints: [Configs.azureA.fingerprint], sentences: sentences)
-        #expect(stored[Configs.azureA.fingerprint]?.excluded == [0..<2])
-        #expect(harness.requests.dropFirst(2).allSatisfy { $0.request.text != harness.requests[0].request.text })
+        var a = Configs.a
+        a.hasSucceededBefore = true
+        await coldStartOnTheFixturesParagraph(harness, configs: [a, Configs.b])
+        await harness.answer(0, with: Responses.status(status))
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
+        await harness.advance(by: 5)
+        let link = await harness.link()
+        #expect(link.configs.first { $0.configID == "a" }?.state == .configError)
+        #expect(link.activeConfigID == "b")
+        let later = harness.requests.dropFirst()
+        try #require(!later.isEmpty)
+        #expect(later.allSatisfy { harness.configID(forHost: $0.request.session.host) == "b" })
+        #expect(await harness.piece(of: 1)?.range.lowerBound == 0)
+        #expect(try harness.database.audioPieces.summaries(bookID: TestBook.id).allSatisfy { $0.state != .unusable })
     }
 
-    /// Only a 400 or 415 is about the text. An undocumented status (a 404, or a redirect
-    /// from a front door during an incident) is the provider's trouble, which may pass:
-    /// after the second the range is handed on for this process only, and nothing is
-    /// written to the store, so a later launch asks the voice again.
+    /// An undocumented status (a 404, or a redirect from a front door during an incident)
+    /// on a config that has worked is the provider's trouble, which may pass: asked once
+    /// more, then the on-device voice reads the range for this process only, and nothing
+    /// is written to the store, so a later launch asks the voice again.
     @Test func anUndocumentedStatusTwiceIsNotWrittenToTheStore() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
@@ -228,9 +234,9 @@ private extension ChapterAudio {
         #expect(harness.requests.dropFirst(2).allSatisfy { $0.request.text != harness.requests[0].request.text })
     }
 
-    /// PLAN 10: only a 400 or 415 twice is remembered in the store; a 404 then a 400 is
-    /// handed on for the process only.
-    @Test func anotherErrorThenA400IsNotWrittenToTheStore() async throws {
+    /// A 404 then a 400: the 400 is the voice's settings, whatever came before. Nothing is
+    /// written to the store; the only voice is out, so the on-device voice reads.
+    @Test func anotherErrorThenA400IsAConfigError() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
         var config = Configs.a
@@ -243,30 +249,30 @@ private extension ChapterAudio {
         await harness.answer(1, with: Responses.status(400))
         await harness.advance(by: 4)
         #expect(try harness.database.audioPieces.summaries(bookID: TestBook.id).allSatisfy { $0.state != .unusable })
-        #expect(await harness.scheduler.chapterAudio(for: chapterZero)?.localOnly == [0..<2])
+        #expect(await harness.link().configs.first?.state == .configError)
+        #expect(harness.requests.count == 2)
     }
 
-    /// A 400 is about the text as it was: after the book's text changes, the same range
-    /// gets its retry again instead of being handed on at its next 400 (audit
-    /// scheduler-21).
+    /// A piece error is about the text as it was: after the book's text changes, the same
+    /// range gets its retry again instead of being left to the on-device voice at its next
+    /// one (audit scheduler-21).
     @Test func aTextChangeForgetsTheRejections() async throws {
         let harness = try SchedulerHarness()
         defer { harness.removeFiles() }
-        await coldStartOnTheFixturesParagraph(harness)
-        await harness.answer(0, with: Responses.status(400))
+        var config = Configs.a
+        config.hasSucceededBefore = true
+        await coldStartOnTheFixturesParagraph(harness, configs: [config])
+        await harness.answer(0, with: Responses.status(404))
         await harness.advance(by: 4)
         try #require(harness.requests.count == 2)
         try #require(harness.requests[1].request.text == harness.requests[0].request.text)
         // The rules change (none of them touches this text) while the retry is on its way.
         harness.text.setRules([], bookID: TestBook.id)
         await harness.settle()
-        await harness.answer(1, with: Responses.status(400))
+        await harness.answer(1, with: Responses.status(404))
         await harness.advance(by: 4)
         #expect(harness.requests.dropFirst(2).first?.request.text == harness.requests[0].request.text)
-        let sentences = try await harness.sentences()
-        let stored = try await harness.store.storedAudio(
-            bookID: TestBook.id, chapterIndex: 0, fingerprints: [Configs.azureA.fingerprint], sentences: sentences)
-        #expect(stored[Configs.azureA.fingerprint]?.excluded == [])
+        #expect(await harness.scheduler.chapterAudio(for: chapterZero)?.localOnly == [])
     }
 }
 

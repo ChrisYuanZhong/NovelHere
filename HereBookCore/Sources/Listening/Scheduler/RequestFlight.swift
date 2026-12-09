@@ -78,7 +78,7 @@ struct RequestFlight: Sendable {
     /// Whether the response has started to arrive as audio that playback may read.
     var isArriving: Bool { sink != nil && storeLoss == nil && !transferBroke }
 
-    /// The piece as planned, for `AudioStore.openSink` and `recordUnusable`, which stamp
+    /// The piece as planned, for `AudioStore.openSink`, which stamps
     /// its `createdAt` with the store's clock.
     var plannedPiece: StoredPiece {
         StoredPiece(

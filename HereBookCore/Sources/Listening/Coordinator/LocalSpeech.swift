@@ -10,7 +10,8 @@ import TTSPlanning
 /// - `voiceNotInstalled`: the identifier went stale (the system can replace a voice by
 ///   another tier of it), so the installed list is read again and the choice made again;
 /// - `producedNoAudio` (the watchdog) and any other failure: the voice is reported as failed,
-///   the coordinator excludes it for the session, and the next one is tried;
+///   the coordinator leaves it out until the next Play or return to the foreground, and the
+///   next one is tried;
 /// - `nothingToSay`: not the voice's fault; the sentence is passed over.
 ///
 /// A sentence that ends with sentence-final punctuation is given a fixed gap after it
@@ -117,7 +118,8 @@ struct LocalSpeechState {
     /// Sentences rendered ahead in memory, not yet queued (PLAN 6.7 hand-off step 2).
     var rendered: [SentencePosition: Rendered] = [:]
     var pending: Pending?
-    /// Voices that produced no audio in this session (PLAN 6.8 watchdog).
+    /// Voices that produced no audio (PLAN 6.8 watchdog), left out until the next Play or
+    /// return to the foreground (`forgetFailedLocalVoices`).
     var excludedVoices: Set<String> = []
     /// Sentences the voice had nothing to say for: passed over.
     var nothingToSay: Set<SentencePosition> = []

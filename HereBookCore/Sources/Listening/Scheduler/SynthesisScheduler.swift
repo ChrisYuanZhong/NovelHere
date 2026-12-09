@@ -144,10 +144,9 @@ public actor SynthesisScheduler: SynthesisScheduling {
     var heldNextConfigID: String?
     /// Configs whose secrets could not be read (`LocalRequestFailure.secretStoreUnavailable`).
     var heldForSecrets: Set<String> = []
-    /// Piece errors per piece and voice (`PieceErrorPolicy`: a 400 / 415, an undocumented
-    /// status, a 200 whose body is not audio), until the book's text changes or the book is
-    /// forgotten.
-    var rejections: [RejectionKey: RejectionCount] = [:]
+    /// Piece errors per piece and voice (`PieceErrorPolicy`: an undocumented status, a 200
+    /// whose body is not audio), until the book's text changes or the book is forgotten.
+    var rejections: [RejectionKey: Int] = [:]
     var succeededConfigs: Set<String> = []
     /// Audio of complete pieces per voice: seconds, characters and pieces.
     var measuredAudio: [VoiceFingerprint: MeasuredAudio] = [:]
@@ -507,18 +506,11 @@ public actor SynthesisScheduler: SynthesisScheduling {
     }
 }
 
-/// A piece that was answered 400 or 415, for one voice (`PieceErrorPolicy`).
+/// A piece that got a piece error, for one voice (`PieceErrorPolicy`).
 struct RejectionKey: Hashable, Sendable {
     let chapter: ChapterKey
     let fingerprint: VoiceFingerprint
     let sentenceRange: Range<Int>
-}
-
-/// The piece errors of one `RejectionKey`: all of them, and how many were a 400 or 415
-/// (about the text).
-struct RejectionCount: Hashable, Sendable {
-    var errors = 0
-    var aboutText = 0
 }
 
 /// The key of `SynthesisScheduler.fallbackCache`: a chapter with its title setting, and

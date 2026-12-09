@@ -348,24 +348,56 @@ import Testing
         #expect(wrongPath.state() == .configError)
     }
 
-    /// 400 / 415 for one piece: not a state at all.
+    /// 400 / 415 (owner, 2026-12-08): the server rejects the voice or the model, so the
+    /// voice's settings are wrong. "Voice settings error" at the first one, also on a config
+    /// that has worked; the identical request is never sent again (no piece error, no
+    /// retry), it costs nothing, and the selector moves to the next server voice.
     @Test(arguments: [400, 415])
-    func aPieceErrorChangesNoStateAndCostsNothing(status: Int) throws {
-        let h = GateHarness()
+    func a400Or415IsAConfigErrorAtTheFirstOne(status: Int) throws {
+        let h = GateHarness(configs: ["a", "b"])
         h.warmUp()
         let started = try #require(h.begin())
         let settlement = try #require(h.finish(started.token, .http(status)))
-        #expect(settlement.followUp == .resanitizeThenHandOn)
+        #expect(settlement.followUp == .requestAgainThroughGate)
         #expect(settlement.usage == RequestUsage(reserved: 720, received: 0, lost: 0))
         #expect(!settlement.refundLimiterSlot)
-        #expect(h.state() == .healthy)
+        #expect(h.state() == .configError)
         #expect(h.gate.lostInWindow(now: h.now) == 0)
-        #expect(h.action().textPermit?.maxCharacters == 700)
+        #expect(h.gate.selection(current: "a", now: h.now, bufferedSeconds: 0) == .use("b"))
+        // Nothing more goes to "a" until the user edits it or taps retry.
+        #expect(h.action() == .sendNothing(.waitingForUser, wakeAt: nil))
+    }
+
+    /// A piece already in flight when the server rejected the key or the voice's settings
+    /// (pieces of one voice often overlap) does not undo the rejection when it completes:
+    /// its audio is kept, but the voice stays out and the rejected request is not sent
+    /// again. A request started after it (the retry tap's probe) counts as any success.
+    @Test(arguments: [400, 415, 401, 403])
+    func aSuccessStartedBeforeARejectionDoesNotUndoIt(status: Int) throws {
+        let h = GateHarness(configs: ["a", "b"])
+        h.warmUp()
+        let first = try #require(h.begin())
+        let second = try #require(h.begin())
+        h.finish(first.token, .http(status))
+        let rejected: CloudState = status == 401 || status == 403 ? .authFailed : .configError
+        #expect(h.state() == rejected)
+        let settlement = try #require(h.finish(second.token, .complete()))
+        #expect(settlement.followUp == .stored)
+        #expect(h.state() == rejected)
+        #expect(h.gate.selection(current: "a", now: h.now, bufferedSeconds: 0) == .use("b"))
+        #expect(h.action() == .sendNothing(.waitingForUser, wakeAt: nil))
+
+        h.advance(30)
+        h.gate.userRetry(now: h.now)
+        h.check()
+        let probe = try #require(h.begin())
+        h.finish(probe.token, .complete())
+        #expect(h.state() == .healthy)
     }
 
     /// Decision 81: a 200 whose transfer ended clean and whose body is not audio is the
     /// provider's error, handled as an answer the service does not document: a piece error
-    /// (asked once more, then handed on) on a config that has worked. Its characters count
+    /// (asked once more, then read by the on-device voice) on a config that has worked. Its characters count
     /// and bought nothing (rule 6), but the link delivered: no loss for rule 4, no gap, no
     /// ceiling, no check.
     @Test func a200ThatIsNotAudioIsAPieceErrorAndNoLinkLoss() throws {
@@ -374,7 +406,7 @@ import Testing
         let started = try #require(h.begin())
         let settlement = try #require(h.finish(started.token, .invalidAudio))
         #expect(settlement.usage == RequestUsage(reserved: 720, received: 0, lost: 720))
-        #expect(settlement.followUp == .resanitizeThenHandOn)
+        #expect(settlement.followUp == .retryOnceThenOnDeviceVoice)
         #expect(!settlement.refundLimiterSlot)
         #expect(h.gate.lostInWindow(now: h.now) == 720)
         #expect(h.state() == .healthy)

@@ -253,7 +253,8 @@ public struct ProviderHealth: Sendable, Equatable {
         probeRequestedAt = nil
     }
 
-    /// Malformed URL, ATS refusal, or a TLS failure on a config that has never succeeded.
+    /// Malformed URL, ATS refusal, a TLS failure on a config that has never succeeded, or
+    /// a 400 / 415 (the server rejects the voice or the model).
     public mutating func recordConfigError() {
         state = .configError
         probeRequestedAt = nil

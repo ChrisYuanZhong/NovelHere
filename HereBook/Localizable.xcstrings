@@ -4879,12 +4879,12 @@
         }
       }
     },
-    "HereBook waits for the server voice however long it takes, even when the network or the voice's server can't be reached. An on-device voice reads only when no server voice can be used. Playback in the background pauses after a minute of silence until you press play." : {
+    "HereBook waits for the server voice however long it takes, even when the network or the voice's server can't be reached. An on-device voice reads only when no server voice can be used, for a sentence where stored audio can't be joined cleanly, or for one the voice's server twice answered with something that isn't audio. Playback in the background pauses after a minute of silence until you press play." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook 会一直等待服务器语音，即使无法连接网络或该语音的服务器。只有在没有可用的服务器语音时，本地语音才会朗读。后台播放在静音一分钟后会暂停，直到你再次按下播放。"
+            "value" : "HereBook 会一直等待服务器语音，即使无法连接网络或该语音的服务器。只有在没有可用的服务器语音、已存音频无法在某一句处顺畅衔接，或该语音的服务器对某一句两次返回的都不是音频时，本地语音才会朗读。后台播放在静音一分钟后会暂停，直到你再次按下播放。"
           }
         }
       }
@@ -5001,16 +5001,10 @@
     "How long HereBook waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice's server can't be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play." : {
       "comment" : "Reading Aloud: footer under the two waits for the server voice, When You Play or Jump and When the Buffer Runs Out (decision 84).",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "How long HereBook waits for the server voice before an on-device voice reads. When You Play or Jump also covers a change of speed or voice. When HereBook finds the network or the voice's server can't be reached, the on-device voice reads at once. With Never, or a wait of a minute or more, playback in the background pauses after a minute of silence until you press play."
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook 等待服务器语音多久后改用本地语音朗读。“播放或跳转时”也包括更改语速或声音。HereBook 发现无法连接网络或该语音的服务器时，本地语音会立即朗读。选择“永不使用本地语音”或等待一分钟及以上时，后台播放在静音一分钟后会暂停，直到你再次按下播放。"
+            "value" : "HereBook 等待服务器语音多久后改用本地语音朗读。“播放或跳转时”也包括更改语速或语音。HereBook 发现无法连接网络或该语音的服务器时，本地语音会立即朗读。选择“永不使用本地语音”或等待一分钟及以上时，后台播放在静音一分钟后会暂停，直到你再次按下播放。"
           }
         }
       }
@@ -11499,7 +11493,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此声音始终以 1× 语速朗读。"
+            "value" : "此语音始终以 1× 语速朗读。"
           }
         }
       }
@@ -11509,7 +11503,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此声音始终以 1× 朗读：“高级”中的“由服务器调整语速”已关闭。"
+            "value" : "此语音始终以 1× 朗读：“高级”中的“由服务器调整语速”已关闭。"
           }
         }
       }

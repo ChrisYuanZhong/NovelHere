@@ -55,4 +55,13 @@ enum SpeedOption: String, AppEnum {
         case .x2: return 2
         }
     }
+
+    /// The speed to set when playback runs at `current` on a voice with `support`; nil for
+    /// a Fixed Speed voice, which always speaks at 1×: nothing changes, the stored speed
+    /// included, as storing a speed it does not make would only change the other voices
+    /// (owner, 2026-12-08).
+    func rate(from current: Double, for support: SpeedSupport) -> Double? {
+        guard case .adjustable(let range) = support else { return nil }
+        return rate(from: current, in: range)
+    }
 }

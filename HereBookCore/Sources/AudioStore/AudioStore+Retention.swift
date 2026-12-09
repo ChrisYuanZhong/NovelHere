@@ -34,11 +34,13 @@ extension AudioStore {
 
     /// Remembers that this voice gave nothing usable for the planned piece's sentences: a
     /// row without a file, kept across launches until the text, the voice or the book
-    /// changes. For a piece the service rejected twice with a 400 or 415 (about its text),
-    /// which never had a sink; this call throws `.index` while a row with the piece's id
-    /// exists. (Any other piece error, an undocumented status or a body that is not audio,
-    /// is the provider's passing trouble and is handed on for the process only, decision
-    /// 81.) `createdAt` is this store's clock.
+    /// changes, for a piece that never had a sink; this call throws `.index` while a row
+    /// with the piece's id exists. `createdAt` is this store's clock.
+    ///
+    /// Earlier builds wrote it for a piece the service rejected twice with a 400 or 415.
+    /// Since 2026-12-08 a 400 or 415 marks the voice's settings wrong instead (the
+    /// scheduler writes no such row any more); the rows they left are still read
+    /// (`StoredVoiceAudio.excluded`).
     public func recordUnusable(_ planned: StoredPiece) throws(AudioStoreError) {
         var piece = planned
         piece.createdAt = dates.now()

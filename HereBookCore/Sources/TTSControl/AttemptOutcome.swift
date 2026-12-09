@@ -260,22 +260,24 @@ public struct TextResult: Sendable, Equatable {
     }
 }
 
-/// PLAN 6.7 "piece error": a 400 or 415 for one piece, an answer the service does not
-/// document, or a 200 whose body is not audio (decision 81), is re-sanitized and retried
-/// once, then the range goes to the next config so the queue is never blocked.
+/// PLAN 6.7 "piece error": an answer the service does not document, or a 200 whose body
+/// is not audio (decision 81), on a config that has worked. Asked once more, then the range
+/// is read by the on-device voice so the queue is never blocked. It never goes to the next
+/// server voice: the voice is neither misconfigured nor out of service by its own word
+/// (owner, 2026-12-08). A 400 or 415 is no piece error: it is the voice's settings
+/// (`configError`, at the first one).
 public enum PieceErrorPolicy {
-    public static let resanitizedRetries = 1
+    public static let retries = 1
 
     public enum Decision: Sendable, Equatable {
-        case resanitizeAndRetry
-        /// Mark the range for the next config (or the on-device voice).
-        case handToNextConfig
+        case retry
+        /// The range is read by the on-device voice (for this process).
+        case handToOnDeviceVoice
     }
 
-    /// - Parameter rejections: how often this piece got a piece error so far (a 400 or
-    ///   415, an undocumented status, or a 200 whose body is not audio), counting the
-    ///   latest answer.
+    /// - Parameter rejections: how often this piece got a piece error so far (an
+    ///   undocumented status, or a 200 whose body is not audio), counting the latest answer.
     public static func decision(rejections: Int) -> Decision {
-        rejections <= resanitizedRetries ? .resanitizeAndRetry : .handToNextConfig
+        rejections <= retries ? .retry : .handToOnDeviceVoice
     }
 }
