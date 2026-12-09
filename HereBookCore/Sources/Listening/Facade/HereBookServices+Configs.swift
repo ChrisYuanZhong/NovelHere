@@ -82,13 +82,6 @@ extension HereBookServices {
         return true
     }
 
-    /// The day the usage month starts (owner question 24), written on every config of
-    /// `keyFingerprint` after an editor's row: the usage is the key's.
-    func writeUsageResetDay(_ day: Int?, keyFingerprint: String?) async throws(StorageError) {
-        guard let day, let keyFingerprint else { return }
-        try await database.cloudConfigs.setUsageResetDay(Self.clampedResetDay(day), keyFingerprint: keyFingerprint)
-    }
-
     static func clampedResetDay(_ day: Int) -> Int {
         min(max(day, UsagePeriod.resetDayRange.lowerBound), UsagePeriod.resetDayRange.upperBound)
     }

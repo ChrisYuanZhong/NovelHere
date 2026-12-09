@@ -3924,7 +3924,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请输入服务商显示的本月已用字符数。HereBook 已计 %@。"
+            "value" : "请输入服务商显示的本月已用字符数。HereBook 已统计 %@ 个字符。"
           }
         }
       }

@@ -464,6 +464,29 @@ struct DownloadRelaunchTests {
         #expect(store.refused == 1)
     }
 
+    /// A refused count of a covered range pauses the download from outside a machine event
+    /// (`covered` answers the scheduler): the records the screens show say so too.
+    @Test func aCoveredCountThatFailsPausesInThePublishedRecords() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        var records = rig.services.downloads().makeAsyncIterator()
+        _ = await records.next()
+        let store = RefusingDownloadStore(rig.database.downloads, error: .database(code: 1), refusesCovered: true)
+        await rig.services.downloadRunner.useStore(store)
+        let id = try await rig.startDownload(book, end: TextPosition(chapterIndex: 0, utf16Offset: 300))
+        await rig.run(until: { (try? await state(rig, id).0) == .paused }, limit: 300)
+        #expect(try await state(rig, id) == (.paused, .failed))
+        #expect(store.refused == 1)
+        await rig.services.downloadRunner.idle()
+        var seen: DownloadRecord?
+        for _ in 0..<40 {
+            seen = await records.next()?.first { $0.id == id }
+            if seen?.state == .paused { break }
+        }
+        #expect(seen?.state == .paused)
+        #expect(seen?.pauseReason == .failed)
+    }
+
     // MARK: - Notifications (design-3 §5.7)
 
     @Test func downloadedIsPostedOnlyWhenHereBookIsNotActive() async throws {
@@ -533,19 +556,25 @@ struct DownloadRelaunchTests {
 }
 
 /// The downloads table with checkpoints (or, with `refusesEnd`, only the writes of a new
-/// end) that fail with `error` (design-3 §4.4 rule 6), the first `refusals` of them; the
-/// ones after those are written.
+/// end; with `refusesCovered`, only the count of a covered range, its cursor at the end)
+/// that fail with `error` (design-3 §4.4 rule 6), the first `refusals` of them; the ones
+/// after those are written.
 final class RefusingDownloadStore: DownloadStoring {
     private let inner: DownloadRepository
     private let error: StorageError
     private let refusesEnd: Bool
+    private let refusesCovered: Bool
     private let refusals: Int
     private let count = Mutex(0)
 
-    init(_ inner: DownloadRepository, error: StorageError, refusesEnd: Bool = false, refusals: Int = .max) {
+    init(
+        _ inner: DownloadRepository, error: StorageError, refusesEnd: Bool = false, refusesCovered: Bool = false,
+        refusals: Int = .max
+    ) {
         self.inner = inner
         self.error = error
         self.refusesEnd = refusesEnd
+        self.refusesCovered = refusesCovered
         self.refusals = refusals
     }
 
@@ -569,7 +598,12 @@ final class RefusingDownloadStore: DownloadStoring {
     }
 
     func checkpoint(id: DownloadID, cursor: TextPosition, doneCharacters: Int, countedDelta: Int) async throws(StorageError) {
-        guard !refusesEnd, refuses() else {
+        var refusable = !refusesEnd
+        if refusesCovered {
+            let row = try await inner.download(id: id)
+            refusable = row.map { cursor == $0.end && doneCharacters == $0.totalCharacters } ?? false
+        }
+        guard refusable, refuses() else {
             return try await inner.checkpoint(id: id, cursor: cursor, doneCharacters: doneCharacters, countedDelta: countedDelta)
         }
         throw error

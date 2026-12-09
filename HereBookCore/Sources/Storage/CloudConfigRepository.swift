@@ -115,9 +115,15 @@ public struct CloudConfigRepository: Sendable {
     /// saves may be older than the config's first success. Throws `StorageError.notFound`
     /// when there is none.
     ///
-    /// - Parameter knownSecrets: as for `insert`.
+    /// - Parameters:
+    ///   - knownSecrets: as for `insert`.
+    ///   - setsKeyUsageResetDay: the config's `usageResetDay` is also written on every
+    ///     other config with its key fingerprint (owner question 24: the usage is the key's,
+    ///     counted from the first of its configs that sets a day, so its configs keep one),
+    ///     in the same transaction, and only that column of them. Nothing more when the
+    ///     config has no day or no key.
     public func update(
-        _ config: StoredCloudConfig, knownSecrets: ConfigSecrets = ConfigSecrets()
+        _ config: StoredCloudConfig, knownSecrets: ConfigSecrets = ConfigSecrets(), setsKeyUsageResetDay: Bool = false
     ) async throws(StorageError) {
         let json = try Self.checkedJSON(of: config, knownSecrets: knownSecrets)
         try await core.asyncWrite { db in
@@ -134,6 +140,10 @@ public struct CloudConfigRepository: Sendable {
                     config.keyFingerprint, config.firstRequestSize, config.speed, config.id,
                 ])
             guard db.changesCount == 1 else { throw StorageError.notFound }
+            if setsKeyUsageResetDay, let day = config.usageResetDay, let keyFingerprint = config.keyFingerprint {
+                try db.execute(
+                    sql: "UPDATE ttsConfig SET usageResetDay = ? WHERE keyFingerprint = ?", arguments: [day, keyFingerprint])
+            }
         }
     }
 
@@ -175,17 +185,6 @@ public struct CloudConfigRepository: Sendable {
     public func setSpeed(_ speed: Double, id: String) async throws(StorageError) {
         try await core.asyncWrite { db in
             try db.execute(sql: "UPDATE ttsConfig SET speed = ? WHERE id = ?", arguments: [speed, id])
-        }
-    }
-
-    /// Sets the day the usage month starts (owner question 24) on every config with this key
-    /// fingerprint: the usage is the key's, counted from the first of its configs that sets
-    /// a day, so its configs keep one. A single-column write, as `setSpeed` is. Nothing
-    /// happens when no config has the key.
-    public func setUsageResetDay(_ day: Int, keyFingerprint: String) async throws(StorageError) {
-        try await core.asyncWrite { db in
-            try db.execute(
-                sql: "UPDATE ttsConfig SET usageResetDay = ? WHERE keyFingerprint = ?", arguments: [day, keyFingerprint])
         }
     }
 

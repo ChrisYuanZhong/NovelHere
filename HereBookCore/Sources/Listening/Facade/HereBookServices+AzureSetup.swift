@@ -461,8 +461,10 @@ extension HereBookServices {
         }
         if affectsAudio { configRevision += 1 }
         do throws(StorageError) {
-            try await database.cloudConfigs.update(row, knownSecrets: secrets ?? ConfigSecrets())
-            try await writeUsageResetDay(changes.usageResetDay, keyFingerprint: row.keyFingerprint)
+            // A new usage day is the key's: written on its other configs in the same
+            // transaction (owner question 24).
+            try await database.cloudConfigs.update(
+                row, knownSecrets: secrets ?? ConfigSecrets(), setsKeyUsageResetDay: changes.usageResetDay != nil)
         } catch {
             await pushConfigs()
             if affectsAudio { await retuneAfterEdit(configID: id, previousFingerprint: before) }

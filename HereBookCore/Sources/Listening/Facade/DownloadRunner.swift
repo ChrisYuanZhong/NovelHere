@@ -714,9 +714,9 @@ actor DownloadRunner {
             let diskFull = Self.isDiskFull(error)
             Self.logger.error(
                 "\(what, privacy: .public) not written for \(id.rawValue, privacy: .public): \(String(describing: error), privacy: .public)")
-            let wasRunning = machine.running
-            await perform(machine.handle(.checkpointFailed(id, diskFull: diskFull)), for: .checkpointFailed(id, diskFull: diskFull))
-            if machine.running != wasRunning { await pushDemand() }
+            // Through `apply`, also from outside one (`covered`, `countHeld`): the timer is
+            // armed again and the records are published with the pause.
+            await apply(.checkpointFailed(id, diskFull: diskFull))
             return false
         }
     }

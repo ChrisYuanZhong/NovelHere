@@ -330,8 +330,9 @@ import TTSControl
         #expect(try await database.cloudConfigs.all().count == 2)
     }
 
-    /// Owner question 24: the usage day is the key's, so `setUsageResetDay` writes it on
-    /// every config with that key and on no other, and only that column.
+    /// Owner question 24: the usage day is the key's, so an update that sets it for the key
+    /// writes it on every config with that key and on no other, and only that column of the
+    /// others, in the same transaction as the edited row.
     @Test func theUsageResetDayIsSetOnEveryConfigOfTheKey() async throws {
         let (database, _) = try makeDatabase()
         try await database.cloudConfigs.insert(Self.imported())
@@ -342,15 +343,28 @@ import TTSControl
         other.keyFingerprint = "another-key-fpr"
         try await database.cloudConfigs.insert(other)
 
-        let fingerprint = try #require(Self.imported().keyFingerprint)
-        try await database.cloudConfigs.setUsageResetDay(15, keyFingerprint: fingerprint)
-        #expect(try await database.cloudConfigs.config(id: "config-1")?.usageResetDay == 15)
+        var edited = try #require(try await database.cloudConfigs.config(id: "config-1"))
+        edited.name = "Edited"
+        edited.usageResetDay = 15
+        try await database.cloudConfigs.update(edited, setsKeyUsageResetDay: true)
+        let first = try #require(try await database.cloudConfigs.config(id: "config-1"))
+        #expect(first.usageResetDay == 15 && first.name == "Edited")
         let second = try #require(try await database.cloudConfigs.config(id: "config-2"))
         #expect(second.usageResetDay == 15 && second.name == "Second")
         #expect(try await database.cloudConfigs.config(id: "config-3")?.usageResetDay == nil)
-        // No config has the key: nothing happens.
-        try await database.cloudConfigs.setUsageResetDay(3, keyFingerprint: "nobody")
-        #expect(try await database.cloudConfigs.all().map(\.usageResetDay) == [15, 15, nil])
+
+        // Without it, only the edited row changes.
+        edited.usageResetDay = 3
+        try await database.cloudConfigs.update(edited)
+        #expect(try await database.cloudConfigs.all().map(\.usageResetDay) == [3, 15, nil])
+
+        // An edited row that is gone writes nothing on the others.
+        var gone = edited
+        gone.id = "gone"
+        await #expect(throws: StorageError.notFound) {
+            try await database.cloudConfigs.update(gone, setsKeyUsageResetDay: true)
+        }
+        #expect(try await database.cloudConfigs.all().map(\.usageResetDay) == [3, 15, nil])
     }
 
     @Test(arguments: ConfigTier.allCases)
