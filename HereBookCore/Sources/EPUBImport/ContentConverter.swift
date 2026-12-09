@@ -34,6 +34,12 @@ struct StylesheetSource {
 /// "\n" and source line breaks are spaces. All offsets are recorded against that raw string and
 /// carried over to the normalized text with `TextNormalizer.normalizeWithOffsets`.
 ///
+/// An item of an ordered list (`<ol>`) starts with its number, "2. ", as Markdown's do (the
+/// list's `start` and `reversed`, an item's `value`), except in a `<nav>`, whose lists are
+/// contents; a thematic break (`<hr>`) is a paragraph of a centered "⸻", which no voice
+/// reads. Both come from the elements alone, so the text is the same whatever the book's
+/// styles say.
+///
 /// Headings, emphasis and strong come from the elements alone (`<h1>`...`<h6>`, `<em>` and
 /// `<i>`, `<strong>` and `<b>`), as they did before the book's styles were read: the reader
 /// draws them with Book Formatting off too, so no style sheet may add or remove them.
@@ -62,6 +68,17 @@ struct ContentConverter {
     private var images: [(offset: Int, resource: String, alt: String?)] = []
     private var anchors: [(id: String, offset: Int)] = []
     private var headings: [(range: Range<Int>, titleAttribute: String?)] = []
+    /// The "⸻" written for each `<hr>`.
+    private var thematicBreaks: [Range<Int>] = []
+    /// The lists open around the current place, innermost last: the next item's number and
+    /// the step to the one after it for an ordered list, nil for another.
+    private var lists: [(next: Int, step: Int)?] = []
+    /// The number of the list item just opened ("3. "), written before its first text or
+    /// image; nil once written, and when the item has none.
+    private var pendingMarker: String?
+    /// Start -> end of each number written: an element that opens the item (`<li><em>`)
+    /// starts after it, so the number is never emphasis, strong or a heading's title.
+    private var markers: [Int: Int] = [:]
     private var leadingTypes: Set<String> = []
 
     private var headingDepth = 0
@@ -434,7 +451,9 @@ struct ContentConverter {
             if !hasContent { leadingTypes.formUnion(TOCParser.epubTypes(of: node)) }
             if case .preformatted = role { preformattedDepth += 1 }
             if name == "nav" { navigationDepth += 1 }
+            enterList(node, name: name)
             visitChildren(of: node, depth: depth)
+            exitList(name: name)
             if name == "nav" { navigationDepth -= 1 }
             if case .preformatted = role { preformattedDepth -= 1 }
             breakBlock()
@@ -501,6 +520,66 @@ struct ContentConverter {
         }
     }
 
+    // MARK: Lists and thematic breaks
+
+    // Kept out of `visitElement`, whose frame is on the stack once per level of nesting.
+    @inline(never)
+    private mutating func enterList(_ node: LXNode, name: String) {
+        switch name {
+        case "ol":
+            let isReversed = node.attribute("reversed") != nil
+            let start = node.attribute("start").flatMap(Self.integer)
+                ?? (isReversed ? node.children(named: "li").count : 1)
+            lists.append((start, isReversed ? -1 : 1))
+        case "ul", "menu", "dir":
+            lists.append(nil)
+        case "li":
+            guard let list = lists.last, var counter = list else {
+                pendingMarker = nil
+                return
+            }
+            if let value = node.attribute("value").flatMap(Self.integer) { counter.next = value }
+            pendingMarker = navigationDepth == 0 ? "\(counter.next). " : nil
+            counter.next += counter.step
+            lists[lists.count - 1] = counter
+        case "hr":
+            let start = rawLength
+            append("\u{2E3B}")
+            thematicBreaks.append(start..<rawLength)
+        default:
+            break
+        }
+    }
+
+    @inline(never)
+    private mutating func exitList(name: String) {
+        switch name {
+        case "ol", "ul", "menu", "dir": if !lists.isEmpty { lists.removeLast() }
+        case "li": pendingMarker = nil
+        default: break
+        }
+    }
+
+    /// An attribute's integer (`start="3"`, `value="-1"`); nil for anything else.
+    private static func integer(_ value: String) -> Int? {
+        Int(value.trimmingCharacters(in: .whitespaces)).flatMap { abs($0) < 1_000_000_000 ? $0 : nil }
+    }
+
+    /// Writes the pending list item's number, before its first text or image.
+    private mutating func writePendingMarker() {
+        guard let marker = pendingMarker else { return }
+        pendingMarker = nil
+        let start = rawLength
+        for scalar in marker.unicodeScalars { append(scalar) }
+        markers[start] = rawLength
+    }
+
+    /// `range` without the list item number it starts with, if it does.
+    private func withoutMarker(_ range: Range<Int>) -> Range<Int> {
+        guard let end = markers[range.lowerBound], end <= range.upperBound else { return range }
+        return end..<range.upperBound
+    }
+
     // MARK: Raw text
 
     private mutating func append(_ scalar: Unicode.Scalar) {
@@ -527,6 +606,7 @@ struct ContentConverter {
                 // Reserved for attachments.
                 continue
             default:
+                if pendingMarker != nil, !scalar.properties.isWhitespace { writePendingMarker() }
                 append(scalar)
             }
         }
@@ -535,6 +615,7 @@ struct ContentConverter {
     private mutating func appendImage(href: String?, alt: String?) {
         guard let href, let resource = resolveResource(href) else { return }
         let altText = alt.map(TextNormalizer.normalizeLine).flatMap { $0.isEmpty ? nil : $0 }
+        writePendingMarker()
         images.append((rawLength, resource, altText))
         append("\u{FFFC}")
     }
@@ -555,10 +636,20 @@ struct ContentConverter {
         var document = ConvertedDocument(text: normalized.text, leadingTypes: leadingTypes)
         document.lengthOutsideNavigation = lengthOutsideNavigation
 
-        let structureRuns = runs.map {
-            ChapterContent.StyleRun(range: normalized.range(forSourceRange: $0.range), kind: $0.kind)
+        var structureRuns = runs.map {
+            ChapterContent.StyleRun(range: normalized.range(forSourceRange: withoutMarker($0.range)), kind: $0.kind)
+        }
+        for thematicBreak in thematicBreaks {
+            let range = normalized.range(forSourceRange: thematicBreak)
+            structureRuns.append(ChapterContent.StyleRun(range: range, kind: .alignment(.center)))
+            structureRuns.append(ChapterContent.StyleRun(range: range, kind: .noIndent))
         }
         document.styleRuns = styles.runs(in: normalized, rawLength: rawLength, structure: structureRuns)
+        if !thematicBreaks.isEmpty {
+            // The book's styles may center a break's paragraph too: one run of each.
+            var seen = Set<ChapterContent.StyleRun>()
+            document.styleRuns.removeAll { !seen.insert($0).inserted }
+        }
 
         document.attachments = images.map {
             ChapterContent.Attachment(
@@ -573,7 +664,7 @@ struct ContentConverter {
         }
 
         for heading in headings {
-            let range = normalized.range(forSourceRange: heading.range)
+            let range = normalized.range(forSourceRange: withoutMarker(heading.range))
             var title = String(normalized.text.substring(utf16Range: range) ?? "")
             title.removeAll { $0 == ChapterContent.attachmentPlaceholder }
             title = TextNormalizer.normalizeLine(title)

@@ -41,6 +41,10 @@ final class MOBI6Chapters: ChapterDocuments {
     static let anchorPrefix = "mobi-filepos-"
     /// The longest link label read from a table of contents page.
     static let maxLabelBytes = 2048
+    /// In a book without page breaks, the most bytes between two links of its contents page
+    /// (from tag to tag): a contents page's links are a line apart, while the text after it
+    /// has paragraphs between its links.
+    static let maxContentsLinkGap = 4096
 
     private struct Scan {
         var bodyStart: Int?
@@ -73,8 +77,15 @@ final class MOBI6Chapters: ChapterDocuments {
             if let onBreak = breaks.first(where: { $0.lowerBound <= tocStart && tocStart < $0.upperBound }) {
                 tocStart = onBreak.upperBound
             }
-            let tocEnd = breaks.first { $0.lowerBound >= tocStart }?.lowerBound ?? end
+            let pageEnd = breaks.first { $0.lowerBound >= tocStart }?.lowerBound
+            let tocEnd = pageEnd ?? end
+            var previousLink: Int?
             for link in scan.links where (tocStart..<tocEnd).contains(link.tag.lowerBound) && targets.count < NCXEntry.maxEntries {
+                // No page break ends the contents page: it ends at the first link far from
+                // the one before it, so the links of the text after it (a note's way back,
+                // a cross-reference) do not become chapters.
+                if pageEnd == nil, let previousLink, link.tag.lowerBound - previousLink > Self.maxContentsLinkGap { break }
+                previousLink = link.tag.lowerBound
                 let title = Self.label(after: link.tag, in: text, encoding: encoding)
                 if !title.isEmpty { targets.append((title, 0, link.target)) }
             }

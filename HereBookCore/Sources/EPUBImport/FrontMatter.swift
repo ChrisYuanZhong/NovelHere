@@ -20,8 +20,11 @@ import CoreModel
 ///    its length is at most `keywordLimit`, and one of its titles (TOC label, first heading,
 ///    `<title>`) contains a front-matter keyword; or its length is at most `noticeLimit` and
 ///    the text itself contains one of the unambiguous keywords.
-enum FrontMatterHeuristic {
-    struct Input {
+///
+/// MOBI and AZW3 books take the same rule, their chapters for spine items and their guide for
+/// the declared types (`MOBIBook`).
+package enum FrontMatterHeuristic {
+    package struct Input {
         var spineIndex: Int
         var spineCount: Int
         var isLinear: Bool
@@ -32,6 +35,20 @@ enum FrontMatterHeuristic {
         var showsCoverImage: Bool
         /// The text's length outside `<nav>` elements (`ConvertedDocument.lengthOutsideNavigation`).
         var lengthOutsideNavigation = 0
+
+        package init(
+            spineIndex: Int, spineCount: Int, isLinear: Bool, declaredTypes: Set<String>, titles: [String],
+            text: String, showsCoverImage: Bool, lengthOutsideNavigation: Int = 0
+        ) {
+            self.spineIndex = spineIndex
+            self.spineCount = spineCount
+            self.isLinear = isLinear
+            self.declaredTypes = declaredTypes
+            self.titles = titles
+            self.text = text
+            self.showsCoverImage = showsCoverImage
+            self.lengthOutsideNavigation = lengthOutsideNavigation
+        }
     }
 
     /// The largest of the limits.
@@ -55,7 +72,7 @@ enum FrontMatterHeuristic {
     /// Unambiguous enough to be looked for in a very short page's own text.
     static let textKeywords = ["版权", "版權", "制作说明", "製作說明", "制作信息", "製作信息", "copyright", "all rights reserved"]
 
-    static func isFrontMatter(_ input: Input) -> Bool {
+    package static func isFrontMatter(_ input: Input) -> Bool {
         if input.declaredTypes.contains(navigationDocumentType), input.lengthOutsideNavigation <= declaredLimit {
             return true
         }

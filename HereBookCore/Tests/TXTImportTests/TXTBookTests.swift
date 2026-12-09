@@ -66,6 +66,12 @@ import CoreModel
         #expect(long.chapterCount == 1)
         let longer = try TXTBook(url: directory.write([paragraph, String(repeating: "长", count: 350), paragraph, paragraph].joined(separator: "\n")), options: custom)
         #expect(try longer.allChapters().map { $0.text.utf16.count } == [30, 350, 61])
+        // A part under a quarter of the split length (a heading) takes the next paragraph
+        // whatever its length, as DOCX's do: the heading never stands alone.
+        let headed = try TXTBook(url: directory.write(["第一章 开始", String(repeating: "长", count: 350), paragraph, paragraph].joined(separator: "\n")), options: custom)
+        let parts = try headed.allChapters()
+        #expect(parts.map { $0.text.utf16.count } == [357, 61])
+        #expect(parts[0].text.hasPrefix("第一章 开始\n长"))
     }
 
     @Test func onlyOverlongChaptersAreSplit() throws {

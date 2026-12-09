@@ -6,8 +6,9 @@ public enum ChapterCut {
     /// Longest line (or paragraph) that may be a heading.
     public static let maxTitleLength = 60
     /// Size of the parts a long stretch is cut into. A part holds whole paragraphs up to
-    /// this size (one longer paragraph stays whole), and a remainder under a quarter of it
-    /// joins the last part.
+    /// this size (one longer paragraph stays whole); a part under a quarter of it takes the
+    /// next paragraph whatever its length, so a heading never stands alone as a part; and a
+    /// remainder under a quarter of it joins the last part.
     public static let splitLength = 6_000
     /// A stretch between two headings (or text without headings) longer than this is cut
     /// into parts; it is also the longest chapter, so a longer section that holds chapters

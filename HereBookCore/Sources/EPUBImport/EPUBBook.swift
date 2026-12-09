@@ -10,9 +10,6 @@ import CoreModel
 public final class EPUBBook: BookSource {
     public let metadata: BookMetadata
     public let chapterCount: Int
-    /// True for pre-paginated (fixed-layout) books. Not stored with the book: the notice
-    /// PLAN 4.3 asks for such books ("简化排版") is not built.
-    public let isFixedLayout: Bool
 
     private let archive: EPUBArchive
     private let spine: [OPFPackage.SpineItem]
@@ -102,7 +99,6 @@ public final class EPUBBook: BookSource {
         declaredTypes = types
         tocFragments = fragments
         chapterCount = package.spine.count
-        isFixedLayout = package.isFixedLayout
         metadata = BookMetadata(
             title: package.title ?? url.deletingPathExtension().lastPathComponent,
             author: package.author,

@@ -340,7 +340,7 @@ import TXTImport
     @Test func denseFormattingIsRefused() throws {
         let directory = try TemporaryDirectory()
         let url = try directory.write(String(repeating: "*a* ", count: 300), named: "dense.md")
-        #expect(throws: BookImportError.malformed("more than 100 runs of formatting")) {
+        #expect(throws: BookImportError.tooLong) {
             try MarkdownBook(url: url, chapterRules: ChapterRule.defaults, maxRuns: 100)
         }
         #expect(try MarkdownBook(url: url, chapterRules: ChapterRule.defaults, maxRuns: 300).chapterCount == 1)
@@ -366,6 +366,18 @@ import TXTImport
         let lazy = "# Chapter 0\n\n" + String(repeating: ">", count: 10_000) + " start\n" + String(repeating: line, count: 2_000)
         let book = try open(lazy)
         #expect(try book.fullText().contains("start The rain kept falling on the old stone bridge"))
+    }
+
+    /// The encoding the user picked decodes the file, as a TXT book's does; it is honored
+    /// even when the text looks wrong, so the user can pick again.
+    @Test func thePickedEncodingDecodesTheFile() throws {
+        let markdown = "# Книга\n\n## Глава 1\n\nПривет, мир.\n"
+        let directory = try TemporaryDirectory()
+        let url = try directory.write(try #require(markdown.data(using: .windowsCP1251)), named: "book.md")
+        let book = try MarkdownBook(url: url, encoding: .windowsCP1251)
+        #expect(try book.fullText() == "Книга\nГлава 1\nПривет, мир.")
+        let binary = try directory.write(Data((0..<4096).map { UInt8(truncatingIfNeeded: $0 % 7) }), named: "binary.md")
+        #expect(throws: BookImportError.encodingUndetermined) { try MarkdownBook(url: binary) }
     }
 
     @Test func refusals() throws {

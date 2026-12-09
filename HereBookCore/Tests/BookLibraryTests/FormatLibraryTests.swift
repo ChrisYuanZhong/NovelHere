@@ -285,6 +285,25 @@ import Testing
 
     /// PLAN 4.8, 4.9: a PDF or Word document that needs a password is locked, not DRM (the
     /// wording EPUB and MOBI books keep, PLAN 4.3).
+    /// A Markdown file in an encoding nothing tells takes the one the user picked, as a TXT
+    /// file does; the book keeps it, so the stored source is decoded alike again.
+    @Test func aMarkdownFileTakesThePickedEncoding() async throws {
+        let fixture = try LibraryFixture()
+        let markdown = "# Книга\n\n## Глава 1\n\nПривет, мир.\n\n## Глава 2\n\nДо свидания.\n"
+        let url = try fixture.write(try #require(markdown.data(using: .windowsCP1251)), named: "b.md")
+        let book = try await fixture.importNew(url, options: BookImportOptions(txtEncoding: .windowsCP1251))
+        #expect(book.format == .markdown)
+        #expect(book.sourceEncoding == "windows-1251")
+        var text: [String] = []
+        for index in 0..<book.chapterCount {
+            text.append(try await fixture.library.displayChapter(bookID: book.id, index: index).text)
+        }
+        #expect(text.joined(separator: "\n").contains("Привет, мир."))
+        let again = try await fixture.library.reimport(bookID: book.id)
+        #expect(again.sourceEncoding == "windows-1251")
+        #expect(again.toc == book.toc)
+    }
+
     @Test func encryptedPDFsAndWordDocumentsNeedAPassword() async throws {
         let fixture = try LibraryFixture()
         let pdf = try fixture.write(try Self.passwordPDF(), named: "locked.pdf")

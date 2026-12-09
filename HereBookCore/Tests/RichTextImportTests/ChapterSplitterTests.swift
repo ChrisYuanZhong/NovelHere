@@ -84,6 +84,21 @@ import TXTImport
         #expect(result.chapters.allSatisfy { TextNormalizer.isNormalized($0.text) })
     }
 
+    /// A part under a quarter of the split length takes the next paragraph whatever its
+    /// length, as DOCX's do: a heading never stands alone as a part, before a paragraph
+    /// longer than a part or before the first piece of one longer than a chapter.
+    @Test func aHeadingNeverStandsAloneAsAPart() {
+        let settings = ChapterSplitter.Settings(rules: ChapterRule.defaults, splitLength: 100, maxChapterLength: 400)
+        let paragraph = String(repeating: "字", count: 30)
+        let long = String(repeating: "长", count: 350)
+        let result = ChapterSplitter.split(document(["第一章 开始", long, paragraph, paragraph]), settings: settings)
+        #expect(result.chapters.map { $0.text.utf16.count } == [357, 61])
+        let longer = String(repeating: "长", count: 450)
+        let cut = ChapterSplitter.split(document(["第一章 开始", longer, paragraph]), settings: settings)
+        #expect(cut.chapters.first?.text.hasPrefix("第一章 开始\n长") == true)
+        #expect(!cut.chapters.contains { $0.text == "第一章 开始" })
+    }
+
     @Test func aRepeatedHeadingStaysText() {
         let paragraphs = ["第一章 风起", "第一章 风起", "夜色深沉。", "第二章 远行", "第二天清晨。"]
         let result = ChapterSplitter.split(document(paragraphs))

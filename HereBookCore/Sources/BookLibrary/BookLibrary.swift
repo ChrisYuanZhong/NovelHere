@@ -151,6 +151,7 @@ public actor BookLibrary: BookTextSource {
     ///   matter keeps its flag (`ChapterContent.isFrontMatter`).
     /// - TXT: `BookRecord.sourceEncoding` is the IANA name of the encoding used;
     ///   `.imported`'s `TXTDecoding` says whether it was guessed and bytes were replaced.
+    ///   Markdown: it is the encoding `options.txtEncoding` picked, if any.
     /// - A book whose every chapter is empty is `.noText`; a chapter that cannot be
     ///   converted fails the import (`.corrupt`).
     /// - `progress` is called from the importing task, in order, ending with `.finished`.
@@ -188,8 +189,9 @@ public actor BookLibrary: BookTextSource {
     ///
     /// - The title stays the book's unless `options.title` gives one (the stored source's
     ///   file name is not the book's name).
-    /// - TXT from the stored source: decoded with `options.txtEncoding`, else with the
-    ///   encoding of the import (`BookRecord.sourceEncoding`); a new file is detected again.
+    /// - TXT and Markdown from the stored source: decoded with `options.txtEncoding`, else
+    ///   with the encoding of the import (`BookRecord.sourceEncoding`); a new file is
+    ///   detected again.
     /// - No duplicate check. A book that does not exist, or that is deleted while it is
     ///   converted, is `.unknownBook`.
     ///

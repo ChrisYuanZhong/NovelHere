@@ -135,6 +135,40 @@ import Testing
         #expect(book.toc.map(\.chapterIndex) == [1, 2, 3, 4])
     }
 
+    /// Front matter is decided by EPUB's rule: a short page near the start whose heading
+    /// says it is a copyright page or maker's notes is skipped like the guide's pages.
+    @Test func copyrightAndMakersNotesPagesAreFrontMatterAsInEPUB() throws {
+        let template = MOBI6Fixture.template.replacingOccurrences(
+            of: #"Cover"></p><mbp:pagebreak/>"#,
+            with: #"Cover"></p><mbp:pagebreak/><h1>版权信息</h1><p>本书版权归作者所有。</p><mbp:pagebreak/><h1>制作说明</h1><p>本书由爱好者制作。</p><mbp:pagebreak/>"#)
+        let book = try openBook(MOBI6Fixture.section(template: template, withNCX: false).data())
+        let chapters = try allChapters(book)
+        #expect(chapters.map(\.title).prefix(3) == ["", "版权信息", "制作说明"])
+        #expect(chapters[1].isFrontMatter)
+        #expect(chapters[2].isFrontMatter)
+        #expect(chapters.first { $0.title == "Chapter One" }?.isFrontMatter == false)
+    }
+
+    /// Without page breaks the contents page ends at the first link far from the one before
+    /// it: a note's link back into the text after it is no contents entry and cuts no chapter.
+    @Test func withoutPageBreaksTheContentsEndAtALinkFarFromTheOneBefore() throws {
+        let template = MOBI6Fixture.template
+            .replacingOccurrences(of: "<mbp:pagebreak/>", with: "")
+            .replacingOccurrences(of: "<MBP:PAGEBREAK />", with: "")
+            .replacingOccurrences(of: "<mbp:pagebreak></mbp:pagebreak>", with: "")
+            .replacingOccurrences(of: "<p>\(MOBI6Fixture.longParagraph)</p>", with: "<p>\(MOBI6Fixture.longParagraph)</p><p>{{back}}Back here.</p>")
+            .replacingOccurrences(
+                of: "<p>Second chapter, first part.</p>", with: "<p>Second chapter, first part.<a filepos=[[back]]>[1]</a></p>")
+        let book = try openBook(MOBI6Fixture.section(template: template, withNCX: false).data())
+        let chapters = try allChapters(book)
+        #expect(book.toc.map(\.title) == ["Chapter One", "Chapter Two", "Part B"])
+        // Cut at chapter one, chapter two and part B only.
+        #expect(chapters.count == 4)
+        #expect(chapters[1].text.hasPrefix("Chapter One"))
+        #expect(chapters[1].text.hasSuffix("Back here."))
+        #expect(book.toc.map(\.chapterIndex) == [1, 2, 3])
+    }
+
     /// MOBI 6 text, read with the HTML parser, gets the book's own bold and italic from its
     /// `style` attributes and a browser's italic `cite` as KF8 and EPUB do; none in a heading.
     @Test func styleAttributesGiveTheBooksBoldAndItalic() throws {
@@ -227,8 +261,7 @@ import Testing
         section.resources = []
         let book = try openBook(section.data())
         #expect(book.chapterCount == 1)
-        let documentSize = MOBI6Chapters.documentPrefix.count + "<p></p>".utf8.count + size + MOBI6Chapters.documentSuffix.count
-        #expect(throws: BookImportError.malformed("chapter 0 of \(documentSize) bytes")) { try book.chapter(at: 0) }
+        #expect(throws: BookImportError.tooLong) { try book.chapter(at: 0) }
         #expect(book.toc.isEmpty)
 
         // The last record runs to the end of the file: make it an image larger than that.

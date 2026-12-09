@@ -6,7 +6,8 @@ import Foundation
 /// that declares none (every TXT book, an EPUB without `dc:language`) or a tag of no known
 /// language, Chinese when the chapter's letters are mostly Han characters.
 ///
-/// Where the tag leaves the script open (none, "zh", "chi"), the chapter's characters decide
+/// Where the tag leaves the script open (none, "zh", "chi", another Chinese language alone:
+/// "yue", "lzh" ...), the chapter's characters decide
 /// between simplified and traditional: PingFang SC and TC differ in their punctuation's place
 /// in the em box, and in many glyphs.
 enum TextLanguage {
@@ -24,6 +25,11 @@ enum TextLanguage {
             return "zh-Hans"
         case "", "und":
             return inferred(from: text)
+        case _ where subtags.count == 1 && TextStyle.isChinese(Locale.Language(identifier: primary)):
+            // Another Chinese language (yue, lzh, wuu ...): its script as the chapter's
+            // characters say, else the one it is most likely written in.
+            guard let script = chinese(in: text)?.split(separator: "-").last else { return tag }
+            return "\(primary)-\(script)"
         default:
             let code = Locale.Language(identifier: tag).languageCode
             return code?.isISOLanguage == true ? tag : inferred(from: text)

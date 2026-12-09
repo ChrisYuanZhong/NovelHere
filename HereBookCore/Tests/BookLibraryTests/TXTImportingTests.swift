@@ -68,6 +68,38 @@ import TXTImport
         #expect(book.metadata.author == "林间客")
     }
 
+    /// A TXT book declares no language: the one its text is in is stored, so the on-device
+    /// voice matches it. Chinese takes the tags of the system's Mandarin voices.
+    @Test func theLanguageIsToldFromTheText() async throws {
+        let fixture = try LibraryFixture()
+        func language(of text: String, named name: String) async throws -> String? {
+            try await fixture.importNew(try fixture.write(try SampleText.data(text, .utf8), named: name)).metadata.language
+        }
+        #expect(try await language(of: SampleText.simplified, named: "s.txt") == "zh-CN")
+        #expect(try await language(of: SampleText.traditional, named: "t.txt") == "zh-TW")
+        let english = """
+            Chapter 1
+
+            It was a bright cold day in April, and the clocks were striking thirteen. Winston Smith, his chin
+            nuzzled into his breast in an effort to escape the vile wind, slipped quickly through the glass doors.
+            """
+        #expect(try await language(of: english, named: "e.txt") == "en")
+        // Nothing to tell a language by: none is stored.
+        #expect(try await language(of: "12345 67890 !!! ???", named: "n.txt") == nil)
+    }
+
+    /// A book that declares a language keeps it, whatever its text is in.
+    @Test func aDeclaredLanguageIsKept() {
+        #expect(!LanguageDetection.isUndeclared("en"))
+        #expect(LanguageDetection.isUndeclared(nil))
+        #expect(LanguageDetection.isUndeclared(" "))
+        #expect(LanguageDetection.isUndeclared("UND"))
+        var sample = LanguageSample()
+        sample.add(ChapterContent(title: "", text: "Copyright © 2020. All rights reserved.", isFrontMatter: true))
+        sample.add(ChapterContent(title: "", text: "夜色深沉，少年站在山巅之上。\u{FFFC}"))
+        #expect(sample.text == "夜色深沉，少年站在山巅之上。")
+    }
+
     @Test func theOptionsReachTheConversion() async throws {
         let fixture = try LibraryFixture()
         let url = try fixture.write(try SampleText.data(SampleText.traditional, SampleText.plainBig5), named: "b.txt")

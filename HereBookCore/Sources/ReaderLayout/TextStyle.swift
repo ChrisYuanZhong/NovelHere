@@ -130,14 +130,31 @@ struct TextStyle {
     }
 
     /// PingFang SC for simplified Chinese, PingFang TC for traditional (zh-Hant, zh-TW,
-    /// zh-HK ...); nil for any other language, or none.
+    /// zh-HK, yue, lzh ...); nil for any other language, or none. Every Chinese language
+    /// written in Han characters counts (`isChinese(_:)`), its script the tag's own or the
+    /// one it is most likely written in.
     static func chineseFaceName(for language: String?) -> String? {
         guard let language else { return nil }
         let tag = Locale.Language(identifier: language)
-        guard tag.languageCode == .chinese else { return nil }
-        let script = Locale.Language(identifier: tag.maximalIdentifier).script
+        guard isChinese(tag) else { return nil }
+        let script = tag.script ?? Locale.Language(identifier: tag.maximalIdentifier).script
         return script == .hanTraditional ? "PingFangTC-Regular" : "PingFangSC-Regular"
     }
+
+    /// Chinese ("zh"), or one of the languages ISO 639-3 files under it (Cantonese,
+    /// Classical Chinese, Wu, Min Nan, Hakka, Mandarin, Gan, Xiang, Jin ...), unless the tag
+    /// names a script other than Han ("nan-Latn": Pe̍h-ōe-jī).
+    static func isChinese(_ tag: Locale.Language) -> Bool {
+        guard tag.languageCode == .chinese || tag.languageCode.map({ chineseLanguages.contains($0.identifier) }) == true
+        else { return false }
+        guard let script = tag.script else { return true }
+        return script == .hanSimplified || script == .hanTraditional || script.identifier == "Hani"
+    }
+
+    /// The individual languages of the "zh" macrolanguage (ISO 639-3), and Classical Chinese.
+    private static let chineseLanguages: Set<String> = [
+        "cdo", "cjy", "cmn", "cnp", "cpx", "csp", "czh", "czo", "gan", "hak", "hsn", "lzh", "mnp", "nan", "wuu", "yue",
+    ]
 
     /// The face of the same family one weight above this one's (regular to medium, medium
     /// to semibold ...), else its bold, else the font itself: what Bold Text asks of body

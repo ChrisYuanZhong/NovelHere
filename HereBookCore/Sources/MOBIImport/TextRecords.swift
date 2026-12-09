@@ -18,7 +18,7 @@ enum TextRecords {
     ///   half's first record in a combined file).
     static func load(_ database: PalmDatabase, section: Int, header: MOBIHeader) throws(BookImportError) -> [UInt8] {
         guard header.textLength <= maxTextBytes else {
-            throw BookImportError.malformed("text of \(header.textLength) bytes")
+            throw BookImportError.tooLong
         }
         var huff: HuffCDICDecoder?
         if header.compression == .huffCDIC {

@@ -389,7 +389,9 @@ struct ChapterSplitter {
 
     /// The stretch as one chapter, or cut into parts of about `splitLength` at paragraph
     /// boundaries when it is longer than `maxChapterLength`. A part holds whole paragraphs
-    /// up to that size, a remainder under a quarter of it joins the last part, and a single
+    /// up to that size; a part under a quarter of it takes the next paragraph whatever its
+    /// length (as DOCX's do: a heading never stands alone as a part), the first piece of one
+    /// that is cut; a remainder under a quarter of it joins the last part; and a single
     /// paragraph longer than a whole chapter is itself cut, after a sentence end where
     /// possible.
     private func parts(of stretch: Stretch) -> [Range<Int>] {
@@ -406,10 +408,18 @@ struct ChapterSplitter {
         var current: Range<Int>?
         for paragraph in paragraphs {
             if paragraph.count > max(splitLength, settings.maxChapterLength) {
-                if let open = current { parts.append(open) }
+                var cut = pieces(of: paragraph, length: splitLength, in: units)
+                if let open = current {
+                    if open.count < splitLength / 4, let first = cut.first {
+                        cut[0] = open.lowerBound..<first.upperBound
+                    } else {
+                        parts.append(open)
+                    }
+                }
                 current = nil
-                parts += pieces(of: paragraph, length: splitLength, in: units)
-            } else if let open = current, open.count + 1 + paragraph.count <= splitLength {
+                parts += cut
+            } else if let open = current,
+                      open.count + 1 + paragraph.count <= splitLength || open.count < splitLength / 4 {
                 current = open.lowerBound..<paragraph.upperBound
             } else {
                 if let open = current { parts.append(open) }

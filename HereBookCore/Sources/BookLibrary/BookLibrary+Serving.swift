@@ -81,8 +81,9 @@ extension BookLibrary {
             let location = try sourceLocation(ofBook: bookID)
             let rules = BookImportOptions().chapterRules
             opening = Task.detached(priority: Task.currentPriority) {
-                try? OpenedSource.open(location.url, as: location.format, title: nil, txtEncoding: nil, chapterRules: rules)
-                    .book
+                try? OpenedSource.open(
+                    location.url, as: location.format, title: nil, txtEncoding: location.encoding, chapterRules: rules
+                ).book
             }
             openingSources[bookID] = opening
         }
@@ -98,7 +99,10 @@ extension BookLibrary {
 
     /// Where the book's stored source is and its format; `.resourceNotFound` for a book of
     /// a format without resources.
-    private func sourceLocation(ofBook bookID: String) throws(BookTextError) -> (url: URL, format: BookFormat) {
+    /// `encoding`: the one the user picked for a Markdown file (`BookRecord.sourceEncoding`).
+    private func sourceLocation(
+        ofBook bookID: String
+    ) throws(BookTextError) -> (url: URL, format: BookFormat, encoding: String.Encoding?) {
         let record: BookRecord?
         do {
             record = try catalog.book(id: bookID)
@@ -108,7 +112,9 @@ extension BookLibrary {
         guard let record else { throw .unknownBook }
         guard record.format.hasResources, BookFiles.isPlainName(bookID), BookFiles.isPlainName(record.sourceFileName)
         else { throw .resourceNotFound }
-        return (layout.directory(ofBook: bookID).appendingPathComponent(record.sourceFileName), record.format)
+        return (
+            layout.directory(ofBook: bookID).appendingPathComponent(record.sourceFileName), record.format,
+            record.sourceEncoding.flatMap(TextEncodings.encoding(ianaName:)))
     }
 
     /// Forgets everything held for a book whose files or rows changed or went.

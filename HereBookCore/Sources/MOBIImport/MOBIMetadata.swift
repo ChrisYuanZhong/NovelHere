@@ -59,27 +59,3 @@ enum MOBIMetadata {
         0x1B: "sk", 0x1D: "sv", 0x1E: "th", 0x1F: "tr", 0x21: "id", 0x22: "uk", 0x2A: "vi",
     ]
 }
-
-/// Which chapters listening may skip. EPUB's rule (`FrontMatterHeuristic`) is internal to
-/// its module; these are the two parts of it that MOBI books give the facts for: a chapter
-/// the guide declares a cover, title page, contents or copyright page (when it is short),
-/// and a chapter that only shows pictures (the cover page).
-enum MOBIFrontMatter {
-    /// As EPUB's: a guide entry pointing into a book without page breaks must not hide it.
-    static let declaredLimit = 2000
-
-    static func isFrontMatter(
-        index: Int, text: String, attachments: [ChapterContent.Attachment], declaredTypes: Set<String>, cover: String?
-    ) -> Bool {
-        // Units that are neither whitespace nor attachment placeholders; only "how short"
-        // matters, so counting stops past the limit.
-        var length = 0
-        for scalar in text.unicodeScalars where scalar != "\u{FFFC}" && !scalar.properties.isWhitespace {
-            length += scalar.value > 0xFFFF ? 2 : 1
-            if length > declaredLimit { return false }
-        }
-        if !declaredTypes.isDisjoint(with: GuideTypes.frontMatter) { return true }
-        guard length == 0 else { return false }
-        return index == 0 || (cover.map { cover in attachments.contains { $0.resourceName == cover } } ?? false)
-    }
-}

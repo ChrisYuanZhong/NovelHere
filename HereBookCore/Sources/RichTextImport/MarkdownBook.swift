@@ -8,7 +8,8 @@ import TXTImport
 ///
 /// Markdown has no signature to tell it by: the library takes a file for Markdown by its
 /// extension. The text is UTF-8 or UTF-16 by byte order mark, valid UTF-8, else in the
-/// encoding TXTImport detects (GB18030 for Chinese). YAML front matter gives the title and
+/// encoding TXTImport detects (GB18030 for Chinese); or in the encoding the user picked when
+/// none could be told, as for TXT. YAML front matter gives the title and
 /// author; else the title is the heading that names the book (`ChapterSplitter.Result.title`:
 /// never a chapter's), else the file's name.
 ///
@@ -39,18 +40,22 @@ public final class MarkdownBook: BookSource {
     /// The extensions the library takes for Markdown, lowercased.
     public static let fileExtensions: Set<String> = ["md", "markdown"]
 
-    /// - Parameter chapterRules: the rules that find chapter headings in a document without
-    ///   headings of its own (`ChapterRule.defaults`, or the user's TXT rules).
+    /// - Parameters:
+    ///   - chapterRules: the rules that find chapter headings in a document without headings
+    ///     of its own (`ChapterRule.defaults`, or the user's TXT rules).
+    ///   - encoding: the encoding the user picked; nil detects one (`MarkdownSource`).
     /// - Throws: `BookImportError.unreadable`; `.encodingUndetermined` when the bytes are no
-    ///   text; `.malformed` when the file is larger than `maxFileSize` or has more than
-    ///   `maxRuns` style runs; `.noText` when it has no text.
-    public convenience init(url: URL, chapterRules: [ChapterRule] = ChapterRule.defaults) throws {
-        try self.init(url: url, chapterRules: chapterRules, maxRuns: Self.maxRuns)
+    ///   text; `.tooLarge` when the file is larger than `maxFileSize`; `.tooLong` when it has
+    ///   more than `maxRuns` style runs; `.noText` when it has no text.
+    public convenience init(
+        url: URL, chapterRules: [ChapterRule] = ChapterRule.defaults, encoding: String.Encoding? = nil
+    ) throws {
+        try self.init(url: url, chapterRules: chapterRules, encoding: encoding, maxRuns: Self.maxRuns)
     }
 
-    /// `init(url:chapterRules:)` with another limit than `maxRuns`.
-    init(url: URL, chapterRules: [ChapterRule], maxRuns: Int) throws {
-        let source = try MarkdownSource(SourceFile.read(url, limit: Self.maxFileSize))
+    /// `init(url:chapterRules:encoding:)` with another limit than `maxRuns`.
+    init(url: URL, chapterRules: [ChapterRule], encoding: String.Encoding? = nil, maxRuns: Int) throws {
+        let source = try MarkdownSource(SourceFile.read(url, limit: Self.maxFileSize), encoding: encoding)
         let embedded = EmbeddedResources()
         var converter = MarkdownConverter(embedded: embedded, maxRuns: maxRuns, noteCount: source.noteCount)
         for input in source.parserInputs() {
@@ -64,7 +69,7 @@ public final class MarkdownBook: BookSource {
             try noteConverter.add(note.markdown)
             notes[note.number] = noteConverter.finish()
             runs += noteConverter.runCount
-            guard runs <= maxRuns else { throw BookImportError.malformed("more than \(maxRuns) runs of formatting") }
+            guard runs <= maxRuns else { throw BookImportError.tooLong }
         }
         let document = converter.finish(notes: notes)
         guard !document.text.isEmpty else { throw BookImportError.noText }

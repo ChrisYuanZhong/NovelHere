@@ -1,3 +1,4 @@
+import CoreModel
 import Foundation
 import ListeningContracts
 
@@ -37,9 +38,16 @@ extension BookLibrary {
         return hashes
     }
 
+    /// The book's row: its metadata, with the language its text is in when it declares none
+    /// (`LanguageDetection`).
     nonisolated func record(of source: OpenedSource, staged: BookStaging.Staged, bookID: String) -> BookRecord {
-        BookRecord(
-            id: bookID, metadata: source.metadata, format: source.format,
+        var metadata = source.metadata
+        if LanguageDetection.isUndeclared(metadata.language),
+           let detected = LanguageDetection.language(of: staged.languageSample) {
+            metadata.language = detected
+        }
+        return BookRecord(
+            id: bookID, metadata: metadata, format: source.format,
             sourceFileName: BookFiles.sourceFileName(for: source.format.rawValue), sourceEncoding: source.sourceEncoding,
             toc: staged.toc, chapterCount: staged.chapters.count, importedAt: dates.now(),
             styleVersion: Self.currentStyleVersion)

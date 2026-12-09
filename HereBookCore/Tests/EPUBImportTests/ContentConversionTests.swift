@@ -148,7 +148,47 @@ import CoreModel
             <table><tr><td>j</td><td>k</td></tr></table><pre>l
             m</pre></div>
             """))
-        #expect(document.text == "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\nm")
+        #expect(document.text == "a\nb\nc\nd\ne\nf\ng\nh\n⸻\ni\nj\nk\nl\nm")
+    }
+
+    /// Items of an ordered list start with their numbers, as Markdown's do: from the list's
+    /// `start`, an item's `value`, counting down in a `reversed` list; unordered lists and
+    /// the lists of a `<nav>` (contents) have none. The number goes before the item's first
+    /// text, also when that is in a paragraph of its own.
+    @Test func orderedListItemsAreNumbered() throws {
+        let document = try convert(xhtml(body: """
+            <ol><li>one</li><li><p>two</p></li><li>  <em>three</em></li></ol>
+            <ol start="4"><li>four</li><li value="9">nine</li><li>ten</li></ol>
+            <ol reversed="reversed"><li>c</li><li>b</li><li>a</li></ol>
+            <ul><li>dot</li><li><ol><li>inner</li></ol></li></ul>
+            <nav><ol><li><a href="#x">Chapter</a></li></ol></nav>
+            """))
+        #expect(document.text == """
+            1. one
+            2. two
+            3. three
+            4. four
+            9. nine
+            10. ten
+            3. c
+            2. b
+            1. a
+            dot
+            1. inner
+            Chapter
+            """)
+        let emphasis = try #require(document.styleRuns.first { $0.kind == .emphasis })
+        #expect(document.text.substring(utf16Range: emphasis.range) == "three")
+    }
+
+    /// A thematic break is a paragraph of a centered "⸻", unindented, as in Markdown.
+    @Test func thematicBreaksAreCenteredMarks() throws {
+        let document = try convert(xhtml(body: "<p>Before.</p><hr/><p>After.</p>"))
+        #expect(document.text == "Before.\n⸻\nAfter.")
+        let mark = 8..<9
+        #expect(document.styleRuns.contains(ChapterContent.StyleRun(range: mark, kind: .alignment(.center))))
+        #expect(document.styleRuns.contains(ChapterContent.StyleRun(range: mark, kind: .noIndent)))
+        #expect(document.styleRuns.filter { $0.range == mark }.count == 2)
     }
 
     @Test func sourceLineBreaksInsideAParagraphAreSpaces() throws {

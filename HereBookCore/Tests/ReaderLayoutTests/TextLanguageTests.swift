@@ -47,6 +47,26 @@ struct TextLanguageTests {
         #expect(TextLanguage.resolved(declared: "xq", text: Self.simplified) == "zh-Hans")
     }
 
+    /// Every Chinese language written in Han characters is set in PingFang: Cantonese,
+    /// Classical Chinese, Wu, Min Nan, Hakka ... A bare tag leaves the script to the text, as
+    /// "zh" does, and to the language's usual one when the text says nothing.
+    @Test func everyHanScriptChineseLanguageIsChinese() {
+        for tag in ["yue", "lzh", "wuu", "nan", "hak", "cmn", "gan", "hsn", "cjy", "cdo"] {
+            #expect(Self.fontName(declared: tag, text: Self.simplified) == "PingFangSC-Regular", "\(tag)")
+            #expect(Self.fontName(declared: tag, text: Self.traditional) == "PingFangTC-Regular", "\(tag)")
+        }
+        #expect(TextLanguage.resolved(declared: "yue", text: Self.traditional) == "yue-Hant")
+        #expect(TextLanguage.resolved(declared: "yue", text: "") == "yue")
+        #expect(TextStyle.chineseFaceName(for: "yue") == "PingFangTC-Regular")
+        #expect(TextStyle.chineseFaceName(for: "wuu") == "PingFangSC-Regular")
+        #expect(TextStyle.chineseFaceName(for: "yue-Hans-CN") == "PingFangSC-Regular")
+        #expect(TextStyle.chineseFaceName(for: "lzh-Hant") == "PingFangTC-Regular")
+        // Min Nan in Latin letters (Pe̍h-ōe-jī), Japanese and Korean are not.
+        #expect(TextStyle.chineseFaceName(for: "nan-Latn") == nil)
+        #expect(TextStyle.chineseFaceName(for: "ja") == nil)
+        #expect(TextStyle.chineseFaceName(for: "ko") == nil)
+    }
+
     /// The text carries the language for CoreText's line breaking and glyph forms, and the
     /// layout depends on it.
     @Test func theChaptersLanguageIsInItsTextAndLayout() {

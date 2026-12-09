@@ -34,6 +34,17 @@ import CoreModel
         #expect(TextNormalizer.normalize(family).scalarValues == family.scalarValues)
     }
 
+    /// Soft hyphens mark where a word may break; without them search and the voices see the
+    /// whole word. The offsets of the text around them carry over.
+    @Test func removesSoftHyphens() {
+        #expect(TextNormalizer.normalize("won\u{AD}der\u{AD}ful \u{AD} day") == "wonderful day")
+        #expect(TextNormalizer.normalizeLine("Hy\u{AD}phen") == "Hyphen")
+        let normalized = TextNormalizer.normalizeWithOffsets("in\u{AD}for\u{AD}ma\u{AD}tion")
+        #expect(normalized.text == "information")
+        #expect(normalized.range(forSourceRange: 0..<14) == 0..<11)
+        #expect(normalized.offset(forSourceOffset: 3) == 2)
+    }
+
     @Test func keepsAttachmentPlaceholders() {
         #expect(TextNormalizer.normalize(" \u{FFFC} \n text").scalarValues == "\u{FFFC}\ntext".scalarValues)
     }

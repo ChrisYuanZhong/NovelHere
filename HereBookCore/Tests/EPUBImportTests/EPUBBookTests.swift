@@ -125,7 +125,6 @@ enum EPUB2Fixture {
             identifier: "urn:uuid:1234",
             coverResource: "OEBPS/Images/\(EPUB2Fixture.imageName)"
         ))
-        #expect(!book.isFixedLayout)
     }
 
     @Test func spineKeepsOrderAndDropsMissingFiles() throws {
@@ -419,15 +418,11 @@ enum EPUB3Fixture {
         #expect(try !book.chapter(at: 3).isFrontMatter)
     }
 
-    @Test func fixedLayoutBooksOpenWithAFlag() throws {
+    @Test func fixedLayoutBooksOpenAsReflowable() throws {
         let opf = EPUB3Fixture.opf(extraMetadata: "<meta property=\"rendition:layout\">pre-paginated</meta>")
         let book = try EPUB3Fixture.builder(opf: opf).open()
-        #expect(book.isFixedLayout)
         #expect(book.chapterCount == 6)
         #expect(try book.chapter(at: 4).text == "Chapter 2\nIt went on.")
-
-        let reflowable = EPUB3Fixture.opf(extraMetadata: "<meta property=\"rendition:layout\">reflowable</meta>")
-        #expect(try !EPUB3Fixture.builder(opf: reflowable).open().isFixedLayout)
     }
 
     @Test func footnoteMarkersStayInTheText() throws {

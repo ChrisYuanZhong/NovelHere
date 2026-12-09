@@ -37,7 +37,8 @@ func utf16Length(ofUTF8 bytes: UnsafeBufferPointer<UInt8>) -> Int {
 
 /// Receives normalized paragraphs in order, with their byte offsets in the joined text, and
 /// produces the chapter index: a chapter starts at every heading line, and a stretch longer
-/// than `maxChapterLength` is cut at paragraph boundaries into parts of about `splitLength`.
+/// than `maxChapterLength` is cut at paragraph boundaries into parts of about `splitLength`
+/// (`ChapterCut.splitLength`).
 struct ChapterIndexBuilder {
     private struct Stretch {
         var title: String
@@ -90,7 +91,10 @@ struct ChapterIndexBuilder {
         }
         var current = stretch ?? Stretch(title: "", kind: nil, headingLength: 0, start: offset, end: offset, parts: [])
         stretch = nil   // keep `parts` uniquely referenced while it is edited
-        if let last = current.parts.indices.last, current.parts[last].length + 1 + length <= splitLength {
+        // A part under a quarter of `splitLength` takes the next paragraph whatever its length
+        // (as DOCX's do), so a heading never stands alone as a part.
+        if let last = current.parts.indices.last,
+           current.parts[last].length + 1 + length <= splitLength || current.parts[last].length < splitLength / 4 {
             current.parts[last].length += 1 + length
         } else {
             current.parts.append((offset, length))

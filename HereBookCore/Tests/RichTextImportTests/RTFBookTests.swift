@@ -282,12 +282,12 @@ import TXTImport
     @Test func longTextAndDenseFormattingAreRefused() throws {
         let directory = try TemporaryDirectory()
         let plain = try directory.write(RTF.document(RTF.body(String(repeating: "Long text. ", count: 200))), named: "long.rtf")
-        #expect(throws: BookImportError.malformed("longer than 1000 characters")) {
+        #expect(throws: BookImportError.tooLong) {
             try RTFBook(url: plain, chapterRules: ChapterRule.defaults, maxCharacters: 1_000, maxRuns: .max)
         }
         #expect(try RTFBook(url: plain, chapterRules: ChapterRule.defaults, maxCharacters: 3_000, maxRuns: .max).chapterCount == 1)
         let dense = try directory.write(RTF.document(String(repeating: #"{\b a}{\i a}\par"#, count: 100)), named: "dense.rtf")
-        #expect(throws: BookImportError.malformed("more than 50 runs of formatting")) {
+        #expect(throws: BookImportError.tooLong) {
             try RTFBook(url: dense, chapterRules: ChapterRule.defaults, maxCharacters: .max, maxRuns: 50)
         }
         #expect(try RTFBook(url: dense, chapterRules: ChapterRule.defaults, maxCharacters: .max, maxRuns: 1_000).chapterCount == 1)
