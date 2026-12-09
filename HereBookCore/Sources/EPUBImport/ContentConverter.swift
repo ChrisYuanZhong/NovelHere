@@ -35,8 +35,11 @@ struct StylesheetSource {
 /// carried over to the normalized text with `TextNormalizer.normalizeWithOffsets`.
 ///
 /// An item of an ordered list (`<ol>`) starts with its number, "2. ", as Markdown's do (the
-/// list's `start` and `reversed`, an item's `value`), except in a `<nav>`, whose lists are
-/// contents; a thematic break (`<hr>`) is a paragraph of a centered "⸻", which no voice
+/// list's `start`, `reversed` and `type`, "b. " or "ii. ", an item's `value`), except in a
+/// `<nav>`, whose lists are contents, and except when the item's text starts with that
+/// number itself ("2." or "2、", a list whose markers are hidden); an item whose first
+/// content is a nested list starts with both numbers, "1. 1. ", as a browser shows them.
+/// A thematic break (`<hr>`) is a paragraph of a centered "⸻", which no voice
 /// reads. Both come from the elements alone, so the text is the same whatever the book's
 /// styles say.
 ///
@@ -70,12 +73,14 @@ struct ContentConverter {
     private var headings: [(range: Range<Int>, titleAttribute: String?)] = []
     /// The "⸻" written for each `<hr>`.
     private var thematicBreaks: [Range<Int>] = []
-    /// The lists open around the current place, innermost last: the next item's number and
-    /// the step to the one after it for an ordered list, nil for another.
-    private var lists: [(next: Int, step: Int)?] = []
+    /// The lists open around the current place, innermost last: the next item's number, the
+    /// step to the one after it and the numbering (`type`: "1", "a", "A", "i", "I") for an
+    /// ordered list, nil for another.
+    private var lists: [(next: Int, step: Int, type: String)?] = []
     /// The number of the list item just opened ("3. "), written before its first text or
-    /// image; nil once written, and when the item has none.
-    private var pendingMarker: String?
+    /// image; nil once written, and when the item has none. `label` is the innermost item's
+    /// number alone ("3"), which the item's own text may already start with.
+    private var pendingMarker: (text: String, label: String)?
     /// Start -> end of each number written: an element that opens the item (`<li><em>`)
     /// starts after it, so the number is never emphasis, strong or a heading's title.
     private var markers: [Int: Int] = [:]
@@ -530,16 +535,18 @@ struct ContentConverter {
             let isReversed = node.attribute("reversed") != nil
             let start = node.attribute("start").flatMap(Self.integer)
                 ?? (isReversed ? node.children(named: "li").count : 1)
-            lists.append((start, isReversed ? -1 : 1))
+            lists.append((start, isReversed ? -1 : 1, node.attribute("type") ?? "1"))
         case "ul", "menu", "dir":
             lists.append(nil)
         case "li":
-            guard let list = lists.last, var counter = list else {
-                pendingMarker = nil
-                return
-            }
+            // An enclosing item whose number is still pending starts with this nested list.
+            let outer = pendingMarker
+            guard let list = lists.last, var counter = list else { return }
             if let value = node.attribute("value").flatMap(Self.integer) { counter.next = value }
-            pendingMarker = navigationDepth == 0 ? "\(counter.next). " : nil
+            if navigationDepth == 0 {
+                let label = Self.label(of: counter.next, type: counter.type)
+                pendingMarker = ((outer?.text ?? "") + label + ". ", label)
+            }
             counter.next += counter.step
             lists[lists.count - 1] = counter
         case "hr":
@@ -560,6 +567,52 @@ struct ContentConverter {
         }
     }
 
+    /// An item's number as its list's `type` writes it: "1", "a"/"A" (z, aa, ab, ...),
+    /// "i"/"I" (to 3,999); decimal for any other type and for a number those cannot write.
+    static func label(of number: Int, type: String) -> String {
+        switch type {
+        case "a" where number > 0, "A" where number > 0:
+            var letters = ""
+            var rest = number
+            while rest > 0 {
+                rest -= 1
+                letters = String(UnicodeScalar(UInt8(97 + rest % 26))) + letters
+                rest /= 26
+            }
+            return type == "A" ? letters.uppercased() : letters
+        case "i" where (1...3_999).contains(number), "I" where (1...3_999).contains(number):
+            let numerals = [
+                (1_000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"),
+                (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i"),
+            ]
+            var roman = ""
+            var rest = number
+            for (value, numeral) in numerals {
+                while rest >= value {
+                    roman += numeral
+                    rest -= value
+                }
+            }
+            return type == "I" ? roman.uppercased() : roman
+        default:
+            return String(number)
+        }
+    }
+
+    /// Whether an item's text starts with its own number ("3." or "3、" for "3"): a list
+    /// that hides its markers and writes them in the text.
+    static func startsWithNumber(_ text: Substring.UnicodeScalarView, label: String) -> Bool {
+        guard !label.isEmpty else { return false }
+        let rest = text.drop { $0.properties.isWhitespace }
+        let labelScalars = label.unicodeScalars
+        guard rest.starts(with: labelScalars) else { return false }
+        let after = rest.dropFirst(labelScalars.count)
+        guard let mark = after.first, mark == "." || mark == "\u{FF0E}" || mark == "\u{3001}" else { return false }
+        // "1.5 liters" is not a number "1".
+        guard let next = after.dropFirst().first else { return true }
+        return next.properties.numericType == nil
+    }
+
     /// An attribute's integer (`start="3"`, `value="-1"`); nil for anything else.
     private static func integer(_ value: String) -> Int? {
         Int(value.trimmingCharacters(in: .whitespaces)).flatMap { abs($0) < 1_000_000_000 ? $0 : nil }
@@ -570,7 +623,7 @@ struct ContentConverter {
         guard let marker = pendingMarker else { return }
         pendingMarker = nil
         let start = rawLength
-        for scalar in marker.unicodeScalars { append(scalar) }
+        for scalar in marker.text.unicodeScalars { append(scalar) }
         markers[start] = rawLength
     }
 
@@ -597,6 +650,12 @@ struct ContentConverter {
     }
 
     private mutating func appendText(_ text: String) {
+        if let marker = pendingMarker, text.unicodeScalars.contains(where: { !$0.properties.isWhitespace }),
+           Self.startsWithNumber(Substring(text).unicodeScalars, label: marker.label) {
+            // The item writes its number itself; an enclosing item's still goes first.
+            let outer = marker.text.dropLast(marker.label.count + 2)
+            pendingMarker = outer.isEmpty ? nil : (String(outer), "")
+        }
         for scalar in text.unicodeScalars {
             switch scalar.value {
             case 0x0A, 0x0B, 0x0C, 0x0D, 0x85:

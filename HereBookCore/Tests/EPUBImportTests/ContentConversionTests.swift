@@ -181,6 +181,38 @@ import CoreModel
         #expect(document.text.substring(utf16Range: emphasis.range) == "three")
     }
 
+    /// `type` gives letters or Roman numerals; an item that writes its own number is not
+    /// numbered twice; an item that starts with a nested list keeps its number.
+    @Test func orderedListItemsFollowTheTypeAndTheTextsOwnNumbers() throws {
+        let document = try convert(xhtml(body: """
+            <ol type="a"><li>apple</li><li value="27">aa</li></ol>
+            <ol type="I" start="3"><li>three</li><li>four</li></ol>
+            <ol type="i"><li>one</li></ol>
+            <ol style="list-style: none"><li>1. first</li><li> <span>2、second</span></li><li>3.5 liters</li></ol>
+            <ol><li><ol><li>inner</li><li>next</li></ol>tail</li><li>outer</li></ol>
+            <ol><li><ol><li>1. written</li></ol></li></ol>
+            """))
+        #expect(document.text == """
+            a. apple
+            aa. aa
+            III. three
+            IV. four
+            i. one
+            1. first
+            2、second
+            3. 3.5 liters
+            1. 1. inner
+            2. next
+            tail
+            2. outer
+            1. 1. written
+            """)
+        #expect(ContentConverter.label(of: 0, type: "a") == "0")
+        #expect(ContentConverter.label(of: 4_000, type: "I") == "4000")
+        #expect(ContentConverter.label(of: 52, type: "A") == "AZ")
+        #expect(ContentConverter.label(of: 1_994, type: "I") == "MCMXCIV")
+    }
+
     /// A thematic break is a paragraph of a centered "⸻", unindented, as in Markdown.
     @Test func thematicBreaksAreCenteredMarks() throws {
         let document = try convert(xhtml(body: "<p>Before.</p><hr/><p>After.</p>"))

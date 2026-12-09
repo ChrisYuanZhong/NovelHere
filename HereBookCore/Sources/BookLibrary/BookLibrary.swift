@@ -192,6 +192,8 @@ public actor BookLibrary: BookTextSource {
     /// - TXT and Markdown from the stored source: decoded with `options.txtEncoding`, else
     ///   with the encoding of the import (`BookRecord.sourceEncoding`); a new file is
     ///   detected again.
+    /// - `importedAt` is the time of this re-import for a new file; from the stored source
+    ///   the book keeps its import date (and so its place on the shelf).
     /// - No duplicate check. A book that does not exist, or that is deleted while it is
     ///   converted, is `.unknownBook`.
     ///
@@ -223,7 +225,12 @@ public actor BookLibrary: BookTextSource {
             txtEncoding: options.txtEncoding ?? storedEncoding, chapterRules: options.chapterRules)
         let staged = try BookStaging(layout: layout, progress: progress)
             .stage(source, bookID: bookID, copying: sourceURL, sourceHash: facts.sha256)
-        let book = record(of: source, staged: staged, bookID: bookID)
+        var book = record(of: source, staged: staged, bookID: bookID)
+        if url == nil {
+            // Decoded again from the stored file, not imported anew: the book keeps its
+            // place on the shelf (ordered by import date) and its Imported date.
+            book.importedAt = existing.importedAt
+        }
         try await commitReplacement(of: book, chapters: staged.chapters, from: staged.directory, sourceHash: facts.sha256)
         progress(ImportProgress(stage: .finished, convertedChapters: book.chapterCount, chapterCount: book.chapterCount))
         return book

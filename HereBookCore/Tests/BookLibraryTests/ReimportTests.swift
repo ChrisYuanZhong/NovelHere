@@ -64,8 +64,12 @@ import TXTImport
         #expect(again.metadata.title == "山路")
         #expect(try await wholeText() == garbled)
 
-        // With the right encoding.
+        // With the right encoding, later (Details' Text Encoding row): the book keeps its
+        // import date, and so its place on the shelf.
+        fixture.dates.advance(by: 3_600)
         let fixed = try await fixture.library.reimport(bookID: book.id, options: BookImportOptions(txtEncoding: SampleText.big5))
+        #expect(fixed.importedAt == book.importedAt)
+        #expect(try fixture.database.books.book(id: book.id)?.importedAt == book.importedAt)
         #expect(fixed.sourceEncoding == "big5-hkscs")
         #expect(fixed.metadata.title == "山路")
         #expect(fixed.chapterCount == 3)
