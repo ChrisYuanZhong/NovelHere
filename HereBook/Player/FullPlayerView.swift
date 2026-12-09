@@ -552,8 +552,9 @@ struct FullPlayerView: View {
             Button(role: .close) {
                 if onClose?(nil) != true { dismiss() }
             }
-            // Esc on a hardware keyboard closes the player (not the pull's preview of it).
-            .keyboardShortcut(isPreview ? nil : .cancelAction)
+            // Esc on a hardware keyboard closes the player (not the pull's preview of it). Off
+            // under Play First, whose Done has the key: keys go up from a presented sheet.
+            .keyboardShortcut(isPreview || showsPlayFirst ? nil : .cancelAction)
         }
         if let book = model.playing.book {
             // Always there, fading out as the layout goes large (`PlayerCollapse`).

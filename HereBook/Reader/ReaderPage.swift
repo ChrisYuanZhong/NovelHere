@@ -132,11 +132,13 @@ struct ReaderPage: View {
                     }
                 status
             }
-            // A hardware keyboard's shortcuts, off while anything covers the page.
+            // A hardware keyboard's shortcuts, off while anything covers the page (the arrows stay
+            // on under the compact player, which leaves the page usable).
             .background {
                 ReaderKeyboardShortcuts(
                     reader: reader, isReading: isReading,
                     isCovered: isShowingSheet || reader.playbackError != nil,
+                    arrowsCovered: isCoveringSheetUp || reader.playbackError != nil,
                     search: { present(.search) }, close: { present(.close) })
             }
             .overlay(alignment: .bottom) { bottomControls }
