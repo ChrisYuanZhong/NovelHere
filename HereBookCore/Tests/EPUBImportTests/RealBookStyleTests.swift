@@ -33,9 +33,11 @@ import CoreModel
         #expect(differing > 500)
         // Text, attachments and anchors of every chapter, and the heading, emphasis and strong
         // runs: both as the converter of 6870fe5 gave them, before the book's styles were read
-        // (measured 2026-12-01 and 2026-12-02).
-        #expect(digest.hex == "d6371af13c733e6e")
-        #expect(structure.hex == "a21b0ccc11aad96e")
+        // (measured 2026-12-01 and 2026-12-02), then with the import changes of decision 106
+        // (soft hyphens dropped, list numbers, the centered mark for <hr>; measured 2026-12-08:
+        // with those commits reverted the old values still came out).
+        #expect(digest.hex == "dca2b1a0b1e38faf")
+        #expect(structure.hex == "dd0b488dc505f764")
     }
 
     /// Found by the runs' kinds and where they lie, not by the book's words: its text is
