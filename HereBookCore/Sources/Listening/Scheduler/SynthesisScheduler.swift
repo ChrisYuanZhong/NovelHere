@@ -150,6 +150,10 @@ public actor SynthesisScheduler: SynthesisScheduling {
     var succeededConfigs: Set<String> = []
     /// Audio of complete pieces per voice: seconds, characters and pieces.
     var measuredAudio: [VoiceFingerprint: MeasuredAudio] = [:]
+    /// Each config's whole answers: seconds from sending to the last byte, and their
+    /// characters (owner question 20: a download's time on a voice of another service than
+    /// Azure).
+    var measuredSynthesis: [String: MeasuredSynthesis] = [:]
     var lastCheckRoundTrip: TimeInterval = 0
     /// Hosts whose latest reachability check failed (`LinkStatus.failedCheckInDegraded`,
     /// design-3 §7.3): cleared when a check passes or meets server trouble, and when the
@@ -450,6 +454,16 @@ public actor SynthesisScheduler: SynthesisScheduling {
         measuredPace(fingerprint)
     }
 
+    /// Seconds a config's server took per character to answer, from sending to the last
+    /// byte of its whole answers (owner question 20): the Download sheet times a download
+    /// on a voice of another service than Azure with it. Nil until its whole answers hold
+    /// `SchedulerTuning.measuredCharactersBeforeUse` characters.
+    public func measuredSynthesisSecondsPerCharacter(configID: String) -> Double? {
+        guard let measured = measuredSynthesis[configID],
+              measured.characters >= SchedulerTuning.measuredCharactersBeforeUse, measured.seconds > 0 else { return nil }
+        return measured.seconds / Double(measured.characters)
+    }
+
     /// A slot of the key's limiter for one call outside the scheduler (design-2 §7.4: the
     /// voice list, Play Sample), class `.voiceList`, so the call shares the key's starts,
     /// spacing and requests in flight with a book playing on the same key. A key not seen
@@ -490,6 +504,29 @@ public actor SynthesisScheduler: SynthesisScheduling {
                 return nil
             }
         }
+    }
+
+    /// "校准用量" (owner question 24): the key's usage this month set to `used`
+    /// (`UsageLedger.calibrate`). A key not seen yet gets its `KeyResources` with `terms`,
+    /// kept for the process, as `oneOffSlot` makes them.
+    public func calibrateUsage(keyFingerprint: String, used: Int, terms: KeyTerms = KeyTerms()) async {
+        let resources: KeyResources
+        if let existing = keys[keyFingerprint] {
+            resources = existing
+        } else {
+            resources = KeyResources(
+                fingerprint: keyFingerprint, terms: terms, usageStore: dependencies.usageStore,
+                clock: dependencies.clock, dates: dependencies.dates, diagnostics: dependencies.diagnostics)
+            keys[keyFingerprint] = resources
+        }
+        await resources.ledger.calibrate(used: used)
+    }
+
+    /// The key's limiter lets one request at a time be in flight (an OpenAI-compatible
+    /// voice's Requests at Once 1): a one-off call that got no slot waited for a piece of a
+    /// book, not for the key's rate. False for a key not seen yet.
+    public func answersOneAtATime(keyFingerprint: String) -> Bool {
+        keys[keyFingerprint]?.limiter.maxInFlightTotal == 1
     }
 
     // MARK: - For tests and the facade
@@ -536,4 +573,11 @@ struct MeasuredAudio: Sendable {
     var seconds: TimeInterval = 0
     var characters = 0
     var pieces = 0
+}
+
+/// What one config's whole answers took: seconds from sending to the last byte, and the
+/// characters sent (`SynthesisScheduler.measuredSynthesisSecondsPerCharacter`).
+struct MeasuredSynthesis: Sendable {
+    var seconds: TimeInterval = 0
+    var characters = 0
 }

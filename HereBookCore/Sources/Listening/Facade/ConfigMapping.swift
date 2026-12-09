@@ -25,7 +25,7 @@ extension SchedulerConfig {
 }
 
 extension ConfigSummary {
-    init(_ stored: StoredCloudConfig, link: LinkStatus?) {
+    init(_ stored: StoredCloudConfig, link: LinkStatus?, usageResetDay: Int = 1) {
         let shape = StoredConfigShape(stored)
         // The scheduler's rule for the size, with and without the user's value.
         func requestSize(_ value: Int?) -> Int {
@@ -43,6 +43,7 @@ extension ConfigSummary {
         usesKey = shape.usesKey
         requestsPerMinute = stored.requestsPerMinute ?? ProviderLimitDefaults.requestsPerMinute
         monthlyAllowance = stored.tier == .s0 ? nil : stored.monthlyAllowance ?? ProviderLimitDefaults.monthlyAllowance
+        self.usageResetDay = usageResetDay
     }
 }
 

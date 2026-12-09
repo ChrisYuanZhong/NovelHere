@@ -29,7 +29,15 @@ extension HereBookServices {
                     }
                 },
             ],
-            output: { fold in fold.stored.map { list in list.map { ConfigSummary($0, link: fold.link) } } })
+            output: { fold in
+                fold.stored.map { list in
+                    list.map { stored in
+                        // The key's day, as the meters count it (`UsageKey.resetDay`).
+                        let day = stored.keyFingerprint.map { UsageKey.resetDay(of: $0, in: list) } ?? 1
+                        return ConfigSummary(stored, link: fold.link, usageResetDay: day)
+                    }
+                }
+            })
     }
 
     public func setConfigEnabled(_ isEnabled: Bool, id: String) async throws(StorageError) {
@@ -57,6 +65,25 @@ extension HereBookServices {
     /// set it so; the editor saves it with its draft.
     func setConfigFirstRequestSize(_ size: Int?, id: String) async throws(StorageError) {
         try await editConfig(id) { $0.firstRequestSize = size.map(FirstRequestSize.clamped) }
+    }
+
+    /// "校准用量" (owner question 24): the usage this month of the key `configID` uses set
+    /// to `used`, the figure the provider shows (the key may also be used elsewhere). Every
+    /// voice on the key shows it. False when there is no such voice or it has no key.
+    @discardableResult
+    public func calibrateUsage(configID: String, used: Int) async -> Bool {
+        guard let stored = storedConfigs.first(where: { $0.id == configID }), let fingerprint = stored.keyFingerprint
+        else { return false }
+        let terms = KeyTerms(
+            requestsPerMinute: stored.requestsPerMinute ?? ProviderLimitDefaults.requestsPerMinute,
+            resetDay: UsageKey.resetDay(of: fingerprint, in: storedConfigs),
+            maxRequestsAtOnce: StoredConfigShape(stored).voice?.maxRequestsAtOnce)
+        await scheduler.calibrateUsage(keyFingerprint: fingerprint, used: max(used, 0), terms: terms)
+        return true
+    }
+
+    static func clampedResetDay(_ day: Int) -> Int {
+        min(max(day, UsagePeriod.resetDayRange.lowerBound), UsagePeriod.resetDayRange.upperBound)
     }
 
     /// The user's order, primary first (PLAN 5.4).

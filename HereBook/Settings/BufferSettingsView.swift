@@ -10,9 +10,6 @@ import TTSPlanning
 ///
 /// The words keep the short-term ahead buffer ("Buffer", 缓冲) apart from Downloads
 /// (离线下载), as the owner asked (design-3 §1).
-///
-/// The options do not say what they use of the monthly allowance ("每次定位约使用 x%"):
-/// the facade does not price them yet.
 struct BufferSettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var pending = PendingChanges()

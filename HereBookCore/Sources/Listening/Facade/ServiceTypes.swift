@@ -80,6 +80,10 @@ public struct ConfigSummary: Sendable, Equatable, Identifiable {
     /// The monthly allowance the meters show; nil when the voice has none (a server without
     /// a monthly quota: its row's tier is S0).
     public var monthlyAllowance: Int? = ProviderLimitDefaults.monthlyAllowance
+    /// The day of the month (1...28, UTC) the usage month of the voice's key starts: that of
+    /// the first of the key's configs that sets one, else 1 (owner question 24). The
+    /// editors' Advanced page shows and changes it.
+    public var usageResetDay: Int = 1
 
     /// The voice is one the editor can show: Azure or OpenAI-compatible.
     public var isEditable: Bool { unsupportedReason == nil && (azure != nil || openAICompatible != nil) }

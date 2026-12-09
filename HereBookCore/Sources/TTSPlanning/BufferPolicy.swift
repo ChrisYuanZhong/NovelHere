@@ -152,17 +152,6 @@ public struct BufferPolicy: Sendable, Hashable {
         SeekBuyingDefaults.aheadGrowthFactor * max(playbackRunSeconds, 0) < nearTargetSeconds
     }
 
-    /// Share of a monthly allowance that filling the whole ahead buffer once uses
-    /// ("每次定位约使用 x% 月额度", PLAN 6.3; not shown yet). Every character counts once
-    /// (decision 98).
-    public func aheadAllowanceShare(
-        billablePerCharacter: Double = 1,
-        monthlyAllowance: Int = ProviderLimitDefaults.monthlyAllowance
-    ) -> Double {
-        guard monthlyAllowance > 0 else { return 0 }
-        return Double(aheadTargetCharacters) * billablePerCharacter / Double(monthlyAllowance)
-    }
-
     // MARK: - Concurrency
 
     /// Playback-class requests allowed in flight while the config is `healthy` (PLAN 6.3):

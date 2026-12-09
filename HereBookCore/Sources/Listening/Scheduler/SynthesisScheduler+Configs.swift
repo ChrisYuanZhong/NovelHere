@@ -40,6 +40,7 @@ extension SynthesisScheduler {
             heldForSecrets.remove(gone.id)
             lastStates[gone.id] = nil
             firstBytes[gone.id] = nil
+            measuredSynthesis[gone.id] = nil
         }
         gate.setOrder(roster.usable.map(\.id))
         if let held = heldNextConfigID, roster.usable(held) == nil { heldNextConfigID = nil }

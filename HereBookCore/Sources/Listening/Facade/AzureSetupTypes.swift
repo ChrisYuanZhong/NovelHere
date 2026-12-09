@@ -254,10 +254,13 @@ public struct AzureVoiceChanges: Sendable, Equatable {
     public var isEnabled: Bool?
     /// The voice's own speed (requests-6 decision 49), `PlaybackRate.range`.
     public var speed: Double?
+    /// The day the usage month starts (1...28, UTC; owner question 24), for every voice on
+    /// the key.
+    public var usageResetDay: Int?
 
     public init(
         edits: [AzureVoiceEdit] = [], requestSize: Int? = nil, firstRequestSize: Int? = nil, tier: ConfigTier? = nil,
-        isEnabled: Bool? = nil, speed: Double? = nil
+        isEnabled: Bool? = nil, speed: Double? = nil, usageResetDay: Int? = nil
     ) {
         self.edits = edits
         self.requestSize = requestSize
@@ -265,11 +268,13 @@ public struct AzureVoiceChanges: Sendable, Equatable {
         self.tier = tier
         self.isEnabled = isEnabled
         self.speed = speed
+        self.usageResetDay = usageResetDay
     }
 
     /// Nothing differs from the saved voice.
     public var isEmpty: Bool {
         edits.isEmpty && requestSize == nil && firstRequestSize == nil && tier == nil && isEnabled == nil && speed == nil
+            && usageResetDay == nil
     }
 }
 

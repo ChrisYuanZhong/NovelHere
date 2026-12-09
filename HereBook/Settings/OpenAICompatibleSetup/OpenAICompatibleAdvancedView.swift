@@ -6,10 +6,14 @@ import TTSConfig
 /// Advanced of an OpenAI-compatible voice (decision 96), for the setup's page 2 and the
 /// voice editor: whether the server makes the speed, the two request sizes, the server's
 /// limits (requests at once, requests per minute, monthly allowance), how long to wait for
-/// an answer, and extra fields for the request. Changes go to the setup's options or the
-/// editor's draft, never straight to a saved voice.
+/// an answer, and extra fields for the request; for a saved voice also its usage month's
+/// first day and Calibrate Usage (`UsageSettingsSection`). Changes go to the setup's options
+/// or the editor's draft, never straight to a saved voice.
 struct OpenAICompatibleAdvancedView: View {
     @Binding var values: OpenAICompatibleOptionValues
+    /// A saved voice (the editor): its usage settings, the day bound to the editor's draft
+    /// (owner question 24). Nil in the setup.
+    var usage: (configID: String, resetDay: Binding<Int>)?
 
     @State private var extraText = ""
     @State private var extraProblem: OpenAICompatibleOptionValues.ExtraFieldsProblem?
@@ -52,6 +56,10 @@ struct OpenAICompatibleAdvancedView: View {
             }
 
             allowanceSection
+
+            if let usage {
+                UsageSettingsSection(configID: usage.configID, resetDay: usage.resetDay)
+            }
 
             Section {
                 Picker("Wait for an Answer", selection: $values.responseTimeoutSeconds) {

@@ -78,6 +78,8 @@ enum OpenAICompatibleText {
             String(localized: "The server didn't accept this API key.", comment: "OpenAI-compatible setup: 401 or 403 with the key.")
         case .busy:
             String(localized: "The server is busy. Try again in a minute.", comment: "OpenAI-compatible setup: 429, or no slot of the server's limits.")
+        case .answeringAnotherRequest:
+            String(localized: "The server is answering another request. Try again when it's done.", comment: "Play Sample, Refresh or Add Voice's check on a server that answers one request at a time (Requests at Once 1): a piece of a book is in flight there, and no slot came within 5 seconds.")
         case .serverProblem:
             String(localized: "The server had a problem. Try again later.", comment: "OpenAI-compatible setup: 5xx.")
         case .badRequest, .noVoices:

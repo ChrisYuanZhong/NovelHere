@@ -203,6 +203,25 @@ private func makeLedger(
         #expect(await ledger.totals().committed == 0)
     }
 
+    /// 校准用量 (owner question 24): the provider's figure is what was received and lost
+    /// together, so the meter's used (received + lost) shows it; in flight counts on top.
+    @Test func calibratingToTheProvidersFigureKeepsTheLost() async {
+        let ledger = makeLedger()
+        await ledger.commit(await ledger.reserve(billable: 1000))
+        await ledger.markLost(await ledger.reserve(billable: 200))
+        let pending = await ledger.reserve(billable: 50)
+
+        await ledger.calibrate(used: 5000)
+        #expect(await ledger.totals() == UsageTotals(committed: 4800, lost: 200, pending: 50))
+        await ledger.commit(pending)
+        #expect(await ledger.totals() == UsageTotals(committed: 4850, lost: 200, pending: 0))
+        // A figure below what was lost leaves nothing received, never a negative count.
+        await ledger.calibrate(used: 100)
+        #expect(await ledger.totals() == UsageTotals(committed: 0, lost: 200, pending: 0))
+        await ledger.calibrate(used: -5)
+        #expect(await ledger.totals().committed == 0)
+    }
+
     @Test func totalsPersistAndUnsettledRequestsOfADeadProcessBecomeLost() async {
         let store = InMemoryUsageStore()
         let first = makeLedger(store: store)

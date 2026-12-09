@@ -312,6 +312,16 @@ extension HereBookServices {
         let titles = Dictionary(outline.chapters.map { ($0.index, $0.title) }, uniquingKeysWith: { first, _ in first })
         let freeBytes = await freeSpace()
         let used = await usedThisMonth(keyFingerprint: chosen.keyFingerprint)
+        // Azure's figure times an Azure voice; another service's voice is timed by what its
+        // own server took, and not at all before that was measured (owner question 20).
+        let synthesisTime: DownloadEstimate.SynthesisTime
+        if chosen.voice.azure != nil {
+            synthesisTime = .azure
+        } else if let measured = await scheduler.measuredSynthesisSecondsPerCharacter(configID: chosen.configID) {
+            synthesisTime = .measured(secondsPerCharacter: measured)
+        } else {
+            synthesisTime = .unmeasured
+        }
         return .ready(DownloadPlan(
             bookID: bookID, bookTitle: outline.metadata.title, starts: starts, defaultStart: defaultStart, voice: voice,
             failoverCandidates: failover, speed: speed, book: book, pace: pace,
@@ -322,7 +332,7 @@ extension HereBookServices {
             isOnDeviceVoiceChosen: link.outlook == .unavailable(.onDeviceVoiceChosen), playFirstOrder: settings.playFirstOrder,
             bookLanguage: outline.metadata.language, chapterTitles: titles, freeBytes: freeBytes,
             maxStartsPerMinute: RateLimiterConfiguration(requestsPerMinute: chosen.requestsPerMinute).downloadMaxStartsPerWindow,
-            maxRequestsAtOnce: chosen.maxRequestsAtOnce))
+            maxRequestsAtOnce: chosen.maxRequestsAtOnce, synthesisTime: synthesisTime))
     }
 
     // MARK: - The estimate and the range
@@ -359,7 +369,7 @@ extension HereBookServices {
             maxStartsPerMinute: plan.maxStartsPerMinute, maxRequestsAtOnce: plan.maxRequestsAtOnce,
             hasUnfinishedDownload: plan.downloadsAhead > 0,
             startingVoiceMayBeOut: plan.voice.mayBeOutOfQuota ? plan.voice.displayName : nil,
-            canFailOver: !plan.failoverCandidates.isEmpty))
+            canFailOver: !plan.failoverCandidates.isEmpty, synthesisTime: plan.synthesisTime))
         return DownloadPlanEstimate(
             start: chosen.kind, hours: hours, range: range,
             endChapterTitle: await chapterTitle(range.end.chapterIndex, of: plan), figures: figures, isExact: exact)

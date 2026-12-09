@@ -359,6 +359,14 @@ public actor UsageLedger {
         if unread[period] != nil { unread[period] = true }
     }
 
+    /// "校准用量" (owner question 24): this month's count set to `used`, the figure the
+    /// provider shows for the key, which may also be used elsewhere. What was sent and lost
+    /// is part of what the provider counted, so it stays, and received is the rest (never
+    /// below 0); requests still in flight count on top, as they settle.
+    public func calibrate(used: Int) {
+        setCommitted(max(used, 0) - totals().lost)
+    }
+
     /// Changes the reset day (clamped to 1...28). If that starts a period with no record,
     /// the usage so far is carried into it rather than shown as zero.
     public func setResetDay(_ day: Int) {

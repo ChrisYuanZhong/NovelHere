@@ -90,4 +90,25 @@ import TTSControl
         #expect(await busy.value == nil)
         held.settle(refund: false)
     }
+
+    /// Owner question 28: a key whose limiter lets one request at a time be in flight
+    /// (Requests at Once 1) says so, so a call that got no slot is worded "answering another
+    /// request" rather than "busy". A key with no such cap, or one not seen yet, does not.
+    @Test func aOneAtATimeKeySaysSo() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        await harness.start([])
+        #expect(await !harness.scheduler.answersOneAtATime(keyFingerprint: "fp-one"))
+        let one = try #require(await harness.scheduler.oneOffSlot(
+            keyFingerprint: "fp-one", terms: KeyTerms(maxRequestsAtOnce: 1)))
+        one.settle(refund: true)
+        #expect(await harness.scheduler.answersOneAtATime(keyFingerprint: "fp-one"))
+        let any = try #require(await harness.scheduler.oneOffSlot(keyFingerprint: "fp-any"))
+        any.settle(refund: true)
+        #expect(await !harness.scheduler.answersOneAtATime(keyFingerprint: "fp-any"))
+        let two = try #require(await harness.scheduler.oneOffSlot(
+            keyFingerprint: "fp-two", terms: KeyTerms(maxRequestsAtOnce: 2)))
+        two.settle(refund: true)
+        #expect(await !harness.scheduler.answersOneAtATime(keyFingerprint: "fp-two"))
+    }
 }

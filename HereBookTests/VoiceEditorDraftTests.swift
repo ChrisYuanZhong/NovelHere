@@ -273,4 +273,35 @@ import TTSControl
         #expect(draft.isEnabled)
         #expect(draft.changes(from: saved) == AzureVoiceChanges(speed: 1.2))
     }
+
+    /// Owner question 24: the usage day on Advanced is a change saved by the checkmark; the
+    /// day set from another voice on the key is followed while untouched here.
+    @Test func theUsageDayIsAChangeAndFollowsTheKey() throws {
+        var saved = Self.saved()
+        saved.usageResetDay = 5
+        var draft = try Self.draft(saved)
+        #expect(draft.usageResetDay == 5)
+        draft.usageResetDay = 15
+        #expect(draft.changes(from: saved) == AzureVoiceChanges(usageResetDay: 15))
+        draft.usageResetDay = 5
+        #expect(!draft.hasChanges(from: saved))
+
+        saved.usageResetDay = 9
+        draft.follow(saved)
+        #expect(draft.usageResetDay == 9)
+        draft.usageResetDay = 20
+        saved.usageResetDay = 12
+        draft.follow(saved)
+        #expect(draft.changes(from: saved) == AzureVoiceChanges(usageResetDay: 20))
+    }
+
+    /// Calibrate Usage takes the digits typed or pasted ("123,456"), and nothing without any.
+    @Test func theCalibrationFigureIsItsDigits() {
+        #expect(UsageSettingsSection.figure("123,456") == 123_456)
+        #expect(UsageSettingsSection.figure(" 42 ") == 42)
+        #expect(UsageSettingsSection.figure("") == nil)
+        #expect(UsageSettingsSection.figure("abc") == nil)
+        #expect(UsageSettingsSection.figure("1234567890123") == nil)
+        #expect(UsageSettingsSection.figure("١٢٣") == nil)
+    }
 }

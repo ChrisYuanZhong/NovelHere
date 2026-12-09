@@ -103,11 +103,14 @@ public struct OpenAICompatibleVoiceChanges: Sendable, Equatable {
     public var monthlyAllowance: MonthlyAllowance?
     public var isEnabled: Bool?
     public var speed: Double?
+    /// The day the usage month starts (1...28, UTC; owner question 24), for every voice on
+    /// the key (or the keyless server).
+    public var usageResetDay: Int?
 
     public init(
         name: String? = nil, config: OpenAICompatibleVoiceConfig? = nil, requestSize: Int? = nil,
         firstRequestSize: Int? = nil, requestsPerMinute: Int? = nil, monthlyAllowance: MonthlyAllowance? = nil,
-        isEnabled: Bool? = nil, speed: Double? = nil
+        isEnabled: Bool? = nil, speed: Double? = nil, usageResetDay: Int? = nil
     ) {
         self.name = name
         self.config = config
@@ -117,11 +120,12 @@ public struct OpenAICompatibleVoiceChanges: Sendable, Equatable {
         self.monthlyAllowance = monthlyAllowance
         self.isEnabled = isEnabled
         self.speed = speed
+        self.usageResetDay = usageResetDay
     }
 
     public var isEmpty: Bool {
         name == nil && config == nil && requestSize == nil && firstRequestSize == nil && requestsPerMinute == nil
-            && monthlyAllowance == nil && isEnabled == nil && speed == nil
+            && monthlyAllowance == nil && isEnabled == nil && speed == nil && usageResetDay == nil
     }
 }
 
@@ -282,6 +286,7 @@ extension HereBookServices {
         }
         if let isEnabled = changes.isEnabled { row.isEnabled = isEnabled }
         if let speed = changes.speed { row.speed = PlaybackRate.normalized(speed, in: OpenAICompatibleVoiceConfig.speedRange) }
+        if let day = changes.usageResetDay { row.usageResetDay = Self.clampedResetDay(day) }
         let before = saved.atSpeed(stored.speed ?? PlaybackRate.normal).fingerprint
         let after = config.atSpeed(row.speed ?? PlaybackRate.normal).fingerprint
         let affectsAudio = before != after
@@ -297,7 +302,10 @@ extension HereBookServices {
         }
         if affectsAudio { configRevision += 1 }
         do throws(StorageError) {
-            try await database.cloudConfigs.update(row, knownSecrets: secrets ?? ConfigSecrets())
+            // A new usage day is the key's: written on its other configs in the same
+            // transaction (owner question 24).
+            try await database.cloudConfigs.update(
+                row, knownSecrets: secrets ?? ConfigSecrets(), setsKeyUsageResetDay: changes.usageResetDay != nil)
         } catch {
             await pushConfigs()
             if affectsAudio { await retuneAfterOpenAICompatibleEdit(configID: id, previousFingerprint: before) }

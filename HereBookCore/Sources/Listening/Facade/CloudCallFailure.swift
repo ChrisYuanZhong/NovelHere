@@ -32,6 +32,10 @@ public enum CloudCallFailure: Error, Equatable, Sendable {
     /// 429, or no slot of the key's limiter within 5 s. "Azure is busy. Try again in a
     /// minute."
     case busy
+    /// No slot within 5 s on a server that answers one request at a time (Requests at
+    /// Once 1): a piece of a book is in flight there. "The server is answering another
+    /// request. Try again when it's done."
+    case answeringAnotherRequest
     /// 5xx. "Azure had a problem. Try again later."
     case serverProblem
     /// 400 or another 4xx: an app bug. "Azure couldn't use this request."

@@ -330,6 +330,43 @@ import TTSControl
         #expect(try await database.cloudConfigs.all().count == 2)
     }
 
+    /// Owner question 24: the usage day is the key's, so an update that sets it for the key
+    /// writes it on every config with that key and on no other, and only that column of the
+    /// others, in the same transaction as the edited row.
+    @Test func theUsageResetDayIsSetOnEveryConfigOfTheKey() async throws {
+        let (database, _) = try makeDatabase()
+        try await database.cloudConfigs.insert(Self.imported())
+        var renamed = Self.imported(id: "config-2")
+        renamed.name = "Second"
+        try await database.cloudConfigs.insert(renamed)
+        var other = Self.imported(id: "config-3")
+        other.keyFingerprint = "another-key-fpr"
+        try await database.cloudConfigs.insert(other)
+
+        var edited = try #require(try await database.cloudConfigs.config(id: "config-1"))
+        edited.name = "Edited"
+        edited.usageResetDay = 15
+        try await database.cloudConfigs.update(edited, setsKeyUsageResetDay: true)
+        let first = try #require(try await database.cloudConfigs.config(id: "config-1"))
+        #expect(first.usageResetDay == 15 && first.name == "Edited")
+        let second = try #require(try await database.cloudConfigs.config(id: "config-2"))
+        #expect(second.usageResetDay == 15 && second.name == "Second")
+        #expect(try await database.cloudConfigs.config(id: "config-3")?.usageResetDay == nil)
+
+        // Without it, only the edited row changes.
+        edited.usageResetDay = 3
+        try await database.cloudConfigs.update(edited)
+        #expect(try await database.cloudConfigs.all().map(\.usageResetDay) == [3, 15, nil])
+
+        // An edited row that is gone writes nothing on the others.
+        var gone = edited
+        gone.id = "gone"
+        await #expect(throws: StorageError.notFound) {
+            try await database.cloudConfigs.update(gone, setsKeyUsageResetDay: true)
+        }
+        #expect(try await database.cloudConfigs.all().map(\.usageResetDay) == [3, 15, nil])
+    }
+
     @Test(arguments: ConfigTier.allCases)
     func everyTierCanBeStored(_ tier: ConfigTier) async throws {
         let (database, _) = try makeDatabase()

@@ -51,9 +51,11 @@ private struct OpenAICompatibleEditorForm: View {
                     if hasChanges { toolbar(config) }
                 }
                 .onDisappear { editor.sample.stop() }
-                // The saved speed or switch changed outside the editor: untouched fields follow.
+                // The saved speed or switch changed outside the editor, or the usage day by
+                // another voice on the key: untouched fields follow.
                 .onChange(of: config.speed, followSaved)
                 .onChange(of: config.isEnabled, followSaved)
+                .onChange(of: config.usageResetDay, followSaved)
                 .saveFailureAlert($editor.failure)
                 .cloudConsentSheet(isPresented: $editor.isAskingConsent)
                 .confirmationDialog(
@@ -165,7 +167,8 @@ private struct OpenAICompatibleEditorForm: View {
 
             Section {
                 NavigationLink("Advanced") {
-                    OpenAICompatibleAdvancedView(values: $editor.draft.options)
+                    OpenAICompatibleAdvancedView(
+                        values: $editor.draft.options, usage: (configID, $editor.draft.usageResetDay))
                 }
             }
 

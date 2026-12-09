@@ -79,7 +79,14 @@ struct DownloadEstimateSection: View {
             }
         }
         LabeledContent {
-            Text(DownloadText.approximately(DownloadText.duration(figures.downloadSeconds)))
+            // A voice of another service than Azure has no time until its own server's is
+            // measured (owner question 20).
+            if let seconds = figures.downloadSeconds {
+                Text(DownloadText.approximately(DownloadText.duration(seconds)))
+            } else {
+                Text(verbatim: "–")
+                    .accessibilityLabel(Text("Not measured yet", comment: "Download sheet, Estimate: what VoiceOver says for the Download Time of a voice whose server has not been timed yet (shown as a dash)."))
+            }
         } label: {
             Text("Download Time", comment: "Download sheet, Estimate: how long downloading takes (design-3 §3.5).")
         }

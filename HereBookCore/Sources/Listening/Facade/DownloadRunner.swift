@@ -318,8 +318,12 @@ actor DownloadRunner {
                 pendingVoice[id] = manual
                 await apply(.voiceSwitched(id, .manual))
             } else {
-                _ = try? await dependencies.store.addVoice(manual, to: id)
+                let store = dependencies.store
+                let written = await writeOnce("voice", of: id) { () async throws(StorageError) in
+                    _ = try await store.addVoice(manual, to: id)
+                }
                 await refreshRows()
+                return written
             }
             return true
         }
@@ -355,8 +359,8 @@ actor DownloadRunner {
 
     /// The range is covered: a top-up or the end (design-3 §4.2).
     private func covered(_ id: DownloadID) async {
-        guard machine.entry(id)?.state == .active, var row = row(id) else { return }
-        row = await countCovered(row)
+        guard machine.entry(id)?.state == .active, let current = row(id),
+              let row = await countCovered(current) else { return }
         let seconds = await held(by: row).seconds
         if let extended = await dependencies.hooks.topUp(row, seconds), extended.end > row.end {
             pendingEnd[id] = extended
@@ -476,17 +480,19 @@ actor DownloadRunner {
         case .write(let ids):
             switch event {
             case .resume(let id), .downloadMissingParts(let id):
-                _ = await retried { () async throws(StorageError) in try await store.moveToBack(id: id) }
+                await writeOnce("queue place", of: id) { () async throws(StorageError) in try await store.moveToBack(id: id) }
             case .downloadNext(let id):
                 let running = machine.running
-                _ = await retried { () async throws(StorageError) in try await store.moveNext(id: id, after: running) }
+                await writeOnce("queue place", of: id) { () async throws(StorageError) in
+                    try await store.moveNext(id: id, after: running)
+                }
             default:
                 break
             }
             for id in ids {
                 guard let entry = machine.entry(id) else { continue }
                 let detail = entry.pauseDetail?.rawValue
-                _ = await retried { () async throws(StorageError) in
+                await writeOnce("state", of: id) { () async throws(StorageError) in
                     try await store.setState(id: id, state: entry.state, reason: entry.pauseReason, detail: detail)
                 }
             }
@@ -495,19 +501,15 @@ actor DownloadRunner {
             await checkpoint(id)
         case .writeVoice(let id):
             guard let voice = pendingVoice.removeValue(forKey: id) else { return }
-            if case .failure(let error) = await retried({ () async throws(StorageError) in
+            await writeOnce("voice", of: id) { () async throws(StorageError) in
                 _ = try await store.addVoice(voice, to: id)
-            }) {
-                await perform(machine.handle(.checkpointFailed(id, diskFull: Self.isDiskFull(error))), for: event)
             }
             await refreshRows()
         case .writeEnd(let id):
             guard let extended = pendingEnd.removeValue(forKey: id) else { return }
-            // Two failures pause the download (rule 6): with its old end it has nothing to do.
-            if case .failure(let error) = await retried({ () async throws(StorageError) in
+            // A failure pauses the download (rule 6): with its old end it has nothing to do.
+            await writeOnce("end", of: id) { () async throws(StorageError) in
                 try await store.setEnd(id: id, end: extended.end, totalCharacters: extended.totalCharacters, isTopUp: true)
-            }) {
-                await perform(machine.handle(.checkpointFailed(id, diskFull: Self.isDiskFull(error))), for: event)
             }
             await refreshRows()
         case .writeKeptEnd(let id):
@@ -517,7 +519,7 @@ actor DownloadRunner {
                 removedRows[id] = row
                 pendingRelease[id] = await removable(row)
             }
-            _ = await retried { () async throws(StorageError) in try await store.remove(id: id) }
+            await writeOnce("removal", of: id) { () async throws(StorageError) in try await store.remove(id: id) }
             await refreshRows()
             await pushSources()
         case .releaseAudio(let id):
@@ -617,21 +619,16 @@ actor DownloadRunner {
     // MARK: - Writing
 
     /// The checkpoint of the last stored piece: cursor, covered and counted characters
-    /// (design-3 §4.4 rule 3). Two failures pause the download (rule 6).
+    /// (design-3 §4.4 rule 3). A failure pauses the download (rule 6).
     private func checkpoint(_ id: DownloadID) async {
         guard let stored = lastStored.removeValue(forKey: id), let row = row(id) else { return }
         // Below the whole until the range is covered (`countCovered`): a count that started
         // from an estimate of what was held may reach it sooner.
         let done = min(row.doneCharacters + stored.characters, max(row.totalCharacters - 1, row.doneCharacters))
         let store = dependencies.store
-        let result = await retried { () async throws(StorageError) in
+        await writeOnce("checkpoint", of: id) { () async throws(StorageError) in
             try await store.checkpoint(
                 id: id, cursor: stored.cursor ?? row.cursor, doneCharacters: done, countedDelta: stored.counted)
-        }
-        if case .failure(let error) = result {
-            Self.logger.error("checkpoint failed \(id.rawValue, privacy: .public)")
-            await perform(machine.handle(.checkpointFailed(id, diskFull: Self.isDiskFull(error))), for: .checkpointFailed(id, diskFull: Self.isDiskFull(error)))
-            await pushDemand()
         }
         await refreshRows()
     }
@@ -647,7 +644,7 @@ actor DownloadRunner {
             totalCharacters: row.totalCharacters, heldUnits: text.heldUnits, rangeUnits: text.rangeUnits)
         guard held > 0 else { return }
         let store = dependencies.store
-        _ = await retried { () async throws(StorageError) in
+        await writeOnce("held count", of: id) { () async throws(StorageError) in
             try await store.checkpoint(id: id, cursor: row.cursor, doneCharacters: held, countedDelta: 0)
         }
         await refreshRows()
@@ -664,17 +661,14 @@ actor DownloadRunner {
     /// Every sentence of the range is settled: all of it is done, whoever bought its audio
     /// (this download, playback's ahead buffer or buying while it ran, an earlier download).
     /// The cursor goes to the end, as the scheduler's does once everything is stored. The
-    /// row as written, or as it was when the write failed.
-    private func countCovered(_ row: StoredDownload) async -> StoredDownload {
+    /// row as written; nil when the write failed, which paused the download.
+    private func countCovered(_ row: StoredDownload) async -> StoredDownload? {
         let store = dependencies.store
-        let result = await retried { () async throws(StorageError) in
+        let written = await writeOnce("covered count", of: row.id) { () async throws(StorageError) in
             try await store.checkpoint(id: row.id, cursor: row.end, doneCharacters: row.totalCharacters, countedDelta: 0)
         }
-        guard case .success = result else {
-            Self.logger.error("covered count not written \(row.id.rawValue, privacy: .public)")
-            return row
-        }
         await refreshRows()
+        guard written else { return nil }
         return self.row(row.id) ?? row
     }
 
@@ -687,10 +681,10 @@ actor DownloadRunner {
         }
         let end = DownloadMachine.keptEnd(start: row.start, end: row.end, storedPieceEnds: ends)
         let store = dependencies.store
-        _ = await retried { () async throws(StorageError) in
+        await writeOnce("kept end", of: id) { () async throws(StorageError) in
             try await store.setEnd(id: id, end: end, totalCharacters: row.doneCharacters, isTopUp: false)
         }
-        _ = await retried { () async throws(StorageError) in try await store.setState(id: id, state: .finished) }
+        await writeOnce("state", of: id) { () async throws(StorageError) in try await store.setState(id: id, state: .finished) }
         await refreshRows()
         await pushSources()
     }
@@ -705,18 +699,25 @@ actor DownloadRunner {
         return DownloadRelease.removable(row.hold, others: others, pieces: pieces, reserved: reserved)
     }
 
-    /// Runs a write, and once more if it fails (design-3 §4.4 rule 6).
-    private func retried(_ write: () async throws(StorageError) -> Void) async -> Result<Void, StorageError> {
+    /// Runs a write of the downloads table once (design-3 §4.4 rule 6, owner question 29):
+    /// nothing is tried again. A failure is logged and pauses the download when it runs
+    /// (`checkpointFailed`: "Paused: couldn't save progress", or "not enough storage" for a
+    /// full disk), so it stays paused until Resume. Returns whether the write succeeded.
+    @discardableResult
+    private func writeOnce(
+        _ what: String, of id: DownloadID, _ write: () async throws(StorageError) -> Void
+    ) async -> Bool {
         do throws(StorageError) {
             try await write()
-            return .success(())
+            return true
         } catch {
-            do throws(StorageError) {
-                try await write()
-                return .success(())
-            } catch {
-                return .failure(error)
-            }
+            let diskFull = Self.isDiskFull(error)
+            Self.logger.error(
+                "\(what, privacy: .public) not written for \(id.rawValue, privacy: .public): \(String(describing: error), privacy: .public)")
+            // Through `apply`, also from outside one (`covered`, `countHeld`): the timer is
+            // armed again and the records are published with the pause.
+            await apply(.checkpointFailed(id, diskFull: diskFull))
+            return false
         }
     }
 
@@ -918,14 +919,20 @@ actor DownloadRunner {
     }
 
     /// Listening seconds stored, and of the whole range at the pace they had (the request
-    /// when nothing is stored yet).
-    private func listeningTimes(_ row: StoredDownload) async -> (done: TimeInterval, total: TimeInterval) {
+    /// when nothing is stored yet). The whole is nil for the rest of the book with nothing
+    /// stored yet (owner question 21): the card and the notification say it has not started
+    /// downloading instead of "0 min of 0 min".
+    private func listeningTimes(_ row: StoredDownload) async -> (done: TimeInterval, total: TimeInterval?) {
         let stored = await held(by: row)
         let total: TimeInterval
         if row.doneCharacters > 0, stored.seconds > 0 {
             total = stored.seconds * Double(max(row.totalCharacters, row.doneCharacters)) / Double(row.doneCharacters)
+        } else if let requested = row.requestedSeconds, requested > 0 {
+            total = requested
+        } else if stored.seconds > 0 {
+            total = stored.seconds
         } else {
-            total = row.requestedSeconds ?? 0
+            return (0, nil)
         }
         return (stored.seconds, max(total, stored.seconds))
     }

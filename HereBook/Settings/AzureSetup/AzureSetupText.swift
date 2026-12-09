@@ -200,7 +200,8 @@ enum AzureSetupText {
             String(localized: "Server voices are off until you agree to send the text being read to the voices' servers.")
         case .canceled:
             nil
-        case .invalidAddress, .notOpenAICompatible, .serverWantsKey, .serverKeyRejected, .serverRefused:
+        case .invalidAddress, .notOpenAICompatible, .serverWantsKey, .serverKeyRejected, .serverRefused,
+             .answeringAnotherRequest:
             // An OpenAI-compatible server's own (decision 96).
             OpenAICompatibleText.message(failure)
         }
