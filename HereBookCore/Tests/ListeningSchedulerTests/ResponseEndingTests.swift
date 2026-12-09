@@ -234,6 +234,42 @@ private extension ChapterAudio {
         #expect(harness.requests.dropFirst(2).allSatisfy { $0.request.text != harness.requests[0].request.text })
     }
 
+    /// Owner, 2026-12-08: about three piece errors in a row from a voice that has worked
+    /// (here two 404s on the first piece, which the on-device voice then reads, and a third
+    /// on the next) are a "Voice settings error", and playback moves to the next server
+    /// voice, which takes the third piece's range. Nothing is written to the store.
+    @Test func threePieceErrorsInARowMoveToTheNextVoice() async throws {
+        let harness = try SchedulerHarness()
+        defer { harness.removeFiles() }
+        var a = Configs.a
+        a.hasSucceededBefore = true
+        await coldStartOnTheFixturesParagraph(harness, configs: [a, Configs.b])
+        await harness.answer(0, with: Responses.status(404))
+        await harness.advance(by: 4)
+        try #require(harness.requests.count == 2)
+        await harness.answer(1, with: Responses.status(404))
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 2)
+        await harness.advance(by: 4)
+        try #require(harness.requests.count == 3)
+        #expect(harness.configID(forHost: harness.requests[2].request.session.host) == "a")
+        #expect(harness.requests[2].request.text != harness.requests[0].request.text)
+        #expect(await harness.link().configs.first { $0.configID == "a" }?.state == .healthy)
+        let third = try #require(await harness.piece(of: 2))
+
+        await harness.answer(2, with: Responses.status(404))
+        await harness.listen(.waitingForNetwork(since: harness.clock.now()), at: 0)
+        await harness.advance(by: 5)
+        let link = await harness.link()
+        #expect(link.configs.first { $0.configID == "a" }?.state == .configError)
+        #expect(link.activeConfigID == "b")
+        let later = harness.requests.dropFirst(3)
+        try #require(!later.isEmpty)
+        #expect(later.allSatisfy { harness.configID(forHost: $0.request.session.host) == "b" })
+        // The piece of the third answer goes to "b" as it is.
+        #expect(await harness.piece(of: 3)?.range.lowerBound == third.range.lowerBound)
+        #expect(try harness.database.audioPieces.summaries(bookID: TestBook.id).allSatisfy { $0.state != .unusable })
+    }
+
     /// A 404 then a 400: the 400 is the voice's settings, whatever came before. Nothing is
     /// written to the store; the only voice is out, so the on-device voice reads.
     @Test func anotherErrorThenA400IsAConfigError() async throws {

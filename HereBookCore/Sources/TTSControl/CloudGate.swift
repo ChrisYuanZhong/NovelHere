@@ -675,7 +675,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
     /// | 400 / 415 | none | kept | `configError` at the first one (the server rejects the voice or the model); never sent again |
     /// | possibly sent | all lost | kept | loss: rules 4 and 6, `degraded` |
     /// | started then dropped | all lost (nothing of it is kept, decision 81) | kept | loss: rules 4 and 6, `degraded` |
-    /// | 200, clean end, body not audio (decision 81) | all lost | kept | rule 6 only; as an undocumented status: piece error (asked once more, then the on-device voice reads the range), or `configError` on a config that never succeeded |
+    /// | 200, clean end, body not audio (decision 81) | all lost | kept | rule 6 only; as an undocumented status: piece error (asked once more, then the on-device voice reads the range), `configError` at the third piece error in a row on a config that has worked, or at the first on one that never succeeded |
     /// | complete | used | kept | success; "clean" if faster than playback; one already in flight when the server rejected the key or the settings does not undo that |
     ///
     /// A loss "at the smallest size" (rule 4's gap) is judged by the piece that was sent:
@@ -783,11 +783,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             link.noteByte(now: now, session: token.session)
             link.endUnsentSequence()
             governor.recordLoss(counted: reserved, now: now)
-            if health?.hasEverSucceeded == false {
-                health?.recordConfigError()
-            } else {
-                settlement.followUp = .retryOnceThenOnDeviceVoice
-            }
+            if Self.settlePieceError(&health, followUp: &settlement.followUp) { rejected = true }
 
         case .httpStatus(let status):
             link.noteByte(now: now, session: token.session)
@@ -831,11 +827,7 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
                 link.enterServerTrouble(now: now, ladder: policy.serverGapLadder)
             default:
                 // An answer the service does not document (a wrong path, a redirect).
-                if health?.hasEverSucceeded == false {
-                    health?.recordConfigError()
-                } else {
-                    settlement.followUp = .retryOnceThenOnDeviceVoice
-                }
+                if Self.settlePieceError(&health, followUp: &settlement.followUp) { rejected = true }
             }
 
         case .neverSent(let cause):
@@ -903,6 +895,29 @@ public struct CloudGate<ConfigID: Hashable & Sendable>: Sendable, Equatable {
             }
         }
         return settlement
+    }
+
+    /// A piece error: an undocumented status, or a 200 whose body is not audio (decision 81).
+    /// On a config that never succeeded it is a `configError` at once (a format or path to
+    /// fix). On one that has worked, the third in a row with no success in between is a
+    /// `configError` too (owner, 2026-12-08), and the selector moves playback to the next
+    /// server voice as after a 400; fewer are asked once more, then read by the on-device
+    /// voice (`PieceErrorPolicy`).
+    /// - Returns: true when the config became a `configError` after having worked: the
+    ///   server rejected the voice's settings, which pieces already in flight do not undo.
+    private static func settlePieceError(_ health: inout ProviderHealth?, followUp: inout PieceFollowUp) -> Bool {
+        guard var current = health else {
+            followUp = .retryOnceThenOnDeviceVoice
+            return false
+        }
+        defer { health = current }
+        guard current.hasEverSucceeded else {
+            current.recordConfigError()
+            return false
+        }
+        if current.recordPieceError() { return true }
+        followUp = .retryOnceThenOnDeviceVoice
+        return false
     }
 
     /// The request was in flight when the server rejected its config's key or settings,

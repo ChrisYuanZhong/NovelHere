@@ -146,6 +146,11 @@ public enum RetryDefaults {
     /// ... then once a day (plus user playback start, retry tap and the reset day).
     public static let quotaDailyProbeIntervalSeconds: TimeInterval = 24 * 3600
 
+    /// `configError` on a config that has worked: this many piece errors in a row (an
+    /// undocumented status, or a 200 whose body is not audio) with no success in between
+    /// (owner, 2026-12-08). Network trouble is not counted.
+    public static let pieceErrorsForConfigError = 3
+
     // MARK: A lower config standing in for a rate-limited one
 
     /// How far ahead the lower config buys while a higher one is only rate-limited.

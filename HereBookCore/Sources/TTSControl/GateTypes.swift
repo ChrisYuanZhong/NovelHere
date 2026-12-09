@@ -305,7 +305,8 @@ public enum PieceFollowUp: Sendable, Equatable {
     case requestAgainThroughGate
     /// An undocumented status, or a 200 whose body is not audio (decision 81), on a config
     /// that has worked: asked once more, then the range is read by the on-device voice,
-    /// never by the next server voice (`PieceErrorPolicy`).
+    /// never by the next server voice (`PieceErrorPolicy`). Not given for the third such
+    /// answer in a row, which makes the config a `configError` instead.
     case retryOnceThenOnDeviceVoice
 }
 

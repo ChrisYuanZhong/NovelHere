@@ -352,7 +352,9 @@ extension SynthesisScheduler {
     /// voice reads it (`ChapterPlans.onDeviceOnly`), never the next server voice: the
     /// provider's trouble, which may pass, is neither a voice that is set up wrong nor one
     /// that said it is out of service (owner, 2026-12-08). A later launch asks the voice
-    /// again. (A 400 or 415 is no piece error: the gate marks the voice's settings wrong.)
+    /// again. (A 400 or 415 is no piece error: the gate marks the voice's settings wrong.
+    /// So does the third piece error in a row from one voice, and that answer does not come
+    /// here: playback moves to the next server voice.)
     private func noteRejection(_ flight: RequestFlight) {
         let key = RejectionKey(
             chapter: flight.chapter, fingerprint: flight.config.fingerprint, sentenceRange: flight.piece.sentenceRange)

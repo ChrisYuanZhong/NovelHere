@@ -262,10 +262,12 @@ public struct TextResult: Sendable, Equatable {
 
 /// PLAN 6.7 "piece error": an answer the service does not document, or a 200 whose body
 /// is not audio (decision 81), on a config that has worked. Asked once more, then the range
-/// is read by the on-device voice so the queue is never blocked. It never goes to the next
-/// server voice: the voice is neither misconfigured nor out of service by its own word
-/// (owner, 2026-12-08). A 400 or 415 is no piece error: it is the voice's settings
-/// (`configError`, at the first one).
+/// is read by the on-device voice so the queue is never blocked. The range never goes to
+/// the next server voice: a voice with a few piece errors is neither misconfigured nor out
+/// of service by its own word (owner, 2026-12-08). The third piece error in a row with no
+/// success in between, on any pieces of the voice, is: `configError`, and playback moves
+/// to the next server voice (`ProviderHealth.recordPieceError`). A 400 or 415 is no piece
+/// error: it is the voice's settings (`configError`, at the first one).
 public enum PieceErrorPolicy {
     public static let retries = 1
 
