@@ -27,6 +27,20 @@ public struct DownloadEstimate: Sendable, Hashable {
     /// the default limit (12 of the limiter's 18), else `Inputs.maxStartsPerMinute`.
     public static let maxStartsPerMinute = RetryDefaults.downloadMaxStartsPerMinute
 
+    /// How long the voice's service takes to make a request (owner question 20).
+    public enum SynthesisTime: Sendable, Hashable {
+        /// Azure's planning figure: 0.5 s + 0.010 s a character
+        /// (`SynthesisSeeds.latencyFixedSeconds`, `latencyPerCharacterSeconds`).
+        case azure
+        /// The voice's own, measured on its whole answers: seconds from sending to the
+        /// last byte per character sent.
+        case measured(secondsPerCharacter: Double)
+        /// Another service's voice not measured yet: the time is not known, and the sheet
+        /// shows "–". Azure's figure would say 45 minutes for a slow server that takes 34
+        /// hours.
+        case unmeasured
+    }
+
     public struct Inputs: Sendable, Hashable {
         /// The listening seconds asked for; nil is "Rest of Book".
         public var requestedSeconds: Double?
@@ -68,6 +82,8 @@ public struct DownloadEstimate: Sendable, Hashable {
         public var startingVoiceMayBeOut: String?
         /// Another voice can take over when the quota runs out.
         public var canFailOver: Bool
+        /// How long the voice takes to make a request.
+        public var synthesisTime: SynthesisTime
 
         public init(
             requestedSeconds: Double?, restOfBookCharacters: Double, holeCharacters: Int,
@@ -76,7 +92,7 @@ public struct DownloadEstimate: Sendable, Hashable {
             usedThisMonth: Int = 0, bytesPerSecond: Int = 6_000, freeBytes: Int64? = nil, isAudioPlaying: Bool = false,
             maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute, maxRequestsAtOnce: Int? = nil,
             hasUnfinishedDownload: Bool = false, startingVoiceMayBeOut: String? = nil,
-            canFailOver: Bool = false
+            canFailOver: Bool = false, synthesisTime: SynthesisTime = .azure
         ) {
             self.requestedSeconds = requestedSeconds
             self.restOfBookCharacters = restOfBookCharacters
@@ -96,6 +112,7 @@ public struct DownloadEstimate: Sendable, Hashable {
             self.hasUnfinishedDownload = hasUnfinishedDownload
             self.startingVoiceMayBeOut = startingVoiceMayBeOut
             self.canFailOver = canFailOver
+            self.synthesisTime = synthesisTime
         }
     }
 
@@ -108,7 +125,7 @@ public struct DownloadEstimate: Sendable, Hashable {
         case moreThanLeftThisMonth(canFailOver: Bool)
         /// The size is more than the free space less 500 MB.
         case lowSpace
-        /// Over 45 minutes at a request size under 700.
+        /// Over 45 minutes at a request size under 700 (only with a known time).
         case slowRequestSize
         /// Starts after the downloads before it finish.
         case queued
@@ -132,8 +149,9 @@ public struct DownloadEstimate: Sendable, Hashable {
     public var leftThisMonth: Int?
     public var downloadBytes: Int64
     public var freeBytes: Int64?
-    /// Time to download the holes.
-    public var downloadSeconds: TimeInterval
+    /// Time to download the holes; nil when the voice's time is not measured yet
+    /// (`SynthesisTime.unmeasured`).
+    public var downloadSeconds: TimeInterval?
     /// The pace is a seed never measured on the book's script (a Korean or a non-CJK
     /// book): the sheet adds "(estimated)".
     public var isPaceEstimated: Bool
@@ -166,9 +184,15 @@ public struct DownloadEstimate: Sendable, Hashable {
             + Double(requests) * SynthesisSeeds.audioSecondsPerRequest / pace.speed
         downloadBytes = Int64((audioSeconds * Double(max(inputs.bytesPerSecond, 0))).rounded())
         freeBytes = inputs.freeBytes
-        downloadSeconds = Self.downloadSeconds(
-            requests: requests, requestSize: size, isAudioPlaying: inputs.isAudioPlaying,
-            maxStartsPerMinute: inputs.maxStartsPerMinute, maxRequestsAtOnce: inputs.maxRequestsAtOnce)
+        switch inputs.synthesisTime {
+        case .unmeasured:
+            downloadSeconds = requests == 0 ? 0 : nil
+        case .azure, .measured:
+            downloadSeconds = Self.downloadSeconds(
+                requests: requests, requestSize: size, isAudioPlaying: inputs.isAudioPlaying,
+                maxStartsPerMinute: inputs.maxStartsPerMinute, maxRequestsAtOnce: inputs.maxRequestsAtOnce,
+                synthesisTime: inputs.synthesisTime)
+        }
         isPaceEstimated = pace.source.isEstimated
 
         var warnings: [Warning] = []
@@ -177,7 +201,7 @@ public struct DownloadEstimate: Sendable, Hashable {
             warnings.append(.moreThanLeftThisMonth(canFailOver: inputs.canFailOver))
         }
         if let free = inputs.freeBytes, downloadBytes > free - Self.freeSpaceMarginBytes { warnings.append(.lowSpace) }
-        if downloadSeconds > Self.slowDownloadSeconds, inputs.requestSize < Self.slowRequestSize {
+        if let downloadSeconds, downloadSeconds > Self.slowDownloadSeconds, inputs.requestSize < Self.slowRequestSize {
             warnings.append(.slowRequestSize)
         }
         if inputs.hasUnfinishedDownload { warnings.append(.queued) }
@@ -185,28 +209,37 @@ public struct DownloadEstimate: Sendable, Hashable {
         self.warnings = warnings
     }
 
-    /// Download starts per minute: min(12, 60 × in flight ÷ (0.5 + 0.010 × size)), with 2
+    /// Download starts per minute: min(12, 60 × in flight ÷ the time of one request), with 2
     /// in flight, or 1 while audio plays (design-3 §3.5), never more than the voice's
-    /// Requests at Once. 12 is `maxStartsPerMinute`, the limiter's share for downloads at
-    /// the default limit.
+    /// Requests at Once. A request takes 0.5 + 0.010 × size seconds on Azure, and the measured
+    /// seconds per character × size on another service's voice (owner question 20); an
+    /// unmeasured voice is timed as Azure here (the estimate shows no time for it). 12 is
+    /// `maxStartsPerMinute`, the limiter's share for downloads at the default limit.
     public static func startsPerMinute(
         requestSize: Int, isAudioPlaying: Bool, maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute,
-        maxRequestsAtOnce: Int? = nil
+        maxRequestsAtOnce: Int? = nil, synthesisTime: SynthesisTime = .azure
     ) -> Double {
         let wanted = isAudioPlaying ? RetryDefaults.downloadMaxInFlightWhilePlaying : RetryDefaults.downloadMaxInFlight
         let inFlight = Double(min(wanted, max(maxRequestsAtOnce ?? wanted, 1)))
-        let latency = SynthesisSeeds.latencyFixedSeconds + SynthesisSeeds.latencyPerCharacterSeconds * Double(max(requestSize, 1))
+        let size = Double(max(requestSize, 1))
+        let latency: Double
+        switch synthesisTime {
+        case .measured(let perCharacter) where perCharacter.isFinite && perCharacter > 0:
+            latency = perCharacter * size
+        case .azure, .measured, .unmeasured:
+            latency = SynthesisSeeds.latencyFixedSeconds + SynthesisSeeds.latencyPerCharacterSeconds * size
+        }
         return min(Double(max(maxStartsPerMinute, 1)), 60 * inFlight / latency)
     }
 
     public static func downloadSeconds(
         requests: Int, requestSize: Int, isAudioPlaying: Bool, maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute,
-        maxRequestsAtOnce: Int? = nil
+        maxRequestsAtOnce: Int? = nil, synthesisTime: SynthesisTime = .azure
     ) -> TimeInterval {
         guard requests > 0 else { return 0 }
         let starts = startsPerMinute(
             requestSize: requestSize, isAudioPlaying: isAudioPlaying, maxStartsPerMinute: maxStartsPerMinute,
-            maxRequestsAtOnce: maxRequestsAtOnce)
+            maxRequestsAtOnce: maxRequestsAtOnce, synthesisTime: synthesisTime)
         return Double(requests) / starts * 60
     }
 

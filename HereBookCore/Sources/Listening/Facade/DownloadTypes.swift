@@ -139,6 +139,9 @@ public struct DownloadPlan: Sendable, Equatable {
     /// Requests at Once (nil: no cap): what the key's limiter allows the download.
     public var maxStartsPerMinute: Int
     public var maxRequestsAtOnce: Int?
+    /// How long the voice takes to make a request (owner question 20): Azure's figure, or
+    /// another service's voice's own measured time, unknown until it is measured.
+    public var synthesisTime: DownloadEstimate.SynthesisTime
 
     public init(
         bookID: String, bookTitle: String, starts: [Start], defaultStart: Start.Kind, voice: Voice,
@@ -146,7 +149,8 @@ public struct DownloadPlan: Sendable, Equatable {
         countedRatio: Double, markupPerRequest: Int, requestSize: Int, monthlyAllowance: Int?, usedThisMonth: Int,
         bytesPerSecond: Int, background: BackgroundAvailability, downloadsAhead: Int, isOnDeviceVoiceChosen: Bool,
         playFirstOrder: PlayFirstOrder = .default, bookLanguage: String? = nil, chapterTitles: [Int: String] = [:],
-        freeBytes: Int64? = nil, maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute, maxRequestsAtOnce: Int? = nil
+        freeBytes: Int64? = nil, maxStartsPerMinute: Int = DownloadEstimate.maxStartsPerMinute, maxRequestsAtOnce: Int? = nil,
+        synthesisTime: DownloadEstimate.SynthesisTime = .azure
     ) {
         self.bookID = bookID
         self.bookTitle = bookTitle
@@ -172,6 +176,7 @@ public struct DownloadPlan: Sendable, Equatable {
         self.freeBytes = freeBytes
         self.maxStartsPerMinute = maxStartsPerMinute
         self.maxRequestsAtOnce = maxRequestsAtOnce
+        self.synthesisTime = synthesisTime
     }
 
     public func start(_ kind: Start.Kind) -> Start? {

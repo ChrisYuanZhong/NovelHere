@@ -158,6 +158,7 @@ final class FakeContinuedTask: ContinuedTask {
     private struct State {
         var reports: [(completed: Int64, total: Int64)] = []
         var titles: [String] = []
+        var subtitles: [String] = []
         var finished: Bool?
     }
 
@@ -173,7 +174,10 @@ final class FakeContinuedTask: ContinuedTask {
     }
 
     func update(title: String, subtitle: String) {
-        state.withLock { $0.titles.append(title) }
+        state.withLock { state in
+            state.titles.append(title)
+            state.subtitles.append(subtitle)
+        }
     }
 
     func finish(success: Bool) {
@@ -187,6 +191,7 @@ final class FakeContinuedTask: ContinuedTask {
 
     var reports: [(completed: Int64, total: Int64)] { state.withLock { $0.reports } }
     var titles: [String] { state.withLock { $0.titles } }
+    var subtitles: [String] { state.withLock { $0.subtitles } }
     var finished: Bool? { state.withLock { $0.finished } }
 }
 

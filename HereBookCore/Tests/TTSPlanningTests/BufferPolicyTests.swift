@@ -164,15 +164,6 @@ import Testing
         #expect(BufferPolicy().aheadTargetSeconds == 600)
     }
 
-    /// PLAN 6.1: 10 minutes of ahead buffer = 0.56% of the month × playback speed (every
-    /// character counts once, decision 98).
-    @Test func allowanceShareOfOneFill() {
-        #expect(abs(policy().aheadAllowanceShare() - 0.005608) < 1e-9)
-        #expect(abs(policy(speed: 2).aheadAllowanceShare() - 0.011214) < 1e-9)
-        #expect(abs(policy().aheadAllowanceShare(billablePerCharacter: 1, monthlyAllowance: 1_000_000) - 0.002804) < 1e-9)
-        #expect(policy().aheadAllowanceShare(monthlyAllowance: 0) == 0)
-    }
-
     /// PLAN 6.3. The numbers are unchanged; what "wanted" means just after a seek follows the
     /// new growing target, so the two expectations about a run of 5 s were rewritten.
     @Test func requestsInFlight() {

@@ -1,6 +1,7 @@
 import Listening
 import SwiftUI
 import TTSConfig
+import TTSControl
 
 /// The setup's page 2 (design-2 §7.5): the voice (Xiaoxiao Multilingual by default), Play
 /// Sample, and Advanced. Next goes to the name.
@@ -33,7 +34,7 @@ struct AzureVoicePage: View {
             AzureSampleSection(
                 isAvailable: setup.sampleText != nil, isPlaying: setup.sample.player.isPlaying,
                 isLoading: setup.sample.isLoading, failure: setup.sample.failure,
-                characters: setup.sampleCharacters(model)
+                characters: setup.sampleCharacters(model), hasMonthlyAllowance: setup.options.tier.mayHaveMonthlyQuota
             ) {
                 setup.toggleSample(model)
             }
@@ -106,6 +107,9 @@ struct AzureSampleSection: View {
     let isLoading: Bool
     let failure: String?
     let characters: Int?
+    /// The voice's key has a monthly allowance: the footer says the sample uses part of
+    /// it. False for a paid (S0) Azure key, which has none (owner question 26).
+    var hasMonthlyAllowance = true
     let toggle: () -> Void
 
     var body: some View {
@@ -137,7 +141,11 @@ struct AzureSampleSection: View {
             if let failure {
                 FailureLabel(text: failure)
             } else if isAvailable, let characters {
-                Text("Uses about \(characters) characters of your monthly allowance.")
+                if hasMonthlyAllowance {
+                    Text("Uses about \(characters) characters of your monthly allowance.")
+                } else {
+                    Text("Uses about \(characters) characters.", comment: "Footnote under Play Sample for a voice whose key has no monthly allowance (a paid Azure key): the characters one sample counts.")
+                }
             }
         }
     }

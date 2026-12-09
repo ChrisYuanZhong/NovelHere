@@ -16,7 +16,8 @@ import TTSControl
 // 1. Consent: without it `.needsConsent` is thrown before any request is built.
 // 2. The DEBUG stub (`installOneOffStub`, `-HBVoiceListStub`): it answers, nothing is sent.
 // 3. A `.voiceList` slot of the key's limiter (`SynthesisScheduler.oneOffSlot`), at most
-//    5 s; none is `.busy`. The keyless region check takes none.
+//    5 s; none is `.busy`, or `.answeringAnotherRequest` on a server that answers one
+//    request at a time. The keyless region check takes none.
 // 4. The sample's counted characters reserved on the key's usage ledger.
 // 5. `AzureOneOffClient`, whose requests `RequestFactory` builds (the DEBUG spend guard
 //    admits each keyed one there). A key typed in the setup is read from the
@@ -212,7 +213,12 @@ extension HereBookServices {
 
         guard let slot = await scheduler.oneOffSlot(
             keyFingerprint: fingerprint, terms: terms, waitSeconds: Self.oneOffSlotWaitSeconds)
-        else { throw Task.isCancelled ? .canceled : .busy }
+        else {
+            if Task.isCancelled { throw .canceled }
+            // The 5 s wait stays (owner question 28): a server that answers one request at a
+            // time is said to be answering another, not to be busy.
+            throw await scheduler.answersOneAtATime(keyFingerprint: fingerprint) ? .answeringAnotherRequest : .busy
+        }
         let reservation = billable > 0 ? await slot.ledger.reserve(billable: billable) : nil
         let client = oneOffClient
         let list: OneOffListAnswer
@@ -442,6 +448,7 @@ extension HereBookServices {
         if let tier = changes.tier { row.tier = tier }
         if let isEnabled = changes.isEnabled { row.isEnabled = isEnabled }
         if let speed = changes.speed { row.speed = PlaybackRate.normalized(speed, in: AzureVoiceConfig.prosodyRateRange) }
+        if let day = changes.usageResetDay { row.usageResetDay = Self.clampedResetDay(day) }
         // The fingerprints as playback asks for them: each at the config's own speed.
         let before = azure.atSpeed(stored.speed ?? PlaybackRate.normal).fingerprint
         let after = change.config.atSpeed(row.speed ?? PlaybackRate.normal).fingerprint
@@ -455,6 +462,7 @@ extension HereBookServices {
         if affectsAudio { configRevision += 1 }
         do throws(StorageError) {
             try await database.cloudConfigs.update(row, knownSecrets: secrets ?? ConfigSecrets())
+            try await writeUsageResetDay(changes.usageResetDay, keyFingerprint: row.keyFingerprint)
         } catch {
             await pushConfigs()
             if affectsAudio { await retuneAfterEdit(configID: id, previousFingerprint: before) }

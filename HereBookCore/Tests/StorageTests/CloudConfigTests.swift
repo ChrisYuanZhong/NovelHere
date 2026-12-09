@@ -330,6 +330,29 @@ import TTSControl
         #expect(try await database.cloudConfigs.all().count == 2)
     }
 
+    /// Owner question 24: the usage day is the key's, so `setUsageResetDay` writes it on
+    /// every config with that key and on no other, and only that column.
+    @Test func theUsageResetDayIsSetOnEveryConfigOfTheKey() async throws {
+        let (database, _) = try makeDatabase()
+        try await database.cloudConfigs.insert(Self.imported())
+        var renamed = Self.imported(id: "config-2")
+        renamed.name = "Second"
+        try await database.cloudConfigs.insert(renamed)
+        var other = Self.imported(id: "config-3")
+        other.keyFingerprint = "another-key-fpr"
+        try await database.cloudConfigs.insert(other)
+
+        let fingerprint = try #require(Self.imported().keyFingerprint)
+        try await database.cloudConfigs.setUsageResetDay(15, keyFingerprint: fingerprint)
+        #expect(try await database.cloudConfigs.config(id: "config-1")?.usageResetDay == 15)
+        let second = try #require(try await database.cloudConfigs.config(id: "config-2"))
+        #expect(second.usageResetDay == 15 && second.name == "Second")
+        #expect(try await database.cloudConfigs.config(id: "config-3")?.usageResetDay == nil)
+        // No config has the key: nothing happens.
+        try await database.cloudConfigs.setUsageResetDay(3, keyFingerprint: "nobody")
+        #expect(try await database.cloudConfigs.all().map(\.usageResetDay) == [15, 15, nil])
+    }
+
     @Test(arguments: ConfigTier.allCases)
     func everyTierCanBeStored(_ tier: ConfigTier) async throws {
         let (database, _) = try makeDatabase()

@@ -163,7 +163,7 @@ struct AzureSetupPureTests {
         let failures: [CloudCallFailure] = [
             .needsConsent, .offline, .cannotReach, .noSuchRegion(regionID: "abc"), .blockedNetwork,
             .keyRejected(regionID: "eastasia"), .resourceRefused, .busy, .serverProblem, .badRequest(status: 400),
-            .noVoices, .badAudio, .invalidKey, .missingKey, .keyUnavailable, .spendGuard,
+            .noVoices, .badAudio, .invalidKey, .missingKey, .keyUnavailable, .spendGuard, .answeringAnotherRequest,
         ]
         for failure in failures {
             #expect(AzureSetupText.message(failure)?.isEmpty == false)

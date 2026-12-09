@@ -227,7 +227,7 @@ extension SynthesisScheduler {
         if ending.result.outcome == .complete {
             // An answer the store did not take whole has no whole audio to measure the pace
             // on (`wholeAudio` is nil), but it says the config works.
-            await noteSuccess(flight, analysis: ending.wholeAudio)
+            await noteSuccess(flight, analysis: ending.wholeAudio, seconds: completion.timing.totalSeconds)
         }
         if ending.stored != nil { await applyRetentionIfDue() }
         if publishesAudio(of: flight) { await publishAudio(flight.chapter) }
@@ -372,9 +372,15 @@ extension SynthesisScheduler {
         plans.addUnrecordedExclusion(flight.piece.sentenceRange, in: flight.chapter, fingerprint: flight.config.fingerprint)
     }
 
-    /// A whole response: the config's first success is recorded, and the voice's pace
-    /// measured.
-    private func noteSuccess(_ flight: RequestFlight, analysis: AnalyzedAudio?) async {
+    /// A whole response: the config's first success is recorded, the voice's pace measured,
+    /// and the time its server took (`seconds`, from sending to the last byte).
+    private func noteSuccess(_ flight: RequestFlight, analysis: AnalyzedAudio?, seconds: TimeInterval) async {
+        if seconds.isFinite, seconds > 0 {
+            var synthesis = measuredSynthesis[flight.config.id] ?? MeasuredSynthesis()
+            synthesis.seconds += seconds
+            synthesis.characters += flight.piece.characterCount
+            measuredSynthesis[flight.config.id] = synthesis
+        }
         if let analysis {
             var measured = measuredAudio[flight.config.fingerprint] ?? MeasuredAudio()
             measured.seconds += analysis.duration

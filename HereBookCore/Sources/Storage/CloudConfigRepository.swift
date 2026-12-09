@@ -178,6 +178,17 @@ public struct CloudConfigRepository: Sendable {
         }
     }
 
+    /// Sets the day the usage month starts (owner question 24) on every config with this key
+    /// fingerprint: the usage is the key's, counted from the first of its configs that sets
+    /// a day, so its configs keep one. A single-column write, as `setSpeed` is. Nothing
+    /// happens when no config has the key.
+    public func setUsageResetDay(_ day: Int, keyFingerprint: String) async throws(StorageError) {
+        try await core.asyncWrite { db in
+            try db.execute(
+                sql: "UPDATE ttsConfig SET usageResetDay = ? WHERE keyFingerprint = ?", arguments: [day, keyFingerprint])
+        }
+    }
+
     /// The list in the user's order: now and after every change to it.
     public func observe() -> AsyncStream<[StoredCloudConfig]> {
         core.observe(Self.fetchAll)

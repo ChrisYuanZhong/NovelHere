@@ -14,9 +14,13 @@ struct VoiceEditorDraft: Equatable {
     var isEnabled: Bool
     /// The voice's own speed (requests-6 decision 49), `PlaybackRate.range`.
     var speed: Double
-    /// The saved Use This Voice and speed the draft started from or last followed (`follow`).
+    /// The day the key's usage month starts (1...28, UTC; owner question 24), on Advanced.
+    var usageResetDay: Int
+    /// The saved Use This Voice, speed and usage day the draft started from or last
+    /// followed (`follow`).
     private var savedIsEnabled: Bool
     private var savedSpeed: Double
+    private var savedUsageResetDay: Int
 
     /// The saved voice, unchanged; nil for a config the editor can't show.
     init?(_ saved: ConfigSummary) {
@@ -26,18 +30,23 @@ struct VoiceEditorDraft: Equatable {
         options = AzureOptionValues(azure, summary: saved)
         isEnabled = saved.isEnabled
         speed = saved.speed
+        usageResetDay = saved.usageResetDay
         savedIsEnabled = saved.isEnabled
         savedSpeed = saved.speed
+        savedUsageResetDay = saved.usageResetDay
     }
 
     /// The saved speed or Use This Voice changed outside the editor (the player's speed, its
-    /// own voice list's switch, Siri, the lock screen): a field not changed here follows it,
+    /// own voice list's switch, Siri, the lock screen), or the usage day by another voice on
+    /// the key: a field not changed here follows it,
     /// so the untouched editor shows no checkmark and never saves the old value back.
     mutating func follow(_ saved: ConfigSummary) {
         if isEnabled == savedIsEnabled { isEnabled = saved.isEnabled }
         if abs(speed - savedSpeed) <= 0.001 { speed = saved.speed }
+        if usageResetDay == savedUsageResetDay { usageResetDay = saved.usageResetDay }
         savedIsEnabled = saved.isEnabled
         savedSpeed = saved.speed
+        savedUsageResetDay = saved.usageResetDay
     }
 
     /// The name as it is saved.
@@ -82,6 +91,7 @@ struct VoiceEditorDraft: Equatable {
         if options.tier != stored.tier { changes.tier = options.tier }
         if isEnabled != saved.isEnabled { changes.isEnabled = isEnabled }
         if abs(speed - saved.speed) > 0.001 { changes.speed = speed }
+        if usageResetDay != saved.usageResetDay { changes.usageResetDay = usageResetDay }
         return changes
     }
 

@@ -1743,6 +1743,26 @@
         }
       }
     },
+    "Calibrate Usage" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "校准用量"
+          }
+        }
+      }
+    },
+    "Calibrate Usage…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "校准用量…"
+          }
+        }
+      }
+    },
     "Calm" : {
       "comment" : "Azure speaking style (Advanced → Speaking Style).",
       "localizations" : {
@@ -2074,6 +2094,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "字"
+          }
+        }
+      }
+    },
+    "Characters This Month" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月字符数"
           }
         }
       }
@@ -2961,6 +2991,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "省流量"
+          }
+        }
+      }
+    },
+    "Day %lld" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每月 %lld 日"
           }
         }
       }
@@ -3879,6 +3919,16 @@
         }
       }
     },
+    "Enter the characters used this month, as your provider shows them. HereBook has counted %@." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入服务商显示的本月已用字符数。HereBook 已计 %@。"
+          }
+        }
+      }
+    },
     "Enter the server's address, such as https://api.example.com/v1." : {
       "comment" : "OpenAI-compatible setup: the address typed isn't an http or https address. Keep the address as it is.",
       "localizations" : {
@@ -4668,6 +4718,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "翩翩体-繁"
+          }
+        }
+      }
+    },
+    "Hasn't started downloading" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未开始下载"
           }
         }
       }
@@ -6850,6 +6910,16 @@
         }
       }
     },
+    "Not measured yet" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未测得"
+          }
+        }
+      }
+    },
     "Not started" : {
       "comment" : "Library progress line of a book never read or listened to.",
       "localizations" : {
@@ -9012,6 +9082,16 @@
         }
       }
     },
+    "Set" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设定"
+          }
+        }
+      }
+    },
     "Set it as the Azure portal shows it; Azure doesn't report it. On the free tier a monthly allowance can run out, and long refusals are then read as a used-up allowance." : {
       "localizations" : {
         "zh-Hans" : {
@@ -10995,6 +11075,16 @@
         }
       }
     },
+    "The server is answering another request. Try again when it's done." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器正在处理另一个请求。请等它完成后再试。"
+          }
+        }
+      }
+    },
     "The server is busy. Try again in a minute." : {
       "localizations" : {
         "zh-Hans" : {
@@ -11890,6 +11980,26 @@
         }
       }
     },
+    "Usage Resets On" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用量重置日"
+          }
+        }
+      }
+    },
+    "Usage is counted from this day of each month (UTC). If the key is also used outside HereBook, Calibrate Usage sets this month's count to the figure your provider shows." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用量从每月这一天（UTC）起计。若该密钥也在 HereBook 以外使用，可用“校准用量”将本月用量设为服务商显示的数字。"
+          }
+        }
+      }
+    },
     "Use ${voice}" : {
       "localizations" : {
         "en" : {
@@ -12019,6 +12129,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "约使用每月额度中的 %lld 字。"
+          }
+        }
+      }
+    },
+    "Uses about %lld characters." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "约使用 %lld 个字符。"
           }
         }
       }
@@ -13361,6 +13481,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "当前位置：%@"
+          }
+        }
+      }
+    },
+    "“%@” hasn't started downloading, %lld more waiting. Open HereBook to continue." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "《%1$@》尚未开始下载，另有 %2$lld 个排队。打开 HereBook 继续。"
+          }
+        }
+      }
+    },
+    "“%@” hasn't started downloading. Open HereBook to continue." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "《%@》尚未开始下载。打开 HereBook 继续。"
           }
         }
       }

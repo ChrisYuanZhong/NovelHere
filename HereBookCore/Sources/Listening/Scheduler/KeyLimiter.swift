@@ -76,6 +76,11 @@ final class KeyLimiter: Sendable {
         current.cancelWaiting(.interactive)
     }
 
+    /// The current cap on requests in flight on the key; nil: none.
+    var maxInFlightTotal: Int? {
+        state.withLock { $0.current.configuration.maxInFlightTotal }
+    }
+
     /// A new limit: the current limiter is retired with its log, and a new one takes the
     /// starts from now on. The same limits change nothing.
     func setLimits(requestsPerMinute: Int, maxInFlightTotal: Int? = nil) {

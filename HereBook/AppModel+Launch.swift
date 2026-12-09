@@ -97,12 +97,19 @@ nonisolated struct AppDownloadWording: DownloadWording {
         String(localized: "Downloading “\(book)”", comment: "The background task card's title while a download runs (design-3 §5.4); the book's title.")
     }
 
-    func progressSubtitle(done: TimeInterval, total: TimeInterval, othersWaiting: Int) -> String {
-        let done = DownloadText.duration(done)
-        let total = DownloadText.duration(total)
-        let progress = String(
-            localized: "\(done) of \(total) downloaded",
-            comment: "The background task card's subtitle: listening time downloaded of the download's whole time (design-3 §5.4).")
+    func progressSubtitle(done: TimeInterval, total: TimeInterval?, othersWaiting: Int) -> String {
+        let progress: String
+        if let total {
+            let done = DownloadText.duration(done)
+            let total = DownloadText.duration(total)
+            progress = String(
+                localized: "\(done) of \(total) downloaded",
+                comment: "The background task card's subtitle: listening time downloaded of the download's whole time (design-3 §5.4).")
+        } else {
+            progress = String(
+                localized: "Hasn't started downloading",
+                comment: "The background task card's subtitle for a download of the rest of the book before any of it is stored, when its whole time isn't known yet (design-3 §5.4).")
+        }
         guard othersWaiting > 0 else { return progress }
         let waiting = String(
             localized: "\(othersWaiting) more waiting",
@@ -131,11 +138,22 @@ nonisolated struct AppDownloadWording: DownloadWording {
     }
 
     func pausedNotification(
-        book: String, done: TimeInterval, total: TimeInterval, othersWaiting: Int
+        book: String, done: TimeInterval, total: TimeInterval?, othersWaiting: Int
     ) -> (title: String, body: String) {
         let title = String(localized: "Download paused", comment: "Title of the local notification when a download the person sent to the background paused there (design-3 §5.7).")
+        guard let whole = total else {
+            // The rest of the book with nothing stored yet: its whole time isn't known.
+            let body = othersWaiting > 0
+                ? String(
+                    localized: "“\(book)” hasn't started downloading, \(othersWaiting) more waiting. Open HereBook to continue.",
+                    comment: "Body of the \"Download paused\" notification for a download of the rest of the book before any of it is stored, with other downloads paused in the queue: the book, how many others (design-3 §5.7).")
+                : String(
+                    localized: "“\(book)” hasn't started downloading. Open HereBook to continue.",
+                    comment: "Body of the \"Download paused\" notification for a download of the rest of the book before any of it is stored: the book (design-3 §5.7).")
+            return (title, body)
+        }
         let done = DownloadText.duration(done)
-        let total = DownloadText.duration(total)
+        let total = DownloadText.duration(whole)
         let body = othersWaiting > 0
             ? String(
                 localized: "“\(book)”: \(done) of \(total) downloaded, \(othersWaiting) more waiting. Open HereBook to continue.",

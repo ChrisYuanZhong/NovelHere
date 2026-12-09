@@ -46,7 +46,7 @@ import Testing
             #expect(estimate.listeningSeconds == row.hours * 3600)
             for (size, minutes) in zip([1_000, 700, 300], row.minutes) {
                 let timed = DownloadEstimate(inputs(hours: row.hours, pace: pace, markup: markup, size: size))
-                #expect(within(timed.downloadSeconds / 60, minutes))
+                #expect(within((timed.downloadSeconds ?? 0) / 60, minutes))
             }
         }
         // One hour: 18,000 characters, 7%, 22 MB.
@@ -115,7 +115,37 @@ import Testing
         #expect(DownloadEstimate.startsPerMinute(requestSize: 300, isAudioPlaying: false, maxStartsPerMinute: 1) == 1)
         let idle = DownloadEstimate(inputs(hours: 15))
         let playing = DownloadEstimate(inputs(hours: 15, playing: true))
-        #expect(abs(playing.downloadSeconds - 2 * idle.downloadSeconds) < 1)
+        #expect(abs((playing.downloadSeconds ?? 0) - 2 * (idle.downloadSeconds ?? 0)) < 1)
+    }
+
+    /// Owner question 20: a voice of another service than Azure is timed by what its own
+    /// server took per character, and has no time until that is measured. A slow server
+    /// (2 s a character, one request at once) takes days, not Azure's minutes.
+    @Test func anotherServicesVoiceIsTimedByItsOwnServer() {
+        var slow = inputs(hours: 15, size: 1_000)
+        slow.maxRequestsAtOnce = 1
+        slow.synthesisTime = .measured(secondsPerCharacter: 2)
+        let measured = DownloadEstimate(slow)
+        // 270 requests of 1,000 characters, 2,000 s each, one at a time.
+        #expect(within(measured.downloadSeconds ?? 0, 270 * 2_000))
+        #expect(DownloadEstimate.startsPerMinute(
+            requestSize: 1_000, isAudioPlaying: false, maxRequestsAtOnce: 1,
+            synthesisTime: .measured(secondsPerCharacter: 2)) == 60 / 2_000.0)
+        // A fast one is still held to the limiter's share.
+        #expect(DownloadEstimate.startsPerMinute(
+            requestSize: 300, isAudioPlaying: false, synthesisTime: .measured(secondsPerCharacter: 0.001)) == 12)
+
+        var unknown = inputs(hours: 15, size: 300)
+        unknown.synthesisTime = .unmeasured
+        let unmeasured = DownloadEstimate(unknown)
+        #expect(unmeasured.downloadSeconds == nil)
+        // No time, so no slow-download warning; the other figures stay.
+        #expect(!unmeasured.warnings.contains(.slowRequestSize))
+        #expect(unmeasured.characters == DownloadEstimate(inputs(hours: 15, size: 300)).characters)
+        // Nothing to buy takes no time, measured or not.
+        var nothing = inputs(hours: nil, holes: 0)
+        nothing.synthesisTime = .unmeasured
+        #expect(DownloadEstimate(nothing).downloadSeconds == 0)
     }
 
     @Test func warningThresholds() {

@@ -5,6 +5,7 @@ import ListeningShared
 import Storage
 import Testing
 import TTSConfig
+import TTSPlanning
 @testable import Listening
 @testable import ListeningScheduler
 
@@ -83,6 +84,53 @@ import TTSConfig
         _ = try await rig.services.saveAzureVoice(id: TestContent.configID, AzureVoiceChanges(speed: 3))
         #expect(try await rig.database.cloudConfigs.config(id: TestContent.configID)?.speed == 2)
     }
+
+    /// Owner question 20: the Download sheet times an Azure voice with Azure's figure, and
+    /// an OpenAI-compatible voice with what its own server took, with no time ("–") until
+    /// that was measured.
+    @Test func theDownloadTimeOfAServerVoiceIsItsOwn() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        try await rig.importConfig()
+        let book = try await rig.importBook()
+        guard case .ready(let azurePlan) = await rig.services.downloadPlan(bookID: book.id) else {
+            Issue.record("an Azure plan")
+            return
+        }
+        #expect(azurePlan.synthesisTime == .azure)
+
+        let id = try await rig.services.addOpenAICompatibleVoice(
+            OpenAICompatibleVoiceSetup(name: "Alloy", key: "", config: Self.server))
+        try await rig.services.setConfigEnabled(false, id: TestContent.configID)
+        await rig.settle()
+        guard case .ready(let unmeasured) = await rig.services.downloadPlan(bookID: book.id) else {
+            Issue.record("a plan with the server's voice")
+            return
+        }
+        #expect(unmeasured.voice.configID == id)
+        #expect(unmeasured.synthesisTime == .unmeasured)
+        let hours = 1_000 * unmeasured.pace.secondsPerCharacter / 3600
+        let unknown = try #require(await rig.services.downloadEstimate(unmeasured, hours: hours, exact: false))
+        #expect(unknown.figures.downloadSeconds == nil)
+
+        await rig.services.scheduler.recordMeasuredSynthesis(configID: id, secondsPerCharacter: 0.5)
+        guard case .ready(let measured) = await rig.services.downloadPlan(bookID: book.id) else {
+            Issue.record("a plan with the server's voice")
+            return
+        }
+        #expect(measured.synthesisTime == .measured(secondsPerCharacter: 0.5))
+        let timed = try #require(await rig.services.downloadEstimate(measured, hours: hours, exact: false))
+        let seconds = try #require(timed.figures.downloadSeconds)
+        #expect(seconds == DownloadEstimate.downloadSeconds(
+            requests: timed.figures.requests, requestSize: measured.requestSize, isAudioPlaying: false,
+            maxStartsPerMinute: measured.maxStartsPerMinute, maxRequestsAtOnce: measured.maxRequestsAtOnce,
+            synthesisTime: .measured(secondsPerCharacter: 0.5)))
+        // Far slower than Azure's figure would say.
+        #expect(seconds > DownloadEstimate.downloadSeconds(
+            requests: timed.figures.requests, requestSize: measured.requestSize, isAudioPlaying: false,
+            maxStartsPerMinute: measured.maxStartsPerMinute, maxRequestsAtOnce: measured.maxRequestsAtOnce))
+    }
 }
 
 extension SynthesisScheduler {
@@ -90,5 +138,10 @@ extension SynthesisScheduler {
     func recordMeasuredPace(_ fingerprint: VoiceFingerprint, secondsPerCharacter: Double) {
         measuredAudio[fingerprint] = MeasuredAudio(
             seconds: 1_000 * secondsPerCharacter, characters: 1_000, pieces: 0)
+    }
+
+    /// For tests: whole answers of `configID` that took `secondsPerCharacter`.
+    func recordMeasuredSynthesis(configID: String, secondsPerCharacter: Double) {
+        measuredSynthesis[configID] = MeasuredSynthesis(seconds: 1_000 * secondsPerCharacter, characters: 1_000)
     }
 }

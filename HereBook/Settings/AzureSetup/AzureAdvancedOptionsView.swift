@@ -37,7 +37,8 @@ extension AzureOptionValues {
 
 /// Advanced (高级, design-2 §7.6), for the setup's page 2 and the voice editor: pitch,
 /// speaking style and its strength, role, speaking language, audio quality, the two request
-/// sizes and the pricing tier, each with a one-line footer. Changes go to the setup's
+/// sizes and the pricing tier, each with a one-line footer, and for a saved voice its usage
+/// month's first day and Calibrate Usage (`UsageSettingsSection`). Changes go to the setup's
 /// options or the editor's draft (decision 46), never straight to a saved voice. Pickers
 /// apply on choice; the two sliders through a `CommitPump` (on release, or 0.8 s after a
 /// change made without a drag, flushed when the page closes); the steppers once they rest
@@ -53,6 +54,9 @@ struct AzureAdvancedOptionsView: View {
     /// The editor's note for a later size from the imported file: "700, from the imported
     /// file." with "Use 1,000".
     let laterSizeNote: LaterSizeNote?
+    /// A saved voice (the editor): its usage settings, the day bound to the editor's draft
+    /// (owner question 24). Nil in the setup.
+    var usage: (configID: String, resetDay: Binding<Int>)?
     let apply: (AzureOptionChange) -> Void
 
     /// design-2 §7.6: Speaking Language is offered (FingerprintStorageTests passed). Set to
@@ -76,6 +80,9 @@ struct AzureAdvancedOptionsView: View {
             qualitySection
             sizeSections
             tierSection
+            if let usage {
+                UsageSettingsSection(configID: usage.configID, resetDay: usage.resetDay)
+            }
         }
         .navigationTitle("Advanced")
         .navigationBarTitleDisplayMode(.inline)

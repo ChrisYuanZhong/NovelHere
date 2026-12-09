@@ -18,9 +18,13 @@ struct OpenAICompatibleEditorDraft: Equatable {
     var options: OpenAICompatibleOptionValues
     var isEnabled: Bool
     var speed: Double
-    /// The saved Use This Voice and speed the draft started from or last followed (`follow`).
+    /// The day the key's usage month starts (1...28, UTC; owner question 24), on Advanced.
+    var usageResetDay: Int
+    /// The saved Use This Voice, speed and usage day the draft started from or last
+    /// followed (`follow`).
     private var savedIsEnabled: Bool
     private var savedSpeed: Double
+    private var savedUsageResetDay: Int
 
     init?(_ saved: ConfigSummary) {
         guard let config = saved.openAICompatible else { return nil }
@@ -31,8 +35,10 @@ struct OpenAICompatibleEditorDraft: Equatable {
         options = OpenAICompatibleOptionValues(config, summary: saved)
         isEnabled = saved.isEnabled
         speed = saved.speed
+        usageResetDay = saved.usageResetDay
         savedIsEnabled = saved.isEnabled
         savedSpeed = saved.speed
+        savedUsageResetDay = saved.usageResetDay
     }
 
     /// The saved speed or Use This Voice changed outside the editor: a field not changed
@@ -40,8 +46,10 @@ struct OpenAICompatibleEditorDraft: Equatable {
     mutating func follow(_ saved: ConfigSummary) {
         if isEnabled == savedIsEnabled { isEnabled = saved.isEnabled }
         if abs(speed - savedSpeed) <= 0.001 { speed = saved.speed }
+        if usageResetDay == savedUsageResetDay { usageResetDay = saved.usageResetDay }
         savedIsEnabled = saved.isEnabled
         savedSpeed = saved.speed
+        savedUsageResetDay = saved.usageResetDay
     }
 
     var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -78,6 +86,7 @@ struct OpenAICompatibleEditorDraft: Equatable {
         if options.monthlyAllowance != before.monthlyAllowance { changes.monthlyAllowance = options.monthlyAllowance }
         if isEnabled != saved.isEnabled { changes.isEnabled = isEnabled }
         if abs(speed - saved.speed) > 0.001 { changes.speed = speed }
+        if usageResetDay != saved.usageResetDay { changes.usageResetDay = usageResetDay }
         return changes
     }
 

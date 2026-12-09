@@ -67,10 +67,12 @@ private struct VoiceEditorForm: View {
                 }
                 .task { await editor.loadCatalog(host: azure.host, model: model) }
                 .onDisappear { editor.sample.stop() }
-                // The player, Siri or the lock screen changed the saved speed, or the player's
-                // voice list the switch: the fields not changed here follow.
+                // The player, Siri or the lock screen changed the saved speed, the player's
+                // voice list the switch, or another voice on the key the usage day: the
+                // fields not changed here follow.
                 .onChange(of: config.speed, followSaved)
                 .onChange(of: config.isEnabled, followSaved)
+                .onChange(of: config.usageResetDay, followSaved)
                 .saveFailureAlert($editor.failure)
                 .cloudConsentSheet(isPresented: $editor.isAskingConsent)
                 .confirmationDialog(
@@ -168,7 +170,8 @@ private struct VoiceEditorForm: View {
             AzureSampleSection(
                 isAvailable: editor.sampleText(azure) != nil, isPlaying: editor.sample.player.isPlaying,
                 isLoading: editor.sample.isLoading, failure: editor.sample.failure,
-                characters: editor.sampleCharacters(azure, model: model)
+                characters: editor.sampleCharacters(azure, model: model),
+                hasMonthlyAllowance: editor.draft.options.tier.mayHaveMonthlyQuota
             ) {
                 editor.toggleSample(azure, model: model)
             }
@@ -177,7 +180,7 @@ private struct VoiceEditorForm: View {
                 NavigationLink("Advanced") {
                     AzureAdvancedOptionsView(
                         voice: voiceInfo, isFixedSpeed: isFixedSpeed, values: editor.draft.options,
-                        laterSizeNote: laterSizeNote(config)
+                        laterSizeNote: laterSizeNote(config), usage: (configID, $editor.draft.usageResetDay)
                     ) { change in
                         editor.draft.options.apply(change)
                     }
