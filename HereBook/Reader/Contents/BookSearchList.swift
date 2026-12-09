@@ -10,6 +10,8 @@ import SwiftUI
 struct BookSearchList: View {
     @Bindable var search: BookSearch
     let bookID: String
+    /// The book's untitled chapters, for "Part N".
+    let untitled: UntitledParts?
     let onChoose: (TextPosition, Range<Int>?) -> Void
     @Environment(AppModel.self) private var model
     @FocusState private var isFieldFocused: Bool
@@ -32,11 +34,7 @@ struct BookSearchList: View {
                         .tint(.primary)
                     }
                 } header: {
-                    if chapter.title.isEmpty {
-                        Text("Chapter \(chapter.chapterIndex + 1)")
-                    } else {
-                        Text(verbatim: chapter.title)
-                    }
+                    Text(verbatim: ChapterLabel.name(chapter.title, index: chapter.chapterIndex, parts: untitled))
                 }
             }
         }

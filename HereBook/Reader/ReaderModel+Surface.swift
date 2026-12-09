@@ -16,6 +16,14 @@ extension ReaderModel {
         withAnimation(.readerBars) { isChromeVisible.toggle() }
     }
 
+    /// A hardware keyboard's arrow key (`ReaderKeyboardShortcuts`): a page turned, or a
+    /// screen's worth scrolled (`ReaderSurface.keyboardMove`). Not while a finger scrubs or
+    /// pulls the player.
+    func keyboardMove(forward: Bool) {
+        guard !isBarHeld else { return }
+        surface?.keyboardMove(forward: forward)
+    }
+
     /// Fingers came down on the reading surface, or lifted (`SurfaceTouchRecognizer`):
     /// read-along waits while any is down, and for a second after the last lift; a finger
     /// resting or a tap changes no mode.

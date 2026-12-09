@@ -101,6 +101,8 @@ struct ReaderAppearanceSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { leave(then: .close) }
+                        // Esc on a hardware keyboard closes the sheet.
+                        .keyboardShortcut(.cancelAction)
                 }
             }
             .themeNameAlert($nameRequest, onSave: save, onDiscard: discard)

@@ -169,6 +169,18 @@ struct FullPlayerView: View {
             .toolbar { toolbar }
             .navigationBarTitleDisplayMode(.inline)
             .modifier(PreviewBackground(isPreview: isPreview))
+            // Space on a hardware keyboard plays or pauses, as the player's Play does: only on
+            // the player's own page (the pages pushed over it have fields), never in a preview.
+            .background {
+                Button(AppModel.isAudible(model.playing.state) ? LocalizedStringKey("Pause") : LocalizedStringKey("Play")) {
+                    Task { await model.togglePlayPause() }
+                }
+                .keyboardShortcut(.space, modifiers: [])
+                .disabled(isPreview || !pages.isEmpty || showsPlayFirst || model.playing.book == nil)
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
             // The same look over the glass and over the opaque background: the system gives a
             // sheet's content a material at compact and none at large, and the secondary
             // text's vibrant look over it changed in one frame where the sheet reached either
@@ -540,6 +552,8 @@ struct FullPlayerView: View {
             Button(role: .close) {
                 if onClose?(nil) != true { dismiss() }
             }
+            // Esc on a hardware keyboard closes the player (not the pull's preview of it).
+            .keyboardShortcut(isPreview ? nil : .cancelAction)
         }
         if let book = model.playing.book {
             // Always there, fading out as the layout goes large (`PlayerCollapse`).

@@ -50,6 +50,16 @@
         }
       }
     },
+    "%@ are in one file and are deleted together." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@在同一个文件中，会一起删除。"
+          }
+        }
+      }
+    },
     "%@ buffered" : {
       "comment" : "Buffer bar caption: listening time of cloud audio stored ahead of the playhead, e.g. \"3:20 buffered\".",
       "localizations" : {
@@ -3060,6 +3070,16 @@
         }
       }
     },
+    "Delete %lld Fonts?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除 %lld 个字体？"
+          }
+        }
+      }
+    },
     "Delete All…" : {
       "comment" : "The Downloads list of one book: delete every download of the book, after one confirmation (design-3 §8.3).",
       "localizations" : {
@@ -3100,6 +3120,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "删除离线下载…"
+          }
+        }
+      }
+    },
+    "Delete Fonts" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除字体"
           }
         }
       }
@@ -6429,6 +6459,16 @@
         }
       }
     },
+    "Next Page" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一页"
+          }
+        }
+      }
+    },
     "Next Paragraph" : {
       "localizations" : {
         "en" : {
@@ -7173,12 +7213,12 @@
         }
       }
     },
-    "Only after you agree, and only while you listen with a server voice you added, the text being read is sent to that voice's service (Microsoft Azure, or the OpenAI-compatible server you added) to be turned into speech. HereBook also gets that service's voice lists and checks your key with it. The service handles what it receives under its own terms and privacy policy." : {
+    "Only after you agree, and only when you listen with a server voice you added or download a book for offline listening, the book's text is sent to that voice's service (Microsoft Azure, or the OpenAI-compatible server you added) to be turned into speech. HereBook also gets that service's voice lists and checks your key with it. The service handles what it receives under its own terms and privacy policy." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "只有在你同意之后，并且只在你用自己添加的服务器语音收听时，正在朗读的文字才会发送到该语音的服务（Microsoft Azure，或你添加的 OpenAI 兼容服务器），由它转为语音。HereBook 也会从该服务获取声音列表，并用它检查你的密钥。该服务按照它自己的条款和隐私政策处理收到的内容。"
+            "value" : "只有在你同意之后，并且只在你用自己添加的服务器语音收听或下载书籍以便离线收听时，书的文字才会发送到该语音的服务（Microsoft Azure，或你添加的 OpenAI 兼容服务器），由它转为语音。HereBook 也会从该服务获取语音列表，并用它检查你的密钥。该服务按照它自己的条款和隐私政策处理收到的内容。"
           }
         }
       }
@@ -8010,6 +8050,16 @@
         }
       }
     },
+    "Previous Page" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一页"
+          }
+        }
+      }
+    },
     "Pricing Tier" : {
       "localizations" : {
         "en" : {
@@ -8694,6 +8744,26 @@
         }
       }
     },
+    "Scroll Down" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向下滚动"
+          }
+        }
+      }
+    },
+    "Scroll Up" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向上滚动"
+          }
+        }
+      }
+    },
     "Search" : {
       "localizations" : {
         "en" : {
@@ -8970,12 +9040,12 @@
         }
       }
     },
-    "Server voices are off until you agree to send the text being read to the voices' servers." : {
+    "Server voices are off until you agree to send the book's text to the voices' servers." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在你同意将朗读的文字发送给语音的服务器之前，不会使用服务器语音。"
+            "value" : "在你同意将书的文字发送给语音的服务器之前，不会使用服务器语音。"
           }
         }
       }
@@ -9398,6 +9468,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "定时关闭时长"
+          }
+        }
+      }
+    },
+    "Sleep Timer: Off" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未开启"
           }
         }
       }
@@ -11275,12 +11361,22 @@
         }
       }
     },
-    "This address isn't https, so the key is sent unencrypted. Use it only on a network you trust." : {
+    "This address isn't https, so the book's text and the key are sent unencrypted. Use it only on a network you trust." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此地址不是 https，密钥会以未加密的方式发送。请只在你信任的网络中使用。"
+            "value" : "此地址不是 https，书的文字和密钥会以未加密的方式发送。请只在你信任的网络中使用。"
+          }
+        }
+      }
+    },
+    "This address isn't https, so the book's text is sent unencrypted. Use it only on a network you trust." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此地址不是 https，书的文字会以未加密的方式发送。请只在你信任的网络中使用。"
           }
         }
       }
@@ -12648,12 +12744,12 @@
         }
       }
     },
-    "When you listen with a server voice, the text being read is sent to that voice's server: Microsoft Azure, with your own key and the region you chose, or the OpenAI-compatible server you added. The server turns it into speech and sends the audio back." : {
+    "When you listen with a server voice or download a book for offline listening, the book's text is sent to that voice's server: Microsoft Azure, with your own key and the region you chose, or the OpenAI-compatible server you added. The server turns it into speech and sends the audio back." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用服务器语音收听时，正在朗读的文字会发送到该语音的服务器：用你自己的密钥发送到你选择的区域的 Microsoft Azure，或发送到你添加的 OpenAI 兼容服务器。服务器将文字转为语音，再把音频传回。"
+            "value" : "使用服务器语音收听或下载书籍以便离线收听时，书的文字会发送到该语音的服务器：用你自己的密钥发送到你选择的区域的 Microsoft Azure，或发送到你添加的 OpenAI 兼容服务器。服务器将文字转为语音，再把音频传回。"
           }
         }
       }

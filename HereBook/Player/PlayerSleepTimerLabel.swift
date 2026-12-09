@@ -45,8 +45,14 @@ struct PlayerSleepTimerLabel: View {
         }
         if let left = status?.chapterEndsLeft, left > 1 { return Text("\(left) chapters left") }
         if status != nil { return Text("End of chapter") }
-        return Text("Off")
+        return Text(Self.idle)
     }
+
+    /// No timer runs. Its own key: the catalog's "Off" is 关闭, which under the title
+    /// 定时关闭 reads as an action; this one is 未开启.
+    static let idle = LocalizedStringResource(
+        "Sleep Timer: Off", defaultValue: "Off",
+        comment: "Sleep timer: no timer runs (the popover's status line, the button's spoken value). zh-Hans 未开启.")
 }
 
 /// When a minutes timer's whole minutes left change: the start, then each minute before the

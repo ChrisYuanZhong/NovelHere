@@ -60,6 +60,12 @@ protocol ReaderSurface: AnyObject {
     /// sheet. Nothing moves.
     func playerSheetMoved()
 
+    /// A hardware keyboard's arrow key: the pages turn one page, as a tap on an edge turns it;
+    /// the scrolling text moves a screen's worth, as VoiceOver's three-finger swipe moves it.
+    /// The user's own move. False when nothing moved (the book's ends, a scrub).
+    @discardableResult
+    func keyboardMove(forward: Bool) -> Bool
+
     /// The sentence menu is up over the text: read-along leaves the text alone under it.
     var isMenuUp: Bool { get }
 

@@ -104,9 +104,16 @@ final class OpenAICompatibleSetupModel {
     /// The address as it will be used ("http://host:8000/v1"), nil while it can't be one.
     var normalizedAddress: String? { OpenAICompatibleVoiceConfig.normalizedBaseURL(address) }
 
-    /// The key would be sent unencrypted: an http address with a key.
-    var sendsKeyUnencrypted: Bool {
-        !trimmedKey.isEmpty && normalizedAddress?.lowercased().hasPrefix("http://") == true
+    /// An http address: the book's text, and the key when one is given, would be sent
+    /// unencrypted.
+    var isUnencrypted: Bool { normalizedAddress?.lowercased().hasPrefix("http://") == true }
+
+    /// What is said under an http address; nil for an https one, or while there is none.
+    var unencryptedWarning: String? {
+        guard isUnencrypted else { return nil }
+        return trimmedKey.isEmpty
+            ? String(localized: "This address isn't https, so the book's text is sent unencrypted. Use it only on a network you trust.", comment: "OpenAI-compatible setup: an http address without a key.")
+            : String(localized: "This address isn't https, so the book's text and the key are sent unencrypted. Use it only on a network you trust.", comment: "OpenAI-compatible setup: an http address with a key.")
     }
 
     /// The failure to show under the address, or under the key.

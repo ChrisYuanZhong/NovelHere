@@ -96,6 +96,11 @@ extension PagedReaderController: ReaderSurface {
     /// the next page (decision 65).
     func playerSheetMoved() {}
 
+    /// A page, turned as an edge's tap turns it.
+    func keyboardMove(forward: Bool) -> Bool {
+        turnPage(forward: forward)
+    }
+
     var isMenuUp: Bool { current?.isMenuUp == true }
 
     var showsPages: Bool { true }

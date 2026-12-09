@@ -4,8 +4,8 @@ import SwiftUI
 /// The mini player in the tab view's bottom accessory (PLAN 10), shown while the open book is
 /// listened to (it has a listening position, or audio is on its way: decision 68).
 /// Expanded above the tab bar it shows the cover, the book and, under it, the chapter (with
-/// "On-device voice" or another state worth saying); inline beside the minimized tab bar,
-/// only the book. Tapping it opens the full player, grown out of the accessory where
+/// "On-device voice" or another state worth saying), or why a play failed; inline beside
+/// the minimized tab bar, only the book. Tapping it opens the full player, grown out of the accessory where
 /// `MiniPlayerExpansion` can (decision 82); the buttons play and pause, and stop (Stop
 /// Listening, decision 68: the accessory goes with the listening position).
 struct MiniPlayerView: View {
@@ -45,10 +45,18 @@ struct MiniPlayerView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(verbatim: playing.book?.title ?? "")
                             .font(.subheadline.weight(.semibold))
-                        if !isInline, let subtitle = PlayerStateText.subtitle(state: playing.state, chapterTitle: playing.chapterTitle) {
-                            Text(verbatim: subtitle)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        if !isInline {
+                            // A failed play (its Play button is here) says why in place of
+                            // the chapter, as the full player says it under its controls.
+                            if let error = playing.lastError {
+                                Label(error.message, systemImage: "exclamationmark.triangle")
+                                    .font(.caption)
+                                    .foregroundStyle(.red)
+                            } else if let subtitle = PlayerStateText.subtitle(state: playing.state, chapterTitle: playing.chapterTitle) {
+                                Text(verbatim: subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                     .lineLimit(1)

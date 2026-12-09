@@ -15,6 +15,8 @@ struct DownloadDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var bar = DownloadBar.empty
     @State private var positionTitle: String?
+    /// The book's untitled chapters, for their names ("Part N" as the contents number them).
+    @State private var untitled: UntitledParts?
     @State private var toDelete: DownloadRecord?
     @State private var toCancel: DownloadRecord?
 
@@ -66,8 +68,8 @@ struct DownloadDetailView: View {
             Section {
                 row(Text("Length", comment: "Download detail: its stored listening time (design-3 §8.4)."), DownloadText.duration(record.listeningSeconds))
                 row(Text("Size", comment: "Download detail: the size of its stored audio (design-3 §8.4)."), DownloadText.bytes(record.byteCount))
-                row(Text("From", comment: "Download detail: the chapter the download starts in (design-3 §8.4)."), DownloadText.startChapter(record))
-                row(Text("To", comment: "Download detail: the chapter the download ends in (design-3 §8.4)."), DownloadText.endChapter(record))
+                row(Text("From", comment: "Download detail: the chapter the download starts in (design-3 §8.4)."), DownloadText.startChapter(record, untitled: untitled))
+                row(Text("To", comment: "Download detail: the chapter the download ends in (design-3 §8.4)."), DownloadText.endChapter(record, untitled: untitled))
                 row(Text("Made", comment: "Download detail: when the download was started (design-3 §8.4)."), record.createdAt.formatted(date: .abbreviated, time: .shortened))
                 if let finished = record.finishedAt {
                     row(Text("Completed", comment: "Download detail: when the download finished (design-3 §8.4's \"Finished\"; that key is taken by a finished book)."), finished.formatted(date: .abbreviated, time: .shortened))
@@ -94,9 +96,9 @@ struct DownloadDetailView: View {
             VStack(spacing: 6) {
                 DownloadRecordBar(record: record, height: 10, showsPosition: true) { bar = $0 }
                 HStack(alignment: .firstTextBaseline) {
-                    Text(DownloadText.startChapter(record))
+                    Text(DownloadText.startChapter(record, untitled: untitled))
                     Spacer(minLength: 12)
-                    Text(DownloadText.endChapter(record))
+                    Text(DownloadText.endChapter(record, untitled: untitled))
                         .multilineTextAlignment(.trailing)
                 }
                 .font(.caption)
@@ -105,8 +107,8 @@ struct DownloadDetailView: View {
             .padding(.vertical, 4)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(DownloadText.barLabel()))
-            .accessibilityValue(Text(DownloadText.barValue(record, positionTitle: positionTitle, parts: bar.parts)))
-            .task(id: record.bookID) { positionTitle = await listeningChapterTitle(record.bookID) }
+            .accessibilityValue(Text(DownloadText.barValue(record, positionTitle: positionTitle, parts: bar.parts, untitled: untitled)))
+            .task(id: record.bookID) { await readChapterNames(record.bookID) }
         }
     }
 
@@ -203,17 +205,23 @@ struct DownloadDetailView: View {
         }
     }
 
-    /// The chapter of the book's listening position, for the bar's VoiceOver value.
-    private func listeningChapterTitle(_ bookID: String) async -> String? {
+    /// The book's untitled parts, for the chapters' names, and the chapter of its listening
+    /// position, for the bar's VoiceOver value.
+    private func readChapterNames(_ bookID: String) async {
         #if DEBUG
-            if DownloadsDebug.showsStates { return "第二十章" }
+            if DownloadsDebug.showsStates {
+                positionTitle = "第二十章"
+                return
+            }
         #endif
+        guard let outline = try? await model.services.library.outline(bookID: bookID) else { return }
+        let untitled = outline.untitledParts
+        self.untitled = untitled
         var positions = model.services.positions().makeAsyncIterator()
         guard let position = await positions.next()?[bookID]?.listening?.position,
-              let outline = try? await model.services.library.outline(bookID: bookID),
               position.chapterIndex < outline.chapters.count
-        else { return nil }
-        let title = outline.chapters[position.chapterIndex].title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return title.isEmpty ? String(localized: "Chapter \(position.chapterIndex + 1)") : title
+        else { return }
+        positionTitle = ChapterLabel.name(
+            outline.chapters[position.chapterIndex].title, index: position.chapterIndex, parts: untitled)
     }
 }

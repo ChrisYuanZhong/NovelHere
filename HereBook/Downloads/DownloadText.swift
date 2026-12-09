@@ -507,30 +507,30 @@ enum DownloadText {
         string("Downloaded part of the book", locale, "VoiceOver label of a download's bar: the gray book with the downloaded parts in blue (design-3 §8.5).")
     }
 
-    /// A chapter as the Downloads screens name it: its title, or "Chapter N" (its place) for
-    /// an untitled one, as the library and Siri do.
-    nonisolated static func chapterName(_ title: String, index: Int, locale: Locale = .current) -> String {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.isEmpty else { return trimmed }
-        return string("Chapter \(index + 1)", locale, "Library progress line while the book's share read is not known yet; the number is the chapter's position in the book.")
+    /// A chapter as the Downloads screens name it: its title, or "Part N" for an untitled
+    /// one, numbered as the contents number it (`ChapterLabel`).
+    nonisolated static func chapterName(
+        _ title: String, index: Int, untitled: UntitledParts?, locale: Locale = .current
+    ) -> String {
+        ChapterLabel.name(title, index: index, parts: untitled, locale: locale)
     }
 
     /// The chapters a download starts and ends in, named (`chapterName`).
-    static func startChapter(_ record: DownloadRecord, locale: Locale = .current) -> String {
-        chapterName(record.startChapterTitle, index: record.start.chapterIndex, locale: locale)
+    static func startChapter(_ record: DownloadRecord, untitled: UntitledParts?, locale: Locale = .current) -> String {
+        chapterName(record.startChapterTitle, index: record.start.chapterIndex, untitled: untitled, locale: locale)
     }
 
-    static func endChapter(_ record: DownloadRecord, locale: Locale = .current) -> String {
-        chapterName(record.endChapterTitle, index: record.end.chapterIndex, locale: locale)
+    static func endChapter(_ record: DownloadRecord, untitled: UntitledParts?, locale: Locale = .current) -> String {
+        chapterName(record.endChapterTitle, index: record.end.chapterIndex, untitled: untitled, locale: locale)
     }
 
     /// "From 第十二章 to 第六十三章, 15 hours, you're at 第二十章, In 3 parts".
     static func barValue(
-        _ record: DownloadRecord, positionTitle: String?, parts: Int, locale: Locale = .current
+        _ record: DownloadRecord, positionTitle: String?, parts: Int, untitled: UntitledParts?, locale: Locale = .current
     ) -> String {
         let length = duration(record.listeningSeconds, wide: true, locale: locale)
-        let from = startChapter(record, locale: locale)
-        let to = endChapter(record, locale: locale)
+        let from = startChapter(record, untitled: untitled, locale: locale)
+        let to = endChapter(record, untitled: untitled, locale: locale)
         var value = string("From \(from) to \(to), \(length)", locale, "VoiceOver value of a download's bar: its first and last chapters and its listening time (design-3 §8.5).")
         if let positionTitle {
             value += ", " + string("you're at \(positionTitle)", locale, "VoiceOver value of a download's bar, added after a comma: the chapter of the listening position (design-3 §8.5).")
