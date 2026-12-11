@@ -12,6 +12,8 @@ struct AzureRegionKeyPage: View {
     @Bindable var setup: AzureSetupModel
     @Environment(AppModel.self) private var model
 
+    private var keyGuideTitle: LocalizedStringKey { "How to Get a Key" }
+
     var body: some View {
         Form {
             Section {
@@ -55,6 +57,21 @@ struct AzureRegionKeyPage: View {
                     Text("In the Azure portal, your Speech resource's Keys and Endpoint page shows its key and region.")
                 }
             }
+
+            Section {
+                // Decision 114: our guide in English; TTS Importer's page in Chinese.
+                if AzureKeyGuide.opensChineseGuide() {
+                    Link(destination: AzureKeyGuide.chineseGuideURL) {
+                        Label(keyGuideTitle, systemImage: "questionmark.circle")
+                    }
+                } else {
+                    Button {
+                        setup.showsKeyGuide = true
+                    } label: {
+                        Label(keyGuideTitle, systemImage: "questionmark.circle")
+                    }
+                }
+            }
         }
         .disabled(setup.isChecking)
         .navigationTitle("Microsoft Azure")
@@ -86,9 +103,14 @@ struct AzureRegionKeyPage: View {
         .navigationDestination(isPresented: $setup.showsVoicePage) {
             AzureVoicePage(setup: setup)
         }
+        .navigationDestination(isPresented: $setup.showsKeyGuide) {
+            AzureKeyGuideView()
+        }
         .onDisappear {
             // Going back to the provider list or the first-run screen stops a check.
-            if !setup.showsVoicePage, !setup.showsConsent, !setup.showsRegionList { setup.cancelCheck() }
+            if !setup.showsVoicePage, !setup.showsConsent, !setup.showsRegionList, !setup.showsKeyGuide {
+                setup.cancelCheck()
+            }
         }
     }
 }

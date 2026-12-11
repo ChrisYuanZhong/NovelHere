@@ -5262,6 +5262,17 @@
         }
       }
     },
+    "How to Get a Key" : {
+      "comment" : "Azure setup page 1: the row that opens the guide to getting an Azure Speech key (in Chinese, a web page), and that guide's title.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如何获取密钥"
+          }
+        }
+      }
+    },
     "If the text shows the wrong characters, choose the encoding the file was saved in." : {
       "localizations" : {
         "zh-Hans" : {
