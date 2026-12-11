@@ -10,7 +10,10 @@ import TTSConfig
 struct AzureRegionList: View {
     @Bindable var setup: AzureSetupModel
     @Environment(\.dismiss) private var dismiss
+    /// The search field's text, and what the list is narrowed to: its committed text
+    /// (`onCommittedTextChange`).
     @State private var query = ""
+    @State private var searchedQuery = ""
     @State private var otherID = ""
     /// Done was pressed on an id the field doesn't accept.
     @State private var otherIsInvalid = false
@@ -18,12 +21,12 @@ struct AzureRegionList: View {
 
     var body: some View {
         List {
-            if query.isEmpty, let recent = setup.recent {
+            if searchedQuery.isEmpty, let recent = setup.recent {
                 Section("Recent") {
                     row(recent)
                 }
             }
-            ForEach(AzureRegionSections.sections(matching: query), id: \.geography) { section in
+            ForEach(AzureRegionSections.sections(matching: searchedQuery), id: \.geography) { section in
                 Section(AzureSetupText.geographyName(section.geography)) {
                     ForEach(section.regions) { region in
                         row(.listed(region))
@@ -51,6 +54,7 @@ struct AzureRegionList: View {
             }
         }
         .searchable(text: $query)
+        .onCommittedTextChange(of: query) { searchedQuery = $0 }
         .navigationTitle("Region")
         .onAppear {
             if case .other(let id) = setup.region { otherID = id }

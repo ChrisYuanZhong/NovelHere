@@ -34,6 +34,9 @@ struct ReaderBottomBar: View {
     /// height (iPhone landscape) or as a form sheet (regular width), where it opens the
     /// player as Now Playing does.
     let canPullPlayer: Bool
+    /// The capsule is under a sheet (an iPad's, which floats across it): it goes, glass and
+    /// all, and takes no touch; the chapter buttons, beside the sheet, stay.
+    let hidesCapsule: Bool
     /// Opens the full player, compact over the text (the reader presents it, requests-10
     /// decision 65), out of the capsule as it stands (`PlayerPullSource`; nil where the
     /// capsule holds more than its symbols, with VoiceOver).
@@ -176,11 +179,12 @@ struct ReaderBottomBar: View {
                     .glassEffectID(reduceMotion ? "track" : "center", in: glass)
                     .glassEffectTransition(reduceMotion ? .materialize : .matchedGeometry)
             } else {
+                // While the pull's panel shows it is the capsule's glass and draws its icons
+                // (`PlayerPullPanel`); under an iPad's sheet nothing is drawn.
+                let isHidden = pull.isActive || hidesCapsule
                 capsule
-                    // While the pull's panel shows it is the capsule's glass and draws its
-                    // icons (`PlayerPullPanel`).
-                    .opacity(pull.isActive ? 0 : 1)
-                    .glassEffect(pull.isActive ? .identity : .regular.interactive(), in: .capsule)
+                    .opacity(isHidden ? 0 : 1)
+                    .glassEffect(isHidden ? .identity : .regular.interactive(), in: .capsule)
                     .glassEffectID("center", in: glass)
                     .glassEffectTransition(reduceMotion ? .materialize : .matchedGeometry)
                     // Stop's coming and going: the glass's width animates with the items it
@@ -191,6 +195,10 @@ struct ReaderBottomBar: View {
         // The gap between the two icons takes the hold too, enabled or not.
         .contentShape(.capsule)
         .simultaneousGesture(hold, including: isVoiceOverOn ? .subviews : .all)
+        .allowsHitTesting(!hidesCapsule)
+        .accessibilityHidden(hidesCapsule)
+        // It goes as the sheet comes, and comes back as the sheet goes.
+        .animation(.readerBars, value: hidesCapsule)
         .onChange(of: isTouching) { _, touching in
             if !touching { touchEnded() }
         }

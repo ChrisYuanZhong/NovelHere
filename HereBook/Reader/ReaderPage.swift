@@ -397,7 +397,9 @@ struct ReaderPage: View {
         ZStack(alignment: .bottom) {
             if hasShownControls {
                 let showsBar = showsControls && playerDetent == nil
-                ReaderBottomBar(reader: reader, pull: pull, canPullPlayer: canPullPlayer) { source in
+                ReaderBottomBar(
+                    reader: reader, pull: pull, canPullPlayer: canPullPlayer, hidesCapsule: hidesCapsuleUnderSheet
+                ) { source in
                     // One rule for both presenters (`PlayerSheetHandOff.playerAsked`; the capsule
                     // takes no touch while a pull shows).
                     handOff.playerAsked { showPlayer(from: source) }
@@ -435,6 +437,19 @@ struct ReaderPage: View {
         }
         .animation(.default, value: shownNotice?.id)
         .ignoresSafeArea(.container, edges: .bottom)
+    }
+
+    /// On an iPad the reader's sheets end about 20 points above the screen's bottom edge
+    /// (Contents and Appearance, measured on the iPad Pro 13-inch with iOS 27), across the
+    /// bar's capsule, which sits in the home indicator's band: the capsule showed blurred
+    /// through the sheet's glass, and its lower edge below the sheet. It goes while any sheet
+    /// is over the reader (Contents, Appearance, Look Up, Play First; the player hides the
+    /// whole bar). An iPhone's sheets end a few points above the screen's bottom edge too
+    /// (about 8 points, iPhone 18 Pro), but below the whole bar, which shows only blurred
+    /// through their glass, like the page behind it, never cut by a sheet's edge: there the
+    /// capsule stays as it was.
+    private var hidesCapsuleUnderSheet: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad && isShowingSheet
     }
 
     /// From the screen's bottom edge to the footer band's bottom (回到朗读位置's line): above

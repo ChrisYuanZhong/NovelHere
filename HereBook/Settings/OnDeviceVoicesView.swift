@@ -28,6 +28,7 @@ struct OnDeviceVoicesView: View {
     }
 
     var body: some View {
+        let chosen = chosenID
         List {
             Section {
                 if let speed {
@@ -41,7 +42,9 @@ struct OnDeviceVoicesView: View {
             }
             MoreVoicesSection()
             Section {
-                VoiceChoiceRow(title: Text("Automatic"), isSelected: selection.wrappedValue == nil) {
+                VoiceChoiceRow(
+                    title: Text("Automatic"), isSelected: selection.wrappedValue == nil || (groups != nil && chosen == nil)
+                ) {
                     selection.wrappedValue = nil
                 }
             } footer: {
@@ -51,7 +54,7 @@ struct OnDeviceVoicesView: View {
                 ForEach(groups) { named in
                     Section(named.name) {
                         ForEach(named.group.voices) { voice in
-                            voiceRow(voice)
+                            voiceRow(voice, isSelected: voice.id == chosen)
                         }
                     }
                 }
@@ -89,8 +92,16 @@ struct OnDeviceVoicesView: View {
         pending.setting(ListeningSettings.localVoiceID, in: model) { $0.localVoiceID }
     }
 
-    private func voiceRow(_ voice: LocalVoice) -> some View {
-        VoiceChoiceRow(title: Text(voice.name), isSelected: selection.wrappedValue == voice.id) {
+    /// The voice the checkmark is on: the pick, found again under its new identifier when
+    /// the system replaced it by another tier of the voice (`LocalVoiceSelection.pick`).
+    /// Nil for Automatic, and for a pick installed in no tier, for which the automatic
+    /// choice reads (PLAN 6.8): Automatic is checked then, once the list is loaded.
+    private var chosenID: String? {
+        LocalVoiceSelection.pick(selection.wrappedValue, in: groups?.flatMap(\.group.voices) ?? [])?.id
+    }
+
+    private func voiceRow(_ voice: LocalVoice, isSelected: Bool) -> some View {
+        VoiceChoiceRow(title: Text(voice.name), isSelected: isSelected) {
             selection.wrappedValue = voice.id
         } accessory: {
             let isSpeaking = previewer.speakingVoiceID == voice.id

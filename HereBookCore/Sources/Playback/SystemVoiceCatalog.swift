@@ -2,29 +2,23 @@ import AVFAudio
 import Foundation
 import ListeningContracts
 
-/// What a system voice's identifier says that the voice's properties do not. The only
-/// place that reads the shape of an identifier.
-///
-/// Measured on macOS 27 (docs/spikes/on-device-voice.md): compact and super-compact voices
-/// report the same quality, and the Eloquence voices carry no novelty trait. Both kinds
-/// are the lowest tier (`LocalVoice.Quality`), and Eloquence is a novelty as well.
-enum VoiceIdentifierShape {
-    static func isSuperCompact(_ identifier: String) -> Bool {
-        identifier.contains(".super-compact.")
-    }
-
-    static func isEloquence(_ identifier: String) -> Bool {
-        identifier.hasPrefix("com.apple.eloquence.")
-    }
-}
-
+/// The system's voices as `LocalVoice`s: the tier and the novelty flag of PLAN 6.8, read
+/// from the voice's properties and, where they say too little, its identifier
+/// (`VoiceIdentifierShape`).
 extension LocalVoice {
     /// A voice as the system lists it, with the tier and the novelty flag of PLAN 6.8.
     init(_ voice: AVSpeechSynthesisVoice) {
         self.init(
             id: voice.identifier, name: voice.name, language: voice.language,
             quality: Quality(voice.quality, identifier: voice.identifier),
-            isNovelty: voice.voiceTraits.contains(.isNoveltyVoice) || VoiceIdentifierShape.isEloquence(voice.identifier))
+            isNovelty: Self.isNovelty(identifier: voice.identifier, traits: voice.voiceTraits))
+    }
+
+    /// Never chosen automatically (PLAN 6.8): the system's novelty voices, the Eloquence
+    /// voices and the old Mac voices.
+    static func isNovelty(identifier: String, traits: AVSpeechSynthesisVoice.Traits) -> Bool {
+        traits.contains(.isNoveltyVoice) || VoiceIdentifierShape.isEloquence(identifier)
+            || VoiceIdentifierShape.isOldMacVoice(identifier)
     }
 }
 

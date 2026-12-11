@@ -16,7 +16,10 @@ struct AzureVoicePicker: View {
     var refresh: (() async -> String?)?
 
     @Environment(\.dismiss) private var dismiss
+    /// The search field's text, and what the list is narrowed to: its committed text
+    /// (`onCommittedTextChange`).
     @State private var query = ""
+    @State private var searchedQuery = ""
     @State private var scope = AzureVoiceScope.all
     @State private var isRefreshing = false
     @State private var refreshFailure: String?
@@ -24,7 +27,8 @@ struct AzureVoicePicker: View {
     @State private var prepared = AzureVoiceSections.Cache()
 
     var body: some View {
-        let sections = prepared.sections(of: catalog, matching: query, scope: scope, appLanguage: AzureSetupText.appLanguage)
+        let sections = prepared.sections(
+            of: catalog, matching: searchedQuery, scope: scope, appLanguage: AzureSetupText.appLanguage)
         ScrollViewReader { proxy in
             List {
                 ForEach(sections, id: \.locale) { section in
@@ -44,13 +48,14 @@ struct AzureVoicePicker: View {
             }
             .readableWidth()
             .overlay {
-                if sections.isEmpty { ContentUnavailableView.search(text: query) }
+                if sections.isEmpty { ContentUnavailableView.search(text: searchedQuery) }
             }
             .onAppear {
                 if let selected { proxy.scrollTo(selected, anchor: .center) }
             }
         }
         .searchable(text: $query, prompt: Text("Name, Language or Locale"))
+        .onCommittedTextChange(of: query) { searchedQuery = $0 }
         .searchScopes($scope) {
             ForEach(AzureVoiceScope.allCases, id: \.self) { scope in
                 Text(scope.title).tag(scope)

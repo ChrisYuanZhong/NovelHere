@@ -15,7 +15,10 @@ struct LibraryView: View {
     @Environment(AppModel.self) private var model
     /// The order picked last; Recently Read for anyone who has not picked one.
     @AppStorage(LibrarySort.storageKey) private var sort = LibrarySort.initial
+    /// The search field's text, and what the shelf is narrowed to: the field's committed
+    /// text, without the letters an input method holds marked (`onCommittedTextChange`).
     @State private var query = ""
+    @State private var searchedQuery = ""
     @State private var progress = ShelfProgress()
     @State private var isPickingFiles = false
     @State private var detailsBook: BookRecord?
@@ -31,6 +34,7 @@ struct LibraryView: View {
             content
                 .navigationTitle("Library")
                 .toolbar { toolbar }
+                .onCommittedTextChange(of: query) { searchedQuery = $0 }
         }
         .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: BookFileTypes.importable, allowsMultipleSelection: true) {
             result in
@@ -77,7 +81,7 @@ struct LibraryView: View {
 
     @ViewBuilder
     private var content: some View {
-        let books = sort.arranged(model.books, matching: query, activity: model.latestActivity)
+        let books = sort.arranged(model.books, matching: searchedQuery, activity: model.latestActivity)
         // Before the first list arrives the shelf is unknown, not empty: the empty list shows.
         if model.hasReceivedBooks && model.books.isEmpty && !model.isImportingBook {
             ContentUnavailableView {
@@ -130,8 +134,8 @@ struct LibraryView: View {
             .onChange(of: model.books.count) { progress.keep(only: Set(model.books.map(\.id))) }
             .searchable(text: $query, prompt: Text("Title or Author"))
             .overlay {
-                if books.isEmpty && !query.isEmpty {
-                    ContentUnavailableView.search(text: query)
+                if books.isEmpty && !searchedQuery.isEmpty {
+                    ContentUnavailableView.search(text: searchedQuery)
                 }
             }
         }

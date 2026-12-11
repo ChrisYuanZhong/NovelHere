@@ -7,10 +7,12 @@ import Observation
 /// the query as typed, the hits as they stream in from the facade grouped by chapter, how
 /// many there are and how the search ended.
 ///
-/// Typing starts a new search once the keys rest for `typingPause`; a new query cancels the
-/// search under way, which stops the library before its next chapter, and its late hits are
-/// dropped. Submitting searches at once. Results stay until the new search starts, so the
-/// list does not blink empty at every key.
+/// Typing starts a new search once the keys rest for `typingPause`, on the field's committed
+/// text only (`onCommittedTextChange`): while an input method composes (Pinyin's "rizi"
+/// before 日子 is chosen) nothing is searched. A new query cancels the search under way,
+/// which stops the library before its next chapter, and its late hits are dropped.
+/// Submitting searches at once. Results stay until the new search starts, so the list does
+/// not blink empty at every key.
 ///
 /// Hits are shown in batches, every `batchInterval`, at most `batchSize` at a time: one by
 /// one, a common word's thousand hits redrew the list a thousand times and took seconds to
@@ -66,9 +68,9 @@ final class BookSearch {
     /// The most hits added at a time.
     static let batchSize = 100
 
-    /// The field changed (`now` false) or was submitted (`now` true).
-    func queryChanged(bookID: String, services: HereBookServices, now: Bool) {
-        let query = query
+    /// The field's committed text changed to `query` (`now` false), or the field was
+    /// submitted (`now` true).
+    func queryChanged(_ query: String, bookID: String, services: HereBookServices, now: Bool) {
         guard !query.allSatisfy(\.isWhitespace) else {
             stop()
             chapters = []

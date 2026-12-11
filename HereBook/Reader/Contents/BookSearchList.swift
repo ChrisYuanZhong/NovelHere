@@ -49,11 +49,12 @@ struct BookSearchList: View {
         // A word in a book, not a sentence: Latin letters match whatever their case anyway.
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
-        .onChange(of: search.query) {
-            search.queryChanged(bookID: bookID, services: model.services, now: false)
+        // Not on the letters an input method holds marked, only once they are committed.
+        .onCommittedTextChange(of: search.query) { query in
+            search.queryChanged(query, bookID: bookID, services: model.services, now: false)
         }
         .onSubmit(of: .search) {
-            search.queryChanged(bookID: bookID, services: model.services, now: true)
+            search.queryChanged(search.query, bookID: bookID, services: model.services, now: true)
         }
         .onAppear {
             if search.query.isEmpty { isFieldFocused = true }

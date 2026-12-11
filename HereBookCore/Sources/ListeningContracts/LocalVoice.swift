@@ -5,8 +5,8 @@ import Foundation
 public struct LocalVoice: Sendable, Hashable, Identifiable {
     /// The tiers of PLAN 6.8, ordered: a higher tier is preferred when the app picks a
     /// voice itself. The system reports three, and gives two kinds of voice the value of a
-    /// compact one that are worse: `Playback` reads them from the identifier, in one place
-    /// (`VoiceIdentifierShape`). A super-compact voice (".super-compact." in it) and an
+    /// compact one that are worse: `Playback` reads them from the identifier with
+    /// `VoiceIdentifierShape`. A super-compact voice (".super-compact." in it) and an
     /// Eloquence voice (it starts with "com.apple.eloquence.", and the system sets no
     /// novelty trait on it) are `superCompact`, the lowest tier.
     public enum Quality: Int, Sendable, Hashable, Comparable, CaseIterable {
@@ -27,7 +27,10 @@ public struct LocalVoice: Sendable, Hashable, Identifiable {
     /// BCP 47, e.g. "zh-CN".
     public var language: String
     public var quality: Quality
-    /// Novelty and Eloquence voices: listed, never chosen automatically.
+    /// Listed and selectable, never chosen automatically (PLAN 6.8): the system's novelty
+    /// voices (Bells, Zarvox, ...), and, read from the identifier by `Playback`, the
+    /// Eloquence voices (Eddy, Flo, Grandma, ...) and the old Mac voices (Fred, Junior,
+    /// Kathy, Ralph), which carry no novelty trait.
     public var isNovelty: Bool
 
     public init(id: String, name: String, language: String, quality: Quality, isNovelty: Bool = false) {
@@ -65,8 +68,9 @@ public enum LocalVoiceError: Error, Equatable, Sendable {
 ///   system replaces a voice by another tier of it under a new identifier (measured:
 ///   com.apple.voice.super-compact.en-US.Samantha became com.apple.voice.compact.en-US.Samantha
 ///   after its first use, and the old identifier then gave `voiceNotInstalled`). A caller
-///   that holds an identifier treats `voiceNotInstalled` as "choose again" (the automatic
-///   choice of PLAN 6.8), not as a broken voice.
+///   that holds an identifier treats `voiceNotInstalled` as "choose again" (PLAN 6.8: the
+///   same voice under its new identifier, `VoiceIdentifierShape.sameVoiceKey`, else the
+///   automatic choice), not as a broken voice.
 /// - `render(_:voiceID:rate:)` speaks one sentence at the listening speed `rate` (a
 ///   multiplier of the voice's normal speed, `PlaybackRate.range`; the speed is synthesized,
 ///   as for cloud audio, and the renderer plays at 1x) and returns the whole sentence as

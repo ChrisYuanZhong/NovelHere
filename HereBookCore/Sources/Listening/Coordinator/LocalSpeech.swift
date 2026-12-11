@@ -8,7 +8,8 @@ import TTSPlanning
 /// `LocalVoiceSelection.candidates` of the installed voices the coordinator last listed
 /// (listed here when it has none):
 /// - `voiceNotInstalled`: the identifier went stale (the system can replace a voice by
-///   another tier of it), so the installed list is read again and the choice made again;
+///   another tier of it), so the installed list is read again and the choice made again
+///   (a pick follows its voice to the new identifier, `LocalVoiceSelection.pick(_:in:)`);
 /// - `producedNoAudio` (the watchdog) and any other failure: the voice is reported as failed,
 ///   the coordinator leaves it out until the next Play or return to the foreground, and the
 ///   next one is tried;

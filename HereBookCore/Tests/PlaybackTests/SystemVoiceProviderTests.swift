@@ -49,8 +49,21 @@ import Testing
             if voice.id.hasPrefix("com.apple.eloquence.") {
                 #expect(voice.isNovelty && voice.quality == .superCompact, "\(voice.id)")
             }
+            if voice.id.hasPrefix("com.apple.speech.synthesis.voice.") { #expect(voice.isNovelty, "\(voice.id)") }
             if voice.id.contains(".compact.") { #expect(!voice.isNovelty && voice.quality == .compact, "\(voice.id)") }
         }
+    }
+
+    /// The old Mac voices carry no novelty trait unless they are one (Fred is not), and are
+    /// never chosen automatically all the same (PLAN 6.8); so are the Eloquence voices.
+    @Test func oldMacAndEloquenceVoicesAreNoveltiesWhateverTheirTraits() {
+        #expect(LocalVoice.isNovelty(identifier: "com.apple.speech.synthesis.voice.Fred", traits: []))
+        #expect(LocalVoice.isNovelty(identifier: "com.apple.speech.synthesis.voice.Zarvox", traits: .isNoveltyVoice))
+        #expect(LocalVoice.isNovelty(identifier: "com.apple.eloquence.en-US.Eddy", traits: []))
+        #expect(!LocalVoice.isNovelty(identifier: "com.apple.voice.compact.en-US.Samantha", traits: []))
+        #expect(!LocalVoice.isNovelty(identifier: "com.apple.voice.super-compact.en-GB.Daniel", traits: []))
+        #expect(!LocalVoice.isNovelty(identifier: "com.apple.voice.premium.zh-CN.Lilian", traits: []))
+        #expect(LocalVoice.isNovelty(identifier: "x.y", traits: .isNoveltyVoice))
     }
 
     @Test(.enabled(if: voice != nil, "no system voice installed"))

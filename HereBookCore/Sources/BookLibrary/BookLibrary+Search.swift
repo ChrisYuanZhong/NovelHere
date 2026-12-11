@@ -8,7 +8,9 @@ public struct SearchHit: Sendable, Equatable {
     public var chapterTitle: String
     /// UTF-16 offsets into the chapter's display text: what the reader jumps to and marks.
     public var utf16Range: Range<Int>
-    /// About 20 characters each side of the match, on one line (`TextSearch.snippet`).
+    /// About 20 characters each side of the match, on one line, cut between whole words
+    /// in Latin and other scripts written with spaces, a paragraph break shown as " · "
+    /// (nothing after CJK punctuation), "…" where the text goes on (`TextSearch.snippet`).
     public var snippet: String
     /// Where the match is in `snippet`, UTF-16 offsets.
     public var snippetMatch: Range<Int>

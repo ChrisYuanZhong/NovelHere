@@ -54,6 +54,14 @@ import Testing
         #expect(LocalVoiceSelection.candidates(installed: Self.all, preferredID: nil, language: "en_us").map(\.id) == ["en.enhanced"])
     }
 
+    @Test func aTagWithoutARegionOrAnEmptyOneIsReadAsTheirLanguageOrChinese() {
+        #expect(LocalVoiceSelection.candidates(installed: Self.all, preferredID: nil, language: "").first?.id == "zh.premium")
+        #expect(LocalVoiceSelection.candidates(installed: Self.all, preferredID: nil, language: "und").first?.id == "zh.premium")
+        // A region in another case or written with "_", or after a script, is still the region.
+        let hansCN = LocalVoiceSelection.candidates(installed: Self.all, preferredID: nil, language: "zh_hans_cn")
+        #expect(hansCN.map(\.id) == ["zh.premium", "zh.enhanced", "zh.compact", "zh.super-compact", "tw.premium"])
+    }
+
     @Test func voicesAreGroupedByLanguageAndSortedByName() {
         let groups = LocalVoiceSelection.groups(Self.all)
         #expect(groups.map(\.language) == ["en-US", "zh-CN", "zh-TW"])
