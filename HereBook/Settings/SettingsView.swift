@@ -57,7 +57,7 @@ struct SettingsView: View {
                     LabeledContent("Version", value: Self.version)
                 } footer: {
                     // The synthetic-voice disclosure (PLAN 14), here as in the voice picker.
-                    Text("Server voices are synthetic voices, made by Microsoft Azure or by the server you added.")
+                    Text("All voices in HereBook are computer-generated, not human narrators.")
                 }
             }
             .navigationTitle("Settings")

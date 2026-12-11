@@ -989,6 +989,16 @@
         }
       }
     },
+    "All voices in HereBook are computer-generated, not human narrators." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook 的所有语音均为计算机合成，并非真人朗读。"
+          }
+        }
+      }
+    },
     "Allowed since %@" : {
       "comment" : "Privacy settings: the cloud consent was given on this date (%@ is a formatted date).",
       "localizations" : {
@@ -9141,16 +9151,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务器语音已关闭。"
-          }
-        }
-      }
-    },
-    "Server voices are synthetic voices, made by Microsoft Azure or by the server you added." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "服务器语音是由 Microsoft Azure 或你添加的服务器合成的语音。"
           }
         }
       }

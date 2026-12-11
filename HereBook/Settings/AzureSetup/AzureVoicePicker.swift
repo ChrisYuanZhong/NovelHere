@@ -38,7 +38,7 @@ struct AzureVoicePicker: View {
                 if !sections.isEmpty {
                     Section {
                     } footer: {
-                        Text("Server voices are synthetic voices, made by Microsoft Azure or by the server you added.")
+                        Text("All voices in HereBook are computer-generated, not human narrators.")
                     }
                 }
             }
