@@ -1,8 +1,8 @@
 import ListeningCoordinator
 import SwiftUI
 
-/// The root once launched (PLAN 10): 书架 / 听书 / 设置, the tab bar minimizing on scroll,
-/// the mini player above it while the open book is listened to (decision 68), and everything
+/// The root once launched (PLAN 10): 书架 / 听书 / 设置, the tab bar staying full size on
+/// scroll (decision 111), the mini player above it while the open book is listened to (decision 68), and everything
 /// the root presents: the
 /// reader as a full-screen cover (told the system's light or dark, since it sets its page's),
 /// the full player as a sheet (opening large, as before requests-10), and the first-run and
@@ -50,7 +50,8 @@ struct MainTabView: View {
                 SettingsView()
             }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
+        // The tab bar never folds into its minimized pill on a scroll (decision 111).
+        .tabBarMinimizeBehavior(.never)
         .background {
             Color.clear
                 .ignoresSafeArea()
