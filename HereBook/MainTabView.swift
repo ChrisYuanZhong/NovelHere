@@ -67,7 +67,9 @@ struct MainTabView: View {
                 }
         }
         .tabViewBottomAccessory(isEnabled: model.playing.isListened) {
+            // Hosted by the tab bar, outside this view's tree, as a presentation is.
             MiniPlayerView()
+                .withAppEnvironment(model, miniPlayer: miniPlayer)
         }
         // The panel the mini player's tap grows, with the player laid out ahead of time,
         // over the tab bar and the accessory.
@@ -114,6 +116,7 @@ struct MainTabView: View {
             ReaderView(bookID: route.bookID)
                 .id(route.bookID)
                 .environment(\.systemColorScheme, colorScheme)
+                .withAppEnvironment(model)
         }
         .sheet(isPresented: $model.isFullPlayerPresented, onDismiss: playerDismissed) {
             FullPlayerView(
@@ -127,12 +130,16 @@ struct MainTabView: View {
                 reveal: playerReveal,
                 // Open in Reader slides the sheet away, then the reader comes up.
                 onClose: { bookID in bookID == nil && closePlayerIntoMiniPlayer() })
+                .withAppEnvironment(model)
         }
         .sheet(item: $model.onboarding) { screen in
-            switch screen {
-            case .firstRun: FirstRunView()
-            case .consent: ConsentView()
+            Group {
+                switch screen {
+                case .firstRun: FirstRunView()
+                case .consent: ConsentView()
+                }
             }
+            .withAppEnvironment(model)
         }
     }
 

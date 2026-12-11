@@ -11,9 +11,9 @@ import OSLog
 ///
 /// | Argument | Effect |
 /// |---|---|
-/// | `-HBResetData 1` | Deletes everything under Application Support (database, audio, books) and the first-run flag before the launch. Keychain items stay. |
+/// | `-HBResetData 1` | Deletes everything under Application Support (database, audio, books) and the first-run flag before the launch. Keychain items stay (the launch then removes those no config names). The launch is a fresh install's: it adds the sample books (decision 116) before `-HBImportBook`'s book, which so stays the newest. |
 /// | `-HBGrantConsent 1` | Gives the cloud consent after the launch. |
-/// | `-HBAddAzureVoice <absolute path>` | Adds each Azure voice of that config file (the other app's format with a real key, `TestFixtures/azure-tts.local.json`) with Add Voice (`LocalAzureFixture`, decision 87), turned on also under `-HBVoiceListStub` (the key is real), unless a voice with its key, host and voice is listed already, so a relaunch adds none. Nothing of the file is logged. |
+/// | `-HBAddAzureVoice <absolute path>` | Adds each Azure voice of that config file (the stored-config format with a real key, `TestFixtures/azure-tts.local.json`) with Add Voice (`LocalAzureFixture`, decision 87), turned on also under `-HBVoiceListStub` (the key is real), unless a voice with its key, host and voice is listed already, so a relaunch adds none. Nothing of the file is logged. |
 /// | `-HBImportBook <absolute path>` | Imports that book file. |
 /// | `-HBPageTurn slide\|curl\|none\|scroll\|infiniteScroll` | Sets the stored appearance's page turn (the rest of it as stored) before the reader opens. |
 /// | `-HBOpenFirstBook 1` | Opens the newest book in the reader. |
@@ -74,7 +74,7 @@ import OSLog
 ///
 /// | Argument | Effect |
 /// |---|---|
-/// | `-HBDownloadStates 1` | The Downloads list, 听书's Downloads section, the library rings, the book's Details row and Settings → Storage show fake downloads in every state and wait (no network, nothing stored, nothing sent); their actions only change the fakes (`DownloadsDebug`). |
+/// | `-HBDownloadStates 1` | The Downloads list, 听书's Downloads section, the library rings, the book's Details row and Settings → Storage show fake downloads in every state and wait (no network, nothing stored, nothing sent); their actions only change the fakes (`DownloadsDebug`). With `-HBFakeContinuedTask 0`, background time counts as unavailable; with `-HBFakeContinuedTask none`, the active fakes run only while HereBook is open and Keep Downloading in Background shows (decision 115). |
 /// | `-HBShowNotice <kind>` | UI-only preview, no playback: the Play First notice shows in the full player, 听书 and the reader's footer band for 6 s each time one of them appears, and the voice row shows "From download · Xiaoxiao 1.2×" (for the buffer kinds "From short-term buffer · Xiaoxiao 1×"). Kinds: `startsAfterDownload`, `startsAfterDownloadVoice`, `downloadBypassed`, `downloadBypassedVoice`, `offline`, `outOfQuota`, `startsAfterBuffer`, `startsAfterBufferVoice`, `offlineBuffer`, `outOfQuotaBuffer` (log category NoticeDebug). |
 /// | `-HBShowClearQuestion bytes` | UI-only: when the speed popover closes on a cloud voice with a book open, the clear question (requests-6 decision 50) shows as if that many bytes were buffered at other speeds, whatever the speed; Clear still removes only what is really there. |
 /// | `-HBShowNoticeHold 1` | With `-HBShowNotice`: the notice stays until Dismiss, as under VoiceOver or Switch Control (which the simulator lacks). |

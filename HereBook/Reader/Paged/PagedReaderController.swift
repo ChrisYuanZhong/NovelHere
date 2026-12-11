@@ -68,6 +68,9 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
     var owedReveal: Reveal?
     /// What lies over the text (`ReaderChrome`).
     private(set) var chrome = ReaderChrome()
+    /// The changes of a curling page view's size under way: its new layout waits for the
+    /// last to end (`viewWillTransition`).
+    private var sizeChanges = 0
     /// Swipes that turn the page when pages turn without animation, which has no dragging.
     let swipes = [UISwipeGestureRecognizer(), UISwipeGestureRecognizer()]
 
@@ -148,6 +151,23 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
         updateGeometry()
     }
 
+    /// A page view that curls sets no page while the view changes size (a rotation, a
+    /// window resized: `setViewControllers` leaves the old page on screen, seen on the iPad
+    /// simulator, iOS 27), so the page cut for the old size would stay, its column off
+    /// center or past the edge. Its new layout waits for the change's end instead: for the
+    /// last one's, when another began before it ended (a page set at the first one's end
+    /// would fall inside the next, and the next's end would find the geometry unchanged).
+    override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        guard turn == .curl else { return }
+        sizeChanges += 1
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            guard let self else { return }
+            sizeChanges -= 1
+            updateGeometry()
+        }
+    }
+
     /// The top bar came or went too: what it covers is not on screen (requests-6 decision 54).
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
@@ -223,7 +243,9 @@ final class PagedReaderController: UIViewController, ReaderSurfaceController {
     /// change lays the chapters out again. True when it changed.
     @discardableResult
     private func updateGeometry() -> Bool {
-        guard let style, isViewLoaded, let window = view.window, view.bounds.width > 0, view.bounds.height > 0 else {
+        guard let style, isViewLoaded, sizeChanges == 0, let window = view.window, view.bounds.width > 0,
+            view.bounds.height > 0
+        else {
             return false
         }
         let geometry = PageGeometry(size: view.bounds.size, safeArea: textInsets(in: window), margin: style.horizontalMargin)

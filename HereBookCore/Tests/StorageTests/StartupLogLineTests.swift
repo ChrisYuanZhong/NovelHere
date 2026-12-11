@@ -4,7 +4,7 @@ import Testing
 @testable import Storage
 
 /// The startup trace's line in the system log (DEBUG, design-2 §2.4): numbers and enums
-/// only, in the shape `/tmp/hb-next/scripts/startup-trace.py` reads.
+/// only, in the shape `startup-trace.py` reads.
 @Suite struct StartupLogLineTests {
     #if DEBUG
     @Test func aStageIsOneLineOfNumbersAndEnums() {

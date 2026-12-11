@@ -37,7 +37,8 @@ import SwiftUI
 /// up expands it, a swipe down goes to compact, then away; between the two heights the
 /// layout follows the sheet's height under the finger, both ways, and the sheet's settle
 /// once let go (decision 76, `PlayerCollapse`). In iPhone landscape the system shows the
-/// sheet full height, and the large layout shows.
+/// sheet full height, and the large layout shows. On an iPad the layout changes with the
+/// height, without following it.
 /// While open, it reports its frame on screen and its height to whoever presented it (the
 /// reader keeps the text it follows above it). Over the reader the compact sheet is nonmodal
 /// (addendum A5, `PlayerOverReader`): the reader stays usable under it; elsewhere, and at
@@ -231,6 +232,7 @@ struct FullPlayerView: View {
         .playbackNoticeUpdates()
         .sheet(isPresented: $showsPlayFirst) {
             PlayFirstSheet()
+                .withAppEnvironment(model)
         }
         // design-2 §2.6 F2: showing a book warms the connection its Play would use (a free,
         // keyless check; nothing without consent and a usable cloud voice).
@@ -435,10 +437,12 @@ struct FullPlayerView: View {
     }
 
     /// Whether the layout follows the sheet's height between the two: the sheet has both
-    /// (portrait, compact width, no page pushed); not under Reduce Motion, where the layout
-    /// changes once, with the height.
+    /// (an iPhone in portrait, no page pushed); not under Reduce Motion, where the layout
+    /// changes once, with the height. Not on an iPad: its sheet's content is compact width
+    /// too, but the large height there is the form sheet's, which a rotation changes, so a
+    /// large sheet read as one partway down (the landscape player showed half collapsed).
     private var followsDrag: Bool {
-        !reduceMotion && horizontalSizeClass == .compact
+        !reduceMotion && horizontalSizeClass == .compact && UIDevice.current.userInterfaceIdiom == .phone
             && PlayerDetent.showsCompactLayout(
                 at: .compact, hasPushedPage: !pages.isEmpty, isLandscapePhone: verticalSizeClass == .compact)
     }
@@ -476,7 +480,7 @@ struct FullPlayerView: View {
     /// The layout goes where the sheet is: between the heights, as a finger drags it, at
     /// once; let go, with the sheet as drawn, frame by frame, through the system's own spring
     /// (`PlayerSheetFollow`, `PlayerSheetMotion`). Where the layout does not follow (iPhone
-    /// landscape, regular width, Reduce Motion, or no height reported since it began to), it
+    /// landscape, an iPad, Reduce Motion, or no height reported since it began to), it
     /// is the height's own, changed with it: at once under Reduce Motion and as the sheet
     /// opens (before its first report), else in decision 65's expand timing.
     private func followSheet() {

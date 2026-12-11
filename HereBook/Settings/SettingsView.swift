@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// 设置 (PLAN 10): the screens this version has, in this order, Storage (design-3 §8.6), and
-/// the app's version.
+/// 设置 (PLAN 10): the screens this version has, in this order, Storage (design-3 §8.6),
+/// Contact Support (PLAN M9) and the app's version.
 struct SettingsView: View {
     var body: some View {
         NavigationStack {
@@ -52,6 +52,7 @@ struct SettingsView: View {
                     } label: {
                         Label("Acknowledgments", systemImage: "heart")
                     }
+                    ContactSupportRow()
                 }
                 Section {
                     LabeledContent("Version", value: Self.version)
@@ -61,6 +62,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .readableWidth()
         }
     }
 
@@ -69,8 +71,9 @@ struct SettingsView: View {
         UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
     }
 
-    /// "1.0 (1)": the marketing version and the build number from the bundle.
-    private static var version: String {
+    /// "1.0 (1)": the marketing version and the build number from the bundle; also in
+    /// Contact Support's subject.
+    static var version: String {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String ?? "?"

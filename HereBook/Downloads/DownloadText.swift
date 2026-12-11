@@ -185,7 +185,7 @@ enum DownloadText {
     }
 
     static func keepsGoingWhileOpen(locale: Locale = .current) -> String {
-        string("Keeps going while HereBook is open.", locale, "Downloads: background time is unavailable (the Simulator), so a download runs only while HereBook is open (design-3 §3.5, §8.2).")
+        string("Keeps going while HereBook is open.", locale, "Downloads: background time is unavailable (the Simulator), or a download runs with no background task (continued on open, or its task ended; decision 115), so it runs only while HereBook is open (design-3 §3.5, §8.2).")
     }
 
     // MARK: - States (design-3 §4.3, §6.6)

@@ -1065,6 +1065,17 @@
         }
       }
     },
+    "Apple and Other Apps" : {
+      "comment" : "Privacy policy: a heading.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple 与其他 App"
+          }
+        }
+      }
+    },
     "Apple fonts are downloaded the first time you choose one, then work offline." : {
       "comment" : "Font list: footer of the Chinese sections (design-2 §5.3).",
       "localizations" : {
@@ -1072,6 +1083,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apple 字体会在首次选用时下载，之后可离线使用。"
+          }
+        }
+      }
+    },
+    "Apple's on-device voices, Siri and Shortcuts, the downloadable Chinese fonts, notifications, the Photos picker and App Store downloads are provided by Apple under Apple's Privacy Policy. When you use Siri or Shortcuts with HereBook, what you ask and what HereBook answers (such as a book's title or the sentence being read) are handled by Apple. When you pick a picture for a theme, HereBook receives only that picture, and it stays on your device. If you choose in iOS Settings to share analytics with app developers, Apple may pass crash reports on to the developer." : {
+      "comment" : "Privacy policy: Apple and Other Apps.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple 的本地语音、Siri 和快捷指令、可下载的中文字体、通知、照片选择器以及 App Store 下载由 Apple 提供，适用 Apple 的隐私政策。你通过 Siri 或快捷指令使用 HereBook 时，你的请求和 HereBook 的回答（例如书名或正在朗读的句子）由 Apple 处理。你为主题选择图片时，HereBook 只会得到这张图片，它保存在本机。如果你在 iOS 设置中选择与 App 开发者共享分析数据，Apple 可能会把崩溃报告转交给开发者。"
           }
         }
       }
@@ -1964,6 +1986,17 @@
         }
       }
     },
+    "Changes" : {
+      "comment" : "Privacy policy: a heading.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "变更"
+          }
+        }
+      }
+    },
     "Changes are saved to “%@”." : {
       "comment" : "Appearance sheet's theme footer while a user theme is on the page: edits change it in place (design-2 §4.4).",
       "localizations" : {
@@ -2272,6 +2305,17 @@
         }
       }
     },
+    "Children" : {
+      "comment" : "Privacy policy: a heading.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儿童"
+          }
+        }
+      }
+    },
     "China East 2" : {
       "comment" : "Azure Speech region name in the Add Voice region list (AzureRegion.name, shown through LocalizedStringKey, with the region id as secondary text). zh-Hans is a research suggestion in the Azure portal's style.",
       "localizations" : {
@@ -2539,6 +2583,27 @@
         }
       }
     },
+    "Contact" : {
+      "comment" : "Privacy policy: a heading.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "联系方式"
+          }
+        }
+      }
+    },
+    "Contact Support" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "联系我们"
+          }
+        }
+      }
+    },
     "Contains the current chapter" : {
       "comment" : "Contents sheet: VoiceOver value of a collapsed volume row that holds the chapter the reader is in (it carries the current mark) (design-2 §6.2).",
       "localizations" : {
@@ -2662,6 +2727,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝"
+          }
+        }
+      }
+    },
+    "Copy Address" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝地址"
           }
         }
       }
@@ -3227,6 +3302,17 @@
         }
       }
     },
+    "Delete a book to remove its file, positions, bookmarks and stored audio. Downloads can be deleted in Downloads." : {
+      "comment" : "Privacy policy: Your Choices and Deleting Your Data.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除一本书，会删除它的文件、位置、书签和已存储的音频。离线下载可以在“离线下载”中删除。"
+          }
+        }
+      }
+    },
     "Delete “%@”?" : {
       "comment" : "Confirmation title before deleting a book; the book's title.",
       "localizations" : {
@@ -3245,6 +3331,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "删除…"
+          }
+        }
+      }
+    },
+    "Deleting HereBook removes everything it keeps on your device except keys in the Keychain, which iOS may keep. HereBook deletes leftover keys the next time it is installed and opened. To delete them right away, remove your server voices before deleting the app." : {
+      "comment" : "Privacy policy: Your Choices and Deleting Your Data.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除 HereBook 会删除它保存在本机的所有内容，但 iOS 可能会保留钥匙串中的密钥；下次安装并打开 HereBook 时，它会删除这些遗留的密钥。如果想立即删除，请在删除 App 之前先删除你的服务器语音。"
           }
         }
       }
@@ -3877,6 +3974,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "编辑语音名称"
+          }
+        }
+      }
+    },
+    "Effective: %@" : {
+      "comment" : "Privacy policy: the month it takes effect (\"December 2026\").",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生效日期：%@"
           }
         }
       }
@@ -4836,6 +4944,17 @@
         }
       }
     },
+    "HereBook collects no data from anyone, including children." : {
+      "comment" : "Privacy policy: Children.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HereBook 不向任何人（包括儿童）收集数据。"
+          }
+        }
+      }
+    },
     "HereBook collects nothing and has no server of its own. Your keys stay in the Keychain on this device and are sent only to the server they belong to." : {
       "localizations" : {
         "zh-Hans" : {
@@ -4915,28 +5034,30 @@
         }
       }
     },
-    "HereBook doesn't collect your data. Its developer has no server, no accounts, no analytics and no advertising, and receives nothing about you or your books." : {
+    "HereBook doesn't collect your data. Its developer has no server, no accounts, no analytics, no advertising and no tracking. Nothing about you or your books reaches the developer unless you choose to send it yourself." : {
+      "comment" : "Privacy policy: In Short.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook 不收集你的数据。开发者没有服务器、账户、分析工具或广告，也不会收到任何关于你或你的书籍的信息。"
+            "value" : "HereBook 不收集你的数据。开发者没有服务器、账户、分析工具、广告或跟踪。除非你自己选择发送，否则开发者不会收到任何关于你或你的书籍的信息。"
           }
         }
       }
     },
-    "HereBook is built with these open-source libraries, used under the MIT License." : {
+    "HereBook is built with these open-source libraries, used under the licenses below." : {
+      "comment" : "Acknowledgments: above GRDB.swift (with the Rails and Swift notices in its sources) and ZIPFoundation, each followed by its license text.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook is built with these open-source libraries, used under the MIT License."
+            "value" : "HereBook is built with these open-source libraries, used under the licenses below."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HereBook 使用了以下开源库，均依据 MIT 许可证使用。"
+            "value" : "HereBook 使用了以下开源库，均依据下方所列的许可证使用。"
           }
         }
       }
@@ -4964,6 +5085,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "HereBook 会按书的语言选用已安装的最佳语音。"
+          }
+        }
+      }
+    },
+    "HereBook reads with the voices on your device unless you add a server voice and agree to send text to it. Only after you agree, and only when you listen with a server voice or download a book for offline listening, HereBook sends the book's text to that voice's service to be turned into speech:" : {
+      "comment" : "Privacy policy: Server Voices (Optional).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "除非你添加服务器语音并同意向它发送文字，HereBook 都用本机上的语音朗读。只有在你同意之后，并且只在你使用服务器语音收听或下载书籍以便离线收听时，HereBook 才会把书的文字发送到该语音的服务，由它转为语音："
           }
         }
       }
@@ -5140,6 +5272,28 @@
         }
       }
     },
+    "If this policy changes, the new version will be published with a new effective date." : {
+      "comment" : "Privacy policy: Changes.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本政策如有变更，新版本会连同新的生效日期一起发布。"
+          }
+        }
+      }
+    },
+    "If you add a server on your local network, iOS asks for permission to use it. HereBook uses the local network only to reach that server." : {
+      "comment" : "Privacy policy: Local Network.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果你添加的服务器在本地网络中，iOS 会请求使用本地网络的权限。HereBook 只用本地网络连接该服务器。"
+          }
+        }
+      }
+    },
     "Image" : {
       "localizations" : {
         "zh-Hans" : {
@@ -5295,6 +5449,17 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "In Short" : {
+      "comment" : "Privacy policy: a heading.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "简要说明"
           }
         }
       }
@@ -5557,6 +5722,17 @@
         }
       }
     },
+    "Keep Downloading in Background" : {
+      "comment" : "Button under \"Keeps going while HereBook is open.\": asks iOS for background time so the running download goes on after you leave HereBook (decision 115).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在后台继续下载"
+          }
+        }
+      }
+    },
     "Keep Everything" : {
       "comment" : "Option of 向后保留 (keep behind): 全部保留.",
       "localizations" : {
@@ -5591,7 +5767,7 @@
       }
     },
     "Keeps going while HereBook is open." : {
-      "comment" : "Downloads: background time is unavailable (the Simulator), so a download runs only while HereBook is open (design-3 §3.5, §8.2): the sheet's background line, the Downloads list's footer and 听书's section.",
+      "comment" : "Downloads: background time is unavailable (the Simulator), or a download runs with no background task (continued on open, or its task ended; decision 115), so it runs only while HereBook is open (design-3 §3.5, §8.2): the sheet's background line, the Downloads list's footer and 听书's section.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -5989,6 +6165,17 @@
         }
       }
     },
+    "Local Network" : {
+      "comment" : "Privacy policy: a heading.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地网络"
+          }
+        }
+      }
+    },
     "Local Network is turned off for HereBook." : {
       "comment" : "Player status: the Local Network permission is off for HereBook (Settings → HereBook → Local Network), so a server on the home network can't be reached; Open Settings follows.",
       "localizations" : {
@@ -6183,6 +6370,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Microsoft Azure %@"
+          }
+        }
+      }
+    },
+    "Microsoft Azure, with your own Azure key and the region you chose (the China regions are operated by 21Vianet); or" : {
+      "comment" : "Privacy policy: Server Voices (Optional).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microsoft Azure：使用你自己的 Azure 密钥和你选择的区域（中国区域由世纪互联运营）；或"
           }
         }
       }
@@ -7167,12 +7365,13 @@
         }
       }
     },
-    "On This Device" : {
+    "On Your Device" : {
+      "comment" : "Privacy policy: a heading.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本机"
+            "value" : "保存在本机的内容"
           }
         }
       }
@@ -7249,16 +7448,6 @@
         }
       }
     },
-    "On-device voices, Siri and the downloadable Chinese fonts are provided by iOS, under Apple's privacy policy. If you share analytics with app developers in iOS Settings, Apple may pass crash reports on to the developer." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "本地语音、Siri 和可下载的中文字体由 iOS 提供，适用 Apple 的隐私政策。如果你在 iOS 设置中选择与 App 开发者共享分析数据，Apple 可能会把崩溃报告转交给开发者。"
-          }
-        }
-      }
-    },
     "On: the speed is sent with each request and the server speaks at it. Off: the voice always speaks at 1×. Changing it makes new audio." : {
       "localizations" : {
         "zh-Hans" : {
@@ -7303,16 +7492,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仅用于 Siri：“听书跳回”和“听书跳过”按这个步长跳转。"
-          }
-        }
-      }
-    },
-    "Only after you agree, and only when you listen with a server voice you added or download a book for offline listening, the book's text is sent to that voice's service (Microsoft Azure, or the OpenAI-compatible server you added) to be turned into speech. HereBook also gets that service's voice lists and checks your key with it. The service handles what it receives under its own terms and privacy policy." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "只有在你同意之后，并且只在你用自己添加的服务器语音收听或下载书籍以便离线收听时，书的文字才会发送到该语音的服务（Microsoft Azure，或你添加的 OpenAI 兼容服务器），由它转为语音。HereBook 也会从该服务获取语音列表，并用它检查你的密钥。该服务按照它自己的条款和隐私政策处理收到的内容。"
           }
         }
       }
@@ -7899,6 +8078,22 @@
         }
       }
     },
+    "Piper - Neural TTS on the App Store" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piper - Neural TTS on the App Store"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Store 上的“Piper - Neural TTS”"
+          }
+        }
+      }
+    },
     "Piper adds neural voices to the system. Once installed, they are listed here too." : {
       "localizations" : {
         "en" : {
@@ -7911,22 +8106,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Piper 可为系统添加神经网络语音，安装后也会出现在此列表中。"
-          }
-        }
-      }
-    },
-    "Piper – Neural TTS on the App Store" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Piper – Neural TTS on the App Store"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App Store 上的“Piper – Neural TTS”"
           }
         }
       }
@@ -8235,6 +8414,17 @@
         }
       }
     },
+    "Questions about this policy or HereBook are welcome by email. A message you send is used only to answer you." : {
+      "comment" : "Privacy policy: Contact.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如对本政策或 HereBook 有任何问题，欢迎发邮件联系。你发来的邮件只用于回复你。"
+          }
+        }
+      }
+    },
     "Quota may be used up" : {
       "comment" : "Short status: the monthly character allowance of the key seems to be used up.",
       "localizations" : {
@@ -8500,6 +8690,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "删除书签"
+          }
+        }
+      }
+    },
+    "Remove a server voice to delete its key from the Keychain." : {
+      "comment" : "Privacy policy: Your Choices and Deleting Your Data.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除一个服务器语音，会从钥匙串中删除它的密钥。"
           }
         }
       }
@@ -9075,6 +9276,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务器语音"
+          }
+        }
+      }
+    },
+    "Server Voices (Optional)" : {
+      "comment" : "Privacy policy: a heading.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器语音（可选）"
           }
         }
       }
@@ -10652,6 +10864,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "网络不稳定，稍后重试。"
+          }
+        }
+      }
+    },
+    "The developer holds no data about you apart from messages you send, so there is nothing else to ask the developer to show or delete." : {
+      "comment" : "Privacy policy: Your Choices and Deleting Your Data.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "除了你发来的邮件，开发者不持有任何关于你的数据，因此没有其他需要向开发者申请查看或删除的内容。"
+          }
+        }
+      }
+    },
+    "The diagnostics log records how HereBook ran, such as how server-voice requests and playback went. It holds no book text and no keys, keeps only its latest 5,000 entries, and leaves your device only if you share it yourself with Export Log." : {
+      "comment" : "Privacy policy: On Your Device.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "诊断日志记录 HereBook 的运行情况，例如服务器语音请求和播放的情况。其中没有书籍文字和密钥，只保留最近 5,000 条记录；只有你自己用“导出日志”分享时才会离开本机。"
           }
         }
       }
@@ -12403,6 +12637,17 @@
         }
       }
     },
+    "Voices that another app adds to iOS, such as Piper, are provided by that app under its own privacy policy." : {
+      "comment" : "Privacy policy: Apple and Other Apps.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他 App 添加到 iOS 的语音（例如 Piper）由该 App 提供，适用它自己的隐私政策。"
+          }
+        }
+      }
+    },
     "Voices that need a login aren't supported yet." : {
       "localizations" : {
         "en" : {
@@ -12779,6 +13024,17 @@
         }
       }
     },
+    "What a server-voice service keeps is up to that service and your account with it. Use that service's own controls to delete it." : {
+      "comment" : "Privacy policy: Your Choices and Deleting Your Data.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器语音的服务保留哪些内容，由该服务和你在该服务的账户决定；如需删除，请使用该服务提供的方式。"
+          }
+        }
+      }
+    },
     "What's Downloaded" : {
       "comment" : "Download sheet: the section with where the download starts and ends and its voice (design-3 §3.1).",
       "localizations" : {
@@ -13012,6 +13268,17 @@
         }
       }
     },
+    "With your agreement, HereBook also gets that service's list of voices, checks your key with it, briefly contacts it to see whether it can be reached, and sends it a short sample sentence when you tap Play Sample. As with any internet connection, the service sees your device's IP address. If you enter an http:// address, the text (and your key, if any) is sent unencrypted; HereBook warns you when you do." : {
+      "comment" : "Privacy policy: Server Voices (Optional).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在你同意之后，HereBook 还会从该服务获取语音列表、用它检查你的密钥、短暂连接它以确认能否连通，并在你轻点“试听”时向它发送一句简短的示例文字。与任何联网请求一样，该服务会看到你设备的 IP 地址。如果你填写的是 http:// 地址，书的文字（以及你的密钥，如有）会以未加密的方式发送；你填写时 HereBook 会提示。"
+          }
+        }
+      }
+    },
     "Withdraw Agreement" : {
       "localizations" : {
         "en" : {
@@ -13024,6 +13291,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "撤回同意"
+          }
+        }
+      }
+    },
+    "Withdraw your agreement at any time in Settings → Privacy. After that, no text is sent, and books are read with on-device voices." : {
+      "comment" : "Privacy policy: Your Choices and Deleting Your Data.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你可以随时在“设置 → 隐私”中撤回同意。此后不会再发送文字，书籍由本地语音朗读。"
           }
         }
       }
@@ -13060,6 +13338,17 @@
         }
       }
     },
+    "Write to %@." : {
+      "comment" : "Contact Support when no mail app can open the message: the developer's address follows.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请发邮件至 %@。"
+          }
+        }
+      }
+    },
     "Xingkai SC" : {
       "comment" : "Font list: Apple's downloadable Chinese font family, shown until it is on the device; then the font's own localized name shows (design-2 §5.3; check against CTFontCopyLocalizedName after a download).",
       "localizations" : {
@@ -13078,6 +13367,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "行楷-繁"
+          }
+        }
+      }
+    },
+    "You sign up for or set up these services yourself. HereBook's developer has no access to what you send them and no agreement with them about your data. Each service handles what it receives under its own terms and privacy policy and your account with it, so please read them before you agree." : {
+      "comment" : "Privacy policy: Server Voices (Optional).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些服务由你自己注册或搭建。HereBook 的开发者无法访问你发送给它们的内容，也没有与它们就你的数据达成任何协议。各服务按照它自己的条款、隐私政策和你在该服务的账户处理收到的内容，请在同意之前阅读。"
           }
         }
       }
@@ -13170,12 +13470,24 @@
         }
       }
     },
-    "Your books, reading positions, settings and stored audio are kept on this device, and nowhere else apart from your own backups of it. The diagnostics log stays here too: it holds no book text and no keys, and leaves the device only if you share it yourself." : {
+    "Your Choices and Deleting Your Data" : {
+      "comment" : "Privacy policy: a heading.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的书籍、阅读位置、设置和已存储的音频都保存在本机上，除你自己的设备备份外不会存放在别处。诊断日志也留在本机：其中没有书籍文字和密钥，只有你自己分享时才会离开本机。"
+            "value" : "你的选择与删除数据"
+          }
+        }
+      }
+    },
+    "Your books, reading and listening positions, bookmarks, settings, themes and the pictures you choose for them, imported fonts, stored audio and the diagnostics log are kept by HereBook on your device. They are included in the backups you make of your device (iCloud or a computer), except stored audio, which is left out." : {
+      "comment" : "Privacy policy: On Your Device.",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的书籍、阅读位置和朗读位置、书签、设置、主题和你为主题选择的图片、导入的字体、已存储的音频以及诊断日志，都由 HereBook 保存在本机上。你备份设备（iCloud 或电脑）时，这些内容会包含在备份中，但已存储的音频不包含在内。"
           }
         }
       }
@@ -13202,12 +13514,13 @@
         }
       }
     },
-    "Your keys are kept in the Keychain on this device and are sent only to the service they belong to. You can withdraw the agreement at any time in Settings → Privacy; after that, nothing is sent." : {
+    "Your keys are kept in the iOS Keychain on this device only (not in iCloud Keychain) and are sent only to the service they belong to. Settings → Privacy lists the servers HereBook sends to." : {
+      "comment" : "Privacy policy: Server Voices (Optional).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的密钥保存在本机的钥匙串中，只会发送给它所属的服务。你可以随时在“设置 → 隐私”中撤回同意，此后不会再发送任何内容。"
+            "value" : "你的密钥保存在本机的 iOS 钥匙串中，仅限本机（不在 iCloud 钥匙串中），只会发送给它所属的服务。“设置 → 隐私”会列出 HereBook 发送内容的服务器。"
           }
         }
       }
@@ -13351,6 +13664,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在 %@ 的额度用完后"
+          }
+        }
+      }
+    },
+    "an OpenAI-compatible server at the address you entered (for example OpenAI, or a server you run)." : {
+      "comment" : "Privacy policy: Server Voices (Optional).",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你填写地址的 OpenAI 兼容服务器（例如 OpenAI，或你自己运行的服务器）。"
           }
         }
       }

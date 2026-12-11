@@ -11,7 +11,7 @@
     ///
     /// | Argument | Effect |
     /// |---|---|
-    /// | `-HBDownloadStates 1` | The Downloads list, 听书's Downloads section, the library rings, the book's Details row and Settings → Storage show fake downloads of the newest book in every state and wait; nothing is stored or sent, and their actions only change the fakes. With `-HBFakeContinuedTask 0` as well, background time counts as unavailable ("Keeps going while HereBook is open." shows). |
+    /// | `-HBDownloadStates 1` | The Downloads list, 听书's Downloads section, the library rings, the book's Details row and Settings → Storage show fake downloads of the newest book in every state and wait; nothing is stored or sent, and their actions only change the fakes. With `-HBFakeContinuedTask 0` as well, background time counts as unavailable ("Keeps going while HereBook is open." shows alone); with `-HBFakeContinuedTask none`, the active fakes run with no background task, so the line shows with Keep Downloading in Background, whose tap attaches a fake task (decision 115). |
     enum DownloadsDebug {
         static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "DebugDownloads")
 
@@ -21,10 +21,17 @@
         }
 
         /// `-HBFakeContinuedTask 0` given explicitly: with the fakes, background time counts as
-        /// unavailable ("Keeps going while HereBook is open." shows), as in the Simulator.
+        /// unavailable ("Keeps going while HereBook is open." shows alone), as in the Simulator.
         static var backgroundTaskUnavailable: Bool {
             let defaults = UserDefaults.standard
-            return defaults.object(forKey: "HBFakeContinuedTask") != nil && !defaults.bool(forKey: "HBFakeContinuedTask")
+            return defaults.object(forKey: "HBFakeContinuedTask") != nil && !runsOnlyWhileOpen
+                && !defaults.bool(forKey: "HBFakeContinuedTask")
+        }
+
+        /// `-HBFakeContinuedTask none`: the active fakes run with no background task, as after
+        /// a relaunch, and Keep Downloading in Background is offered (decision 115).
+        static var runsOnlyWhileOpen: Bool {
+            UserDefaults.standard.string(forKey: "HBFakeContinuedTask") == "none"
         }
 
         // MARK: - Fake records
@@ -56,7 +63,8 @@
                     listeningSeconds: seconds, byteCount: Int64(seconds * 6_000), holes: holes,
                     usesOnDeviceVoiceForSome: onDevice, matchesCurrentSettings: matches,
                     createdAt: now.addingTimeInterval(-age), finishedAt: state == .finished ? now.addingTimeInterval(-age / 2) : nil,
-                    taskState: .none, continueCandidate: continueWith,
+                    taskState: backgroundTaskUnavailable || runsOnlyWhileOpen ? .none : .attached,
+                    offersBackgroundTime: runsOnlyWhileOpen && state == .active, continueCandidate: continueWith,
                     playbackNote: matches ? nil : note)
             }
             let candidate = DownloadFailover.Candidate(
@@ -117,8 +125,21 @@
                 logger.info("Fake download removed")
                 return changed
             }
+            record.offersBackgroundTime = runsOnlyWhileOpen && record.state == .active && record.taskState == .none
             changed[index] = record
             return changed
+        }
+
+        /// Keep Downloading in Background on the fakes: a task attaches at once, so the line
+        /// and the button go.
+        static func keptInBackground(_ records: [DownloadRecord]) -> [DownloadRecord] {
+            logger.info("Fake downloads kept in the background")
+            return records.map { record in
+                var record = record
+                record.taskState = .attached
+                record.offersBackgroundTime = false
+                return record
+            }
         }
 
         /// A fake record's bar: its done share from a fifth into the book, in two parts when

@@ -351,7 +351,7 @@ public struct AzureOneOffCalls: OneOffCloudCalling {
 
 extension HereBookServices {
     /// Page 3's Add: the key to the Keychain under a new id, then the row
-    /// (`makeIReadNoteJSON`, no key in it, with the sizes and tier), then the configs
+    /// (`makeStoredJSON`, no key in it, with the sizes and tier), then the configs
     /// pushed. Returns the new id. A row that can't be written takes its key out of the
     /// Keychain again; a process killed in between leaves a key no row names, which the
     /// next launch removes (`removeOrphanedSecrets`).
@@ -379,7 +379,7 @@ extension HereBookServices {
         config.maxRequestCharacters = RequestSize.clamped(setup.laterRequestSize)
         let secrets = ConfigSecrets(primary: key)
         let row = StoredCloudConfig(
-            id: id, name: name, storedJSON: config.makeIReadNoteJSON(name: name, id: id), isEnabled: isEnabled,
+            id: id, name: name, storedJSON: config.makeStoredJSON(name: name, id: id), isEnabled: isEnabled,
             tier: setup.tier, requestSize: config.maxRequestCharacters, keyFingerprint: secrets.keyFingerprint,
             firstRequestSize: FirstRequestSize.clamped(setup.firstRequestSize))
         let reference = SecretReference(configID: id)
@@ -407,7 +407,7 @@ extension HereBookServices {
 
     /// The voice editor's draft, confirmed with its checkmark (design-2 §8.2, decision 46):
     /// every change in one write. The edits are applied in order to the stored config's
-    /// JSON (regenerated with `makeIReadNoteJSON`, no key in it, its group kept) and its
+    /// JSON (regenerated with `makeStoredJSON`, no key in it, its group kept) and its
     /// `name` column, the sizes, tier, switch and speed to their columns; the key,
     /// `hasSucceededBefore` and the other columns stay. The key is read from the Keychain
     /// so Storage can keep it out of the row (a name it was typed into): a Keychain that
@@ -442,7 +442,7 @@ extension HereBookServices {
         var row = stored
         row.name = change.name
         let group = stored.storedJSON["ttsConfigGroup"]?.stringValue ?? "Azure"
-        row.storedJSON = change.config.makeIReadNoteJSON(name: change.name, id: id, group: group)
+        row.storedJSON = change.config.makeStoredJSON(name: change.name, id: id, group: group)
         if let size = changes.requestSize { row.requestSize = RequestSize.clamped(size) }
         if let size = changes.firstRequestSize { row.firstRequestSize = FirstRequestSize.clamped(size) }
         if let tier = changes.tier { row.tier = tier }

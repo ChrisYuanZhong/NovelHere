@@ -20,3 +20,6 @@ TestFixtures/local/
 # Test builds for the owner's phone (IPA files)
 Builds/
 *.ipa
+
+# The release script's refused team IDs (local only)
+scripts/release/*.local.*

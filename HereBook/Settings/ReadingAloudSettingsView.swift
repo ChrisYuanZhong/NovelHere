@@ -70,6 +70,7 @@ struct ReadingAloudSettingsView: View {
                 }
             }
         }
+        .readableWidth()
         .navigationTitle("Reading Aloud")
         .saveFailureAlert($pending.failure)
     }

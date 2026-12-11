@@ -70,7 +70,8 @@ final class DownloadsModel {
             if DownloadsDebug.showsStates {
                 // The fakes belong to the newest book, once there is one, so its ring shows.
                 // `-HBFakeContinuedTask 0` makes background time unavailable, as in the
-                // Simulator (RQ-P2).
+                // Simulator (RQ-P2); `-HBFakeContinuedTask none` makes the active ones run
+                // only while HereBook is open, with Keep Downloading in Background.
                 isShowingFakes = true
                 isBackgroundUnavailable = DownloadsDebug.backgroundTaskUnavailable
                 tasks.append(
@@ -101,6 +102,20 @@ final class DownloadsModel {
     // MARK: - Reading
 
     var unfinished: [DownloadRecord] { records.filter(\.isUnfinished) }
+
+    /// "Keeps going while HereBook is open." under a list of `records`: one of them runs with
+    /// no background task (continued on open, or its task ended; decision 115), or the last
+    /// request for background time was refused and one of them is unfinished.
+    func keepsGoingOnlyWhileOpen(_ records: [DownloadRecord]) -> Bool {
+        records.contains(where: \.runsOnlyWhileOpen) || (isBackgroundUnavailable && records.contains(where: \.isUnfinished))
+    }
+
+    /// Keep Downloading in Background shows under a list of `records` (decision 115): one of
+    /// them runs with no background task, none is being asked for, and the last request was
+    /// not refused.
+    func offersBackgroundTime(_ records: [DownloadRecord]) -> Bool {
+        records.contains(where: \.offersBackgroundTime)
+    }
 
     /// The downloads of one book (nil: all), in the list's order.
     func records(bookID: String?) -> [DownloadRecord] {
@@ -157,6 +172,19 @@ final class DownloadsModel {
 
     func downloadMissingParts(_ id: DownloadID) {
         act(id) { await $0.downloadMissingParts(id) }
+    }
+
+    /// Keep Downloading in Background (a tap, decision 115): asks iOS for background time for
+    /// the queue, as Resume does.
+    func keepDownloadingInBackground() {
+        guard let services else { return }
+        #if DEBUG
+            if isShowingFakes {
+                apply(DownloadsDebug.keptInBackground(records))
+                return
+            }
+        #endif
+        Task { await services.keepDownloadingInBackground() }
     }
 
     /// Cancel Download…: Keep Downloaded Part (`keepingAudio`) or Delete Downloaded Part.

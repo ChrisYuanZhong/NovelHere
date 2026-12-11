@@ -7,7 +7,8 @@ import TTSPlanning
 /// 听书's Downloads section (design-3 §8.2): shown whenever any download exists, with or
 /// without an open book. Up to three unfinished downloads in queue order, each with its book, state line, progress and a
 /// Pause or Resume button (Download Next and Cancel Download… in its context menu); then All
-/// Downloads with the total size.
+/// Downloads with the total size. Under them "Keeps going while HereBook is open." with Keep
+/// Downloading in Background when that applies (decision 115).
 struct PlayerDownloadsSection: View {
     @Environment(AppModel.self) private var model
     /// The download whose Cancel Download… is being confirmed.
@@ -31,11 +32,14 @@ struct PlayerDownloadsSection: View {
             } header: {
                 Text("Downloads")
             } footer: {
-                if downloads.isBackgroundUnavailable, !downloads.unfinished.isEmpty {
-                    Text(verbatim: DownloadText.keepsGoingWhileOpen())
+                if downloads.keepsGoingOnlyWhileOpen(downloads.unfinished) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(verbatim: DownloadText.keepsGoingWhileOpen())
+                        // Decision 115: a tap asks for background time.
+                        KeepDownloadingInBackgroundButton(records: downloads.unfinished)
+                    }
                 }
             }
-            .cancelDownloadConfirmation($canceling)
         }
     }
 
@@ -68,6 +72,10 @@ struct PlayerDownloadsSection: View {
                 canceling = record
             }
         }
+        // On the row, so that on an iPad the question points at the download it is about.
+        .cancelDownloadConfirmation(Binding(
+            get: { canceling?.id == record.id ? canceling : nil },
+            set: { canceling = $0 }))
     }
 }
 

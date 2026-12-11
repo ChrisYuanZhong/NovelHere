@@ -2,7 +2,7 @@
     import Foundation
 
     /// DEBUG builds and tests only (decision 87): the Azure voices of a config file in the
-    /// other app's format whose key header holds a real key, the gitignored
+    /// stored-config format whose key header holds a real key, the gitignored
     /// `TestFixtures/azure-tts.local.json`. It seeds the simulator (`-HBAddAzureVoice`, which
     /// adds each voice with Add Voice) and gives the live tests their voice. A fixture
     /// loader, not an import: no preview, no commit, no scan, no screen.

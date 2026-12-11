@@ -5,7 +5,7 @@ import TTSConfig
 import TTSControl
 
 /// One cloud voice config as it is stored (PLAN 5.1-5.4, 11): the voice's settings as JSON
-/// in the other app's format (`StoredConfigReader`, `AzureVoiceConfig.makeIReadNoteJSON`),
+/// in the stored-config format (`StoredConfigReader`, `AzureVoiceConfig.makeStoredJSON`),
 /// and what the user and the app have set on it since.
 ///
 /// The key is not here. It is in the `SecretStore` under `secretReference`.
@@ -14,7 +14,7 @@ public struct StoredCloudConfig: Sendable, Equatable, Identifiable {
     /// file's `_TTSConfigID` (or "hb-" and a hash of its JSON).
     public var id: String
     public var name: String
-    /// The row's JSON: what `makeIReadNoteJSON` wrote, or the file an earlier build
+    /// The row's JSON: what `makeStoredJSON` wrote, or the file an earlier build
     /// imported, kept as it was (decision 87) but for `{{HEREBOOK_SECRET}}` where its key
     /// was, which nothing reads.
     public var storedJSON: JSONValue

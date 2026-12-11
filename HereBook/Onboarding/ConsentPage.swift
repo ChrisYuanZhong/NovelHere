@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The consent's content and its two answers, for the root's consent sheet (`ConsentView`)
 /// and pushed by Add Voice's Next before the key is checked (PLAN 14: nothing goes to
-/// Azure before the consent; design-2 §7.2 step 1).
+/// Azure before the consent; design-2 §7.2 step 1), with the Privacy Policy in its bar.
 struct ConsentPage: View {
     let agreeTitle: LocalizedStringKey
     /// One more line for where the page is shown ("Checking the key sends it to Microsoft
@@ -58,6 +58,19 @@ struct ConsentPage: View {
             .padding()
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // The whole policy before agreeing (PLAN M9; the page is always in a navigation
+            // stack). Up here, not under the text: Agree takes taps a little above its
+            // edge, so a link that ends up just above the buttons gave the agreement when
+            // its lower half was tapped.
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    PrivacyPolicyView()
+                } label: {
+                    Text("Privacy Policy")
+                }
+            }
+        }
     }
 
     private func agree() {

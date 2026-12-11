@@ -57,6 +57,7 @@ struct OnDeviceVoicesView: View {
                 }
             }
         }
+        .readableWidth()
         .overlay {
             if groups == nil { ProgressView() }
         }

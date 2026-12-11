@@ -30,6 +30,7 @@ struct DownloadsView: View {
                 }
             }
         }
+        .readableWidth()
         .overlay {
             if records.isEmpty && model.downloads.isLoaded {
                 ContentUnavailableView {
@@ -57,9 +58,6 @@ struct DownloadsView: View {
                 }
             }
         }
-        // On the list: a dialog on a row does not survive the swipe action closing.
-        .deleteDownloadConfirmation($toDelete)
-        .cancelDownloadConfirmation($toCancel)
         .task { await model.downloads.refreshStorage() }
     }
 
@@ -120,6 +118,9 @@ struct DownloadsView: View {
                 }
             }
         }
+        // On the row, so that on an iPad the question points at the download it is about.
+        .deleteDownloadConfirmation(Binding(get: { toDelete?.id == record.id ? toDelete : nil }, set: { toDelete = $0 }))
+        .cancelDownloadConfirmation(Binding(get: { toCancel?.id == record.id ? toCancel : nil }, set: { toCancel = $0 }))
     }
 
     private func header(_ records: [DownloadRecord]) -> some View {
@@ -132,23 +133,23 @@ struct DownloadsView: View {
         .textCase(nil)
     }
 
+    /// "Keeps going while HereBook is open." with Keep Downloading in Background under it
+    /// (decision 115), then the shared-audio line of the whole list.
     @ViewBuilder
     private func footer(_ records: [DownloadRecord]) -> some View {
-        let lines = footerLines(records)
-        if !lines.isEmpty {
-            Text(DownloadText.sentences(lines))
+        let keepsGoing = model.downloads.keepsGoingOnlyWhileOpen(records)
+        let shared = bookID == nil && records.count > 1
+        if keepsGoing || shared {
+            VStack(alignment: .leading, spacing: 8) {
+                if keepsGoing {
+                    Text(verbatim: DownloadText.keepsGoingWhileOpen())
+                    KeepDownloadingInBackgroundButton(records: records)
+                }
+                if shared {
+                    Text(verbatim: DownloadText.sharedFooter())
+                }
+            }
         }
-    }
-
-    private func footerLines(_ records: [DownloadRecord]) -> [String] {
-        var lines: [String] = []
-        if model.downloads.isBackgroundUnavailable && records.contains(where: \.isUnfinished) {
-            lines.append(DownloadText.keepsGoingWhileOpen())
-        }
-        if bookID == nil && records.count > 1 {
-            lines.append(DownloadText.sharedFooter())
-        }
-        return lines
     }
 
     /// The whole list's total counts a shared piece once; one book's list sums its records.

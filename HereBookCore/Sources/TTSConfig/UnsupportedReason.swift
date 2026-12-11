@@ -1,7 +1,7 @@
 import Foundation
 
 /// Why a stored config cannot be used by the native Azure provider (`StoredConfigReader`).
-/// Only configs earlier builds imported from another app's files can be such a config; it
+/// Only configs earlier builds imported from user-exported files can be such a config; it
 /// is listed ("暂不支持", PLAN 5.2) with Remove. The app localizes these; associated strings
 /// are diagnostics, not UI text.
 public enum UnsupportedReason: Error, Equatable, Sendable, Codable {

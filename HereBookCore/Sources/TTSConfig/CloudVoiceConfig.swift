@@ -142,7 +142,7 @@ public enum CloudVoiceConfig: Sendable, Equatable {
 
     /// What the server judges a request by, besides the key: the voice without the fields
     /// only the app reads (the voice list, the request sizes, the limits, the timeout, the
-    /// other app's speed) and without the speed, which the roster sets. Two voices that
+    /// format's legacy `ratePercent`) and without the speed, which the roster sets. Two voices that
     /// differ here are asked differently (another model, voice, format, URL path, style or
     /// extra field), so an edit between them is an edit of the voice's settings
     /// (`CloudGate.register`'s `settingsChanged`).

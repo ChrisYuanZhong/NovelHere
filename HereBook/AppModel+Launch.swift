@@ -49,6 +49,9 @@ extension AppModel {
             await previous?.value
             services.restyleBooksInBackground()
         }
+        // A fresh install's sample books (decision 116), before the files handed over at this
+        // cold start, which so come first on the shelf.
+        if onboardingState.addsSampleBooks { await importSampleBooks() }
         let waiting = pendingImports
         pendingImports = []
         removeStrayInboxFiles(keeping: waiting)

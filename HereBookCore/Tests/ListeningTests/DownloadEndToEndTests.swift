@@ -339,6 +339,52 @@ struct DownloadEndToEndTests {
         #expect(rig.cloud.requests.dropFirst(requests).allSatisfy { $0.request.config.voice == "zh-CN-YunxiNeural" })
     }
 
+    /// Decision 115: "Continue with %@" is a tap, so a download running with no background
+    /// task asks for one; the runner's own move to another voice (here: its key is
+    /// rejected) asks for nothing.
+    @Test func onlyContinueWithAnotherVoiceAsksForBackgroundTime() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let second = "hb-test-azure-yunxi"
+        let third = "hb-test-azure-yunyang"
+        try await rig.importConfig(id: second, voice: "zh-CN-YunxiNeural", key: "placeholder-second-key-for-herebook")
+        try await rig.importConfig(id: third, voice: "zh-CN-YunyangNeural", key: "placeholder-third-key-for-herebook")
+        let id = try await rig.startDownload(book)
+        #expect(rig.continued.requests == 1)
+        // Its task attaches and expires while HereBook is open: it goes on with no task.
+        _ = try #require(rig.continued.attach())
+        await rig.settle()
+        let bridge = await rig.backgroundTasks.begin(onExpiration: {})
+        rig.continued.expire(bridge: bridge)
+        await rig.settle()
+        #expect(await rig.run(until: { (try? await rig.heldPieces(id).count) ?? 0 >= 1 }, limit: 120))
+        #expect(await rig.services.downloadRunner.current.task == .none)
+
+        // Its key is rejected: the runner moves it to another voice by itself.
+        rig.cloud.holdAnswers(true)
+        #expect(await rig.run(until: { rig.cloud.requests.contains { !$0.answered } }, limit: 60))
+        for index in rig.cloud.requests.indices where !rig.cloud.requests[index].answered {
+            rig.cloud.refuse(index, status: 401)
+        }
+        rig.cloud.holdAnswers(false)
+        await rig.settle()
+        #expect(await rig.run(until: { (try? await rig.download(id))?.voices.count == 2 }, limit: 60))
+        let moved = try #require(try await rig.download(id))
+        #expect(moved.voices.map(\.reason) == [.start, .rejected])
+        #expect(rig.continued.requests == 1)
+        #expect(await rig.services.downloadRunner.current.task == .none)
+
+        // Continue with the voice it was not moved to: a tap, so it asks.
+        let other = moved.voices.last?.configID == second ? third : second
+        #expect(await rig.services.continueDownload(id, with: other))
+        await rig.settle()
+        #expect(rig.continued.requests == 2)
+        #expect(await rig.services.downloadRunner.current.task == .pending("com.chriszhong.HereBook.buffer.test-2"))
+        let row = try #require(try await rig.download(id))
+        #expect(row.voices.map(\.reason) == [.start, .rejected, .manual])
+        #expect(row.voices.last?.configID == other)
+    }
+
     @Test func offlineTheDownloadPlaysWithNoRequest() async throws {
         let (rig, book) = try await ready()
         defer { rig.removeFiles() }

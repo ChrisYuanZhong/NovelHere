@@ -58,9 +58,10 @@ public struct ContinuedTaskEvents: Sendable {
     }
 }
 
-/// `BGContinuedProcessingTask` (iOS 26+), requested whenever a download runs while HereBook
-/// is open: a tap (Download, Resume, Download Missing Parts), a return to the app, or an
-/// expiry there (decision 97).
+/// `BGContinuedProcessingTask` (iOS 26+), requested only as the direct result of a tap that
+/// starts or resumes a download (Download, Resume, Download Missing Parts, Continue with
+/// another voice, Keep Downloading in Background; decision 115), never by a return to the
+/// app or after an expiry.
 ///
 /// Invariants:
 /// - Each submission gets a new identifier `<bundle>.buffer.<UUID>`, registered just before

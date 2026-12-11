@@ -1,12 +1,13 @@
 import SwiftUI
 
-/// 致谢 (PLAN 14): the open-source libraries HereBook is built with, the projects whose MOBI
-/// format descriptions its reader follows, and their licenses.
+/// 致谢 (PLAN 14): the open-source libraries HereBook is built with (and the notices GRDB
+/// carries in its own sources), the projects whose MOBI format descriptions its reader
+/// follows, and their licenses.
 struct AcknowledgmentsView: View {
     var body: some View {
         List {
             Section {
-                Text("HereBook is built with these open-source libraries, used under the MIT License.")
+                Text("HereBook is built with these open-source libraries, used under the licenses below.", comment: "Acknowledgments: above GRDB.swift (with the Rails and Swift notices in its sources) and ZIPFoundation, each followed by its license text.")
             }
             licenses(of: .library)
             Section {
@@ -14,6 +15,7 @@ struct AcknowledgmentsView: View {
             }
             licenses(of: .formatDescription)
         }
+        .readableWidth()
         .navigationTitle("Acknowledgments")
     }
 

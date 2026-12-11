@@ -36,6 +36,7 @@ struct UnsupportedConfigView: View {
                         }
                 }
             }
+            .readableWidth()
             .navigationTitle(config.name)
             .navigationBarTitleDisplayMode(.inline)
             .saveFailureAlert($failure)

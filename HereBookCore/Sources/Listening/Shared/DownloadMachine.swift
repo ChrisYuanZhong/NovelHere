@@ -15,11 +15,18 @@ import TTSPlanning
 /// - "Active" means running in this process: a launch turns every active download into
 ///   `paused(appClosed)`. Coming to the foreground continues `appClosed` and
 ///   `stoppedInBackground` downloads (the hybrid run rule), never `user`, `storage` or
-///   `failed` ones.
-/// - One background task serves the queue, so downloads always go on in the background
-///   (decision 97): it is submitted from the task state `none` whenever a download runs
-///   while HereBook is open (Download, Resume, Download Missing Parts, coming to the
-///   foreground, an expiry there). iOS takes a submission only while the app is open.
+///   `failed` ones. They run in the foreground; coming back asks for no background time.
+/// - One background task serves the queue. It is submitted from the task state `none` only
+///   as the direct result of a tap that starts or resumes a download (decision 115):
+///   Download, Resume, Download Missing Parts, Continue with another voice, and Keep
+///   Downloading in Background, offered under a download that runs only while HereBook is
+///   open (`offersBackgroundTime`). Apple: the submission "needs to occur as a
+///   result of a person's action, such as tapping a button." Coming to the foreground, an
+///   expiry and the card's Cancel never submit; a download they leave without a task gets
+///   one at the next such tap.
+/// - A stop in the background posts "Download paused" once: until a tap starts or resumes a
+///   download or a task attaches, a download that ran only while HereBook was open stops
+///   quietly when HereBook is left again (decision 115).
 /// - Every stop is the ordered stop: begin a UIKit background task, raise the stop flag,
 ///   write the checkpoint and state, complete the attached task (or cancel a pending one)
 ///   when that applies, let responses in flight settle, end the UIKit task.
@@ -104,6 +111,9 @@ public struct DownloadMachine: Sendable, Equatable {
         case pause(DownloadID)
         /// Resume (tap).
         case resume(DownloadID)
+        /// Keep Downloading in Background (tap), under a download that runs only while
+        /// HereBook is open: asks for background time for the queue, as Resume does.
+        case keepDownloadingInBackground
         /// Download Next (tap).
         case downloadNext(DownloadID)
         /// Download Missing Parts (tap), on a finished download.
@@ -130,7 +140,8 @@ public struct DownloadMachine: Sendable, Equatable {
         case submission(Submission)
         /// The task's handler ran.
         case taskAttached
-        /// The task expired, or the card's Cancel (the app can't tell them apart).
+        /// The task expired, or the card's Cancel (the app can't tell them apart). Either
+        /// way no new task is asked for until a tap (decision 115).
         case taskExpired
         /// In the background with a task attached and nothing playing: the soft limit
         /// (20 s without progress, nothing in flight) or the hard one (27 s).
@@ -143,7 +154,8 @@ public struct DownloadMachine: Sendable, Equatable {
         case rangeCovered(DownloadID, DownloadTopUp.Decision)
         /// The running download waits, or runs again (nil).
         case waitChanged(DownloadID, DownloadWait?)
-        /// The runner moved it to another voice (quota, rejected, busy, manual).
+        /// The runner moved it to another voice (quota, rejected, busy), or the person did
+        /// with Continue with another voice (`manual`, a tap).
         case voiceSwitched(DownloadID, DownloadVoiceReason)
         /// The checkpoint could not be written twice: a full disk (`SQLITE_FULL`,
         /// `ENOSPC`) or another failure.
@@ -199,9 +211,16 @@ public struct DownloadMachine: Sendable, Equatable {
     public private(set) var isForeground: Bool
     public private(set) var isAudioPlaying: Bool
     /// The last submission in this process returned `unavailable` or failed: downloads
-    /// keep going only while HereBook is open ("Keeps going while HereBook is open.").
+    /// keep going only while HereBook is open ("Keeps going while HereBook is open."),
+    /// until a later tap's submission goes through.
     public private(set) var backgroundUnavailable: Bool
+    /// A tap's submission is out and has not settled yet.
     private var isSubmitting = false
+    /// Live: a stop in the background posted the paused notification, and since then no tap
+    /// has started or resumed a download and no task has attached. The downloads continue on
+    /// every return without background time, so another stop when HereBook is left would
+    /// only say again what that notification said: it posts nothing (decision 115).
+    private var pausedNoticePosted = false
 
     public init(
         entries: [Entry] = [], task: TaskState = .none, isForeground: Bool = false, isAudioPlaying: Bool = false,
@@ -228,6 +247,13 @@ public struct DownloadMachine: Sendable, Equatable {
     /// The download that runs now: the first active one.
     public var running: DownloadID? { queue.first?.id }
 
+    /// Keep Downloading in Background is offered (decision 115): a download runs with no
+    /// background task, none is being asked for, and the last request was not refused (after
+    /// a refusal only "Keeps going while HereBook is open." shows).
+    public var offersBackgroundTime: Bool {
+        running != nil && task == .none && !isSubmitting && !backgroundUnavailable
+    }
+
     public func activity(of id: DownloadID) -> Activity? {
         guard let entry = entry(id), entry.state == .active else { return nil }
         guard running == id else { return .queued }
@@ -250,7 +276,7 @@ public struct DownloadMachine: Sendable, Equatable {
             guard entry(id) == nil else { return [] }
             let wasRunning = running
             entries.append(Entry(id: id, bookID: bookID, state: .active, sortOrder: nextSortOrder))
-            return start(wasRunning: wasRunning) + submitIfNeeded()
+            return start(wasRunning: wasRunning) + tapped()
 
         case .pause(let id):
             guard let entry = entry(id), entry.state == .active else { return [] }
@@ -267,7 +293,11 @@ public struct DownloadMachine: Sendable, Equatable {
             }
             let back = nextSortOrder
             update(id) { $0.sortOrder = back }
-            return [.write([id]), .removePausedNotification] + start(wasRunning: wasRunning) + submitIfNeeded()
+            return [.write([id]), .removePausedNotification] + start(wasRunning: wasRunning) + tapped()
+
+        case .keepDownloadingInBackground:
+            guard running != nil else { return [] }
+            return tapped()
 
         case .downloadNext(let id):
             guard let running, running != id, let entry = entry(id), entry.state == .active,
@@ -288,7 +318,7 @@ public struct DownloadMachine: Sendable, Equatable {
                 $0.state = .active
                 $0.sortOrder = back
             }
-            return [.write([id])] + start(wasRunning: wasRunning) + submitIfNeeded()
+            return [.write([id])] + start(wasRunning: wasRunning) + tapped()
 
         case .cancel(let id, let keep):
             guard let entry = entry(id), entry.state != .finished else { return [] }
@@ -317,6 +347,7 @@ public struct DownloadMachine: Sendable, Equatable {
             isForeground = false
             isAudioPlaying = false
             isSubmitting = false
+            pausedNoticePosted = false
             let active = queue.map(\.id)
             for id in active {
                 update(id) {
@@ -348,9 +379,9 @@ public struct DownloadMachine: Sendable, Equatable {
                 }
                 effects = [.write(continuing), .removePausedNotification] + start(wasRunning: wasRunning)
             }
-            // A download runs with no task (continued here, or its task ended): ask for
-            // background time now, while iOS takes the request (decision 97).
-            return running == nil ? effects : effects + submitIfNeeded()
+            // They run while HereBook is open. Coming back is not a tap: no background time
+            // is asked for (decision 115).
+            return effects
 
         case .enteredBackground:
             isForeground = false
@@ -382,12 +413,13 @@ public struct DownloadMachine: Sendable, Equatable {
                 task = .pending(identifier)
                 return []
             case .unavailable, .failed:
-                // Asked again the next time HereBook comes to the foreground.
+                // Asked again at the next tap that starts or resumes a download.
                 backgroundUnavailable = true
                 return []
             }
 
         case .taskAttached:
+            pausedNoticePosted = false
             if let running {
                 task = .attached
                 return [.updateTaskTitle(.downloading(running)), .reportProgress]
@@ -418,11 +450,10 @@ public struct DownloadMachine: Sendable, Equatable {
             }
             if isForeground || isAudioPlaying {
                 // The process stays alive: only detach. The adapter raised the stop flag and
-                // took a UIKit task in the expiration handler; both are given back. While
-                // HereBook is open a new task is asked for at once (decision 97).
+                // took a UIKit task in the expiration handler; both are given back. No new
+                // task is asked for until a tap (decision 115).
                 task = .none
-                let effects: [Effect] = [.completeTask(success: false, title: nil), .clearStopFlag, .endUIKitTask]
-                return isForeground ? effects + submitIfNeeded() : effects
+                return [.completeTask(success: false, title: nil), .clearStopFlag, .endUIKitTask]
             }
             return stopAll(detail: nil, endingTask: .always(success: false, title: nil), awaitingTask: false)
 
@@ -477,9 +508,10 @@ public struct DownloadMachine: Sendable, Equatable {
             update(id) { $0.wait = wait }
             return []
 
-        case .voiceSwitched(let id, _):
+        case .voiceSwitched(let id, let reason):
             guard entry(id)?.state == .active else { return [] }
-            return [.writeVoice(id), .pushDemand]
+            // Continue with another voice is a tap that sets a waiting download going again.
+            return [.writeVoice(id), .pushDemand] + (reason == .manual ? tapped() : [])
 
         case .checkpointFailed(let id, let diskFull):
             guard entry(id)?.state == .active else { return [] }
@@ -516,7 +548,11 @@ public struct DownloadMachine: Sendable, Equatable {
         return effects
     }
 
-    private mutating func submitIfNeeded() -> [Effect] {
+    /// A tap that starts or resumes a download, or Keep Downloading in Background (decision
+    /// 115): the only way background time is asked for, from the task state `none`; a later
+    /// stop in the background is told again.
+    private mutating func tapped() -> [Effect] {
+        pausedNoticePosted = false
         guard task == .none, !isSubmitting else { return [] }
         isSubmitting = true
         return [.submitTask]
@@ -595,11 +631,13 @@ public struct DownloadMachine: Sendable, Equatable {
 
     /// Every active download pauses as stopped in the background (expiry, the card's
     /// Cancel, a background limit, the grace end, leaving with no task), with the paused
-    /// notification while HereBook isn't open.
+    /// notification while HereBook isn't open, unless it was posted already and no tap and
+    /// no attached task came since (`pausedNoticePosted`).
     private mutating func stopAll(detail: DownloadWait?, endingTask: TaskEnding, awaitingTask: Bool) -> [Effect] {
         let stopping = queue
         guard let first = stopping.first else { return [] }
-        let notify = !isForeground
+        let notify = !isForeground && !pausedNoticePosted
+        if notify { pausedNoticePosted = true }
         let ending = taskEnding(endingTask, stopping: stopping.map(\.id))
         for entry in stopping {
             update(entry.id) {

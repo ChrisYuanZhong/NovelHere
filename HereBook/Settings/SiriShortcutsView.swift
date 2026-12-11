@@ -84,6 +84,7 @@ struct SiriShortcutsView: View {
                 Text("These work as soon as HereBook is installed: say “Hey Siri” (or “Siri”) and the phrase. Each phrase must include Audiobook, HereBook or 听书, which is Apple's rule for app shortcuts. To use other words, make your own shortcut in the Shortcuts app.")
             }
         }
+        .readableWidth()
         .navigationTitle("Siri Shortcuts")
     }
 

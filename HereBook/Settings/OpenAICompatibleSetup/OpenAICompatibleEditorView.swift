@@ -42,13 +42,17 @@ private struct OpenAICompatibleEditorForm: View {
     var body: some View {
         if let config = model.configs.first(where: { $0.id == configID }), let saved = config.openAICompatible {
             let hasChanges = editor.draft.hasChanges(from: config)
+            // The bar stays through the save and while the earlier audio question is up: it
+            // rises from the checkmark, and the save has made the draft the saved voice
+            // already (the save ends, and the question comes, in one step).
+            let showsEditBar = hasChanges || editor.isSaving || isOfferingEarlierAudio
             form(config, saved)
                 .navigationTitle(config.name)
                 .navigationBarTitleDisplayMode(.inline)
-                .navigationBarBackButtonHidden(hasChanges)
-                .interactiveDismissDisabled(hasChanges)
+                .navigationBarBackButtonHidden(showsEditBar)
+                .interactiveDismissDisabled(showsEditBar)
                 .toolbar {
-                    if hasChanges { toolbar(config) }
+                    if showsEditBar { toolbar(config) }
                 }
                 .onDisappear { editor.sample.stop() }
                 // The saved speed or switch changed outside the editor, or the usage day by
@@ -58,13 +62,6 @@ private struct OpenAICompatibleEditorForm: View {
                 .onChange(of: config.usageResetDay, followSaved)
                 .saveFailureAlert($editor.failure)
                 .cloudConsentSheet(isPresented: $editor.isAskingConsent)
-                .confirmationDialog(
-                    Text("Delete \(ByteCountText.string(editor.earlierAudioSize ?? 0)) of audio made with the earlier settings? It can't be used again."),
-                    isPresented: $isOfferingEarlierAudio, titleVisibility: .visible
-                ) {
-                    Button("Delete", role: .destructive) { editor.deleteEarlierAudio(model) }
-                    Button("Keep", role: .cancel) { editor.keepEarlierAudio() }
-                }
                 .onChange(of: isOfferingEarlierAudio) { _, isOffering in
                     if !isOffering { dismiss() }
                 }
@@ -85,7 +82,7 @@ private struct OpenAICompatibleEditorForm: View {
                     Image(uiImage: Self.backChevron)
                 }
             }
-            .disabled(editor.isSaving)
+            .disabled(editor.isSaving || isOfferingEarlierAudio)
             .confirmationDialog(
                 "Are you sure you want to discard your changes?", isPresented: $isConfirmingDiscard,
                 titleVisibility: .visible
@@ -98,7 +95,15 @@ private struct OpenAICompatibleEditorForm: View {
         }
         ToolbarItem(placement: .confirmationAction) {
             Button("Done", systemImage: "checkmark", role: .confirm, action: save)
-                .disabled(!editor.draft.canSave || editor.isSaving)
+                .disabled(!editor.draft.canSave || editor.isSaving || isOfferingEarlierAudio)
+                // After a save that leaves the earlier settings' audio unused.
+                .confirmationDialog(
+                    Text("Delete \(ByteCountText.string(editor.earlierAudioSize ?? 0)) of audio made with the earlier settings? It can't be used again."),
+                    isPresented: $isOfferingEarlierAudio, titleVisibility: .visible
+                ) {
+                    Button("Delete", role: .destructive) { editor.deleteEarlierAudio(model) }
+                    Button("Keep", role: .cancel) { editor.keepEarlierAudio() }
+                }
         }
     }
 
@@ -200,6 +205,7 @@ private struct OpenAICompatibleEditorForm: View {
                 }
             }
         }
+        .readableWidth()
         .disabled(editor.isSaving)
     }
 

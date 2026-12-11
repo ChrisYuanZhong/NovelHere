@@ -24,6 +24,7 @@ private struct CloudConsentSheet: ViewModifier {
                         isPresented = false
                     })
             }
+            .withAppEnvironment(model)
         }
     }
 }

@@ -1,0 +1,13 @@
+Copyright (c) 2026 Chris Zhong. All rights reserved.
+
+The HereBook source code and assets are published for reference only. No license is
+granted to copy, modify, distribute, or use them, except as GitHub's Terms of Service allow
+for viewing and forking on GitHub.
+
+Exception: these texts are in the public domain, and this notice claims no rights in them:
+the sample book texts (Aesop's Fables in George Fyler Townsend's 1867 translation, and
+朱自清's 《匆匆》 and 《歌声》) in scripts/samples/source/ and in the books made from them in
+HereBook/SampleBooks/, and the excerpts of 鲁迅's 《故乡》 (1921) in the test fixtures and in
+Spikes/azure-measure/passages.txt.
+
+Third-party notices: see HereBook/Settings/Acknowledgment.swift.

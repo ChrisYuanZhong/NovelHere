@@ -73,6 +73,7 @@ struct OpenAICompatibleAdvancedView: View {
 
             extraSection
         }
+        .readableWidth()
         .navigationTitle("Advanced")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

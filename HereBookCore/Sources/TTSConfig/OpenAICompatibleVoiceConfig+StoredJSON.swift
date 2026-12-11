@@ -2,7 +2,7 @@ import CoreModel
 import Foundation
 
 /// The stored row of an OpenAI-compatible voice (decision 96): HereBook's own format, not
-/// the other app's (that format describes Azure's request; an OpenAI-compatible request is
+/// the Azure rows' format (that format describes Azure's request; an OpenAI-compatible request is
 /// fixed by the API and needs no template). `StoredConfigReader` tells it by its class name
 /// before it tries the Azure shape, so no Azure row reads differently. It holds no key.
 extension OpenAICompatibleVoiceConfig {

@@ -4,8 +4,7 @@ import Testing
 @testable import TTSConfig
 
 /// The stored-row reader (decision 87): what it accepts from a `ttsConfig` row and what it
-/// refuses. The rows are in the other app's format, so the sample is one of its files as an
-/// earlier build stored it.
+/// refuses. The sample is a user-exported config file as an earlier build stored it.
 @Suite struct StoredConfigReaderTests {
     @Test func readsTheSample() throws {
         let azure = try #require(try readStored(Fixture.sample()).azure)
@@ -14,7 +13,7 @@ import Testing
         #expect(azure.host == "westus.tts.speech.microsoft.com")
         #expect(azure.language == "zh-CN")
         #expect(azure.outputFormat == "audio-24khz-48kbitrate-mono-mp3")
-        #expect(azure.userAgent == "AiyueTTS")
+        #expect(azure.userAgent == "ExampleTTS")
         #expect(azure.maxRequestCharacters == 700)
         #expect(azure.legacyRatePercent == 0.6600000262260437)
         #expect(azure.style == nil && azure.styleDegree == nil && azure.role == nil)

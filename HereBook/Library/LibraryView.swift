@@ -40,12 +40,15 @@ struct LibraryView: View {
         }
         .sheet(item: $detailsBook) { book in
             BookDetailsView(book: book)
+                .withAppEnvironment(model)
         }
         .sheet(item: $downloadBook) { book in
             DownloadSheet(bookID: book.id)
+                .withAppEnvironment(model)
         }
         .sheet(item: $downloadsBook) { book in
             DownloadsSheet(bookID: book.id)
+                .withAppEnvironment(model)
         }
         .alert("Couldn't Delete the Book", isPresented: isShowingDeletionFailure, presenting: deletionFailure) { _ in
             Button("OK") {}
@@ -56,16 +59,6 @@ struct LibraryView: View {
             Button("OK") {}
         } message: {
             Text(importFailureMessage)
-        }
-        .confirmationDialog(
-            encodingTitle, isPresented: isAskingForEncoding, titleVisibility: .visible, presenting: importer.encodingQuestion
-        ) { question in
-            ForEach(TXTEncodingChoice.all) { choice in
-                Button(choice.name) { importer.importAgain(question, encoding: choice.encoding, into: model) }
-            }
-            Button("Cancel", role: .cancel) { importer.discard(question) }
-        } message: { _ in
-            Text(BookImportFailure.encodingUndetermined.message)
         }
         // An alert, not a confirmation dialog: on iPhone, iOS 27 draws the dialog as a
         // popover, which leaves out its cancel button, and Keep Both is that button.
@@ -131,6 +124,8 @@ struct LibraryView: View {
                 }
             }
             .listStyle(.plain)
+            // On an iPad, the same centered column as 听书 and 设置; an iPhone keeps the full width.
+            .readableWidth()
             // A deleted book's outline is not kept.
             .onChange(of: model.books.count) { progress.keep(only: Set(model.books.map(\.id))) }
             .searchable(text: $query, prompt: Text("Title or Author"))
@@ -161,6 +156,19 @@ struct LibraryView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button("Import Books", systemImage: "plus") { isPickingFiles = true }
+                // On the button that imports, so that on an iPad the question about a file
+                // being imported points at it, not at the list.
+                .confirmationDialog(
+                    encodingTitle, isPresented: isAskingForEncoding, titleVisibility: .visible,
+                    presenting: importer.encodingQuestion
+                ) { question in
+                    ForEach(TXTEncodingChoice.all) { choice in
+                        Button(choice.name) { importer.importAgain(question, encoding: choice.encoding, into: model) }
+                    }
+                    Button("Cancel", role: .cancel) { importer.discard(question) }
+                } message: { _ in
+                    Text(BookImportFailure.encodingUndetermined.message)
+                }
         }
     }
 

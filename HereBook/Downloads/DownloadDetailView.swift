@@ -87,8 +87,7 @@ struct DownloadDetailView: View {
             }
             actions(record)
         }
-        .deleteDownloadConfirmation($toDelete)
-        .cancelDownloadConfirmation($toCancel)
+        .readableWidth()
     }
 
     private func barSection(_ record: DownloadRecord) -> some View {
@@ -184,12 +183,15 @@ struct DownloadDetailView: View {
                 } label: {
                     Text("Cancel Download…", comment: "Cancel an unfinished download; the confirmation offers to keep what is downloaded (design-3 §7.5).")
                 }
+                // On the button, so that on an iPad the question points at it.
+                .cancelDownloadConfirmation($toCancel)
             } else {
                 Button(role: .destructive) {
                     toDelete = record
                 } label: {
                     Text("Delete Download…", comment: "Delete a finished download, after a confirmation (design-3 §7.5).")
                 }
+                .deleteDownloadConfirmation($toDelete)
             }
         }
     }

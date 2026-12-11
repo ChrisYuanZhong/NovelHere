@@ -64,15 +64,35 @@ struct ReaderFontList: View {
             Section {
                 ForEach(shownImportedFonts) { font in
                     row(.imported(postScriptName: font.postScriptName), name: Text(verbatim: font.displayName), sampleFontName: font.postScriptName)
-                }
-                .onDelete { offsets in
-                    let fonts = offsets.map { shownImportedFonts[$0] }
-                    let going = Self.facesGoing(with: fonts, among: shownImportedFonts)
-                    if going.count > fonts.count {
-                        collectionRemoval = CollectionRemoval(swiped: fonts, going: going)
-                    } else {
-                        Task { await remove(fonts) }
-                    }
+                        // Not `onDelete` or the destructive role: they take the row away at
+                        // once, and a question on it with it (seen on iOS 27: the Appearance
+                        // sheet went too).
+                        .swipeActions(edge: .trailing) {
+                            Button {
+                                delete(font)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                            .tint(.red)
+                        }
+                        // On the swiped font's row, so that on an iPad the question points at
+                        // it, not at the list.
+                        .confirmationDialog(
+                            collectionRemoval.map { Text(Self.removalTitle(count: $0.going.count)) } ?? Text(verbatim: ""),
+                            isPresented: isAskingToRemoveCollection(of: font),
+                            titleVisibility: .visible, presenting: collectionRemoval
+                        ) { removal in
+                            Button(role: .destructive) {
+                                Task { await remove(removal.swiped) }
+                            } label: {
+                                Text("Delete Fonts", comment: "Delete 3 Fonts?: the destructive button; deletes a font file and every font in it (删除字体).")
+                            }
+                            Button("Cancel", role: .cancel) {}
+                        } message: { removal in
+                            Text(
+                                "\(removal.going.map(\.displayName).formatted(.list(type: .and))) are in one file and are deleted together.",
+                                comment: "Delete 3 Fonts?: the message; the names of the fonts in the swiped font's collection file (TTC or OTC).")
+                        }
                 }
                 Button {
                     isChoosingFile = true
@@ -115,26 +135,11 @@ struct ReaderFontList: View {
                     choose(.family(name))
                 },
                 onCancel: { isPickingFamily = false })
+                .withAppEnvironment(model)
         }
         .fileImporter(isPresented: $isChoosingFile, allowedContentTypes: [.font]) { result in
             guard case .success(let url) = result else { return }
             Task { await importFont(from: url) }
-        }
-        .confirmationDialog(
-            collectionRemoval.map { Text(Self.removalTitle(count: $0.going.count)) } ?? Text(verbatim: ""),
-            isPresented: Binding(get: { collectionRemoval != nil }, set: { if !$0 { collectionRemoval = nil } }),
-            titleVisibility: .visible, presenting: collectionRemoval
-        ) { removal in
-            Button(role: .destructive) {
-                Task { await remove(removal.swiped) }
-            } label: {
-                Text("Delete Fonts", comment: "Delete 3 Fonts?: the destructive button; deletes a font file and every font in it (删除字体).")
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { removal in
-            Text(
-                "\(removal.going.map(\.displayName).formatted(.list(type: .and))) are in one file and are deleted together.",
-                comment: "Delete 3 Fonts?: the message; the names of the fonts in the swiped font's collection file (TTC or OTC).")
         }
         .alert(
             failure.map { Text($0.title) } ?? Text(verbatim: ""),
@@ -202,6 +207,24 @@ struct ReaderFontList: View {
 
     private static func isShown(_ font: ImportedFont) -> Bool {
         !font.familyName.hasPrefix(".") && !font.postScriptName.hasPrefix(".")
+    }
+
+    /// A swiped font's Delete: at once for a file of its own; a collection's other faces go
+    /// with it, so that asks first.
+    private func delete(_ font: ImportedFont) {
+        let going = Self.facesGoing(with: [font], among: shownImportedFonts)
+        if going.count > 1 {
+            collectionRemoval = CollectionRemoval(swiped: [font], going: going)
+        } else {
+            Task { await remove([font]) }
+        }
+    }
+
+    /// Whether the collection question is up for a swipe on this font's row.
+    private func isAskingToRemoveCollection(of font: ImportedFont) -> Binding<Bool> {
+        Binding(
+            get: { collectionRemoval?.swiped.first?.id == font.id },
+            set: { if !$0 { collectionRemoval = nil } })
     }
 
     /// The shown faces a swipe deletes: the swiped ones and every other in their files (a

@@ -116,6 +116,7 @@ enum DownloadRecords {
                 state: row.state, doneCharacters: row.doneCharacters, totalCharacters: row.totalCharacters,
                 startTextHash: row.startTextHash, startChapterHash: startChapterHash),
             matchesCurrentSettings: matches, createdAt: row.createdAt, finishedAt: row.finishedAt, taskState: machine.task,
+            offersBackgroundTime: row.state == .active && machine.offersBackgroundTime,
             continueCandidate: row.state == .finished ? nil : continueCandidate,
             playbackNote: playbackNote(matchesCurrentSettings: matches, order: current.playFirstOrder))
     }

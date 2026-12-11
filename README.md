@@ -12,10 +12,13 @@ Status: **milestone 1 is built and checked in the simulator** (2026-11-30): Micr
 |---|---|
 | `PLAN.md` | Product and technical plan |
 | `HereBookCore/` | Local Swift package with the UI-free logic, tested on macOS with `swift test` |
-| `HereBook/`, `HereBook.xcodeproj` | The iOS app (SwiftUI), linking the `HereBookCore` product. `AppModel` mirrors the facade for the screens; one folder per area: `Library/`, `Reader/` (with `Bar/`, `Scrub/`, `Contents/`, `Appearance/`, `Paged/`, `Scroll/`), `Player/`, `Downloads/`, `Settings/` (with `AddVoice/`, `AzureSetup/` and `OpenAICompatibleSetup/`), `Onboarding/`, with shared wording in `Shared/`; App Intents, entities and the App Shortcuts in `Intents/`; the Home Screen icon's quick actions (Continue Listening, Sleep Timer) in `HomeScreen/`. `PrivacyInfo.xcprivacy` is the privacy manifest |
-| `HereBookTests/` | App test target (Swift Testing, 670 tests): the intent helpers (chapter naming and targets, play plan, Continue's plan, deadline, option mapping, replies, status summary, the Siri sleep-timer length) and the app's pure logic (scrubbing, speed steps and commits, the Azure setup, download texts and the sheet's values, themes, fonts, scroll geometry, contents parts), run by the `HereBook` scheme's test action with `-parallel-testing-enabled NO` |
+| `HereBook/`, `HereBook.xcodeproj` | The iOS app (SwiftUI), linking the `HereBookCore` product. `AppModel` mirrors the facade for the screens; one folder per area: `Library/`, `Reader/` (with `Bar/`, `Scrub/`, `Contents/`, `Appearance/`, `Paged/`, `Scroll/`), `Player/`, `Downloads/`, `Settings/` (with `AddVoice/`, `AzureSetup/` and `OpenAICompatibleSetup/`), `Onboarding/`, with shared wording in `Shared/`; App Intents, entities and the App Shortcuts in `Intents/`; the Home Screen icon's quick actions (Continue Listening, Sleep Timer) in `HomeScreen/`; the sample books of a fresh install in `SampleBooks/` (made by `scripts/samples/`). `PrivacyInfo.xcprivacy` is the privacy manifest |
+| `HereBookTests/` | App test target (Swift Testing, 687 tests): the intent helpers (chapter naming and targets, play plan, Continue's plan, deadline, option mapping, replies, status summary, the Siri sleep-timer length), the app's pure logic (scrubbing, speed steps and commits, the Azure setup, download texts and the sheet's values, themes, fonts, scroll geometry, contents parts, the iPad's readable width, the sample books' files, the privacy policy's date and that `docs/privacy.html` says what the app says, the support mail's address) and that every sheet, cover and popover sets the app's environment itself, run by the `HereBook` scheme's test action with `-parallel-testing-enabled NO` |
+| `scripts/samples/` | The two public-domain sample books a fresh install starts with (PLAN decision 116): `make_sample_books.py` (Python standard library) builds `HereBook/SampleBooks/AesopsFables.epub` and `ZhuZiqingEssays.epub` from the texts in `source/`, which are used exactly as printed; run `python3 -I scripts/samples/make_sample_books.py` after changing it or a text, and commit the .epub files with it (the app build runs no script). `--check` builds into memory and fails if the committed files differ |
+| `scripts/release/` | The App Store release: `release.sh` (archive, check, export, upload with `--upload`), `check-binary.sh` (no coverage counters, no DEBUG-only code) and `ExportOptions.plist`; see "Release" below |
 | `Spikes/` | Throwaway measurement tools |
 | `docs/spikes/` | Written results of the spikes |
+| `docs/index.html`, `docs/privacy.html`, `docs/support.html` | Drafts of the public pages (English and Chinese on each page, static HTML with inline CSS): the privacy policy, with the app's text and its effective date, and the support page. Not published yet (PLAN M9) |
 | `TestFixtures/` | Local-only files (`*.local.json`, gitignored) and their `*.example.json` templates; see "Secrets" below |
 
 Modules in `HereBookCore` (one target each under `Sources/`, tests under `Tests/<Target>Tests`):
@@ -30,7 +33,7 @@ Modules in `HereBookCore` (one target each under `Sources/`, tests under `Tests/
 | `FB2Import` | FB2 and zipped FB2 import |
 | `DOCXImport` | Word (DOCX) import |
 | `RichTextImport` | RTF, single-file HTML and Markdown import |
-| `TTSConfig` | Cloud voice configs (`CloudVoiceConfig`: the Azure model with the region table and voice list, and `OpenAICompatibleVoiceConfig`), Azure's per-request limits, the reader and writer of the stored rows (iReadNote format), SSML with prosody rate and speaking language, request building, character counting, the Keychain item (`ConfigSecrets`), and the DEBUG loader of the local fixture (`LocalAzureFixture`) |
+| `TTSConfig` | Cloud voice configs (`CloudVoiceConfig`: the Azure model with the region table and voice list, and `OpenAICompatibleVoiceConfig`), Azure's per-request limits, the reader and writer of the stored rows (the stored-config JSON format), SSML with prosody rate and speaking language, request building, character counting, the Keychain item (`ConfigSecrets`), and the DEBUG loader of the local fixture (`LocalAzureFixture`) |
 | `TTSControl` | `CloudGate` (the one place that decides whether anything may be sent to a cloud voice: no path, reachability check, sizes and gaps after a loss), rate limiter, usage ledger, per-config health, fallback rules |
 | `TTSPlanning` | Text rules before synthesis, request planning (what to buy next, under the caps the gate hands out), coverage of stored audio, buffer policy, seeking |
 | `ListeningContracts` | Protocols and value types shared by the listening modules: cloud speech provider, reachability probe, piece sink and index, PCM source, renderer, local voice, secret store, diagnostics |
@@ -81,18 +84,18 @@ xcodebuild -project HereBook.xcodeproj -scheme HereBook \
 
 or open `HereBook.xcodeproj` in Xcode and run. No signing team is set in the project; simulator builds need none, and a device build needs you to pick one in Xcode.
 
-Debug builds read launch arguments for simulator runs; they are listed with their effects in `HereBook/AppModel+Debug.swift` and do not exist in a Release build (a `strings` check of the Release binary finds none of them). The main ones:
+Debug builds read launch arguments for simulator runs; they are listed with their effects in `HereBook/AppModel+Debug.swift` and do not exist in a Release build (`scripts/release/check-binary.sh` looks for them, and for the DEBUG-only types, in every archive it is given). The main ones:
 
 | Argument | Effect |
 |---|---|
-| `-HBResetData 1`, `-HBImportBook <path>`, `-HBOpenFirstBook 1`, `-HBPlay 1`, `-HBInitialTab library\|listen\|settings`, `-HBShowFirstRun 1`, `-HBPageTurn slide\|curl\|none\|scroll\|infiniteScroll` | Launch automation: reset, import, open, play, the first tab, the page turn |
+| `-HBResetData 1`, `-HBImportBook <path>`, `-HBOpenFirstBook 1`, `-HBPlay 1`, `-HBInitialTab library\|listen\|settings`, `-HBShowFirstRun 1`, `-HBPageTurn slide\|curl\|none\|scroll\|infiniteScroll` | Launch automation: reset (as a fresh install, so the sample books are added again), import, open, play, the first tab, the page turn |
 | `-HBAddAzureVoice <path>`, `-HBGrantConsent 1` | Adds each Azure voice of the local fixture file with Add Voice (none already listed with its key, host and voice) and gives consent. This spends real quota once a book plays: live runs only, under the spend guard |
 | `-HBAzureBudget requests:characters`, `-HBAzureBudgetReset 1` | The DEBUG, simulator-only spend guard of live Azure runs: armed only when nothing is stored, persistent across launches (not reset by `-HBResetData`), refusing any keyed request beyond it before it is built |
 | `-HBRequestSizeOverride n`, `-HBAheadTargetOverride s` | Smaller later requests and a shorter ahead buffer for live runs |
 | `-HBVoiceListStub ok\|401\|offline\|429\|dns\|nonjson`, `-HBVerifyVoices 1`, `-HBSeedVoiceList 1` | The setup and editor without the network (a voice the setup adds under the stub is saved turned off; `-HBAddAzureVoice`'s voices stay on), one voice-list fetch, and the saved public voice list for the editor |
 | `-HBSetRateAfter seconds:rate`, `-HBFakeActiveVoice fixed`, `-HBMeasureLocalRates 1` | A speed release during playback, the Fixed Speed state, and the on-device rate table |
 | `-HBDownloadCapCharacters n`, `-HBDownloadHours h`, `-HBInjectDownloadFault 429:n`, `-HBFakeContinuedTask 1`, `-HBFakePath offline\|satellite\|online@s,…`, `-HBPlayFirst current\|downloads\|<order>` | The download engine's harnesses: a capped range, a download at launch, synthetic 429s, a fake background task, a scripted path (the Mac's network is never touched), Play First's order |
-| `-HBDownloadStates 1`, `-HBShowNotice <kind>`, `-HBShowNoticeHold 1`, `-HBNoticeAXProbe list\|invoke` | UI previews: fake downloads in every state, the Play First notice |
+| `-HBDownloadStates 1`, `-HBShowNotice <kind>`, `-HBShowNoticeHold 1`, `-HBNoticeAXProbe list\|invoke` | UI previews: fake downloads in every state (with `-HBFakeContinuedTask 0` background time is refused; with `-HBFakeContinuedTask none` the active ones run only while HereBook is open, with Keep Downloading in Background), the Play First notice |
 | `-HBScrollBench 1`, `-HBScrollBenchScrub 1`, `-HBFontReport 1\|probe`, `-HBFontDownloadFail 1` | The scroll and scrub bench, the font report, a failing font download |
 
 DEBUG logs (subsystem `com.chriszhong.HereBook`) carry numbers, ids and states only, never book text or a key: categories `Startup` (the startup trace; `python3 -I <scripts>/startup-trace.py` makes a table of it), `Scrub`, `Haptics`, `Reader`, `Downloads`, `RemoteCommands` (every lock screen, headphone and car command received), `DebugListening`, `DebugVoices`, `DebugDownloads`, `NoticeDebug`, `ScrollBench`, `FontReport`.
@@ -101,10 +104,24 @@ A few tests read a large EPUB that is not part of the repository and are skipped
 
 No test calls a network service unless asked to. `HEREBOOK_LIVE_AZURE=1` enables the live Azure tests (`LiveAzureTests`, `LiveServicesTests`); they read the voice and its key from `TestFixtures/azure-tts.local.json` with the DEBUG fixture loader (`LocalAzureFixture`), send at most two short requests per run and print sizes and timings only.
 
+## Release
+
+`scripts/release/release.sh <TEAM_ID> [--upload]` makes an App Store build from a clean tree (run it with bash or directly; it runs nothing when sourced and refuses to run under zsh):
+
+1. Refuses an empty team ID and any team ID listed in `scripts/release/refused-teams.local.txt` (gitignored; the run stops when it is missing, lists no ID, or has a line that is not a team ID): HereBook is released only under the owner's personal paid team (developer.apple.com/account > Membership details). Refuses a working tree with changes or untracked files.
+2. Archives the Release configuration for `generic/platform=iOS` with automatic signing for that team. The version is the project's `MARKETING_VERSION`; the build number is the commit count (`git rev-list --count HEAD`), so commit before every new upload.
+3. Checks the archive before it is exported: its team and bundle ID (`com.chriszhong.HereBook`), the app's bundle ID, version, build and signing team, and `scripts/release/check-binary.sh` on the app: no `__llvm_prf` sections (coverage counters) and none of the DEBUG-only strings (every `-HB…` launch argument, the Azure fixture and spend guard, the debug types). It also refuses to run when the code reads a `"HB…"` launch argument that `check-binary.sh` does not list.
+4. Exports a signed `HereBook.ipa` with `scripts/release/ExportOptions.plist` (method `app-store-connect`, automatic signing, `manageAppVersionAndBuildNumber` false, its `teamID` filled from the argument) into `build/release/v<version>-build<N>/export/`, which is gitignored, with the archive and the logs.
+5. Only with `--upload`: uploads the build to App Store Connect with the account signed in to Xcode (the app record must exist), then tags the commit `v<version>-build<N>` (a local tag: `git push origin <tag>` shares it). A run is refused when that tag already exists or the build's folder holds an upload (its archive keeps that build's dSYMs), since App Store Connect takes each build number once.
+
+Without `--upload` the build is not uploaded (automatic signing still talks to Apple for the certificate and profile); run it again with `--upload` to upload that build and tag it.
+
 ## Secrets
 
 `TestFixtures/azure-tts.local.json` holds a real API key for manual measurements. It is listed in `.gitignore` and must never be committed, copied into another file, printed or logged. Tests and fixtures in the repository use placeholder keys only.
 
 ## License notes
+
+See LICENSE: all rights reserved, except in the public-domain texts it lists (the sample books and the 《故乡》 excerpts).
 
 No GPL or LGPL code. Format support is written from public specifications.

@@ -46,6 +46,7 @@ struct PrivacySettingsView: View {
             }
             .disabled(isChanging)
         }
+        .readableWidth()
         .navigationTitle("Privacy")
         .saveFailureAlert($failure)
     }

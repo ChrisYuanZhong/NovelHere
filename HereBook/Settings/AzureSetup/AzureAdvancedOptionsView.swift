@@ -84,6 +84,7 @@ struct AzureAdvancedOptionsView: View {
                 UsageSettingsSection(configID: usage.configID, resetDay: usage.resetDay)
             }
         }
+        .readableWidth()
         .navigationTitle("Advanced")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: firstDraft) { await rest(firstDraft) { apply(.firstRequestSize($0)) } }

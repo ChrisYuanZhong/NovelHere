@@ -3,15 +3,15 @@ import Foundation
 import Testing
 @testable import TTSConfig
 
-/// The row Add Voice stores and the voice editor writes again (`makeIReadNoteJSON`): in the
-/// other app's format, read back by the stored-row reader as the same voice, with no key.
-@Suite struct IReadNoteJSONTests {
+/// The row Add Voice stores and the voice editor writes again (`makeStoredJSON`): in the
+/// stored-config format, read back by the stored-row reader as the same voice, with no key.
+@Suite struct AzureStoredJSONTests {
     @Test func ownConfigRoundTrips() throws {
         var config = styledConfig()
         config.maxRequestCharacters = 640
         config.legacyRatePercent = 0.25
         config.voiceChoices = [.init(name: "zh-CN-XiaoxiaoNeural", display: "晓晓")]
-        let json = config.makeIReadNoteJSON(name: "My Azure", id: "ID-1", group: "Mine")
+        let json = config.makeStoredJSON(name: "My Azure", id: "ID-1", group: "Mine")
         #expect(json["_TTSConfigID"] == "ID-1")
         #expect(json["_TTSName"] == "My Azure")
         #expect(json["ttsConfigGroup"] == "Mine")
@@ -28,7 +28,7 @@ import Testing
         config.speakingLanguage = "zh-CN"
         config.serverRate = nil
         config.legacyRatePercent = 0.5
-        let json = config.makeIReadNoteJSON(name: "Lang", id: "ID-2")
+        let json = config.makeStoredJSON(name: "Lang", id: "ID-2")
         #expect(json[path: Path.template]?.stringValue?.contains(
             "<mstts:express-as style=\"cheerful\" styledegree=\"2\" role=\"Girl\">"
                 + "<lang xml:lang=\"zh-CN\"><prosody pitch=\"+5%\">%@content&</prosody></lang>") == true)
@@ -40,7 +40,7 @@ import Testing
     }
 
     @Test func ownConfigUsesTheFormatsFieldNames() throws {
-        let json = plainConfig().makeIReadNoteJSON(name: "N", id: "ID-3")
+        let json = plainConfig().makeStoredJSON(name: "N", id: "ID-3")
         #expect(json["_ClassName"] == "JxdAdvCustomTTS")
         #expect(json["_TTSName"] == "N")
         #expect(json["_TTSConfigID"] == "ID-3")
@@ -65,7 +65,7 @@ import Testing
         let config = AzureVoiceConfig(
             host: AzureVoiceConfig.host(forRegion: "chinanorth3", chinaCloud: true), region: "chinanorth3",
             voice: "zh-CN-YunyangNeural", userAgent: "HereBook")
-        let azure = try readStored(config.makeIReadNoteJSON(name: "CN", id: "ID-4")).azure
+        let azure = try readStored(config.makeStoredJSON(name: "CN", id: "ID-4")).azure
         #expect(azure?.host == "chinanorth3.tts.speech.azure.cn")
         #expect(azure?.language == "zh-CN")
     }

@@ -86,6 +86,7 @@ struct ListenView: View {
                     PlayerUsageSection(meter: meter)
                 }
             }
+            .readableWidth()
             .animation(.default, value: notices.shown?.id)
             .navigationTitle("Listen")
             .navigationDestination(for: ListenDestination.self) { destination in
@@ -99,9 +100,11 @@ struct ListenView: View {
         .playbackNoticeUpdates()
         .sheet(item: $downloadBook) { book in
             DownloadSheet(bookID: book.id)
+                .withAppEnvironment(model)
         }
         .sheet(isPresented: $showsPlayFirst) {
             PlayFirstSheet()
+                .withAppEnvironment(model)
         }
         // design-2 §2.6 F2: showing a book warms the connection its Play would use (a free,
         // keyless check; nothing without consent and a usable cloud voice).

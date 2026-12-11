@@ -55,15 +55,19 @@ private struct VoiceEditorForm: View {
     var body: some View {
         if let config = model.configs.first(where: { $0.id == configID }), let azure = config.azure {
             let hasChanges = editor.draft.hasChanges(from: config)
+            // The bar stays through the save and while the earlier audio question is up: it
+            // rises from the checkmark, and the save has made the draft the saved voice
+            // already (the save ends, and the question comes, in one step).
+            let showsEditBar = hasChanges || editor.isSaving || isOfferingEarlierAudio
             form(config, azure)
                 .navigationTitle(config.name)
                 .navigationBarTitleDisplayMode(.inline)
                 // With changes the back button is the editor's own, which asks first; hiding
                 // the system one also turns off the swipe back, so nothing is dropped silently.
-                .navigationBarBackButtonHidden(hasChanges)
-                .interactiveDismissDisabled(hasChanges)
+                .navigationBarBackButtonHidden(showsEditBar)
+                .interactiveDismissDisabled(showsEditBar)
                 .toolbar {
-                    if hasChanges { toolbar(config) }
+                    if showsEditBar { toolbar(config) }
                 }
                 .task { await editor.loadCatalog(host: azure.host, model: model) }
                 .onDisappear { editor.sample.stop() }
@@ -75,13 +79,6 @@ private struct VoiceEditorForm: View {
                 .onChange(of: config.usageResetDay, followSaved)
                 .saveFailureAlert($editor.failure)
                 .cloudConsentSheet(isPresented: $editor.isAskingConsent)
-                .confirmationDialog(
-                    Text("Delete \(ByteCountText.string(editor.earlierAudioSize ?? 0)) of audio made with the earlier settings? It can't be used again."),
-                    isPresented: $isOfferingEarlierAudio, titleVisibility: .visible
-                ) {
-                    Button("Delete", role: .destructive) { editor.deleteEarlierAudio(model) }
-                    Button("Keep", role: .cancel) { editor.keepEarlierAudio() }
-                }
                 // The voice is saved: the question answered (or dismissed), back to the list.
                 .onChange(of: isOfferingEarlierAudio) { _, isOffering in
                     if !isOffering { dismiss() }
@@ -92,7 +89,7 @@ private struct VoiceEditorForm: View {
     }
 
     /// Back that asks, anchored to the button (a small popover, as in Contacts), and the
-    /// checkmark (the system's Done).
+    /// checkmark (the system's Done), with the question after a save anchored to it too.
     @ToolbarContentBuilder
     private func toolbar(_ config: ConfigSummary) -> some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
@@ -107,7 +104,7 @@ private struct VoiceEditorForm: View {
                     Image(uiImage: Self.backChevron)
                 }
             }
-            .disabled(editor.isSaving)
+            .disabled(editor.isSaving || isOfferingEarlierAudio)
             .confirmationDialog(
                 "Are you sure you want to discard your changes?", isPresented: $isConfirmingDiscard,
                 titleVisibility: .visible
@@ -120,7 +117,14 @@ private struct VoiceEditorForm: View {
         }
         ToolbarItem(placement: .confirmationAction) {
             Button("Done", systemImage: "checkmark", role: .confirm, action: save)
-                .disabled(!editor.draft.canSave || editor.isSaving)
+                .disabled(!editor.draft.canSave || editor.isSaving || isOfferingEarlierAudio)
+                .confirmationDialog(
+                    Text("Delete \(ByteCountText.string(editor.earlierAudioSize ?? 0)) of audio made with the earlier settings? It can't be used again."),
+                    isPresented: $isOfferingEarlierAudio, titleVisibility: .visible
+                ) {
+                    Button("Delete", role: .destructive) { editor.deleteEarlierAudio(model) }
+                    Button("Keep", role: .cancel) { editor.keepEarlierAudio() }
+                }
         }
     }
 
@@ -213,6 +217,7 @@ private struct VoiceEditorForm: View {
                 }
             }
         }
+        .readableWidth()
         .disabled(editor.isSaving)
         .navigationDestination(isPresented: $showsPicker) {
             if let catalog = editor.catalog {

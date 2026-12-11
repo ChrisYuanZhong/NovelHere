@@ -12,7 +12,7 @@ import Testing
         #expect(request.value(forHTTPHeaderField: "Ocp-Apim-Subscription-Key") == Fixture.fakeKey)
         #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/ssml+xml")
         #expect(request.value(forHTTPHeaderField: "X-Microsoft-OutputFormat") == "audio-24khz-48kbitrate-mono-mp3")
-        #expect(request.value(forHTTPHeaderField: "User-Agent") == "AiyueTTS")
+        #expect(request.value(forHTTPHeaderField: "User-Agent") == "ExampleTTS")
         #expect(request.allHTTPHeaderFields?.count == 4)
         let body = String(decoding: try #require(request.httpBody), as: UTF8.self)
         #expect(body == SSMLBuilder().ssml(for: "你好 & 再见", config: azure))

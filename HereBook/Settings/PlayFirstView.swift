@@ -52,6 +52,7 @@ struct PlayFirstView: View {
                 }
             }
         }
+        .readableWidth()
         .environment(\.editMode, .constant(.active))
         .navigationTitle("Play First")
         .saveFailureAlert($pending.failure)

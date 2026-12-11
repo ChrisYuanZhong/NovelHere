@@ -2,16 +2,17 @@ import Foundation
 
 extension AzureVoiceConfig {
     /// The row of a voice made in HereBook, in the format `StoredConfigReader` reads (the
-    /// other app's, so that app could read it too): what Add Voice stores and the voice
+    /// format of the user-exported config files): what Add Voice stores and the voice
     /// editor writes again on every save. It holds no key, and no key header: requests take
     /// the key from the Keychain (`AzureRequestBuilder`).
     ///
     /// `maxWordCount` is the later request size the voice falls back to without the user's
     /// own (`requestSize` empty): a voice an earlier build imported keeps its file's size
     /// (700) through an editor save.
-    public func makeIReadNoteJSON(name: String, id: String, group: String = "Azure") -> JSONValue {
-        // The other app inserts the text into the template as is, so it needs a rule that
-        // removes the characters that would break the XML. HereBook itself escapes instead.
+    public func makeStoredJSON(name: String, id: String, group: String = "Azure") -> JSONValue {
+        // Apps that read this format insert the text into the template as is, so it needs a
+        // rule that removes the characters that would break the XML. HereBook itself escapes
+        // instead.
         let sanitizer = "@dyn:\nrule=def:[&<>] @=>;\nclean=keyword.jxd_executeRegexRules:rule;"
         let (open, close) = SSMLBuilder.wrappers(for: self)
         let template = SSMLBuilder.document(

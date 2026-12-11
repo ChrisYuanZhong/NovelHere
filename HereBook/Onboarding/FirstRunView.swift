@@ -38,6 +38,7 @@ struct FirstRunView: View {
                         isAddingVoice = false
                         model.dismissFirstRun()
                     })
+                    .withAppEnvironment(model)
             }
         }
         .interactiveDismissDisabled()

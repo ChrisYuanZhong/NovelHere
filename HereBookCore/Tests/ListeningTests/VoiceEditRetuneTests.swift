@@ -126,7 +126,7 @@ import TTSConfig
         var row = try #require(try await rig.database.cloudConfigs.config(id: TestContent.configID))
         var azure = try #require(StoredConfigShape(row).azure)
         azure.pitch = "+10%"
-        row.storedJSON = azure.makeIReadNoteJSON(name: row.name, id: row.id)
+        row.storedJSON = azure.makeStoredJSON(name: row.name, id: row.id)
         try await rig.database.cloudConfigs.update(row)
         await services.pushConfigs()
         await rig.settle()

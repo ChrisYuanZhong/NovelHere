@@ -13,7 +13,7 @@ import TTSControl
     /// The config's Keychain item, which the caller passes to `insert` and `update`.
     static let knownSecrets = ConfigSecrets(primary: madeUpKey)
 
-    /// A config file in the other app's format, `key` in its header.
+    /// A config file in the stored-config format, `key` in its header.
     static func configFile(id: String = "config-1", key: String = madeUpKey) -> JSONValue {
         [
             "_ClassName": "JxdAdvCustomTTS",

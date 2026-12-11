@@ -150,6 +150,8 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.books</string>
 	<key>LSHasLocalizedDisplayName</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

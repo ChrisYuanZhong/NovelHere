@@ -183,6 +183,7 @@ struct OpenAICompatibleVoiceListPage: View {
                 }
             }
         }
+        .readableWidth()
         .navigationTitle("Voice")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { EditButton() }

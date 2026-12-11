@@ -8,11 +8,12 @@ import TTSConfig
 @testable import ListeningScheduler
 
 /// Rows written by earlier builds keep working as they are (decision 87: no migration). A
-/// voice imported from another app's file before decision 25 is stored in that file's shape:
-/// its own `@dyn` sanitizer, `maxWordCount` 700 with no `requestSize`, the file's User-Agent,
-/// and `{{HEREBOOK_SECRET}}` where the key was; the key itself is a Keychain item. It loads,
-/// lists, edits and plays as before, with the same `VoiceFingerprint` (stored audio and
-/// downloads are matched by it). A voice added with Add Voice keeps its fingerprint too.
+/// voice imported from a user-exported config file before decision 25 is stored in that
+/// file's shape: its own `@dyn` sanitizer, `maxWordCount` 700 with no `requestSize`, the
+/// file's User-Agent, and `{{HEREBOOK_SECRET}}` where the key was; the key itself is a
+/// Keychain item. It loads, lists, edits and plays as before, with the same
+/// `VoiceFingerprint` (stored audio and downloads are matched by it). A voice added with Add
+/// Voice keeps its fingerprint too.
 @MainActor @Suite(.serialized, .timeLimit(.minutes(2))) struct LegacyConfigRowTests {
     /// The owner's build-1 voice as the import stored it: `TTSConfigTests/Fixtures/azure-sample.json`
     /// with the key header's value replaced by the placeholder, everything else as in the file.
@@ -24,7 +25,7 @@ import TTSConfig
         "url":"https://westus.tts.speech.microsoft.com/cognitiveservices/v1",
         "params":{"text":["@dyn:\np=def:&|\\< @=>;\ntxt=keyword.jxd_executeRegexRules:p;",
         "<speak version=\"1.0\" xmlns=\"http://www.w3.org/2001/10/synthesis\" xmlns:mstts=\"https://www.w3.org/2001/mstts\" xml:lang=\"zh-CN\"><voice name=\"zh-CN-XiaoxiaoMultilingualNeural\">%@content&</voice></speak>"]},
-        "httpConfigs":{"useCookies":1,"customFormatParams":"params[text]","headers":{"User-Agent":"AiyueTTS",
+        "httpConfigs":{"useCookies":1,"customFormatParams":"params[text]","headers":{"User-Agent":"ExampleTTS",
         "Content-Type":"application/ssml+xml","X-Microsoft-OutputFormat":"audio-24khz-48kbitrate-mono-mp3",
         "ocp-apim-subscription-key":"{{HEREBOOK_SECRET}}"}}}],"_TTSName":"☁️ Azure 晓晓 多语言 Gina"}
         """#.utf8))
@@ -89,7 +90,7 @@ import TTSConfig
         #expect(scheduled.keyFingerprint == ConfigSecrets(primary: Self.key).keyFingerprint)
         let azure = try #require(scheduled.azure)
         #expect(azure.atSpeed(Self.importedSpeed).fingerprint == Self.importedFingerprint)
-        #expect(azure.userAgent == "AiyueTTS")
+        #expect(azure.userAgent == "ExampleTTS")
         #expect(azure.maxRequestCharacters == 700)
 
         let book = try await rig.importBook()
@@ -106,7 +107,7 @@ import TTSConfig
         let urlRequest = try AzureRequestBuilder.makeRequest(
             text: sent.request.text, config: try #require(sent.request.config.azure), secret: stored)
         #expect(urlRequest.value(forHTTPHeaderField: "Ocp-Apim-Subscription-Key") == Self.key)
-        #expect(urlRequest.value(forHTTPHeaderField: "User-Agent") == "AiyueTTS")
+        #expect(urlRequest.value(forHTTPHeaderField: "User-Agent") == "ExampleTTS")
         #expect(urlRequest.url?.host == "westus.tts.speech.microsoft.com")
         let pieces = try rig.pieceRows(bookID: book.id).filter { $0.state == .complete }
         #expect(!pieces.isEmpty)
@@ -133,7 +134,7 @@ import TTSConfig
         #expect(summary.requestSize == 700)
         #expect(summary.requestSizeSource == .importedFile)
         let azure = try #require(StoredConfigShape(row).azure)
-        #expect(azure.userAgent == "AiyueTTS")
+        #expect(azure.userAgent == "ExampleTTS")
         #expect(azure.atSpeed(Self.importedSpeed).fingerprint == Self.importedFingerprint)
         #expect(await rig.services.scheduler.roster.all.first?.requestSize == 700)
     }

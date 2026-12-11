@@ -13,8 +13,8 @@ import UIKit
 /// text sizes rather than scroll out of sight.
 ///
 /// Built-ins are read-only: only a user theme has Rename… and Delete, in a menu its long
-/// press shows and as VoiceOver actions. Choosing is the sheet's (`onSelect`): with a draft it asks for
-/// the draft's name first.
+/// press shows and as VoiceOver actions; Delete asks first, from the theme's swatch. Choosing
+/// is the sheet's (`onSelect`): with a draft it asks for the draft's name first.
 struct ThemeSwatchRow: View {
     let themes: [ReaderTheme]
     /// The draft, shown last with a dashed ring (the My Themes row).
@@ -23,8 +23,11 @@ struct ThemeSwatchRow: View {
     let inEffect: ReaderTheme
     let onSelect: (ReaderTheme) -> Void
     var onRename: (UserTheme) -> Void = { _ in }
+    /// Deletes a user theme, once its Delete is confirmed.
     var onDelete: (UserTheme) -> Void = { _ in }
     @ScaledMetric(relativeTo: .caption) private var columnWidth = 58.0
+    /// The theme whose Delete waits for its confirmation.
+    @State private var themeToDelete: UserTheme?
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: columnWidth), spacing: 4, alignment: .top)], spacing: 12) {
@@ -38,7 +41,7 @@ struct ThemeSwatchRow: View {
                         // A menu with a primary action, not a context menu: in a form row,
                         // SwiftUI gives the whole row the first swatch's context menu (seen).
                         Menu {
-                            UserThemeMenu(theme: user, onRename: onRename, onDelete: onDelete)
+                            UserThemeMenu(theme: user, onRename: onRename, onDelete: { themeToDelete = $0 })
                         } label: {
                             swatch
                         } primaryAction: {
@@ -46,7 +49,17 @@ struct ThemeSwatchRow: View {
                         }
                         .menuStyle(.button)
                         .accessibilityAction(named: Text("Rename…")) { onRename(user) }
-                        .accessibilityAction(named: Text("Delete")) { onDelete(user) }
+                        .accessibilityAction(named: Text("Delete")) { themeToDelete = user }
+                        // On the swatch, so that on an iPad the question points at the theme
+                        // it is about, not at the sheet.
+                        .confirmationDialog(
+                            Text("Delete “\(Self.title(of: theme))”?"),
+                            isPresented: Binding(
+                                get: { themeToDelete?.id == user.id }, set: { if !$0 { themeToDelete = nil } }),
+                            titleVisibility: .visible
+                        ) {
+                            Button("Delete", role: .destructive) { onDelete(user) }
+                        }
                     } else {
                         Button {
                             onSelect(theme)

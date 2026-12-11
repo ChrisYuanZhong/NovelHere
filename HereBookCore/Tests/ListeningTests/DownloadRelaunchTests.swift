@@ -29,6 +29,13 @@ struct DownloadRelaunchTests {
         return (row?.state, row?.pauseReason)
     }
 
+    /// The download's record as the screens get it now.
+    private func record(_ rig: ServicesRig, _ id: DownloadID) async throws -> DownloadRecord {
+        let records = await rig.services.makeDownloadRecords(
+            try await rig.services.database.downloads.all(), machine: await rig.services.downloadRunner.current)
+        return try #require(records.first { $0.id == id })
+    }
+
     // MARK: - Kill and relaunch
 
     @Test func aKilledDownloadContinuesWhenTheSceneIsActiveAndBuysNothingTwice() async throws {
@@ -49,9 +56,10 @@ struct DownloadRelaunchTests {
         await next.services.sceneBecameActive()
         await next.settle()
         #expect(try await state(next, id).0 == .active)
-        // Continuing on open asks for background time at once (decision 97).
-        #expect(next.continued.requests == 1)
-        #expect(await next.services.downloadRunner.current.task == .pending("com.chriszhong.HereBook.buffer.test-1"))
+        // It continues in the foreground; opening the app is not a tap that asks for
+        // background time (decision 115).
+        #expect(next.continued.requests == 0)
+        #expect(await next.services.downloadRunner.current.task == .none)
         #expect(await next.runUntilFinished(id, limit: 300))
         let after = Set(try await next.heldPieces(id).map(\.id))
         #expect(before.isSubset(of: after))
@@ -113,6 +121,8 @@ struct DownloadRelaunchTests {
         await rig.settle()
         #expect(try await state(rig, id).0 == .active)
         #expect(rig.notifier.removed.contains(DownloadNotification.pausedIdentifier))
+        // The return asks for nothing; only the Download tap asked (decision 115).
+        #expect(rig.continued.requests == 1)
     }
 
     /// Owner question 21: the rest of the book before anything of it is stored has no whole
@@ -166,6 +176,123 @@ struct DownloadRelaunchTests {
         #expect(rig.notifier.posted.map(\.identifier) == [DownloadNotification.pausedIdentifier])
     }
 
+    /// Decision 115: a download the system stopped in the background (an expiry, or Cancel
+    /// on the progress card, which the app can't tell apart) continues on every return in
+    /// the foreground only, and gets background time again only from a tap.
+    @Test func aDownloadTheSystemStoppedAsksAgainOnlyAfterATap() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book)
+        _ = try #require(rig.continued.attach())
+        await rig.settle()
+        #expect(try await record(rig, id).runsOnlyWhileOpen == false)
+        await rig.services.handle(.enteredBackground)
+        await rig.settle()
+        let bridge = await rig.backgroundTasks.begin(onExpiration: {})
+        rig.continued.expire(bridge: bridge)
+        await rig.settle()
+        await rig.run(until: { await rig.services.downloadRunner.pendingTails == 0 }, limit: 40)
+        #expect(try await state(rig, id) == (.paused, .stoppedInBackground))
+
+        for _ in 0..<2 {
+            await rig.services.handle(.enteredForeground)
+            await rig.settle()
+            #expect(try await state(rig, id).0 == .active)
+            #expect(await rig.services.downloadRunner.current.task == .none)
+            // "Keeps going while HereBook is open." shows under it.
+            #expect(try await record(rig, id).runsOnlyWhileOpen)
+            await rig.services.handle(.enteredBackground)
+            await rig.settle()
+            await rig.run(until: { await rig.services.downloadRunner.pendingTails == 0 }, limit: 40)
+            #expect(try await state(rig, id) == (.paused, .stoppedInBackground))
+        }
+        #expect(rig.continued.requests == 1)
+        // Only the expiry posted "Download paused"; leaving again said nothing new.
+        #expect(rig.notifier.posted.filter { $0.identifier == DownloadNotification.pausedIdentifier }.count == 1)
+
+        // The person resumes it: that tap asks.
+        await rig.services.handle(.enteredForeground)
+        await rig.settle()
+        await rig.services.pauseDownload(id)
+        await rig.services.resumeDownload(id)
+        await rig.settle()
+        #expect(rig.continued.requests == 2)
+        #expect(await rig.services.downloadRunner.current.task == .pending("com.chriszhong.HereBook.buffer.test-2"))
+        #expect(try await record(rig, id).runsOnlyWhileOpen == false)
+    }
+
+    /// Decision 115: Keep Downloading in Background, under a download continued on open,
+    /// asks for background time exactly once per tap and never without one; it hides while
+    /// the request is out or the task is attached, and after a refusal only "Keeps going
+    /// while HereBook is open." shows.
+    @Test func keepDownloadingInBackgroundAsksOncePerTap() async throws {
+        let (rig, book) = try await ready()
+        defer { rig.removeFiles() }
+        let id = try await rig.startDownload(book, end: TextPosition(chapterIndex: 2, utf16Offset: 0))
+        await rig.run(until: { (try? await rig.heldPieces(id).count) ?? 0 >= 1 }, limit: 120)
+        // Killed here.
+
+        let next = rig.relaunched()
+        defer { next.removeFiles() }
+        try await next.launch(consenting: false)
+        // Answers are held so the download is still running at the end.
+        next.cloud.holdAnswers(true)
+        await next.services.sceneBecameActive()
+        await next.settle()
+        #expect(try await state(next, id).0 == .active)
+        #expect(try await record(next, id).runsOnlyWhileOpen)
+        #expect(try await record(next, id).offersBackgroundTime)
+        // Opening, leaving and coming back never ask.
+        await next.run(for: 5, step: 1)
+        await next.services.handle(.enteredBackground)
+        await next.settle()
+        await next.run(until: { await next.services.downloadRunner.pendingTails == 0 }, limit: 40)
+        await next.services.handle(.enteredForeground)
+        await next.settle()
+        #expect(next.continued.requests == 0)
+        #expect(try await record(next, id).offersBackgroundTime)
+
+        // The tap asks once; the button hides while the request is out, and another call
+        // (a second tap that slipped through) asks for nothing.
+        await next.services.keepDownloadingInBackground()
+        await next.settle()
+        #expect(next.continued.requests == 1)
+        #expect(await next.services.downloadRunner.current.task == .pending("com.chriszhong.HereBook.buffer.test-1"))
+        #expect(try await record(next, id).offersBackgroundTime == false)
+        #expect(try await record(next, id).runsOnlyWhileOpen == false)
+        await next.services.keepDownloadingInBackground()
+        await next.settle()
+        #expect(next.continued.requests == 1)
+
+        // Attached: still hidden; the task expires in the foreground and it is back, with no
+        // new request until the next tap.
+        _ = try #require(next.continued.attach())
+        await next.settle()
+        #expect(try await record(next, id).offersBackgroundTime == false)
+        let bridge = await next.backgroundTasks.begin(onExpiration: {})
+        next.continued.expire(bridge: bridge)
+        await next.settle()
+        #expect(try await state(next, id).0 == .active)
+        #expect(try await record(next, id).offersBackgroundTime)
+        await next.run(for: 5, step: 1)
+        #expect(next.continued.requests == 1)
+
+        // Refused: the line alone, and the download keeps going while HereBook is open.
+        next.continued.answer(.unavailable)
+        await next.services.keepDownloadingInBackground()
+        await next.settle()
+        #expect(next.continued.requests == 2)
+        #expect(await next.services.downloadRunner.current.backgroundUnavailable)
+        #expect(try await record(next, id).offersBackgroundTime == false)
+        #expect(try await record(next, id).runsOnlyWhileOpen)
+        await next.services.handle(.enteredBackground)
+        await next.settle()
+        await next.run(until: { await next.services.downloadRunner.pendingTails == 0 }, limit: 40)
+        await next.services.handle(.enteredForeground)
+        await next.settle()
+        #expect(next.continued.requests == 2)
+    }
+
     @Test func anExpiryInTheForegroundOnlyDetachesTheTask() async throws {
         let (rig, book) = try await ready()
         defer { rig.removeFiles() }
@@ -178,10 +305,11 @@ struct DownloadRelaunchTests {
         await rig.settle()
         #expect(try await state(rig, id).0 == .active)
         #expect(task.finished == false)
-        // A new task is asked for at once (decision 97).
+        // No new task is asked for: the download goes on in the foreground until a tap
+        // (decision 115).
         let machine = await rig.services.downloadRunner.current
-        #expect(rig.continued.requests == 2)
-        #expect(machine.task == .pending("com.chriszhong.HereBook.buffer.test-2"))
+        #expect(rig.continued.requests == 1)
+        #expect(machine.task == .none)
         #expect(rig.stopFlag.isRaised == false)
         #expect(rig.backgroundTasks.openCount == 0)
         // It keeps buying.
@@ -200,11 +328,16 @@ struct DownloadRelaunchTests {
         await rig.run(until: { first.reports.contains { $0.completed > 0 } }, limit: 60)
         #expect(first.reports.contains { $0.completed > 0 })
 
-        // The first task expires in the foreground; the next one starts from nothing, as the
-        // runner counts again from zero.
+        // The first task expires in the foreground; the next one, asked for by a tap (Pause,
+        // then Resume; decision 115), starts from nothing, as the runner counts again from zero.
         let bridge = await rig.backgroundTasks.begin(onExpiration: {})
         rig.continued.expire(bridge: bridge)
         await rig.settle()
+        #expect(rig.continued.requests == 1)
+        await rig.services.pauseDownload(id)
+        await rig.services.resumeDownload(id)
+        await rig.settle()
+        #expect(rig.continued.requests == 2)
         let second = try #require(rig.continued.attach())
         await rig.settle()
         let opening = try #require(second.reports.first)

@@ -103,6 +103,7 @@ struct StepEditorView: View {
                 Text("Each unit keeps its own amount.", comment: "Step editor, under the units: switching the unit shows that unit's own amount (design-2 §3).")
             }
         }
+        .readableWidth()
         .navigationTitle(Text(slot.title))
         .navigationBarTitleDisplayMode(.inline)
         .saveFailureAlert($pending.failure)

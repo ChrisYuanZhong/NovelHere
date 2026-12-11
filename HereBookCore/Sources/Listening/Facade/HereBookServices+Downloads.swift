@@ -100,12 +100,20 @@ extension HereBookServices {
         await downloadRunner.handle(.pause(id))
     }
 
-    /// Resume: to the back of the queue; asks for background time.
+    /// Resume: to the back of the queue; asks for background time (a tap).
     public func resumeDownload(_ id: DownloadID) async {
         await downloadRunner.handle(.resume(id))
     }
 
-    /// A finished download with holes (changed or kept with missing parts) buys them.
+    /// Keep Downloading in Background (decision 115), under a download that runs only while
+    /// HereBook is open (`DownloadRecord.offersBackgroundTime`): asks for background time for
+    /// the queue (a tap), as Resume does.
+    public func keepDownloadingInBackground() async {
+        await downloadRunner.handle(.keepDownloadingInBackground)
+    }
+
+    /// A finished download with holes (changed or kept with missing parts) buys them; asks
+    /// for background time (a tap).
     public func downloadMissingParts(_ id: DownloadID) async {
         await downloadRunner.handle(.downloadMissingParts(id))
     }
@@ -116,8 +124,8 @@ extension HereBookServices {
     }
 
     /// "Continue with %@" (design-3 §6.6): the download goes on with that config's voice,
-    /// frozen at its speed (reason `manual`). False when the config is gone, off or can't be
-    /// used, or the download is gone.
+    /// frozen at its speed (reason `manual`); an active download asks for background time
+    /// (a tap). False when the config is gone, off or can't be used, or the download is gone.
     @discardableResult
     public func continueDownload(_ id: DownloadID, with configID: String) async -> Bool {
         await downloadRunner.continueDownload(id, with: configID)

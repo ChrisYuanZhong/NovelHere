@@ -43,6 +43,7 @@ struct StepSettingsView: View {
             }
             ShortSentencesSection()
         }
+        .readableWidth()
         .navigationTitle("Skip Steps")
     }
 
@@ -99,6 +100,7 @@ struct StepButtonStyleView: View {
             .pickerStyle(.inline)
             .labelsHidden()
         }
+        .readableWidth()
         .navigationTitle(Self.title)
         .navigationBarTitleDisplayMode(.inline)
         .saveFailureAlert($pending.failure)

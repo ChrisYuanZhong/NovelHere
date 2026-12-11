@@ -60,6 +60,7 @@ struct BufferSettingsView: View {
             }
             PlayFirstSection()
         }
+        .readableWidth()
         .navigationTitle("Buffer & Offline")
         .saveFailureAlert($pending.failure)
     }

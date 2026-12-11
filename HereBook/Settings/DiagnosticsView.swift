@@ -26,6 +26,7 @@ struct DiagnosticsView: View {
                 }
             }
         }
+        .readableWidth()
         .navigationTitle("Diagnostics Log")
         .task { await prepare() }
     }

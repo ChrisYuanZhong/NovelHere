@@ -1,5 +1,5 @@
 // M0 spike "a": Azure TTS REST measurements (PLAN.md section 12).
-// Reads the endpoint, headers and SSML template from an iReadNote-format JSON file at run time.
+// Reads the endpoint, headers and SSML template from a stored-config JSON file at run time.
 // The subscription key is never printed or written: every string that leaves this process goes through scrub().
 
 import AVFoundation
@@ -658,7 +658,7 @@ if arguments.first == "inspect" {
     exit(0)
 }
 guard let command = arguments.first, let configPath = value("--config", in: arguments) else {
-    print("usage: azure-measure <plan|A|B|C|D|E|F> --config <ireadnote.json> [--passages <txt>] [--out <dir>] [--audio <dir>] [--idle <s>] [--limit <n>] [--groups 0:10,40:10,65:15]\n       azure-measure inspect <audio file>...")
+    print("usage: azure-measure <plan|A|B|C|D|E|F> --config <config.json> [--passages <txt>] [--out <dir>] [--audio <dir>] [--idle <s>] [--limit <n>] [--groups 0:10,40:10,65:15]\n       azure-measure inspect <audio file>...")
     exit(64)
 }
 

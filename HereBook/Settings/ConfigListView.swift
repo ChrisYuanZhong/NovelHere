@@ -77,6 +77,7 @@ struct ConfigListView: View {
                 }
             }
         }
+        .readableWidth()
         .navigationTitle("Server Voices")
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -89,6 +90,7 @@ struct ConfigListView: View {
         .onChange(of: model.configs, initial: true) { _, configs in shown = configs }
         .sheet(isPresented: $isAddingVoice) {
             AddVoiceSheet(onCancel: { isAddingVoice = false }, onAdded: { isAddingVoice = false })
+                .withAppEnvironment(model)
         }
         .saveFailureAlert($pending.failure)
     }

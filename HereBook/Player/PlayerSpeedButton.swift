@@ -76,6 +76,7 @@ struct PlayerSpeedButton: View {
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             if let editor {
                 PlayerSpeedPopover(editor: editor, onClose: closed)
+                    .withAppEnvironment(model)
                     .presentationCompactAdaptation(dynamicTypeSize.isAccessibilitySize ? .sheet : .popover)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)

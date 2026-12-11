@@ -27,7 +27,6 @@ struct ReaderAppearanceSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.systemColorScheme) private var systemColorScheme
     @State private var nameRequest: ThemeNameRequest?
-    @State private var themeToDelete: UserTheme?
     @State private var presence = AppearanceSheetPresence()
 
     var body: some View {
@@ -106,14 +105,6 @@ struct ReaderAppearanceSheet: View {
                 }
             }
             .themeNameAlert($nameRequest, onSave: save, onDiscard: discard)
-            .confirmationDialog(
-                Text("Delete “\(themeToDelete.map { ThemeSwatchRow.title(of: .user($0)) } ?? "")”?"),
-                isPresented: Binding(get: { themeToDelete != nil }, set: { if !$0 { themeToDelete = nil } }),
-                titleVisibility: .visible,
-                presenting: themeToDelete
-            ) { theme in
-                Button("Delete", role: .destructive) { model.deleteTheme(id: theme.id) }
-            }
         }
         // SwiftUI can't ask on a swipe: while a draft waits for its name, Done is the way out.
         .interactiveDismissDisabled(model.themeDraft != nil)
@@ -150,7 +141,7 @@ struct ReaderAppearanceSheet: View {
                     onRename: { theme in
                         nameRequest = ThemeNameRequest(kind: .rename(id: theme.id), name: ThemeSwatchRow.title(of: .user(theme)))
                     },
-                    onDelete: { themeToDelete = $0 })
+                    onDelete: { model.deleteTheme(id: $0.id) })
             }
             .padding(.top, 4)
         }

@@ -4,7 +4,8 @@ import SwiftUI
 /// install one, and no private Settings link is used), which Chinese voices to get, and
 /// the Piper app, whose voices join the same system list.
 struct MoreVoicesSection: View {
-    /// "Piper – Neural TTS" on the App Store (PLAN 6.8, looked up 2026-11-28).
+    /// "Piper - Neural TTS" on the App Store (PLAN 6.8, looked up 2026-11-28; its title has a
+    /// hyphen, checked 2026-12-10).
     private static let piper = URL(string: "https://apps.apple.com/app/id6759636010")!
 
     var body: some View {
@@ -16,7 +17,7 @@ struct MoreVoicesSection: View {
             }
             .font(.subheadline)
             Link(destination: Self.piper) {
-                Label("Piper – Neural TTS on the App Store", systemImage: "arrow.up.forward.app")
+                Label("Piper - Neural TTS on the App Store", systemImage: "arrow.up.forward.app")
             }
         } header: {
             Text("Get More Voices")

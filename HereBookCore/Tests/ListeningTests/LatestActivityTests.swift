@@ -167,21 +167,33 @@ import Testing
         let listened = try await save(.listening, of: newer)
         #expect(await recorder.values(count: 3).last == [older.id: read, newer.id: listened])
 
-        var latest = listened
+        var saves = [listened]
         for kind in [PositionKind.listening, .listening, .reading, .listening] {
-            latest = try await save(kind, of: newer)
+            saves.append(try await save(kind, of: newer))
         }
         try await rig.services.deleteBook(id: older.id)
         await rig.settle()
-        // Not a value per save: the next one is the shelf without the deleted book.
-        #expect(await recorder.values(count: 4) == [
+        // Not a value per save: the next one is the shelf without the deleted book. Its date
+        // is one of the book's saves, not always the last: the books and the positions are
+        // two observations, and the deletion can arrive before the last saves do. The order
+        // then stands, so the date is kept (`latestActivity()`; the fold's own tests check
+        // that a changed order takes the dates its rows give).
+        let values = await recorder.values(count: 4)
+        #expect(Array(values.prefix(3)) == [
             [older.id: older.importedAt, newer.id: newer.importedAt], [older.id: read, newer.id: newer.importedAt],
-            [older.id: read, newer.id: listened], [newer.id: latest],
+            [older.id: read, newer.id: listened],
         ])
+        #expect(values.count == 4)
+        let shelf = try #require(values.last)
+        #expect(Array(shelf.keys) == [newer.id])
+        #expect(saves.contains(try #require(shelf[newer.id])))
 
         rig.dates.advance(by: 10)
         let third = try await rig.importBook(TestContent.paragraphs[3])
-        #expect(await recorder.values(count: 5).last == [newer.id: latest, third.id: third.importedAt])
+        let added = try #require(await recorder.values(count: 5).last)
+        #expect(LatestActivityFold.order(added) == [third.id, newer.id])
+        #expect(added[third.id] == third.importedAt)
+        #expect(saves.contains(try #require(added[newer.id])))
     }
 
     /// A book the player opened only to resume (as the reader does when no book is open)

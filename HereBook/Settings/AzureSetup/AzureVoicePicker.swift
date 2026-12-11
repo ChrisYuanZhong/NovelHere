@@ -42,6 +42,7 @@ struct AzureVoicePicker: View {
                     }
                 }
             }
+            .readableWidth()
             .overlay {
                 if sections.isEmpty { ContentUnavailableView.search(text: query) }
             }

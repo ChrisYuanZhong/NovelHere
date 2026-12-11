@@ -19,7 +19,7 @@ import TTSPlanning
     static func rows(speed: Double) -> [StoredCloudConfig] {
         [
             StoredCloudConfig(
-                id: "a", name: "A", storedJSON: azure.makeIReadNoteJSON(name: "A", id: "a"), keyFingerprint: "fp-a",
+                id: "a", name: "A", storedJSON: azure.makeStoredJSON(name: "A", id: "a"), keyFingerprint: "fp-a",
                 speed: speed),
             StoredCloudConfig(
                 id: "o", name: "O", storedJSON: server.makeStoredJSON(name: "O", id: "o"), keyFingerprint: "fp-o",

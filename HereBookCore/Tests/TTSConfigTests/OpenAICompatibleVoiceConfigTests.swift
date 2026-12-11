@@ -7,7 +7,7 @@ import Testing
 /// fingerprint, the stored row and the frozen settings of a download.
 @Suite struct OpenAICompatibleVoiceConfigTests {
     static let qwen = OpenAICompatibleVoiceConfig(
-        baseURL: "http://s-desktop.example.ts.net:8000/v1", model: "qwen3-tts-1.7b", voice: "vivian",
+        baseURL: "http://pc.example.ts.net:8000/v1", model: "qwen3-tts-1.7b", voice: "vivian",
         voiceChoices: [.init(name: "vivian", display: "Vivian (Mandarin)"), .init(name: "aiden")])
 
     // MARK: Addresses
@@ -34,16 +34,16 @@ import Testing
 
     @Test func theServerIsKnownByItsOrigin() {
         let config = Self.qwen
-        #expect(config.host == "http://s-desktop.example.ts.net:8000")
+        #expect(config.host == "http://pc.example.ts.net:8000")
         #expect(OpenAICompatibleVoiceConfig.isOrigin(config.host))
         #expect(!OpenAICompatibleVoiceConfig.isOrigin("westus.tts.speech.microsoft.com"))
-        #expect(config.speechURL?.absoluteString == "http://s-desktop.example.ts.net:8000/v1/audio/speech")
-        #expect(config.modelsURL?.absoluteString == "http://s-desktop.example.ts.net:8000/v1/models")
+        #expect(config.speechURL?.absoluteString == "http://pc.example.ts.net:8000/v1/audio/speech")
+        #expect(config.modelsURL?.absoluteString == "http://pc.example.ts.net:8000/v1/models")
         #expect(config.isUnencrypted)
         // One keyless identity per server: the same origin gives the same, another another.
         let keyless = OpenAICompatibleVoiceConfig.keylessFingerprint(baseURL: config.baseURL)
         #expect(keyless.count == 16)
-        #expect(keyless == OpenAICompatibleVoiceConfig.keylessFingerprint(baseURL: "http://S-DESKTOP.example.ts.net:8000/v2"))
+        #expect(keyless == OpenAICompatibleVoiceConfig.keylessFingerprint(baseURL: "http://PC.example.ts.net:8000/v2"))
         #expect(keyless != OpenAICompatibleVoiceConfig.keylessFingerprint(baseURL: "http://other:8000/v1"))
     }
 
@@ -108,7 +108,7 @@ import Testing
         let fingerprint = Self.qwen.fingerprint
         #expect(fingerprint.serviceFamily == "openai-compatible")
         #expect(fingerprint.voice == "vivian")
-        #expect(fingerprint.style == "model=qwen3-tts-1.7b|server=s-desktop.example.ts.net:8000/v1")
+        #expect(fingerprint.style == "model=qwen3-tts-1.7b|server=pc.example.ts.net:8000/v1")
         #expect(fingerprint.outputFormat == "mp3")
         #expect(!fingerprint.isFixedSpeed)
         // Another server, model or extra field is another voice; the list and the wait are not.
@@ -254,7 +254,7 @@ import Testing
         let edits = [
             edited { $0.model = "qwen3-tts-0.6b" },
             edited { $0.voice = "aiden" },
-            edited { $0.baseURL = "http://s-desktop.example.ts.net:8000/v2" },
+            edited { $0.baseURL = "http://pc.example.ts.net:8000/v2" },
             edited { $0.extraFields = ["language": .string("Chinese")] },
             edited { $0.sendsSpeed = false },
         ]

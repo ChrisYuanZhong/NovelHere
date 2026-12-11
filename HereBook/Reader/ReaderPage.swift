@@ -303,10 +303,12 @@ struct ReaderPage: View {
         .sheet(isPresented: isShowingContents) {
             if let book = reader.book, let contentsPosition {
                 ReaderContentsSheet(reader: reader, book: book, current: contentsPosition, segment: contentsSegment)
+                    .withAppEnvironment(reader.app)
             }
         }
         .sheet(isPresented: $isShowingAppearance) {
             ReaderAppearanceSheet(reader: reader)
+                .withAppEnvironment(reader.app)
         }
         // The player reports the frame it covers, so the text the voice reads stays above it,
         // and its height: at compact it is nonmodal and the reader stays usable (addendum A5).
@@ -333,9 +335,11 @@ struct ReaderPage: View {
                     guard bookID == nil || bookID == reader.bookID else { return false }
                     return closePlayerIntoBar()
                 })
+                .withAppEnvironment(reader.app)
         }
         .sheet(isPresented: $isShowingPlayFirst) {
             PlayFirstSheet()
+                .withAppEnvironment(reader.app)
         }
         // The Play First notice's feed: the snapshot's notice, and whether VoiceOver or
         // Switch Control keeps it up until dismissed.
@@ -345,6 +349,7 @@ struct ReaderPage: View {
             // the term is cleared here, or the sheet would come back after the next one.
             LookUpView(term: term)
                 .onDisappear { if reader.lookUpTerm?.id == term.id { reader.lookUpTerm = nil } }
+                .withAppEnvironment(reader.app)
         }
         .alert("Couldn't Start Listening", isPresented: isShowingPlaybackError, presenting: reader.playbackError) { _ in
             Button("OK") {}

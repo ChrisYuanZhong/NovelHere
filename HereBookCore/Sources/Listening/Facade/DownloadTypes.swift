@@ -340,6 +340,10 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
     public var finishedAt: Date?
     /// The queue's background task.
     public var taskState: DownloadMachine.TaskState
+    /// Active, and Keep Downloading in Background is offered for it: it runs with no
+    /// background task, none is being asked for, and the last request was not refused
+    /// (`DownloadMachine.offersBackgroundTime`, decision 115).
+    public var offersBackgroundTime: Bool
     /// Its config was removed or turned off: "Continue with %@" names this voice.
     public var continueCandidate: DownloadFailover.Candidate?
 
@@ -350,7 +354,8 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
         startChapterTitle: String, endChapterTitle: String, voices: [Voice], totalCharacters: Int, doneCharacters: Int,
         countedCharacters: Int, listeningSeconds: TimeInterval, byteCount: Int64, holes: Holes? = nil,
         usesOnDeviceVoiceForSome: Bool = false, matchesCurrentSettings: Bool, createdAt: Date, finishedAt: Date? = nil,
-        taskState: DownloadMachine.TaskState = .none, continueCandidate: DownloadFailover.Candidate? = nil, playbackNote: PlaybackNote? = nil
+        taskState: DownloadMachine.TaskState = .none, offersBackgroundTime: Bool = false,
+        continueCandidate: DownloadFailover.Candidate? = nil, playbackNote: PlaybackNote? = nil
     ) {
         self.id = id
         self.bookID = bookID
@@ -380,6 +385,7 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
         self.createdAt = createdAt
         self.finishedAt = finishedAt
         self.taskState = taskState
+        self.offersBackgroundTime = offersBackgroundTime
         self.continueCandidate = continueCandidate
     }
 
@@ -390,6 +396,11 @@ public struct DownloadRecord: Sendable, Equatable, Identifiable {
     }
 
     public var isUnfinished: Bool { state != .finished }
+
+    /// Active with no background task attached or asked for (it continued on open, its task
+    /// expired or was canceled, or iOS refused the request): it keeps going only while
+    /// HereBook is open and stops when HereBook is left (decision 115).
+    public var runsOnlyWhileOpen: Bool { state == .active && taskState == .none }
 
     /// When a download plays, as its record says under the voices (design-3 §7.3's note,
     /// by Play First's order, requests-6 decision 51). The voices and the speed come before

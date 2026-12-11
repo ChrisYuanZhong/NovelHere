@@ -1,13 +1,13 @@
 import Foundation
 
 /// Reads a stored cloud config: the JSON of a `ttsConfig` row, in the "JxdAdvCustomTTS"
-/// format of another app (iReadNote). Every row is in it: those Add Voice writes
-/// (`AzureVoiceConfig.makeIReadNoteJSON`), and those that earlier builds imported from that
-/// app's files, kept in the file's own shape (decision 87: no migration). There is no
-/// official schema: this is written from the fields seen in user-exported files, and is
-/// tolerant about value types. Frozen: what it accepts and returns decides how the rows on
-/// the owner's phone play (their `VoiceFingerprint` and request size), so a change here is a
-/// change to stored data.
+/// custom-TTS config format. Every row is in it: those Add Voice writes
+/// (`AzureVoiceConfig.makeStoredJSON`), and those that earlier builds imported from
+/// user-exported config files, kept in the file's own shape (decision 87: no migration).
+/// There is no official schema: this is written from the fields seen in user-exported
+/// files, and is tolerant about value types. Frozen: what it accepts and returns decides how
+/// the rows on the owner's phone play (their `VoiceFingerprint` and request size), so a
+/// change here is a change to stored data.
 ///
 /// Fields relied on (observed 2026-11): `_ClassName`, `maxWordCount`, `ratePercent`,
 /// `loginUrl`, `voiceList[{name, display}]`, `httpConfigs.headers`, and per step in

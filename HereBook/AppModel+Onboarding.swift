@@ -5,7 +5,8 @@ import Storage
 
 /// The screens the root puts over the tabs on its own (PLAN 10 "First run").
 enum OnboardingScreen: String, Identifiable {
-    /// No books, no configs, never dismissed: add an Azure voice or start with on-device voices.
+    /// No books (or only the sample books this launch adds, decision 116), no configs, never
+    /// dismissed: add an Azure voice or start with on-device voices.
     case firstRun
     /// Before the first cloud use (PLAN 14: App Review 5.1.2(i)).
     case consent
@@ -20,6 +21,9 @@ struct OnboardingState {
     var hasDecidedFirstRun = false
     /// The configs that could reach the cloud as last received; nil before the first list.
     var usableConfigIDs: Set<String>?
+    /// This launch adds the sample books to an empty shelf (decision 116): the first run
+    /// counts the shelf as empty, as it was.
+    var addsSampleBooks = false
 }
 
 // When the first-run and consent screens appear, and what their buttons do. The facade
@@ -92,7 +96,8 @@ extension AppModel {
         guard !onboardingState.hasDecidedFirstRun, let hasBooks = onboardingState.hasBooks,
               let hasConfigs = onboardingState.hasConfigs else { return }
         onboardingState.hasDecidedFirstRun = true
-        var shows = !hasBooks && !hasConfigs && !defaults.bool(forKey: Self.firstRunDismissedKey)
+        let isShelfEmpty = !hasBooks || onboardingState.addsSampleBooks
+        var shows = isShelfEmpty && !hasConfigs && !defaults.bool(forKey: Self.firstRunDismissedKey)
         #if DEBUG
             if DebugLaunch.forcesFirstRun(defaults) { shows = true }
         #endif

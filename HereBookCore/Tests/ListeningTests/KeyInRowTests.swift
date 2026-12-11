@@ -51,7 +51,7 @@ import TTSConfig
         defer { rig.removeFiles() }
         var setup = Self.setup(key: Self.escapedKey)
         setup.config.voiceChoices = [.init(name: setup.config.voice, display: "晓晓 \(Self.escapedKey)")]
-        let json = setup.config.makeIReadNoteJSON(name: setup.name, id: "added")
+        let json = setup.config.makeStoredJSON(name: setup.name, id: "added")
         #expect(!String(decoding: json.serialized(), as: UTF8.self).contains(Self.escapedKey), "escaped in the text")
         await #expect(throws: ConfigSaveFailure.storage(.unredactedSecret)) {
             try await rig.services.addAzureVoice(setup, id: "added")

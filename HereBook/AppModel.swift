@@ -250,6 +250,9 @@ final class AppModel {
             Self.logger.info("HereBookServices.launch: \(milliseconds, format: .fixed(precision: 1)) ms")
             launchedServices = services
             activateRememberedFonts(services)
+            // Before the books' list is followed: the first-run decision counts a shelf that
+            // gets the sample books as empty (decision 116), however soon they arrive.
+            onboardingState.addsSampleBooks = await services.claimSampleBooks()
             follow(services)
             phase = .ready
             // Not awaited: an intent waiting in `ready()` goes on now, not after an import
