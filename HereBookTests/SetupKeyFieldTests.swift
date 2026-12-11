@@ -44,7 +44,7 @@ struct SetupKeyFieldTests {
         #expect(setup.key == "abc123")
         #expect(setup.keyFieldHoldsKey)
 
-        for cover in [\AzureSetupModel.showsConsent, \.showsRegionList, \.showsVoicePage] {
+        for cover in [\AzureSetupModel.showsConsent, \.showsRegionList, \.showsVoicePage, \.showsKeyGuide] {
             setup[keyPath: cover] = true
             #expect(setup.keyFieldText.isEmpty)
             #expect(!setup.keyFieldHoldsKey)

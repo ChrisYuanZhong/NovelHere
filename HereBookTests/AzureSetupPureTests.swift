@@ -157,6 +157,14 @@ struct AzureSetupPureTests {
         #expect(!AzureSetupText.pitch(0).hasPrefix("+"))
     }
 
+    // MARK: How to Get a Key (decision 114)
+
+    @Test func theKeyGuideIsTTSImportersPageInChineseAndOursOtherwise() {
+        #expect(AzureKeyGuide.opensChineseGuide(appLanguage: "zh-Hans"))
+        #expect(!AzureKeyGuide.opensChineseGuide(appLanguage: "en"))
+        #expect(AzureKeyGuide.chineseGuideURL.absoluteString == "https://tts.yfi.moe/help/reg")
+    }
+
     // MARK: Failures
 
     @Test func everyFailureButCancelHasAMessage() {

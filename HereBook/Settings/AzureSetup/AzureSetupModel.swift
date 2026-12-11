@@ -45,6 +45,8 @@ final class AzureSetupModel {
     var showsConsent = false
     var showsRegionList = false
     var showsVoicePage = false
+    /// How to Get a Key (decision 114), in English; in Chinese the row opens a web page.
+    var showsKeyGuide = false
     /// The key field's text: the key, but empty while a page is pushed over page 1.
     ///
     /// Password AutoFill treats every secure field as a password, whatever its content type,
@@ -60,7 +62,7 @@ final class AzureSetupModel {
     }
     /// The key field shows a key: swiping the sheet away would offer to save it.
     var keyFieldHoldsKey: Bool { !keyFieldText.isEmpty }
-    private var isPage1Covered: Bool { showsConsent || showsRegionList || showsVoicePage }
+    private var isPage1Covered: Bool { showsConsent || showsRegionList || showsVoicePage || showsKeyGuide }
     /// Region and key as they are now passed the check: Next goes on without asking again.
     @ObservationIgnored private var isChecked = false
     @ObservationIgnored private var checkTask: Task<Void, Never>?
