@@ -259,11 +259,19 @@ final class ScriptedLocalVoices: LocalVoiceProvider {
 
     private let spoken = Mutex<[String]>([])
     private let pace = Mutex(Double(ScriptedLocalVoices.samplesPerCharacter) / Double(CanonicalAudio.sampleRate))
+    private let delay = Mutex<Duration?>(nil)
 
     /// Seconds of tone per character (0.1 by default; the cloud's answers are 0.2 at 1x).
     var secondsPerCharacter: Double {
         get { pace.withLock { $0 } }
         set { pace.withLock { $0 = newValue } }
+    }
+
+    /// Real time each render takes before it answers (none by default): a render that
+    /// outlasts the command that started it.
+    var renderDelay: Duration? {
+        get { delay.withLock { $0 } }
+        set { delay.withLock { $0 = newValue } }
     }
 
     func installedVoices() async -> [LocalVoice] {
@@ -272,6 +280,7 @@ final class ScriptedLocalVoices: LocalVoiceProvider {
 
     func render(_ text: String, voiceID: String) async throws -> PCMChunk {
         try Task.checkCancellation()
+        if let renderDelay { try await Task.sleep(for: renderDelay) }
         guard voiceID == Self.voice.id else { throw LocalVoiceError.voiceNotInstalled }
         let count = CanonicalAudio.sampleCount(forSeconds: Double(text.count) * secondsPerCharacter)
         spoken.withLock { $0.append(text) }

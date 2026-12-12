@@ -219,6 +219,19 @@ final class ServicesRig {
     }
 
     func step(_ seconds: TimeInterval) async {
+        // The on-device renders the coordinator has under way (the sentence a Play started
+        // rendering) are done and queued before any audio is rendered: in the rig they take
+        // no listening time. Otherwise such an item can reach the renderer after
+        // `waitForPulls` looked and before `renderOffline`, which renders the whole step in
+        // one call on the renderer's actor, so the item's pull task cannot deliver its first
+        // chunk in between, and a step as long as `RendererLimits.stallGraceSeconds` reports
+        // a stall (shown as waiting for network) that a device, whose pull runs while the
+        // output plays, does not have. Only the coordinator's own work is waited for: a
+        // hand-off that a scheduler event still unread starts (the answer to a Play's forced
+        // check, which the rig's network gives in real time) could still queue in that gap.
+        // It has not been seen to; if it ever is, render each step in slices shorter than
+        // the grace, each after `waitForPulls`.
+        await services.coordinator.settle()
         await waitForPulls()
         let frames = CanonicalAudio.sampleCount(forSeconds: seconds)
         if outputIsLost {

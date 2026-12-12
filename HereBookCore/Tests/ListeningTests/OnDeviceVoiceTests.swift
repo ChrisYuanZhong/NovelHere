@@ -80,6 +80,26 @@ import TTSPlanning
         #expect(rig.nowPlaying.infos.last?.isOnDeviceVoice == false)
     }
 
+    /// A sentence the on-device voice is still rendering when Play returns is queued before
+    /// the first step renders (`ServicesRig.step`), and that step plays it: no step renders
+    /// while a command's render is under way, so none reports a stall no device has (the
+    /// rare waiting state of `offlineThenTheOnDeviceVoiceAtOnceThenBackToTheCloud`, when the
+    /// render queued its item between the step's look at the renderer and its render). The
+    /// delay only makes the render outlast the Play every time; the step waits for the
+    /// render however long it takes.
+    @Test func theRenderAPlayLeftRunningIsTheFirstStepsAudio() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        let book = try await rig.importBook()
+        rig.voices.renderDelay = .milliseconds(100)
+        try await rig.services.coordinator.open(bookID: book.id, at: .bookStart)
+        #expect(try await rig.services.coordinator.play() == .onDeviceVoice)
+        await rig.step(0.25)
+        #expect(rig.states == [.onDeviceVoice])
+        #expect(await rig.renderer.snapshot().items.first?.hasStarted == true)
+    }
+
     /// A check that failed before a Play (here the reader's warm-up check) does not send the
     /// Play to the on-device voice: the Play has the link checked again (decision 84), and
     /// with the link back the cloud voice reads first. The on-device voice reads as soon as

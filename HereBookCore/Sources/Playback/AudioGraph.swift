@@ -218,8 +218,11 @@ final class AudioGraph {
     }
 
     private func stopOutputUnit() {
-        guard offlineBuffer == nil, let unit = engine.outputNode.audioUnit else { return }
-        AudioOutputUnitStop(unit)
+        guard offlineBuffer == nil else { return }
+        // `withAudioUnit` lends the unit for the call (`audioUnit` is deprecated in iOS 27).
+        engine.outputNode.withAudioUnit { unit in
+            if let unit { AudioOutputUnitStop(unit) }
+        }
     }
     #endif
 
