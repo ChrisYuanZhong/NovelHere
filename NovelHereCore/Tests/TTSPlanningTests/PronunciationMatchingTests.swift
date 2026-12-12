@@ -100,7 +100,13 @@ import Testing
 
     /// A pattern that passes validation and does not end on one sentence is stopped by
     /// canceling the task, inside the one attempt it never gets out of.
-    @Test(.timeLimit(.minutes(1))) func aPronunciationThatWouldNotEndStopsWithItsTask() async throws {
+    ///
+    /// The time limit only ends a run in which the matching did not stop. It is long for the
+    /// reason `TextReplacerTests.aRunawayRegexStopsWhenItsTaskIsCanceled`'s is: this target's
+    /// simulations run beside it and fill every core, and on a busy machine the test waited
+    /// over two minutes for its turn after the sleep, with the matching then stopped in under
+    /// two milliseconds. How fast it stops is checked below.
+    @Test(.timeLimit(.minutes(5))) func aPronunciationThatWouldNotEndStopsWithItsTask() async throws {
         let slow = Self.regex("(.+)+x", "y")
         try slow.validate()
         let pipeline = TTSTextPipeline(rules: [slow])
