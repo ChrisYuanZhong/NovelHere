@@ -65,7 +65,8 @@ public struct NowPlayingInfo: Sendable, Equatable {
     public var chapterIndex: Int
     public var chapterCount: Int
     /// The book's stored cover (`BookLibrary.coverImageURL`); the adapter loads it once per
-    /// book.
+    /// book. Nil for a book without one, whose artwork the app's adapter draws from its
+    /// title and author (decision 117).
     public var coverImageURL: URL?
     public var elapsedSeconds: TimeInterval
     /// Estimated length of the chapter at 1x; nil when unknown.

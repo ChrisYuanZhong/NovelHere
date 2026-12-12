@@ -83,9 +83,11 @@ final class AppModel {
     // MARK: What the facade publishes, as last received
 
     private(set) var books: [BookRecord] = []
-    /// Each book's import date by id, assigned only when one changes (an import, a delete,
-    /// "Replace"): a cover's key carries it, so a replaced book shows its new cover.
-    private(set) var importDates: [String: Date] = [:]
+    /// Each book's import by id (its date, and whether its file named a cover), assigned
+    /// only when one changes (an import, a delete, "Replace"): a cover's key carries the
+    /// date, so a replaced book shows its new cover, and a book whose file named none shows
+    /// its generated cover at once (decision 117).
+    private(set) var bookImports: [String: BookImport] = [:]
     /// Each book's latest activity by id, the latest of its import and its reading and
     /// listening saves (PLAN 10 "Library sort"). The facade publishes it only when the
     /// books' order by it changes, not at every sentence heard, so the shelf re-sorts then.
@@ -192,10 +194,13 @@ final class AppModel {
     fileprivate static let playerLogger = Logger(subsystem: "com.chriszhong.HereBook", category: "Player")
 
     /// Makes the system's adapters (PLAN 7: at app start, not in a view, so the remote
-    /// command handlers exist on a background launch with no window). `start()` launches.
+    /// command handlers exist on a background launch with no window), Now Playing's with
+    /// the generated cover of a book without one (decision 117). `start()` launches.
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        system = SystemEnvironment()
+        system = SystemEnvironment(drawCover: { title, author in
+            GeneratedCover(title: title, author: author).image(pixelSize: GeneratedCover.nowPlayingPixelSize)
+        })
         #if DEBUG
             selectedTab = DebugLaunch.initialTab(defaults) ?? .library
             fontDownloads = DebugFonts.downloader(defaults)
@@ -271,7 +276,7 @@ final class AppModel {
             Task { [weak self] in
                 for await books in services.books() {
                     self?.books = books
-                    self?.noteImportDates(of: books)
+                    self?.noteImports(of: books)
                     self?.booksChanged()
                     if self?.hasReceivedBooks == false { self?.hasReceivedBooks = true }
                     self?.updateHomeScreenMenu()
@@ -384,10 +389,11 @@ struct ListeningStop: Equatable {
 }
 
 extension AppModel {
-    /// Assigns `importDates` when a book's date changed, so a cover reloads only then.
-    private func noteImportDates(of books: [BookRecord]) {
-        let dates = Dictionary(books.map { ($0.id, $0.importedAt) }, uniquingKeysWith: max)
-        if dates != importDates { importDates = dates }
+    /// Assigns `bookImports` when a book's import changed, so a cover reloads only then.
+    private func noteImports(of books: [BookRecord]) {
+        let imports = Dictionary(
+            books.map { ($0.id, BookImport($0)) }, uniquingKeysWith: { $0.importedAt >= $1.importedAt ? $0 : $1 })
+        if imports != bookImports { bookImports = imports }
     }
 }
 

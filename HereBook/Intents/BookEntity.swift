@@ -4,7 +4,8 @@ import Foundation
 import ListeningContracts
 
 /// A book on the shelf, as Siri and the Shortcuts app see it (PLAN 8 `PlayBook`, `OpenBook`,
-/// `GetStatus`): its title, author and cover. The id is the library's book id.
+/// `GetStatus`): its title, author and cover, its own or the generated one (decision 117).
+/// The id is the library's book id.
 struct BookEntity: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Book"
     static let defaultQuery = BookQuery()
@@ -12,7 +13,8 @@ struct BookEntity: AppEntity {
     let id: String
     @Property(title: "Title") var title: String
     @Property(title: "Author") var author: String?
-    /// The stored cover image; read only when the system shows the book.
+    /// The stored cover image; read only when the system shows the book. Without one (or
+    /// with one that can't be read) the book shows its generated cover.
     let coverURL: URL?
 
     init(id: String, title: String, author: String?, coverURL: URL?) {
@@ -28,9 +30,10 @@ struct BookEntity: AppEntity {
 
     var displayRepresentation: DisplayRepresentation {
         let coverURL = coverURL
+        let generated = GeneratedCover(title: title, author: author)
         return DisplayRepresentation(
             title: "\(title)", subtitle: author.map { "\($0)" },
-            image: { coverURL.flatMap(CoverThumbnail.image(at:)) ?? .init(systemName: "book.closed") })
+            image: { CoverThumbnail.image(at: coverURL, else: generated) })
     }
 
     /// Search by title or author (the Shortcuts app's search field, Siri's "which book"):

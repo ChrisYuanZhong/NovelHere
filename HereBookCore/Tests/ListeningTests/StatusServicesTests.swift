@@ -93,9 +93,10 @@ import TTSPlanning
 
     // MARK: - Now Playing's cover
 
-    /// The book's directory is listed once while the same book is published: a file added
-    /// later that would sort first is not seen. When the cover found is gone, it is looked
-    /// up again; another book is looked up afresh.
+    /// A book's cover found is kept while the same book is published: a file added later
+    /// that would sort first is not seen. When the cover found is gone, it is looked up
+    /// again; another book is looked up afresh; a book without one is looked up at every
+    /// publication.
     @Test func theCoverIsLookedUpOncePerBook() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("hb-covers-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -129,10 +130,11 @@ import TTSPlanning
 
         await nowPlaying.publish(info("book-b"))
         #expect(recorder.infos.last?.coverImageURL == nil)
+        // Having none is not kept: a cover that comes while the book is published (a Replace
+        // with a file that has one) shows at the next publication (decision 117).
         let late = try cover("book-b", "cover.png")
-        // Known to have none while it is published.
         await nowPlaying.publish(info("book-b"))
-        #expect(recorder.infos.last?.coverImageURL == nil)
+        #expect(recorder.infos.last?.coverImageURL == late)
         await nowPlaying.publish(info("book-a"))
         await nowPlaying.publish(info("book-b"))
         #expect(recorder.infos.last?.coverImageURL == late)

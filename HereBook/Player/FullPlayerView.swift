@@ -685,7 +685,7 @@ struct FullPlayerView: View {
         let share = PlayerCollapse.headerShare(progress)
         return RevealedHeight(fraction: share) {
             VStack(spacing: 24) {
-                BookCoverView(bookID: book.bookID, side: 220)
+                BookCoverView(bookID: book.bookID, title: book.title, author: book.author, side: 220)
                 titleBlock(book, playing: playing)
             }
             .padding(.bottom, 24)
