@@ -6414,7 +6414,7 @@
         }
       }
     },
-    "Leave it empty to delete what is found. Extra spaces that leaves behind are removed too." : {
+    "Leave it empty to delete what is found. Extra spaces left behind are removed too." : {
       "comment" : "Replacement editor: under Replace With for a text replacement.",
       "localizations" : {
         "zh-Hans" : {
@@ -10602,7 +10602,7 @@
         }
       }
     },
-    "Some expressions take very long on a long chapter. They are still applied in full, so the page and the voice wait for them, and the reader says that it is applying replacements. If the wait is too long, turn the rule off, or say more exactly what to find: fixed words at the start and the end help most." : {
+    "Some expressions take a very long time on a long chapter. They are still applied in full, so the page and the voice wait for them, and the reader says that it is applying replacements. If the wait is too long, turn the rule off, or say more exactly what to find: fixed words at the start and the end help most." : {
       "comment" : "Replacement guide: about expressions that take long. No rule is left out for being slow; the reader waits and shows “Applying replacements…”.",
       "localizations" : {
         "zh-Hans" : {
@@ -12508,13 +12508,13 @@
         }
       }
     },
-    "This chapter's replacements are still being applied. If it takes too long, turn off the slow rule in Replacements." : {
-      "comment" : "Playback error and Siri's answer: a chapter read for listening was given up while the book's text replacements were still being applied to it (rules have no time limit, and another command was waiting). “Replacements” is the Contents sheet's segment.",
+    "This chapter's replacements are still being applied. If it takes too long, turn off the slow rule in the last tab of the book's Contents." : {
+      "comment" : "Playback error and Siri's answer: a chapter read for listening was given up while the book's replacements (text replacements or pronunciations) were still being applied to it (rules have no time limit, and another command was waiting). The Replacements page is the Contents sheet's fourth and last segment, shown as a symbol with no word, so the words say where it is.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这一章的替换还没有应用完。如果等得太久，可以在“替换”里关闭运行很慢的规则。"
+            "value" : "这一章的替换还没有应用完。如果等得太久，可以打开本书的目录，在最后一个标签页里关闭运行很慢的规则。"
           }
         }
       }

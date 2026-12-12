@@ -39,7 +39,9 @@ extension NovelHereServices {
     ///
     /// Reads every chapter with stored audio of the books the change concerns; the
     /// Replacements page does not call it (decision 121: a change applies at once and the
-    /// old audio is kept).
+    /// old audio is kept). Each chapter is prepared under the rules as they are and as they
+    /// would be, without a time limit; a caller that no longer wants the answer cancels its
+    /// task, which stops the matching and throws `.storage(.canceled)`.
     public func previewRuleChange(_ change: RuleChange) async throws(RuleChangeFailure) -> StoredAudioAmount {
         try Self.validate(change)
         let current = try await storedRules()
@@ -57,7 +59,12 @@ extension NovelHereServices {
     ///   old audio is valid again if the change is undone, and retention evicts it in time.
     /// - true: the pieces `previewRuleChange` names are removed, rows and files
     ///   (`AudioStore.removeInvalidated`), after the change is saved, and their amount is
-    ///   returned. A removal that fails throws `.audioStore` with the change saved.
+    ///   returned. A removal that fails throws `.audioStore` with the change saved. The
+    ///   pricing applies the rules before and after the change in full, without a time
+    ///   limit, before anything is written: canceled meanwhile, it stops its matching and
+    ///   the commit throws `.storage(.canceled)` with nothing saved. A rule that does not
+    ///   end is therefore switched off with `discardingInvalidatedAudio` false, which
+    ///   prices nothing.
     @discardableResult
     public func commitRuleChange(
         _ change: RuleChange, discardingInvalidatedAudio: Bool = false
@@ -155,9 +162,15 @@ extension NovelHereServices {
             guard rules.current != rules.proposed,
                   let content = try? await library.storedContent(bookID: bookID, index: chapter.chapterIndex)
             else { continue }
-            guard let sentences = await Self.changedSentences(
-                of: content, bookID: bookID, from: rules.current, to: rules.proposed)
-            else { continue }
+            let sentences: (current: [TTSSentence], proposed: [TTSSentence])?
+            do throws(CancellationError) {
+                sentences = try await Self.changedSentences(
+                    of: content, bookID: bookID, from: rules.current, to: rules.proposed)
+            } catch {
+                // Nobody waits for the price any more, and nothing was written yet.
+                throw .storage(.canceled)
+            }
+            guard let sentences else { continue }
             changed.append(ChangedChapter(
                 key: ChapterKey(bookID: bookID, chapterIndex: chapter.chapterIndex), current: sentences.current,
                 proposed: sentences.proposed))
@@ -172,15 +185,17 @@ extension NovelHereServices {
 
     /// The chapter's sentences under both lists of rules; nil when they are the same. Off
     /// the main actor: replacing, splitting a chapter and running the pipeline take
-    /// milliseconds, and a library may have hundreds of chapters with audio. A text rule
-    /// has no time limit here either (decision 121): both sides are the text the library
-    /// would serve, with every rule applied in full.
+    /// milliseconds, and a library may have hundreds of chapters with audio. A rule has no
+    /// time limit here either (decision 121): both sides are the text the library would
+    /// serve, with every rule applied in full. The way out of a rule that does not end is
+    /// the caller's cancellation, which stops the matching inside a regex as well (a text
+    /// rule's and a pronunciation's): no thread is left matching for a price nobody asks.
     @concurrent
     private nonisolated static func changedSentences(
         of content: ChapterContent, bookID: String, from current: [ReplacementRule], to proposed: [ReplacementRule]
-    ) async -> (current: [TTSSentence], proposed: [TTSSentence])? {
-        let before = PreparedChapter.preparedSentences(ofStored: content, rules: current, bookID: bookID)
-        let after = PreparedChapter.preparedSentences(ofStored: content, rules: proposed, bookID: bookID)
+    ) async throws(CancellationError) -> (current: [TTSSentence], proposed: [TTSSentence])? {
+        let before = try PreparedChapter.preparedSentencesUnlessCancelled(ofStored: content, rules: current, bookID: bookID)
+        let after = try PreparedChapter.preparedSentencesUnlessCancelled(ofStored: content, rules: proposed, bookID: bookID)
         return before == after ? nil : (before, after)
     }
 

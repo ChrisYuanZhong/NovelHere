@@ -59,7 +59,16 @@ import TXTImport
 ///   frozen built-in rules, then the book's and the global pronunciation rules). The rules
 ///   come from `ReplacementRuleSource`, are loaded once and kept until `rulesChanged`; when
 ///   they cannot be loaded no chapter is served (`.storage`), never one with the built-in
-///   rules alone, whose other text would mean other hashes and audio bought again.
+///   rules alone, whose other text would mean other hashes and audio bought again. The
+///   pipeline never runs on the actor either: a chapter is prepared in a task of its own,
+///   shared by the requests that wait for it, and kept only when what it was made from is
+///   still in effect (`preparedGeneration(ofBook:)`). A regex pronunciation has no time
+///   limit, as a text rule has none: a chapter still being prepared when its book's rules
+///   or text change is given up, its matching stopped, and prepared again
+///   (`dropPreparedChapters`), and so is one that nobody waits for any more. At most
+///   `concurrentPreparations` chapters are prepared under a regex pronunciation at once, in
+///   slots of their own (`preparationSlots`), so that none of them keeps the reader's page
+///   waiting.
 /// - **Deleting** is `BookAudioRemoving.removeAudio(ofBook:)`, then
 ///   `BookCatalog.deleteBook`, then the directory, then `BookTextChange.bookRemoved`. The
 ///   caller has stopped playback and scheduling for the book before (`SynthesisScheduling
@@ -79,6 +88,15 @@ public actor BookLibrary: BookTextSource {
     /// How many chapters are replaced at once (`ReplacementSlots`): half the cores, so that
     /// rules that do not end leave the other half to everything else.
     public static let defaultConcurrentReplacements = max(1, ProcessInfo.processInfo.activeProcessorCount / 2)
+    /// How many chapters are prepared under a regex pronunciation at once
+    /// (`preparationSlots`): a quarter of the cores, beside the half of
+    /// `defaultConcurrentReplacements`, so that runaway rules of both kinds together still
+    /// leave a core to everything else. Nil with fewer than three cores, where two counts
+    /// would take them all: such chapters then take their turn in the text rules' slots.
+    public static let defaultConcurrentPreparations: Int? = {
+        let cores = ProcessInfo.processInfo.activeProcessorCount
+        return cores < 3 ? nil : max(1, cores / 4)
+    }()
 
     let root: URL
     let catalog: any BookCatalog
@@ -87,6 +105,13 @@ public actor BookLibrary: BookTextSource {
     let dates: any DateSource
     let cacheBudgetBytes: Int
     let replacementSlots: ReplacementSlots
+    /// The slots of chapters prepared under a regex pronunciation, which may not end
+    /// either. They are not the text rules' (`replacementSlots`), unless there are too few
+    /// cores for two counts: playback, planning and a download each wait for a chapter of
+    /// their own, and held by a runaway pronunciation they would keep every one of those
+    /// slots, and with them the reader's page of any book with a text rule, which no
+    /// pronunciation applies to.
+    let preparationSlots: ReplacementSlots
     let layout: LibraryLayout
     let broadcaster = StreamBroadcaster<BookTextChange>()
     let sourceHashes = SourceHashIndex()
@@ -118,9 +143,7 @@ public actor BookLibrary: BookTextSource {
     /// Chapters being replaced off the actor, each of its book's shown generation now and
     /// with somebody waiting: a new generation of the book gives them up (`dropShownText`),
     /// and so does the last waiter leaving.
-    var showing: [ChapterKey: ShownFlight] = [:]
-    var lastFlightID = 0
-    var lastWaiterID = 0
+    var showing = ChapterFlights<ServedChapter>()
     /// `shownGeneration(ofBook:)`: the changes that named one book, and those of every book.
     var shownGenerations: [String: Int] = [:]
     var shownGenerationOfAll = 0
@@ -130,14 +153,28 @@ public actor BookLibrary: BookTextSource {
     /// in flight.
     var beforeReplacing: (@Sendable (ChapterKey) async -> Void)?
 
+    /// Chapters being prepared off the actor (split into sentences, the pronunciations
+    /// applied), each of its book's prepared generation now and with somebody waiting: a new
+    /// generation gives them up (`dropPreparedChapters`), and so does the last waiter
+    /// leaving.
+    var preparing = ChapterFlights<PreparedChapter>()
+    /// `preparedGeneration(ofBook:)`: the changes that named one book, and those of every book.
+    var preparedGenerations: [String: Int] = [:]
+    var preparedGenerationOfAll = 0
+    /// For tests: awaited off the actor before a chapter is prepared, to hold it in flight.
+    var beforePreparing: (@Sendable (ChapterKey) async -> Void)?
+
     /// - Parameters:
     ///   - root: `Application Support/Books`, created when missing. Backed up (PLAN 11).
     ///   - dates: stamps `BookRecord.importedAt`.
     ///   - concurrentReplacements: see `defaultConcurrentReplacements`.
+    ///   - concurrentPreparations: see `defaultConcurrentPreparations`; nil shares the
+    ///     slots of `concurrentReplacements`.
     public init(
         root: URL, catalog: any BookCatalog, rules: any ReplacementRuleSource, audio: any BookAudioRemoving,
         dates: any DateSource, cacheBudgetBytes: Int = BookLibrary.defaultCacheBudgetBytes,
-        concurrentReplacements: Int = BookLibrary.defaultConcurrentReplacements
+        concurrentReplacements: Int = BookLibrary.defaultConcurrentReplacements,
+        concurrentPreparations: Int? = BookLibrary.defaultConcurrentPreparations
     ) {
         self.root = root
         self.catalog = catalog
@@ -145,7 +182,9 @@ public actor BookLibrary: BookTextSource {
         self.audio = audio
         self.dates = dates
         self.cacheBudgetBytes = cacheBudgetBytes
-        replacementSlots = ReplacementSlots(concurrentReplacements)
+        let replacementSlots = ReplacementSlots(concurrentReplacements)
+        self.replacementSlots = replacementSlots
+        preparationSlots = concurrentPreparations.map { ReplacementSlots($0) } ?? replacementSlots
         layout = LibraryLayout(root: root)
         preparedChapters = RecentlyUsed(budget: cacheBudgetBytes)
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -384,21 +423,69 @@ public actor BookLibrary: BookTextSource {
         return outline
     }
 
+    /// The pipeline never runs here, as the replacer does not (`servedChapter`): a
+    /// pronunciation rule that is a regex has no time limit either (decision 121), and one
+    /// that backtracks without end on a single sentence would hold the actor, and with it
+    /// the very rule change that switches it off. The shown chapter and the rules are taken
+    /// on the actor, the chapter is split and its pronunciations applied in a task of its
+    /// own that every request for it meanwhile waits for, and the result is used only if
+    /// the book's prepared generation is still the one it started in. Otherwise its rules or
+    /// its text changed meanwhile: the task was canceled then (`dropPreparedChapters`),
+    /// which stops its matching, and the chapter is prepared again under what holds now.
+    ///
+    /// The ways out of a rule that does not end are those of `servedChapter`: changing the
+    /// rules, which never waits for a chapter; and no longer asking, since a request whose
+    /// task is canceled while it waits throws `.replacementsUnfinished` at once, and a
+    /// chapter no request waits for any more is given up. The coordinator and the scheduler
+    /// read in tasks of their own and stop waiting after a grace, so neither is held.
     public func chapter(bookID: String, index: Int) async throws(BookTextError) -> PreparedChapter {
         let key = ChapterKey(bookID: bookID, chapterIndex: index)
         while true {
             if let cached = preparedChapters.value(for: key) { return cached }
             let served = try await servedChapter(bookID: bookID, index: index, keeping: true)
-            // Another request may have prepared it meanwhile.
+            // From here to the wait for the flight nothing suspends. Another request may
+            // have prepared the chapter meanwhile.
             if let cached = preparedChapters.value(for: key) { return cached }
             // The shown text and the rules must be the ones in effect now: a chapter
             // replaced under rules that changed since is made again, not prepared.
             guard served.generation == shownGeneration(ofBook: bookID), let rules = loadedRules else { continue }
-            let chapter = PreparedChapter(
-                bookID: bookID, index: index, shown: served.chapter.shown, textHash: served.chapter.textHash,
-                pipeline: PreparedChapter.pipeline(rules: rules, bookID: bookID))
-            preparedChapters.insert(chapter, for: key, cost: PreparedChapterCost.bytes(of: chapter))
-            return chapter
+            let generation = preparedGeneration(ofBook: bookID)
+            let flightID: Int
+            // A flight still listed is of this generation: the others went with theirs.
+            if let current = preparing[key] {
+                flightID = current.id
+            } else {
+                // Nobody waits for the answer: nothing is started for it.
+                guard !Task.isCancelled else { throw .replacementsUnfinished }
+                flightID = preparing.nextFlightID()
+                let shown = served.chapter
+                let hold = beforePreparing
+                let slots = preparationSlots
+                let task = Task.detached(priority: Task.currentPriority) { [weak self] in
+                    await hold?(key)
+                    let pipeline = PreparedChapter.pipeline(rules: rules, bookID: bookID)
+                    // Only a regex may fail to end: the chapters of a book without one are
+                    // not made to wait behind those that such a rule holds up.
+                    let mayNotEnd = pipeline.hasRegexPronunciations
+                    if mayNotEnd { await slots.take() }
+                    let chapter = try? PreparedChapter.preparedUnlessCancelled(
+                        bookID: bookID, index: index, shown: shown.shown, textHash: shown.textHash, pipeline: pipeline)
+                    if mayNotEnd { await slots.give() }
+                    await self?.landed(chapter, flight: flightID, key: key)
+                }
+                preparing.start(flightID, key: key, task: task)
+            }
+            switch await flightEnd(flightID, key: key, of: PreparedChapter.self) {
+            case .left:
+                throw .replacementsUnfinished
+            case .givenUp:
+                continue
+            case .made(let chapter):
+                // The generation may have ended between the landing and this turn.
+                guard generation == preparedGeneration(ofBook: bookID) else { continue }
+                preparedChapters.insert(chapter, for: key, cost: PreparedChapterCost.bytes(of: chapter))
+                return chapter
+            }
         }
     }
 

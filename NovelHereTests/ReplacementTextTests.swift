@@ -114,7 +114,7 @@ import TTSPlanning
         "Learn About Regular Expressions": "了解正则表达式",
         "Replace With": "替换为",
         "Read As": "读作",
-        "Leave it empty to delete what is found. Extra spaces that leaves behind are removed too.": "留空即删除找到的文字，删除后多余的空格也会一并去掉。",
+        "Leave it empty to delete what is found. Extra spaces left behind are removed too.": "留空即删除找到的文字，删除后多余的空格也会一并去掉。",
         "Leave it empty to skip what is found when reading aloud.": "留空即在朗读时跳过找到的文字。",
         "Use $1, $2 for the parts the expression's parentheses enclose.": "可用 $1、$2 引用表达式中圆括号括起来的部分。",
         "Use This Replacement": "使用此替换",
@@ -164,7 +164,7 @@ import TTSPlanning
         "Never Across Chapters": "不会跨章",
         "Each chapter is searched on its own. A rule never finds something that starts in one chapter and ends in the next.": "每一章都是单独查找的，规则不会匹配从一章开始、到下一章才结束的内容。",
         "Slow Expressions": "很慢的表达式",
-        "Some expressions take very long on a long chapter. They are still applied in full, so the page and the voice wait for them, and the reader says that it is applying replacements. If the wait is too long, turn the rule off, or say more exactly what to find: fixed words at the start and the end help most.": "有些表达式在很长的章节里要运行很久。它们仍会完整生效，所以页面和朗读都会等它们运行完，阅读页会提示正在应用替换。如果等得太久，可以关闭这条规则，或者把要查找的内容写得更精确：在开头和结尾写上固定的文字最有效。",
+        "Some expressions take a very long time on a long chapter. They are still applied in full, so the page and the voice wait for them, and the reader says that it is applying replacements. If the wait is too long, turn the rule off, or say more exactly what to find: fixed words at the start and the end help most.": "有些表达式在很长的章节里要运行很久。它们仍会完整生效，所以页面和朗读都会等它们运行完，阅读页会提示正在应用替换。如果等得太久，可以关闭这条规则，或者把要查找的内容写得更精确：在开头和结尾写上固定的文字最有效。",
         "Applying replacements…": "正在应用替换…",
     ]
 }

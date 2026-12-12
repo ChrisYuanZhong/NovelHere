@@ -16,27 +16,6 @@ struct ServedChapter: Sendable {
     var textHash: String
 }
 
-/// One chapter being replaced off the actor: the generation of its book's shown text it
-/// started in (`BookLibrary.shownGeneration(ofBook:)`; its result holds only while that is
-/// still the generation), and the requests that wait for it. It goes on only while somebody
-/// waits: when the last one leaves (its task canceled), and when its generation ends, its
-/// task is canceled, which stops the matching.
-struct ShownFlight {
-    let id: Int
-    let generation: Int
-    let task: Task<Void, Never>
-    var waiters: [Int: CheckedContinuation<ShownFlightEnd, Never>] = [:]
-}
-
-/// How the wait for a `ShownFlight` ended for one request.
-enum ShownFlightEnd: Sendable {
-    case made(ServedChapter)
-    /// The flight was given up (its generation ended): the chapter is made again.
-    case givenUp
-    /// The request's own task was canceled: it no longer waits.
-    case left
-}
-
 /// How many chapters are replaced at once (`BookLibrary.concurrentReplacements`): the rest
 /// wait their turn here, in the order they came.
 ///
@@ -47,9 +26,14 @@ enum ShownFlightEnd: Sendable {
 /// taken nothing asynchronous runs any more, the library's actor and the rule change that
 /// would end the matching included. The threads a runaway rule can hold are therefore
 /// counted, and the others stay free. The slots are shared by every book, so a chapter
-/// nobody waits for any more must give its slot back (`ShownFlight`): the reader that
+/// nobody waits for any more must give its slot back (`ChapterFlight`): the reader that
 /// closed a book held by such a rule would else keep every other book with a text rule
 /// from opening.
+///
+/// A chapter prepared under a regex pronunciation rule takes a slot in the same way
+/// (`BookLibrary.chapter`): such a rule may not end either. Those are slots of their own
+/// (`BookLibrary.preparationSlots`), so that the chapters listening waits for never hold
+/// the ones the reader's page needs.
 actor ReplacementSlots {
     private var free: Int
     private var waiting: [CheckedContinuation<Void, Never>] = []
@@ -158,8 +142,7 @@ extension BookLibrary {
                 }
                 // Nobody waits for the answer: no matching is started for it.
                 guard !Task.isCancelled else { throw .replacementsUnfinished }
-                lastFlightID += 1
-                flightID = lastFlightID
+                flightID = showing.nextFlightID()
                 let hold = beforeReplacing
                 let slots = replacementSlots
                 let task = Task.detached(priority: Task.currentPriority) { [weak self] in
@@ -169,9 +152,9 @@ extension BookLibrary {
                     await slots.give()
                     await self?.landed(shown.map { ServedChapter(shown: $0, textHash: textHash) }, flight: flightID, key: key)
                 }
-                showing[key] = ShownFlight(id: flightID, generation: generation, task: task)
+                showing.start(flightID, key: key, task: task)
             }
-            switch await flightEnd(flightID, key: key) {
+            switch await flightEnd(flightID, key: key, of: ServedChapter.self) {
             case .left:
                 throw .replacementsUnfinished
             case .givenUp:
@@ -184,50 +167,6 @@ extension BookLibrary {
                 }
                 return (chapter, generation)
             }
-        }
-    }
-
-    /// Waits for the flight to land, to be given up, or for the caller's task to be
-    /// canceled, whichever comes first. A waiter that leaves does not wait for the matching
-    /// to stop; the last one to leave stops it.
-    private func flightEnd(_ flightID: Int, key: ChapterKey) async -> ShownFlightEnd {
-        lastWaiterID += 1
-        let waiter = lastWaiterID
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                guard showing[key]?.id == flightID else {
-                    continuation.resume(returning: .givenUp)
-                    return
-                }
-                showing[key]?.waiters[waiter] = continuation
-            }
-        } onCancel: {
-            // After the waiter is listed: the handler's turn on the actor comes after the
-            // one that lists it, also when the task was canceled before it came here.
-            Task { await self.leave(flightID, key: key, waiter: waiter) }
-        }
-    }
-
-    /// The flight's task ended: its chapter goes to everyone waiting. Not for a flight
-    /// given up meanwhile, whose waiters were told so.
-    private func landed(_ chapter: ServedChapter?, flight flightID: Int, key: ChapterKey) {
-        guard let flight = showing[key], flight.id == flightID else { return }
-        showing[key] = nil
-        for waiter in flight.waiters.values { waiter.resume(returning: chapter.map { .made($0) } ?? .givenUp) }
-    }
-
-    /// A waiter's task was canceled. The flight of a chapter nobody waits for any more is
-    /// given up: canceled, which stops its matching and gives its slot back.
-    private func leave(_ flightID: Int, key: ChapterKey, waiter: Int) {
-        guard var flight = showing[key], flight.id == flightID,
-              let continuation = flight.waiters.removeValue(forKey: waiter)
-        else { return }
-        continuation.resume(returning: .left)
-        if flight.waiters.isEmpty {
-            flight.task.cancel()
-            showing[key] = nil
-        } else {
-            showing[key] = flight
         }
     }
 
@@ -254,7 +193,8 @@ extension BookLibrary {
 
     /// Forgets the shown and the prepared chapters of a book (nil: of every book) and starts
     /// a new generation of its shown text (`shownGeneration(ofBook:)`). The book's chapters
-    /// being replaced now are given up, since no result of an earlier generation is used:
+    /// being replaced or prepared now are given up, since no result of an earlier generation
+    /// is used:
     /// their tasks are canceled, which stops the matching inside a regex as well
     /// (`TextReplacer.applyUnlessCancelled`), and whoever waits for one has it made again.
     /// This is what ends a rule that would not end by itself, once it is switched off,
@@ -268,18 +208,44 @@ extension BookLibrary {
         } else {
             shownGenerationOfAll += 1
         }
-        for (key, flight) in showing where bookID == nil || key.bookID == bookID {
-            flight.task.cancel()
-            showing[key] = nil
-            for waiter in flight.waiters.values { waiter.resume(returning: .givenUp) }
-        }
+        showing.giveUp { bookID == nil || $0.bookID == bookID }
         if let bookID {
-            preparedChapters.removeAll { $0.bookID == bookID }
             shownChapters.removeAll { $0.bookID == bookID }
         } else {
-            preparedChapters.removeAll { _ in true }
             shownChapters.removeAll { _ in true }
         }
+        dropPreparedChapters(ofBook: bookID)
+    }
+
+    /// Forgets the prepared chapters of a book (nil: of every book) and starts a new
+    /// generation of them (`preparedGeneration(ofBook:)`): what they are made from changed,
+    /// the shown text or the pronunciation rules. The book's chapters being prepared now are
+    /// given up, as those being replaced are by `dropShownText`: their tasks are canceled,
+    /// which stops the matching inside a regex pronunciation as well (`TTSTextPipeline
+    /// .prepareUnlessCancelled`), and whoever waits for one has it prepared again under what
+    /// holds now. This is what ends a pronunciation rule that would not end by itself, once
+    /// it is switched off, edited or removed (decision 121).
+    func dropPreparedChapters(ofBook bookID: String?) {
+        if let bookID {
+            preparedGenerations[bookID, default: 0] += 1
+            preparedChapters.removeAll { $0.bookID == bookID }
+        } else {
+            preparedGenerationOfAll += 1
+            preparedChapters.removeAll { _ in true }
+        }
+        preparing.giveUp { bookID == nil || $0.bookID == bookID }
+    }
+
+    /// Counts every change of what the book's prepared chapters are made from: its shown
+    /// text (`shownGeneration(ofBook:)` changed) and its pronunciation rules. A chapter
+    /// prepared across one is given up and prepared again, never kept or served.
+    func preparedGeneration(ofBook bookID: String) -> Int {
+        preparedGenerationOfAll + (preparedGenerations[bookID] ?? 0)
+    }
+
+    /// For tests: `hold` is awaited, off the actor, before each chapter is prepared.
+    func holdPreparing(_ hold: (@Sendable (ChapterKey) async -> Void)?) {
+        beforePreparing = hold
     }
 
     // MARK: - Rule changes
@@ -349,12 +315,8 @@ extension BookLibrary {
                 dropShownText(ofBook: bookID)
             case .rulesChanged(let bookID):
                 // The shown text stays, and so do the shown chapters kept; only the TTS
-                // text of the prepared ones is stale.
-                if let bookID {
-                    preparedChapters.removeAll { $0.bookID == bookID }
-                } else {
-                    preparedChapters.removeAll { _ in true }
-                }
+                // text of the prepared ones is stale, and of those being prepared.
+                dropPreparedChapters(ofBook: bookID)
             case .bookReplaced, .bookRemoved:
                 break
             }

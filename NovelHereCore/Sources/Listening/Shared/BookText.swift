@@ -26,7 +26,8 @@ public enum BookTextError: Error, Equatable, Sendable {
     /// book has none at all.
     case resourceNotFound
     /// The request was given up while the chapter still waited for the book's text
-    /// replacements (decision 121: a rule has no time limit, so that wait may last): the
+    /// replacements or pronunciations (decision 121: a rule has no time limit, so that wait
+    /// may last): the
     /// caller's task was canceled, so nobody waits for this answer any more. Nothing is
     /// wrong with the book, and asking again waits again.
     case replacementsUnfinished
@@ -157,11 +158,24 @@ public struct PreparedChapter: Sendable {
     /// Splits `content.text`, the SHOWN text, and runs the pipeline over every sentence
     /// (`preparedSentences`). `offsets` is the map of that text to the stored text; nil for
     /// a chapter shown as stored.
+    ///
+    /// Runs to its end whatever happens to the task: a regex pronunciation rule has no time
+    /// limit (decision 121). `preparedUnlessCancelled` is for whoever must be able to give
+    /// the work up.
     public init(
         bookID: String, index: Int, content: ChapterContent, textHash: String, pipeline: TTSTextPipeline,
         offsets: OffsetMap? = nil, splitter: SentenceSplitter = SentenceSplitter()
     ) {
-        let sentences = Self.preparedSentences(of: content, pipeline: pipeline, offsets: offsets, splitter: splitter)
+        self.init(
+            bookID: bookID, index: index, content: content, textHash: textHash, offsets: offsets,
+            sentences: Self.preparedSentences(of: content, pipeline: pipeline, offsets: offsets, splitter: splitter))
+    }
+
+    /// A chapter of sentences already prepared from `content`.
+    private init(
+        bookID: String, index: Int, content: ChapterContent, textHash: String, offsets: OffsetMap?,
+        sentences: [TTSSentence]
+    ) {
         self.bookID = bookID
         self.index = index
         title = content.title
@@ -171,6 +185,22 @@ public struct PreparedChapter: Sendable {
         isFrontMatter = content.isFrontMatter
         self.sentences = sentences
         titleSentences = Self.leadingHeading(sentences, styleRuns: content.styleRuns)
+    }
+
+    /// `init(bookID:index:shown:textHash:pipeline:splitter:)`, given up when the current task
+    /// is canceled (decision 121; `TTSTextPipeline.prepareUnlessCancelled`): the same chapter
+    /// whenever it ends. `BookLibrary` prepares with this one, off its actor, in a task it
+    /// cancels when the book's rules change or nobody waits for the chapter any more.
+    public static func preparedUnlessCancelled(
+        bookID: String, index: Int, shown: ShownChapter, textHash: String, pipeline: TTSTextPipeline,
+        splitter: SentenceSplitter = SentenceSplitter()
+    ) throws(CancellationError) -> PreparedChapter {
+        let content = shown.content
+        let sentences = try pipeline.prepareUnlessCancelled(
+            splitter.sentences(in: content.text), in: content.text, offsets: shown.offsets)
+        return PreparedChapter(
+            bookID: bookID, index: index, content: content, textHash: textHash, offsets: shown.offsets,
+            sentences: sentences)
     }
 
     /// Prepares a chapter the text replacements were already applied to (`BookLibrary` keeps
@@ -219,6 +249,19 @@ public struct PreparedChapter: Sendable {
         let shown = TextReplacer(rules: rules, bookID: bookID).apply(to: content)
         return preparedSentences(
             of: shown.content, pipeline: pipeline(rules: rules, bookID: bookID), offsets: shown.offsets, splitter: splitter)
+    }
+
+    /// `preparedSentences(ofStored:rules:bookID:splitter:)`, given up when the current task is
+    /// canceled (decision 121): in the text rules (`TextReplacer.applyUnlessCancelled`) and
+    /// in the pronunciations (`TTSTextPipeline.prepareUnlessCancelled`). The same sentences
+    /// whenever it ends.
+    public static func preparedSentencesUnlessCancelled(
+        ofStored content: ChapterContent, rules: [ReplacementRule], bookID: String,
+        splitter: SentenceSplitter = SentenceSplitter()
+    ) throws(CancellationError) -> [TTSSentence] {
+        let shown = try TextReplacer(rules: rules, bookID: bookID).applyUnlessCancelled(to: content)
+        return try pipeline(rules: rules, bookID: bookID).prepareUnlessCancelled(
+            splitter.sentences(in: shown.content.text), in: shown.content.text, offsets: shown.offsets)
     }
 
     /// The sentences as playback and planning use them: with `speakingTitle` false the
@@ -374,8 +417,8 @@ public struct PreparedChapter: Sendable {
 ///   wait for an import.
 /// - `changes()` returns a new stream on every call, which gets every change made after the
 ///   call returned.
-/// - `chapter` has no time limit: it waits for the book's text replacements however long
-///   they take (decision 121). A caller that no longer wants the chapter cancels its task:
+/// - `chapter` has no time limit: it waits for the book's text replacements and for its
+///   pronunciations however long they take (decision 121). A caller that no longer wants the chapter cancels its task:
 ///   the call then throws `.replacementsUnfinished` at once, and the work stops when nobody
 ///   else waits for that chapter. A caller that must not be held (the coordinator's gate,
 ///   the scheduler's planning) reads in a task of its own and stops waiting for it.

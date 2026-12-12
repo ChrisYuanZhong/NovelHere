@@ -147,12 +147,39 @@ public struct TTSTextPipeline: Sendable {
         replacer = TextReplacer(rules: rules, bookID: bookID)
     }
 
+    /// True when a pronunciation rule is a regex: preparing a chapter may then take any
+    /// time at all (a rule has no time limit, decision 121), so whoever prepares one that
+    /// others wait for does it where it can be given up (`prepareUnlessCancelled`). Without
+    /// one the work is linear in the text.
+    public var hasRegexPronunciations: Bool { ttsRules.contains(where: \.isRegex) }
+
     /// The text to synthesize for one shown sentence: built-in rules, then the "仅朗读" rules.
     /// Empty = skip the sentence.
+    ///
+    /// Runs to its end whatever happens to the task, and has no time limit: with a pattern
+    /// that backtracks without end it does not return. `ttsTextUnlessCancelled` is for
+    /// whoever must be able to give the work up.
     public func ttsText(for sentenceText: String) -> String {
+        // Not nil: without `stoppingWhenCancelled` nothing is given up.
+        ttsText(for: sentenceText, stoppingWhenCancelled: false) ?? ""
+    }
+
+    /// `ttsText`, given up when the current task is canceled (decision 121): inside a regex
+    /// rule wherever the expression reports its progress, as `TextReplacer
+    /// .applyUnlessCancelled` is. The text is the same as `ttsText` gives whenever it ends.
+    public func ttsTextUnlessCancelled(for sentenceText: String) throws(CancellationError) -> String {
+        guard let text = ttsText(for: sentenceText, stoppingWhenCancelled: true) else { throw CancellationError() }
+        return text
+    }
+
+    /// Nil when given up.
+    private func ttsText(for sentenceText: String, stoppingWhenCancelled: Bool) -> String? {
         var text = BuiltInTTSRules.apply(sentenceText)
         guard !text.isEmpty, !ttsRules.isEmpty else { return text }
-        for rule in ttsRules { text = rule.apply(to: text) }
+        for rule in ttsRules {
+            guard let replaced = rule.apply(to: text, stoppingWhenCancelled: stoppingWhenCancelled) else { return nil }
+            text = replaced
+        }
         text = BuiltInTTSRules.collapseWhitespace(text)
         return BuiltInTTSRules.hasSpeakableContent(text) ? text : ""
     }
@@ -177,16 +204,45 @@ public struct TTSTextPipeline: Sendable {
     /// TTS text and hash for every sentence of a chapter. `chapterText` is the shown text the
     /// sentences were split from; `offsets` is its map to the stored text (nil for a chapter
     /// shown as stored), from which each sentence takes its `storedRange`.
+    ///
+    /// Runs to its end, as `ttsText` does; `prepareUnlessCancelled` can be given up.
     public func prepare(_ sentences: [Sentence], in chapterText: String, offsets: OffsetMap? = nil) -> [TTSSentence] {
+        // Not nil: without `stoppingWhenCancelled` nothing is given up.
+        prepare(sentences, in: chapterText, offsets: offsets, stoppingWhenCancelled: false) ?? []
+    }
+
+    /// `prepare`, given up when the current task is canceled (decision 121): between two
+    /// sentences, and inside a regex rule wherever the expression reports its progress. The
+    /// library prepares its chapters with this one, in a task it cancels when the book's
+    /// rules change or nobody waits for the chapter any more: a pronunciation rule has no
+    /// time limit either, and this is the way out of one that takes too long.
+    public func prepareUnlessCancelled(
+        _ sentences: [Sentence], in chapterText: String, offsets: OffsetMap? = nil
+    ) throws(CancellationError) -> [TTSSentence] {
+        guard let prepared = prepare(sentences, in: chapterText, offsets: offsets, stoppingWhenCancelled: true) else {
+            throw CancellationError()
+        }
+        return prepared
+    }
+
+    /// Nil when given up.
+    private func prepare(
+        _ sentences: [Sentence], in chapterText: String, offsets: OffsetMap?, stoppingWhenCancelled: Bool
+    ) -> [TTSSentence]? {
         let units = Array(chapterText.utf16)
         let offsets = offsets.flatMap { $0.isIdentity ? nil : $0 }
-        return sentences.map { sentence in
+        var prepared: [TTSSentence] = []
+        prepared.reserveCapacity(sentences.count)
+        for sentence in sentences {
+            // A literal rule and the built-in ones never ask: asked here, once per sentence.
+            if stoppingWhenCancelled, Task.isCancelled { return nil }
             let range = sentence.range.clamped(to: 0..<units.count)
             let text = String(decoding: units[range], as: UTF16.self)
-            return TTSSentence(
-                sentence: sentence, ttsText: ttsText(for: text),
-                storedRange: offsets?.stored(fromShown: sentence.range))
+            guard let ttsText = ttsText(for: text, stoppingWhenCancelled: stoppingWhenCancelled) else { return nil }
+            prepared.append(TTSSentence(
+                sentence: sentence, ttsText: ttsText, storedRange: offsets?.stored(fromShown: sentence.range)))
         }
+        return prepared
     }
 }
 
@@ -238,14 +294,51 @@ struct CompiledRule: Sendable {
         }
     }
 
-    /// The speech path: every match in one sentence's text replaced.
-    func apply(to text: String) -> String {
+    var isRegex: Bool {
+        if case .regex = matcher { true } else { false }
+    }
+
+    /// The speech path: every match in one sentence's text replaced. Nil when the matching
+    /// was given up because the current task was canceled, which happens only with
+    /// `stoppingWhenCancelled`.
+    ///
+    /// A regex writes exactly what `NSRegularExpression.stringByReplacingMatches` writes,
+    /// which this stands in for: every match left to right without overlap, those of no
+    /// text included (`x*` writes its template between every two characters), each replaced
+    /// by the expression's own reading of the template. That method cannot be stopped,
+    /// though, and a pronunciation rule has no time limit either (decision 121): a pattern
+    /// with nested repetition may in effect never end on one sentence. So the matches are
+    /// enumerated with `.reportProgress`, as `forEachMatch` does for a text rule, and the
+    /// task's cancellation is read wherever the expression reports, also inside one attempt.
+    func apply(to text: String, stoppingWhenCancelled: Bool) -> String? {
         switch matcher {
         case .literal(let pattern, let replacement):
             return text.replacingOccurrences(of: pattern, with: replacement, options: .literal)
         case .regex(let regex, let template):
-            let range = NSRange(text.startIndex..., in: text)
-            return regex.stringByReplacingMatches(in: text, range: range, withTemplate: template)
+            let string = text as NSString
+            var replaced: NSMutableString?
+            var end = 0
+            var finished = true
+            regex.enumerateMatches(
+                in: text, options: [.reportProgress], range: NSRange(location: 0, length: string.length)
+            ) { result, _, stop in
+                if stoppingWhenCancelled, Task.isCancelled {
+                    finished = false
+                    stop.pointee = true
+                    return
+                }
+                guard let result, result.range.location != NSNotFound else { return }
+                let output = replaced ?? NSMutableString()
+                replaced = output
+                output.append(string.substring(with: NSRange(location: end, length: result.range.location - end)))
+                output.append(regex.replacementString(for: result, in: text, offset: 0, template: template))
+                end = result.range.location + result.range.length
+            }
+            guard finished else { return nil }
+            // Nothing matched: the sentence as it was.
+            guard let replaced else { return text }
+            replaced.append(string.substring(from: end))
+            return replaced as String
         }
     }
 

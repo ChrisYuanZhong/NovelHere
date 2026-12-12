@@ -299,7 +299,8 @@ struct LibraryFixture {
 
     init(
         cacheBudgetBytes: Int = BookLibrary.defaultCacheBudgetBytes, ruleSource: (any ReplacementRuleSource)? = nil,
-        concurrentReplacements: Int = BookLibrary.defaultConcurrentReplacements
+        concurrentReplacements: Int = BookLibrary.defaultConcurrentReplacements,
+        concurrentPreparations: Int? = BookLibrary.defaultConcurrentPreparations
     ) throws {
         directory = try TemporaryDirectory()
         dates = ManualDateSource(Self.start)
@@ -309,7 +310,8 @@ struct LibraryFixture {
         audio = TestAudioRemover()
         library = BookLibrary(
             root: directory.books, catalog: catalog, rules: ruleSource ?? rules, audio: audio, dates: dates,
-            cacheBudgetBytes: cacheBudgetBytes, concurrentReplacements: concurrentReplacements)
+            cacheBudgetBytes: cacheBudgetBytes, concurrentReplacements: concurrentReplacements,
+            concurrentPreparations: concurrentPreparations)
     }
 
     var root: URL { directory.books }

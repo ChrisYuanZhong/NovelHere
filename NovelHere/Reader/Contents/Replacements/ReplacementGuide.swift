@@ -139,8 +139,8 @@ enum ReplacementGuide {
                 example: Example(
                     kind: .text, isRegex: true,
                     english: Sample(
-                        find: "D.mn", replacement: "Damn", before: "“D*mn it!” he shouted.", after: "“Damn it!” he shouted."),
-                    chinese: Sample(find: "炸.药", replacement: "炸药", before: "箱子里装满了炸*药。", after: "箱子里装满了炸药。"))),
+                        find: "m.gic", replacement: "magic", before: "The m*gic circle glowed.", after: "The magic circle glowed."),
+                    chinese: Sample(find: "魔.法", replacement: "魔法", before: "地上的魔*法阵亮了起来。", after: "地上的魔法阵亮了起来。"))),
             Entry(
                 id: "repeats", symbols: "+  *",
                 title: LocalizedStringResource("Repeats", comment: "Replacement guide: the entry about the + and * symbols."),
@@ -254,7 +254,7 @@ enum ReplacementGuide {
             Entry(
                 id: "slow", symbols: nil,
                 title: LocalizedStringResource("Slow Expressions", comment: "Replacement guide: an entry's title."),
-                text: LocalizedStringResource("Some expressions take very long on a long chapter. They are still applied in full, so the page and the voice wait for them, and the reader says that it is applying replacements. If the wait is too long, turn the rule off, or say more exactly what to find: fixed words at the start and the end help most.", comment: "Replacement guide: about expressions that take long. No rule is left out for being slow; the reader waits and shows “Applying replacements…”."),
+                text: LocalizedStringResource("Some expressions take a very long time on a long chapter. They are still applied in full, so the page and the voice wait for them, and the reader says that it is applying replacements. If the wait is too long, turn the rule off, or say more exactly what to find: fixed words at the start and the end help most.", comment: "Replacement guide: about expressions that take long. No rule is left out for being slow; the reader waits and shows “Applying replacements…”."),
                 example: nil),
         ])
 }

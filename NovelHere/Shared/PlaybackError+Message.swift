@@ -34,7 +34,7 @@ extension BookTextError {
         case .resourceNotFound:
             String(localized: "Part of the book is missing.")
         case .replacementsUnfinished:
-            String(localized: "This chapter's replacements are still being applied. If it takes too long, turn off the slow rule in Replacements.")
+            String(localized: "This chapter's replacements are still being applied. If it takes too long, turn off the slow rule in the last tab of the book's Contents.")
         }
     }
 }
