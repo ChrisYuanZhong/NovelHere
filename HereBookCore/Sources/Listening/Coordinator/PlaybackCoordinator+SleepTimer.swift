@@ -48,9 +48,10 @@ extension PlaybackCoordinator {
         await applySleepChapterLimit()
     }
 
-    /// `.minutes` ran out. Playing: the fade, then the pause. Inside an interruption or a
-    /// resume's activation retries nothing is audible to fade, but the time is up all the
-    /// same: the pause path, so the interruption's end or a retry does not start playback.
+    /// `.minutes` ran out. Playing: the fade, then the pause. Inside an interruption or the
+    /// activation retries of a refused resume or play nothing is audible to fade, but the
+    /// time is up all the same: the pause path, so the interruption's end or a retry does not
+    /// start playback.
     func fireSleepTimer() async {
         sleepTimer = nil
         record(.sleepTimerFired)
@@ -65,6 +66,17 @@ extension PlaybackCoordinator {
         await dependencies.renderer.setOutputGain(0, rampSeconds: JoinPolicy.fadeOutSeconds)
         fade = Fade(deadline: now + JoinPolicy.fadeOutSeconds)
         armTimer()
+    }
+
+    /// `.minutes` whose deadline has passed run out now, before the command or event at hand
+    /// (`noteActivity`). The timer's task does it at the deadline, but in a suspended app it
+    /// wakes only with the event that woke the app, and that event can reach the gate
+    /// first: a play from the lock screen would start and then fade out and pause, and a
+    /// call's end would resume. The time was up before either, so they find it run out, as
+    /// they would have had the app been running.
+    func fireSleepTimerIfDue() async {
+        guard let deadline = sleepTimer?.deadline, deadline <= now else { return }
+        await fireSleepTimer()
     }
 
     /// The last chapter of the timer has played out: paused, and a resume goes on with the

@@ -27,14 +27,19 @@ import TTSPlanning
 @MainActor
 final class ServicesRig {
     let directory: URL
-    let clock = ManualListeningClock(start: 1_000)
+    let clock: ManualListeningClock
     let dates: ManualDateSource
     let secrets: InMemorySecretStore
     let cloud: ScriptedCloud
     let monitor: ScriptedPathMonitor
     /// The setup's and the editor's calls (design-2 §7.4); it counts every request.
     let oneOff = ScriptedOneOff()
-    let renderer = EngineAudioRenderer(offlineMaximumFrameCount: 512)
+    let renderer: EngineAudioRenderer
+    /// The renderer watches its output (PLAN 6.9) on the listening clock, a pass after
+    /// every step, as its timer does on a device.
+    let watchesOutput: Bool
+    /// The output stopped rendering behind the engine's back: `step` renders nothing.
+    var outputIsLost = false
     let voices = ScriptedLocalVoices()
     let session = RecordingSession()
     let nowPlaying = RecordingNowPlaying()
@@ -61,8 +66,14 @@ final class ServicesRig {
 
     init(
         directory: URL? = nil, secrets: InMemorySecretStore = InMemorySecretStore(), dates: ManualDateSource? = nil,
-        path: NetworkPathReport? = .wifi
+        path: NetworkPathReport? = .wifi, watchesOutput: Bool = false
     ) {
+        let clock = ManualListeningClock(start: 1_000)
+        self.clock = clock
+        var uptime: (@Sendable () -> TimeInterval)?
+        if watchesOutput { uptime = { clock.now() } }
+        renderer = EngineAudioRenderer(offlineMaximumFrameCount: 512, uptime: uptime)
+        self.watchesOutput = watchesOutput
         self.directory = directory ?? FileManager.default.temporaryDirectory
             .appendingPathComponent("hb-services-\(UUID().uuidString)", isDirectory: true)
         self.secrets = secrets
@@ -210,7 +221,9 @@ final class ServicesRig {
     func step(_ seconds: TimeInterval) async {
         await waitForPulls()
         let frames = CanonicalAudio.sampleCount(forSeconds: seconds)
-        if let listener {
+        if outputIsLost {
+            // Nothing renders, and nothing says so.
+        } else if let listener {
             let part = CanonicalAudio.sampleCount(forSeconds: 0.05)
             for start in stride(from: 0, to: frames, by: part) {
                 let rendered = await renderer.renderOffline(frameCount: min(part, frames - start))
@@ -221,6 +234,7 @@ final class ServicesRig {
         }
         clock.advance(by: seconds)
         dates.advance(by: seconds)
+        if watchesOutput { await renderer.runTimedPass() }
         await answerDue()
         await services.scheduler.runDueWork()
         await services.coordinator.runDueWork()

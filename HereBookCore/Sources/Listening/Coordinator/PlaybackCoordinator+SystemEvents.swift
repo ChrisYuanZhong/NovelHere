@@ -166,7 +166,11 @@ extension PlaybackCoordinator {
     /// voice. With truly no path that status ends the wait in the on-device voice, as a
     /// failed check does. `lastCloudCanPlay` is left as it was, so that status is compared
     /// with what playback last chose by.
+    ///
+    /// Before that, every command and event first ends a minutes sleep timer whose deadline
+    /// has passed (`fireSleepTimerIfDue`): suspended, its timer task wakes only with them.
     func noteActivity() async {
+        await fireSleepTimerIfDue()
         guard mayHaveBeenSuspended else { return }
         mayHaveBeenSuspended = false
         record(.resumedFromSuspension)

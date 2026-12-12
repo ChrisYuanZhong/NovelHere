@@ -493,6 +493,10 @@ public enum AudioPort: String, Sendable, Hashable, Codable, CaseIterable {
 public struct PlaybackDiagnostic: Sendable, Equatable, Codable {
     public enum Event: String, Sendable, Hashable, Codable, CaseIterable {
         case itemStarted, stalled, recovered, itemFinished, itemFailed, engineReset
+        /// Playing, the output stopped rendering and nothing said so
+        /// (`RendererEvent.outputLost`); `value` is the outputs lost in a row. The
+        /// `engineReset` that follows is recorded too.
+        case outputLost
         case rateChanged, seeked
         /// The buffer ran out and playback waits for the cloud.
         case waitingForNetwork
@@ -507,13 +511,14 @@ public struct PlaybackDiagnostic: Sendable, Equatable, Codable {
             case .finished: .itemFinished
             case .failed: .itemFailed
             case .engineReset: .engineReset
+            case .outputLost: .outputLost
             }
         }
     }
 
     public var event: Event
     /// A number that belongs to the event: the new rate, seconds of a stall, seconds
-    /// buffered when it happened.
+    /// buffered when it happened, outputs lost in a row.
     public var value: Double?
 
     public init(_ event: Event, value: Double? = nil) {

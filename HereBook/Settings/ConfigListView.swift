@@ -67,6 +67,12 @@ struct ConfigListView: View {
         }
         .overlay {
             if shown.isEmpty {
+                // The empty state goes while Add Voice is up. Centered in the page, it sat where
+                // the small sheet's top edge falls: its Add Voice stood just above the sheet's
+                // grabber or its description was cut by the edge, and both showed blurred
+                // through the sheet's glass; on an iPad it also peeked out beside the sheet at
+                // full height. It stays in place, hidden, so the Add Voice that opened the sheet
+                // is still there to take VoiceOver's focus back, and comes back as the sheet goes.
                 ContentUnavailableView {
                     Label("No Server Voices", systemImage: "server.rack")
                 } description: {
@@ -75,6 +81,10 @@ struct ConfigListView: View {
                     Button("Add Voice") { isAddingVoice = true }
                         .buttonStyle(.glassProminent)
                 }
+                .opacity(isAddingVoice ? 0 : 1)
+                .allowsHitTesting(!isAddingVoice)
+                .accessibilityHidden(isAddingVoice)
+                .animation(.default, value: isAddingVoice)
             }
         }
         .readableWidth()

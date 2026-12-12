@@ -5,6 +5,32 @@ import Testing
 
 /// The renderer's bookkeeping types on their own.
 @Suite struct RendererPartsTests {
+    // MARK: OutputWatch
+
+    @Test func theOutputWatchCountsTheTimeTheClockStandsStillWhilePlaying() {
+        var watch = OutputWatch(limit: 2)
+        // Not started: nothing is watched.
+        #expect(!watch.isWatching)
+        #expect(watch.look(rendered: 0, at: 100) == .still)
+
+        watch.start(rendered: 480, at: 10)
+        #expect(watch.isWatching)
+        #expect(watch.look(rendered: 480, at: 11.9) == .still)
+        // The clock moved: the limit runs from here.
+        #expect(watch.look(rendered: 960, at: 11.95) == .moving)
+        #expect(watch.look(rendered: 960, at: 13.9) == .still)
+        #expect(watch.look(rendered: 960, at: 13.95) == .lost)
+        #expect(watch.look(rendered: 960, at: 15) == .lost)
+
+        // Stopped (paused): nothing is watched; a start sets the limit going again.
+        watch.stop()
+        #expect(!watch.isWatching)
+        #expect(watch.look(rendered: 960, at: 100) == .still)
+        watch.start(rendered: 960, at: 100)
+        #expect(watch.look(rendered: 960, at: 101.9) == .still)
+        #expect(watch.look(rendered: 960, at: 102) == .lost)
+    }
+
     // MARK: RenderClock
 
     @Test func theRenderedPositionFollowsThePlayerAndNeverGoesBack() {

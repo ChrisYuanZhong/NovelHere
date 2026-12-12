@@ -102,6 +102,9 @@ final class AudioGraph {
         } catch {
             throw .engineStartFailed(code: (error as NSError).code)
         }
+        #if DEBUG
+        if debugOutputIsLost { stopOutputUnit() }
+        #endif
     }
 
     /// Stops rendering and keeps the hardware set-up and the nodes (PLAN 7: never `stop()`
@@ -127,6 +130,9 @@ final class AudioGraph {
     /// that sample is due `playerSampleTime` is negative (hardware, where the start lies a
     /// render quantum ahead) or nil. Throws when the engine is not running.
     func startPlayer() throws {
+        #if DEBUG
+        if debugOutputIsLost { throw NSError(domain: NSOSStatusErrorDomain, code: Self.lostOutputCode) }
+        #endif
         try player.playAudio()
         playerStartCount += 1
         buffersAtLastStart = buffersOnStoppedPlayer
@@ -190,12 +196,42 @@ final class AudioGraph {
         set { engine.mainMixerNode.outputVolume = newValue }
     }
 
+    #if DEBUG
+    // MARK: The lost output's harness
+
+    /// The output was lost behind the engine's back (`debugLoseOutput`).
+    private(set) var debugOutputIsLost = false
+
+    /// What the simulator's audio I/O answered when it would not start again.
+    private static let lostOutputCode = Int(kAudioQueueErr_CannotStartYet)
+
+    /// Loses the output without telling the engine, as the simulator's was lost when the
+    /// Mac's output device changed (`EngineAudioRenderer.DebugOutputLoss`): the output unit
+    /// is stopped and nothing is posted. On a Mac the engine goes on saying it runs; in the
+    /// iOS simulator it pauses itself ("iounit stopped unexpectedly"); its clock stands
+    /// still either way. Every later start of the engine is stopped the same way, a start of
+    /// the player fails (the simulator's failed after 5 s), and the offline output renders
+    /// nothing.
+    func debugLoseOutput() {
+        debugOutputIsLost = true
+        stopOutputUnit()
+    }
+
+    private func stopOutputUnit() {
+        guard offlineBuffer == nil, let unit = engine.outputNode.audioUnit else { return }
+        AudioOutputUnitStop(unit)
+    }
+    #endif
+
     // MARK: Offline output
 
     /// Renders up to `frameCount` frames of the offline output (one quantum at most).
     /// Empty when the output is the device or the engine cannot render now.
     func renderOffline(frameCount: Int) -> [Float] {
         guard let offlineBuffer, engine.isRunning, frameCount > 0 else { return [] }
+        #if DEBUG
+        if debugOutputIsLost { return [] }
+        #endif
         let frames = min(AVAudioFrameCount(frameCount), offlineBuffer.frameCapacity)
         guard let status = try? engine.renderOffline(frames, to: offlineBuffer), status == .success,
               let channel = offlineBuffer.floatChannelData?[0]

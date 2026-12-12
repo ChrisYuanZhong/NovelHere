@@ -112,12 +112,18 @@ public enum RendererEvent: Sendable, Equatable {
     /// the queue behind it plays on. Sent at once when nothing of the item is left to play.
     case failed(RenderItemID)
     /// The audio graph was rebuilt: by the renderer itself on an engine configuration
-    /// change (a route with another hardware format), or by `rebuild()`. Everything queued
-    /// is gone and the renderer is paused. `lastPosition` is what `position()` returned
-    /// just before. The coordinator answers with `stop()`, enqueues again from there and
-    /// calls `play()`; the `stop()` removes an item whose `enqueue` crossed the reset, so
-    /// nothing is played twice.
+    /// change (a route with another hardware format) or after `outputLost`, or by
+    /// `rebuild()`. Everything queued is gone and the renderer is paused. `lastPosition` is
+    /// what `position()` returned just before. The coordinator answers with `stop()`,
+    /// enqueues again from there and calls `play()`; the `stop()` removes an item whose
+    /// `enqueue` crossed the reset, so nothing is played twice.
     case engineReset(lastPosition: RenderPosition?)
+    /// Playing, the output stopped rendering and nothing said so: the render clock stood
+    /// still, whether the engine stopped itself or says it runs. The renderer builds a new
+    /// graph, and `engineReset` follows at once; this one is for the diagnostics, so a
+    /// device's log tells a lost output from a configuration change. `inARow` counts the
+    /// outputs lost with nothing rendered between them, this one included.
+    case outputLost(inARow: Int)
 }
 
 /// The audio output (PLAN 6.9): one long-lived graph, player -> mixer, that plays queued
@@ -179,7 +185,10 @@ public enum RendererEvent: Sendable, Equatable {
 ///   consumer whose task was canceled calls `events()` again and reads `position()`.
 /// - `play` throws when the graph cannot be built or the engine cannot be started and
 ///   leaves the renderer paused; it never traps. A `play` that returns means the engine is
-///   rendering.
+///   rendering. The play after a reset for a lost output whose new graph lost its output
+///   too, nothing rendered in between, throws as well: the output is gone for now, and the
+///   caller stops with the error instead of starting graph after graph. A failed `play`
+///   leaves no graph to start again: the next one starts a new graph.
 /// - `isEngineRunning` is whether the engine is rendering right now: false while paused,
 ///   before the first `play`, and after the system stopped the engine (an interruption, a
 ///   route change). The play handler reads it before it reports "playing" (PLAN 7).

@@ -72,6 +72,12 @@ struct TextSearch: Sendable {
     /// The most units of context on one side when an edge moves out to take a whole word
     /// (`snippet`).
     static let maximumContextUnits = 2 * contextUnits
+    /// How far, in UTF-16 units, an edge in a script written without spaces looks each way
+    /// for punctuation or white space to end at before it looks for the end of a word
+    /// (`snippet`): those end a word, where the system's segmentation can err
+    /// ("凝然的双眼前过去" is 双|眼前 to it, so an edge there would show "…凝然的双"), unless
+    /// they are inside a word of a script written with spaces ("3.14", "10:30", "don't").
+    static let clauseBreakReach = contextUnits / 4
     /// What stands for a paragraph break inside a snippet, unless CJK punctuation ends the
     /// paragraph before it.
     static let paragraphSeparator = " · "
@@ -80,13 +86,24 @@ struct TextSearch: Sendable {
     /// UTF-16 units), on one line, "…" where the text goes on; and where the match is
     /// inside it (UTF-16 offsets).
     ///
-    /// - The edges are whole characters (grapheme clusters), and never inside a word of a
-    ///   script written with spaces (Latin, Cyrillic, Greek, Hangul, ...; an apostrophe
-    ///   inside a word is part of it, and so is a ".", "," or ":" between two of its letters
-    ///   or digits: "2,500,000", "3.14", "10:30", "example.com"): an edge that falls in one
-    ///   moves to the nearer end of the word, out to at most `maximumContextUnits` from the
-    ///   match. In Han, kana, Thai and the other scripts written without spaces, any
-    ///   character boundary will do.
+    /// - The edges are whole characters (grapheme clusters), and never inside a word: an
+    ///   edge that falls in one moves to the nearer end of the word, out to at most
+    ///   `maximumContextUnits` from the match. White space, punctuation and a change of
+    ///   script always end a word.
+    ///   - In a script written with spaces (Latin, Cyrillic, Greek, Hangul, ...) a word is a
+    ///     run of letters and digits; an apostrophe inside it is part of it, and so is a ".",
+    ///     "," or ":" between two of its letters or digits: "2,500,000", "3.14", "10:30",
+    ///     "example.com". Of two ends as near, the edge takes the inner one.
+    ///   - In Han, kana, Thai, Lao, Khmer, Myanmar and the other scripts written without
+    ///     spaces, an edge first moves to the nearest punctuation or white space (or the
+    ///     text's start or end) no more than `clauseBreakReach` from where it falls (，。、；
+    ///     ：！？ and the like always end a word; a ".", "," or ":" between letters or
+    ///     digits, or an apostrophe inside a word, as in "3.14", "10:30" or "don't", does
+    ///     not, so such a word nearby stays whole); failing that, the words are the ones the
+    ///     system's word segmentation finds (`WordSegmenter`: 燕子, 为什么, 饭碗, テキスト),
+    ///     looked up only near the edge, never in the whole chapter. Of two ends as near
+    ///     (or two breaks), the edge takes the outer one, so a word of two characters cut
+    ///     in the middle is kept rather than dropped.
     /// - White space, line breaks and image placeholders at the edges are left out, and so
     ///   is punctuation that belongs to the text cut off: ". , ; : ! ? 。，、」”" and the like
     ///   at the start, opening quotes and brackets at the end. Punctuation that belongs to
@@ -98,19 +115,16 @@ struct TextSearch: Sendable {
     ///   brackets after it included (。」, 。”), it becomes nothing, as the punctuation
     ///   already ends the paragraph. A quote or bracket alone ends nothing: "《背影》",
     ///   "（一）" and "「匆匆」" are headings. Image placeholders are left out.
-    static func snippet(of match: Range<Int>, in units: [UInt16]) -> (text: String, match: Range<Int>) {
+    ///
+    /// `words` segments the text near an edge that falls between two characters of a script
+    /// written without spaces; a search passes one for all its snippets, as making one costs
+    /// more than segmenting a dozen edges.
+    static func snippet(
+        of match: Range<Int>, in units: [UInt16], words: WordSegmenter = WordSegmenter()
+    ) -> (text: String, match: Range<Int>) {
         let window = SnippetWindow(around: match, in: units)
         let chars = window.characters
-        var lower = window.index(containing: max(match.lowerBound - contextUnits, 0))
-        var upper = window.index(containing: min(match.upperBound + contextUnits, units.count) - 1) + 1
-        let first = window.index(containing: match.lowerBound)
-        let last = window.index(containing: match.upperBound - 1)
-        lower = min(window.lowerWordEdge(lower, matchStart: first, target: match.lowerBound - contextUnits), first)
-        upper = max(window.upperWordEdge(upper, matchEnd: last, target: match.upperBound + contextUnits), last + 1)
-        while lower < first, chars[lower].isBlank || chars[lower].endsAClause { lower += 1 }
-        while upper - 1 > last, chars[upper - 1].isBlank || chars[upper - 1].opensAClause { upper -= 1 }
-        while lower > 0, chars[lower - 1].opensAClause { lower -= 1 }
-        while upper < chars.count, chars[upper].endsAClause, !window.isInsideAToken(at: upper) { upper += 1 }
+        let (lower, upper) = edges(of: match, in: window, units: units, words: words)
 
         var output: [UInt16] = []
         var matchStart: Int?
@@ -145,6 +159,49 @@ struct TextSearch: Sendable {
         let start = matchStart ?? output.count
         return (String(decoding: output, as: UTF16.self), start..<max(matchEnd ?? output.count, start))
     }
+
+    /// The part of the text (UTF-16 offsets of `units`) that `snippet` shows, the match
+    /// included: from its first character's start to its last one's end, line breaks and
+    /// image placeholders inside it included.
+    static func snippetRange(
+        of match: Range<Int>, in units: [UInt16], words: WordSegmenter = WordSegmenter()
+    ) -> Range<Int> {
+        let window = SnippetWindow(around: match, in: units)
+        let (lower, upper) = edges(of: match, in: window, units: units, words: words)
+        return window.characters[lower].start..<window.characters[upper - 1].end
+    }
+
+    /// Where `snippet` starts and ends: indices of `window.characters`, `upper` past the last
+    /// character shown.
+    private static func edges(
+        of match: Range<Int>, in window: SnippetWindow, units: [UInt16], words: WordSegmenter
+    ) -> (lower: Int, upper: Int) {
+        let chars = window.characters
+        var lower = window.index(containing: max(match.lowerBound - contextUnits, 0))
+        var upper = window.index(containing: min(match.upperBound + contextUnits, units.count) - 1) + 1
+        let first = window.index(containing: match.lowerBound)
+        let last = window.index(containing: match.upperBound - 1)
+        let lowerTarget = match.lowerBound - contextUnits
+        let upperTarget = match.upperBound + contextUnits
+        // An edge's words are segmented from the window on its side of the match and
+        // `contextUnits` into the match (or past it), so the segmentation sees the words on
+        // both sides of the match's own ends.
+        lower = window.clauseBreak(at: lower, nearest: lowerTarget, among: 0...first, outward: .lower)
+            ?? min(window.lowerWordEdge(
+                lower, matchStart: first, target: lowerTarget,
+                unspacedBreaks: window.unspacedWordBreaks(
+                    at: lower, in: window.start..<match.lowerBound + contextUnits, of: units, using: words)), first)
+        upper = window.clauseBreak(at: upper, nearest: upperTarget, among: last + 1...chars.count, outward: .upper)
+            ?? max(window.upperWordEdge(
+                upper, matchEnd: last, target: upperTarget,
+                unspacedBreaks: window.unspacedWordBreaks(
+                    at: upper, in: match.upperBound - contextUnits..<window.end, of: units, using: words)), last + 1)
+        while lower < first, chars[lower].isBlank || chars[lower].endsAClause { lower += 1 }
+        while upper - 1 > last, chars[upper - 1].isBlank || chars[upper - 1].opensAClause { upper -= 1 }
+        while lower > 0, chars[lower - 1].opensAClause { lower -= 1 }
+        while upper < chars.count, chars[upper].endsAClause, !window.isInsideAToken(at: upper) { upper += 1 }
+        return (lower, upper)
+    }
 }
 
 /// The characters around a match that a snippet is cut from: far enough on each side for
@@ -159,6 +216,10 @@ private struct SnippetWindow {
 
         /// White space, a line break or an image placeholder.
         var isBlank: Bool { character.isWhitespace || character == ChapterContent.attachmentPlaceholder }
+
+        /// Punctuation (，。、；：！？「」——…, and Latin's), white space, a line break or an
+        /// image placeholder: what ends a word in any script.
+        var isPunctuationOrBlank: Bool { isBlank || character.isPunctuation }
     }
 
     let characters: [Char]
@@ -214,22 +275,92 @@ private struct SnippetWindow {
         return low
     }
 
+    /// Which way is away from the match: toward the text's start (the snippet's lower edge)
+    /// or its end (the upper edge).
+    enum Side { case lower, upper }
+
+    /// Whether the boundary before character `index` falls between two characters of a
+    /// script written without spaces.
+    func isUnspaced(at index: Int) -> Bool {
+        index > 0 && index < characters.count
+            && characters[index - 1].character.isUnspacedScript && characters[index].character.isUnspacedScript
+    }
+
+    /// Where an edge at the boundary before character `edge` moves when it falls between two
+    /// characters of a script written without spaces: to the boundary among `candidates`
+    /// (boundary indices) next to punctuation or white space, or at the text's start or end,
+    /// that is nearest to `target` (a UTF-16 offset) and no farther from it than
+    /// `TextSearch.clauseBreakReach`; of two as near, the one farther from the match (toward
+    /// `outward`). Nil when the edge is elsewhere or no such boundary is in reach.
+    func clauseBreak(at edge: Int, nearest target: Int, among candidates: ClosedRange<Int>, outward: Side) -> Int? {
+        guard isUnspaced(at: edge) else { return nil }
+        var nearest: (index: Int, distance: Int)?
+        // From the outer end in, so that of two as near the outer one stays.
+        let ordered = outward == .lower ? Array(candidates) : candidates.reversed()
+        for index in ordered where isClauseBreak(at: index) {
+            let offset = index < characters.count ? characters[index].start : end
+            let distance = abs(offset - target)
+            if distance <= TextSearch.clauseBreakReach, distance < nearest?.distance ?? .max {
+                nearest = (index, distance)
+            }
+        }
+        return nearest?.index
+    }
+
+    /// Whether the boundary before character `index` (`characters.count` for the window's
+    /// end) has punctuation or white space on one side of it, or is the text's start or end;
+    /// not one inside a run of one punctuation mark ("——", "……", "！！"), nor one inside a
+    /// word of a script written with spaces: the "." of "3.14", the ":" of "10:30", the
+    /// apostrophe of "don't" (`isInsideWord`).
+    private func isClauseBreak(at index: Int) -> Bool {
+        if index == 0 { return start == 0 }
+        if index == characters.count { return end == textLength }
+        let before = characters[index - 1]
+        let after = characters[index]
+        if before.character == after.character, !after.isBlank { return false }
+        if isInsideWord(at: index, unspacedBreaks: nil) { return false }
+        return before.isPunctuationOrBlank || after.isPunctuationOrBlank
+    }
+
+    /// The word boundaries (UTF-16 offsets in the whole text) that `words` finds in the
+    /// window's part of `range`, when the boundary before character `index` falls between two
+    /// characters of a script written without spaces; nil otherwise, as then no edge
+    /// measured from it needs them (a word of a script written with spaces never runs into
+    /// one written without them). `range` is cut to the window and widened to whole
+    /// characters, so what is segmented is bounded whatever the chapter's length.
+    func unspacedWordBreaks(
+        at index: Int, in range: Range<Int>, of units: [UInt16], using words: WordSegmenter
+    ) -> Set<Int>? {
+        guard isUnspaced(at: index) else { return nil }
+        let lower = characters[self.index(containing: max(range.lowerBound, start))].start
+        let upper = characters[self.index(containing: min(range.upperBound, end) - 1)].end
+        return words.boundaries(of: lower..<upper, in: units)
+    }
+
     /// Where a snippet starting at character `lower` starts instead, when `lower` is inside
     /// a word: the nearer of the word's start (when no farther than `maximumContextUnits`
     /// from the match) and the end of the part of the word before the match (when the word
-    /// ends before it); `target` is where the context would start.
-    func lowerWordEdge(_ lower: Int, matchStart first: Int, target: Int) -> Int {
-        guard lower > 0, isInsideWord(at: lower) else { return lower }
+    /// ends before it); `target` is where the context would start. Of two as near, the
+    /// inner in a script written with spaces and the outer in one without them.
+    /// `unspacedBreaks` are the word boundaries around `lower` in a script written without
+    /// spaces (`unspacedWordBreaks`).
+    func lowerWordEdge(_ lower: Int, matchStart first: Int, target: Int, unspacedBreaks: Set<Int>?) -> Int {
+        let inside = { isInsideWord(at: $0, unspacedBreaks: unspacedBreaks) }
+        guard lower > 0, inside(lower) else { return lower }
+        let outerOnTies = isUnspaced(at: lower)
         var inward = lower
-        while inward < first, isInsideWord(at: inward) { inward += 1 }
+        while inward < first, inside(inward) { inward += 1 }
         var outward = lower
-        while outward > 0, isInsideWord(at: outward) { outward -= 1 }
-        let inwardFits = inward < first || !isInsideWord(at: first)
+        while outward > 0, inside(outward) { outward -= 1 }
+        let inwardFits = inward < first || !inside(first)
         let outwardFits = (outward > 0 || start == 0)
             && characters[first].start - characters[outward].start <= TextSearch.maximumContextUnits
         switch (inwardFits, outwardFits) {
         case (true, true):
-            return characters[inward].start - target <= target - characters[outward].start ? inward : outward
+            let inwardDistance = characters[inward].start - target
+            let outwardDistance = target - characters[outward].start
+            return inwardDistance < outwardDistance || (inwardDistance == outwardDistance && !outerOnTies)
+                ? inward : outward
         case (false, true): return outward
         default: return inward
         }
@@ -237,31 +368,39 @@ private struct SnippetWindow {
 
     /// Where a snippet ending before character `upper` ends instead, when `upper` is inside
     /// a word: as `lowerWordEdge`, at the other end.
-    func upperWordEdge(_ upper: Int, matchEnd last: Int, target: Int) -> Int {
-        guard upper < characters.count, isInsideWord(at: upper) else { return upper }
+    func upperWordEdge(_ upper: Int, matchEnd last: Int, target: Int, unspacedBreaks: Set<Int>?) -> Int {
+        let inside = { isInsideWord(at: $0, unspacedBreaks: unspacedBreaks) }
+        guard upper < characters.count, inside(upper) else { return upper }
+        let outerOnTies = isUnspaced(at: upper)
         var inward = upper
-        while inward - 1 > last, isInsideWord(at: inward) { inward -= 1 }
+        while inward - 1 > last, inside(inward) { inward -= 1 }
         var outward = upper
-        while outward < characters.count, isInsideWord(at: outward) { outward += 1 }
-        let inwardFits = inward - 1 > last || !isInsideWord(at: last + 1)
+        while outward < characters.count, inside(outward) { outward += 1 }
+        let inwardFits = inward - 1 > last || !inside(last + 1)
         let outwardFits = (outward < characters.count || end == textLength)
             && characters[outward - 1].end - characters[last].end <= TextSearch.maximumContextUnits
         switch (inwardFits, outwardFits) {
         case (true, true):
-            return target - characters[inward - 1].end <= characters[outward - 1].end - target ? inward : outward
+            let inwardDistance = target - characters[inward - 1].end
+            let outwardDistance = characters[outward - 1].end - target
+            return inwardDistance < outwardDistance || (inwardDistance == outwardDistance && !outerOnTies)
+                ? inward : outward
         case (false, true): return outward
         default: return inward
         }
     }
 
-    /// Whether the boundary before character `index` is inside a word: between two word
+    /// Whether the boundary before character `index` is inside a word. Between two
+    /// characters of a script written without spaces: when it is not one of
+    /// `unspacedBreaks` (with none, any boundary there will do). Otherwise: between two word
     /// characters, or on either side of a ".", "," or ":" that has one on each side
     /// ("2,500,000", "3.14", "10:30", "example.com"; as Unicode's word boundaries keep
     /// numbers whole, UAX #29 WB6, WB7, WB11, WB12).
-    private func isInsideWord(at index: Int) -> Bool {
+    private func isInsideWord(at index: Int, unspacedBreaks: Set<Int>?) -> Bool {
         guard index > 0, index < characters.count else { return false }
         let before = characters[index - 1]
         let after = characters[index]
+        if isUnspaced(at: index) { return unspacedBreaks.map { !$0.contains(after.start) } ?? false }
         if before.isWordCharacter, after.isWordCharacter { return true }
         if before.isWordCharacter, after.joinsAWord {
             return index + 1 < characters.count && characters[index + 1].isWordCharacter
@@ -312,6 +451,52 @@ private struct SnippetWindow {
     }
 }
 
+/// The system's word segmentation (`CFStringTokenizer`, word boundaries), which a snippet
+/// uses to keep the words of Han, kana, Thai, Lao, Khmer and Myanmar whole at its edges
+/// (`TextSearch.snippet`). Not for sharing between tasks: one search makes one and uses it
+/// for every snippet, as making the tokenizer (0.15 ms on a Mac) costs more than segmenting
+/// one edge's text with it: 0.01 ms of Chinese, 0.03 ms of Japanese, 0.2 ms of Thai.
+final class WordSegmenter {
+    /// The root locale, with no language's own rules: Unicode's word boundaries, and the
+    /// system's dictionaries for Han and kana, Thai, Lao, Khmer and Myanmar, whatever the
+    /// book's language. A Chinese or Japanese locale segments with one language's lexicon
+    /// and splits the others' words: zh_CN splits traditional 花園 and Japanese 単語, zh_TW
+    /// simplified 时候 and 为什么, ja_JP Chinese 为什么 and 但是 (macOS 27). The root locale
+    /// keeps all of these whole and finds the same words as zh_CN in the simplified sample
+    /// book; being fixed, it also makes the snippets the same on every device, whatever its
+    /// language.
+    private let locale = CFLocaleCreate(nil, CFLocaleIdentifier(rawValue: "" as CFString))
+    private var tokenizer: CFStringTokenizer?
+    /// The UTF-16 units segmented so far (tests check that a snippet's cost does not grow
+    /// with the chapter).
+    private(set) var segmentedUnits = 0
+
+    /// The word boundaries in `units[range]`, as UTF-16 offsets in `units`; `range`'s own
+    /// ends among them. A word that `range` cuts is split at the cut: a caller segments
+    /// past where its answers matter.
+    func boundaries(of range: Range<Int>, in units: [UInt16]) -> Set<Int> {
+        segmentedUnits += range.count
+        var boundaries: Set<Int> = [range.lowerBound, range.upperBound]
+        guard !range.isEmpty else { return boundaries }
+        let string = units[range].withUnsafeBufferPointer { CFStringCreateWithCharacters(nil, $0.baseAddress, $0.count) }
+        let whole = CFRange(location: 0, length: range.count)
+        let tokenizer: CFStringTokenizer
+        if let reused = self.tokenizer {
+            CFStringTokenizerSetString(reused, string, whole)
+            tokenizer = reused
+        } else {
+            tokenizer = CFStringTokenizerCreate(nil, string, whole, kCFStringTokenizerUnitWordBoundary, locale)
+            self.tokenizer = tokenizer
+        }
+        while CFStringTokenizerAdvanceToNextToken(tokenizer) != [] {
+            let token = CFStringTokenizerGetCurrentTokenRange(tokenizer)
+            boundaries.insert(range.lowerBound + token.location)
+            boundaries.insert(range.lowerBound + token.location + token.length)
+        }
+        return boundaries
+    }
+}
+
 private extension SnippetWindow.Char {
     /// A letter, digit or apostrophe of a script written with spaces between words.
     var isWordCharacter: Bool {
@@ -354,7 +539,7 @@ private extension SnippetWindow.Char {
 
 private extension Character {
     /// Han, kana, bopomofo, Thai, Lao, Khmer or Myanmar: scripts written without spaces
-    /// between words, so a snippet may end between any two of their characters.
+    /// between words, whose words a snippet finds with `WordSegmenter`.
     var isUnspacedScript: Bool {
         guard let scalar = unicodeScalars.first else { return false }
         if scalar.properties.isIdeographic { return true }

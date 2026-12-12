@@ -327,6 +327,33 @@ import TTSPlanning
         #expect(harness.coordinator.speech.excludedVoices.isEmpty)
     }
 
+    /// Nothing will come from the cloud and every voice failed (in the simulator, watchdogs
+    /// that ended working voices while the main thread was held up): the wait could never
+    /// end. It pauses with the error, and the next Play tries the voices again.
+    @Test func everyVoiceFailingWithNothingFromTheCloudPausesWithTheErrorAndPlayTriesThemAgain() async throws {
+        let harness = Harness()
+        harness.voices.setVoices([Fixture.localVoice, Fixture.betterVoice])
+        harness.voices.fail(Fixture.localVoice.id, with: .producedNoAudio)
+        harness.voices.fail(Fixture.betterVoice.id, with: .producedNoAudio)
+        await harness.start(link: LinkStatus(outlook: .unavailable(.noConfig)))
+        _ = try await harness.openAndPlay()
+        await harness.settle()
+        #expect(harness.coordinator.speech.excludedVoices == [Fixture.localVoice.id, Fixture.betterVoice.id])
+        #expect(harness.coordinator.snapshot.state == .paused)
+        #expect(harness.coordinator.snapshot.lastError == .noVoiceAvailable)
+        #expect(harness.coordinator.waitingSince == nil)
+
+        // The voices work again: Play reads.
+        harness.voices.fail(Fixture.localVoice.id, with: nil)
+        harness.voices.fail(Fixture.betterVoice.id, with: nil)
+        #expect(try await harness.coordinator.play() == .onDeviceVoice)
+        await harness.settle()
+        try #require(harness.queue.first?.isLocal == true)
+        #expect(harness.coordinator.snapshot.lastError == nil)
+        await harness.play(item: 0)
+        #expect(harness.coordinator.snapshot.state == .onDeviceVoice)
+    }
+
     @Test func aStaleVoiceIdentifierMeansChoosingAgain() async throws {
         let harness = Harness(preferences: ListeningPreferences(localVoiceGrace: .immediately, localVoiceID: Fixture.betterVoice.id))
         harness.voices.setVoices([Fixture.localVoice, Fixture.betterVoice])

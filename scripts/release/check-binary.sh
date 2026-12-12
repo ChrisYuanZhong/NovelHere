@@ -59,6 +59,7 @@ HBImportBook
 HBImportConfig
 HBInitialTab
 HBInjectDownloadFault
+HBLoseAudioOutput
 HBMeasureLocalRates
 HBNoticeAXProbe
 HBOpenFirstBook
@@ -97,6 +98,7 @@ DebugFonts
 DebugLaunch
 DebugListening
 DebugOfflineCloud
+DebugOutputLoss
 DebugPathMonitor
 DebugVoices
 DownloadsDebug

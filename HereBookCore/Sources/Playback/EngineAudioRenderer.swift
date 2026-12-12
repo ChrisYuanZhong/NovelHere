@@ -1,6 +1,7 @@
 import AudioToolbox
 import Foundation
 import ListeningContracts
+import os
 
 /// The `AudioRenderer` of PLAN 6.9 on one long-lived `AVAudioEngine`: player node -> main
 /// mixer, in the canonical format, at 1x (the speed is a synthesis setting).
@@ -37,6 +38,19 @@ import ListeningContracts
 /// On audio hardware every restart of the player node (resume, a truncation inside the
 /// horizon, audio after an underrun) puts 30 to 45 ms of silence before the audio that
 /// follows; offline there is none. Measured on a Mac: docs/spikes/playback-engine.md.
+///
+/// An output lost without a word (`OutputWatch`: playing, and the clock has stood still for
+/// `outputLossSeconds` with nothing reported, whether the engine stopped itself or goes on
+/// saying it runs) is sent as `outputLost`, logged, and handled as a configuration change:
+/// a new graph and `engineReset`, so the coordinator plays on from the sentence that was
+/// playing. When the graph built for it loses its output too before it rendered anything,
+/// the next `play` throws instead of starting a third (`lostOutputsBeforeRefusal`), and the
+/// coordinator stops with its error rather than going round for as long as the output
+/// stays away; a later play tries a new graph. A graph whose start failed is never started
+/// again: the next `play` starts a new one. The new graph is proved to bring back an output
+/// unit stopped behind the engine's back; whether it brings back the simulator's output
+/// after the Mac's output device changed is not known (`OutputWatch`, PLAN 7), and if it
+/// does not, that second loss's error is what the listener gets instead of silence.
 public actor EngineAudioRenderer: AudioRenderer {
     /// Samples asked of a source per call: half a second.
     static let pullSamples = CanonicalAudio.sampleRate / 2
@@ -55,6 +69,20 @@ public actor EngineAudioRenderer: AudioRenderer {
     package static let dueSlack = Duration.milliseconds(10)
     /// The engine started and the player did not.
     private static let playerStartFailedCode = Int(kAudioUnitErr_CannotDoInCurrentContext)
+    /// How long the render clock may stand still while playing before the output counts as
+    /// lost (`OutputWatch`). The clock moves with every render cycle (about 10 ms on a
+    /// device), with audio or without; an output that a route change holds up briefly
+    /// moves again well within it.
+    package static let outputLossSeconds: TimeInterval = 2
+    /// Outputs lost in a row, nothing rendered in between, after which the next `play`
+    /// throws (`outputLostCode`) instead of starting another graph: one new graph is tried
+    /// after a loss, not one after another for as long as the output stays away.
+    package static let lostOutputsBeforeRefusal = 2
+    /// The code of that refusal: the one the simulator's audio I/O gave when it would not
+    /// start again after the Mac's output device changed.
+    package static let outputLostCode = Int(kAudioQueueErr_CannotStartYet)
+    /// Numbers only (subsystem com.chriszhong.HereBook, category Playback).
+    static let logger = Logger(subsystem: "com.chriszhong.HereBook", category: "Playback")
 
     private let output: GraphOutput
     private var graph: AudioGraph?
@@ -75,15 +103,30 @@ public actor EngineAudioRenderer: AudioRenderer {
     private var playerHasAudio = false
     private var subscribers = EventBroadcaster()
 
+    /// The time the output watch reads, in seconds of a clock that stands still while the
+    /// device sleeps; nil: no watch (the offline output renders only when a test pulls it).
+    private let uptime: (@Sendable () -> TimeInterval)?
+    private var outputWatch = OutputWatch(limit: EngineAudioRenderer.outputLossSeconds)
+    /// Outputs lost in a row (`OutputWatch`), nothing rendered since the first of them.
+    private var lostOutputs = 0
+    #if DEBUG
+    /// The lost output's harness has stopped an output (`DebugOutputLoss`).
+    private var debugOutputWasLost = false
+    #endif
+
     /// A renderer that plays through the audio hardware.
     public init() {
         output = .device
+        uptime = { ProcessInfo.processInfo.systemUptime }
     }
 
     /// A renderer whose output is pulled with `renderOffline` instead of being played: the
     /// same graph in the engine's manual rendering mode, for tests without audio hardware.
-    package init(offlineMaximumFrameCount: Int) {
+    /// With `uptime`, its output is watched as on a device, on the passes a test runs with
+    /// `runTimedPass` (there is no timer offline).
+    package init(offlineMaximumFrameCount: Int, uptime: (@Sendable () -> TimeInterval)? = nil) {
         output = .offline(maximumFrameCount: offlineMaximumFrameCount)
+        self.uptime = uptime
     }
 
     isolated deinit {
@@ -112,6 +155,7 @@ public actor EngineAudioRenderer: AudioRenderer {
         graph?.shutDown()
         graph = nil
         isPlaying = false
+        outputWatch.stop()
         playerHasAudio = false
         timeline = RenderTimeline()
         clock = RenderClock()
@@ -164,6 +208,14 @@ public actor EngineAudioRenderer: AudioRenderer {
     }
 
     public func play() throws(RendererError) {
+        // The output was lost twice in a row, nothing rendered in between: reported, not
+        // started a third time (`lostOutputsBeforeRefusal`). The graph built for the reset
+        // goes too, and the play after this one starts a new graph.
+        guard lostOutputs < Self.lostOutputsBeforeRefusal else {
+            lostOutputs = 0
+            discardGraph()
+            throw .engineStartFailed(code: Self.outputLostCode)
+        }
         let graph = try preparedGraph()
         do throws(RendererError) {
             if !graph.isEngineRunning {
@@ -186,8 +238,17 @@ public actor EngineAudioRenderer: AudioRenderer {
             if playerHasAudio { unschedule() }
             graph.pauseEngine()
             becomePaused()
+            // Not started again: the next play starts a new graph. An engine whose output
+            // went away without a word can stay tied to it: in the simulator such an engine
+            // failed every start, 5 s each, until a relaunch.
+            discardGraph()
+            lostOutputs = 0
             throw error
         }
+        if let uptime { outputWatch.start(rendered: clock.rendered, at: uptime()) }
+        #if DEBUG
+        armDebugOutputLoss()
+        #endif
         startTicker()
     }
 
@@ -258,6 +319,7 @@ public actor EngineAudioRenderer: AudioRenderer {
             scheduledSamples: Int(max(timeline.scheduledEnd - clock.rendered, 0)),
             playerStartCount: graph?.playerStartCount ?? 0,
             buffersAtLastStart: graph?.buffersAtLastStart ?? 0,
+            graphsBuilt: Int(graphSerial),
             items: queue.map {
                 .init(id: $0.id, deliveredSamples: $0.deliveredSamples, heldSamples: $0.audio.sampleCount,
                       sourceIsDone: $0.sourceIsDone, hasStarted: $0.hasStarted,
@@ -268,6 +330,13 @@ public actor EngineAudioRenderer: AudioRenderer {
     /// Posts the engine's configuration-change notification for the current graph.
     package func postConfigurationChange() {
         graph?.postConfigurationChange()
+    }
+
+    /// Pauses the current graph's engine without telling the renderer, as the iOS
+    /// simulator's engine paused itself when its output unit stopped ("iounit stopped
+    /// unexpectedly"): nothing is posted.
+    package func pauseEngineUnreported() {
+        graph?.pauseEngine()
     }
 
     // MARK: Graph
@@ -290,6 +359,12 @@ public actor EngineAudioRenderer: AudioRenderer {
         rebuild()
     }
 
+    /// Throws the graph away; the next call that needs one builds it.
+    private func discardGraph() {
+        graph?.shutDown()
+        graph = nil
+    }
+
     private func startTicker() {
         guard output == .device, ticker == nil else { return }
         let first = nextTickDelay()
@@ -309,6 +384,7 @@ public actor EngineAudioRenderer: AudioRenderer {
         isPlaying = false
         ticker?.cancel()
         ticker = nil
+        outputWatch.stop()
         gain.finish()
         graph?.outputVolume = gain.current
     }
@@ -317,7 +393,36 @@ public actor EngineAudioRenderer: AudioRenderer {
     private func tick() -> Duration {
         guard isPlaying else { return Self.tickInterval }
         service()
+        guard let uptime else { return nextTickDelay() }
+        switch outputWatch.look(rendered: clock.rendered, at: uptime()) {
+        case .moving:
+            lostOutputs = 0
+        case .still:
+            break
+        case .lost:
+            loseOutput()
+            return Self.tickInterval
+        }
         return nextTickDelay()
+    }
+
+    /// The timed pass a device's timer runs, for tests of the offline output, which has no
+    /// timer: the output watch looks only on these passes.
+    package func runTimedPass() {
+        _ = tick()
+    }
+
+    /// Playing, the clock stood still for `outputLossSeconds` (`OutputWatch`): the output is
+    /// gone and nothing said so. `outputLost` for the diagnostics, then handled as a
+    /// configuration change (PLAN 7): a new graph, and `engineReset` with the position it
+    /// had got to. The notice is logged in every build, numbers only, so a device's log
+    /// shows whether the watch ever fires outside the simulator.
+    private func loseOutput() {
+        lostOutputs += 1
+        Self.logger.notice(
+            "Output lost: clock still \(Self.outputLossSeconds, privacy: .public) s, engine running \(self.isEngineRunning, privacy: .public), player running \(self.graph?.isPlayerRunning ?? false, privacy: .public), lost in a row \(self.lostOutputs, privacy: .public)")
+        subscribers.send(.outputLost(inARow: lostOutputs))
+        rebuild()
     }
 
     /// The wait before the next timed pass: until the clock makes the head's next event due
@@ -531,3 +636,69 @@ public actor EngineAudioRenderer: AudioRenderer {
         }
     }
 }
+
+#if DEBUG
+// MARK: - The lost output's harness (simulator runs)
+
+extension EngineAudioRenderer {
+    /// The output lost as the simulator lost it when the Mac's output device changed
+    /// (`-HBLoseAudioOutput`, AppModel+Debug): `afterSeconds` after a play on the device
+    /// output, the graph loses its output behind the engine's back
+    /// (`AudioGraph.debugLoseOutput`): nothing is reported, its clock stands still, and a
+    /// start of that engine or its player brings nothing back. Once; with `staysLost`,
+    /// every graph that plays after it loses its output at once, as every start did in the
+    /// simulator until a relaunch.
+    public struct DebugOutputLoss: Sendable, Equatable {
+        public var afterSeconds: Double
+        public var staysLost: Bool
+
+        public init(afterSeconds: Double, staysLost: Bool) {
+            self.afterSeconds = afterSeconds
+            self.staysLost = staysLost
+        }
+
+        /// `seconds` or `seconds:stays`; nil for anything else.
+        public init?(argument: String) {
+            let parts = argument.split(separator: ":", omittingEmptySubsequences: false)
+            guard (1...2).contains(parts.count), let seconds = Double(parts[0]), seconds >= 0, seconds.isFinite
+            else { return nil }
+            if parts.count == 2, parts[1] != "stays" { return nil }
+            self.init(afterSeconds: seconds, staysLost: parts.count == 2)
+        }
+    }
+
+    /// Set once at launch, before the first play.
+    nonisolated(unsafe) public static var debugOutputLoss: DebugOutputLoss?
+
+    /// Loses the output of the graph that plays now, if any (`AudioGraph.debugLoseOutput`).
+    package func debugLoseOutput() {
+        guard isPlaying, let graph, !graph.debugOutputIsLost else { return }
+        debugOutputWasLost = true
+        graph.debugLoseOutput()
+        Self.logger.notice("Harness: output lost behind the engine's back")
+    }
+
+    /// Arms the launch argument's loss for a play of the current graph on the device.
+    func armDebugOutputLoss() {
+        guard output == .device, let loss = Self.debugOutputLoss, graph?.debugOutputIsLost == false else { return }
+        let delay: Double
+        if !debugOutputWasLost {
+            delay = loss.afterSeconds
+        } else if loss.staysLost {
+            delay = 0
+        } else {
+            return
+        }
+        let serial = graphSerial
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            await self?.loseDebugOutput(ofGraph: serial)
+        }
+    }
+
+    private func loseDebugOutput(ofGraph serial: UInt64) {
+        guard serial == graphSerial else { return }
+        debugLoseOutput()
+    }
+}
+#endif

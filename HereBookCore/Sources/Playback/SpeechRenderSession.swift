@@ -26,24 +26,44 @@ final class SpeechRenderSession: Sendable {
         self.writer = writer
     }
 
+    /// The watchdog period is counted in this many steps.
+    static let watchdogSteps = 10
+
     /// Renders the writer's utterance to canonical PCM.
     ///
     /// Throws `LocalVoiceError.producedNoAudio` when the utterance ends without audio, and
     /// when the voice delivers nothing for a whole `watchdog` period (also in the middle:
     /// what it had delivered is then not a sentence and is dropped). Throws
     /// `CancellationError` when the calling task is canceled; the writer is stopped.
+    ///
+    /// The period counts only time the main thread ran. The voice delivers on the main
+    /// thread, so while that thread is held up its audio waits there, however ready. A
+    /// watchdog on wall time ended working voices one after another in the simulator,
+    /// while a reader's first scroll held the main thread for 18 seconds (a shader being
+    /// compiled), and read-aloud then waited for a voice with none left.
     func run(watchdog: Duration) async throws -> PCMChunk {
         let timer = Task { [self] in
-            // Ends the render when a whole watchdog period passed without a buffer.
-            var seen = -1
-            while !Task.isCancelled {
+            // Ends the render when a whole watchdog period passed without a buffer. A step
+            // counts once the main thread has run after it: whatever the voice had queued
+            // there by then was delivered first.
+            let step = watchdog / Self.watchdogSteps
+            var seen = 0
+            var quietSteps = 0
+            while true {
+                try? await Task.sleep(for: step)
+                await MainActor.run {}
+                guard !Task.isCancelled else { return }
                 let progress = bufferCount
-                if progress == seen {
+                guard progress == seen else {
+                    seen = progress
+                    quietSteps = 0
+                    continue
+                }
+                quietSteps += 1
+                if quietSteps >= Self.watchdogSteps {
                     end(with: .failure(LocalVoiceError.producedNoAudio))
                     return
                 }
-                seen = progress
-                try? await Task.sleep(for: watchdog)
             }
         }
         defer { timer.cancel() }

@@ -212,7 +212,8 @@ extension PlaybackCoordinator {
     /// (`commandAwaitsFirstAudio`), else the buffer's (`localVoiceGrace`). Wait, speak with
     /// the on-device voice, or run the pause path (in
     /// the background only, after 60 s of silence). Nothing to expect from the cloud: the
-    /// on-device voice at once. The cloud can't play now (no path, a failed check, the
+    /// on-device voice at once, or, with no voice left, a pause with
+    /// `PlaybackError.noVoiceAvailable`. The cloud can't play now (no path, a failed check, the
     /// server in trouble, every config out...): the on-device voice at once too, unless the
     /// wait is "never". No on-device voice, or Fall Back to On-Device Voice off (decision 97):
     /// the wait of "never". Run again when the app goes to the background, when either wait
@@ -225,8 +226,16 @@ extension PlaybackCoordinator {
             return
         }
         let now = self.now
-        if !speech.isUnavailable, case .unavailable = link.outlook {
-            await handOff()
+        if case .unavailable = link.outlook {
+            guard speech.isUnavailable else {
+                await handOff()
+                return
+            }
+            // No voice is left either (none installed, or every one failed): the wait
+            // would never end. It pauses with the error Play reports for this, and the next
+            // Play tries the voices again.
+            lastError = .noVoiceAvailable
+            await enterPausePath()
             return
         }
         let setting = commandAwaitsFirstAudio ? preferences.playStartGrace : preferences.localVoiceGrace

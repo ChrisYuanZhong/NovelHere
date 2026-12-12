@@ -62,8 +62,10 @@ final class ScriptedSpeechWriter: SpeechWriter {
     }
 }
 
-/// One render against a scripted voice: what ends it, and with what.
-@Suite struct SpeechRenderSessionTests {
+/// One render against a scripted voice: what ends it, and with what. One test at a time:
+/// one holds the main thread, where the scripted voice delivers, and the others' timing
+/// would be held with it.
+@Suite(.serialized) struct SpeechRenderSessionTests {
     typealias Step = ScriptedSpeechWriter.Step
 
     static func render(_ script: [Step], watchdog: Duration = .seconds(5)) async throws -> (PCMChunk, ScriptedSpeechWriter) {
@@ -129,6 +131,29 @@ final class ScriptedSpeechWriter: SpeechWriter {
         }
         let (speech, _) = try await Self.render(script + [.endMarker], watchdog: .milliseconds(600))
         #expect(abs(speech.samples.count - 24_000) <= 64, "\(speech.samples.count) samples")
+    }
+
+    @Test func aMainThreadHeldUpLongerThanTheWatchdogDoesNotFailTheVoice() async throws {
+        // The voice has its audio at once, but delivers on the main thread, which something
+        // else holds for six watchdog periods (in the simulator: a shader compiled during
+        // a reader's first scroll). Short, as the whole test process shares that thread.
+        await withCheckedContinuation { (held: CheckedContinuation<Void, Never>) in
+            Task { @MainActor in
+                held.resume()
+                Self.block(seconds: 0.3)
+            }
+        }
+        let started = ContinuousClock.now
+        let (speech, writer) = try await Self.render(
+            [.audio(sampleRate: 22_050, int16: false, seconds: 0.1), .endMarker], watchdog: .milliseconds(50))
+        #expect(abs(speech.samples.count - CanonicalAudio.sampleRate / 10) <= 64, "\(speech.samples.count) samples")
+        #expect(ContinuousClock.now - started >= .milliseconds(150))
+        #expect(writer.stopCount == 1)
+    }
+
+    /// Holds the calling thread.
+    private static func block(seconds: TimeInterval) {
+        Thread.sleep(forTimeInterval: seconds)
     }
 
     @Test func cancelingInTheMiddleOfAnUtteranceEndsTheRenderAndStopsTheVoice() async throws {

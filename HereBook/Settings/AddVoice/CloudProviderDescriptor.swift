@@ -66,7 +66,9 @@ struct CloudProviderList: View {
 /// that provider's setup in its own stack, and shrinks again when the setup is left.
 /// Swiping it down is allowed except while a check or Add runs, or while a key page shows
 /// a typed key, which iOS would offer to save as a password (the pages say so). However it
-/// closes, the setups' keys are cleared.
+/// closes, the setups' keys are cleared. The small sheet's glass shows what is under it, so its
+/// presenters hide what it would sit over or cut while it is up: 服务器语音's empty state and
+/// the first-run screen's buttons.
 struct AddVoiceSheet: View {
     /// Cancel, or swiped away.
     let onCancel: () -> Void

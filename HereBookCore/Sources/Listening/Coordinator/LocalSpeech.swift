@@ -124,7 +124,8 @@ struct LocalSpeechState {
     var excludedVoices: Set<String> = []
     /// Sentences the voice had nothing to say for: passed over.
     var nothingToSay: Set<SentencePosition> = []
-    /// No installed voice can speak: waiting for the cloud is all there is.
+    /// No installed voice can speak: waiting for the cloud is all there is, and when
+    /// nothing will come from it, a pause (`evaluateWaiting`).
     var isUnavailable = false
     /// The voice of the last sentence rendered.
     var lastVoice: LocalVoice?

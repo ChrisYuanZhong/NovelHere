@@ -9,8 +9,9 @@ public struct SearchHit: Sendable, Equatable {
     /// UTF-16 offsets into the chapter's display text: what the reader jumps to and marks.
     public var utf16Range: Range<Int>
     /// About 20 characters each side of the match, on one line, cut between whole words
-    /// in Latin and other scripts written with spaces, a paragraph break shown as " · "
-    /// (nothing after CJK punctuation), "…" where the text goes on (`TextSearch.snippet`).
+    /// (in Han, kana, Thai and the other scripts written without spaces, the words of the
+    /// system's word segmentation), a paragraph break shown as " · " (nothing after CJK
+    /// punctuation), "…" where the text goes on (`TextSearch.snippet`).
     public var snippet: String
     /// Where the match is in `snippet`, UTF-16 offsets.
     public var snippetMatch: Range<Int>
@@ -94,6 +95,7 @@ extension BookLibrary {
             throw .text(error)
         }
         var delivered = 0
+        let words = WordSegmenter()
         for chapter in book.chapters {
             if Task.isCancelled { return }
             let content: ChapterContent
@@ -104,7 +106,7 @@ extension BookLibrary {
             }
             let units = Array(content.text.utf16)
             for match in search.matches(in: units, limit: searchHitLimit - delivered) {
-                let snippet = TextSearch.snippet(of: match, in: units)
+                let snippet = TextSearch.snippet(of: match, in: units, words: words)
                 continuation.yield(SearchHit(
                     chapterIndex: chapter.index, chapterTitle: chapter.title, utf16Range: match,
                     snippet: snippet.text, snippetMatch: snippet.match))

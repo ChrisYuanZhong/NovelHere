@@ -15,7 +15,8 @@ public struct SystemVoiceProvider: LocalVoiceProvider {
     private let watchdog: Duration
 
     /// - Parameter watchdogSeconds: how long a voice may deliver nothing before the render
-    ///   ends with `LocalVoiceError.producedNoAudio`. A voice's first buffer took up to
+    ///   ends with `LocalVoiceError.producedNoAudio`, counted only while the main thread
+    ///   runs (it delivers there: `SpeechRenderSession`). A voice's first buffer took up to
     ///   0.7 s on a Mac (docs/spikes/on-device-voice.md). A text with nothing to say would
     ///   get no callback at all; it never reaches a voice (`nothingToSay`).
     public init(watchdogSeconds: TimeInterval = 5) {

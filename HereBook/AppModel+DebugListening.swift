@@ -22,6 +22,10 @@
     ///   (`SchedulerConfig.requestSizeOverride`; 150 on live runs, 300 on download runs).
     /// - `-HBAheadTargetOverride s`: the ahead buffer is s seconds of listening
     ///   (`SchedulerConfig.aheadTargetOverride`; 30 on live runs).
+    /// - `-HBLoseAudioOutput s[:stays]`: s seconds after a play, the renderer's output unit is
+    ///   stopped behind the engine's back, as the simulator lost its output when the Mac's
+    ///   output device changed (`EngineAudioRenderer.DebugOutputLoss`; with `stays`, every
+    ///   graph that plays after it loses its output at once). Log category Playback.
     ///
     /// After the launch automation's play (`runDebugListening`), in this order:
     /// - `-HBFakeActiveVoice fixed`: every snapshot reports a Fixed Speed voice
@@ -61,6 +65,15 @@
                     logger.info("Request size override: \(SchedulerConfig.requestSizeOverride ?? 0, privacy: .public)")
                 } else {
                     logger.error("-HBRequestSizeOverride wants a number of characters; ignored")
+                }
+            }
+            if let raw = defaults.string(forKey: "HBLoseAudioOutput") {
+                if let loss = EngineAudioRenderer.DebugOutputLoss(argument: raw) {
+                    EngineAudioRenderer.debugOutputLoss = loss
+                    logger.info(
+                        "Lost output harness: after \(loss.afterSeconds, privacy: .public) s, stays lost \(loss.staysLost, privacy: .public)")
+                } else {
+                    logger.error("-HBLoseAudioOutput wants seconds or seconds:stays; ignored")
                 }
             }
             if let raw = defaults.string(forKey: "HBAheadTargetOverride") {

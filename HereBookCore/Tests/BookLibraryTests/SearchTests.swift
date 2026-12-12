@@ -152,7 +152,8 @@ import Testing
     @Test func aParagraphBreakAfterCJKPunctuationAddsNothing() throws {
         let where_ = try snippet(
             "我不知道", in: "他们罢：那是谁？又藏在何处呢？是他们自己逃走了罢：现在又到了那里呢？\n我不知道他们给了我多少日子；但我的手确乎是渐渐空虚了。")
-        #expect(where_.text == "…是他们自己逃走了罢：现在又到了那里呢？我不知道他们给了我多少日子；但我的手确乎是渐渐空…")
+        // The end goes on to the "。" two characters on ('渐渐空…' before, in 空虚).
+        #expect(where_.text == "…是他们自己逃走了罢：现在又到了那里呢？我不知道他们给了我多少日子；但我的手确乎是渐渐空虚了。")
         #expect(where_.marked == "我不知道")
         let garden = try snippet("花园", in: "踏着只觉越发滑腻可爱了。\n这是在花园里。群花都还做她们的清梦。")
         #expect(garden.text == "踏着只觉越发滑腻可爱了。这是在花园里。群花都还做她们的清梦。")
@@ -195,8 +196,8 @@ import Testing
         #expect(pi.marked == "2653")
     }
 
-    /// Han text is cut at any character; a Latin word in it is not.
-    @Test func mixedTextCutsHanAnywhereAndLatinWordsWhole() throws {
+    /// Han words and Latin words in one text both stay whole.
+    @Test func mixedTextKeepsHanAndLatinWordsWhole() throws {
         let text = "昨天晚上我在图书馆里找到一本 Supercalifragilistic 的旧书，封面已经破了。"
         let book = try snippet("旧书", in: text)
         #expect(book.text == "…Supercalifragilistic 的旧书，封面已经破了。")
@@ -205,14 +206,126 @@ import Testing
         let library = try snippet("图书馆", in: "我们在图书馆读了很多关于 MacBook 和 iPad 的书，读了一个下午。")
         #expect(library.text == "我们在图书馆读了很多关于 MacBook 和 iPad…")
         #expect(library.marked == "图书馆")
+        // '…一起看了' and 'ChatGPT和机…' before (in 机器学习): the end goes to the text's end,
+        // in reach.
+        let text2 = "上个星期我们用MacBook和iPad一起看了一部关于人工智能发展历史的纪录片然后在咖啡馆里讨论了很久的ChatGPT和机器学习"
+        #expect(try snippet("然后", in: text2).text == "…一起看了一部关于人工智能发展历史的纪录片然后在咖啡馆里讨论了很久的ChatGPT和机器学习")
+        // '…书，用AirPods' before (in 看书): the start goes to the "，" before 用.
+        #expect(try snippet("的", in: "我们用iPhone和MacBook看书，用AirPods听书，还有很多很多别的东西可以用来做这件事。").text
+            == "…用AirPods听书，还有很多很多别的东西可以用来做这件事。")
+    }
+
+    static let library = "我们在图书馆读了很多关于人工智能和机器学习的书然后一起去公园散步看见了很多美丽的花朵和高大的树木还有许多可爱的小动物在草地上玩耍"
+
+    /// Han text without punctuation in reach is cut between the words the system's
+    /// segmentation finds ('…美丽的花…', '…能和机器' and '…小动…' before).
+    @Test func hanSnippetsEndOnWholeWords() throws {
+        // The end falls in the middle of 花朵: of two ends as near, the outer one.
+        let study = try snippet("学习", in: Self.library)
+        #expect(study.text == "我们在图书馆读了很多关于人工智能和机器学习的书然后一起去公园散步看见了很多美丽的花朵…")
+        #expect(study.marked == "学习")
+        // The start falls in 人工智能 one character from its end: the nearer end, after it;
+        // the end in the middle of 动物: the outer end.
+        let many = try snippet("很多", in: Self.library, at: 1)
+        #expect(many.text == "…和机器学习的书然后一起去公园散步看见了很多美丽的花朵和高大的树木还有许多可爱的小动物…")
+        #expect(many.marked == "很多")
+    }
+
+    /// Punctuation or white space in reach is the edge: it always ends a word, where the
+    /// segmentation can err (双|眼前 to it, so '…凝然的双…' before, and still with words alone).
+    @Test func hanSnippetsEndAtPunctuationInReach() throws {
+        let text = "太阳他有脚啊，轻轻悄悄地挪移了；我也茫茫然跟着旋转。于是——洗手的时候，日子从水盆里过去；吃饭的时候，日子从饭碗里过去；默默时，便从凝然的双眼前过去。我觉察他去的匆匆了。"
+        // '…了；我也' (in 挪移) and '日子从饭…' (in 饭碗) before.
+        #expect(try snippet("时候", in: text).text == "…我也茫茫然跟着旋转。于是——洗手的时候，日子从水盆里过去；吃饭的时候，日子从饭碗里过去；…")
+        let dinner = try snippet("时候", in: text, at: 1)
+        #expect(dinner.text == "…——洗手的时候，日子从水盆里过去；吃饭的时候，日子从饭碗里过去；默默时，便从凝然的双眼前过去。…")
+        #expect(dinner.marked == "时候")
+        // A space ends a word as well ('…ารเว้นวรรค' before, in การ).
+        #expect(try snippet("ภาษา", in: "ภาษาไทยเป็นภาษาที่ไม่มีการเว้นวรรคระหว่างคำ ภาษาไทยมีวรรณยุกต์", at: 2).text
+            == "…การเว้นวรรคระหว่างคำ ภาษาไทยมีวรรณยุกต์")
+    }
+
+    /// The "." of "3.14", the ":" of "10:30" and the apostrophe of "don't" are inside a
+    /// word, so an edge in Han text near one does not end at it ('…30才终于看见',
+    /// '…约3.…' and '…14米' before).
+    @Test func punctuationInsideANumberOrWordIsNoBreakInHanText() throws {
+        let time = "那天晚上10:30才终于看见他从远处慢慢地向我们这边走过来的时候，大家都松了一口气。"
+        #expect(try snippet("时候", in: time).text == "…终于看见他从远处慢慢地向我们这边走过来的时候，大家都松了一口气。")
+        let after = try snippet("时候", in: "时候" + String(repeating: "甲", count: 13) + "约3.14米" + String(repeating: "乙", count: 28))
+        #expect(after.text.contains("3.14"))
+        #expect(!after.text.contains("3.…"))
+        let before = try snippet("时候", in: String(repeating: "乙", count: 30) + "约3.14米" + String(repeating: "甲", count: 14) + "时候")
+        #expect(!before.text.hasPrefix("…14"))
+        #expect(!before.text.hasPrefix("…."))
+        let word = try snippet("时候", in: "时候" + String(repeating: "甲", count: 13) + "don't" + String(repeating: "乙", count: 28))
+        #expect(!word.text.contains("don…"))
+        #expect(!word.text.contains("don'…"))
+    }
+
+    /// Kana, traditional Han, Thai, Lao, Khmer and Myanmar keep their words whole too (each
+    /// was cut inside a word before: テキスト, インターナショナル, 群花, การ, ການ, មាន, ကြား).
+    @Test func otherScriptsWithoutSpacesEndOnWholeWords() throws {
+        #expect(try snippet("時", in: "日本語のテキストでは、単語の間にスペースがありません。時々カタカナも使います。").text
+            == "…単語の間にスペースがありません。時々カタカナも使います。")
+        let friend = try snippet("友達", in: "インターナショナルコミュニケーションセンターで働いている友達は毎朝早く起きて電車に乗って会社へ行きます")
+        #expect(friend.text == "…コミュニケーションセンターで働いている友達は毎朝早く起きて電車に乗って会社へ行きます")
+        #expect(friend.marked == "友達")
+        let traditional = "這是在花園裡。群花都還做她們的清夢。那微雨偷偷洗去她們的塵垢，她們的甜軟的光澤便自煥發了。"
+        #expect(try snippet("塵垢", in: traditional).text == "…群花都還做她們的清夢。那微雨偷偷洗去她們的塵垢，她們的甜軟的光澤便自煥發了。")
+        let thai = try snippet("ภาษา", in: "ภาษาไทยเป็นภาษาที่ไม่มีการเว้นวรรคระหว่างคำ ภาษาไทยมีวรรณยุกต์")
+        #expect(thai.text == "ภาษาไทยเป็นภาษาที่ไม่มี…")
+        #expect(thai.marked == "ภาษา")
+        #expect(try snippet("ພາສາ", in: "ພາສາລາວເປັນພາສາທີ່ບໍ່ມີການຍະຫວ່າງລະຫວ່າງຄໍາ").text == "ພາສາລາວເປັນພາສາທີ່ບໍ່ມີ…")
+        #expect(try snippet("ភាសា", in: "ភាសាខ្មែរគឺជាភាសាដែលមិនមានដកឃ្លារវាងពាក្យ").text == "ភាសាខ្មែរគឺជាភាសាដែលមិន…")
+        #expect(try snippet("ဘာသာ", in: "မြန်မာဘာသာစကားသည်စကားလုံးများကြားတွင်နေရာလွတ်မရှိပါ").text
+            == "မြန်မာဘာသာစကားသည်စကားလုံးများ…")
+    }
+
+    /// The segmentation (the root locale) keeps the words of simplified and traditional
+    /// Chinese and of Japanese whole, each in its own text, and gives offsets in the whole
+    /// text when it segments a part of it.
+    @Test func theSegmentationKeepsEveryHanLanguagesWordsWhole() throws {
+        let words = WordSegmenter()
+        for (text, word) in [("我们的日子为什么一去不复返呢", "为什么"), ("這是在花園裡。", "花園"), ("日本語のテキストでは、単語の間に", "単語")] {
+            let units = Array(text.utf16)
+            let start = try #require(text.range(of: word)).lowerBound.utf16Offset(in: text)
+            let breaks = words.boundaries(of: 0..<units.count, in: units)
+            #expect(breaks.contains(start) && breaks.contains(start + word.utf16.count), "\(word)")
+            #expect(!(start + 1..<start + word.utf16.count).contains { breaks.contains($0) }, "\(word)")
+        }
+        // A part: "子为什么一" of the first text, offsets from the text's start.
+        let units = Array("我们的日子为什么一去不复返呢".utf16)
+        #expect(words.boundaries(of: 4..<9, in: units).sorted() == [4, 5, 8, 9])
+    }
+
+    /// A snippet segments a few dozen units around each edge, however long the chapter, and
+    /// nothing in a script written with spaces.
+    @Test func aSnippetSegmentsOnlyAroundItsEdges() throws {
+        let units = Array(String(repeating: Self.library, count: 16_000).utf16)
+        #expect(units.count > 1_000_000)
+        let search = try #require(TextSearch(query: "散步"))
+        let match = try #require(search.matches(in: units).first { $0.lowerBound > units.count / 2 })
+        let words = WordSegmenter()
+        let range = TextSearch.snippetRange(of: match, in: units, words: words)
+        #expect(words.segmentedUnits > 0)
+        // Each edge: the window's side (`contextUnits + maximumContextUnits`) and
+        // `contextUnits` into the match or past it.
+        #expect(words.segmentedUnits <= 2 * (2 * TextSearch.contextUnits + TextSearch.maximumContextUnits))
+        #expect(match.lowerBound - range.lowerBound <= TextSearch.maximumContextUnits)
+        #expect(range.upperBound - match.upperBound <= TextSearch.maximumContextUnits)
+        let latin = WordSegmenter()
+        let units2 = Array(Self.traveller.utf16)
+        _ = TextSearch.snippet(of: try #require(TextSearch(query: "genial")?.matches(in: units2).first), in: units2, words: latin)
+        #expect(latin.segmentedUnits == 0)
     }
 
     /// Emoji and other clusters are never split, at an edge or by the match range.
     @Test func emojiStayWhole() throws {
         let family = "👨‍👩‍👧‍👦"
         let text = "我们一家人" + family + "一起去公园散步，看见了很多花。"
+        // The text's start is in reach ('…们一家人' before, in 我们).
         let walk = try snippet("散步", in: text)
-        #expect(walk.text == "…们一家人" + family + "一起去公园散步，看见了很多花。")
+        #expect(walk.text == "我们一家人" + family + "一起去公园散步，看见了很多花。")
         let cut = String(repeating: "甲", count: 15) + family + String(repeating: "乙", count: 12) + "散步" + String(repeating: "丙", count: 30)
         let edge = try snippet("散步", in: cut)
         #expect(edge.text == "…" + family + String(repeating: "乙", count: 12) + "散步" + String(repeating: "丙", count: 20) + "…")
@@ -246,9 +359,10 @@ import Testing
         // An image before the first paragraph is not text cut off.
         #expect(try snippet("Hare", in: "\u{FFFC}\nThe Hare and the Tortoise").text == "The Hare and the Tortoise")
         let chinese = try snippet("燕子", in: "燕子去了，有再来的时候；杨柳枯了，有再青的时候；桃花谢了，有再开的时候。")
-        #expect(chinese.text == "燕子去了，有再来的时候；杨柳枯了，有再青的时…")
+        // '…的时…' and '…柳枯了' before, in 时候 and 杨柳.
+        #expect(chinese.text == "燕子去了，有再来的时候；杨柳枯了，有再青的时候；…")
         let chineseEnd = try snippet("时候。", in: "燕子去了，有再来的时候；杨柳枯了，有再青的时候；桃花谢了，有再开的时候。")
-        #expect(chineseEnd.text == "…柳枯了，有再青的时候；桃花谢了，有再开的时候。")
+        #expect(chineseEnd.text == "…杨柳枯了，有再青的时候；桃花谢了，有再开的时候。")
         #expect(chineseEnd.marked == "时候。")
     }
 
@@ -273,6 +387,46 @@ import Testing
         var none: [SearchHit] = []
         for try await hit in fixture.library.search(bookID: book.id, query: "没有这句话") { none.append(hit) }
         #expect(none.isEmpty)
+    }
+
+    /// The sample book's hits for the App Store screenshots' queries show whole words at
+    /// both edges ('…子去了', '…柳枯了', '为什…', '…移了', '日子从饭…' and '凝然的双…' before):
+    /// every edge between two Han characters is a word boundary of the whole chapter's
+    /// segmentation, and the snippet the search delivers is the one `snippetRange` measures.
+    @Test func theSampleBooksHitsShowWholeWords() async throws {
+        let fixture = try LibraryFixture()
+        let url = BundledSampleBooksTests.repository.appendingPathComponent("HereBook/SampleBooks/ZhuZiqingEssays.epub")
+        let book = try await fixture.importNew(url)
+        var snippets: [String] = []
+        for query in ["时候", "日子"] {
+            var hits: [SearchHit] = []
+            for try await hit in fixture.library.search(bookID: book.id, query: query) { hits.append(hit) }
+            #expect(hits.count > 5)
+            for hit in hits {
+                let units = Array(try await fixture.library.displayChapter(bookID: book.id, index: hit.chapterIndex).text.utf16)
+                #expect(hit.snippet == TextSearch.snippet(of: hit.utf16Range, in: units).text)
+                let breaks = WordSegmenter().boundaries(of: 0..<units.count, in: units)
+                let range = TextSearch.snippetRange(of: hit.utf16Range, in: units)
+                for edge in [range.lowerBound, range.upperBound] where edge > 0 && edge < units.count {
+                    let around = [units[edge - 1], units[edge]].compactMap { Unicode.Scalar($0) }
+                    if around.count == 2, around.allSatisfy(\.properties.isIdeographic) {
+                        #expect(breaks.contains(edge), "\(hit.snippet)")
+                    }
+                }
+                snippets.append(hit.snippet)
+            }
+        }
+        for cut in ["…子去了", "…柳枯了", "为什…", "…移了", "日子从饭…", "凝然的双…"] {
+            #expect(!snippets.contains { $0.contains(cut) }, "\(cut)")
+        }
+        for expected in [
+            "…燕子去了，有再来的时候；杨柳枯了，有再青的时候；桃花谢了，有再开的时候。但是，聪明的，…",
+            "…杨柳枯了，有再青的时候；桃花谢了，有再开的时候。但是，聪明的，你告诉我，我们的日子为什么…",
+            "…我也茫茫然跟着旋转。于是——洗手的时候，日子从水盆里过去；吃饭的时候，日子从饭碗里过去；…",
+            "…——洗手的时候，日子从水盆里过去；吃饭的时候，日子从饭碗里过去；默默时，便从凝然的双眼前过去。…",
+        ] {
+            #expect(snippets.contains(expected), "\(expected)")
+        }
     }
 
     @Test func aBookThatIsNotThereEndsTheSearch() async throws {

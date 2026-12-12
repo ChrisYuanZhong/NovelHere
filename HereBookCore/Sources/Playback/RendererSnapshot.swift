@@ -27,5 +27,8 @@ package struct RendererSnapshot: Sendable, Equatable {
     package var playerStartCount: Int
     /// Buffers the player node held when it was last started.
     package var buffersAtLastStart: Int
+    /// Graphs built since the renderer was made: a new one after a rebuild, an engine
+    /// configuration change, a lost output or a failed play.
+    package var graphsBuilt: Int
     package var items: [Item]
 }

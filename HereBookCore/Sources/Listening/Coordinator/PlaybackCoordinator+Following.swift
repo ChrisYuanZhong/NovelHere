@@ -51,6 +51,9 @@ extension PlaybackCoordinator {
         case .engineReset(let lastPosition):
             record(PlaybackDiagnostic.Event(event))
             await engineReset(lastPosition: lastPosition)
+        case .outputLost(let inARow):
+            // Recorded only: the `engineReset` that follows is the answer.
+            record(PlaybackDiagnostic.Event(event), value: Double(inARow))
         }
     }
 

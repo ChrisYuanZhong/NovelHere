@@ -65,6 +65,79 @@ import TTSPlanning
         #expect(harness.coordinator.snapshot.state == .paused)
     }
 
+    /// As built (PLAN 6.9, no owner decision yet): the minutes run on while paused, a resume
+    /// keeps the same deadline, and minutes that run out while paused only end the timer;
+    /// the next play has none.
+    @Test func minutesRunOnWhilePausedAndRunningOutThenOnlyEndsTheTimer() async throws {
+        let harness = await Self.harness()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        await harness.coordinator.setSleepTimer(.minutes(15))
+        await harness.advance(to: 200)
+        await harness.coordinator.pause()
+        await harness.advance(to: 700)
+        _ = try await harness.coordinator.play()
+        await harness.settle()
+        #expect(harness.coordinator.snapshot.sleepTimer?.secondsLeft == 300)
+
+        await harness.coordinator.pause()
+        harness.renderer.clearCalls()
+        await harness.advance(to: 1_000)
+        #expect(harness.lifecycleEvents.contains(.sleepTimerFired))
+        #expect(harness.coordinator.snapshot.sleepTimer == nil)
+        #expect(!harness.renderer.calls.contains(Self.fadeOut))
+        #expect(!harness.renderer.calls.contains(.play))
+        #expect(harness.coordinator.snapshot.state == .paused)
+        _ = try await harness.coordinator.play()
+        await harness.settle()
+        await harness.advance(by: 3_600)
+        #expect(!harness.renderer.calls.contains(Self.fadeOut))
+    }
+
+    /// Minutes that run out while the app is suspended, paused: the timer's task wakes only
+    /// with the event that woke the app (a play from the lock screen), which can reach the
+    /// coordinator first. The time was up before that play, so the timer ends first and the
+    /// play plays on, not faded out and paused at once.
+    @Test func minutesThatRanOutUnseenDoNotFadeOutThePlayThatWokeTheApp() async throws {
+        let harness = await Self.harness()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        await harness.coordinator.setSleepTimer(.minutes(1))
+        await harness.coordinator.pause()
+        await harness.advance(to: 150)
+        harness.renderer.clearCalls()
+        // Suspended: the deadline passes with no due work done, and the play comes first.
+        harness.clock.advance(to: 400)
+        _ = try await harness.coordinator.play()
+        await harness.settle()
+        #expect(harness.lifecycleEvents.contains(.sleepTimerFired))
+        #expect(harness.coordinator.snapshot.sleepTimer == nil)
+        #expect(harness.renderer.calls.contains(.play))
+        await harness.advance(by: JoinPolicy.fadeOutSeconds + 1)
+        #expect(!harness.renderer.calls.contains(Self.fadeOut))
+        #expect(!harness.renderer.calls.contains(.pause))
+        #expect(harness.coordinator.snapshot.state != .paused)
+    }
+
+    /// The same inside a call: minutes that ran out unseen keep the call's end from resuming,
+    /// as minutes that run out on time do.
+    @Test func minutesThatRanOutUnseenDuringACallKeepItsEndFromResuming() async throws {
+        let harness = await Self.harness()
+        _ = try await harness.openAndPlay()
+        await harness.play(item: 0)
+        await harness.coordinator.setSleepTimer(.minutes(1))
+        await harness.coordinator.handle(.interruptionBegan())
+        await harness.settle()
+        harness.renderer.clearCalls()
+        harness.clock.advance(to: 400)
+        await harness.coordinator.handle(.interruptionEnded(shouldResume: true))
+        await harness.settle()
+        #expect(harness.lifecycleEvents.contains(.sleepTimerFired))
+        #expect(!harness.renderer.calls.contains(.play))
+        #expect(harness.coordinator.snapshot.state == .paused)
+        #expect(harness.coordinator.snapshot.sleepTimer == nil)
+    }
+
     @Test func aCommandDuringTheFadeBringsTheLevelBack() async throws {
         let harness = await Self.harness()
         _ = try await harness.openAndPlay()

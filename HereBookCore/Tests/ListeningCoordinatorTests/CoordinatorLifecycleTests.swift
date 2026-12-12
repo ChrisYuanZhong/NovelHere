@@ -203,6 +203,31 @@ import TTSPlanning
         #expect(harness.pieces.played.count == 1)
     }
 
+    /// A lost output (the renderer's output watch) is recorded with its count, so a device's
+    /// diagnostics tell it from a configuration change; the reset that follows is the answer,
+    /// as for any other.
+    @Test func aLostOutputIsRecordedAndItsResetAnswered() async throws {
+        let harness = try await Self.playing()
+        let old = harness.queue.map(\.id)
+        let last = RenderPosition(item: old[0], sample: CanonicalAudio.sampleCount(forSeconds: 4.5))
+        harness.renderer.clearCalls()
+        await harness.deliver(.outputLost(inARow: 2))
+        #expect(harness.renderer.calls.isEmpty)
+        #expect(harness.coordinator.snapshot.state == .playing)
+        let lost = harness.diagnostics.events.compactMap { event -> PlaybackDiagnostic? in
+            if case .playback(let playback) = event, playback.event == .outputLost { playback } else { nil }
+        }
+        #expect(lost == [PlaybackDiagnostic(.outputLost, value: 2)])
+
+        await harness.deliver(.engineReset(lastPosition: last))
+        let calls = harness.renderer.calls
+        let stop = try #require(calls.firstIndex(of: .stop))
+        let play = try #require(calls.firstIndex(of: .play))
+        #expect(stop < play)
+        #expect(harness.queue.first?.cloudRun?.plan.firstEntry == 2)
+        #expect(Array(harness.playbackEvents.suffix(2)) == [.outputLost, .engineReset])
+    }
+
     @Test func aMediaServicesResetRebuildsTheGraph() async throws {
         let harness = try await Self.playing()
         await harness.coordinator.handle(.mediaServicesReset)

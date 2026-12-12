@@ -177,16 +177,32 @@ final class GrowingSource: PCMSource {
     }
 }
 
+/// The time the renderer's output watch reads (`ProcessInfo.systemUptime` on a device),
+/// moved by the test.
+final class ManualUptime: Sendable {
+    private let seconds = Mutex<TimeInterval>(1_000)
+
+    var now: TimeInterval { seconds.withLock { $0 } }
+
+    func advance(by interval: TimeInterval) {
+        seconds.withLock { $0 += interval }
+    }
+}
+
 /// An offline renderer with the events it has sent, and the waiting a test needs between
 /// "the source has audio" and "the renderer holds it".
 final class OfflineRig: Sendable {
     static let quantum = 512
 
-    let renderer = EngineAudioRenderer(offlineMaximumFrameCount: quantum)
+    let renderer: EngineAudioRenderer
     let events = Collected<RendererEvent>()
     private let consumer: Task<Void, Never>
 
-    init() async {
+    /// With `uptime`, the renderer's output is watched on the passes `runTimedPass` runs.
+    init(uptime: ManualUptime? = nil) async {
+        var now: (@Sendable () -> TimeInterval)?
+        if let uptime { now = { uptime.now } }
+        renderer = EngineAudioRenderer(offlineMaximumFrameCount: Self.quantum, uptime: now)
         let stream = await renderer.events()
         let events = events
         consumer = Task {

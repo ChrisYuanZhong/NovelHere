@@ -30,7 +30,17 @@ struct FirstRunView: View {
                 .padding()
                 .padding(.top, 40)
             }
-            .safeAreaBar(edge: .bottom) { choices }
+            .safeAreaBar(edge: .bottom) {
+                // The two buttons go while Add Voice is up: its small sheet sits over them, and
+                // their glass showed through the sheet's (Add a Server Voice as a blue blur);
+                // where this screen is a card (an iPad) they stood just above the sheet's
+                // grabber. They come back as the sheet goes.
+                choices
+                    .opacity(isAddingVoice ? 0 : 1)
+                    .allowsHitTesting(!isAddingVoice)
+                    .accessibilityHidden(isAddingVoice)
+                    .animation(.default, value: isAddingVoice)
+            }
             .sheet(isPresented: $isAddingVoice) {
                 AddVoiceSheet(
                     onCancel: { isAddingVoice = false },
