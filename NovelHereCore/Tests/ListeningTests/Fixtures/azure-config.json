@@ -1,0 +1,26 @@
+{
+  "_ClassName": "JxdAdvCustomTTS",
+  "_TTSName": "测试 Azure 晓晓",
+  "_TTSConfigID": "nh-test-azure-xiaoxiao",
+  "ttsConfigGroup": "测试",
+  "maxWordCount": "300",
+  "ttsHandles": [
+    {
+      "url": "https://westus.tts.speech.microsoft.com/cognitiveservices/v1",
+      "method": 0,
+      "requestByWebView": 0,
+      "parser": { "playData": "ResponseData" },
+      "params": {
+        "text": "<speak version=\"1.0\" xmlns=\"http://www.w3.org/2001/10/synthesis\" xml:lang=\"zh-CN\"><voice name=\"zh-CN-XiaoxiaoNeural\">%@content&</voice></speak>"
+      },
+      "httpConfigs": {
+        "customFormatParams": "params[text]",
+        "headers": {
+          "Content-Type": "application/ssml+xml",
+          "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3",
+          "Ocp-Apim-Subscription-Key": "placeholder-test-key-for-novelhere-tests"
+        }
+      }
+    }
+  ]
+}
