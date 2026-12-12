@@ -6403,13 +6403,13 @@
         }
       }
     },
-    "Leave empty for the length set on NovelHere's Siri Shortcuts page." : {
+    "Leave empty for the length set for shortcuts in NovelHere." : {
       "comment" : "Sleep Timer parameter's description in the Shortcuts app.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "留空则使用 NovelHere“Siri 快捷指令”页面中设定的时长。"
+            "value" : "留空则使用 NovelHere 中为快捷指令设定的时长。"
           }
         }
       }
@@ -6994,13 +6994,13 @@
         }
       }
     },
-    "Moves back or forward by the steps set for Siri in NovelHere, or to the last or next sentence, paragraph or chapter." : {
+    "Moves back or forward by the steps set for shortcuts in NovelHere, or to the last or next sentence, paragraph or chapter." : {
       "comment" : "NavigateIntent's description in the Shortcuts app (requests-9: Siri's own steps).",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按 NovelHere 中为 Siri 设定的步长后退或前进，或跳到上一句、下一句、上一段、下一段、上一章或下一章。"
+            "value" : "按 NovelHere 中为快捷指令设定的步长后退或前进，或跳到上一句、下一句、上一段、下一段、上一章或下一章。"
           }
         }
       }
@@ -8520,18 +8520,18 @@
         }
       }
     },
-    "Pauses listening. Continue later with Siri, a shortcut or the lock screen." : {
+    "Pauses listening. Continue later with a shortcut or the lock screen." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pauses listening. Continue later with Siri, a shortcut or the lock screen."
+            "value" : "Pauses listening. Continue later with a shortcut or the lock screen."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "暂停收听。之后可以用 Siri、快捷指令或锁定屏幕继续。"
+            "value" : "暂停收听。之后可以用快捷指令或锁定屏幕继续。"
           }
         }
       }

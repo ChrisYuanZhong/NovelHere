@@ -18,8 +18,9 @@
 #   A run replaces an earlier export-only run of the same build; it never deletes a folder
 #   that holds an upload (the archive there is the only copy of that build's dSYMs).
 # - Before anything is exported, the archive is checked: its team and bundle ID, the app's
-#   bundle ID, version, build and signing team, and its binary (check-binary.sh: no coverage
-#   counters, no DEBUG-only code).
+#   bundle ID, version, build and signing team, its binary (check-binary.sh: no coverage
+#   counters, no DEBUG-only code) and its App Intents text (check-intents.py: no description
+#   says "Siri", which App Store Connect refuses in processing, after the upload).
 # - --upload: uploads with the account signed in to Xcode, then tags v<version>-build<N>
 #   (a local tag; push it yourself). Any run is refused when that tag exists or that build's
 #   folder holds an upload: App Store Connect takes each build number once.
@@ -148,6 +149,7 @@ expect "the app's version" "$(value "$app/Info.plist" CFBundleShortVersionString
 expect "the app's build" "$(value "$app/Info.plist" CFBundleVersion)" "$build"
 expect "the app's signing team" "$(codesign -dvv "$app" 2>&1 | awk -F= '$1 == "TeamIdentifier" { print $2 }')" "$team"
 "$script_dir/check-binary.sh" "$app" || fail "the binary check failed; nothing was exported"
+python3 -I "$script_dir/check-intents.py" "$app" || fail "the App Intents check failed; nothing was exported"
 
 # MARK: Export, and with --upload, upload
 

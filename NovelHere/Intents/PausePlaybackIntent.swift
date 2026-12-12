@@ -8,7 +8,7 @@ import ListeningCoordinator
 /// stays registered.
 struct PausePlaybackIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Audiobook Pause"
-    static let description = IntentDescription("Pauses listening. Continue later with Siri, a shortcut or the lock screen.")
+    static let description = IntentDescription("Pauses listening. Continue later with a shortcut or the lock screen.")
     static let supportedModes: IntentModes = .background
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
