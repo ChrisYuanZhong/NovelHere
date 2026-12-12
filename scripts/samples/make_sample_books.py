@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Builds the two sample books HereBook adds at a fresh install (PLAN decision 116).
+"""Builds the two sample books NovelHere adds at a fresh install (PLAN decision 116).
 
-    python3 scripts/samples/make_sample_books.py          # writes HereBook/SampleBooks/*.epub
+    python3 scripts/samples/make_sample_books.py          # writes NovelHere/SampleBooks/*.epub
     python3 scripts/samples/make_sample_books.py --check  # fails if the committed files differ
 
 Each book is a small EPUB 3 made from a source text in scripts/samples/source/: a line that
@@ -23,7 +23,7 @@ from xml.sax.saxutils import escape
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 SOURCES = REPOSITORY / "scripts" / "samples" / "source"
-OUTPUT = REPOSITORY / "HereBook" / "SampleBooks"
+OUTPUT = REPOSITORY / "NovelHere" / "SampleBooks"
 
 # The stamp every book and every zip entry carries, so a rebuild changes nothing.
 MODIFIED = "2026-12-10T00:00:00Z"

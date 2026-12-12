@@ -1,5 +1,5 @@
 #!/bin/bash
-# HereBook's App Store release (README "Release"): archive, check, export, and only with
+# NovelHere's App Store release (README "Release"): archive, check, export, and only with
 # --upload, upload to App Store Connect and tag the commit.
 #
 #   scripts/release/release.sh <TEAM_ID> [--upload]
@@ -37,7 +37,7 @@ fi
 
 set -euo pipefail
 
-readonly bundle_id="com.chriszhong.HereBook"
+readonly bundle_id="com.chriszhong.NovelHere"
 readonly refused_teams_file="$(cd "$(dirname "$0")" && pwd)/refused-teams.local.txt"
 
 fail() {
@@ -70,7 +70,7 @@ done
 
 [ -n "$team" ] || fail "no team ID: pass the personal paid team's ID (developer.apple.com/account > Membership details)"
 team=$(printf '%s' "$team" | tr '[:lower:]' '[:upper:]')
-[ -f "$refused_teams_file" ] || fail "missing $refused_teams_file: list the team IDs HereBook must never be released under, one per line"
+[ -f "$refused_teams_file" ] || fail "missing $refused_teams_file: list the team IDs NovelHere must never be released under, one per line"
 # Only letters and digits count, so a byte order mark, CRLF line ends or spaces can't hide an
 # ID. Each line that is not blank must be a team ID, and the file must list one: it fails safe.
 refused_count=0
@@ -79,9 +79,9 @@ while IFS= read -r refused || [ -n "$refused" ]; do
     [ -n "$refused" ] || continue
     [[ $refused =~ ^[A-Z0-9]{10}$ ]] || fail "$refused_teams_file has a line that is not a team ID (10 letters and digits)"
     refused_count=$((refused_count + 1))
-    [ "$team" != "$refused" ] || fail "$team is on the refused list (refused-teams.local.txt): HereBook is released only under the personal team"
+    [ "$team" != "$refused" ] || fail "$team is on the refused list (refused-teams.local.txt): NovelHere is released only under the personal team"
 done <"$refused_teams_file"
-[ "$refused_count" -gt 0 ] || fail "$refused_teams_file lists no team IDs: list the team IDs HereBook must never be released under, one per line"
+[ "$refused_count" -gt 0 ] || fail "$refused_teams_file lists no team IDs: list the team IDs NovelHere must never be released under, one per line"
 [[ $team =~ ^[A-Z0-9]{10}$ ]] || fail "'$team' is not a team ID (10 letters and digits)"
 
 # MARK: The repository
@@ -89,24 +89,24 @@ done <"$refused_teams_file"
 script_dir=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$script_dir/../.." && pwd)
 cd "$root"
-[ -d HereBook.xcodeproj ] || fail "$root is not the HereBook repository"
+[ -d NovelHere.xcodeproj ] || fail "$root is not the NovelHere repository"
 [ -z "$(git status --porcelain)" ] || fail "the working tree is not clean (git status): commit first, so the build number says what was built"
 head=$(git rev-parse HEAD)
 
 # Every DEBUG launch argument the code reads is one check-binary.sh looks for.
 markers=$("$script_dir/check-binary.sh" --markers)
-for key in $(grep -rhoE '"HB[A-Za-z]+"' --include='*.swift' HereBook HereBookCore/Sources | tr -d '"' | sort -u || true); do
+for key in $(grep -rhoE '"HB[A-Za-z]+"' --include='*.swift' NovelHere NovelHereCore/Sources | tr -d '"' | sort -u || true); do
     grep -qx "$key" <<<"$markers" || fail "check-binary.sh does not look for the launch argument $key: add it to its list"
 done
 
 build=$(git rev-list --count HEAD)
-version=$(xcodebuild -showBuildSettings -project HereBook.xcodeproj -target HereBook -configuration Release 2>/dev/null |
+version=$(xcodebuild -showBuildSettings -project NovelHere.xcodeproj -target NovelHere -configuration Release 2>/dev/null |
     awk -F' = ' '$1 ~ /^ *MARKETING_VERSION$/ && !seen { print $2; seen = 1 }' || true)
 [ -n "$version" ] || fail "could not read MARKETING_VERSION"
 tag="v$version-build$build"
 out="$root/build/release/$tag"
-archive="$out/HereBook.xcarchive"
-app="$archive/Products/Applications/HereBook.app"
+archive="$out/NovelHere.xcarchive"
+app="$archive/Products/Applications/NovelHere.app"
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
     fail "tag $tag exists: build $build was uploaded already, and App Store Connect takes a build number once. Commit, then run again."
 fi
@@ -119,9 +119,9 @@ mkdir -p "$out"
 
 # MARK: Archive
 
-echo "release: archiving HereBook $version ($build) for team $team (log: $out/archive.log)"
+echo "release: archiving NovelHere $version ($build) for team $team (log: $out/archive.log)"
 if ! xcodebuild archive \
-    -project HereBook.xcodeproj -scheme HereBook -configuration Release \
+    -project NovelHere.xcodeproj -scheme NovelHere -configuration Release \
     -destination 'generic/platform=iOS' -archivePath "$archive" -allowProvisioningUpdates \
     DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$build" \
     >"$out/archive.log" 2>&1; then
@@ -140,7 +140,7 @@ expect() {
     echo "release: $1: $2"
 }
 
-[ -d "$app" ] || fail "the archive has no HereBook.app"
+[ -d "$app" ] || fail "the archive has no NovelHere.app"
 expect "the archive's team" "$(value "$archive/Info.plist" ApplicationProperties:Team)" "$team"
 expect "the archive's bundle ID" "$(value "$archive/Info.plist" ApplicationProperties:CFBundleIdentifier)" "$bundle_id"
 expect "the app's bundle ID" "$(value "$app/Info.plist" CFBundleIdentifier)" "$bundle_id"
@@ -164,8 +164,8 @@ if ! xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$loc
     tail -n 30 "$out/export.log" >&2
     fail "the export failed (log: $out/export.log)"
 fi
-ipa="$out/export/HereBook.ipa"
-[ -f "$ipa" ] || fail "the export made no HereBook.ipa (log: $out/export.log)"
+ipa="$out/export/NovelHere.ipa"
+[ -f "$ipa" ] || fail "the export made no NovelHere.ipa (log: $out/export.log)"
 echo "release: exported $ipa"
 
 if [ "$upload" -eq 0 ]; then
@@ -180,5 +180,5 @@ if ! xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$opt
     fail "the upload failed (log: $out/upload.log)"
 fi
 [ "$(git rev-parse HEAD)" = "$head" ] || fail "HEAD moved during the release; not tagged"
-git tag -a "$tag" -m "HereBook $version ($build), uploaded to App Store Connect" "$head"
-echo "release: uploaded HereBook $version ($build) and tagged $tag (git push origin $tag to share the tag)"
+git tag -a "$tag" -m "NovelHere $version ($build), uploaded to App Store Connect" "$head"
+echo "release: uploaded NovelHere $version ($build) and tagged $tag (git push origin $tag to share the tag)"

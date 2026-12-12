@@ -1,23 +1,23 @@
 #!/bin/bash
-# What must never ship in HereBook's App Store build (README "Release"; release.sh runs this
+# What must never ship in NovelHere's App Store build (README "Release"; release.sh runs this
 # on the archive before anything is exported): coverage counters (`__llvm_prf` sections, from
 # a build with code coverage on) and DEBUG-only code, found by its strings.
 #
-#   scripts/release/check-binary.sh path/to/HereBook.app   names what it found and exits 1;
+#   scripts/release/check-binary.sh path/to/NovelHere.app   names what it found and exits 1;
 #                                                          prints "clean" and exits 0 if none
 #   scripts/release/check-binary.sh --markers              prints the strings it looks for
 #
 # The strings: every DEBUG launch argument (`-HB...`, read only inside `#if DEBUG`; listed in
-# HereBook/AppModel+Debug.swift; release.sh refuses to run when the code reads one this list
+# NovelHere/AppModel+Debug.swift; release.sh refuses to run when the code reads one this list
 # lacks), the DEBUG fixtures, and the names of DEBUG-only types. An optimized build folds a
 # string literal of 15 bytes or fewer into instructions, so in a Release build the longer
 # names and the type names (which the Swift metadata keeps) are the ones that find DEBUG
 # code; the short ones find an unoptimized build. Checked 2026-12-10: a Release build with
 # DEBUG compiled in shows 44 of these strings, a Debug build 66, a Release archive none.
-# Coverage: `xcodebuild build -scheme HereBook` instruments even Release (the scheme's
+# Coverage: `xcodebuild build -scheme NovelHere` instruments even Release (the scheme's
 # generated test plan gathers coverage); `xcodebuild archive` does not, and that archive
 # was clean.
-# (HBImportConfig, removed by decision 87, and addFixtureVoices, a function name the
+# (NHImportConfig, removed by decision 87, and addFixtureVoices, a function name the
 # mangling splits, match nothing today; they stay listed in case they come back as strings.)
 #
 # Sourced, this file runs nothing. Run by zsh, it stops: zsh ends a script at a top-level
@@ -35,58 +35,58 @@ set -euo pipefail
 
 markers() {
     cat <<'MARKERS'
-HBAddAzureVoice
-HBAddReplacement
-HBAddReplacementAfter
-HBAheadTargetOverride
-HBAzureBudget
-HBAzureBudgetRemainder
-HBAzureBudgetReset
-HBDownloadCapCharacters
-HBDownloadFont
-HBDownloadHours
-HBDownloadStates
-HBFakeActiveVoice
-HBFakeContinuedTask
-HBFakeContinuedTaskAttachDelay
-HBFakeContinuedTaskExpiry
-HBFakePath
-HBFakeReaderSheet
-HBFontAllowCellular
-HBFontDownloadFail
-HBFontNetwork
-HBFontReport
-HBGrantConsent
-HBImportBook
-HBImportConfig
-HBInitialTab
-HBInjectDownloadFault
-HBLoseAudioOutput
-HBMeasureLocalRates
-HBNoticeAXProbe
-HBOpenContents
-HBOpenFirstBook
-HBOpenReaderPlayer
-HBPageTurn
-HBPagedBenchScrub
-HBPlay
-HBPlayFirst
-HBPostDownloadNotification
-HBRemotePlayAfter
-HBRequestSizeOverride
-HBResetData
-HBReturnBench
-HBScrollBench
-HBScrollBenchScrub
-HBSeedVoiceList
-HBSetRateAfter
-HBShowClearQuestion
-HBShowFirstRun
-HBShowNotice
-HBShowNoticeHold
-HBStopAfter
-HBVerifyVoices
-HBVoiceListStub
+NHAddAzureVoice
+NHAddReplacement
+NHAddReplacementAfter
+NHAheadTargetOverride
+NHAzureBudget
+NHAzureBudgetRemainder
+NHAzureBudgetReset
+NHDownloadCapCharacters
+NHDownloadFont
+NHDownloadHours
+NHDownloadStates
+NHFakeActiveVoice
+NHFakeContinuedTask
+NHFakeContinuedTaskAttachDelay
+NHFakeContinuedTaskExpiry
+NHFakePath
+NHFakeReaderSheet
+NHFontAllowCellular
+NHFontDownloadFail
+NHFontNetwork
+NHFontReport
+NHGrantConsent
+NHImportBook
+NHImportConfig
+NHInitialTab
+NHInjectDownloadFault
+NHLoseAudioOutput
+NHMeasureLocalRates
+NHNoticeAXProbe
+NHOpenContents
+NHOpenFirstBook
+NHOpenReaderPlayer
+NHPageTurn
+NHPagedBenchScrub
+NHPlay
+NHPlayFirst
+NHPostDownloadNotification
+NHRemotePlayAfter
+NHRequestSizeOverride
+NHResetData
+NHReturnBench
+NHScrollBench
+NHScrollBenchScrub
+NHSeedVoiceList
+NHSetRateAfter
+NHShowClearQuestion
+NHShowFirstRun
+NHShowNotice
+NHShowNoticeHold
+NHStopAfter
+NHVerifyVoices
+NHVoiceListStub
 LocalAzureFixture
 addFixtureVoices
 FixtureVoiceIdentity
@@ -112,7 +112,7 @@ MARKERS
 }
 
 usage() {
-    echo "usage: scripts/release/check-binary.sh path/to/HereBook.app | --markers" >&2
+    echo "usage: scripts/release/check-binary.sh path/to/NovelHere.app | --markers" >&2
     exit 2
 }
 

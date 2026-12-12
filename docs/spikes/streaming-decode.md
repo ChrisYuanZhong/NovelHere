@@ -8,7 +8,7 @@
 | Decoder | The system's MP3 decoder through `AVAudioConverter` (`kAudioFormatMPEGLayer3` in, Float32 out), fed one frame per call; frames are cut by `AudioCodec`'s own header reader (`MP3Framer`). No `AudioFileStream`. |
 | Reference | The same bytes written to a temporary file and decoded whole with `AVAudioFile.read(into:)` |
 | Audio | The nine responses of spike a (`TestFixtures/local/spike-audio/`, gitignored): `A_80_run1/2`, `A_300_run1/2`, `A_700_run1`, `A_1000_run1`, `B_escaped_run1`, `B_punctuation_run1`, `B_single_run1`. All MPEG-2 Layer III, 24 kHz, 48 kbit/s, mono, 144-byte frames, no ID3 tag, no Xing/Info frame. |
-| Code | `HereBookCore/Sources/AudioCodec` (`MP3StreamDecoder`), tests `SpikeAudioDecodeGate` and `MP3StreamDecoderTests` in `HereBookCore/Tests/AudioCodecTests` |
+| Code | `NovelHereCore/Sources/AudioCodec` (`MP3StreamDecoder`), tests `SpikeAudioDecodeGate` and `MP3StreamDecoderTests` in `NovelHereCore/Tests/AudioCodecTests` |
 
 ## Gate
 
@@ -100,7 +100,7 @@ Release build (`swift test -c release -Xswiftc -enable-testing`), on the Mac, on
 
 **Decision 81 (2026-12-02) removed this test.** Whether an answer arrived whole is now the connection's fact (a transfer that ended without an error is whole, whatever its audio sounds like), and its bytes are checked as a fact of their format (whole, contiguous frames, `AnalyzedAudio.check`; the format's own tags where encoders write them are part of it, `MP3Metadata`: an ID3v2 tag in front of the first audio frame, APE and ID3v1 tags behind the last; a tag between frames is stray bytes): `docs/cloud-audio-checks.md`. The closing silence decides nothing any more. Two drives showed why: Azure's voice breathed after the last syllable of a long quoted line, the −50 dBFS detector counted the breath as sound, and the 0.27–0.28 s of zeros after it were under the 0.32 s needed at 1.25x, so complete answers were judged cut, bought again and handed to the on-device voice. URLSession was re-measured for every way a body can end early (`docs/cloud-audio-checks.md`, "What the connection reports"): a chunked HTTP/1.1 answer that loses its last chunk to a close is still reported as a success, but only a sender closes so; the network's failures are errors. What follows is kept as the record of what the threshold was and why.
 
-Measured 2026-11-29 for `AnalyzedAudio.verdict` (PLAN 6.7 "200 received, stream ends early"): on HTTP/1.1 URLSession reports a chunked answer that lost its last chunk as a success, so the audio has to say whether it ended. Same machine; release build; test `CompletenessMeasurement` in `HereBookCore/Tests/AudioCodecTests` (`HB_COMPLETENESS_REPORT=1`), through `PieceAnalyzer` as the app runs it. Silence is `SilenceDetector`'s: 10 ms windows at or below −50 dBFS, at least 60 ms.
+Measured 2026-11-29 for `AnalyzedAudio.verdict` (PLAN 6.7 "200 received, stream ends early"): on HTTP/1.1 URLSession reports a chunked answer that lost its last chunk as a success, so the audio has to say whether it ended. Same machine; release build; test `CompletenessMeasurement` in `NovelHereCore/Tests/AudioCodecTests` (`NH_COMPLETENESS_REPORT=1`), through `PieceAnalyzer` as the app runs it. Silence is `SilenceDetector`'s: 10 ms windows at or below −50 dBFS, at least 60 ms.
 
 **Whole responses.** Trailing silence = the silence run that reaches the last sample.
 

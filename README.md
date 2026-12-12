@@ -1,4 +1,4 @@
-# HereBook
+# NovelHere
 
 A native iOS e-book reader whose main feature is listening. It reads TXT, EPUB, MOBI, AZW3, PDF, FB2, DOCX, RTF, HTML and Markdown books aloud with server voices, Microsoft Azure neural text-to-speech with a key the user supplies or any server with OpenAI's speech API (such as a Qwen3-TTS server the user runs), and falls back to the voices installed on the device when the server's audio cannot be had. The interface is in English and Simplified Chinese.
 
@@ -11,24 +11,24 @@ Status: **milestone 1 is built and checked in the simulator** (2026-11-30): Micr
 | Path | What it is |
 |---|---|
 | `PLAN.md` | Product and technical plan |
-| `HereBookCore/` | Local Swift package with the UI-free logic, tested on macOS with `swift test` |
-| `HereBook/`, `HereBook.xcodeproj` | The iOS app (SwiftUI), linking the `HereBookCore` product. `AppModel` mirrors the facade for the screens; one folder per area: `Library/`, `Reader/` (with `Bar/`, `Scrub/`, `Contents/` and its `Replacements/`, `Appearance/`, `Paged/`, `Scroll/`), `Player/`, `Downloads/`, `Settings/` (with `AddVoice/`, `AzureSetup/` and `OpenAICompatibleSetup/`), `Onboarding/`, with shared wording and the book covers in `Shared/` (a book's own cover, else one generated from its title and author: `GeneratedCover`, `GeneratedCoverLayout`, `GeneratedCoverView`, PLAN decision 117); App Intents, entities and the App Shortcuts in `Intents/`; the Home Screen icon's quick actions (Continue Listening, Sleep Timer) in `HomeScreen/`; the sample books of a fresh install in `SampleBooks/` (made by `scripts/samples/`). `PrivacyInfo.xcprivacy` is the privacy manifest |
-| `HereBookTests/` | App test target (Swift Testing, 832 tests in 102 suites): the intent helpers (chapter naming and targets, play plan, Continue's plan, deadline, option mapping, replies, status summary, the Siri sleep-timer length), the app's pure logic (scrubbing, speed steps and commits, the Azure setup, download texts and the sheet's values, themes, fonts, scroll geometry, contents parts, the iPad's readable width, the search fields' committed text, stored and shown places under text replacements, the replacement editor's draft, the guide's examples and the Replacements page's commits, the sample books' files, the privacy policy's date and that `docs/privacy.html` says what the app says, the support mail's address, the generated covers' colors, type setting (word breaks, short and very long titles, how long it takes) and pictures, the cover cache, what a cover box shows before the lookup answers, and the cover the intents get) and that every sheet, cover and popover sets the app's environment itself, run by the `HereBook` scheme's test action with `-parallel-testing-enabled NO` |
-| `scripts/samples/` | The two public-domain sample books a fresh install starts with (PLAN decision 116): `make_sample_books.py` (Python standard library) builds `HereBook/SampleBooks/AesopsFables.epub` and `ZhuZiqingEssays.epub` from the texts in `source/`, which are used exactly as printed; run `python3 -I scripts/samples/make_sample_books.py` after changing it or a text, and commit the .epub files with it (the app build runs no script). `--check` builds into memory and fails if the committed files differ |
+| `NovelHereCore/` | Local Swift package with the UI-free logic, tested on macOS with `swift test` |
+| `NovelHere/`, `NovelHere.xcodeproj` | The iOS app (SwiftUI), linking the `NovelHereCore` product. `AppModel` mirrors the facade for the screens; one folder per area: `Library/`, `Reader/` (with `Bar/`, `Scrub/`, `Contents/` and its `Replacements/`, `Appearance/`, `Paged/`, `Scroll/`), `Player/`, `Downloads/`, `Settings/` (with `AddVoice/`, `AzureSetup/` and `OpenAICompatibleSetup/`), `Onboarding/`, with shared wording and the book covers in `Shared/` (a book's own cover, else one generated from its title and author: `GeneratedCover`, `GeneratedCoverLayout`, `GeneratedCoverView`, PLAN decision 117); App Intents, entities and the App Shortcuts in `Intents/`; the Home Screen icon's quick actions (Continue Listening, Sleep Timer) in `HomeScreen/`; the sample books of a fresh install in `SampleBooks/` (made by `scripts/samples/`). `PrivacyInfo.xcprivacy` is the privacy manifest |
+| `NovelHereTests/` | App test target (Swift Testing, 832 tests in 102 suites): the intent helpers (chapter naming and targets, play plan, Continue's plan, deadline, option mapping, replies, status summary, the Siri sleep-timer length), the app's pure logic (scrubbing, speed steps and commits, the Azure setup, download texts and the sheet's values, themes, fonts, scroll geometry, contents parts, the iPad's readable width, the search fields' committed text, stored and shown places under text replacements, the replacement editor's draft, the guide's examples and the Replacements page's commits, the sample books' files, the privacy policy's date and that `docs/privacy.html` says what the app says, the support mail's address, the generated covers' colors, type setting (word breaks, short and very long titles, how long it takes) and pictures, the cover cache, what a cover box shows before the lookup answers, and the cover the intents get) and that every sheet, cover and popover sets the app's environment itself, run by the `NovelHere` scheme's test action with `-parallel-testing-enabled NO` |
+| `scripts/samples/` | The two public-domain sample books a fresh install starts with (PLAN decision 116): `make_sample_books.py` (Python standard library) builds `NovelHere/SampleBooks/AesopsFables.epub` and `ZhuZiqingEssays.epub` from the texts in `source/`, which are used exactly as printed; run `python3 -I scripts/samples/make_sample_books.py` after changing it or a text, and commit the .epub files with it (the app build runs no script). `--check` builds into memory and fails if the committed files differ |
 | `scripts/release/` | The App Store release: `release.sh` (archive, check, export, upload with `--upload`), `check-binary.sh` (no coverage counters, no DEBUG-only code) and `ExportOptions.plist`; see "Release" below |
 | `Spikes/` | Throwaway measurement tools |
 | `docs/spikes/` | Written results of the spikes |
 | `docs/index.html`, `docs/privacy.html`, `docs/support.html` | Drafts of the public pages (English and Chinese on each page, static HTML with inline CSS): the privacy policy, with the app's text and its effective date, and the support page. Not published yet (PLAN M9) |
 | `TestFixtures/` | Local-only files (`*.local.json`, gitignored) and their `*.example.json` templates; see "Secrets" below |
 
-Modules in `HereBookCore` (one target each under `Sources/`, tests under `Tests/<Target>Tests`):
+Modules in `NovelHereCore` (one target each under `Sources/`, tests under `Tests/<Target>Tests`):
 
 | Target | Role |
 |---|---|
 | `CoreModel` | Book and chapter model, text normalizer, sentence splitter, voice fingerprint, stable hashes, the legacy Chinese text encodings the importers read (`TextEncodings`), shared constants (request sizes, the retune ladder, Play First), the table of contents outline, the map between a chapter's stored and shown text (`OffsetMap`, PLAN §4.1), reader appearance and themes, and `ByteCountText` (every size the app shows: "0 KB", never "Zero KB") |
 | `TXTImport` | TXT import: encoding detection, chapter detection |
 | `EPUBImport` | EPUB 2/3 import, the HTML converter and CSS engine the HTML-based formats share (the book's own formatting) |
-| `MOBIImport` | MOBI and AZW3 (KF8) import from HereBook's own PalmDB reader |
+| `MOBIImport` | MOBI and AZW3 (KF8) import from NovelHere's own PalmDB reader |
 | `PDFImport` | PDF import as reflowed text through PDFKit |
 | `FB2Import` | FB2 and zipped FB2 import |
 | `DOCXImport` | Word (DOCX) import |
@@ -48,10 +48,10 @@ Modules in `HereBookCore` (one target each under `Sources/`, tests under `Tests/
 | `ListeningShared` (`Sources/Listening/Shared`) | What the scheduler and the coordinator tell each other: the listening demand, chapter audio and coverage, link status, the book-text interface, a test clock |
 | `ListeningScheduler` (`Sources/Listening/Scheduler`) | `SynthesisScheduler`: what to buy next and when (the start, seek and retune ladders), through the gate, limiter and ledger, into the audio store; the running download; ending what a killed process left |
 | `ListeningCoordinator` (`Sources/Listening/Coordinator`) | `PlaybackCoordinator` (`@MainActor`): play, pause, seeks, sleep timer, highlight, the restart of the current sentence after a speed or voice change, Play First between current audio, the Short-term Buffer, downloads and the on-device voice, its notices, the pause/resume lifecycle (PLAN §7), Now Playing and remote commands through adapters |
-| `Listening` (`Sources/Listening/Facade`) | `HereBookServices`, the one object the app uses: library (import, replace with an updated file, delete), reading positions, configs (the Azure and OpenAI-compatible setup and editor API), the cloud consent (no config reaches the scheduler before it), rules, settings and themes, usage, the downloads (`DownloadRunner` and the app adapters it uses, planner and records), storage totals, diagnostics export, and the coordinator |
+| `Listening` (`Sources/Listening/Facade`) | `NovelHereServices`, the one object the app uses: library (import, replace with an updated file, delete), reading positions, configs (the Azure and OpenAI-compatible setup and editor API), the cloud consent (no config reaches the scheduler before it), rules, settings and themes, usage, the downloads (`DownloadRunner` and the app adapters it uses, planner and records), storage totals, diagnostics export, and the coordinator |
 | `SystemAdapters` | The iOS side of the coordinator's adapters, made once at app start by `SystemEnvironment`: Keychain secret store, audio session and its notifications, Now Playing (with the app's generated cover as the artwork of a book without one, drawn by a closure the app passes in), remote commands, background tasks, `BGContinuedProcessingTask` for downloads, free space, background availability, download notifications |
 
-`Tests/IntegrationTests` checks what one module hands to the next, and runs scripted-network simulations of the retry rules (PLAN §6.7) through the gate, the planner, the limiter and the ledger together; `HB_SIM_REPORT=1 swift test --package-path HereBookCore --filter IntegrationTests` prints their figures. Numbers that several modules need are defined once in `CoreModel`: request size limits, buffer thresholds and default provider limits in `ListeningDefaults.swift`, the retry numbers in `RetryDefaults.swift`, the seek and hand-off numbers in `SeekBuyingDefaults.swift`. `CoreModel/PlanningCaps.swift` is the value the gate puts on every permit and the planner plans under.
+`Tests/IntegrationTests` checks what one module hands to the next, and runs scripted-network simulations of the retry rules (PLAN §6.7) through the gate, the planner, the limiter and the ledger together; `NH_SIM_REPORT=1 swift test --package-path NovelHereCore --filter IntegrationTests` prints their figures. Numbers that several modules need are defined once in `CoreModel`: request size limits, buffer thresholds and default provider limits in `ListeningDefaults.swift`, the retry numbers in `RetryDefaults.swift`, the seek and hand-off numbers in `SeekBuyingDefaults.swift`. `CoreModel/PlanningCaps.swift` is the value the gate puts on every permit and the planner plans under.
 
 ## Requirements
 
@@ -62,57 +62,57 @@ Xcode 27.1 or later with the iOS 27 SDK (Swift 6.4). Deployment target iOS 27.0.
 Core package, on the Mac:
 
 ```
-swift build --package-path HereBookCore
-swift test --package-path HereBookCore
+swift build --package-path NovelHereCore
+swift test --package-path NovelHereCore
 ```
 
-One module's tests: `swift test --package-path HereBookCore --filter TTSPlanningTests`.
+One module's tests: `swift test --package-path NovelHereCore --filter TTSPlanningTests`.
 
 Core package for iOS:
 
 ```
-cd HereBookCore
-xcodebuild -scheme HereBookCore -destination 'generic/platform=iOS Simulator' build
+cd NovelHereCore
+xcodebuild -scheme NovelHereCore -destination 'generic/platform=iOS Simulator' build
 ```
 
 The app, in a simulator:
 
 ```
-xcodebuild -project HereBook.xcodeproj -scheme HereBook \
+xcodebuild -project NovelHere.xcodeproj -scheme NovelHere \
   -destination 'platform=iOS Simulator,name=<a simulator on iOS 27>' build
 ```
 
-or open `HereBook.xcodeproj` in Xcode and run. No signing team is set in the project; simulator builds need none, and a device build needs you to pick one in Xcode.
+or open `NovelHere.xcodeproj` in Xcode and run. No signing team is set in the project; simulator builds need none, and a device build needs you to pick one in Xcode.
 
-Debug builds read launch arguments for simulator runs; they are listed with their effects in `HereBook/AppModel+Debug.swift` and do not exist in a Release build (`scripts/release/check-binary.sh` looks for them, and for the DEBUG-only types, in every archive it is given). The main ones:
+Debug builds read launch arguments for simulator runs; they are listed with their effects in `NovelHere/AppModel+Debug.swift` and do not exist in a Release build (`scripts/release/check-binary.sh` looks for them, and for the DEBUG-only types, in every archive it is given). The main ones:
 
 | Argument | Effect |
 |---|---|
-| `-HBResetData 1`, `-HBImportBook <path>`, `-HBOpenFirstBook 1`, `-HBPlay 1`, `-HBInitialTab library\|listen\|settings`, `-HBShowFirstRun 1`, `-HBPageTurn slide\|curl\|none\|scroll\|infiniteScroll` | Launch automation: reset (as a fresh install, so the sample books are added again), import, open, play, the first tab, the page turn |
-| `-HBAddAzureVoice <path>`, `-HBGrantConsent 1` | Adds each Azure voice of the local fixture file with Add Voice (none already listed with its key, host and voice) and gives consent. This spends real quota once a book plays: live runs only, under the spend guard |
-| `-HBAzureBudget requests:characters`, `-HBAzureBudgetReset 1` | The DEBUG, simulator-only spend guard of live Azure runs: armed only when nothing is stored, persistent across launches (not reset by `-HBResetData`), refusing any keyed request beyond it before it is built |
-| `-HBRequestSizeOverride n`, `-HBAheadTargetOverride s` | Smaller later requests and a shorter ahead buffer for live runs |
-| `-HBVoiceListStub ok\|401\|offline\|429\|dns\|nonjson`, `-HBVerifyVoices 1`, `-HBSeedVoiceList 1` | The setup and editor without the network (a voice the setup adds under the stub is saved turned off; `-HBAddAzureVoice`'s voices stay on), one voice-list fetch, and the saved public voice list for the editor |
-| `-HBSetRateAfter seconds:rate`, `-HBFakeActiveVoice fixed`, `-HBMeasureLocalRates 1`, `-HBLoseAudioOutput s[:stays]` | A speed release during playback, the Fixed Speed state, the on-device rate table, and an audio output lost behind the engine's back (as the simulator's when the Mac's output device changed) |
-| `-HBDownloadCapCharacters n`, `-HBDownloadHours h`, `-HBInjectDownloadFault 429:n`, `-HBFakeContinuedTask 1`, `-HBFakePath offline\|satellite\|online@s,…`, `-HBPlayFirst current\|downloads\|<order>` | The download engine's harnesses: a capped range, a download at launch, synthetic 429s, a fake background task, a scripted path (the Mac's network is never touched), Play First's order |
-| `-HBDownloadStates 1`, `-HBShowNotice <kind>`, `-HBShowNoticeHold 1`, `-HBNoticeAXProbe list\|invoke` | UI previews: fake downloads in every state (with `-HBFakeContinuedTask 0` background time is refused; with `-HBFakeContinuedTask none` the active ones run only while HereBook is open, with Keep Downloading in Background), the Play First notice |
-| `-HBOpenContents contents\|bookmarks\|search\|replacements[:new-text\|:new-pronunciation\|:first\|:guide]`, `-HBAddReplacement <kind>:<find>=<replacement>`, `-HBAddReplacementAfter s` | The contents sheet opened on a segment 3 s after the text shows (on the replacements, optionally with the editor or the guide); a replacement committed for the newest book after `-HBOpenFirstBook` (`<kind>` is `text`, `pronunciation`, `regex-text` or `regex-pronunciation`; nothing after the `=` deletes), at once or some seconds later |
-| `-HBScrollBench 1`, `-HBScrollBenchScrub 1`, `-HBFontReport 1\|probe`, `-HBFontDownloadFail 1` | The scroll and scrub bench, the font report, a failing font download |
+| `-NHResetData 1`, `-NHImportBook <path>`, `-NHOpenFirstBook 1`, `-NHPlay 1`, `-NHInitialTab library\|listen\|settings`, `-NHShowFirstRun 1`, `-NHPageTurn slide\|curl\|none\|scroll\|infiniteScroll` | Launch automation: reset (as a fresh install, so the sample books are added again), import, open, play, the first tab, the page turn |
+| `-NHAddAzureVoice <path>`, `-NHGrantConsent 1` | Adds each Azure voice of the local fixture file with Add Voice (none already listed with its key, host and voice) and gives consent. This spends real quota once a book plays: live runs only, under the spend guard |
+| `-NHAzureBudget requests:characters`, `-NHAzureBudgetReset 1` | The DEBUG, simulator-only spend guard of live Azure runs: armed only when nothing is stored, persistent across launches (not reset by `-NHResetData`), refusing any keyed request beyond it before it is built |
+| `-NHRequestSizeOverride n`, `-NHAheadTargetOverride s` | Smaller later requests and a shorter ahead buffer for live runs |
+| `-NHVoiceListStub ok\|401\|offline\|429\|dns\|nonjson`, `-NHVerifyVoices 1`, `-NHSeedVoiceList 1` | The setup and editor without the network (a voice the setup adds under the stub is saved turned off; `-NHAddAzureVoice`'s voices stay on), one voice-list fetch, and the saved public voice list for the editor |
+| `-NHSetRateAfter seconds:rate`, `-NHFakeActiveVoice fixed`, `-NHMeasureLocalRates 1`, `-NHLoseAudioOutput s[:stays]` | A speed release during playback, the Fixed Speed state, the on-device rate table, and an audio output lost behind the engine's back (as the simulator's when the Mac's output device changed) |
+| `-NHDownloadCapCharacters n`, `-NHDownloadHours h`, `-NHInjectDownloadFault 429:n`, `-NHFakeContinuedTask 1`, `-NHFakePath offline\|satellite\|online@s,…`, `-NHPlayFirst current\|downloads\|<order>` | The download engine's harnesses: a capped range, a download at launch, synthetic 429s, a fake background task, a scripted path (the Mac's network is never touched), Play First's order |
+| `-NHDownloadStates 1`, `-NHShowNotice <kind>`, `-NHShowNoticeHold 1`, `-NHNoticeAXProbe list\|invoke` | UI previews: fake downloads in every state (with `-NHFakeContinuedTask 0` background time is refused; with `-NHFakeContinuedTask none` the active ones run only while NovelHere is open, with Keep Downloading in Background), the Play First notice |
+| `-NHOpenContents contents\|bookmarks\|search\|replacements[:new-text\|:new-pronunciation\|:first\|:guide]`, `-NHAddReplacement <kind>:<find>=<replacement>`, `-NHAddReplacementAfter s` | The contents sheet opened on a segment 3 s after the text shows (on the replacements, optionally with the editor or the guide); a replacement committed for the newest book after `-NHOpenFirstBook` (`<kind>` is `text`, `pronunciation`, `regex-text` or `regex-pronunciation`; nothing after the `=` deletes), at once or some seconds later |
+| `-NHScrollBench 1`, `-NHScrollBenchScrub 1`, `-NHFontReport 1\|probe`, `-NHFontDownloadFail 1` | The scroll and scrub bench, the font report, a failing font download |
 
-DEBUG logs (subsystem `com.chriszhong.HereBook`) carry numbers, ids and states only, never book text or a key: categories `Startup` (the startup trace; `python3 -I <scripts>/startup-trace.py` makes a table of it), `Scrub`, `Haptics`, `Reader`, `Downloads`, `RemoteCommands` (every lock screen, headphone and car command received), `Playback` (an audio output lost while playing, logged in Release builds too), `DebugListening`, `DebugVoices`, `DebugDownloads`, `NoticeDebug`, `ScrollBench`, `FontReport`.
+DEBUG logs (subsystem `com.chriszhong.NovelHere`) carry numbers, ids and states only, never book text or a key: categories `Startup` (the startup trace; `python3 -I <scripts>/startup-trace.py` makes a table of it), `Scrub`, `Haptics`, `Reader`, `Downloads`, `RemoteCommands` (every lock screen, headphone and car command received), `Playback` (an audio output lost while playing, logged in Release builds too), `DebugListening`, `DebugVoices`, `DebugDownloads`, `NoticeDebug`, `ScrollBench`, `FontReport`.
 
-A few tests read a large EPUB that is not part of the repository and are skipped when it cannot be found. Its location comes from the environment variable `HEREBOOK_TEST_EPUB=/path/to/book.epub`, or else from the key `testEPUB` in `TestFixtures/paths.local.json` (gitignored; copy `TestFixtures/paths.example.json` and edit it). Book files are never added to the repository.
+A few tests read a large EPUB that is not part of the repository and are skipped when it cannot be found. Its location comes from the environment variable `NOVELHERE_TEST_EPUB=/path/to/book.epub`, or else from the key `testEPUB` in `TestFixtures/paths.local.json` (gitignored; copy `TestFixtures/paths.example.json` and edit it). Book files are never added to the repository.
 
-No test calls a network service unless asked to. `HEREBOOK_LIVE_AZURE=1` enables the live Azure tests (`LiveAzureTests`, `LiveServicesTests`); they read the voice and its key from `TestFixtures/azure-tts.local.json` with the DEBUG fixture loader (`LocalAzureFixture`), send at most two short requests per run and print sizes and timings only.
+No test calls a network service unless asked to. `NOVELHERE_LIVE_AZURE=1` enables the live Azure tests (`LiveAzureTests`, `LiveServicesTests`); they read the voice and its key from `TestFixtures/azure-tts.local.json` with the DEBUG fixture loader (`LocalAzureFixture`), send at most two short requests per run and print sizes and timings only.
 
 ## Release
 
 `scripts/release/release.sh <TEAM_ID> [--upload]` makes an App Store build from a clean tree (run it with bash or directly; it runs nothing when sourced and refuses to run under zsh):
 
-1. Refuses an empty team ID and any team ID listed in `scripts/release/refused-teams.local.txt` (gitignored; the run stops when it is missing, lists no ID, or has a line that is not a team ID): HereBook is released only under the owner's personal paid team (developer.apple.com/account > Membership details). Refuses a working tree with changes or untracked files.
+1. Refuses an empty team ID and any team ID listed in `scripts/release/refused-teams.local.txt` (gitignored; the run stops when it is missing, lists no ID, or has a line that is not a team ID): NovelHere is released only under the owner's personal paid team (developer.apple.com/account > Membership details). Refuses a working tree with changes or untracked files.
 2. Archives the Release configuration for `generic/platform=iOS` with automatic signing for that team. The version is the project's `MARKETING_VERSION`; the build number is the commit count (`git rev-list --count HEAD`), so commit before every new upload.
-3. Checks the archive before it is exported: its team and bundle ID (`com.chriszhong.HereBook`), the app's bundle ID, version, build and signing team, and `scripts/release/check-binary.sh` on the app: no `__llvm_prf` sections (coverage counters) and none of the DEBUG-only strings (every `-HB…` launch argument, the Azure fixture and spend guard, the debug types). It also refuses to run when the code reads a `"HB…"` launch argument that `check-binary.sh` does not list.
-4. Exports a signed `HereBook.ipa` with `scripts/release/ExportOptions.plist` (method `app-store-connect`, automatic signing, `manageAppVersionAndBuildNumber` false, its `teamID` filled from the argument) into `build/release/v<version>-build<N>/export/`, which is gitignored, with the archive and the logs.
+3. Checks the archive before it is exported: its team and bundle ID (`com.chriszhong.NovelHere`), the app's bundle ID, version, build and signing team, and `scripts/release/check-binary.sh` on the app: no `__llvm_prf` sections (coverage counters) and none of the DEBUG-only strings (every `-HB…` launch argument, the Azure fixture and spend guard, the debug types). It also refuses to run when the code reads a `"HB…"` launch argument that `check-binary.sh` does not list.
+4. Exports a signed `NovelHere.ipa` with `scripts/release/ExportOptions.plist` (method `app-store-connect`, automatic signing, `manageAppVersionAndBuildNumber` false, its `teamID` filled from the argument) into `build/release/v<version>-build<N>/export/`, which is gitignored, with the archive and the logs.
 5. Only with `--upload`: uploads the build to App Store Connect with the account signed in to Xcode (the app record must exist), then tags the commit `v<version>-build<N>` (a local tag: `git push origin <tag>` shares it). A run is refused when that tag already exists or the build's folder holds an upload (its archive keeps that build's dSYMs), since App Store Connect takes each build number once.
 
 Without `--upload` the build is not uploaded (automatic signing still talks to Apple for the certificate and profile); run it again with `--upload` to upload that build and tag it.

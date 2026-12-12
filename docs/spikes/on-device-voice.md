@@ -8,7 +8,7 @@
 | iOS simulator | iPhone 18 Pro, iOS 27.2: the provider's tests only, through `xcodebuild test` (see the end) |
 | Not run | An iPhone, a session without a logged-in desktop (SSH only) |
 | Text | Two sentences written for the spike: 18 Chinese characters, 44 English characters |
-| Code | `HereBookCore/Sources/Playback/SystemVoiceProvider.swift` and its tests; the first table comes from a scratch executable that called `write` directly |
+| Code | `NovelHereCore/Sources/Playback/SystemVoiceProvider.swift` and its tests; the first table comes from a scratch executable that called `write` directly |
 
 Each figure is one run unless a range is given.
 
@@ -71,7 +71,7 @@ Measured with a scratch executable calling `write(_:toBufferCallback:)` on the m
 
 ## The rate table (milestone 1, 2026-11-30)
 
-Speed is a synthesis setting (PLAN §6.9): an on-device voice speaks at the listening speed through its utterance rate, so the app needs the speed each rate gives. Measured with `-HBMeasureLocalRates 1` on the iOS 27 simulator (iPhone 17), voice `com.apple.voice.super-compact.zh-CN.Tingting`, the 34-character `LocalSpeechRate.measurementSentence`, speech span only (silence at both ends left out). Multiplier = speech seconds at rate 0.50 (7.684 s) ÷ speech seconds at the rate.
+Speed is a synthesis setting (PLAN §6.9): an on-device voice speaks at the listening speed through its utterance rate, so the app needs the speed each rate gives. Measured with `-NHMeasureLocalRates 1` on the iOS 27 simulator (iPhone 17), voice `com.apple.voice.super-compact.zh-CN.Tingting`, the 34-character `LocalSpeechRate.measurementSentence`, speech span only (silence at both ends left out). Multiplier = speech seconds at rate 0.50 (7.684 s) ÷ speech seconds at the rate.
 
 | rate | speech s | multiplier | | rate | speech s | multiplier |
 |---|---|---|---|---|---|---|
