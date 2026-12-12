@@ -1,5 +1,7 @@
 # NovelHere
 
+Formerly HereBook: renamed on 2026-12-12 (PLAN decision 120).
+
 A native iOS e-book reader whose main feature is listening. It reads TXT, EPUB, MOBI, AZW3, PDF, FB2, DOCX, RTF, HTML and Markdown books aloud with server voices, Microsoft Azure neural text-to-speech with a key the user supplies or any server with OpenAI's speech API (such as a Qwen3-TTS server the user runs), and falls back to the voices installed on the device when the server's audio cannot be had. The interface is in English and Simplified Chinese.
 
 The product and technical plan is [PLAN.md](PLAN.md). It is the specification: read the relevant section before changing a module.

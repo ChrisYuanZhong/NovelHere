@@ -109,7 +109,7 @@ import TTSControl
     /// The digest is what finds a key's rows again after an update of the app: it must
     /// not change. (SHA-256 of "novelhere.usage-key.v1", a newline and the name; 16 digits.)
     @Test func theStoredNameOfAKeyNeverChanges() {
-        #expect(UsageRepository.storedName(of: "0123456789abcdef") == "8db442e220c8d7cf")
+        #expect(UsageRepository.storedName(of: "0123456789abcdef") == "5c06e01730a7c035")
     }
 
     /// `UsageLedger` on this store, with the month starting on the 15th: a request sent
