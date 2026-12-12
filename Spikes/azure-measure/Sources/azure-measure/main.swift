@@ -666,7 +666,7 @@ do {
     let config = try SpikeConfig(path: configPath)
     let spike = try Spike(config: config,
                           outDir: URL(fileURLWithPath: value("--out", in: arguments) ?? "out"),
-                          audioDir: URL(fileURLWithPath: value("--audio", in: arguments) ?? "/tmp/hb_spike_audio"))
+                          audioDir: URL(fileURLWithPath: value("--audio", in: arguments) ?? "/tmp/nh_spike_audio"))
     let passages = value("--passages", in: arguments) ?? "passages.txt"
     let idle = Double(value("--idle", in: arguments) ?? "70") ?? 70
     let limit = Int(value("--limit", in: arguments) ?? "30") ?? 30
