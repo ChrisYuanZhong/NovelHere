@@ -581,6 +581,198 @@ struct ScrollGeometryTests {
         #expect(ScrollPlayStart.usesFollowLine(kept: nil, offset: 1, isShown: true))
     }
 
+    /// Decision 118: the book's opening and a switch of the page turn keep the place as a jump
+    /// does but are no jump: Play starts on the follow line once the text is shown. A jump's
+    /// place stays a jump's when laid out again; a new layout of an opening's place does not
+    /// make it one.
+    @Test func anOpeningIsNoJump() {
+        #expect(!ScrollPlayStart.keptJump(after: .opening, keptJumpBefore: nil))
+        #expect(!ScrollPlayStart.keptJump(after: .opening, keptJumpBefore: true))
+        #expect(ScrollPlayStart.keptJump(after: .jump, keptJumpBefore: nil))
+        #expect(ScrollPlayStart.keptJump(after: .jump, keptJumpBefore: false))
+        #expect(ScrollPlayStart.keptJump(after: .layout, keptJumpBefore: true))
+        #expect(!ScrollPlayStart.keptJump(after: .layout, keptJumpBefore: false))
+        #expect(!ScrollPlayStart.keptJump(after: .layout, keptJumpBefore: nil))
+        // Opened mid-chapter, the text shown: on the follow line.
+        let opened: ScrollPlayStart.Kept = ScrollPlayStart.keptJump(after: .opening, keptJumpBefore: nil) ? .jump : .layout
+        #expect(ScrollPlayStart.usesFollowLine(kept: opened, offset: 500, isShown: true))
+    }
+
+    /// The book opens with its chapter alone in the strip, at the strip's top, where Play
+    /// starts at the place; the chapter before joins above a moment later and the text, still
+    /// on screen, leaves the strip's top: where Play starts may have moved (decision 118).
+    @Test func aChapterJoinedAboveTheOpeningMovesWherePlayStarts() {
+        let opened: ScrollPlayStart.Kept = .layout
+        #expect(!ScrollPlayStart.usesFollowLine(kept: opened, offset: 0, isShown: true))
+        #expect(ScrollPlayStart.usesFollowLine(kept: opened, offset: 497, isShown: true))
+        #expect(ScrollPlayStart.leftStripTop(from: 0, to: 497))
+        #expect(ScrollPlayStart.leftStripTop(from: ScrollGeometry.placeSlack, to: 497))
+        // Still at the top, or never there: no change from the strip's top.
+        #expect(!ScrollPlayStart.leftStripTop(from: 0, to: 0))
+        #expect(!ScrollPlayStart.leftStripTop(from: 200, to: 697))
+        #expect(!ScrollPlayStart.leftStripTop(from: 697, to: 200))
+    }
+
+    /// Decision 118: Stop then Play from any Play stays on the stopped sentence while the
+    /// band has moved since the Stop (the bars shown or hidden, the compact player opened or
+    /// closed): its first line starts inside the band, so Play's reveal of it leaves the text
+    /// where it is, or (the follow line rose above it) moves the text on to it, never back,
+    /// where the follow line's sentence would replay what was heard. One-line sentences, 30
+    /// points apart: a band moved by 31 points puts the follow line on the next line, where
+    /// the line alone skipped the stopped sentence or replayed the one before it.
+    @Test func stopThenPlayInAnotherBandStaysOnTheStoppedSentence() async throws {
+        let setup = one
+        func holding(_ offset: Int) -> Range<Int>? {
+            guard offset >= 0, offset < 1_000 else { return nil }
+            return (offset / 10 * 10)..<(offset / 10 * 10 + 10)
+        }
+        var kept = 0
+        var lineRuleMissed = 0
+        var movedOn = 0
+        let changes = [(hidden, bars), (bars, hidden), (compact, bars), (compact, hidden), (bars, compact), (hidden, compact)]
+        for (stopBand, playBand) in changes {
+            for line in 10..<90 {
+                let mark = sentence(line * 10..<(line * 10 + 10))
+                let stopped = TextPosition(chapterIndex: 0, utf16Offset: line * 10)
+                // Following put it on the follow line of the band it stopped in.
+                let offset = try #require(followOffset(mark, band: stopBand, in: setup))
+                let lines = try #require(span(mark, at: offset, in: setup))
+                guard abs(lines.lowerBound - FollowLine.line(in: stopBand)) <= 0.5 else { continue }
+                let shown = geometry.playsStopped(mark, in: setup.strip, columns: setup.columns, offset: offset, band: playBand)
+                #expect(shown, "\(stopBand) to \(playBand), line \(line)")
+                let play = try #require(playPlace(offset, band: playBand, in: setup))
+                let start = await ReaderPlayStart.start(play, page: nil, stopped: stopped, stoppedShown: shown) {
+                    holding($0)
+                }
+                kept += 1
+                #expect(start == stopped, "\(stopBand) to \(playBand), line \(line): \(start.utf16Offset)")
+                let byLine = await ReaderPlayStart.start(play, page: nil, stopped: stopped) { holding($0) }
+                if byLine != stopped { lineRuleMissed += 1 }
+                // Play's reveal leaves the text where it is, or moves it on (as far as the
+                // strip's end allows): never back.
+                if FollowLine.needsMove(top: lines.lowerBound, bottom: lines.upperBound, in: playBand, style: .continuous) {
+                    let revealed = try #require(followOffset(mark, band: playBand, in: setup))
+                    #expect(revealed >= offset, "\(stopBand) to \(playBand), line \(line)")
+                    if revealed > offset { movedOn += 1 }
+                }
+            }
+        }
+        #expect(kept >= 200)
+        #expect(lineRuleMissed > 0)
+        #expect(movedOn > 0)
+    }
+
+    /// The stopped sentence Play may start at (decision 118): its first line inside the band,
+    /// wherever in it, or the text standing as near it as the strip's top allows; not above
+    /// the band (the reveal would lower the text) nor below it.
+    @Test func playStartsAtTheStoppedSentenceOnlyWhereItIsShown() {
+        let setup = one
+        func plays(_ range: Range<Int>, at offset: CGFloat, band: Range<CGFloat>) -> Bool {
+            geometry.playsStopped(sentence(range), in: setup.strip, columns: setup.columns, offset: offset, band: band)
+        }
+        // Offset 1,000: line i's top at screen 30i - 926 (line 38 on the follow line).
+        #expect(plays(380..<390, at: 1_000, band: hidden))
+        #expect(plays(340..<350, at: 1_000, band: hidden))
+        #expect(plays(560..<570, at: 1_000, band: hidden))
+        #expect(!plays(300..<310, at: 1_000, band: hidden))
+        #expect(!plays(600..<610, at: 1_000, band: hidden))
+        #expect(!plays(560..<570, at: 1_000, band: compact))
+        // The strip's top with the bars shown: the first line, under the top bar, is as near
+        // as it can be.
+        #expect(plays(0..<10, at: 0, band: bars))
+    }
+
+    /// Decision 118 at the strip's top (Scroll, Scroll (Infinite)'s first chapter, a switch
+    /// from a page turn): a place in a chapter's first band opens the chapter at its top, the
+    /// place anywhere on the first screen; when it is no jump's and lies below the follow
+    /// line's line, Play starts on that line, so the reveal leaves the text where it is. A
+    /// jump's place, and one on or above the line, stays.
+    @Test func atTheStripsTopAnOpeningsPlaceBelowTheFollowLineGivesWay() throws {
+        let setup = one
+        // At offset 0, line 5 (strip 224) is on the follow line (217.6).
+        let line = try #require(playPlace(0, band: hidden, in: setup))
+        #expect(line.line == 50...59)
+        #expect(line.band == nil)
+        func at(_ offset: Int) -> TextPosition { TextPosition(chapterIndex: 0, utf16Offset: offset) }
+        #expect(ScrollPlayStart.placeGivesWay(kept: .layout, place: at(190), line: line))
+        #expect(ScrollPlayStart.placeGivesWay(kept: .layout, place: at(60), line: line))
+        #expect(!ScrollPlayStart.placeGivesWay(kept: .layout, place: at(59), line: line))
+        #expect(!ScrollPlayStart.placeGivesWay(kept: .layout, place: at(0), line: line))
+        #expect(!ScrollPlayStart.placeGivesWay(kept: .jump, place: at(190), line: line))
+        #expect(!ScrollPlayStart.placeGivesWay(kept: nil, place: at(190), line: line))
+        #expect(!ScrollPlayStart.placeGivesWay(kept: .layout, place: nil, line: line))
+        #expect(!ScrollPlayStart.placeGivesWay(kept: .layout, place: at(190), line: ReaderPlayPlace(position: at(50))))
+
+        func start(_ kept: ScrollPlayStart.Kept?, offset: CGFloat = 0, isShown: Bool = true, place: Int) -> ReaderPlayPlace? {
+            ScrollPlayStart.playPlace(kept: kept, offset: offset, isShown: isShown, place: at(place), line: line)
+        }
+        // The book opened at 190, at the strip's top: the follow line's line.
+        #expect(start(.layout, place: 190) == line)
+        // A jump's place, one above the line, a chapter not shown yet: the place.
+        #expect(start(.jump, place: 190) == ReaderPlayPlace(position: at(190)))
+        #expect(start(.layout, place: 0) == ReaderPlayPlace(position: at(0)))
+        #expect(start(.layout, isShown: false, place: 190) == ReaderPlayPlace(position: at(190)))
+        // Off the strip's top: the follow line's, as before.
+        #expect(start(.layout, offset: 500, place: 0) == line)
+        #expect(start(nil, offset: 500, place: 0) == line)
+        #expect(start(.jump, offset: 500, place: 0) == ReaderPlayPlace(position: at(0)))
+    }
+
+    /// The follow line's line holds no sentence start, and the sentence holding it began
+    /// above the band's lines (under the top bar, or scrolled past): its reveal would lower
+    /// the text, so Play starts at the next sentence, the first that starts on the screen, as
+    /// the pages skip a sentence carried over from the page before; the text moves on, never
+    /// back. One begun inside the band, or one with no next sentence in the band, stays.
+    @Test func aSentenceBegunAboveTheBandGivesWayToTheNextOneOnTheScreen() async throws {
+        let setup = one
+        // Offset 1,000: line 38 (380...389) on the follow line; lines 33 to 58 start inside
+        // the band.
+        let play = try #require(playPlace(1_000, band: hidden, in: setup))
+        #expect(play.line == 380...389)
+        #expect(play.band == 330...589)
+        func start(holding holder: Range<Int>, next: Range<Int>?) async -> Int {
+            let found = await ReaderPlayStart.start(play, page: nil) { offset in
+                if holder.contains(offset) { return holder }
+                if let next, offset >= holder.upperBound, offset < next.upperBound { return next }
+                return nil
+            }
+            return found.utf16Offset
+        }
+        // Begun on line 30 (above the band), running through line 38: the next one, 395.
+        #expect(await start(holding: 300..<395, next: 395..<450) == 395)
+        let back = try #require(followOffset(sentence(300..<395), band: hidden, in: setup))
+        let on = try #require(followOffset(sentence(395..<450), band: hidden, in: setup))
+        #expect(back < 1_000)
+        #expect(on > 1_000)
+        // Begun inside the band (line 34): that one, whose reveal leaves the text.
+        #expect(await start(holding: 340..<395, next: 395..<450) == 380)
+        // No next sentence in the band (or none at all): the one holding the line.
+        #expect(await start(holding: 300..<600, next: 600..<650) == 380)
+        #expect(await start(holding: 300..<395, next: nil) == 380)
+        // At the strip's top no reveal can lower the text: no band, the holder.
+        let top = try #require(playPlace(0, band: bars, in: setup))
+        #expect(top.band == nil)
+    }
+
+    /// What each kind of target keeps the place as once shown (`placeAfter`): the opening's is
+    /// no jump's (decision 118); a new layout before anything is shown is placed as the jump
+    /// or the opening that kept the place.
+    @Test func eachTargetKeepsThePlaceAsWhatShowedIt() {
+        typealias Kind = ScrollReaderController.TargetKind
+        #expect(Kind.opening.shown == .opening)
+        #expect(Kind.jump.shown == .jump)
+        #expect(Kind.layout.shown == .layout)
+        #expect(Kind.chapterEnd.shown == nil)
+        #expect(Kind.follow(sentence(0..<10)).shown == nil)
+        #expect(Kind.relayout(keptJump: false, isShowingText: false) == .opening)
+        #expect(Kind.relayout(keptJump: true, isShowingText: false) == .jump)
+        #expect(Kind.relayout(keptJump: false, isShowingText: true) == .layout)
+        #expect(Kind.relayout(keptJump: true, isShowingText: true) == .layout)
+        // An opening's place laid out again stays no jump's.
+        #expect(!ScrollPlayStart.keptJump(after: Kind.layout.shown!, keptJumpBefore: ScrollPlayStart.keptJump(
+            after: Kind.opening.shown!, keptJumpBefore: nil)))
+    }
+
     @Test func theVisibleOffsetsAreTheLinesWhollyInTheBand() {
         let setup = one
         // Lines 0 to 23 end at or above the band's bottom (812).

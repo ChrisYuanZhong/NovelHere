@@ -5,11 +5,23 @@ import UIKit
 // What the reader's model asks of the scrolling text (`ReaderSurface`). `setStyle`,
 // `setBackground` and `setChrome` are the controller's own.
 extension ScrollReaderController: ReaderSurface {
+    /// A jump: the place, kept until the user moves the text, where Play starts meanwhile
+    /// (decision 93); shown as `place(_:mark:kind:)` says.
+    func show(_ position: TextPosition, mark: Range<Int>?) {
+        place(position, mark: mark, kind: .jump)
+    }
+
+    /// The book's opening, or a switch of the page turn: the place, kept as a jump's, but
+    /// Play starts on the follow line once the text is shown (decision 118).
+    func showReadingPlace(_ position: TextPosition) {
+        place(position, mark: nil, kind: .opening)
+    }
+
     /// The place, kept until the user moves the text: a chapter's top when the position is
     /// in its first band, else the position's line at the band's top. A chapter not in the
     /// strip is read first, the text on screen staying meanwhile; a search hit is marked
     /// once shown. A scrub ends first, saved where it is.
-    func show(_ position: TextPosition, mark: Range<Int>?) {
+    private func place(_ position: TextPosition, mark: Range<Int>?, kind: TargetKind) {
         interruptScrub()
         closeMenu()
         // A fling still coasting stops here, or it would carry the text past the jump's
@@ -17,9 +29,9 @@ extension ScrollReaderController: ReaderSurface {
         stopMomentum()
         anchor = position
         keepsAnchor = true
-        keptJump = true
+        keptJump = kind == .jump
         pendingMark = mark.map { (position.chapterIndex, $0) }
-        go(to: Target(position: position, kind: .jump))
+        go(to: Target(position: position, kind: kind))
     }
 
     /// Scrolls the sentence's first line to the follow line, a fifth of the way down the
@@ -202,18 +214,18 @@ extension ScrollReaderController: ReaderSurface {
         keepsAnchor ? anchor : (livePlace ?? anchor)
     }
 
-    /// The line on the follow line (decision 93, `ScrollGeometry.playPlace`); the place after a
-    /// jump, until the text moves, at the strip's top and while a chapter is on its way
-    /// (`ScrollPlayStart`). A new layout's kept place (a rotation, the text's size) is no
-    /// jump's: once its chapter shows, Play starts on the follow line again.
+    /// The line on the follow line of the band now (decision 93, `ScrollGeometry.playPlace`);
+    /// the place after a jump, until the text moves (`keptJump`), at the strip's top and while
+    /// a chapter is on its way (`ScrollPlayStart.playPlace`). The place the book opened at
+    /// (decision 118) and a new layout's kept place (a rotation, the text's size) are no
+    /// jump's: once their chapter shows, Play starts on the follow line, at the strip's top
+    /// too when the place lies below that line (`ScrollPlayStart.placeGivesWay`).
     var playPlace: ReaderPlayPlace? {
         let offset = scrollView.contentOffset.y
         let kept: ScrollPlayStart.Kept? = keepsAnchor ? (keptJump ? .jump : .layout) : nil
         let isShown = stripLayout == layoutCount && target == nil
-        guard ScrollPlayStart.usesFollowLine(kept: kept, offset: offset, isShown: isShown), let geometry,
-            let line = geometry.playPlace(in: strip, columns: blockColumns, offset: offset, band: readableBand)
-        else { return place.map { ReaderPlayPlace(position: $0) } }
-        return line
+        let line = isShown ? geometry?.playPlace(in: strip, columns: blockColumns, offset: offset, band: readableBand) : nil
+        return ScrollPlayStart.playPlace(kept: kept, offset: offset, isShown: isShown, place: place, line: line)
     }
 
     /// The scrolling text shows no pages.
@@ -243,6 +255,18 @@ extension ScrollReaderController: ReaderSurface {
         let offset = geometry.followOffset(
             for: sentence, in: strip, columns: blockColumns, band: readableBand, room: bottomRoom)
         return ScrollGeometry.moves(from: scrollView.contentOffset.y, to: offset)
+    }
+
+    /// The sentence laid out where the text is shown, its first line inside the band, or the
+    /// text already as near it as the strip's ends allow (`ScrollGeometry.playsStopped`): Play's
+    /// reveal of it leaves the text or moves it on, never back. False while a chapter is on
+    /// its way.
+    func playsStoppedSentence(_ sentence: ListeningMark) -> Bool {
+        guard let geometry, target == nil, stripLayout == layoutCount, blocks[sentence.chapterIndex]?.layout == layoutCount
+        else { return false }
+        return geometry.playsStopped(
+            sentence, in: strip, columns: blockColumns, offset: scrollView.contentOffset.y, band: readableBand,
+            room: bottomRoom)
     }
 
     func releaseMemory() {

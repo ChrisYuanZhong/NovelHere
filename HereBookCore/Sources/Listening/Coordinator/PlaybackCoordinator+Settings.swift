@@ -84,6 +84,8 @@ extension PlaybackCoordinator {
             || old.skipsFrontMatter != newPreferences.skipsFrontMatter {
             await sendDemand(force: true)
         }
+        // Count Only Listening Time (decision 119): `apply`'s `refreshOutputs` holds a
+        // running minutes timer or counts it on from its time left, so the time is continuous.
     }
 
     /// The voices whose speed differs between `old` and `new`: every config either names,

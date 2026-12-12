@@ -264,7 +264,7 @@ struct ReaderPage: View {
         // Any Stop in the app of this book (decision 68): its marks go at once, whatever the
         // mirror still says.
         .onChange(of: reader.app.listeningStop) { _, stop in
-            if stop?.bookID == reader.bookID { reader.listeningStopped() }
+            if let stop, stop.bookID == reader.bookID { reader.listeningStopped(stop) }
         }
         // Sleep Timer on the Home Screen icon's menu (decision 78): the player, where the
         // timer counts down, unless another sheet is up (one sheet at a time).

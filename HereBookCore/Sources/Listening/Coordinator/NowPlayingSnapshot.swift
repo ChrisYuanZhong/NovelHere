@@ -211,15 +211,22 @@ public struct OpenBook: Sendable, Equatable {
 /// The sleep timer while it runs.
 public struct SleepTimerStatus: Sendable, Equatable {
     public var setting: SleepTimerSetting
-    /// `.minutes`: listening-clock seconds left; nil for the chapter settings.
+    /// `.minutes`: listening-clock seconds left, standing still while held (`isCounting`
+    /// false); nil for the chapter settings.
     public var secondsLeft: TimeInterval?
     /// `.endOfChapter`, `.chapters`: chapter ends still to come, the current one included.
     public var chapterEndsLeft: Int?
+    /// False only while `.minutes` are held: Count Only Listening Time is on and nothing is
+    /// heard (decision 119). The countdown stands still at `secondsLeft` then.
+    public var isCounting: Bool
 
-    public init(setting: SleepTimerSetting, secondsLeft: TimeInterval? = nil, chapterEndsLeft: Int? = nil) {
+    public init(
+        setting: SleepTimerSetting, secondsLeft: TimeInterval? = nil, chapterEndsLeft: Int? = nil, isCounting: Bool = true
+    ) {
         self.setting = setting
         self.secondsLeft = secondsLeft
         self.chapterEndsLeft = chapterEndsLeft
+        self.isCounting = isCounting
     }
 }
 

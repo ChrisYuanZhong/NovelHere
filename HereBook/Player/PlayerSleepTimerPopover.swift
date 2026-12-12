@@ -74,12 +74,18 @@ struct PlayerSleepTimerPopover: View {
             .disabled(status?.setting == .endOfChapter || status?.setting == .chapters(1))
     }
 
-    /// What runs now: the countdown, the chapter ends left, or Off.
+    /// What runs now: the countdown, or while Count Only Listening Time holds it (decision
+    /// 119) the listening time left, standing still; the chapter ends left, or Off.
     private func statusLine(_ status: SleepTimerStatus?) -> Text {
-        if let deadline = model.playing.sleepTimerDeadline {
-            let now = Date.now
-            let left = Text(timerInterval: now...max(deadline, now), countsDown: true, showsHours: true)
-            return Text("Stops in \(left)")
+        if let clock = model.playing.sleepTimerClock {
+            switch clock {
+            case .counting:
+                return Text("Stops in \(clock.text())")
+            case .held:
+                return Text(
+                    "Stops after \(clock.text()) of listening",
+                    comment: "Sleep timer popover while Count Only Listening Time holds a minutes timer (nothing heard, decision 119): the listening time left, such as “12:34”.")
+            }
         }
         if let left = status?.chapterEndsLeft, left > 1 { return Text("\(left) chapters left") }
         if status != nil { return Text("Stops at the end of this chapter") }

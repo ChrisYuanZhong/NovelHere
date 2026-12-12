@@ -379,6 +379,26 @@ import TTSPlanning
         #expect(next.services.coordinator.preferences.resumesAfterBriefInterruptions)
     }
 
+    /// Count Only Listening Time (decision 119): off by default, reaches the coordinator when
+    /// turned on, is mirrored to the screens and kept for the next launch.
+    @Test func countOnlyListeningTimeIsSavedAndReachesTheCoordinator() async throws {
+        let rig = ServicesRig()
+        defer { rig.removeFiles() }
+        try await rig.launch()
+        #expect(rig.services.coordinator.preferences.sleepTimerCountsListeningOnly == false)
+
+        try await rig.services.update(ListeningSettings.sleepTimerCountsListeningOnly, to: true)
+        #expect(rig.services.coordinator.preferences.sleepTimerCountsListeningOnly)
+        var values = rig.services.settings().makeAsyncIterator()
+        let seen = await ConfigListTests.next(of: &values) { $0.sleepTimerCountsListeningOnly }
+        #expect(seen != nil)
+
+        let next = rig.relaunched()
+        defer { next.removeFiles() }
+        try await next.launch()
+        #expect(next.services.coordinator.preferences.sleepTimerCountsListeningOnly)
+    }
+
     /// Button Style (requests-10 decision 66): arrows by default, mirrored to the screens
     /// when changed, kept for the next launch; it steers nothing in the pipeline.
     @Test func stepButtonStyleIsSavedAndMirrored() async throws {

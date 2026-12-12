@@ -162,7 +162,7 @@ extension ScrollReaderController {
     func offset(for target: Target) -> CGFloat? {
         guard let geometry else { return nil }
         switch target.kind {
-        case .jump:
+        case .jump, .opening:
             return geometry.jumpOffset(to: target.position, in: strip, columns: blockColumns)
         case .layout:
             return geometry.anchorOffset(for: target.position, in: strip, columns: blockColumns)
@@ -260,16 +260,16 @@ extension ScrollReaderController {
         }
     }
 
-    /// The place after a target is shown: kept for a jump or a layout, live after following.
-    /// A layout keeps why the place was kept (`keptJump`: a jump's place laid out again is
-    /// still a jump's).
+    /// The place after a target is shown: kept for a jump, an opening or a layout, live after
+    /// following. Why it is kept (`keptJump`, `ScrollPlayStart.keptJump`): a jump's; not an
+    /// opening's; a layout keeps the reason before it (a jump's place laid out again is still
+    /// a jump's).
     private func placeAfter(_ target: Target) {
-        switch target.kind {
-        case .jump, .layout:
-            if target.kind == .jump || !keepsAnchor { keptJump = target.kind == .jump }
+        if let shown = target.kind.shown {
+            keptJump = ScrollPlayStart.keptJump(after: shown, keptJumpBefore: keepsAnchor ? keptJump : nil)
             anchor = target.position
             keepsAnchor = true
-        case .follow, .chapterEnd:
+        } else {
             keepsAnchor = false
         }
     }
@@ -425,6 +425,7 @@ extension ScrollReaderController {
     /// shift's arithmetic.
     func stripChanged(shift: CGFloat) {
         scrollView.readingElement.linesMoved()
+        let before = scrollView.contentOffset.y
         isShifting = true
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -434,6 +435,10 @@ extension ScrollReaderController {
         scrollView.contentSize = CGSize(width: width, height: strip.height)
         CATransaction.commit()
         isShifting = false
+        // The text left the strip's top: where the reader's Play starts may have moved.
+        if isAttached, ScrollPlayStart.leftStripTop(from: before, to: scrollView.contentOffset.y) {
+            reader.playStartMayHaveMoved()
+        }
         #if DEBUG
             if shift != 0 {
                 shiftCount += 1

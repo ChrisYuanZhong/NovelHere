@@ -79,12 +79,16 @@ extension PlaybackCoordinator {
         record(.playRequested)
         await cancelFade()
         guard lifecycle.phase != .playing else { return playStart }
-        // No listening position: playback starts where the reader is (requests-5 decision
-        // 38), as the reader's own play does, from any play (the lock screen, the players,
-        // Siri). Nothing is written for that move: the listening position comes once audio
-        // starts (`resumeAudio`, decision 68). A place that cannot be read (its chapter gone)
-        // leaves the playhead where it is.
-        if let start = unheardStart(), let target = try? await sentence(at: start, passingOverFrontMatter: false) {
+        // No listening position: playback starts where the reader's own Play would while a
+        // reader shows this book (decision 118, `setReaderPlayStart`: the follow line's
+        // sentence in the scrolling text, the page's first in the pages), else at the reader's
+        // last place or the reading progress (`readingPlace`, requests-5 decision 38,
+        // decision 68), from every play that gets here: the players, Siri, Play Book, the
+        // Continue actions, the reader's own. The lock screen and headphones never get here
+        // for such a book (`RemoteGate`). Nothing is written for that move: the listening
+        // position comes once audio starts (`resumeAudio`, decision 68). A place that cannot
+        // be read (its chapter gone) leaves the playhead where it is.
+        if let start = await unheardStart(), let target = try? await sentence(at: start, passingOverFrontMatter: false) {
             previousSentenceRequested = false
             await move(to: target, forward: false, submits: false)
         }
@@ -145,15 +149,30 @@ extension PlaybackCoordinator {
         return playStart
     }
 
-    /// The reader's place (`setReadingPlace`) when the open book is that one and has no
-    /// listening position (never listened to, stopped in the app: decision 68, or ended:
-    /// decision 91); else nil. Such a book otherwise starts where it sits: its reading
-    /// progress (`startPlace`), or the last sentence of the book that ended.
-    private func unheardStart() -> TextPosition? {
-        guard let book, !book.hasListeningPosition, let readingPlace, readingPlace.bookID == book.bookID else {
-            return nil
-        }
+    /// Where a play of the open book starts while it has no listening position (never
+    /// listened to, stopped in the app: decision 68, or ended: decision 91): where the reader
+    /// showing it would start its own Play (`readerStart`, decision 118), else the reader's
+    /// place (`setReadingPlace`); else nil. Such a book otherwise starts where it sits: its
+    /// reading progress (`startPlace`), or the last sentence of the book that ended.
+    private func unheardStart() async -> TextPosition? {
+        guard let book, !book.hasListeningPosition else { return nil }
+        if let start = await readerStart(stoppedAt: nil) { return start }
+        guard let readingPlace, readingPlace.bookID == book.bookID else { return nil }
         return readingPlace.position
+    }
+
+    /// Where the reader showing the open book (`setReaderBook`) would start its own Play
+    /// (`setReaderPlayStart`, decision 118), asked now, in the band of this moment, while the
+    /// book has no listening position; nil with no reader on it, no start handed in for it,
+    /// none given (no text shown yet), or a chapter the book does not have.
+    ///
+    /// - Parameter stoppedAt: the sentence the app's Stop being carried out stopped at.
+    private func readerStart(stoppedAt: TextPosition?) async -> TextPosition? {
+        guard let book, !book.hasListeningPosition, readerBookID == book.bookID, let reader = readerPlayStart,
+            reader.bookID == book.bookID, let start = await reader.start(stoppedAt),
+            book.outline.chapters.indices.contains(start.chapterIndex)
+        else { return nil }
+        return start
     }
 
     /// Nothing is queued and the first sentence to say from the playhead on has no audio
@@ -298,14 +317,18 @@ extension PlaybackCoordinator {
     /// `stopListening` inside the gate (decision 68): the stored positions are read after
     /// the writer has written what it holds, the reading write decided (`StopReadingPlace`),
     /// and the clear handed to the writer, in order with every listening save. The open book
-    /// stops without saving its position, keeps open with none, and sits at the reading
-    /// progress; another book's row only is cleared, the open book playing on.
+    /// stops without saving its position and keeps open with none; it sits where its next
+    /// play starts: where the reader showing it would start its own Play, told the sentence
+    /// it stopped at (decision 118), else at the reading progress. Another book's row only is
+    /// cleared, the open book playing on.
     func performStopListening(bookID: String, readerPlace: TextPosition?, from place: ListeningStopPlace) async {
         record(.listeningCleared, code: place.diagnosticCode)
         let (write, reading) = await clearListeningPosition(bookID: bookID, readerPlace: readerPlace)
         // Stopped: no book is listened to until one plays again (decision 91).
         endActiveProgress(of: bookID)
         guard book?.bookID == bookID else { return }
+        // The sentence listening stopped at, for the reader's next Play (decision 118).
+        let stoppedAt = book?.hasListeningPosition == true ? book?.storedPosition(of: playhead)?.position : nil
         await cancelFade()
         try? await perform(.stopListening)
         clearWaiting()
@@ -319,10 +342,9 @@ extension PlaybackCoordinator {
         hasEnded = false
         book?.hasListeningPosition = false
         book?.resumedAt = nil
-        if let at = write ?? reading {
-            readingPlace = (bookID, at)
-            await placeUnheard(at: at)
-        }
+        let progress = write ?? reading
+        if let progress { readingPlace = (bookID, progress) }
+        if let start = await readerStart(stoppedAt: stoppedAt) ?? progress { await placeUnheard(at: start) }
         armTimer()
         await sendDemand(force: true)
         await dependencies.scheduler.trigger(.playbackCommand(startsPlayback: false))
@@ -371,22 +393,26 @@ extension PlaybackCoordinator {
     }
 
     /// `placeAtReadingPlace` inside the gate: only for an open book with no listening
-    /// position that is not heard (nor interrupted) and has no play being retried. The book
-    /// that ended stays on its last sentence, which the players show finished (decision 91):
-    /// a play still starts at the reader's place (`unheardStart`).
+    /// position that is not heard (nor interrupted) and has no play being retried, which
+    /// then sits where a play would start (`unheardStart`: the reader's own Play start while
+    /// it shows the book, decision 118), so the players and Where Am I show it. The book that
+    /// ended stays on its last sentence, which the players show finished (decision 91): a
+    /// play still starts where the reader's would (`unheardStart`).
     func performPlaceAtReadingPlace() async {
-        guard let book, !book.hasListeningPosition, !hasEnded, activationRetry == nil, let start = unheardStart() else {
-            return
-        }
+        guard let book, !book.hasListeningPosition, !hasEnded, activationRetry == nil else { return }
         switch lifecycle.phase {
-        case .idle, .stopped, .pausedReady, .pausedCold: await placeUnheard(at: start)
-        case .playing, .interrupted: return
+        case .idle, .stopped, .pausedReady, .pausedCold:
+            guard let start = await unheardStart() else { return }
+            await placeUnheard(at: start)
+        case .playing, .interrupted:
+            return
         }
     }
 
     /// Moves the playhead of a book with no listening position to the sentence that holds
-    /// `position`, writing nothing (decision 68): Stop's reading progress, and the reader's
-    /// place. A chapter that cannot be read leaves the playhead where it is.
+    /// `position`, writing nothing (decision 68): Stop's reading progress, and where the
+    /// reader's Play would start. A chapter that cannot be read leaves the playhead where it
+    /// is.
     func placeUnheard(at position: TextPosition) async {
         guard let target = try? await sentence(at: position, passingOverFrontMatter: false), target != playhead else {
             return

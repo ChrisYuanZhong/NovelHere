@@ -8,9 +8,11 @@ import TTSControl
 /// for the server voice at all (Fall Back to On-Device Voice, decision 97) and how long to
 /// wait for the server voice before it does, after the listener's command and when the
 /// buffer runs out ("播放或跳转时", "缓冲用尽时", PLAN 6.7, decision 84), Resume After Short
-/// Interruptions (requests-8 decision 60), Show Sentence as Lyrics and its Line Length
-/// (decision 75), and the way to 跳转步长 (PLAN 8). PLAN 6.6's usage reminder has no setting here until something
-/// shows the reminder.
+/// Interruptions (requests-8 decision 60), how a minutes sleep timer counts (Sleep Timer →
+/// Count Only Listening Time, decision 119; its length is on the Siri Shortcuts page, the
+/// app's one length), Show Sentence as Lyrics and its Line Length (decision 75), and the way
+/// to 跳转步长 (PLAN 8). PLAN 6.6's usage reminder has no setting here until something shows
+/// the reminder.
 struct ReadingAloudSettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var pending = PendingChanges()
@@ -54,6 +56,19 @@ struct ReadingAloudSettingsView: View {
                     })
             } footer: {
                 Text("When listening stops for just a moment, such as when you open the car door, HereBook plays on even if iOS suggests staying paused. It never resumes from the iPhone speaker.")
+            }
+            Section {
+                Toggle(
+                    LocalizedStringResource(
+                        "Count Only Listening Time",
+                        comment: "Settings → Reading Aloud → Sleep Timer: the switch that makes a minutes sleep timer count down only while audio is heard (decision 119). Off by default."),
+                    isOn: pending.setting(ListeningSettings.sleepTimerCountsListeningOnly, in: model) {
+                        $0.sleepTimerCountsListeningOnly
+                    })
+            } header: {
+                Text("Sleep Timer")
+            } footer: {
+                Text("The sleep timer counts down only while you're listening. It stands still while listening is paused, interrupted or waiting for audio, and goes on when you listen again. When this is off, it counts down from when you set it, even while paused.", comment: "Settings → Reading Aloud: footer of the Sleep Timer section, under Count Only Listening Time (decision 119).")
             }
             Section {
                 Toggle(

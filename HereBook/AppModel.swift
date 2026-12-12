@@ -106,7 +106,7 @@ final class AppModel {
     /// The snapshot's parts, each observed alone and assigned only when it changes.
     let playing = NowPlayingParts()
     /// Raised after every Stop in the app (decision 68, `stopListening`): the reader showing
-    /// that book forgets its marks (`ReaderModel.listeningStopped()`).
+    /// that book forgets its marks (`ReaderModel.listeningStopped(_:)`).
     private(set) var listeningStop: ListeningStop?
     private(set) var usage: [UsageMeter] = []
     /// When the user agreed to the cloud voice; nil while they have not (PLAN 14).
@@ -338,8 +338,9 @@ extension AppModel {
     /// Stop in the app: stops `bookID` if it is the book open for listening and clears its
     /// listening position. `readerPlace`: the reader's kept reading progress when the reader
     /// calls; when a reader shows the book and another control stops it (the compact player
-    /// over the reader), the coordinator's place for that book (the reader's last rest,
-    /// `readingPlace(of:)`). Then brings the mirror up to date and tells the reader.
+    /// over the reader), the coordinator's place for that book (the reader's last rest, its
+    /// top line, `readingPlace(of:)`; never where its Play would start, decision 118). Then
+    /// brings the mirror up to date and tells the reader.
     func stopListening(bookID: String, readerPlace: TextPosition?, from place: ListeningStopPlace) async {
         let coordinator = services.coordinator
         let readerPlace = readerPlace ?? (reader?.bookID == bookID ? coordinator.readingPlace(of: bookID) : nil)
@@ -352,7 +353,7 @@ extension AppModel {
         // The mirror now, not when the stream's task runs: a reader told of the Stop must not
         // see the paused sentence.
         mirrorSnapshotNow()
-        listeningStop = ListeningStop(bookID: bookID, id: (listeningStop?.id ?? 0) &+ 1)
+        listeningStop = ListeningStop(bookID: bookID, id: (listeningStop?.id ?? 0) &+ 1, isEnd: false)
     }
 
     /// The players' Stop: the book open for listening.
@@ -376,16 +377,18 @@ extension AppModel {
         nowPlaying = snapshot
         playing.update(snapshot)
         if ends, let bookID = snapshot.book?.bookID {
-            listeningStop = ListeningStop(bookID: bookID, id: (listeningStop?.id ?? 0) &+ 1)
+            listeningStop = ListeningStop(bookID: bookID, id: (listeningStop?.id ?? 0) &+ 1, isEnd: true)
         }
     }
 }
 
-/// One Stop in the app (`AppModel.listeningStop`): the book, and a count so two Stops of the
-/// same book are two changes.
+/// One Stop in the app (`AppModel.listeningStop`): the book, a count so two Stops of the
+/// same book are two changes, and whether it is the end of the book (decision 91), after
+/// which the reader keeps no stopped sentence for its Play (`StoppedSentence`).
 struct ListeningStop: Equatable {
     let bookID: String
     let id: Int
+    let isEnd: Bool
 }
 
 extension AppModel {

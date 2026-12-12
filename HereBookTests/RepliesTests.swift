@@ -21,6 +21,19 @@ struct RepliesTests {
         #expect(reply(.sixtyMinutes) == "HereBook will stop in 1 hour.")
     }
 
+    /// With Count Only Listening Time on (decision 119) a minutes timer's reply says the
+    /// minutes are minutes of listening (set while nothing plays, it waits for playback); the
+    /// other replies stay.
+    @Test func listeningOnlySleepTimerReplies() {
+        func reply(_ option: SleepTimerOption) -> String {
+            english(SleepTimerOption.reply(to: option.setting, countsListeningOnly: true, in: Locale(identifier: "en_US")))
+        }
+        #expect(reply(.fifteenMinutes) == "HereBook will stop after 15 minutes of listening.")
+        #expect(reply(.sixtyMinutes) == "HereBook will stop after 1 hour of listening.")
+        #expect(reply(.off) == "Sleep timer off.")
+        #expect(reply(.endOfChapter) == "HereBook will stop at the end of this chapter.")
+    }
+
     /// A cloud choice with no cloud voice to be had says so instead of pretending.
     @Test func aCloudChoiceWithoutACloudVoiceSaysSo() {
         for reason in [CloudUnavailableReason.noConfig, .noUsableConfig, .audioStoreUnavailable] {

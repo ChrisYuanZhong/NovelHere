@@ -28,12 +28,33 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     enum TargetKind: Equatable {
         /// A jump: the chapter's top, or the line at the band's top (`jumpOffset`).
         case jump
+        /// The reader's place where the book opens or the page turn changed: placed as a jump
+        /// is, but no jump for Play (`showReadingPlace`, decision 118).
+        case opening
         /// A new layout: the line at the band's top (`anchorOffset`).
         case layout
         /// Following the voice into the chapter (`followOffset`).
         case follow(ListeningMark)
         /// The chapter's end (VoiceOver scrolling back past a chapter's start).
         case chapterEnd
+
+        /// What a target of this kind keeps the place as once shown (`ScrollPlayStart.keptJump`):
+        /// a jump's, an opening's or a new layout's; nil for following and a chapter's end,
+        /// which keep no place.
+        var shown: ScrollPlayStart.Shown? {
+            switch self {
+            case .jump: .jump
+            case .opening: .opening
+            case .layout: .layout
+            case .follow, .chapterEnd: nil
+            }
+        }
+
+        /// The target a new layout awaits for the place kept (`anchor`): with nothing shown yet,
+        /// the jump or the opening that kept it (`keptJump`); else a new layout around it.
+        static func relayout(keptJump: Bool, isShowingText: Bool) -> TargetKind {
+            isShowingText ? .layout : (keptJump ? .jump : .opening)
+        }
     }
 
     struct Target: Equatable {
@@ -89,10 +110,10 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
     /// The place stays the anchor (after a jump or a new layout) until the user moves the
     /// text.
     var keepsAnchor = false
-    /// The anchor kept is a jump's (contents, a bookmark, a search hit, the status bar's tap,
-    /// VoiceOver's next chapter, the book's opening), not a new layout's around the place on
-    /// screen: the reader's Play starts there (decision 93, `playPlace`). Read only while
-    /// `keepsAnchor`.
+    /// The anchor kept is a jump's (contents, a bookmark, a search hit, the chapter buttons,
+    /// the status bar's tap, VoiceOver's next chapter), not the book's opening's or a switch of
+    /// the page turn's (decision 118) nor a new layout's around the place on screen: the
+    /// reader's Play starts there (decision 93, `playPlace`). Read only while `keepsAnchor`.
     var keptJump = false
     /// A chapter on its way to the screen, and where its text goes.
     var target: Target?
@@ -331,7 +352,9 @@ final class ScrollReaderController: UIViewController, ReaderSurfaceController {
         failed = FailedChapters()
         closeMenu()
         guard geometry != nil, style != nil else { return }
-        if target == nil, let anchor { target = Target(position: anchor, kind: strip.blocks.isEmpty ? .jump : .layout) }
+        if target == nil, let anchor {
+            target = Target(position: anchor, kind: .relayout(keptJump: keptJump, isShowingText: !strip.blocks.isEmpty))
+        }
         guard let target else { return }
         prepare(target.position.chapterIndex, around: anchorOffset(of: target))
     }

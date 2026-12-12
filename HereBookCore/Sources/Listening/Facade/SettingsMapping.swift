@@ -55,6 +55,7 @@ extension ListeningSettingsValues {
         Field(ListeningSettings.playFirstOrder, \.playFirstOrder),
         Field(ListeningSettings.downloadNotifications, \.downloadNotifications),
         Field(ListeningSettings.resumesAfterBriefInterruptions, \.resumesAfterBriefInterruptions),
+        Field(ListeningSettings.sleepTimerCountsListeningOnly, \.sleepTimerCountsListeningOnly),
         Field(ListeningSettings.stepButtonStyle, \.stepButtonStyle),
         Field(ListeningSettings.shortUnitSeconds, \.shortUnitSeconds),
         Field(ListeningSettings.shortUnitLimitSeconds, \.shortUnitLimitSeconds),
@@ -97,7 +98,7 @@ extension ListeningSettingsValues {
             shortUnits: ShortUnitSkipping(shorterThan: shortUnitSeconds, limit: shortUnitLimitSeconds),
             behind: buffer.behind, playFirstOrder: playFirstOrder,
             resumesAfterBriefInterruptions: resumesAfterBriefInterruptions, showsSentenceLyrics: showsSentenceLyrics,
-            lyricLineWidth: lyricLineWidth)
+            lyricLineWidth: lyricLineWidth, sleepTimerCountsListeningOnly: sleepTimerCountsListeningOnly)
     }
 
     /// One `CombinedStream` source per stored setting, each observed through `storage`; the

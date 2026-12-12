@@ -13,6 +13,10 @@ import ListeningCoordinator
 /// process (`allowedExecutionTargets = .main`), so they read the same defaults as the
 /// screens, and the coordinator's `SleepTimerSetting.minutes` takes any length, so nothing
 /// else needs to know about it.
+///
+/// The length only: whether those minutes count while nothing is heard is Settings →
+/// Reading Aloud → Count Only Listening Time (decision 119), a `settings` row the coordinator
+/// itself follows, so the player, Siri and the Home Screen all keep it.
 nonisolated struct SleepTimerLength {
     static let key = "siri.sleepTimerMinutes"
     static let range = 5...60

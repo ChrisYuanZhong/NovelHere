@@ -47,11 +47,12 @@ extension ReaderModel {
     /// `ReaderPlay`). Another book's paused listening, the active progress, resumes where it
     /// stopped, and this reader's text stays. Else this book: with a listening position it
     /// resumes wherever the reader is, and the text glides there (decision 69); with none
-    /// (never listened to, or stopped: decision 68) it starts at the reader's place (the follow
-    /// line of the scrolling text, decision 93, or the first sentence that starts on the page)
-    /// and has one once audio starts: nothing is written for a play that fails. When another
-    /// book, or none, is open for listening, this one is opened first, at its own listening
-    /// position.
+    /// (never listened to, or stopped: decision 68) it starts where this reader's Play starts
+    /// (`playStart`: the follow line of the scrolling text, decision 93, or the first sentence
+    /// that starts on the page), which the coordinator asks for at the play, as for every play
+    /// of the book while this reader shows it (decision 118, `coordinatorPlayStart`), and has
+    /// one once audio starts: nothing is written for a play that fails. When another book, or
+    /// none, is open for listening, this one is opened first, at its own listening position.
     func playOrPause() async {
         switch ReaderPlay.choice(snapshot: app.services.coordinator.snapshot, bookID: bookID) {
         case .pause:
@@ -64,38 +65,76 @@ extension ReaderModel {
             break
         }
         let bookID = bookID
-        let start = await playStart()
-        stoppedSentence = nil
         await play { coordinator async throws(PlaybackError) in
             if coordinator.snapshot.book?.bookID != bookID {
                 try await coordinator.open(bookID: bookID, at: .resume)
-            }
-            if ReaderPlay.choice(snapshot: coordinator.snapshot, bookID: bookID) == .fromReadingPlace {
-                // Not a seek, which would write a listening position before the play could
-                // fail (C16): the play moves there itself (`unheardStart`).
-                coordinator.setReadingPlace(start, bookID: bookID)
             }
             try await coordinator.play()
         }
     }
 
+    /// Where a play of this book with no listening position starts while this reader shows
+    /// it (decision 118, `PlaybackCoordinator.setReaderPlayStart`): the coordinator asks at
+    /// every such play (the capsule's, the players', Siri's, Play Book's, the Continue
+    /// actions'), at each placement of the open book, and at the app's Stop, which tells the
+    /// sentence it stopped at (`stoppedAt`, kept for the next Play: `stoppedSentence`). Nil
+    /// until the text is shown. Runs inside the coordinator's gate: no coordinator command.
+    func coordinatorPlayStart(stoppedAt: TextPosition?) async -> TextPosition? {
+        if let stoppedAt { stoppedSentence = stoppedAt }
+        guard phase == .reading, surface != nil else { return nil }
+        return await playStart()
+    }
+
     /// Where the reader's Play starts with no listening progress: the first sentence that
     /// starts on the scrolling text's line on the follow line, else the one holding its first
-    /// character (`ReaderSurface.playPlace`, decision 93), so the reveal leaves the text where
-    /// it is, and on that line the sentence listening stopped at, while the text has not moved
-    /// since (`stoppedSentence`: Stop then Play stays on it); in the pages the first sentence
-    /// that starts on the page shown (`ReaderPlayStart`, C6), so the reveal turns no page back.
-    /// The page's own first character decides, not the reader's place, which a jump or a new
-    /// layout keeps mid-page.
+    /// character unless that began above the band (`ReaderSurface.playPlace`, decision 93), so
+    /// the reveal leaves the text where it is, in the band of this moment (the bars, the
+    /// player's sheet); the sentence listening stopped at, while the text has not moved since
+    /// (`stoppedSentence`: Stop then Play stays on it), when it starts on that line or inside
+    /// the band (decision 118: the band may have moved since the Stop, and Play's reveal then
+    /// leaves the text or moves it on, never back); the place after a jump. In the pages the
+    /// first sentence that starts on the page shown (`ReaderPlayStart`, C6), so the reveal
+    /// turns no page back: the page's own first character decides, not the reader's place,
+    /// which a jump or a new layout keeps mid-page.
     private func playStart() async -> TextPosition {
         let play = surface?.playPlace ?? ReaderPlayPlace(position: currentPosition)
         let chapter = play.position.chapterIndex
-        let page = surface?.showsPages == true && chapterIndex == chapter ? visibleOffsets : nil
+        let showsPages = surface?.showsPages == true
+        let page = showsPages && chapterIndex == chapter ? visibleOffsets : nil
         let texts = texts
-        return await ReaderPlayStart.start(play, page: page, stopped: stoppedSentence) { offset in
+        let stopped = stoppedSentence
+        var stoppedShown = false
+        if !showsPages, let stopped,
+            let range = try? await texts.sentenceRange(chapter: stopped.chapterIndex, containing: stopped.utf16Offset)
+        {
+            let mark = ListeningMark(chapterIndex: stopped.chapterIndex, utf16Range: range, isActive: false)
+            stoppedShown = surface?.playsStoppedSentence(mark) == true
+        }
+        let start = await ReaderPlayStart.start(play, page: page, stopped: stopped, stoppedShown: stoppedShown) { offset in
             try? await texts.sentenceRange(chapter: chapter, containing: offset)
         }
+        #if DEBUG
+            logPlayStart(start, play: play, page: page, stopped: stopped, shown: stoppedShown)
+        #endif
+        return start
     }
+
+    #if DEBUG
+        /// Where Play would start and why (offsets only), for the simulator checks of
+        /// decisions 93 and 118.
+        private func logPlayStart(
+            _ start: TextPosition, play: ReaderPlayPlace, page: ClosedRange<Int>?, stopped: TextPosition?, shown: Bool
+        ) {
+            func text(_ position: TextPosition) -> String { "\(position.chapterIndex):\(position.utf16Offset)" }
+            let from =
+                if let page { "page \(page.lowerBound)…\(page.upperBound)" }
+                else if let line = play.line {
+                    "line \(line.lowerBound)…\(line.upperBound)" + (play.band.map { ", band \($0.lowerBound)…\($0.upperBound)" } ?? "")
+                } else { "place \(text(play.position))" }
+            let stop = stopped.map { "stopped \(text($0))\(shown ? " shown" : "")" } ?? "none stopped"
+            Self.logger.info("Play start: \(text(start), privacy: .public) (\(from, privacy: .public), \(stop, privacy: .public))")
+        }
+    #endif
 
     /// Another book's listening, the active progress, plays on where it stopped (decision
     /// 91): opened first in the rare case it is not the open book (a launch that could not
@@ -126,8 +165,8 @@ extension ReaderModel {
         }
         let live = surface?.place ?? place
         let readerPlace = progress?.placeNow(live: live) ?? live ?? currentPosition
-        // The sentence on screen now, for Play (`listeningStopped` keeps it too, unless the
-        // mirror dropped the mark first).
+        // The sentence on screen now, for Play; the coordinator tells the one it stopped at
+        // (`coordinatorPlayStart`).
         stoppedSentence = listening?.start
         await app.stopListening(bookID: bookID, readerPlace: readerPlace, from: .reader)
     }
@@ -186,6 +225,9 @@ extension ReaderModel {
         let previous = listening
         listening = mark
         rememberListening(mark)
+        // Heard again (from any control: the coordinator's own state, not a late mirror):
+        // the next Stop says where Play goes.
+        if mark?.isActive == true, app.services.coordinator.snapshot.hasListeningPosition { stoppedSentence = nil }
         // The text moves before the new sentence is painted.
         if let mark, let surface {
             #if DEBUG
