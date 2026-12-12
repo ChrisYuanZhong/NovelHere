@@ -6414,13 +6414,13 @@
         }
       }
     },
-    "Leave it empty to delete what is found. Extra spaces that leaves behind are removed too. To put a space there instead, enter a space." : {
+    "Leave it empty to delete what is found. Extra spaces that leaves behind are removed too." : {
       "comment" : "Replacement editor: under Replace With for a text replacement.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "留空即删除找到的文字，删除后多余的空格也会一并去掉。如果想在原处留一个空格，请填入一个空格。"
+            "value" : "留空即删除找到的文字，删除后多余的空格也会一并去掉。"
           }
         }
       }

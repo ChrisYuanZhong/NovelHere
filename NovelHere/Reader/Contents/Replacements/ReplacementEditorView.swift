@@ -161,7 +161,7 @@ struct ReplacementEditorView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     switch draft.kind {
                     case .text:
-                        Text("Leave it empty to delete what is found. Extra spaces that leaves behind are removed too. To put a space there instead, enter a space.")
+                        Text("Leave it empty to delete what is found. Extra spaces that leaves behind are removed too.")
                     case .pronunciation:
                         Text("Leave it empty to skip what is found when reading aloud.")
                     }

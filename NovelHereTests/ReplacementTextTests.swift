@@ -114,7 +114,7 @@ import TTSPlanning
         "Learn About Regular Expressions": "了解正则表达式",
         "Replace With": "替换为",
         "Read As": "读作",
-        "Leave it empty to delete what is found. Extra spaces that leaves behind are removed too. To put a space there instead, enter a space.": "留空即删除找到的文字，删除后多余的空格也会一并去掉。如果想在原处留一个空格，请填入一个空格。",
+        "Leave it empty to delete what is found. Extra spaces that leaves behind are removed too.": "留空即删除找到的文字，删除后多余的空格也会一并去掉。",
         "Leave it empty to skip what is found when reading aloud.": "留空即在朗读时跳过找到的文字。",
         "Use $1, $2 for the parts the expression's parentheses enclose.": "可用 $1、$2 引用表达式中圆括号括起来的部分。",
         "Use This Replacement": "使用此替换",
