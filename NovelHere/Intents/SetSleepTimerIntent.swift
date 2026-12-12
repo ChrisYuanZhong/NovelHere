@@ -16,7 +16,7 @@ struct SetSleepTimerIntent: AudioPlaybackIntent {
     static let supportedModes: IntentModes = .background
     static let allowedExecutionTargets: IntentExecutionTargets = .main
 
-    @Parameter(title: "Sleep Timer", description: "Leave empty for the length set for shortcuts in NovelHere.")
+    @Parameter(title: "Sleep Timer", description: "Leave empty for the sleep timer length set in NovelHere.")
     var timer: SleepTimerOption?
 
     static var parameterSummary: some ParameterSummary {

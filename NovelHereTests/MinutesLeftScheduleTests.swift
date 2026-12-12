@@ -35,10 +35,12 @@ struct MinutesLeftScheduleTests {
     @Test(arguments: [(0.5, "0:01"), (59.5, "1:00"), (699.5, "11:40"), (3599.5, "1:00:00"), (3600.5, "1:00:01")])
     func aHeldCountdownReadsAsTheRunningOne(seconds: TimeInterval, shown: String) throws {
         #expect(NowPlayingParts.SleepTimerClock.countdown(seconds) == shown)
+        // The held one is drawn first: the running one shows the figure for only half a
+        // second, and a renderer's first draw once took longer than that (0.53 s).
+        let held = try #require(Self.picture(NowPlayingParts.SleepTimerClock.held(secondsLeft: seconds).text()))
         let now = Date.now
         let running = Text(timerInterval: now...now.addingTimeInterval(seconds), countsDown: true, showsHours: true)
-        let held = NowPlayingParts.SleepTimerClock.held(secondsLeft: seconds).text()
-        #expect(try #require(Self.picture(held)) == (try #require(Self.picture(running))))
+        #expect(held == (try #require(Self.picture(running))))
     }
 
     /// ... and stands still: the same text, drawn again a second later (the label is not

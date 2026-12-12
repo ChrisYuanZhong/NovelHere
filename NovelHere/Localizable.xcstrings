@@ -6403,13 +6403,13 @@
         }
       }
     },
-    "Leave empty for the length set for shortcuts in NovelHere." : {
+    "Leave empty for the sleep timer length set in NovelHere." : {
       "comment" : "Sleep Timer parameter's description in the Shortcuts app.",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "留空则使用 NovelHere 中为快捷指令设定的时长。"
+            "value" : "留空则使用 NovelHere 中设定的定时关闭时长。"
           }
         }
       }
